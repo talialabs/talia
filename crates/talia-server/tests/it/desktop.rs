@@ -17,7 +17,7 @@ use crate::sign_in::http;
 
 const TOKEN: &str = "the token of this test run";
 
-fn envelope() -> String {
+pub fn envelope() -> String {
     json!({
         "mode": "desktop",
         "noBrowser": true,

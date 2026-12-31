@@ -99,6 +99,26 @@ pub fn withheld(config: &Value) -> bool {
     config[WITHHELD] == true
 }
 
+/// The same of those for the devices of the machine's account alone.
+pub(crate) const AT_HOME_WITHHELD: &str = "accountOnlyWithheld";
+
+/// The addresses at which only the devices of the machine's account get in, where the server tells
+/// this one of them.
+#[must_use]
+pub fn at_home(config: &Value) -> Vec<String> {
+    let listed = config["directEndpoints"].as_array().into_iter().flatten();
+    { listed.filter(|one| crate::access::is_account_only(one)) }
+        .filter_map(|one| one["httpBaseUrl"].as_str())
+        .map(|url| url.trim_end_matches('/').to_owned())
+        .collect()
+}
+
+/// Whether the server told of any when it was last heard, shown or not.
+#[must_use]
+pub fn is_open_at_home(config: &Value) -> bool {
+    config[AT_HOME_WITHHELD] == true || !at_home(config).is_empty()
+}
+
 /// What stands on the page in their place.
 pub const WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS or SSH.";
 
@@ -110,6 +130,8 @@ pub const TUNNEL_WITHHELD_SAID: &str = "Shown when connected over Talia Connect,
 #[must_use]
 pub fn endpoints(config: &Value) -> Vec<Endpoint> {
     let listed = config["directEndpoints"].as_array().into_iter().flatten();
+    // Those stand in the row of their own switch.
+    let listed = listed.filter(|one| !crate::access::is_account_only(one));
     let mut all: Vec<Endpoint> = Vec::new();
     for one in listed {
         let Some(url) = one["httpBaseUrl"].as_str() else {
@@ -224,12 +246,26 @@ mod tests {
     }
 
     #[test]
+    fn a_port_for_the_account_alone_is_open_to_nobody_else() {
+        let listed = json!({"directEndpoints": [{"kind": "lan", "accountOnly": true,
+            "httpBaseUrl": "http://192.168.1.20:3773/"}]});
+        for config in [&listed, &json!({AT_HOME_WITHHELD: true})] {
+            let exposure = Exposure::of(Some("loopback-browser"), config);
+            assert_eq!(exposure, Exposure::ThisMachine);
+            assert!(is_open_at_home(config) && endpoints(config).is_empty());
+        }
+        assert_eq!(at_home(&listed), ["http://192.168.1.20:3773"]);
+        assert!(!is_open_at_home(&json!({WITHHELD: true})));
+    }
+
+    #[test]
     fn the_listed_addresses_are_told_apart() {
         let config = json!({"directEndpoints": [
             {"kind": "lan", "httpBaseUrl": "http://192.168.1.20:4773/"},
             {"kind": "tailnet", "httpBaseUrl": "http://100.101.1.2:4773/"},
             {"kind": "tailnet", "httpBaseUrl": "https://box.tail1.ts.net/"},
             {"kind": "carrier-pigeon", "httpBaseUrl": "https://elsewhere.example/"},
+            {"kind": "lan", "httpBaseUrl": "http://192.168.7.7:4773/", "accountOnly": true},
             {"kind": "lan", "httpBaseUrl": "http://192.168.1.20:4773"},
         ]});
         let said: Vec<_> = { endpoints(&config).into_iter() }

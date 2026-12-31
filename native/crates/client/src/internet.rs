@@ -95,6 +95,11 @@ impl Internet {
         self.known().tells = Some(tells);
     }
 
+    /// Counts the networks: another number is another one, or the same after a sleep.
+    pub(crate) fn network(&self) -> u64 {
+        self.known().network
+    }
+
     /// This computer is on another network, or on none, or it slept.
     pub fn new_network(&self) {
         let tells = {
@@ -123,6 +128,12 @@ impl Internet {
         for witness in WITNESSES {
             self.hears(Some(witness), Instant::now(), None);
         }
+    }
+
+    /// For a test: the list of releases did not answer.
+    #[cfg(test)]
+    pub(crate) fn silent_releases(&self) {
+        self.hears(Some(Witness::Releases), Instant::now(), None);
     }
 
     /// For a test: the silences are so old that they are no longer said.

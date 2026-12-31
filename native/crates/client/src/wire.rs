@@ -51,6 +51,10 @@ pub struct Environment {
     pub database_migration: Option<i64>,
     #[serde(default)]
     pub capabilities: Capabilities,
+    /// It was asked at the port that is open at home for the devices of its account alone, where
+    /// nothing is encrypted. talia's own.
+    #[serde(default)]
+    pub account_only: bool,
 }
 
 impl Environment {
@@ -681,6 +685,8 @@ pub struct DomainEvent {
     pub kind: String,
     #[serde(default)]
     pub payload: Value,
+    #[serde(default, rename = "occurredAt")]
+    pub occurred_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

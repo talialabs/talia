@@ -10,8 +10,9 @@
 use rune::{Color, El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::access::Secret;
+use talia_native_client::connect::PortAtHome;
 use talia_native_client::first_run::{Left, Stands, Starts};
-use talia_native_client::network::{self, Endpoint, EndpointKind};
+use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::switch::Switch;
@@ -25,6 +26,14 @@ use crate::preferences_view::around;
 use crate::settings_page::{card, setting};
 use crate::sign_in_view::{alert, strong, words};
 use crate::updates_view::restarts;
+
+/// With the switch "Local network access" on.
+const AT_HOME_TOO: &str = "Only this machine can connect, and at home the devices of its Talia Connect \
+    account. Restart with a non-loopback host for remote pairing.";
+/// Where it is not known how that stands.
+const MAYBE_AT_HOME: &str = "Other devices cannot pair with this server. Whether devices of its Talia \
+    Connect account get in over the local network is not known. Restart with a non-loopback host for \
+    remote pairing.";
 
 /// The card, if it has anything to say.
 pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
@@ -43,7 +52,12 @@ pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
             );
             rows.push(row.key("reachable").role("group").label("Reachable at"));
         }
-        let access = setting(look, "Network access", exposure.said(), None, Vec::new())
+        let said = match (exposure, main.port_at_home()) {
+            (Exposure::ThisMachine, PortAtHome::Open) => AT_HOME_TOO,
+            (Exposure::ThisMachine, PortAtHome::Unsure) => MAYBE_AT_HOME,
+            (exposure, _) => exposure.said(),
+        };
+        let access = setting(look, "Network access", said, None, Vec::new())
             .key("network-access")
             .role("group")
             .label("Network access")

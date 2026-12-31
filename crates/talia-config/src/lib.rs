@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_app::{
-    ConfigParts, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError,
-    RpcRequest, ServedAddress, ServerOptions, ServerUpdates, WelcomeTargets,
+    ConfigParts, Environment, EnvironmentCapabilities, Feature, HomeDoor, Need, Phase, Registry,
+    RpcError, RpcRequest, ServedAddress, ServerOptions, ServerUpdates, WelcomeTargets,
 };
 use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::DateTimeUtc;
@@ -126,6 +126,7 @@ impl Feature for ConfigFeature {
             found: tokio::sync::OnceCell::new(),
             discovery: Discovery::new(self.machine.clone(), self.private_network_only),
             served: app.wants::<dyn ServedAddress>(),
+            home: app.wants::<dyn HomeDoor>(),
         });
         // The first client then does not wait for the check's timeout.
         if self.private_network_only {

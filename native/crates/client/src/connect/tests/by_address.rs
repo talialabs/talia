@@ -455,6 +455,36 @@ async fn what_was_paired_stays_good_with_another_account_service_and_after_a_sig
     assert_eq!(paired.stage.key_file(), key);
 }
 
+/// The port at home that takes only what the account gave. Nothing is encrypted there.
+#[tokio::test]
+async fn nothing_is_sent_to_an_address_that_is_for_the_account_alone() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let there = paired.there();
+    let known = ["machine/oauth/token", "machine/.well-known/t3/environment"];
+    let tokens = paired.stage.times(known[0]);
+    let signed = there.signed.lock().expect("signed").len();
+    let who = json!({"environmentId": MACHINE, "label": "A machine", "accountOnly": true,
+        "orchestrationProtocolVersion": 2, "capabilities": {"accessTokenRenewal": true}});
+    { there.instead.lock().expect("instead") }.insert(known[1].to_owned(), (200, who));
+    let why = paired.pairs(CODE).await.expect_err("not there");
+    assert!(matches!(why, HttpError::CodeKept), "{why:?}");
+    // Nor what an earlier pairing gave.
+    let mut gate = gate_with(session, &paired.account.device_key());
+    let why = connects(&mut gate).await.expect_err("not there");
+    assert!(matches!(why, Unopened::Failed(_)));
+    assert!(why.words().contains("Talia Connect account"));
+    assert_eq!(paired.stage.times(known[0]), tokens);
+    assert_eq!(there.signed.lock().expect("signed").len(), signed);
+    // A machine that does not say it before.
+    { there.instead.lock().expect("instead") }.remove(known[1]);
+    let no = json!({"_tag": "TaliaAccountOnlyError", "code": "account_only"});
+    { there.instead.lock().expect("instead") }.insert(known[0].to_owned(), (403, no));
+    let why = paired.pairs(CODE).await.expect_err("not there");
+    assert!(matches!(why, HttpError::CodeSpent), "{why:?}");
+    assert!(why.to_string().contains("make a new one"), "{why}");
+}
+
 /// A proxy that does not say how it was asked: the code is kept for the next try, and no plain token
 /// is asked for.
 #[tokio::test]
