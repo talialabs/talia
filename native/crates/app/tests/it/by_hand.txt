@@ -48,7 +48,7 @@ corner draft_heading_view.rs 3
 corner drafts_view.rs 1
 corner drag_view.rs 10
 corner draw_view.rs 5
-corner environments.rs 4
+corner environments.rs 2
 corner environments_page.rs 1
 corner events_view.rs 5
 corner everything_view.rs 3
@@ -315,7 +315,7 @@ dialog connect_requests_view.rs 1
 dialog connect_setup_view.rs 1
 dialog connect_view.rs 2
 dialog diff_comments.rs 1
-dialog environments.rs 2
+dialog environments.rs 1
 dialog everything_view.rs 1
 dialog guest_share_view.rs 1
 dialog handoff_view.rs 1

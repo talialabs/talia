@@ -38,7 +38,7 @@ diff_panel.rs 8
 diff_tree.rs 1
 draft_heading_view.rs 2
 draw_view.rs 2
-environments.rs 3
+environments.rs 1
 environments_page.rs 1
 events_view.rs 3
 everything_view.rs 1

@@ -500,6 +500,12 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issues-view-delete", |app| {
+        issues_scenes::view_asked(app, false)
+    }),
+    ("issues-view-delete-dark", |app| {
+        issues_scenes::view_asked(app, true)
+    }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
@@ -1145,6 +1151,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-stash-delete", |app| {
+        ways_scenes::stash_asked(app, false)
+    }),
+    ("ways-stash-delete-dark", |app| {
+        ways_scenes::stash_asked(app, true)
+    }),
     ("ways-held", |app| ways_scenes::held(app, false)),
     ("ways-held-dark", |app| ways_scenes::held(app, true)),
     ("ways-suggest", |app| ways_scenes::suggestion(app, false)),

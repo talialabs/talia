@@ -5,10 +5,12 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::time::{Millis, age};
 use talia_native_client::unsent::Unsent;
 use talia_native_client::ways::snippet;
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::Question;
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{composer, icons};
+use crate::{composer, icons, keys};
 
 /// "Sending message", while the files go up.
 pub fn held(look: &Look, main: &Main) -> Option<El> {
@@ -178,10 +180,9 @@ fn entry(look: &Look, one: &Unsent, marked: bool, now: Millis) -> El {
         .size(20.0, 20.0)
         .center()
         .child(icon(&icons::CLOSE, 11.0).color(look.muted))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+        .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.delete_stashed(&deleted);
-                composer::focus(main, tx);
+                main.ask_delete_stashed(Some(&deleted));
             }
         });
     let line = row()
@@ -202,6 +203,40 @@ fn entry(look: &Look, one: &Unsent, marked: bool, now: Millis) -> El {
     if marked { line.fill(look.hover) } else { line }
 }
 
+/// Asks before a prompt that was put aside goes. The keys of its list need the message field, which
+/// has the keyboard again after either answer.
+pub fn question(look: &Look, main: &Main) -> Option<El> {
+    let one = main.stashed_deleting()?;
+    let (id, written) = (one.thread.clone(), &one.written);
+    let words = snippet(&written.text, written.pictures.len(), written.files.len());
+    let keep = |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.ask_delete_stashed(None);
+            composer::focus(main, tx);
+        }
+    };
+    let delete = keys::act("stash-delete-yes", "Delete prompt", move |app, tx| {
+        if let Some(main) = app.main_mut() {
+            main.delete_stashed(&id);
+            composer::focus(main, tx);
+        }
+    });
+    let no = ("stash-delete-no", "Cancel");
+    let title = "Delete this stashed prompt?";
+    Some(
+        Question::new(
+            "stash-delete-over",
+            "stash-delete-question",
+            title,
+            keep,
+            no,
+        )
+        .words(format!("“{words}”\nYou can't undo this."))
+        .act(delete.variant(Variant::DestructiveOutline))
+        .build(look.paint()),
+    )
+}
+
 /// The keys of the open list, and Escape for a send that waits.
 pub fn key(main: &mut Main, event: &KeyEvent) -> bool {
     let command = event.mods.cmd;
@@ -212,7 +247,7 @@ pub fn key(main: &mut Main, event: &KeyEvent) -> bool {
             (Key::Up, _) => main.move_in_stash(true),
             (Key::Down, _) => main.move_in_stash(false),
             (Key::Enter, Some(id)) if !command && !event.mods.shift => main.unstash(&id),
-            (Key::Backspace, Some(id)) if command => main.delete_stashed(&id),
+            (Key::Backspace, Some(id)) if command => main.ask_delete_stashed(Some(&id)),
             _ => return false,
         }
         return true;

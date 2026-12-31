@@ -57,6 +57,8 @@ pub struct SavedViews<F> {
     /// The view that was picked, or last matched what the list shows.
     chosen: Option<String>,
     editor: Option<Editor>,
+    /// The view whose deletion is asked about.
+    deleting: Option<String>,
     /// What the list showed when that was opened.
     asked: Option<F>,
     /// The field of a view's name.
@@ -71,6 +73,7 @@ impl<F> Default for SavedViews<F> {
             list: Vec::new(),
             chosen: None,
             editor: None,
+            deleting: None,
             asked: None,
             name: TextEdit::default(),
             store: None,
@@ -228,13 +231,34 @@ impl Main {
         });
     }
 
-    pub fn delete_view<V: ViewsPage>(&mut self) {
+    /// "Delete view": asks about the chosen one first.
+    pub fn ask_delete_view<V: ViewsPage>(&mut self) {
         V::close_menu(self);
-        let chosen = V::saved(self).chosen.clone();
-        if self.keep_views::<V>(move |list| list.retain(|view| Some(&view.id) != chosen.as_ref())) {
+        let saved = V::saved_mut(self);
+        saved.deleting.clone_from(&saved.chosen);
+    }
+
+    /// The view that is asked about, while it is there and its page is in front.
+    #[must_use]
+    pub fn view_deleting<V: ViewsPage>(&self) -> Option<&SavedView<V::Filter>> {
+        let saved = V::saved(self);
+        let id = saved.deleting.as_ref()?;
+        let view = saved.list.iter().find(|view| view.id == *id);
+        view.filter(|_| self.page() == Some(V::PAGE))
+    }
+
+    pub fn keep_view<V: ViewsPage>(&mut self) {
+        V::saved_mut(self).deleting = None;
+    }
+
+    /// The question was agreed to, for the view that was drawn in it.
+    pub fn delete_view<V: ViewsPage>(&mut self, id: &str) {
+        self.keep_view::<V>();
+        let gone = id.to_owned();
+        if self.keep_views::<V>(move |list| list.retain(|view| view.id != gone)) {
             let current = V::current(self).clone();
             let saved = V::saved_mut(self);
-            saved.chosen = None;
+            saved.chosen.take_if(|chosen| chosen == id);
             saved.follow(&current);
         }
     }

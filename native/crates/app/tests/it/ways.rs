@@ -8,6 +8,7 @@ use talia_native_client::send::Outgoing;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::attached_words::told;
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
@@ -246,6 +247,18 @@ fn the_one_stashed_prompt_comes_back_on_the_same_keys_and_can_be_deleted() {
     runtime.click("stash-badge");
     settle(&mut runtime);
     press(&mut runtime, Key::Backspace, command());
+    // It is asked first, and "Cancel" has the keyboard; the list stays, and its keys work on.
+    assert_eq!(main_of(&runtime).stashed().len(), 1);
+    assert!(runtime.find("stash-delete-question").is_some());
+    key(&mut runtime, Key::Enter);
+    assert!(runtime.find("stash-delete-question").is_none());
+    assert_eq!(main_of(&runtime).stashed().len(), 1);
+    assert!(runtime.find("stash-menu").is_some());
+    press(&mut runtime, Key::Backspace, command());
+    assert!(runtime.find("stash-delete-question").is_some());
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("stash-delete-yes");
+    settle(&mut runtime);
     assert!(main_of(&runtime).stashed().is_empty());
     assert!(runtime.find("stash-menu").is_none());
     assert_eq!(draft(&runtime), "");

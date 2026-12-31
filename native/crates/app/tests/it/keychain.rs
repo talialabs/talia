@@ -14,6 +14,7 @@ use talia_native_testing::Home;
 
 use crate::machines::{draft, open, serve_two, show, write};
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::window::toasted;
 use crate::{FRAME, enter};
 
@@ -146,6 +147,7 @@ fn the_window_goes_on_while_the_keychain_asks_and_a_no_is_not_a_sign_out() {
     until(&mut runtime, "the refusal", unopened);
     runtime.click("forget");
     assert_eq!(store.machines().len(), 2);
+    wait_out_a_double_click(&mut runtime);
     runtime.click("remove-confirm");
     until(&mut runtime, "the other server", |runtime| {
         runtime.state.main().is_some() && store.machines().len() == 1

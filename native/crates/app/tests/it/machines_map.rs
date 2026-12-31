@@ -6,6 +6,7 @@ use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;
+use talia_native_client::machines_map::{Focus, node_id};
 
 use crate::threads::wait_out_a_double_click;
 use crate::{scene, scene_in, settle};
@@ -65,7 +66,7 @@ fn a_link_both_ways_is_told_as_two_and_leads_to_its_ends() {
 }
 
 #[test]
-fn removing_a_machine_is_asked_under_the_map() {
+fn removing_a_machine_is_asked_over_the_map() {
     let mut runtime = scene("machines-map-machine");
     press(&mut runtime, "machine-remove:env-desk");
     let asks = runtime.elements();
@@ -77,9 +78,12 @@ fn a_question_about_removal_goes_with_the_machine_it_is_about() {
     let mut runtime = scene("machines-map-machine");
     press(&mut runtime, "machine-remove:env-desk");
     assert!(runtime.state.machines.removing.is_some());
-    press(&mut runtime, "map-node:env:env-attic");
-    assert!(runtime.state.machines.removing.is_none());
-    press(&mut runtime, "map-node:env:env-desk");
+    // The map lies under the question: what is chosen on it changes by itself alone.
+    for other in ["env-attic", "env-desk"] {
+        runtime.update(|app, _| app.choose_on_map(Focus::Node(node_id(other))));
+        settle(&mut runtime);
+        assert!(runtime.state.machines.removing.is_none());
+    }
     let all = runtime.elements();
     let asks = |one: &ElementInfo| !one.exiting && one.path.contains("remove-question");
     assert!(!all.iter().any(asks));

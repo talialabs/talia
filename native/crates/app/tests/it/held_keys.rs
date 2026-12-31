@@ -279,7 +279,7 @@ fn a_second_key_does_not_remove_a_theme() {
     asks_and_says_no(
         &mut runtime,
         "theme-remove-sea",
-        "theme-remove-no-sea",
+        "theme-remove-no",
         "theme-remove-yes-sea",
     );
     assert!(runtime.find("theme-remove-sea").is_some());

@@ -203,6 +203,14 @@ pub fn views(app: &mut App, dark: bool) {
     main.toggle_issue_menu(Dropdown::Views);
 }
 
+/// The same, with "Delete view" chosen in the menu.
+pub fn view_asked(app: &mut App, dark: bool) {
+    views(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.ask_delete_view::<IssueViews>();
+    }
+}
+
 /// One issue with the reactions that can be added to a comment open.
 pub fn react(app: &mut App, dark: bool) {
     open(app, dark);

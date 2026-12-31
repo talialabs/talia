@@ -15,6 +15,7 @@ use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -492,6 +493,16 @@ fn a_view_is_saved_applied_renamed_and_deleted() {
     assert!(says(&runtime, "Saved issue views: Open ones now"));
     press(&mut runtime, "saved-views");
     press(&mut runtime, "view-delete");
+    // It is asked first, by its name, and "Cancel" keeps it.
+    assert_eq!(main_of(&runtime).issues.views.list().len(), 1);
+    assert!(says(&runtime, "Delete view “Open ones now”?"));
+    press(&mut runtime, "view-delete-no");
+    assert!(runtime.find("view-delete-question").is_none());
+    assert_eq!(main_of(&runtime).issues.views.list().len(), 1);
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-delete");
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "view-delete-yes");
     assert!(main_of(&runtime).issues.views.list().is_empty());
     assert!(says(&runtime, "Saved issue views: Views"));
 }

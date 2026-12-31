@@ -337,16 +337,21 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 2);
     assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_2040));
 
-    // The question and the button it stands for hand the keyboard to each other.
+    // The question names the theme, and gives the keyboard back to the button it came from.
     let focused = |runtime: &Runtime<App>| {
         let found = { runtime.elements().into_iter() }.find(|one| one.focused);
         found.and_then(|one| one.key)
     };
     click(&mut runtime, "theme-remove-sea");
-    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no-sea"));
-    click(&mut runtime, "theme-remove-no-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no"));
+    let titled = { runtime.elements().iter() }.any(|one| {
+        one.role == "alertdialog" && one.accessible_name.as_deref() == Some("Remove “Sea”?")
+    });
+    assert!(titled);
+    click(&mut runtime, "theme-remove-no");
     assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-sea"));
     click(&mut runtime, "theme-remove-sea");
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "theme-remove-yes-sea");
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
     assert_eq!(worn(&runtime, Mode::Dark), "");
