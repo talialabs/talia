@@ -142,12 +142,12 @@ pub const WARNING_HOVER_DARK: f32 = 0.24;
 
 // Corners, by what has them.
 
-/// A key, and a checkbox.
+/// A key in a control or in what floats, and a checkbox.
 ///
 /// `apps/web/src/index.css:1051`
 pub const KBD: f32 = 4.0;
 
-/// A badge.
+/// A badge, and a key that stands by itself.
 ///
 /// `apps/web/src/index.css:1052`
 pub const BADGE: f32 = 5.0;
@@ -237,9 +237,7 @@ pub const COMPOSER: f32 = 17.0;
 /// `apps/web/src/index.css:1068`
 pub const COMPOSER_PILL: f32 = 9.0;
 
-// Words, by what they are for: their size at a desktop's width. The app's styles of `look.rs`
-
-// are made from these.
+// The size of words by what they are for, at a desktop's width. `look.rs` makes its styles of them.
 
 /// The title of a page that stands alone.
 ///
@@ -839,4 +837,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 82efcbd45c4eac586796a8b6589c6bf72152a1452af5c45f9c60c2377273db46
+// 37968f7a9d8b40f4b452f5154023644823a086525c821131b209cf5003c40596

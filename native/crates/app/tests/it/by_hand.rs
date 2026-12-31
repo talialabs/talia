@@ -12,72 +12,91 @@ use crate::wake_keys::sources;
 /// `scripts/by-hand` lowers the numbers.
 const LIST: &str = include_str!("by_hand.txt");
 
+/// Its name, how it is counted in a source without its white space, and what to take instead.
+type Kind = (&'static str, fn(&str) -> usize, &'static str);
+
 /// What is counted, in a source without its white space, and what to take instead.
-/// `scripts/by-hand` has the same words. Buttons and menus have lists of their own.
-const KINDS: &[(&str, &[&str], Next, &str)] = &[
+/// `scripts/by-hand` counts the same. Buttons and menus have lists of their own.
+const KINDS: &[Kind] = &[
     (
         "corner",
-        &[".radius(", ".clip_rounded(", ".corners(["],
-        Next::Digit,
+        corners,
         "take the corner by what has it, of talia_native_parts::values (CARD, CONTROL, BADGE ...). \
          A dot is `size / 2.0`",
     ),
     (
         "words",
-        &["TextStyle::new("],
-        Next::Digit,
+        |text| after(text, "TextStyle::new(", starts_with_digit),
         "take a style of look.rs (BODY, TITLE, SMALL, TINY ...)",
     ),
     (
         "colour",
-        &["\"#", "Color::BLACK.alpha(", "Color::WHITE.alpha("],
-        Next::Colour,
+        colours,
         "take a colour of `Look`, which follows light, dark and themes",
     ),
     (
         "dialog",
-        &[
-            ".role(\"dialog\")",
-            ".role(\"alertdialog\")",
-            "{\"dialog\"}",
-            "{\"alertdialog\"}",
-        ],
-        Next::Any,
+        |text| {
+            text.matches(".role(\"dialog\")").count()
+                + text.matches(".role(\"alertdialog\")").count()
+                + text.matches("{\"dialog\"}").count()
+                + text.matches("{\"alertdialog\"}").count()
+        },
         "take the shared dialog of talia_native_parts, once it is there",
     ),
     (
         "choice",
-        &[".role(\"radio\")", ".role(\"radiogroup\")", "{\"radio\"}"],
-        Next::Any,
-        "one of a few has no part yet: take one that is there (docs/design/design-system.md)",
+        choices,
+        "for one of a few, or a button that stays pressed, the parts Segmented, Chips and \
+         ChoiceCard are coming: take those (docs/design/design-system.md)",
     ),
 ];
 
-/// What has to come after the words for them to count.
-#[derive(Clone, Copy)]
-enum Next {
-    Any,
-    /// A number that is typed.
-    Digit,
-    /// A number, or the six digits of a colour.
-    Colour,
+/// How often `word` comes with something behind it that `counts`.
+fn after(text: &str, word: &str, counts: impl Fn(&str) -> bool) -> usize {
+    text.split(word).skip(1).filter(|rest| counts(rest)).count()
 }
 
-fn count(text: &str, words: &[&str], next: Next) -> usize {
-    let counts = |word: &str, rest: &str| match next {
-        Next::Any => true,
-        Next::Colour if word == "\"#" => {
-            rest.len() >= 6 && rest.bytes().take(6).all(|one| one.is_ascii_hexdigit())
-        }
-        Next::Digit | Next::Colour => rest.starts_with(|one: char| one.is_ascii_digit()),
+fn starts_with_digit(rest: &str) -> bool {
+    rest.starts_with(|one: char| one.is_ascii_digit())
+}
+
+/// Whether it is a number alone, and not nought: one that is reckoned with is not typed.
+fn is_typed(number: &str) -> bool {
+    number.parse::<f32>().is_ok_and(|number| number != 0.0)
+}
+
+fn corners(text: &str) -> usize {
+    let one = |rest: &str| rest.split(')').next().is_some_and(is_typed);
+    let any = |rest: &str| {
+        let four = rest.split(']').next().unwrap_or(rest);
+        four.split(',').any(is_typed)
     };
-    words
-        .iter()
-        .map(|word| {
-            let after = text.split(word).skip(1);
-            after.filter(|rest| counts(word, rest)).count()
-        })
-        .sum()
+    after(text, ".radius(", one)
+        + after(text, ".clip_rounded(", one)
+        + after(text, ".corners([", any)
+}
+
+fn colours(text: &str) -> usize {
+    let six =
+        |rest: &str| rest.len() >= 6 && rest.bytes().take(6).all(|one| one.is_ascii_hexdigit());
+    after(text, "\"#", six)
+        + after(text, "Color::BLACK.alpha(", starts_with_digit)
+        + after(text, "Color::WHITE.alpha(", starts_with_digit)
+}
+
+/// Radios, and buttons by hand that say whether they are on.
+fn choices(text: &str) -> usize {
+    let stays = |rest: &str| {
+        let own = rest.split(".child").next().unwrap_or(rest);
+        own.split(';')
+            .next()
+            .is_some_and(|own| own.contains(".checked("))
+    };
+    text.matches(".role(\"radio\")").count()
+        + text.matches(".role(\"radiogroup\")").count()
+        + text.matches("{\"radio\"}").count()
+        + after(text, ".role(\"button\")", stays)
 }
 
 /// The colours are made there, and the scenes are invented data.
@@ -88,11 +107,17 @@ fn is_free(kind: &str, name: &str) -> bool {
 #[test]
 fn what_is_counted() {
     let of = |kind: &str, text: &str| {
-        let (_, words, next, _) = KINDS.iter().find(|one| one.0 == kind).expect("a kind");
-        count(text, words, *next)
+        let (_, count, _) = KINDS.iter().find(|one| one.0 == kind).expect("a kind");
+        count(text)
     };
     assert_eq!(of("corner", "a.radius(8.0).clip_rounded(12.0)"), 2);
     assert_eq!(of("corner", "a.radius(values::CARD).radius(high/2.0)"), 0);
+    assert_eq!(
+        of("corner", "a.radius(6.0/2.0).radius(2.0*k).radius(0.0)"),
+        0
+    );
+    assert_eq!(of("corner", "a.corners([0.0,12.0,12.0,0.0])"), 1);
+    assert_eq!(of("corner", "a.corners([ROUND,round,0.0,4.0*k])"), 0);
     assert_eq!(of("words", "TextStyle::new(11.0,500.0)"), 1);
     assert_eq!(of("words", "TextStyle::new(values::TEXT_META,500.0)"), 0);
     assert_eq!(of("colour", "hex(\"#ff0000\");Color::BLACK.alpha(0.35)"), 2);
@@ -102,6 +127,9 @@ fn what_is_counted() {
     );
     assert_eq!(of("dialog", ".role(\"dialog\")if ask{\"alertdialog\"}"), 2);
     assert_eq!(of("choice", ".role(\"radiogroup\").role(\"radio\")"), 2);
+    assert_eq!(of("choice", ".role(\"button\").label(x).checked(on)"), 1);
+    assert_eq!(of("choice", ".role(\"button\").child(a.checked(on))"), 0);
+    assert_eq!(of("choice", ".role(\"button\");b.checked(on)"), 0);
 }
 
 #[test]
@@ -124,11 +152,11 @@ fn no_file_writes_more_out_by_hand_than_before() {
         let text: String = text.split_whitespace().collect();
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.to_string_lossy().replace('\\', "/");
-        for &(kind, words, next, instead) in KINDS {
+        for &(kind, count, instead) in KINDS {
             if is_free(kind, &name) {
                 continue;
             }
-            let now = count(&text, words, next);
+            let now = count(&text);
             let before = listed.get(&(kind, name.as_str())).copied().unwrap_or(0);
             if now > before {
                 writeln!(wrong, "{name}: {kind} {now}, {before} before: {instead}")

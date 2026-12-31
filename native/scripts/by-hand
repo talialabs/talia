@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Lowers the numbers of what the app still makes by hand to what the sources have now.
 
-  native/scripts/by-hand         corners, words, colours, dialogs and choices of one
-                                 (crates/app/tests/it/by_hand.txt), and then every list that has a
-                                 script of its own (buttons-by-hand ...)
-  native/scripts/by-hand --all   prints what every file has, and changes nothing
+  native/scripts/by-hand [file ...]   corners, words, colours, dialogs and choices of one
+                                      (crates/app/tests/it/by_hand.txt), and then every list that
+                                      has a script of its own (buttons-by-hand ...)
+  native/scripts/by-hand --all        prints what every file has, and changes nothing
 
-Counts as tests/it/by_hand.rs does. Never raises a number and adds no line: that is done by hand,
-with a reason.
+In a pull request name the files you changed: the lines of others stay as they are, and do not
+conflict. Counts as tests/it/by_hand.rs does. Never raises a number and adds no line: that is done
+by hand, with a reason.
 """
 
 import re, subprocess, sys
@@ -16,12 +17,36 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent / "crates/app"
 LIST = APP / "tests/it/by_hand.txt"
+
+
+def typed(number):
+    """A number alone, and not nought: one that is reckoned with is not typed."""
+    return bool(re.fullmatch(r"[0-9.]+", number)) and float(number) != 0
+
+
+def after(text, word, counts):
+    return sum(map(counts, text.split(word)[1:]))
+
+
+def corners(text):
+    one = lambda rest: typed(rest.split(")")[0])
+    return (after(text, ".radius(", one) + after(text, ".clip_rounded(", one)
+            + after(text, ".corners([", lambda rest: any(map(typed, rest.split("]")[0].split(",")))))
+
+
+def choices(text):
+    stays = lambda rest: ".checked(" in rest.split(".child")[0].split(";")[0]
+    return (len(re.findall(r'\.role\("radio(?:group)?"\)|\{"radio"\}', text))
+            + after(text, '.role("button")', stays))
+
+
 KINDS = {
-    "corner": r"\.(?:(?:radius|clip_rounded)\(|corners\(\[)(?=[0-9])",
-    "words": r"TextStyle::new\((?=[0-9])",
-    "colour": r'"#(?=[0-9a-fA-F]{6})|Color::(?:BLACK|WHITE)\.alpha\((?=[0-9])',
-    "dialog": r'\.role\("(?:alert)?dialog"\)|\{"(?:alert)?dialog"\}',
-    "choice": r'\.role\("radio(?:group)?"\)|\{"radio"\}',
+    "corner": corners,
+    "words": lambda text: len(re.findall(r"TextStyle::new\((?=[0-9])", text)),
+    "colour": lambda text: len(
+        re.findall(r'"#(?=[0-9a-fA-F]{6})|Color::(?:BLACK|WHITE)\.alpha\((?=[0-9])', text)),
+    "dialog": lambda text: len(re.findall(r'\.role\("(?:alert)?dialog"\)|\{"(?:alert)?dialog"\}', text)),
+    "choice": choices,
 }
 
 
@@ -29,7 +54,7 @@ def count(kind, name):
     file = APP / "src" / name
     if not file.exists() or name.endswith("_scenes.rs") or (kind, name) == ("colour", "look.rs"):
         return 0
-    return len(re.findall(KINDS[kind], "".join(file.read_text().split())))
+    return KINDS[kind]("".join(file.read_text().split()))
 
 
 if sys.argv[1:] == ["--all"]:
@@ -40,11 +65,13 @@ if sys.argv[1:] == ["--all"]:
                 print(kind, name, now)
     sys.exit()
 
+only = {name.split("crates/app/src/")[-1] for name in sys.argv[1:]}
 lines = []
 for line in LIST.read_text().splitlines():
     kind, name, most = line.split(" ")
-    if now := min(int(most), count(kind, name)):
+    now = min(int(most), count(kind, name)) if not only or name in only else int(most)
+    if now:
         lines.append(f"{kind} {name} {now}\n")
 LIST.write_text("".join(lines))
 for other in sorted(HERE.glob("*-by-hand")):
-    subprocess.run([other], check=True)
+    subprocess.run([other, *sys.argv[1:]], check=True)

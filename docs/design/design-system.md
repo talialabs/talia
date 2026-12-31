@@ -20,7 +20,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
 | a list whose rows come, go and move | `list::Rows` | `Sidebar.motion.ts` |
 | a message over the window, the offer to undo | `notice` | `ui/toast.tsx` |
-| a surface that changes its size | `surface::Surface` | `chat/ComposerActivityPill.css` |
+| a surface that changes its size | `surface::Surface` | only refurnish: `chat/ComposerActivityPill.css` |
 
 Buttons that stand in one line have one size. The usual one is 28 high; 24 is for toolbars and chips.
 
@@ -33,12 +33,19 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 | the icon buttons of the sidebar, the thread and the composer; words alone that are pressed | `ui/button.tsx` |
 | the icon of a project | `ProjectFavicon.tsx` |
 
+**Ordered, not there yet.** Take that part, it is coming. Copy no place that is there today: none of the
+seven looks is the right one. If yours cannot wait, say so in the pull request.
+
+| Part | What it is for | In the web app |
+| --- | --- | --- |
+| `Segmented` | one of two to five that are all seen | `ui/toggle-group.tsx` |
+| `Chips` | several of a few, or a button that stays pressed | `ui/toggle-group.tsx` |
+| `ChoiceCard` | one of a few with a picture or a sentence each | |
+
 **Missing.** Until they are there, copy the place named here and no other:
 
 | Part | What it is for | Copy | In the web app |
 | --- | --- | --- | --- |
-| segmented choice | one of two to five that are all seen; seven looks today | `usage_view.rs`, `segments` | `ui/toggle-group.tsx` |
-| choice card | one of a few with a picture or a sentence each | `providers_view.rs` | |
 | badge | a state or a kind in one or two words | `scheduled_view.rs`, `badge` | `ui/badge.tsx` |
 | settings group | a heading, a note, and a card with rows | `settings_page.rs` | `settings/settingsLayout.tsx` |
 | field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
@@ -56,8 +63,8 @@ All in `values.rs`, which `native/scripts/part-values` reads out of the web app'
 | Value | Points | What has it | From |
 | --- | --- | --- | --- |
 | `MODEL_TAG`, `CARD_PICTURE` | 3 | the word "new" at a model; a small picture in a card | :1050, :1061 |
-| `KBD`, `JOINED`, `CARD_ROW` | 4 | a key, a checkbox; the corner where two messages meet; a row of a list in a card | :1051, :1064, :1060 |
-| `BADGE` | 5 | a badge | :1052 |
+| `KBD`, `JOINED`, `CARD_ROW` | 4 | a key in a control (a button, a field) or in what floats (a menu, a dialog, a tooltip), a checkbox; the corner where two messages meet; a row of a list in a card | :1051 with :1765 and :1769, :1064, :1060 |
+| `BADGE` | 5 | a badge; a key that stands by itself on a page | :1052, `ui/kbd.tsx:21` |
 | `CHIP` | 6 | a row in a panel, a chip | :1053 |
 | `ITEM` | 7 | one of several beside each other, a tooltip | :1054 |
 | `CONTROL` | 8 | a button, a field, a well with an address or a text in it | :119 |
@@ -119,28 +126,31 @@ Seen, not changed yet: each of these changes a picture.
 
 | Today | The web app |
 | --- | --- |
-| behind a dialog 35, 25 or 20 %, the same in light and dark | `SCRIM`, `SCRIM_DARK` |
+| behind a dialog mostly 35, 25 or 20 %, the same in light and dark; 20 and 45 % at the palette, the folders and the recent threads | `SCRIM` 30 %, `SCRIM_DARK` 60 % |
 | badges 14 to 26 high, corners 4 to 8, words 8 to 13 | 18 high, 5, 11 |
-| hand-made buttons of pages and toolbars with corner 6 or 7 | 8 |
+| buttons by hand with a corner that is not that of their size, as 28 high with 7 | that of `button::Size`: 8, but 6 for `Compact` and 4 for `Micro` |
 | lists that float with corner 10 | 12 |
-| keys with corner 5 (`ask.rs`, `shortcuts_view.rs`, `shortcut_sheet_view.rs`) | 4 |
+| keys with corner 5 in a control or a dialog (`ask.rs`, `shortcut_sheet_view.rs`) | 4; the 5 of `shortcuts_view.rs`, on a page, is right |
 
 ## What may only become less
 
 A test is red when a file has more of these than its list says; fewer is never red.
-`native/scripts/by-hand` lowers all lists to what is there: run it after moving something over.
+`native/scripts/by-hand <files>` lowers them to what is there: run it after moving something over, with the
+files you changed, so that two pull requests do not meet in lines neither is about. Without files it does all.
 
 | What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
 | --- | --- | --- |
-| corners that are typed | 885 in 244 files | `by_hand.txt`, `corner` |
+| corners that are typed | 868 in 241 files | `by_hand.txt`, `corner` |
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 149 in 68 | `colour` |
 | dialogs | 71 in 65 | `dialog` |
-| choices of one of a few, and what is in them | 41 in 19 | `choice` |
+| radios and their groups, and buttons by hand that stay pressed | 85 in 47 | `choice` |
 | buttons | 453 in 180 | `buttons_by_hand.txt` |
 
 Menus and lists get theirs with their part. Not counted: a number that comes out of a `const` or an
-`if`, scenes, and the colours of `look.rs`. Room, icon sizes and heights have no list: most of them go
+`if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper
+(the dialogs of `linking_view.rs`, `link_several_view.rs` and `usage_sources_view.rs`) or is set with
+`.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
 with the parts.
 
 **When two changes meet** in `values.rs`, its last line (a checksum) is always in conflict: take both
