@@ -422,13 +422,15 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .closes_outside(true)
             .foot(done_foot(look, published)),
         None => {
+            // It says that it can be closed while it is at work, and then loses nothing.
+            let closes = main.publishing().is_some() || main.publish_is_untouched();
             let error = dialog.error.as_ref();
             let error = error.filter(|_| main.publishing().is_none());
             shared
                 .words("Pick where to host it, then point us at a repo to push to.")
                 .body(form(look, main, dialog))
                 .error(error.map(|why| format!("Publish failed: {why}")))
-                .closes_outside(main.publish_is_untouched())
+                .closes_outside(closes)
                 .foot(form_foot(look, main))
         }
     };

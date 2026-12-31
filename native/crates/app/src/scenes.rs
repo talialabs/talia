@@ -500,6 +500,9 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issues-view-name", |app| {
+        issues_scenes::view_name(app, false)
+    }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),

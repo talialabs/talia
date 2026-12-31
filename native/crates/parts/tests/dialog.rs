@@ -99,6 +99,7 @@ fn asked(page: &Page) -> El {
     let question = match page.story {
         "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
         "question-bar" => question.shows_bar(),
+        "question-held" => question.held(page.busy),
         _ => question,
     };
     question
@@ -151,6 +152,11 @@ fn shown(page: &Page) -> El {
             .body([el().key("inside").h(40.0).focusable(true)])
             .foot([button(page, "no", "Cancel", Variant::Secondary)])
             .build(paint(&page.kit));
+    }
+    if page.story == "dialog-at-cross" {
+        let more = button(page, "yes", "Set price", Variant::Secondary);
+        let dialog = dialog.foot([more]).cross("cross", &DOT);
+        return dialog.begins_at_cross().build(paint(&page.kit));
     }
     if page.story == "dialog-crossed" {
         let crossed = |page: &mut Page| {
@@ -626,6 +632,28 @@ fn a_question_at_work_is_not_pressed_and_says_what_went_wrong() {
 }
 
 /// The hand is on its way to something else, and somebody writes, when the question comes.
+/// While a yes is on its way that cannot be stopped.
+#[test]
+fn a_question_that_is_held_dims_no_and_leaves_it_the_keyboard() {
+    let mut runtime = window("question-held", [800.0, 600.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let heads = |one: &ElementInfo| one.role == "heading";
+    assert!(runtime.elements().iter().any(heads), "it has no heading");
+    let no = middle(rect(&runtime, "no"));
+    for held in [true, false] {
+        runtime.update(|page, _| page.busy = held);
+        pass(&mut runtime, 1.0);
+        assert_eq!(element(&runtime, "no").map(|no| no.disabled), Some(held));
+        assert_eq!(focused(&runtime).as_deref(), Some("no"));
+        if held {
+            press(&mut runtime, Key::Enter);
+        }
+        tap(&mut runtime, no);
+        assert_eq!(runtime.state.open, held);
+    }
+}
+
 #[test]
 fn a_question_that_comes_by_itself_is_not_answered_by_what_goes_on() {
     let alone = || {
@@ -706,6 +734,7 @@ fn a_dialog_that_deletes_opens_with_the_keyboard_at_no() {
         ("dialog-act-cross", "cross"),
         ("dialog-act-field", "inside"),
         ("dialog-act", "card-start"),
+        ("dialog-at-cross", "cross"),
     ] {
         let mut runtime = window(story, [800.0, 600.0]);
         open(&mut runtime);

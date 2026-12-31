@@ -11,6 +11,7 @@ use talia_native_parts::values;
 use crate::app::second_machine::Form;
 use crate::app::{App, Main};
 use crate::handoff_view::said;
+use crate::keys::meant;
 use crate::look::{Look, TINY};
 use crate::starts_view::foot;
 
@@ -217,7 +218,8 @@ pub fn dialog(app: &App, form: &Form, dark: bool) -> El {
         &words,
         Variant::Default,
         form.files.is_none(),
-        move |app: &mut App, _: &mut Tx| app.start_adding(&target, count),
+        // Not with the second press of a double click on "Add project and move".
+        meant(move |app: &mut App, _: &mut Tx| app.start_adding(&target, count)),
     );
     let cancel = foot(
         look,

@@ -6,8 +6,10 @@ use talia_native::app::App;
 use talia_native::app::issues::IssueViews;
 use talia_native::scenes;
 
+use crate::double_press::{middle, press, wait};
+use crate::held_keys::has_the_keyboard;
 use crate::starts::press_beside;
-use crate::{scene, scene_in, settle};
+use crate::{FRAME, scene, scene_in, settle};
 
 /// The one of that name, whatever its key says behind a colon.
 fn seen(runtime: &Runtime<App>, name: &str) -> Option<ElementInfo> {
@@ -47,6 +49,14 @@ fn a_press_beside_loses_nothing_that_was_typed() {
     assert!(seen(&runtime, "add-secret").is_some(), "the secret is lost");
 
     crate::still::forget();
+    let mut runtime = scene("add-elsewhere");
+    press_beside(&mut runtime);
+    assert!(
+        seen(&runtime, "add-dialog").is_some(),
+        "the ticks are lost"
+    );
+
+    crate::still::forget();
     let mut runtime = scene("publish");
     press_beside(&mut runtime);
     assert!(
@@ -80,6 +90,64 @@ fn a_press_beside_a_view_s_name_closes_it_only_as_it_was_offered() {
     assert!(seen(&runtime, "view-dialog").is_none(), "it stays");
 }
 
+/// It says that it can be closed, and "Cancel" is off.
+#[test]
+fn a_press_beside_closes_what_is_being_published() {
+    let mut runtime = scene("publish");
+    runtime.click("publish-submit");
+    settle(&mut runtime);
+    let cancel = seen(&runtime, "publish-cancel").expect("the dialog");
+    assert!(cancel.disabled);
+    press_beside(&mut runtime);
+    assert!(seen(&runtime, "publish-dialog").is_none(), "it stays");
+}
+
+/// The first press was for what the question came over.
+#[test]
+fn a_double_click_does_not_clone_and_move() {
+    let mut runtime = scene("add-elsewhere");
+    let go = seen(&runtime, "add-go").expect("the button").rect;
+    let files = |runtime: &mut Runtime<App>, files| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let form = main.handoff.add.as_mut().expect("the question");
+        std::mem::replace(&mut form.files, files)
+    };
+    // While they are listed the button is off, so this press is for nothing.
+    let listed = files(&mut runtime, None);
+    settle(&mut runtime);
+    press(&mut runtime, middle(go));
+    files(&mut runtime, listed);
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
+    press(&mut runtime, middle(go));
+    assert!(seen(&runtime, "add-dialog").is_some(), "it went unread");
+    wait(&mut runtime, 1.1);
+    press(&mut runtime, middle(go));
+    settle(&mut runtime);
+    assert!(seen(&runtime, "add-dialog").is_none(), "it stays");
+}
+
+#[test]
+fn an_answer_on_its_way_dims_not_now() {
+    for (name, held) in [("join-question", false), ("join-question-saving", true)] {
+        crate::still::forget();
+        let runtime = scene(name);
+        let later = seen(&runtime, "join-later").expect("the button");
+        assert_eq!(later.disabled, held, "{name}");
+    }
+}
+
+/// So the second Return on a model's row closes them, and opens no prices.
+#[test]
+fn the_details_of_a_model_open_with_the_keyboard_at_their_cross() {
+    let mut runtime = scene("usage-model");
+    assert!(has_the_keyboard(&runtime, "usage-model-close"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(seen(&runtime, "usage-model").is_none());
+    assert!(seen(&runtime, "usage-prices").is_none());
+}
+
 /// A question is left with a button or Escape alone.
 #[test]
 fn a_press_beside_a_question_does_nothing() {
@@ -99,6 +167,8 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
     let small = (400.0, 360.0);
     for (name, card, buttons) in [
         ("add-secret", "add-secret", ["secret-cancel", "secret-add"]),
+        ("add-elsewhere", "add-dialog", ["add-cancel", "add-go"]),
+        ("issues-view-name", "view-dialog", ["view-cancel", "view-keep"]),
         (
             "handoff",
             "handoff-dialog",

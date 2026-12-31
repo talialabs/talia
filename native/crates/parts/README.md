@@ -185,7 +185,8 @@ these forms:
   lowers the numbers. 24 files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
-  cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
+  cross, unless a field of the body says `autofocus`. A dialog that is only read says
+  `begins_at_cross`, where the first button of its foot does more than close it. A press of the pointer never gives an act the
   keyboard, heard or not: the next space somebody types would press it.
 - What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
 
@@ -214,7 +215,7 @@ these forms:
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
-  leave it going on behind, or do nothing until it is over. An error comes into sight where the window
+  leave it going on behind, or do nothing until it is over (then `Question::held`, which dims "Cancel"). An error comes into sight where the window
   is low. `Dialog::plain` is a body with its own room and scrolling,
   `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
   heading, in the middle of its first line.

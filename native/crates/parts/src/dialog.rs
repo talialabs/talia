@@ -83,6 +83,8 @@ struct Card {
     cross: Option<(String, &'static Icon)>,
     /// What it does, where that is not what Escape does.
     crossed: Option<TxHandler>,
+    /// The cross has the keyboard first.
+    at_cross: bool,
     /// A bar stands beside what scrolls for as long as not all of it fits.
     bar: bool,
     outside: bool,
@@ -114,6 +116,7 @@ impl Card {
             ..kit.ty.ui_medium
         };
         let title = text(self.title.as_str()).font(font).color(paint.words);
+        let title = title.role("heading");
         // The web lets a long heading run under the cross.
         let beside = if self.cross.is_some() {
             DIALOG_CROSS + Square::Lg.bounds().high - DIALOG_PAD
@@ -263,7 +266,8 @@ impl Card {
     fn cross(&mut self, paint: Paint) -> Option<El> {
         let (key, glyph) = self.cross.take()?;
         let edge = Some(DIALOG_CROSS);
-        let first = !self.asks() && !self.acts.is_empty() && self.foot.is_empty();
+        let deletes = !self.asks() && !self.acts.is_empty() && self.foot.is_empty();
+        let first = self.at_cross || deletes;
         let cross = IconButton::new(glyph, "Close")
             .size(Square::Lg)
             .build(paint)
@@ -395,6 +399,7 @@ impl Dialog {
             waits: Vec::new(),
             cross: None,
             crossed: None,
+            at_cross: false,
             bar: false,
             outside: false,
             close: close.into_tx_handler(),
@@ -486,6 +491,14 @@ impl Dialog {
     #[must_use]
     pub fn cross_does<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
         self.0.crossed = Some(press.into_tx_handler());
+        self
+    }
+
+    /// The cross has the keyboard when it opens: where there is nothing to fill in, and Return on the
+    /// first button of the foot would do more than close it.
+    #[must_use]
+    pub fn begins_at_cross(mut self) -> Self {
+        self.0.at_cross = true;
         self
     }
 
@@ -759,6 +772,8 @@ pub struct Question {
     /// What the button does, where that is not what Escape does.
     declines: Option<TxHandler>,
     alone: bool,
+    /// Nobody can say no just now.
+    held: bool,
 }
 
 impl Question {
@@ -779,6 +794,7 @@ impl Question {
             no: (no.0.to_owned(), no.1.to_owned()),
             declines: None,
             alone: false,
+            held: false,
         }
     }
 
@@ -796,6 +812,14 @@ impl Question {
     #[must_use]
     pub fn declines<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
         self.declines = Some(press.into_tx_handler());
+        self
+    }
+
+    /// The button that says no is dimmed and does nothing, as long as a yes is on its way that cannot
+    /// be stopped. It keeps the keyboard. What Escape does then is up to `close`.
+    #[must_use]
+    pub fn held(mut self, held: bool) -> Self {
+        self.held = held;
         self
     }
 
@@ -875,11 +899,17 @@ impl Question {
         }
         let no = Button::new(words)
             .variant(Variant::Secondary)
+            .unavailable(self.held)
             .build(paint)
             .key(key)
-            .on_press(declines)
+            .focusable(true)
             .press_on_return()
             .autofocus();
+        let no = if self.held {
+            no
+        } else {
+            no.on_press(declines)
+        };
         card.foot = vec![if self.alone {
             watched(no, &stood, "no")
         } else {

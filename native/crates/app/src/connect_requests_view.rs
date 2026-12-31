@@ -92,6 +92,7 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
         ("join-later", "Not now"),
     )
     .declines(later)
+    .held(busy)
     .body([compares, about])
     .act(reject);
     let question = if adds {

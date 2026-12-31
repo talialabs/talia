@@ -50,6 +50,8 @@ pub fn dialog(app: &App, look: &Look, main: &Main, shown: &Totals) -> Option<El>
     .body([body(look, main, shown, &data, model)])
     .foot([price(look, model)])
     .cross("usage-model-close", &icons::CLOSE)
+    // Not "Set price": the second Return on the row would open the prices and add one.
+    .begins_at_cross()
     .closes_outside(true);
     let shared = match unpriced(look, model) {
         Some(unpriced) => shared.left(unpriced),
