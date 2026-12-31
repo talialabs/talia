@@ -9,7 +9,8 @@
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::OnceLock;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use rune::{
     App as Host, AppSpec, ClockChangeKind, Cx, El, PointerEvent, PowerEvent, Titlebar, Tx, col, el,
@@ -571,6 +572,7 @@ fn host_in(
         // A test or a picture asks for nothing by itself.
         app.brings_likely = notify;
         if notify {
+            app.steady = uptime;
             app.presence.idle = rune::system_idle_time;
         }
         // Only the app itself installs the command; a test says its own computer.
@@ -604,15 +606,7 @@ fn host_in(
         });
     })
     // What may have cost a connection, or brought a server back.
-    .on_visibility(|app: &mut App, visible, tx| {
-        app.unseen = !visible;
-        app.hold_pictures(tx);
-        if visible {
-            app.window_is_back();
-            app.woke(Wake::Seen);
-            app.look_if_due(0, tx);
-        }
-    })
+    .on_visibility(App::window_seen)
     .on_power(|app: &mut App, event, tx| {
         app.presence.heard(event);
         match event {
@@ -633,7 +627,10 @@ fn host_in(
             app.woke(Wake::Seen);
         }
     })
-    .on_network_change(|app: &mut App, status, _| app.network_changed(status))
+    .on_network_change(|app: &mut App, status, tx| {
+        app.network_changed(status);
+        app.follow_ahead(app.time(), tx);
+    })
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_close(app::closing::closed)
@@ -725,6 +722,13 @@ pub fn clock() -> Millis {
     now.map_or(0, |now| {
         Millis::try_from(now.as_millis()).unwrap_or(Millis::MAX)
     })
+}
+
+/// Since the app began.
+fn uptime() -> Millis {
+    static BEGAN: OnceLock<Instant> = OnceLock::new();
+    let since = BEGAN.get_or_init(Instant::now).elapsed().as_millis();
+    Millis::try_from(since).unwrap_or(Millis::MAX)
 }
 
 /// The panes side by side, each with its tabs, in `room` points across, whichever server each is
@@ -999,6 +1003,7 @@ fn hears_every_press() -> El {
         .modal_exempt(true)
         .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
             let place = [at.window_x, at.window_y];
+            app.hand_line_over();
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
             app.rename_next = None;

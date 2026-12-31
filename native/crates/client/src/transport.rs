@@ -7,7 +7,7 @@
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::{Pin, pin};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -33,15 +33,20 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 /// Has a connection thrown away with what the system still holds of it, once it is let go of. Closed
 /// as usual, all that was written goes on to the other end, however much later that hears again.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Cut(Arc<AtomicBool>);
+pub(crate) struct Cut {
+    is_cut: Arc<AtomicBool>,
+    /// How many bytes of the server's packed messages were unpacked so far. None are counted where
+    /// it packs nothing.
+    pub(crate) unpacked: Arc<AtomicU64>,
+}
 
 impl Cut {
     pub(crate) fn cut(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.is_cut.store(true, Ordering::Relaxed);
     }
 
     pub(crate) fn is_cut(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.is_cut.load(Ordering::Relaxed)
     }
 }
 

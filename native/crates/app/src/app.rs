@@ -402,6 +402,8 @@ pub struct App {
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
+    /// A time that nobody can set back, for how long something took. A scene has only its clock.
+    pub steady: fn() -> Millis,
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
     /// Movies ended with their server's screen, to be said.
@@ -636,6 +638,8 @@ pub struct Main {
     pub(crate) aside: bool,
     /// The threads it was told to load ahead.
     ahead: Vec<String>,
+    /// How many messages were sent there.
+    sent: u64,
     /// Whether other servers are on the window beside it.
     pub(crate) beside: beside::Beside,
     /// A link gave another thread the keyboard: [`crate::pane_view::note_link`] has not looked yet.
@@ -1058,6 +1062,7 @@ impl App {
             no_search: rune_kit::ComboboxState::default(),
             now: clock(),
             clock,
+            steady: clock,
             window_frame: window_frame::State::new(&store),
             parting: None,
             recorded: Vec::new(),
@@ -1202,6 +1207,7 @@ impl App {
     /// Reads the time from `clock`, for scenes that show something under way.
     pub(crate) fn hold_clock(&mut self, clock: fn() -> Millis) {
         self.clock = clock;
+        self.steady = clock;
         self.now = clock();
     }
 
@@ -2262,12 +2268,14 @@ impl Main {
                 details: Arc::default(),
                 catalog: Arc::default(),
                 branches: Arc::default(),
+                brought: Default::default(),
             },
             search: TextEdit::new(""),
             sidebar_hidden: false,
             list_gave_way: None,
             aside: false,
             ahead: Vec::new(),
+            sent: 0,
             beside: beside::Beside::default(),
             left_by_link: false,
             alternate_held: false,
@@ -2446,6 +2454,7 @@ impl Main {
     }
 
     pub fn act(&mut self, action: Action) {
+        self.sent += u64::from(matches!(action, Action::Send { .. }));
         match &mut self.server {
             Server::Live(client) => client.act(action),
             Server::Scripted(actions) => {
@@ -2576,6 +2585,8 @@ impl Main {
             details,
             catalog,
             branches,
+            // Only counted.
+            brought: _,
         } = &self.view;
         let still = |now: &Option<Arc<ThreadView>>, was: &Option<Arc<ThreadView>>| match (now, was)
         {

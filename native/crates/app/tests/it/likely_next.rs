@@ -2,10 +2,14 @@
 
 use std::sync::Arc;
 
-use rune::{NetworkKind, NetworkStatus, Runtime};
-use talia_native::app::{App, poll};
+use rune::{Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
+use talia_native::app::{App, Server, poll};
+use talia_native::scenes;
+use talia_native_client::client::Brought;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{ShellView, ThreadState};
-use talia_native_client::{Action, Beside};
+use talia_native_client::thread::ThreadView;
+use talia_native_client::{Action, Beside, View};
 
 use crate::list_motion::told;
 use crate::window::actions;
@@ -27,7 +31,11 @@ fn passes(runtime: &mut Runtime<App>, millis: f64) {
 }
 
 fn asked(runtime: &Runtime<App>) -> Vec<Vec<&str>> {
-    { actions(runtime).iter() }
+    ahead_of(actions(runtime))
+}
+
+fn ahead_of(actions: &[Action]) -> Vec<Vec<&str>> {
+    { actions.iter() }
         .filter_map(|action| match action {
             Action::Ahead(threads) => Some(threads.iter().map(String::as_str).collect()),
             _ => None,
@@ -41,20 +49,45 @@ fn comes(runtime: &mut Runtime<App>, id: &str) {
 }
 
 fn is_beside(runtime: &mut Runtime<App>, id: &str, copied: bool) {
+    put_beside(runtime, id, |thread| {
+        (thread.loaded, thread.behind, thread.copied) = (true, false, copied);
+    });
+}
+
+fn put_beside(runtime: &mut Runtime<App>, id: &str, change: impl FnOnce(&mut ThreadView)) {
+    hears(runtime, |view| {
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        id.clone_into(&mut thread.id);
+        change(&mut thread);
+        let one = Beside {
+            thread: Arc::new(thread),
+            changes: None,
+            no_repository: false,
+            details: Arc::default(),
+        };
+        view.beside = Arc::new([(id.to_owned(), one)].into());
+    });
+}
+
+/// The client of the shown server says something else than before.
+fn hears(runtime: &mut Runtime<App>, change: impl FnOnce(&mut View)) {
     let main = runtime.state.main_mut().expect("the main screen");
     let mut view = main.view.clone();
-    let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
-    id.clone_into(&mut thread.id);
-    (thread.loaded, thread.behind, thread.copied) = (true, false, copied);
-    let one = Beside {
-        thread: Arc::new(thread),
-        changes: None,
-        no_repository: false,
-        details: Arc::default(),
-    };
-    view.beside = Arc::new([(id.to_owned(), one)].into());
+    change(&mut view);
     main.show_at_once(view);
     passes(runtime, 1.0);
+}
+
+fn open_thread(view: &mut View) -> &mut ThreadView {
+    Arc::make_mut(view.thread.as_mut().expect("a thread"))
+}
+
+/// The third thread is under way.
+fn under_way() -> Runtime<App> {
+    let mut runtime = app();
+    passes(&mut runtime, 1.0);
+    assert_eq!(asked(&runtime), [["t3"]]);
+    runtime
 }
 
 fn news(shell: &mut ShellView, id: &str, state: ThreadState) {
@@ -110,6 +143,186 @@ fn a_slow_machine_is_left_alone() {
     });
     passes(&mut runtime, 60_000.0);
     assert_eq!(asked(&runtime).len(), 2);
+    // Not the same one first again: the others have their turn.
+    passes(&mut runtime, 540_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t4"]));
+    comes(&mut runtime, "t4");
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t5"]));
+    told(&mut runtime, |shell| {
+        news(shell, "t3", ThreadState::Completed)
+    });
+    comes(&mut runtime, "t5");
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+}
+
+#[test]
+fn one_that_is_refused_lets_the_next_one_come_at_once() {
+    let mut runtime = under_way();
+    put_beside(&mut runtime, "t3", |thread| {
+        thread.loaded = false;
+        thread.problem = Some("It cannot be read.".to_owned());
+    });
+    assert_eq!(asked(&runtime), [["t3"], ["t4"]]);
+}
+
+/// By its key, the palette or a notification: then its client has it as the open one.
+#[test]
+fn one_that_is_opened_while_it_comes_is_no_fault_of_the_machine() {
+    let mut runtime = under_way();
+    hears(&mut runtime, |view| {
+        let thread = open_thread(view);
+        "t3".clone_into(&mut thread.id);
+        thread.behind = true;
+    });
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+    passes(&mut runtime, 5_000.0);
+    assert_eq!(asked(&runtime).len(), 2, "that one is still coming");
+    hears(&mut runtime, |view| open_thread(view).behind = false);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t4"]));
+}
+
+#[test]
+fn a_connection_that_is_lost_is_no_slow_line() {
+    let mut runtime = under_way();
+    hears(&mut runtime, |view| {
+        view.connection = Connection::Connecting { failures: 0 };
+    });
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+    passes(&mut runtime, 5_000.0);
+    hears(&mut runtime, |view| {
+        view.connection = Connection::Connected { failures: 0 };
+    });
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![], vec!["t3"]]);
+}
+
+/// Its old messages are shown meanwhile, on this machine or on another one.
+#[test]
+fn it_gives_way_to_a_thread_that_opens_from_its_copy() {
+    for behind in [false, true] {
+        let mut runtime = under_way();
+        let is_old = |view: &mut View, old: bool| {
+            let thread = open_thread(view);
+            (thread.behind, thread.copied) = (old && behind, old && !behind);
+        };
+        hears(&mut runtime, |view| is_old(view, true));
+        assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+        hears(&mut runtime, |view| is_old(view, false));
+        assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+    }
+}
+
+#[test]
+fn a_thread_without_a_connection_is_not_waited_for() {
+    let mut runtime = under_way();
+    runtime.state.put_aside_scripted("env-far");
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(name, _)| *name == "light")
+        .expect("the scene");
+    fill(&mut runtime.state);
+    runtime.state.name_scripted("env-near");
+    let far = |runtime: &mut Runtime<App>, connection: Connection| {
+        let far = runtime.state.scripted_aside("env-far").expect("Far");
+        let mut view = far.view.clone();
+        view.connection = connection;
+        view.shell = Arc::default();
+        open_thread(&mut view).behind = true;
+        far.show_at_once(view);
+        passes(runtime, 1.0);
+    };
+    far(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(asked(&runtime).last().map_or(0, Vec::len), 0);
+    far(&mut runtime, Connection::Connecting { failures: 0 });
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+}
+
+#[test]
+fn a_press_or_a_key_goes_first_and_the_pointer_alone_does_not() {
+    let presses: [fn(&mut Runtime<App>); 2] = [
+        |runtime| {
+            runtime.pointer_down(700.0, 400.0);
+            runtime.pointer_up(700.0, 400.0);
+        },
+        |runtime| {
+            runtime.key(KeyEvent::from(Key::Function(9)));
+        },
+    ];
+    for press in presses {
+        let mut runtime = under_way();
+        runtime.pointer_move(700.0, 400.0);
+        passes(&mut runtime, 1.0);
+        assert_eq!(asked(&runtime).len(), 1, "it only moved");
+        press(&mut runtime);
+        passes(&mut runtime, 1.0);
+        assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+        passes(&mut runtime, 1_900.0);
+        assert_eq!(asked(&runtime).len(), 2, "it did not rest");
+        passes(&mut runtime, 200.0);
+        assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+    }
+}
+
+#[test]
+fn nothing_goes_on_for_a_window_that_is_hidden() {
+    let mut runtime = under_way();
+    runtime.update(|app, tx| app.window_seen(false, tx));
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+    passes(&mut runtime, 10_000.0);
+    assert_eq!(asked(&runtime).len(), 2);
+    runtime.update(|app, tx| app.window_seen(true, tx));
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+}
+
+#[test]
+fn it_ends_when_another_server_is_paired() {
+    let mut runtime = under_way();
+    runtime.state.put_aside_scripted("env-far");
+    passes(&mut runtime, 1.0);
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let Server::Scripted(actions) = &far.server else {
+        panic!("a scripted server");
+    };
+    assert_eq!(ahead_of(actions), [vec!["t3"], vec![]]);
+}
+
+thread_local! {
+    static UP: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn a_clock_that_is_set_back_does_not_keep_it_going() {
+    let mut runtime = app();
+    runtime.state.steady = || UP.get();
+    UP.set(10_000);
+    passes(&mut runtime, 1.0);
+    assert_eq!(asked(&runtime), [["t3"]]);
+    UP.set(14_000);
+    passes(&mut runtime, -3_600_000.0);
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+}
+
+/// What came is told by the client, as many bytes as were on the line.
+#[test]
+fn one_that_is_too_large_is_let_go_and_no_more_than_ten_megabytes_come_in_an_hour() {
+    let mut runtime = under_way();
+    let brings = |runtime: &mut Runtime<App>, id: &str, bytes: u64, all: u64| {
+        hears(runtime, |view| {
+            let threads = vec![(id.to_owned(), bytes)];
+            view.brought = Brought { all, threads };
+        });
+    };
+    brings(&mut runtime, "t3", 1_000_000, 1_000_000);
+    assert_eq!(asked(&runtime).len(), 1);
+    brings(&mut runtime, "t3", 1_000_001, 1_000_001);
+    assert_eq!(asked(&runtime), [["t3"], ["t4"]]);
+    // The rest of the third had been sent before it was let go.
+    brings(&mut runtime, "t4", 100_000, 9_000_001);
+    assert_eq!(asked(&runtime).len(), 2);
+    comes(&mut runtime, "t4");
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    passes(&mut runtime, 3_600_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    passes(&mut runtime, 60_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t5"]));
 }
 
 #[test]
@@ -123,4 +336,8 @@ fn nothing_comes_over_a_metered_line() {
     runtime.state.network_changed(wifi);
     passes(&mut runtime, 1.0);
     assert_eq!(asked(&runtime), [["t3"]]);
+    // It becomes one while a thread is under way.
+    runtime.state.network_changed(metered);
+    passes(&mut runtime, 1.0);
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
 }

@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ShellView, ThreadRow, ThreadState};
@@ -27,14 +27,22 @@ const MOST: usize = 5;
 /// A line over which one takes longer is slow: it is ended, and that machine is left alone.
 const PATIENCE: Millis = 4_000;
 const LEFT_ALONE: Millis = 10 * 60_000;
-/// How many of a machine in an hour. A server sends the last ten turns of a thread at most.
-const AN_HOUR: usize = 40;
 const HOUR: Millis = 60 * 60_000;
+/// How many of a machine in an hour: also what brings nothing is work for its server.
+const AN_HOUR: usize = 40;
+/// How many bytes over the line in an hour, of each machine. What the pointer loaded ahead counts
+/// too.
+const BYTES_AN_HOUR: u64 = 10_000_000;
+/// A thread of which more comes is let go. What its server has sent by then still arrives, and is
+/// counted.
+const BYTES_A_THREAD: u64 = 1_000_000;
+/// The bytes are summed up over so long.
+const SPAN: Millis = 60_000;
 
 /// A server and its thread.
 pub(super) type Row = (Arc<str>, String);
 
-/// How a thread was when it was brought: another one is news.
+/// How a thread was when it was asked for: another one is news.
 type State = (Millis, bool);
 
 fn state_of(row: &ThreadRow) -> State {
@@ -56,15 +64,68 @@ pub(crate) struct LikelyNext {
     /// The last input, and when it was seen.
     input: Option<Instant>,
     touched: Millis,
+    /// Somebody pressed something since it was looked last.
+    pressed: bool,
+    /// How many messages were sent, to every server ([`Main::sent`]).
+    sent: u64,
 }
 
 #[derive(Default)]
 struct Machine {
     /// The list that was looked at last, with nothing left to bring.
     looked: Weak<ShellView>,
-    had: HashMap<String, State>,
+    /// How each was when it was brought, or when that was tried in vain.
+    tried: HashMap<String, State>,
     asked: Vec<Millis>,
     not_before: Millis,
+    /// What its client had counted when it was looked last (`Brought::all`).
+    counted: u64,
+    /// What came in each span, by its beginning.
+    came: Vec<(Millis, u64)>,
+}
+
+impl Machine {
+    fn count(&mut self, all: u64, now: Millis) {
+        // Another client begins at nothing.
+        let more = all.checked_sub(self.counted).unwrap_or(all);
+        self.counted = all;
+        if more == 0 {
+            return;
+        }
+        match self.came.last_mut() {
+            Some((since, bytes)) if *since + SPAN > now => *bytes += more,
+            _ => self.came.push((now, more)),
+        }
+    }
+
+    /// Notes that one is asked for now, unless there were too many in the last hour or too much
+    /// came. Then it is left alone until the first of them is an hour ago.
+    fn may_ask(&mut self, now: Millis) -> bool {
+        self.asked.retain(|at| at + HOUR > now);
+        self.came.retain(|(since, _)| since + SPAN + HOUR > now);
+        let came: u64 = self.came.iter().map(|(_, bytes)| bytes).sum();
+        if self.asked.len() >= AN_HOUR {
+            self.not_before = self.asked[0] + HOUR;
+            return false;
+        }
+        if came + BYTES_A_THREAD > BYTES_AN_HOUR {
+            self.not_before = self.came[0].0 + SPAN + HOUR;
+            return false;
+        }
+        self.asked.push(now);
+        true
+    }
+}
+
+/// How it is with the one under way.
+enum Course {
+    GoesOn,
+    /// All of it is there, or it is not to be had. It is asked for again when it has news.
+    Over,
+    /// The same, and the line is slow.
+    Slow,
+    /// Something else goes first, which says nothing of the thread or its machine.
+    GivesWay,
 }
 
 /// Of one machine, those that are most likely opened next, the likeliest first.
@@ -87,8 +148,34 @@ fn likeliest<'a>(shell: &'a ShellView, shown: &HashSet<&str>) -> Vec<&'a ThreadR
     rows.into_iter().map(|(_, row)| row).take(MOST).collect()
 }
 
-fn is_there(thread: &ThreadView) -> bool {
+/// The server has said that nothing of it is missing.
+pub(super) fn is_there(thread: &ThreadView) -> bool {
     thread.loaded && !thread.behind && !thread.copied
+}
+
+pub(super) fn is_connected(screen: &Main) -> bool {
+    matches!(screen.view.connection, Connection::Connected { .. })
+}
+
+/// `held`: nothing is to be brought now.
+fn course(screen: &Main, thread: &str, until: Millis, now: Millis, held: bool) -> Course {
+    let view = &screen.view;
+    let one = view.beside.get(thread).map(|one| &one.thread);
+    let mut brought = view.brought.threads.iter();
+    let bytes = { brought.find(|(id, _)| id == thread) }.map_or(0, |(_, bytes)| *bytes);
+    if one.is_some_and(|one| is_there(one) || one.problem.is_some()) || bytes > BYTES_A_THREAD {
+        return Course::Over;
+    }
+    // One that was opened meanwhile is followed for itself.
+    let is_open = view.thread.as_ref().is_some_and(|one| one.id == thread);
+    if held || is_open || !is_connected(screen) || view.shell.thread(thread).is_none() {
+        return Course::GivesWay;
+    }
+    if until <= now {
+        Course::Slow
+    } else {
+        Course::GoesOn
+    }
 }
 
 impl LikelyNext {
@@ -101,20 +188,21 @@ impl LikelyNext {
     pub(super) fn is_under_way(&self) -> bool {
         self.now.is_some()
     }
-
-    fn begin(&mut self, row: Row, state: State, now: Millis) {
-        let machine = self.machines.entry(Arc::clone(&row.0)).or_default();
-        machine.asked.push(now);
-        self.now = Some((row, state, now + PATIENCE));
-    }
 }
 
 impl App {
-    /// Ends what is there or takes too long, and begins the next. Returns when to look again.
-    pub(super) fn tick_likely(&mut self, now: Millis, busy: bool) -> Option<Millis> {
+    /// A press or a key: what it asks for goes before what may be wanted later.
+    pub(crate) fn hand_line_over(&mut self) {
+        self.likely.pressed = true;
+    }
+
+    /// Ends what is there or takes too long, and begins the next. Returns how long until it looks
+    /// again.
+    pub(super) fn tick_likely(&mut self, busy: bool) -> Option<Duration> {
         if !self.brings_likely {
             return None;
         }
+        let now = (self.steady)();
         let input = rune::last_input();
         if input != self.likely.input {
             self.likely.input = input;
@@ -123,40 +211,56 @@ impl App {
         let mut likely = std::mem::take(&mut self.likely);
         let due = self.look_for_likely(&mut likely, now, busy);
         self.likely = likely;
-        due
+        due.map(|due| Duration::from_millis(u64::try_from(due - now).unwrap_or_default()))
     }
 
     fn look_for_likely(&self, likely: &mut LikelyNext, now: Millis, busy: bool) -> Option<Millis> {
-        let main = self.main()?;
+        let Some(main) = self.main() else {
+            likely.now = None;
+            return None;
+        };
         let screens: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        for (server, screen) in &screens {
+            let machine = likely.machines.entry((*server).into()).or_default();
+            machine.count(screen.view.brought.all, now);
+        }
+        let sent: u64 = screens.iter().map(|(_, screen)| screen.sent).sum();
+        let sends = std::mem::replace(&mut likely.sent, sent) != sent;
+        let gives_way = std::mem::take(&mut likely.pressed) || sends;
+        if gives_way {
+            likely.touched = now;
+        }
+        let costs = self
+            .network
+            .is_some_and(|it| !it.online || it.expensive || it.constrained);
+        let held = busy || self.unseen || costs;
         if let Some(((server, thread), state, until)) = &likely.now {
             let screen = screens.iter().find(|(id, _)| **id == **server);
-            let there = screen
-                .and_then(|(_, screen)| screen.view.beside.get(thread))
-                .is_some_and(|one| is_there(&one.thread));
-            // What the person wants goes first, and may be this very thread.
-            if !there && !busy && *until > now && screen.is_some() {
-                return Some(*until);
-            }
+            let course = screen.map_or(Course::GivesWay, |(_, screen)| {
+                course(screen, thread, *until, now, held || gives_way)
+            });
             let machine = likely.machines.entry(Arc::clone(server)).or_default();
-            if there {
-                machine.had.insert(thread.clone(), *state);
-            } else if *until <= now {
-                machine.not_before = now + LEFT_ALONE;
+            match course {
+                Course::GoesOn => return Some(*until),
+                Course::GivesWay => {}
+                Course::Over => {
+                    machine.tried.insert(thread.clone(), *state);
+                }
+                Course::Slow => {
+                    machine.tried.insert(thread.clone(), *state);
+                    machine.not_before = now + LEFT_ALONE;
+                }
             }
             likely.now = None;
         }
         // It is looked again with the next news or input, both of which come here.
-        let costs = self
-            .network
-            .is_some_and(|it| !it.online || it.expensive || it.constrained);
-        if busy || self.unseen || costs {
+        if held {
             return None;
         }
         for (server, screen) in screens {
             let shell = &screen.view.shell;
-            let connected = matches!(screen.view.connection, Connection::Connected { .. });
-            if !connected || !shell.loaded || shell.copied || self.is_this_computer(server) {
+            let is_ready = is_connected(screen) && shell.loaded && !shell.copied;
+            if !is_ready || self.is_this_computer(server) {
                 continue;
             }
             let server: Arc<str> = server.into();
@@ -172,27 +276,25 @@ impl App {
                 .collect();
             let shown: HashSet<&str> = shown.iter().map(|one| &*one.id).collect();
             for row in shell.threads.iter().filter(|row| whole.contains(&*row.id)) {
-                machine.had.insert(row.id.clone(), state_of(row));
+                machine.tried.insert(row.id.clone(), state_of(row));
             }
             let next = { likeliest(shell, &shown).into_iter() }
-                .find(|row| machine.had.get(&row.id) != Some(&state_of(row)));
+                .find(|row| machine.tried.get(&row.id) != Some(&state_of(row)));
             let Some(row) = next else {
                 machine.looked = Arc::downgrade(shell);
-                machine.had.retain(|id, _| shell.thread(id).is_some());
+                machine.tried.retain(|id, _| shell.thread(id).is_some());
                 continue;
             };
             let rested = likely.touched + REST;
             if rested > now {
                 return Some(rested);
             }
-            machine.asked.retain(|at| at + HOUR > now);
-            if machine.asked.len() >= AN_HOUR {
-                machine.not_before = machine.asked[0] + HOUR;
+            if !machine.may_ask(now) {
                 continue;
             }
-            let state = state_of(row);
-            likely.begin((server, row.id.clone()), state, now);
-            return Some(now + PATIENCE);
+            let (state, until) = (state_of(row), now + PATIENCE);
+            likely.now = Some(((server, row.id.clone()), state, until));
+            return Some(until);
         }
         None
     }

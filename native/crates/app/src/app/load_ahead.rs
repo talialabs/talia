@@ -14,6 +14,7 @@ use talia_native_client::thread::Older;
 use talia_native_client::time::Millis;
 
 use super::App;
+use super::likely_next::{is_connected, is_there};
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(274);
 const LIKELY: WakeKey = WakeKey::new(275);
@@ -133,26 +134,28 @@ impl App {
         self.follow_ahead(now, tx);
     }
 
-    /// The messages of a thread on the window are on their way.
+    /// The messages of a thread on the window are on their way, or what is new in its copy is.
+    /// Without a connection nothing is.
     fn is_opening(&self) -> bool {
         let screens = self
             .main()
             .into_iter()
             .flat_map(|main| self.every_screen(main));
-        { screens.filter_map(|(_, screen)| screen.view.thread.as_ref()) }
-            .any(|one| !one.loaded && one.problem.is_none() || one.older == Older::Loading)
+        { screens.filter(|(_, screen)| is_connected(screen)) }
+            .flat_map(|(_, screen)| screen.threads_on_screen())
+            .any(|one| one.problem.is_none() && !is_there(one) || one.older == Older::Loading)
     }
 
     /// Begins what is to be loaded now, and lets go of what is not.
-    pub(super) fn follow_ahead(&mut self, now: Millis, tx: &mut Tx) {
+    pub(crate) fn follow_ahead(&mut self, now: Millis, tx: &mut Tx) {
         let scrolled = self.rows.scrolled_by();
         if let Some(due) = self.ahead.tick(now, scrolled) {
             tx.wake_at_unix_key(WAKE, due);
         }
         // One that the pointer asks for or that is being opened goes before those.
         let busy = !self.ahead.held.is_empty() || self.is_opening();
-        if let Some(due) = self.tick_likely(now, busy) {
-            tx.wake_at_unix_key(LIKELY, due);
+        if let Some(wait) = self.tick_likely(busy) {
+            tx.wake_after_key(LIKELY, wait);
         }
         if self.ahead.held.is_empty() && !self.ahead.told && !self.likely.is_under_way() {
             return;

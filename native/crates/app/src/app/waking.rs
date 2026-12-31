@@ -1,7 +1,7 @@
 //! What tells every connection, of the servers that are not shown too, to try at once or to ask
 //! whether it still is one (upstream's `connection/platform.ts`).
 
-use rune::NetworkStatus;
+use rune::{NetworkStatus, Tx};
 use talia_native_client::{Action, Wake};
 
 use super::{App, Screen};
@@ -16,6 +16,18 @@ impl App {
         }
         self.ssh_woke(wake);
         self.look_at_connect_again();
+    }
+
+    /// The window came to be seen, or is seen no longer.
+    pub fn window_seen(&mut self, visible: bool, tx: &mut Tx) {
+        self.unseen = !visible;
+        self.hold_pictures(tx);
+        if visible {
+            self.window_is_back();
+            self.woke(Wake::Seen);
+            self.look_if_due(0, tx);
+        }
+        self.follow_ahead(self.time(), tx);
     }
 
     /// The system says something of the network.
