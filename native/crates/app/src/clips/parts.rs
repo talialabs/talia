@@ -236,16 +236,16 @@ impl Parts {
         Some(part.1[from..until].to_vec())
     }
 
-    /// The bytes from `first` to `last`, of which some before may come too, and the last may not. With
-    /// `on` the ones after them are asked for as well.
+    /// The bytes from `first` to `last`. Some before may come too, and the last may not, but `offset` is
+    /// always there. With `on` the ones after them are asked for as well.
     fn part(
         &self,
-        first: u64,
+        (first, offset): (u64, u64),
         last: u64,
         on: bool,
         goes_on: &mut Option<(u64, Option<Answer>)>,
     ) -> io::Result<Part> {
-        let part = self.had(first, last, on, goes_on);
+        let part = self.had((first, offset), last, on, goes_on);
         match &part {
             Ok((_, bytes)) => {
                 (self.read).fetch_add(bytes.len() as u64, Ordering::Relaxed);
@@ -259,7 +259,7 @@ impl Parts {
 
     fn had(
         &self,
-        first: u64,
+        (first, offset): (u64, u64),
         last: u64,
         on: bool,
         goes_on: &mut Option<(u64, Option<Answer>)>,
@@ -269,7 +269,7 @@ impl Parts {
         let start = near.as_ref().map_or(first, |(at, _)| *at);
         let on = on || near.is_some();
         if let Some((at, Some(mut answer))) = near
-            && at + answer.left > first
+            && at + answer.left > offset
             && let Ok(bytes) = answer.take((last + 1 - at).min(answer.left))
         {
             let answer = Some(answer).filter(|answer| answer.left > 0);
@@ -355,7 +355,7 @@ impl ByteStream for Parts {
                 .min(next.min().unwrap_or(size));
             let on =
                 run_before(got, first) >= LONGEST && self.from.wish.started.load(Ordering::Relaxed);
-            got.push(self.part(first, until - 1, on, goes_on)?);
+            got.push(self.part((first, offset), until - 1, on, goes_on)?);
             let held = |got: &[Part]| got.iter().map(|part| part.1.len() as u64).sum::<u64>();
             while got.len() > self.stays + 1 && held(&got[self.stays..]) > HELD {
                 got.remove(self.stays);
@@ -727,6 +727,25 @@ mod tests {
             // And the sound of each second at most.
             assert!(asked.len() <= 8 + file.len() / apart, "{apart}: {asked:?}");
         }
+    }
+
+    #[test]
+    fn the_rest_of_an_answer_that_ends_before_what_is_read_is_not_taken_for_it() {
+        let file: Vec<u8> = { (0..=250).cycle() }.take(3_000_000).collect();
+        let (host, _) = relay(file.clone());
+        let parts = open(host);
+        parts.from.wish.started.store(true, Ordering::Relaxed);
+        // It ends within a block, and the byte that is read is in the same one, after its end.
+        let (from, end) = (1_000_000, 1_020_000);
+        let answer = parts.from.asked(from, end - 1).expect("an answer");
+        parts.got.lock().expect("parts").goes_on = Some((from, Some(answer)));
+        for at in [end + 1_000, from, end - 1, end] {
+            let mut byte = [0];
+            let count = parts.read_at(at, &mut byte).expect("a part");
+            let there = usize::try_from(at).expect("a place");
+            assert_eq!((count, byte[0]), (1, file[there]), "{at}");
+        }
+        assert!(!parts.broke());
     }
 
     #[test]
