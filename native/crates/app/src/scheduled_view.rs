@@ -6,6 +6,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form;
 use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
@@ -472,18 +473,12 @@ impl On {
 }
 
 fn badge(look: &Look, run: Run, label: &str) -> El {
-    let color = match run {
-        Run::Failed => look.failed,
-        Run::Succeeded => look.done,
-        _ => look.muted,
+    let tone = match run {
+        Run::Failed => Tone::Of(look.failed),
+        Run::Succeeded => Tone::Of(look.done),
+        _ => Tone::Plain,
     };
-    row()
-        .h(18.0)
-        .px(6.0)
-        .radius(values::BADGE)
-        .border(1.0, look.line)
-        .items_center()
-        .child(text(label.to_owned()).font(TINY_MEDIUM).color(color))
+    Badge::new(label).tone(tone).build(look.paint())
 }
 
 /// To the one thread the runs of a task go to.

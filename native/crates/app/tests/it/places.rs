@@ -1404,12 +1404,16 @@ fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
     folders(&mut runtime, "~/", &["notes", "work"]);
     press(&mut runtime, Key::Down);
     let keys = if cfg!(target_os = "macos") {
-        "⌘ ↵"
+        "Command Enter"
     } else {
-        "Ctrl ↵"
+        "Ctrl Enter"
     };
     let elements = runtime.elements();
-    assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
+    assert!(
+        elements
+            .iter()
+            .any(|one| one.label.as_deref() == Some(keys))
+    );
 }
 
 /// The list of one thread is not made again from the words of another.
