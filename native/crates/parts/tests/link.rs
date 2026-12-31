@@ -250,8 +250,15 @@ fn a_press_and_the_keyboard_do_what_it_says_but_not_while_it_is_off() {
         runtime.state.presses
     };
     assert_eq!(press(&mut runtime), 2);
+    // The line belongs to the words: a press on it is one on them.
+    let [x, y, wide, high] = line(&runtime).expect("the line").rect;
+    runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+    runtime.pointer_down(x + wide / 2.0, y + high / 2.0);
+    runtime.pointer_up(x + wide / 2.0, y + high / 2.0);
+    rest(&mut runtime);
+    assert_eq!(runtime.state.presses, 3);
     change(&mut runtime, |page| page.disabled = true);
-    assert_eq!(press(&mut runtime), 2);
+    assert_eq!(press(&mut runtime), 3);
     assert!(line(&runtime).is_none());
     assert!((link(&runtime).opacity - values::DIMMED).abs() < 0.001);
 }

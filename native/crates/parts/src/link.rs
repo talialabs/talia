@@ -190,8 +190,8 @@ impl Link {
                 .pin(edge, Some((foot + under).round()), edge, None)
                 .h(LINE)
                 .fill(lit.unwrap_or(rest))
-                .inert()
                 .group_opacity(0.0, 1.0);
+            // Not `inert`: Rune does not light such a one where it has a movement of its own.
             at_once(line)
         });
         let name = self.name.unwrap_or_else(|| self.words.clone());
