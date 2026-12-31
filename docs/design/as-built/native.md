@@ -4534,7 +4534,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   Where the server does not say the state, the first 16 KiB and, where they are here, the last are compared: a file of the same
   size with both alike is taken for the same. Another one is opened anew from its beginning (`Clip::changed`), with "Loading…"
   until its picture is there. If that changes again, somebody is writing it, and the player reads the address itself.
-- What is read on and on past 464 KiB comes in one answer. Part by part, a server at 62 ms whose files the relay cannot keep would
+- Of a video that was started, what is read on and on past 464 KiB comes in one answer. Part by part, a server at 62 ms whose files the relay cannot keep would
   give 12 Mbit/s at most.
 - What it asks for: 16 KiB, which the relay has from its own first question, then 64 KiB more and, at the same time, the
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told

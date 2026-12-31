@@ -46,6 +46,8 @@ struct Told {
 /// What reads the file here, and whoever waits for it.
 pub(super) struct Wish {
     pub(super) wanted: AtomicBool,
+    /// Somebody has started it. Until then no more comes than is read.
+    pub(super) started: AtomicBool,
     /// So many bytes came in all.
     pub(super) came: AtomicU64,
 }
@@ -54,6 +56,7 @@ impl Default for Wish {
     fn default() -> Self {
         Self {
             wanted: AtomicBool::new(true),
+            started: AtomicBool::new(false),
             came: AtomicU64::new(0),
         }
     }
@@ -322,7 +325,8 @@ impl ByteStream for Parts {
             let until = (offset + into.len() as u64)
                 .max(first + (2 * before).clamp(LEAST, LONGEST))
                 .min(next.min().unwrap_or(size));
-            let part = self.part(first, until - 1, before >= LONGEST, goes_on)?;
+            let on = before >= LONGEST && self.from.wish.started.load(Ordering::Relaxed);
+            let part = self.part(first, until - 1, on, goes_on)?;
             got.push((first, part));
             let held = |got: &[Part]| got.iter().map(|part| part.1.len() as u64).sum::<u64>();
             while got.len() > self.stays + 1 && held(&got[self.stays..]) > HELD {
@@ -624,6 +628,7 @@ mod tests {
         let file: Vec<u8> = { (0..=250).cycle() }.take(6_000_000).collect();
         let (host, asked) = relay(file.clone());
         let parts = open(host);
+        parts.from.wish.started.store(true, Ordering::Relaxed);
         let mut bytes = vec![0; 100_000];
         for at in (0..file.len()).step_by(bytes.len()) {
             let mut done = 0;
@@ -649,6 +654,20 @@ mod tests {
         assert_eq!(asked.lock().expect("notes").len(), before, "the beginning");
         assert!(parts.read_at(200_000, &mut bytes).is_ok());
         assert_eq!(asked.lock().expect("notes").len(), before + 1, "came anew");
+    }
+
+    #[test]
+    fn of_one_that_nobody_has_started_only_what_is_read_is_asked_for() {
+        let (host, asked) = relay(vec![1; 3_000_000]);
+        let parts = open(host);
+        let mut at = 0;
+        while at < 1_500_000 {
+            let some = parts.read_at(at, &mut [0; 100_000]);
+            at += some.expect("a part") as u64;
+        }
+        let asked = asked.lock().expect("notes");
+        let most = asked.iter().map(|(first, last)| last + 1 - first).max();
+        assert_eq!(most, Some(262_144));
     }
 
     #[test]

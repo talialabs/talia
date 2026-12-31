@@ -300,6 +300,7 @@ impl Clip for Film {
 
     fn play(&self) {
         self.started.set(true);
+        self.look.wish.started.store(true, Ordering::Relaxed);
         self.look_again();
         // Its picture is on its way, and comes sooner than a player that reads the file again.
         let comes = self.look.found.get().is_none() && self.there().is_none();
