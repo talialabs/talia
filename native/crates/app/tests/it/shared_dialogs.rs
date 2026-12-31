@@ -148,3 +148,41 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
         }
     }
 }
+
+/// Both choices of "Publish repository", under each other, over a foot that stays.
+#[test]
+fn both_choices_of_a_new_repository_can_be_read_in_the_smallest_window() {
+    let small = (400.0, 360.0);
+    let mut runtime = scene_in("publish", small, || scenes::NOW);
+    let whole = |one: &ElementInfo| {
+        let mut sides = one.rect.iter().zip(one.visible);
+        sides.all(|(a, b)| (a - b).abs() < 1.0)
+    };
+    let choices = ["publish-visibility", "publish-protocol"];
+    let mut read = [false; 2];
+    for _ in 0..40 {
+        for (choice, read) in choices.iter().zip(&mut read) {
+            *read |= seen(&runtime, choice).is_some_and(|one| whole(&one));
+        }
+        for button in ["publish-cancel", "publish-submit"] {
+            let one = seen(&runtime, button).unwrap_or_else(|| panic!("no {button}"));
+            assert!(whole(&one), "{button} is cut to {:?}", one.visible);
+        }
+        runtime.wheel(200.0, 180.0, -20.0);
+        settle(&mut runtime);
+    }
+    assert_eq!(read, [true; 2], "{choices:?}");
+    let [who, how] = choices.map(|key| seen(&runtime, key).expect("a choice").rect);
+    assert!(who[1] + who[3] <= how[1], "{who:?} lies over {how:?}");
+    let words = |words: &str| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| one.text.as_deref() == Some(words));
+        found.unwrap_or_else(|| panic!("no {words}")).rect
+    };
+    for ([x, _, wide, _], [left, right]) in [(who, ["Private", "Public"]), (how, ["SSH", "HTTPS"])]
+    {
+        let ([a, _, long, _], [b, _, last, _]) = (words(left), words(right));
+        let apart = x <= a && a + long <= b && b + last <= x + wide;
+        assert!(apart, "{left} and {right} in {wide}");
+    }
+}

@@ -72,6 +72,11 @@ fn labelled(look: &Look, key: &str, label: &str, under: El) -> El {
         .child(under)
 }
 
+/// One of two choices in a line, which is as wide as its two words at least.
+fn choice(part: El) -> El {
+    part.grow(1.0).flex_basis(0.0).min_w(232.0)
+}
+
 fn input(look: &Look, key: &str, label: &str, edit: &TextEdit, field: Field) -> El {
     let shown = TextInput::new(edit)
         .label(label.to_owned())
@@ -222,9 +227,16 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
     parts.push(
         row()
             .key("publish-choices")
+            // Under each other where both have no room in one line.
+            .flex_wrap()
             .gap(12.0)
-            .child(labelled(look, "publish-who", "Visibility", visibility).grow(1.0))
-            .child(labelled(look, "publish-how", "Remote", protocol).grow(1.0)),
+            .child(choice(labelled(
+                look,
+                "publish-who",
+                "Visibility",
+                visibility,
+            )))
+            .child(choice(labelled(look, "publish-how", "Remote", protocol))),
     );
     parts.push(
         row()
