@@ -339,6 +339,10 @@ impl Main {
 
     /// The same from the field of a side chat: what is chosen there is that chat's.
     pub fn open_menu_of(&mut self, side: Option<&str>, menu: Menu) {
+        // The branch of a thread that is being started cannot be changed until the server has it.
+        if menu == Menu::Branch && side.is_none() && self.is_being_started() {
+            return;
+        }
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
@@ -361,11 +365,11 @@ impl Main {
         }
     }
 
-    /// Settings › Appearance › Composer context, of a thread that has started.
+    /// Settings › Appearance › Composer context, of a thread that has started or is being started.
     #[must_use]
     pub(crate) fn keeps_context(&self) -> bool {
         self.device().on(preferences::COMPOSER_CONTEXT)
-            && self.new_draft().is_none()
+            && self.draft_page().is_none()
             && self.thread_id().is_some()
     }
 
@@ -382,6 +386,10 @@ impl Main {
 
     /// The same for a thread that works in the pane's folder: its own, or a side chat of it.
     pub(crate) fn branch_of<'a>(&'a self, thread: &'a ThreadRow) -> Option<&'a str> {
+        // Not yet that of the folder: a new worktree is not there.
+        if let Some(from) = self.starts_from(&thread.id) {
+            return Some(from);
+        }
         // What is known of a checkout is of the pane's thread's folder alone.
         let here = self.thread_row().is_some_and(|row| row.cwd == thread.cwd);
         let checkout = self.own_changes();

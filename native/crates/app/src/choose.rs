@@ -23,7 +23,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::model_picker_view::may_close;
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_options_view, model_picker_view,
-    pane_view, panel, spread_view, starts_view,
+    pane_view, spread_view, starts_view,
 };
 
 /// The words of an access mode.
@@ -457,7 +457,7 @@ pub(crate) fn context(
         if offers {
             return started_workspace(look, main, false);
         }
-        let words = panel::checkout_words(thread);
+        let words = main.checkout_words(thread);
         row()
             .key("context-checkout")
             .label(words.to_owned())
@@ -477,21 +477,24 @@ pub(crate) fn context(
         let listed = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
         let open = listed && (main.menu_under || !on_card);
         let said = format!("Branch: {words}");
-        button(part, CONTEXT_BRANCH.to_owned(), said, open)
+        let part = button(part, CONTEXT_BRANCH.to_owned(), said, open)
             .shrink()
-            .min_w(SIGN)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    // The card's list is another one: it closes, and this one opens at once.
-                    let card = on_card && !main.menu_under && main.menu_of().is_none();
-                    if card && main.menu() == Some(Menu::Branch) {
-                        main.close_menu();
-                    }
-                    main.open_menu(Menu::Branch);
-                    main.menu_under = true;
-                    focus_list(main, tx, false);
+            .min_w(SIGN);
+        if main.is_being_started() {
+            return part;
+        }
+        part.on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                // The card's list is another one: it closes, and this one opens at once.
+                let card = on_card && !main.menu_under && main.menu_of().is_none();
+                if card && main.menu() == Some(Menu::Branch) {
+                    main.close_menu();
                 }
-            })
+                main.open_menu(Menu::Branch);
+                main.menu_under = true;
+                focus_list(main, tx, false);
+            }
+        })
     });
     let strip = row()
         .key("context")

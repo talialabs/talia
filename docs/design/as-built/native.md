@@ -443,6 +443,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - The send button keeps its look until Stop takes its place, in a side chat too: until the server
   tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
+- The first message of a new thread: from the press on, the page, the tab and the details card are the
+  thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
+  the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
+  with its default of no panel animation (`resolveDraftHeroState`). The tab has the title the server
+  is told, the card the branch it was asked to start from, which takes no press yet. When it is
+  refused the page it was written on comes back.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 

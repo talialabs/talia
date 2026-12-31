@@ -25,14 +25,11 @@ pub(crate) fn view(
     room: f32,
 ) -> El {
     let look = app.look(dark);
-    let above = match &draft.stage {
-        Stage::Sending(words) => sending(look, message(app, main, dark, words), "Starting…"),
-        Stage::Asked(words) => sending(
-            look,
-            said(look, words),
-            "Waiting for the server to say whether this was started.",
-        ),
-        _ => draft_heading_view::view(app, look, main, draft, room),
+    let above = if let Stage::Asked(words) = &draft.stage {
+        let status = "Waiting for the server to say whether this was started.";
+        asked(look, said(look, words), status)
+    } else {
+        draft_heading_view::view(app, look, main, draft, room)
     };
     let pill = main.pill_face(app.now).is_some();
     col()
@@ -80,18 +77,6 @@ pub(crate) fn view(
         )
 }
 
-/// The first message as its row shows it, with its pictures and chips.
-fn message(app: &App, main: &Main, dark: bool, words: &str) -> El {
-    if main.rows.is_empty() {
-        return said(app.look(dark), words);
-    }
-    let rows = (0..main.rows.len()).map(|at| {
-        let row = crate::thread::row_at(app, main, dark, at, None);
-        col().key(main.rows[at].row.key().to_owned()).child(row)
-    });
-    col().key("sent-message").children(rows)
-}
-
 /// Only its words, each chip as what it says: what was asked for before the app was closed.
 fn said(look: &Look, words: &str) -> El {
     let (mut out, mut at) = (String::new(), 0);
@@ -114,8 +99,8 @@ fn said(look: &Look, words: &str) -> El {
     )
 }
 
-/// The first message, until the server has the thread.
-fn sending(look: &Look, message: El, status: &'static str) -> El {
+/// What was asked for, until the server says whether it has the thread.
+fn asked(look: &Look, message: El, status: &'static str) -> El {
     col().items_center().px(COLUMN_PAD).child(
         col()
             .w_full()

@@ -8,12 +8,13 @@ use std::sync::Arc;
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{self, App};
+use talia_native::composer;
 use talia_native::scenes::NOW;
 use talia_native_client::devices::component;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, Steer, ThreadView};
-use talia_native_client::{Action, Event, News};
+use talia_native_client::{Action, Event, News, Refusal, threads};
 
 use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::on_its_way::row_of;
@@ -96,6 +97,8 @@ struct Film {
     frame: usize,
     tracks: HashMap<String, Track>,
     first: Option<Stands>,
+    /// What the tab of a new thread says, and where it stood in the first frame.
+    tab: Option<(String, Option<[f32; 4]>)>,
 }
 
 /// What must not change once the message is sent.
@@ -134,7 +137,43 @@ impl Film {
             frame: 0,
             tracks: HashMap::new(),
             first: None,
+            tab: None,
         }
+    }
+
+    /// The page is the thread's: nothing is left of the one it was written on, and the tab has its
+    /// title and does not grow again.
+    fn started(&mut self, all: &[ElementInfo]) {
+        let frame = self.frame;
+        let Some((title, first)) = &mut self.tab else {
+            return;
+        };
+        let seen = |key: &str| {
+            keyed(all, key)
+                .into_iter()
+                .filter(|one| is_seen(one))
+                .count()
+        };
+        for old in ["draft-heading", "strip", "starting", "card-workspace"] {
+            assert_eq!(seen(old), 0, "frame {frame}: {old}");
+        }
+        assert!(seen("workspace-row") < 2, "frame {frame}");
+        assert!(
+            one(all, "message", frame).focused,
+            "frame {frame}: the keyboard"
+        );
+        let tabs: Vec<_> = { all.iter() }
+            .filter(|one| one.role == "tab" && one.label.as_deref() == Some(title.as_str()))
+            .filter(|one| is_seen(one))
+            .collect();
+        let [tab] = tabs.as_slice() else {
+            panic!("frame {frame}: {} tabs of {title}", tabs.len());
+        };
+        let first = *first.get_or_insert(tab.rect);
+        let same = { first.iter() }
+            .zip(tab.rect)
+            .all(|(one, other)| (one - other).abs() < STANDS);
+        assert!(same, "frame {frame}: {:?} after {first:?}", tab.rect);
     }
 
     /// Draws one frame and looks at it.
@@ -149,6 +188,7 @@ impl Film {
         let frame = self.frame;
         let all = runtime.elements();
         self.message(&all);
+        self.started(&all);
         let stands = Stands {
             row_high: one(&all, &self.row, frame).rect[3],
             field: one(&all, &self.place.field, frame).rect,
@@ -291,7 +331,10 @@ fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
                 status: RunStatus::Running,
                 started: Some(NOW),
                 completed: None,
-                ..runs.last().expect("a turn").clone()
+                stop_asked: false,
+                limited: false,
+                retry_preparation: false,
+                ended: false,
             };
             runs.push(run);
             thread.runs = runs.clone().into();
@@ -475,6 +518,182 @@ fn a_message_in_a_side_chat() {
         time_goes_on(&mut runtime);
     }
     assert!(main_of(&runtime).side_running(ASIDE));
+}
+
+/// A new thread with `words` in its field, on a window of `size`.
+fn new_thread(words: &str, size: (f32, f32)) -> Runtime<App> {
+    let mut runtime = scene_in("tools", size, goes_on);
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("paired");
+        main.new_thread_in("p1");
+        composer::focus(main, tx);
+    });
+    settle(&mut runtime);
+    let refs = json!({"isRepo": true, "hasPrimaryRemote": false, "refs": [
+        {"name": "main", "current": true, "isDefault": true, "worktreePath": null},
+    ]});
+    let asked = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "vcs.listRefs" => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let answer = Ok(refs);
+        hear(&mut runtime, Event::Answered { number, answer });
+    }
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime
+}
+
+fn hear(runtime: &mut Runtime<App>, event: Event) {
+    runtime.update(|app, tx| {
+        app.main_mut().expect("paired").heard(event);
+        app::poll(app, 0.0, tx);
+    });
+}
+
+/// The launch that was asked for, and its first message.
+fn launched(runtime: &Runtime<App>) -> (u64, Outgoing) {
+    let launch = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "orchestration.launchThread" => {
+            Some((*number, call.payload["initialMessage"].clone()))
+        }
+        _ => None,
+    });
+    let (number, message) = launch.expect("a launch");
+    let said = |key: &str| message[key].as_str().expect("its words").to_owned();
+    let message = Outgoing {
+        id: said("messageId"),
+        text: said("text"),
+        ..Outgoing::default()
+    };
+    (number, message)
+}
+
+/// The list has the new thread, which works.
+fn list_has_it(runtime: &mut Runtime<App>, title: &str) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("paired");
+        let mut row = main.thread_row().expect("its row").clone();
+        row.title = title.to_owned();
+        row.branch = Some("main".to_owned());
+        row.state = ThreadState::Working;
+        row.section = Section::Working;
+        row.since = Some(NOW);
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        shell.threads.insert(0, Arc::new(row));
+        main.show_at_once(view);
+        app::poll(app, 0.0, tx);
+    });
+}
+
+/// The thread was read, and has nothing yet.
+fn thread_is_read(runtime: &mut Runtime<App>, message: &Outgoing) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        thread.id = main.thread_id().expect("the new thread").to_owned();
+        thread.items = Arc::default();
+        thread.runs = Arc::default();
+        thread.tasks = None;
+        thread.task_line = None;
+        let id = format!("turn-item:message:{}", component(&message.id));
+        row_of(&mut thread, &id, message);
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+        app::poll(app, 0.0, tx);
+    });
+}
+
+/// `answers`: how many frames the server needs for each of the things it says.
+fn start(words: &str, size: (f32, f32), pressed: bool, answers: usize) {
+    let mut runtime = new_thread(words, size);
+    if pressed {
+        runtime.click("send");
+    } else {
+        runtime.key(KeyEvent::from(Key::Enter));
+        runtime.frame(FRAME);
+    }
+    let (number, message) = launched(&runtime);
+    let title = threads::title(words, 0);
+    let mut film = Film::new(Place::thread(), words, &message);
+    film.tab = Some((title.clone(), None));
+    film.look(&runtime);
+    let wait = |film: &mut Film, runtime: &mut Runtime<App>, frames: usize| {
+        for _ in 0..frames {
+            time_goes_on(runtime);
+            film.step(runtime);
+        }
+    };
+    wait(&mut film, &mut runtime, answers);
+    let answer = Ok(json!({"sequence": 9}));
+    hear(&mut runtime, Event::Answered { number, answer });
+    wait(&mut film, &mut runtime, answers);
+    list_has_it(&mut runtime, &title);
+    wait(&mut film, &mut runtime, answers);
+    thread_is_read(&mut runtime, &message);
+    turn_runs(&mut runtime, &message);
+    wait(&mut film, &mut runtime, 40);
+    assert!(main_of(&runtime).is_running());
+}
+
+#[test]
+fn the_first_message_of_a_new_thread() {
+    start("Light the lamp", SIZE, false, 2);
+}
+
+#[test]
+fn the_first_message_of_a_new_thread_with_the_button() {
+    start("Light the lamp", SIZE, true, 2);
+}
+
+#[test]
+fn the_first_message_of_a_new_thread_on_a_slow_line() {
+    start("Light the lamp", SIZE, false, 25);
+}
+
+#[test]
+fn the_first_message_of_a_new_thread_in_a_narrow_window() {
+    start("Light the lamp", (400.0, 860.0), false, 2);
+}
+
+/// Its page comes back as it was, with the words and the keyboard in the field.
+#[test]
+fn a_new_thread_that_is_refused_is_written_again() {
+    let words = "Light the lamp";
+    let mut runtime = new_thread(words, SIZE);
+    let field = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let field = one(&all, "message", 0);
+        assert!(field.focused, "the keyboard");
+        field.rect
+    };
+    let was = field(&runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    runtime.frame(FRAME);
+    let (number, _) = launched(&runtime);
+    time_goes_on(&mut runtime);
+    runtime.frame(FRAME);
+    assert_ne!(field(&runtime), was);
+    let answer = Err(Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    settle(&mut runtime);
+    let is = field(&runtime);
+    assert_eq!([is[0], is[2], is[3]], [was[0], was[2], was[3]]);
+    let main = main_of(&runtime);
+    assert_eq!(main.draft_words(), words);
+    assert!(main.draft_page().is_some());
+    let all = runtime.elements();
+    one(&all, "draft-heading", 0);
+    let tab = |one: &&ElementInfo| one.role == "tab" && one.label.as_deref() == Some(words);
+    assert_eq!(all.iter().filter(tab).count(), 0, "the title goes too");
 }
 
 /// The dots would only flash where the server answers soon.

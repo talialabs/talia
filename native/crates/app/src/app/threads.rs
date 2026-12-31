@@ -122,6 +122,9 @@ pub struct Draft {
     unconfirmed: Option<Launching>,
     /// A new worktree is made for it, which the server tells about as it goes.
     prepares: bool,
+    /// The branch it was asked to start from, as its page said it: that of the thread's own page
+    /// until the list has the thread.
+    starts_from: Option<String>,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
     /// The models its message goes to, while there are several: each gets a thread of its own.
@@ -266,6 +269,12 @@ impl State {
             .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
     }
 
+    /// The draft of a thread whose first message is sent, until the list has the thread.
+    fn starting(&self, id: &str) -> Option<&Draft> {
+        self.find(id)
+            .filter(|draft| matches!(draft.stage, Stage::Sending(_) | Stage::Started))
+    }
+
     /// The models of a new thread whose message goes to several.
     pub(super) fn several(&self, id: &str) -> Option<&[ModelSelection]> {
         self.find(id)?.several.as_deref()
@@ -366,6 +375,41 @@ impl Main {
         }
         let draft = self.threads.find(id)?;
         (draft.stage != Stage::Started).then_some(draft)
+    }
+
+    /// The new thread that is open, while its own page is shown, where it is written. Once its
+    /// first message is sent the page is the thread's, as in the web app (`resolveDraftHeroState`):
+    /// what is sent stands where it stays, and the field where the next message is written.
+    #[must_use]
+    pub fn draft_page(&self) -> Option<&Draft> {
+        self.new_draft()
+            .filter(|draft| !matches!(draft.stage, Stage::Sending(_)))
+    }
+
+    /// The draft of a thread that is being started, while the list does not have it.
+    pub(super) fn starting(&self, id: &str) -> Option<&Draft> {
+        let draft = self.threads.starting(id)?;
+        self.view.shell.thread(id).is_none().then_some(draft)
+    }
+
+    /// Whether the open thread's first message is sent and the list does not have the thread.
+    pub(crate) fn is_being_started(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|id| self.starting(id).is_some())
+    }
+
+    /// The branch that a thread which is being started was asked to start from.
+    pub(crate) fn starts_from(&self, id: &str) -> Option<&str> {
+        self.starting(id)?.starts_from.as_deref()
+    }
+
+    /// Where a started thread works, in words.
+    pub(crate) fn checkout_words<'a>(&self, thread: &'a ThreadRow) -> &'a str {
+        let making = !thread.worktree && self.threads.prepares(&thread.id);
+        if making {
+            return Mode::Worktree.words();
+        }
+        crate::panel::checkout_words(thread)
     }
 
     /// The thread to stream when `id` is shown: none for one the server has not got.
@@ -570,6 +614,7 @@ impl Main {
                 launching: None,
                 unconfirmed: None,
                 prepares: false,
+                starts_from: None,
                 checkout: None,
                 several: None,
                 tracks: false,
@@ -858,6 +903,9 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
             draft.prepares = prepares;
+            draft.starts_from = draft.is_repo().then(|| draft.branch_words());
+            // The one the server is told: the tab has it once, and not first the other.
+            draft.row.title = start::title(&launch.text, pictures.len());
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),
@@ -883,7 +931,13 @@ impl Main {
         self.doubts.remove(&id);
         self.forget_gone_draft(&id);
         self.threads.menu = None;
+        // The conversation begins with this message; where another one stood says nothing of it.
+        self.navigate.away = false;
         self.follow_sent(tx);
+        // The field takes the keyboard along to its new place; Send, pressed by a key, does not.
+        if tx.focused() == Some("send") && self.has_keyboard(self.pane()) {
+            crate::composer::focus(self, tx);
+        }
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;
@@ -958,6 +1012,7 @@ impl Main {
     fn give_launch_back(&mut self, id: &str, launching: Launching) {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Writing;
+            draft.row.title = start::NEW_THREAD.to_owned();
         }
         // What the settings said since the launch was not taken in: it goes with what they say now.
         self.aim_draft(id);
@@ -1199,6 +1254,7 @@ impl Main {
             launching: None,
             unconfirmed: None,
             prepares: false,
+            starts_from: None,
             checkout: new.checkout.clone(),
             several: None,
             tracks: false,

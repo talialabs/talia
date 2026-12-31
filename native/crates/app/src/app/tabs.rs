@@ -831,7 +831,9 @@ impl Main {
         let id = id_of(target);
         let row = { self.view.shell.thread(id) }.map(|row| &**row);
         let written = self.threads.row(id);
-        let row = row.or_else(|| written.filter(|_| self.is_unlisted(id)));
+        // From the press of Send it is a thread's tab, with the title the server is told.
+        let named = self.is_unlisted(id) || self.starting(id).is_some();
+        let row = row.or_else(|| written.filter(|_| named));
         Name {
             title: match row {
                 Some(row) if row.kin.agent => agent::title(&row.title).into(),
