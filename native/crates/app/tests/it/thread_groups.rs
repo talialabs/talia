@@ -12,6 +12,7 @@ use talia_native_testing::Home;
 
 use crate::one_list::{serve, started};
 use crate::server::until;
+use crate::starts::press_beside;
 use crate::threads::{asked, choose, right_click, wait_out_a_double_click};
 use crate::tidy::{answer_for, pick, picked};
 use crate::window::{actions, main_of, toast, toasted};
@@ -209,6 +210,32 @@ fn the_dialog_of_a_group_names_its_field_and_closes_in_the_corner() {
     assert!(sent(&runtime).is_empty());
 }
 
+#[test]
+fn a_press_beside_the_dialog_of_a_group_closes_it_only_while_nothing_is_changed() {
+    let write = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    for name in ["thread-group-add", "thread-group-edit"] {
+        // Another window: its field stands under a name, that of the one before did not.
+        crate::still::forget();
+        let (mut runtime, _folder) = apart(name);
+        write(&mut runtime, Key::Text("s".to_owned()));
+        press_beside(&mut runtime);
+        assert!(dialog_open(&runtime), "{name}: what is typed is lost");
+        // The press left the field.
+        let field = { runtime.elements().into_iter() }
+            .filter_map(|one| one.key)
+            .find(|key| key.starts_with("thread-group-name-"));
+        runtime.click(&field.expect("its field"));
+        write(&mut runtime, Key::End);
+        write(&mut runtime, Key::Backspace);
+        press_beside(&mut runtime);
+        assert!(!dialog_open(&runtime), "{name}: it stays");
+        assert!(sent(&runtime).is_empty());
+    }
+}
+
 /// The headings of the list, as they are said.
 fn headings(runtime: &Runtime<App>) -> Vec<String> {
     (runtime.elements().iter())
@@ -272,6 +299,11 @@ fn a_group_is_taken_apart_from_its_heading() {
     heading_menu(&mut runtime, "Lamps, 2");
     choose(&mut runtime, "Ungroup threads");
     assert!(dialog_open(&runtime));
+    // Not by a press that comes with the one that opened it.
+    runtime.click("thread-group-confirm");
+    settle(&mut runtime);
+    assert!(sent(&runtime).is_empty());
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("thread-group-confirm");
     settle(&mut runtime);
     let commands = sent(&runtime);

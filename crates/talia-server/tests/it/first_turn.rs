@@ -26,6 +26,7 @@ use crate::server::{Home, PATIENCE, SECRET, Server, command};
 mod accounts;
 mod agent_tools;
 mod delegated;
+mod done;
 mod force_stop;
 mod forks;
 mod guests;

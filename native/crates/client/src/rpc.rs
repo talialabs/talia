@@ -94,6 +94,8 @@ pub struct Conversation {
     /// Open streams: chunks since the last `Ack`, and how many one `Ack` stands for.
     streams: HashMap<RequestId, (u32, u32)>,
     parts: String,
+    /// The request that the frame under way is about.
+    about: Option<RequestId>,
 }
 
 impl Conversation {
@@ -105,6 +107,7 @@ impl Conversation {
             window: window.unwrap_or(1).clamp(1, LARGEST_WINDOW),
             streams: HashMap::new(),
             parts: String::new(),
+            about: None,
         }
     }
 
@@ -136,6 +139,21 @@ impl Conversation {
     #[must_use]
     pub fn ping() -> String {
         r#"{"_tag":"Ping"}"#.to_owned()
+    }
+
+    /// Which request this frame is about, also one that was ended. Asked before [`Self::receive`]:
+    /// only the first part of a frame says it.
+    pub fn about(&mut self, frame: &str) -> Option<RequestId> {
+        if self.parts.is_empty() {
+            self.about = named(frame.strip_prefix(PART).unwrap_or(frame));
+        }
+        self.about
+    }
+
+    /// Whether more parts of a frame have to come.
+    #[must_use]
+    pub fn is_amid(&self) -> bool {
+        !self.parts.is_empty()
     }
 
     /// # Errors
@@ -188,6 +206,20 @@ impl Conversation {
         }
         Ok(received)
     }
+}
+
+/// The request at the head of a frame, which may lack its end.
+fn named(frame: &str) -> Option<RequestId> {
+    const NAME: &[u8] = b"\"requestId\":";
+    /// Its place is before the values, after the tag.
+    const HEAD: usize = 128;
+    let head = &frame.as_bytes()[..frame.len().min(HEAD)];
+    let at = head.windows(NAME.len()).position(|here| here == NAME)?;
+    let rest = &head[at + NAME.len()..];
+    let digits: String = { rest.strip_prefix(b"\"").unwrap_or(rest).iter() }
+        .map_while(|byte| byte.is_ascii_digit().then_some(char::from(*byte)))
+        .collect();
+    digits.parse().ok()
 }
 
 /// What an error says: its own `message`, or the words for its fields. Only of the few whose
@@ -254,6 +286,28 @@ mod tests {
 
     fn reply(conversation: &mut Conversation, frame: &str) -> Option<String> {
         conversation.receive(frame).unwrap().reply
+    }
+
+    #[test]
+    fn a_frame_says_what_it_is_about_also_in_parts_and_after_the_end() {
+        let mut conversation = Conversation::new(Some(4));
+        let (id, _) = conversation.request("orchestration.subscribeThread", &json!({}));
+        let chunk = format!(r#"{{"_tag":"Chunk","requestId":"{id}","values":["{{}}"]}}"#);
+        let (start, rest) = chunk.split_at(chunk.len() - 5);
+        for _ in 0..2 {
+            for (frame, is_amid) in [(format!("{PART}{start}"), true), (rest.to_owned(), false)] {
+                assert_eq!(conversation.about(&frame), Some(id));
+                conversation.receive(&frame).unwrap();
+                assert_eq!(conversation.is_amid(), is_amid);
+            }
+            // What the server had sent by then still comes.
+            conversation.interrupt(id);
+        }
+        assert_eq!(conversation.about(r#"{"_tag":"Pong"}"#), None);
+        assert_eq!(
+            conversation.about(r#"{"_tag":"Exit","requestId":7}"#),
+            Some(7)
+        );
     }
 
     #[test]

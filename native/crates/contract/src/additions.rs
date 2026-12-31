@@ -1,6 +1,10 @@
 //! What is right although the schema of the pin does not have it: the redesign's additions
 //! (`docs/upstream/redesign-delta.md`, the section is named at each). Everything else that the
 //! schema does not name is refused. Each line goes when the pin has it.
+//!
+//! The server decodes a request with the pin's schema, which drops these without a word: one that
+//! a request has needs its line in the server's `keep_added` and its example in
+//! `crates/talia-server/tests/added_fields.json`. The tests of both sides say so.
 
 use serde_json::{Map, Value, json};
 
@@ -148,7 +152,19 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ("PreviewOpenInput", "headless", FLAG),
     // talia's own: when a project's icon file last changed (`talia-files`)
     ("AssetCreateUrlResult", "sourceChangedAt", NUMBER),
+    // and the size a copy of a picture is shown in
+    ("AssetCreateUrlInput", "fit", SIZE),
 ];
+
+/// Each definition with a field of these.
+pub(crate) fn fields() -> impl Iterator<Item = (&'static str, &'static str)> {
+    FIELDS
+        .iter()
+        .map(|(definition, field, _)| (*definition, *field))
+}
+
+const SIZE: &str = r#"{"type":"object","additionalProperties":false,"required":["width","height"],
+    "properties":{"width":{"type":"number"},"height":{"type":"number"}}}"#;
 
 const BREAKDOWN: &str = r#"{"type":"array","maxItems":16,"items":{"type":"object",
     "additionalProperties":false,"required":["kind","tokens"],"properties":{

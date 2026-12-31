@@ -7,6 +7,9 @@ use talia_native_client::time::Millis;
 
 use crate::app::{App, Main, Screen};
 
+/// The days, hours and minutes it opens with.
+const LENGTH: [&str; 3] = ["0", "2", "0"];
+
 pub struct Form {
     thread: String,
     /// "Date and time", else "Snooze for".
@@ -19,6 +22,8 @@ pub struct Form {
     pub calendar: Option<DatePickerState>,
     pub time: TimeFieldState,
     pub error: Option<&'static str>,
+    /// The day and the time it opened with.
+    opened: (DateValue, TimeValue),
     /// It was opened for the selected threads, not for this one.
     several: bool,
 }
@@ -41,6 +46,18 @@ impl Form {
         }
     }
 
+    /// Whether it says what it said when it opened: nothing of the user's own is in it.
+    #[must_use]
+    pub fn is_untouched(&self) -> bool {
+        let length = [&self.days, &self.hours, &self.minutes].map(|field| field.text.as_str());
+        let (date, time) = self.opened;
+        // A half typed time has no value, or not this one in its parts.
+        let same = self.time.value() == Some(time)
+            && self.time.hour() == Some(time.hour())
+            && self.time.minute() == Some(time.minute());
+        length == LENGTH && self.date == date && same
+    }
+
     /// The length the fields say, if it is one.
     #[must_use]
     pub fn length(&self) -> Option<Millis> {
@@ -61,13 +78,14 @@ impl Main {
         self.threads.snooze_form = Some(Form {
             thread: thread.to_owned(),
             on_date: false,
-            days: TextEdit::new("0"),
-            hours: TextEdit::new("2"),
-            minutes: TextEdit::new("0"),
+            days: TextEdit::new(LENGTH[0]),
+            hours: TextEdit::new(LENGTH[1]),
+            minutes: TextEdit::new(LENGTH[2]),
             date,
             calendar: None,
             time: TimeFieldState::new(Some(time)),
             error: None,
+            opened: (date, time),
             several: false,
         });
     }
