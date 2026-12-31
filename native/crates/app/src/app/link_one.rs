@@ -340,7 +340,7 @@ impl App {
             if main.awaits_approval() {
                 return plain(format!("{}.", awaiting(label)));
             }
-            let given_up = matches!(main.view.connection, Connection::Blocked { .. });
+            let given_up = matches!(main.standing(), Connection::Blocked { .. });
             return Away {
                 title: format!("{}.", headline(label, why)),
                 detail: Some(advice(label, why, given_up)),

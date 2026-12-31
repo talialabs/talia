@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use talia_native::app::{Phase, Screen};
+use talia_native_client::Action;
 use talia_native_testing::PATIENCE;
 
 use super::*;
@@ -40,13 +41,30 @@ pub(super) fn until_looked(
     what: &str,
     done: impl Fn(&Runtime<App>) -> bool,
 ) {
+    until_asked(runtime, what, done, App::retry_connection);
+}
+
+/// The same for the machine's own way, where SSH is not to be begun: "Retry now" would begin it.
+pub(super) fn until_its_own_way(runtime: &mut Runtime<App>, door: &Door) {
+    until_asked(runtime, "its own way", is_over(door), |app| {
+        let main = app.main_mut().expect("the machine is shown");
+        main.act(Action::RetryNow);
+    });
+}
+
+fn until_asked(
+    runtime: &mut Runtime<App>,
+    what: &str,
+    done: impl Fn(&Runtime<App>) -> bool,
+    asks: impl Fn(&mut App),
+) {
     let start = Instant::now();
     let mut looked = start;
     while !done(runtime) {
         assert!(start.elapsed() < PATIENCE, "not in time: {what}");
         if looked.elapsed() > Duration::from_secs(3) {
             looked = Instant::now();
-            runtime.state.retry_connection();
+            asks(&mut runtime.state);
         }
         runtime.frame(FRAME);
         std::thread::sleep(Duration::from_millis(5));

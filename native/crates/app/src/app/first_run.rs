@@ -1281,6 +1281,8 @@ impl App {
         }
         if let Some(shown) = self.machines.current.clone() {
             self.begin_own_ways(&shown);
+            // What the client tries is the door on this computer, which leads nowhere without SSH.
+            self.ssh_retry(&shown);
         }
     }
 
@@ -1292,6 +1294,7 @@ impl App {
         } else if let Some(main) = self.server_mut(id) {
             main.act(Action::RetryNow);
             self.begin_own_ways(id);
+            self.ssh_retry(id);
         }
     }
 

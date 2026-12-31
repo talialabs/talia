@@ -62,11 +62,14 @@ impl Section {
             Some(Cause::Dns | Cause::Tls | Cause::Refused | Cause::Timeout) => {
                 return Self::Address;
             }
-            None => {}
+            // The guide is about Talia Connect.
+            Some(Cause::Ssh(_)) | None => {}
         }
         match (hop, failure.stop.class) {
             (Hop::Device | Hop::Service, Class::Authentication) => Self::SignIn,
-            (Hop::Device, _) | (Hop::Service | Hop::Tunnel, Class::Unreachable) => Self::Device,
+            (Hop::Device | Hop::Ssh, _) | (Hop::Service | Hop::Tunnel, Class::Unreachable) => {
+                Self::Device
+            }
             // It answered, as in the headline.
             (Hop::Service, _) => Self::Service,
             (Hop::Tunnel, _) => Self::Tunnel,

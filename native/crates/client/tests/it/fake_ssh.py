@@ -126,9 +126,16 @@ def ask(words):
     return status, answer.decode()
 
 
+if master and scenario.get("hangs"):
+    # Until the app gives it up, or ends.
+    app = os.getppid()
+    while os.getppid() == app:
+        select.select([], [], [], 0.05)
+    sys.exit(255)
 if master:
-    if scenario.get("says"):
-        sys.stderr.write(scenario["says"])
+    says = scenario.get("says_of", {}).get(destination, scenario.get("says"))
+    if says:
+        sys.stderr.write(says)
         sys.exit(255)
     for words, expected in scenario.get("asks_of", {}).get(destination, scenario.get("asks", [])):
         if ask(words) != (0, expected + "\n"):
@@ -149,12 +156,29 @@ host, port = forward.rsplit(":", 1)
 remote = socket.create_connection((host, int(port)))
 ends = {0: remote.fileno(), remote.fileno(): 1}
 through = int(open(control).read())
+
+
+def silent(which):
+    """A network that went without a word: `ssh` runs, and nothing gets through that one. `new`:
+    only what was open before still does."""
+    try:
+        with open(os.path.join(here, "silent")) as file:
+            return file.read() == f"{which} {through}"
+    except FileNotFoundError:
+        return False
+
+
+mute = silent("new")
 while True:
     ready, _, _ = select.select(list(ends), [], [], 0.2)
     try:
         os.kill(through, 0)
     except ProcessLookupError:
         sys.exit(255)
+    if mute or silent("all"):
+        # What is there to read stays there.
+        select.select([], [], [], 0.05)
+        continue
     for end in ready:
         piece = os.read(end, 65536)
         if not piece:

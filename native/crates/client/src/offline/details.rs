@@ -10,7 +10,7 @@ use url::Url;
 
 use super::diagnosis::{headline, hop};
 use crate::connect::guide::Section;
-use crate::failure::{Cause, Class, Code, Failure, Hop, Via};
+use crate::failure::{Cause, Class, Code, Failure, Hop, OverSsh, Via};
 use crate::time::Millis;
 use crate::updates::APP_VERSION;
 use crate::usage::iso;
@@ -89,6 +89,8 @@ fn over_connect(failure: &Failure) -> bool {
 pub fn stages(host: &str, failure: &Failure) -> Vec<Stage> {
     let way: &[Hop] = if over_connect(failure) {
         &[Hop::Device, Hop::Service, Hop::Tunnel, Hop::Machine]
+    } else if failure.via == Via::Ssh {
+        &[Hop::Device, Hop::Ssh, Hop::Machine]
     } else {
         &[Hop::Device, Hop::Machine]
     };
@@ -97,6 +99,7 @@ pub fn stages(host: &str, failure: &Failure) -> Vec<Stage> {
     let stage = |(place, one): (usize, &Hop)| Stage {
         name: match one {
             Hop::Device => "This device".to_owned(),
+            Hop::Ssh => format!("SSH to {host}"),
             Hop::Service => "Talia Connect".to_owned(),
             Hop::Tunnel => format!("{host} tunnel"),
             Hop::Machine => format!("talia on {host}"),
@@ -204,7 +207,40 @@ fn steps(host: &str, failure: &Failure) -> Vec<String> {
         Cause::Dns | Cause::Tls | Cause::Refused | Cause::Timeout => {
             vec![format!("Make sure {host} is awake and online."), check]
         }
+        Cause::Ssh(how) => over_ssh(host, how),
     }
+}
+
+/// Where nothing is tried again by itself, what to press comes first: "Reconnect" is beside it.
+fn over_ssh(host: &str, how: OverSsh) -> Vec<String> {
+    let all: &[&str] = match how {
+        OverSsh::NoNetwork => {
+            &["Connect this device to a network. talia tries again as soon as there is one."]
+        }
+        OverSsh::Ended | OverSsh::Away => &[
+            "Make sure {host} is awake and online.",
+            "Check this device's network, and the VPN where {host} is behind one.",
+        ],
+        OverSsh::Updating => &["Wait a minute. talia retries on its own."],
+        OverSsh::Cancelled => &["Press Reconnect to sign in over SSH again."],
+        OverSsh::Asks => &["Press Reconnect, and answer what SSH asks."],
+        OverSsh::SignIn => &[
+            "Press Reconnect to sign in again.",
+            "If it keeps failing, connect to {host} with `ssh` in a terminal, to see which sign-in it takes.",
+        ],
+        OverSsh::HostKey => {
+            &["Check the host key as the error in Details says, then press Reconnect."]
+        }
+        OverSsh::OtherServer => &["Remove {host} from this device and add it again."],
+        OverSsh::NoProgram => &["Install talia on {host}, then press Reconnect."],
+        OverSsh::Unknown => &[
+            "Connect to {host} with `ssh` in a terminal, to see whether that works.",
+            "Then try again here.",
+        ],
+    };
+    all.iter()
+        .map(|step| step.replace("{host}", host))
+        .collect()
 }
 
 fn on_the_host(host: &str) -> String {
@@ -228,6 +264,7 @@ fn without_cause(host: &str, failure: &Failure, relayed: bool) -> Vec<String> {
             "Restart talia on this device.".to_owned(),
             format!("If it keeps failing, remove {host} from this device and add it again."),
         ],
+        (Hop::Ssh, _) => over_ssh(host, OverSsh::Unknown),
         (Hop::Service, Class::Authentication) => {
             vec!["Sign out of Talia Connect and sign in again.".to_owned()]
         }
@@ -289,11 +326,12 @@ pub fn advice(host: &str, failure: &Failure, given_up: bool) -> String {
 }
 
 /// What is known, each with its name, for this screen: the words of the failure are whole, and the
-/// next attempt is left out, as it is counted down beside "Details".
+/// next attempt is left out, as it is counted down beside "Details". Not that of SSH, which may come
+/// minutes later and is not counted down in the machine's row.
 #[must_use]
 pub fn facts(failure: &Failure, around: &Around) -> Vec<(&'static str, String)> {
     let around = Around {
-        retry_at: None,
+        retry_at: around.retry_at.filter(|_| failure.via == Via::Ssh),
         ..around.clone()
     };
     told(failure, &around, Some(failure.words.clone()))
@@ -312,6 +350,8 @@ fn told(failure: &Failure, around: &Around, error: Option<String>) -> Vec<(&'sta
     );
     let route = if over_connect(failure) {
         "Talia Connect"
+    } else if failure.via == Via::Ssh {
+        "SSH"
     } else {
         "Direct"
     };

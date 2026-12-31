@@ -1,13 +1,18 @@
 //! "Add environment" over SSH, and what `ssh` asks, for pictures. Invented hosts.
 
 use rune::TextEdit;
+use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::failure::{Failure, OverSsh};
 use talia_native_client::ssh::{Found, From, Host, Kind, Question, Target};
 
 use crate::app::settings::Page;
 use crate::app::ssh::Form;
+use crate::app::ssh::again::Told;
 use crate::app::ssh_many::{How, Many, Row};
 use crate::app::{App, Screen};
+use crate::offline_scenes::{away, with_details};
 use crate::scenes::Scene;
+use crate::spread_scenes::not_reached;
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("ssh-add", |app| add(app, false)),
@@ -16,7 +21,99 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("ssh-host-key-dark", |app| asks(app, true, Kind::HostKey)),
     ("ssh-many", |app| many(app, false)),
     ("ssh-many-dark", |app| many(app, true)),
+    ("ssh-away", |app| banner(app, false, no_route())),
+    ("ssh-away-dark", |app| banner(app, true, no_route())),
+    ("ssh-away-details", |app| in_full(app, no_route())),
+    ("ssh-no-network", |app| banner(app, false, no_network())),
+    ("ssh-no-network-dark", |app| banner(app, true, no_network())),
+    ("ssh-gave-up", |app| banner(app, false, cancelled())),
+    ("ssh-gave-up-dark", |app| banner(app, true, cancelled())),
+    ("ssh-refused", |app| banner(app, false, refused())),
+    ("ssh-refused-details", |app| in_full(app, refused())),
+    ("ssh-row-away", |app| in_row(app, no_route())),
+    ("ssh-row-gave-up", |app| in_row(app, cancelled())),
 ];
+
+/// Tried again by itself, `in_ms` from now where that is known.
+fn waits(words: &str, how: OverSsh, in_ms: Option<i64>) -> Told {
+    let why = Failure::over_ssh(words, how);
+    Told {
+        state: Connection::Waiting {
+            failures: 4,
+            reason: why.clone(),
+        },
+        why: Some(why),
+        at: in_ms,
+    }
+}
+
+fn no_route() -> Told {
+    let words = "ssh: connect to host workshop port 22: No route to host";
+    waits(words, OverSsh::Away, Some(12_000))
+}
+
+fn no_network() -> Told {
+    waits("This device has no network.", OverSsh::NoNetwork, None)
+}
+
+fn over(words: &str, how: OverSsh) -> Told {
+    let why = Failure::over_ssh(words, how);
+    Told {
+        state: Connection::Blocked {
+            reason: why.clone(),
+            way_out: WayOut::None,
+        },
+        why: Some(why),
+        at: None,
+    }
+}
+
+fn cancelled() -> Told {
+    over("The sign-in was cancelled.", OverSsh::Cancelled)
+}
+
+fn refused() -> Told {
+    let words = "keeper@workshop: Permission denied (publickey,password).";
+    over(words, OverSsh::SignIn)
+}
+
+/// The door on this computer, which its client tries, leads nowhere.
+fn shut_door() -> Connection {
+    Connection::Waiting {
+        failures: 3,
+        reason: "Connection reset by peer (os error 104)".into(),
+    }
+}
+
+fn banner(app: &mut App, dark: bool, mut told: Told) {
+    away(app, dark, shut_door());
+    told.at = told.at.map(|after| app.now + after);
+    if let Some(main) = app.main_mut() {
+        main.told_of_ssh(Some(told));
+    }
+}
+
+/// The banner, opened, with its details.
+fn in_full(app: &mut App, told: Told) {
+    banner(app, false, told);
+    with_details(app, None);
+    let now = app.now;
+    if let Some(main) = app.main_mut()
+        && let Some(face) = main.pill_face(now)
+    {
+        main.turn_pill(face.about);
+    }
+}
+
+fn in_row(app: &mut App, mut told: Told) {
+    not_reached(app, shut_door());
+    told.at = told.at.map(|after| app.now + after);
+    let now = app.time();
+    app.ssh.assume_tried("env-tower", &told, now);
+    if let Some(tower) = app.screen_of_mut("env-tower") {
+        tower.told_of_ssh(Some(told));
+    }
+}
 
 /// The list in the settings, with one of each kind.
 fn many(app: &mut App, dark: bool) {

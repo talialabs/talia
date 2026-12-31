@@ -12,6 +12,8 @@ use crate::http::HttpError;
 pub enum Hop {
     /// This one.
     Device,
+    /// The connection that this computer's `ssh` makes to the machine.
+    Ssh,
     /// Talia Connect.
     Service,
     /// The machine's tunnel.
@@ -28,6 +30,30 @@ pub enum Via {
     Direct,
     /// Talia Connect and the machine's tunnel.
     Connect,
+    /// A connection of `ssh`, which the app makes.
+    Ssh,
+}
+
+/// Why a machine is not reached over SSH. Upstream has words of its own for none of these: there
+/// all but a sign-in that was cancelled is "could not prepare the SSH environment".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverSsh {
+    /// This computer has no network, so nothing is tried.
+    NoNetwork,
+    /// The connection was there, and is not any more.
+    Ended,
+    /// The network or the other machine: another try may do.
+    Away,
+    /// Another version is being put in the server's place.
+    Updating,
+    Cancelled,
+    /// It asks something that only the person can answer, and it is not asked again unasked.
+    Asks,
+    SignIn,
+    HostKey,
+    OtherServer,
+    NoProgram,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +83,7 @@ pub enum Cause {
     Outdated,
     /// And a newer one.
     Newer,
+    Ssh(OverSsh),
 }
 
 impl Cause {
@@ -96,7 +123,8 @@ impl Cause {
     }
 
     /// As upstream calls it, for whoever reads what was copied.
-    pub(crate) fn wire(self) -> &'static str {
+    #[must_use]
+    pub fn wire(self) -> &'static str {
         match self {
             Self::TunnelDown => "tunnel_down",
             Self::OriginUnreachable => "origin_unreachable",
@@ -119,6 +147,19 @@ impl Cause {
             Self::Outdated => "outdated",
             // Upstream has no word for this one.
             Self::Newer => "newer",
+            Self::Ssh(how) => match how {
+                OverSsh::NoNetwork => "ssh_no_network",
+                OverSsh::Ended => "ssh_ended",
+                OverSsh::Away => "ssh_unreachable",
+                OverSsh::Updating => "ssh_updating",
+                OverSsh::Cancelled => "ssh_cancelled",
+                OverSsh::Asks => "ssh_asks",
+                OverSsh::SignIn => "ssh_sign_in_refused",
+                OverSsh::HostKey => "ssh_host_key",
+                OverSsh::OtherServer => "ssh_other_server",
+                OverSsh::NoProgram => "ssh_no_talia",
+                OverSsh::Unknown => "ssh_unknown",
+            },
         }
     }
 }
@@ -242,6 +283,21 @@ impl Failure {
             via: Via::Direct,
             trace: None,
             foreign: false,
+        }
+    }
+
+    /// The machine is not reached over SSH. `words` may be those of `ssh` and of the machine.
+    #[must_use]
+    pub fn over_ssh(words: impl Into<String>, how: OverSsh) -> Self {
+        let hop = match how {
+            OverSsh::NoNetwork => Hop::Device,
+            OverSsh::Updating | OverSsh::OtherServer | OverSsh::NoProgram => Hop::Machine,
+            _ => Hop::Ssh,
+        };
+        Self {
+            via: Via::Ssh,
+            foreign: true,
+            ..Self::new(words, Stop::at(hop).cause(Cause::Ssh(how)))
         }
     }
 

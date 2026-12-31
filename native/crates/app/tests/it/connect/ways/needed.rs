@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 use super::add::{
     PAIRING, at_its_door, at_ssh, chooses_ssh, draft, gives, opens, over_ssh, presses, takes,
 };
-use super::list::{is_gone, is_over, says, until_looked};
+use super::list::{is_gone, is_over, says, until_its_own_way, until_looked};
 use super::shut::{NEW, Ssh};
 use super::*;
 
@@ -135,10 +135,109 @@ fn ssh_that_failed_is_tried_again_once_the_machine_was_reached() {
     assert!(!is_begun(&runtime), "it is asked again and again");
 
     door.opens();
-    until_looked(&mut runtime, "its own way", is_over(&door));
+    until_its_own_way(&mut runtime, &door);
     goes_away(&mut runtime, &door);
     passes(3_000);
     until_looked(&mut runtime, "SSH", is_at(&origin));
+}
+
+/// The network's failures pass, so SSH behind another way goes on as well, and ends with the need.
+#[test]
+fn ssh_behind_another_way_is_tried_until_one_of_them_is_there() {
+    let (_stage, door, ssh, origin, mut runtime) = with_ssh();
+    let file = ssh.folder.path().join("scenario.json");
+    let good = std::fs::read_to_string(&file).expect("the scenario");
+    let bad = json!({ "says": "ssh: connect to host workshop port 22: Network is unreachable" });
+    let fails = |runtime: &mut Runtime<App>| {
+        std::fs::write(&file, bad.to_string()).expect("written");
+        passes(3_000);
+        until(runtime, "the wait for the next try", |runtime| {
+            runtime.state.ssh.next_try(MACHINE).is_some()
+        });
+        std::fs::write(&file, &good).expect("written");
+    };
+    goes_away(&mut runtime, &door);
+    fails(&mut runtime);
+    door.opens();
+    until_its_own_way(&mut runtime, &door);
+    some_frames(&mut runtime);
+    assert_eq!(runtime.state.ssh.next_try(MACHINE), None);
+    passes(600_000);
+    some_frames(&mut runtime);
+    assert!(!is_begun(&runtime), "nobody needs it");
+
+    goes_away(&mut runtime, &door);
+    fails(&mut runtime);
+    passes(300_000);
+    until_looked(&mut runtime, "SSH", is_at(&origin));
+}
+
+/// A computer that comes home: its address answers in a moment, and nobody is to type a password for
+/// that. When it does answer, the question goes.
+#[test]
+fn ssh_that_may_ask_waits_for_the_other_ways_after_a_wake_and_goes_when_one_is_there() {
+    let (_stage, door, ssh, _origin, mut runtime) = with_ssh();
+    let at = ssh.folder.path();
+    let is = |scenario: serde_json::Value| {
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    };
+    is(json!({ "says": "ssh: connect to host workshop port 22: Network is unreachable" }));
+    goes_away(&mut runtime, &door);
+    passes(3_000);
+    until(&mut runtime, "the wait for the next try", |runtime| {
+        runtime.state.ssh.next_try(MACHINE).is_some()
+    });
+    is(json!({ "home": at.join("there"), "asks": [["me@workshop's password: ", "made-up"]] }));
+    runtime.state.woke(talia_native_client::Wake::Network);
+    some_frames(&mut runtime);
+    passes(2_999);
+    some_frames(&mut runtime);
+    assert!(!is_begun(&runtime), "it was begun at once");
+    passes(1);
+    let asks = |runtime: &Runtime<App>| runtime.state.ssh.asked().is_some();
+    until(&mut runtime, "the question", asks);
+
+    door.opens();
+    until_its_own_way(&mut runtime, &door);
+    some_frames(&mut runtime);
+    assert!(!asks(&runtime) && !is_begun(&runtime), "nobody needs it");
+}
+
+/// Somebody pressed "Retry now", and the network changes while that try hangs: the next one is theirs
+/// too. It waits for no other way, and its question stays when one is there.
+#[test]
+fn a_press_is_kept_when_a_wake_begins_another_try() {
+    let (_stage, door, ssh, _origin, mut runtime) = with_ssh();
+    let at = ssh.folder.path();
+    let is = |scenario: serde_json::Value| {
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    };
+    let tries = || {
+        let calls = std::fs::read_to_string(at.join("calls")).unwrap_or_default();
+        calls.lines().filter(|call| call.contains("\"-M\"")).count()
+    };
+    is(json!({ "says": "ssh: connect to host workshop port 22: Network is unreachable" }));
+    goes_away(&mut runtime, &door);
+    passes(3_000);
+    until(&mut runtime, "the wait for the next try", |runtime| {
+        runtime.state.ssh.next_try(MACHINE).is_some()
+    });
+    let before = tries();
+    is(json!({ "home": at.join("there"), "hangs": true }));
+    runtime.state.retry_connection();
+    until(&mut runtime, "the try that hangs", |_| tries() > before);
+
+    is(json!({ "home": at.join("there"), "asks": [["me@workshop's password: ", "made-up"]] }));
+    runtime.state.woke(talia_native_client::Wake::Slept);
+    let asks = |runtime: &Runtime<App>| runtime.state.ssh.asked().is_some();
+    // The time stands still: one that nobody pressed for would wait three seconds.
+    until(&mut runtime, "the question at once", asks);
+    assert_eq!(tries(), before + 2);
+
+    door.opens();
+    until_its_own_way(&mut runtime, &door);
+    some_frames(&mut runtime);
+    assert!(asks(&runtime), "somebody pressed for it");
 }
 
 #[test]
@@ -151,7 +250,7 @@ fn ssh_that_is_put_first_is_begun_also_after_it_failed() {
         runtime.state.ssh.trouble(MACHINE).is_some()
     });
     door.opens();
-    until_looked(&mut runtime, "its own way", is_over(&door));
+    until_its_own_way(&mut runtime, &door);
     runtime.state.ssh.options = ssh.options(true);
     some_frames(&mut runtime);
     assert!(!is_begun(&runtime));
@@ -199,7 +298,7 @@ fn ssh_that_ended_is_not_begun_again_when_another_copy_took_it_away() {
     until(&mut runtime, "the end of it", |runtime| {
         !runtime.state.ssh.linked(MACHINE)
     });
-    until_looked(&mut runtime, "its own way", is_over(&door));
+    until_its_own_way(&mut runtime, &door);
     assert!(!is_begun(&runtime));
     // To look whether it is still there is not to begin it.
     let calls = std::fs::read_to_string(calls).unwrap_or_default();

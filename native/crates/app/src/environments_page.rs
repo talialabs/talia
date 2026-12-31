@@ -201,7 +201,7 @@ pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> 
 fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) -> El {
     let label = screen.environment.as_str();
     let open = screen.shows_details();
-    let given_up = matches!(screen.view.connection, Connection::Blocked { .. });
+    let given_up = matches!(screen.standing(), Connection::Blocked { .. });
     let (headline, ink) = if why.awaits_approval() {
         (awaiting(label), look.text)
     } else {
@@ -301,12 +301,15 @@ fn entry(
     // Why the last attempt failed stays while the next one is under way.
     let why = { screen.filter(|_| !connecting && !restarts) }
         .and_then(|screen| Some((screen, screen.why_unconnected()?)));
+    // Said above already: what is missing is a button, unless "Reconnect" is there.
+    let waits_for_ssh = screen.is_some_and(Main::waits_for_ssh);
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
         && !awaits
         && !is_off
         && !restarts
         && !is_of_account(machine)
+        && !waits_for_ssh
         && matches!(
             connection,
             None | Some(
@@ -336,7 +339,17 @@ fn entry(
     // other needs no switch: a press on a thread of it is all that it takes, and a page of the
     // settings about one machine has the picker of it.
     let there = (!app.has_screen(id) && !is_off).then(|| id.to_owned());
-    let ssh = app.ssh.trouble(id).map(str::to_owned);
+    let ssh = { app.ssh.trouble(id) }
+        .filter(|_| !(waits_for_ssh && refused))
+        .map(|words| {
+            let then = match app.ssh.tries_again(id) {
+                Some(true) => Some("It is tried again by itself."),
+                Some(false) => Some("It is not tried again by itself."),
+                None => None,
+            };
+            let words = (!waits_for_ssh || why.is_none()).then(|| words.to_owned());
+            (words, then)
+        });
     let shut = app.own_way_words(machine, why.map(|(_, why)| why.words.as_str()));
     let begins = id.to_owned();
     // The app looks after the server of this computer itself, as upstream after its own.
@@ -512,12 +525,13 @@ fn entry(
                 .child(text(own.words).font(TINY).color(look.muted).wrap())
                 .children(helps)
         }))
-        .children(ssh.map(|words| {
+        .children(ssh.map(|(words, then)| {
             col()
                 .key(format!("machine-ssh:{id}"))
                 .gap(4.0)
                 .items_start()
-                .child(text(words).font(TINY).color(look.failed).wrap())
+                .children(words.map(|words| text(words).font(TINY).color(look.failed).wrap()))
+                .children(then.map(|then| text(then).font(TINY).color(look.muted).wrap()))
                 .child(
                     of_row(
                         look,

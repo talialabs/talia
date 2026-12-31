@@ -56,9 +56,9 @@ pub(crate) fn lost(app: &App, look: &Look) -> Option<El> {
 /// How the connection to a saved server stands, where it has a screen. `main` is the shown one.
 pub(crate) fn connection_of<'a>(app: &'a App, main: &'a Main, id: &str) -> Option<&'a Connection> {
     if app.machines.current.as_deref() == Some(id) {
-        return Some(&main.view.connection);
+        return Some(main.standing());
     }
-    app.machines.parked(id).map(|kept| &kept.view.connection)
+    app.machines.parked(id).map(|kept| kept.standing())
 }
 
 /// Where a server is reached: the name SSH has for it, or its address.
