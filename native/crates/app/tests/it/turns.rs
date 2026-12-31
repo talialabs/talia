@@ -19,7 +19,7 @@ use talia_native_testing::{Home, Server};
 use crate::server::{now, until};
 use crate::settings_chat::{attach_beside, hold_pictures, large_picture};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, many, scene, settle};
+use crate::{FRAME, enter, many, scene, scene_in, settle};
 
 #[test]
 fn a_long_plan_is_cut_until_it_is_expanded() {
@@ -1120,10 +1120,9 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
 
 /// The rectangles of all with the key, from the top.
 fn rects(runtime: &Runtime<App>, key: &str) -> Vec<[f32; 4]> {
-    { runtime.elements().iter() }
-        .filter(|one| one.key.as_deref() == Some(key))
-        .map(|one| one.rect)
-        .collect()
+    let elements = runtime.elements();
+    let those = { elements.iter() }.filter(|one| one.key.as_deref() == Some(key));
+    those.map(|one| one.rect).collect()
 }
 
 #[test]
