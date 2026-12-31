@@ -86,6 +86,7 @@ fn arrives(main: &mut Main, origin: &str, items: Vec<Arc<Item>>) {
         origin: origin.to_owned(),
         refused: Vec::new(),
         pairs: false,
+        quick: false,
     });
     main.open_thread("t3");
     let mut view = main.view.clone();
@@ -309,7 +310,7 @@ fn refused(runtime: &mut Runtime<App>, numbers: &[u64], tag: &str) {
     settle(runtime);
 }
 
-fn connection(runtime: &mut Runtime<App>, state: State) {
+pub(crate) fn connection(runtime: &mut Runtime<App>, state: State) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();

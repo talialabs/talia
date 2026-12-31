@@ -8,6 +8,7 @@ use std::time::SystemTime;
 
 use axum::body::Bytes;
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode, header};
+use rustix::fs::OFlags;
 use sha2::{Digest as _, Sha256};
 use talia_kernel::FaviconSource;
 use tokio::io::AsyncReadExt as _;
@@ -612,12 +613,20 @@ async fn small_copy(
     if asset_headers(&mut Reply::empty(StatusCode::OK), asset) != "image/png" {
         return None;
     }
-    let info = match &asset.file {
-        Some(file) => file.metadata(),
-        None => tokio::fs::metadata(&asset.path).await,
+    let file = match &asset.file {
+        Some(file) => file.try_clone(),
+        // A pipe that has its name would be waited for.
+        None => {
+            let flags = OFlags::NONBLOCK.bits().cast_signed();
+            let mut options = tokio::fs::OpenOptions::new();
+            let open = options.read(true).custom_flags(flags).open(&asset.path);
+            match open.await {
+                Ok(file) => Ok(file.into_std().await),
+                Err(error) => Err(error),
+            }
+        }
     };
-    let info = info.ok().filter(Metadata::is_file)?;
-    copies::small(web, &asset.path, &info, fit).await
+    copies::small(web, &asset.path, file.ok()?, fit).await
 }
 
 async fn favicon(web: &Web, source: &FaviconSource) -> Option<PathBuf> {

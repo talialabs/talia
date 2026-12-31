@@ -2154,12 +2154,8 @@ impl Main {
         let scale = tx.scale();
         self.every_pane(|main| {
             main.see_scale(scale);
-            if let Some(image) = main.take_copied() {
-                tx.copy_image_then(&image, |app: &mut App, copied, _: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        crate::viewer_view::tell_copied(main, copied);
-                    }
-                });
+            if let Some(image) = main.take_copied(now) {
+                viewer::sized::copy(&image, tx);
             }
         });
         self.get_pictures_ahead(now);
@@ -2757,6 +2753,9 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written(!was);
+            if !was && main.viewer().is_some_and(|open| open.pane == main.pane()) {
+                main.view_again();
+            }
             main.tend_own_pages();
             if !was {
                 main.own_pages_reconnected();

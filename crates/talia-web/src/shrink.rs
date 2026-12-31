@@ -1,8 +1,8 @@
 //! A PNG with fewer pixels, for an app that draws it small.
 //!
 //! The file may come from an agent, so nothing of it is trusted: its header says how large it is
-//! before anything is read, and its rows go through one at a time. What is held is one row of it, the
-//! few rows of the copy that it is part of, and the copy.
+//! before anything is read, and its rows go through one at a time. What is held is one row of it, one
+//! of the copy, and the copy.
 
 use std::io::{BufRead, Seek};
 use std::sync::LazyLock;
@@ -16,6 +16,8 @@ use serde_json::Value;
 const MOST_PIXELS: u64 = 40_000_000;
 /// And the longest side.
 const LONGEST: u32 = 32_768;
+/// The most a side may be asked for with. The copy and its file are held whole, 50 MB at most.
+const LARGEST_FIT: u32 = 2048;
 /// What the decoder may take: a row is at most a quarter of a megabyte, a colour profile a few.
 const MOST_MEMORY: usize = 16 * 1024 * 1024;
 
@@ -31,7 +33,7 @@ impl Fit {
     /// `None` for what is no such room: then the picture is sent as it is.
     pub(crate) fn of(value: &Value) -> Option<Self> {
         let fit = Self::deserialize(value).ok()?;
-        let side = 16..=4096;
+        let side = 16..=LARGEST_FIT;
         (side.contains(&fit.width) && side.contains(&fit.height)).then_some(fit)
     }
 
@@ -248,8 +250,9 @@ fn encode<const N: usize>(
         (true, false) => ColorType::Rgb,
         (true, true) => ColorType::Rgba,
     };
-    info.source_gamma = of.source_gamma;
-    info.source_chromaticities = of.source_chromaticities;
+    // The reader puts them elsewhere than where the encoder looks.
+    info.source_gamma = of.gama_chunk;
+    info.source_chromaticities = of.chrm_chunk;
     info.icc_profile.clone_from(&of.icc_profile);
     // The encoder writes one of the two, and the profile says more.
     info.srgb = of.srgb.filter(|_| of.icc_profile.is_none());

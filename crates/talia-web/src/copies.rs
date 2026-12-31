@@ -3,21 +3,25 @@
 //!
 //! - It is asked for only after it was looked whether the file may be read, at every fetch, also when
 //!   the copy is here already ([`crate::serve`]).
-//! - Two are made at a time, on threads for such work. Who waits for a place holds no thread, and gets
-//!   the whole file when none is free soon.
+//! - Two are made at a time, on threads for such work. Who waits for one holds no thread, and gets the
+//!   whole file when it is not there soon. What was begun is finished: the next one has it. After one
+//!   that took too long nobody waits, until one is made in time again.
+//! - It is read from the file that was opened to be sent, never from what has its name by now.
 //! - A copy is of one state of a file. It says of which, is sent for no other, and goes when the file
 //!   has changed or gone ([`sweep`]).
 
 use std::fs::{self, File, Metadata, OpenOptions};
-use std::io::{self, BufReader, Read as _, Write as _};
+use std::io::{self, BufReader, Read, Seek, SeekFrom, Write as _};
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest as _, Sha256};
 use talia_app::ServerOptions;
+use talia_prims::Clock;
 use talia_prims::clock::timeout;
 use tokio::sync::Semaphore;
 
@@ -30,10 +34,13 @@ const SMALL: u64 = 100_000;
 /// And a larger one: reading it takes too long.
 const LARGE: u64 = 64 * 1024 * 1024;
 const AT_ONCE: usize = 2;
-/// The whole file of a screenshot takes about as long on a slow line.
-const WAIT: Duration = Duration::from_secs(1);
+/// For its turn and the making. A screenshot is made in a fraction of it, and at 20 Mbit/s its file
+/// takes about as long.
+const WAIT: Duration = Duration::from_millis(400);
 /// What all copies may take of the disk.
 const MOST: u64 = 64 * 1024 * 1024;
+/// It is looked whether they take more once so much was added.
+const LOOK_AFTER: u64 = 8 * 1024 * 1024;
 /// One that nobody looked at for so long goes.
 const UNSEEN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// Told apart from those that another version made otherwise.
@@ -42,11 +49,79 @@ const VERSION: &str = "1";
 const REVISION: usize = 32;
 const LONGEST_PATH: u32 = 64 * 1024;
 
-pub(crate) struct Making(Arc<Semaphore>);
+pub(crate) struct Making(Arc<State>);
+
+struct State {
+    places: Arc<Semaphore>,
+    /// The last one took longer than anybody waits: this machine is slow, or busy.
+    slow: AtomicBool,
+    /// How many bytes were kept since it was looked whether that is too much.
+    added: AtomicU64,
+    /// Held by who clears: one is enough.
+    clearing: Mutex<()>,
+}
 
 impl Default for Making {
     fn default() -> Self {
-        Self(Arc::new(Semaphore::new(AT_ONCE)))
+        Self(Arc::new(State {
+            places: Arc::new(Semaphore::new(AT_ONCE)),
+            slow: AtomicBool::new(false),
+            added: AtomicU64::new(0),
+            clearing: Mutex::new(()),
+        }))
+    }
+}
+
+impl Making {
+    /// Lets go of the copies whose files have changed or gone, of those nobody looks at, and of the
+    /// oldest above [`MOST`]. Nobody waits for it: a file can be on a disk that does not answer.
+    pub(crate) fn sweep(&self, options: &ServerOptions, now: i64) {
+        clear(&self.0, folder(options), at(now), true);
+    }
+
+    /// The copy, empty when there is none, unless that takes too long.
+    async fn make(&self, clock: &Arc<dyn Clock>, job: Job) -> Option<Vec<u8>> {
+        let state = Arc::clone(&self.0);
+        let its_clock = Arc::clone(clock);
+        let made = async move {
+            let place = Arc::clone(&state.places);
+            let slow = state.slow.load(Ordering::Relaxed);
+            let place = if slow {
+                place.try_acquire_owned().ok()?
+            } else {
+                place.acquire_owned().await.ok()?
+            };
+            // Goes on when nobody waits any more: the next one has it then.
+            let made = on_a_thread(move || {
+                let begun = its_clock.monotonic();
+                let copy = job.kept().unwrap_or_else(|| job.make());
+                let took = its_clock.monotonic().saturating_sub(begun);
+                state.slow.store(took > WAIT, Ordering::Relaxed);
+                drop(place);
+                let long = u64::try_from(copy.len()).unwrap_or(0);
+                if state.added.fetch_add(long, Ordering::Relaxed) + long > LOOK_AFTER {
+                    state.added.store(0, Ordering::Relaxed);
+                    clear(&state, job.folder, job.now, false);
+                }
+                copy
+            });
+            if slow { None } else { made.await }
+        };
+        timeout(&**clock, WAIT, made).await?
+    }
+}
+
+/// On a thread that nothing waits for, the end of the server neither.
+fn clear(state: &Arc<State>, folder: PathBuf, now: SystemTime, files_too: bool) {
+    let state = Arc::clone(state);
+    let clears = std::thread::Builder::new().name("small-pictures".to_owned());
+    let begun = clears.spawn(move || {
+        if let Ok(_alone) = state.clearing.try_lock() {
+            tidy(&folder, now, files_too);
+        }
+    });
+    if let Err(error) = begun {
+        tracing::warn!(%error, "could not look through the small pictures");
     }
 }
 
@@ -62,64 +137,76 @@ fn folder(options: &ServerOptions) -> PathBuf {
     options.base_dir.join("caches").join("small-pictures")
 }
 
-/// The copy of the picture at `path`, whose state `info` is. `None` when the whole file is to be sent.
-pub(crate) async fn small(web: &Web, path: &Path, info: &Metadata, fit: Fit) -> Option<Vec<u8>> {
-    if !(SMALL..=LARGE).contains(&info.len()) {
-        return None;
-    }
-    let folder = folder(web.options.get());
-    let named = [
-        VERSION.as_bytes(),
-        format!("{}x{}", fit.width, fit.height).as_bytes(),
-        path.as_os_str().as_bytes(),
-    ]
-    .join(&0);
-    let digest = Sha256::digest(&named);
-    let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+/// The copy of the picture in `file`, which was opened at `path`. `None` when the whole file is to be
+/// sent.
+pub(crate) async fn small(web: &Web, path: &Path, file: File, fit: Fit) -> Option<Vec<u8>> {
     let env = web.env.get();
-    let job = Job {
-        path: path.to_owned(),
-        revision: revision(info),
-        whole: info.len(),
-        fit,
-        kept: folder.join(name),
-        half: folder.join(format!(".{}", env.uuids.v4())),
-        now: at(env.clock.now_millis()),
-    };
+    let folder = folder(web.options.get());
+    let half = folder.join(format!(".{}", env.uuids.v4()));
+    let now = at(env.clock.now_millis());
+    let path = path.to_owned();
     let (job, kept) = on_a_thread(move || {
+        let job = Job::new(path, file, fit, folder, half, now)?;
         let kept = job.kept();
-        (job, kept)
+        Some((job, kept))
     })
-    .await?;
+    .await??;
     if let Some(kept) = kept {
         return Some(kept).filter(|copy| !copy.is_empty());
     }
-    let place = web.copies.0.clone().acquire_owned();
-    let place = timeout(&*env.clock, WAIT, place).await?.ok()?;
-    // Goes on when the client has left: the next one has it then.
-    let made = on_a_thread(move || {
-        let copy = job.kept().unwrap_or_else(|| job.make());
-        drop(place);
-        copy
-    });
-    made.await.filter(|copy| !copy.is_empty())
+    let copy = web.copies.make(&env.clock, job).await?;
+    Some(copy).filter(|copy| !copy.is_empty())
 }
 
-async fn on_a_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    let done = tokio::task::spawn_blocking(work).await;
-    done.inspect_err(|error| tracing::error!(%error, "could not make a small picture"))
-        .ok()
+/// Begins at once, and goes on when nobody waits for it.
+fn on_a_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = Option<T>> {
+    let done = tokio::task::spawn_blocking(work);
+    async {
+        let done = done.await;
+        done.inspect_err(|error| tracing::error!(%error, "could not make a small picture"))
+            .ok()
+    }
 }
 
 fn at(millis: i64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(u64::try_from(millis).unwrap_or(0))
 }
 
+/// Reads a file from its start, whatever else reads it: the place in it is not the file's own.
+struct Apart<'a> {
+    file: &'a File,
+    at: u64,
+}
+
+impl Read for Apart<'_> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let read = self.file.read_at(into, self.at)?;
+        self.at += u64::try_from(read).map_err(io::Error::other)?;
+        Ok(read)
+    }
+}
+
+impl Seek for Apart<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let to = match to {
+            SeekFrom::Start(at) => Some(at),
+            SeekFrom::Current(by) => self.at.checked_add_signed(by),
+            SeekFrom::End(by) => self.file.metadata()?.len().checked_add_signed(by),
+        };
+        self.at = to.ok_or(io::ErrorKind::InvalidInput)?;
+        Ok(self.at)
+    }
+}
+
 struct Job {
     path: PathBuf,
+    file: File,
     revision: String,
     whole: u64,
     fit: Fit,
+    folder: PathBuf,
     kept: PathBuf,
     /// Where it is written first.
     half: PathBuf,
@@ -127,6 +214,40 @@ struct Job {
 }
 
 impl Job {
+    /// `None` for what is sent as it is.
+    fn new(
+        path: PathBuf,
+        file: File,
+        fit: Fit,
+        folder: PathBuf,
+        half: PathBuf,
+        now: SystemTime,
+    ) -> Option<Self> {
+        let info = file.metadata().ok().filter(Metadata::is_file)?;
+        if !(SMALL..=LARGE).contains(&info.len()) {
+            return None;
+        }
+        let named = [
+            VERSION.as_bytes(),
+            format!("{}x{}", fit.width, fit.height).as_bytes(),
+            path.as_os_str().as_bytes(),
+        ]
+        .join(&0);
+        let digest = Sha256::digest(&named);
+        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        Some(Self {
+            path,
+            file,
+            revision: revision(&info),
+            whole: info.len(),
+            fit,
+            kept: folder.join(name),
+            folder,
+            half,
+            now,
+        })
+    }
+
     /// What is here for this state of the file, which was looked at now.
     fn kept(&self) -> Option<Vec<u8>> {
         let mut file = File::open(&self.kept).ok()?;
@@ -141,17 +262,14 @@ impl Job {
 
     /// Makes it and keeps it, also that there is none.
     fn make(&self) -> Vec<u8> {
-        // The file that was looked at, and not another that has its name by now.
-        let is_same = |file: &File| {
-            file.metadata()
-                .is_ok_and(|now| revision(&now) == self.revision)
+        let from = Apart {
+            file: &self.file,
+            at: 0,
         };
-        let Some(file) = File::open(&self.path).ok().filter(is_same) else {
-            return Vec::new();
-        };
-        let copy = shrink(BufReader::new(&file), self.fit);
+        let copy = shrink(BufReader::new(from), self.fit);
         // It may have been written meanwhile.
-        if !is_same(&file) {
+        let now = self.file.metadata();
+        if !now.is_ok_and(|now| revision(&now) == self.revision) {
             return Vec::new();
         }
         let smaller = |copy: &Vec<u8>| u64::try_from(copy.len()).is_ok_and(|len| len < self.whole);
@@ -164,12 +282,11 @@ impl Job {
     }
 
     fn keep(&self, copy: &[u8]) -> io::Result<()> {
-        let folder = self.kept.parent().unwrap_or(Path::new("/"));
         // What is in a private file is in its copy too.
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(folder)?;
+            .create(&self.folder)?;
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -183,7 +300,6 @@ impl Job {
         file.write_all(copy)?;
         file.set_modified(self.now)?;
         fs::rename(&self.half, &self.kept)?;
-        tidy(folder, self.now);
         Ok(())
     }
 }
@@ -210,14 +326,8 @@ fn read(file: &mut File, with_copy: bool) -> io::Result<Kept> {
     })
 }
 
-/// Lets go of the copies whose files have changed or gone, of those nobody looks at, and of the oldest
-/// above [`MOST`].
-pub(crate) async fn sweep(options: &ServerOptions, now: i64) {
-    let folder = folder(options);
-    on_a_thread(move || tidy(&folder, at(now))).await;
-}
-
-fn tidy(folder: &Path, now: SystemTime) {
+/// [`Making::sweep`]. With `files_too` it is looked what became of the files.
+fn tidy(folder: &Path, now: SystemTime, files_too: bool) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -236,11 +346,13 @@ fn tidy(folder: &Path, now: SystemTime) {
             }
             continue;
         }
-        let of = File::open(&path).and_then(|mut file| read(&mut file, false));
-        let holds = of.is_ok_and(|kept| {
-            fs::metadata(&kept.of).is_ok_and(|info| revision(&info) == kept.revision)
-        });
-        if holds && !unseen {
+        let holds = || {
+            let of = File::open(&path).and_then(|mut file| read(&mut file, false));
+            of.is_ok_and(|kept| {
+                fs::metadata(&kept.of).is_ok_and(|info| revision(&info) == kept.revision)
+            })
+        };
+        if !unseen && (!files_too || holds()) {
             kept.push((seen, info.len(), path));
         } else {
             let _ = fs::remove_file(&path);

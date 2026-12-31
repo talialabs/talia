@@ -166,6 +166,15 @@ pub fn own_size(answer: &Value) -> Option<(u32, u32)> {
     side("width").zip(side("height"))
 }
 
+/// How large the picture of a PNG is, as a server's copies are ones.
+#[must_use]
+pub fn png_size(file: &[u8]) -> Option<(u32, u32)> {
+    let sizes = file.strip_prefix(b"\x89PNG\r\n\x1a\n")?.get(8..16)?;
+    let (width, height) = sizes.split_first_chunk()?;
+    let height = height.first_chunk()?;
+    Some((u32::from_be_bytes(*width), u32::from_be_bytes(*height)))
+}
+
 /// Whether a picture of this size is a copy with fewer pixels of one of its `own`.
 #[must_use]
 pub fn is_copy(size: (u32, u32), own: (u32, u32)) -> bool {
@@ -258,5 +267,9 @@ mod tests {
         assert!(!is_copy((1000, 1600), own), "another one by now");
         assert!(is_copy((960, 1), (3000, 1)));
         assert_eq!(own_size(&json!({"relativeUrl": "/a"})), None);
+        let mut file = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        assert_eq!(png_size(&file), None);
+        file.extend([0, 0, 3, 192, 0, 0, 2, 88]);
+        assert_eq!(png_size(&file), Some((960, 600)));
     }
 }

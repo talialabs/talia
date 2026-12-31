@@ -347,6 +347,15 @@ async fn a_message_arrives_once_however_the_connection_ends() {
 }
 
 #[test]
+fn one_answer_that_is_here_at_once_says_that_the_line_is_quick() {
+    let (mut worker, _actions, _said) = worker();
+    for (took, quick) in [(62, false), (10, false), (3, true), (62, true)] {
+        worker.answered_after(Duration::from_millis(took));
+        assert_eq!(worker.ways.quick, quick, "{took} ms");
+    }
+}
+
+#[test]
 fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
     let (mut worker, _actions, mut said) = worker();
     // What a write that failed leaves behind: no request.
@@ -361,6 +370,7 @@ fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
             method: call.method,
             payload: call.payload,
             request: None,
+            sent: Instant::now(),
             deadline: Instant::now(),
             origin: Origin::Called {
                 number: number as u64,

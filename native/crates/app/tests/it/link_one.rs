@@ -396,6 +396,7 @@ fn over_plain_http_at_home_only_the_address_in_use_goes_along() {
             origin: HOME.to_owned(),
             refused: Vec::new(),
             pairs: false,
+            quick: false,
         });
         let mut config = attic.server_config().value().clone();
         let all = config.as_object_mut().expect("an object");

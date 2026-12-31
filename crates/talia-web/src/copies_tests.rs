@@ -1,5 +1,7 @@
 use std::os::unix::fs::PermissionsExt as _;
 
+use talia_prims::ManualClock;
+
 use super::*;
 
 const NOW: i64 = 1_800_000_000_000;
@@ -10,12 +12,14 @@ fn job(folder: &Path, path: &Path, now: i64) -> Job {
     let name = path.file_name().expect("a name");
     Job {
         path: path.to_owned(),
+        file: File::open(path).expect("the file"),
         revision: revision(&info),
         whole: info.len(),
         fit: Fit {
             width: 100,
             height: 100,
         },
+        folder: folder.to_owned(),
         kept: folder.join(name),
         half: folder.join(".half"),
         now: at(now),
@@ -84,10 +88,10 @@ fn copies_go_with_their_files_and_with_time() {
     fs::write(folder.join("broken"), "no copy").expect("a file");
     fs::remove_file(&gone).expect("removed");
     fs::write(&changed, "something else").expect("written");
-    tidy(&folder, at(NOW));
+    tidy(&folder, at(NOW), true);
     assert_eq!(names(&folder), ["seen", "unseen"]);
     assert!(job(&folder, &seen, NOW + 5 * DAY).kept().is_some());
-    tidy(&folder, at(NOW + 8 * DAY));
+    tidy(&folder, at(NOW + 8 * DAY), true);
     assert_eq!(names(&folder), ["seen"]);
 }
 
@@ -108,6 +112,70 @@ fn the_ones_seen_longest_ago_go_first() {
     file("a", NOW + 2);
     file("b", NOW + 1);
     file("c", NOW + 3);
-    tidy(&folder, at(NOW + 4));
+    tidy(&folder, at(NOW + 4), false);
     assert_eq!(names(&folder), ["a", "c"]);
+}
+
+/// A picture that is worth a copy: 300 pixels a side, of no colour.
+fn picture(path: &Path) {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, 300, 300);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::NoCompression);
+    let mut writer = encoder.write_header().expect("a header");
+    writer
+        .write_image_data(&vec![7; 90_000])
+        .expect("its pixels");
+    writer.finish().expect("its end");
+    fs::write(path, file).expect("a picture");
+}
+
+#[test]
+fn it_is_made_of_the_file_that_was_opened_from_its_start() {
+    let home = tempfile::tempdir().expect("a folder");
+    let (folder, path) = (home.path().join("kept"), home.path().join("one.png"));
+    picture(&path);
+    let mut asked = job(&folder, &path, NOW);
+    // Where the whole file is being read from is another matter.
+    asked.file.seek(SeekFrom::Start(50)).expect("moved");
+    assert!(!asked.make().is_empty());
+    assert_eq!(asked.file.stream_position().expect("a place"), 50);
+}
+
+#[tokio::test]
+async fn who_waits_too_long_for_a_place_gets_the_whole_file() {
+    let home = tempfile::tempdir().expect("a folder");
+    let (folder, path) = (home.path().join("kept"), home.path().join("one.png"));
+    picture(&path);
+    let clock = ManualClock::at(NOW);
+    let shared: Arc<dyn Clock> = Arc::new(clock.clone());
+    let making = Making::default();
+    let places = Arc::clone(&making.0.places);
+    let two = u32::try_from(AT_ONCE).expect("a few");
+    let taken = places.try_acquire_many_owned(two).expect("all of them");
+    let asked = making.make(&shared, job(&folder, &path, NOW));
+    let (copy, ()) = tokio::join!(asked, clock.advance(WAIT));
+    assert!(copy.is_none());
+    assert!(!folder.exists(), "and it is not begun later");
+    drop(taken);
+    let copy = making.make(&shared, job(&folder, &path, NOW)).await;
+    assert!(copy.is_some_and(|copy| !copy.is_empty()));
+}
+
+#[tokio::test]
+async fn on_a_slow_machine_nobody_waits_and_the_next_one_has_it() {
+    let home = tempfile::tempdir().expect("a folder");
+    let (folder, path) = (home.path().join("kept"), home.path().join("one.png"));
+    picture(&path);
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::at(NOW));
+    let making = Making::default();
+    making.0.slow.store(true, Ordering::Relaxed);
+    let asked = job(&folder, &path, NOW);
+    assert!(making.make(&clock, asked).await.is_none());
+    // All places are free again when it is made.
+    let two = u32::try_from(AT_ONCE).expect("a few");
+    let all = Arc::clone(&making.0.places).acquire_many_owned(two).await;
+    drop(all.expect("the places"));
+    assert!(job(&folder, &path, NOW).kept().is_some());
+    assert!(!making.0.slow.load(Ordering::Relaxed), "it was quick");
 }

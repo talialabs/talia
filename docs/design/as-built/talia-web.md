@@ -45,10 +45,14 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   to the file is checked at each request, before a kept copy is looked for. Only from PNG, and lossless again: no other
   format is made smaller without being made worse. The rest is sent whole: other formats, animated and interlaced PNG,
   files under 100 KB or over 64 MB, more than 40 million pixels, and a copy that came out no smaller than its file.
-  A picture is read row by row, so its size costs no memory; the limits are looked at before anything is unpacked.
-  Two are made at a time; who waits longer than a second gets the file. Copies are kept in `caches/small-pictures`
+  A picture is read row by row, so what is held is the copy and its file, 50 MB at most with 2,048 pixels a side, the most
+  that may be asked for. The limits are looked at before anything is unpacked, and it is read from the file that was opened
+  to be sent, not from its path. Two are made at a time; who waits longer than 0.4 s, for a place or for the making, gets
+  the file, and what was begun is finished for the next one. After one that took longer nobody waits until one was made
+  in time again, so a slow machine costs the first pictures 0.4 s once. Copies are kept in `caches/small-pictures`
   of the state folder, 64 MB of them, a week after they were last sent, and only as long as the file is the same: a copy
-  begins with the revision and the path of what it was made from. The sweep of uploads clears the rest.
+  begins with the revision and the path of what it was made from. The sweep of uploads clears the rest, on a
+  thread nobody waits for: an original can be on a disk that does not answer.
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the

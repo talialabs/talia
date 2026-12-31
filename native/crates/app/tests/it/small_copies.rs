@@ -9,13 +9,14 @@ use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::client::InUse;
+use talia_native_client::connection::State;
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
-use crate::far_pictures::{FAR, NEAR, opened};
+use crate::far_pictures::{FAR, NEAR, connection, opened};
 use crate::small_menus::{entries, right};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{later, scene, settle};
 
 /// The picture that was made, and what this server makes of it for a small room.
 const WHOLE: (u32, u32) = (1600, 1000);
@@ -33,7 +34,8 @@ fn png((width, height): (u32, u32)) -> Vec<u8> {
 /// `done`; what it is asked for next is not answered.
 struct Host {
     copies: bool,
-    revision: &'static str,
+    /// Its files are not reached; the copies were.
+    away: bool,
     done: usize,
 }
 
@@ -41,7 +43,7 @@ impl Host {
     fn new(copies: bool) -> Self {
         Self {
             copies,
-            revision: "first",
+            away: false,
             done: 0,
         }
     }
@@ -60,7 +62,7 @@ impl Host {
                     let answer = json!({
                         "relativeUrl": format!("/api/assets/{at}/shot.png"),
                         "imageDimensions": { "width": WHOLE.0, "height": WHOLE.1 },
-                        "fileRevision": self.revision,
+                        "fileRevision": "first",
                     });
                     asked.push(call.payload);
                     main.heard(Event::Answered {
@@ -73,7 +75,20 @@ impl Host {
                     source,
                     decode,
                 } => {
+                    if self.away
+                        && !matches!(&source, Source::Path(path) if path.contains("/small/"))
+                    {
+                        let refusal = Refusal {
+                            tag: NOT_REACHED.to_owned(),
+                            text: "The line is cut".to_owned(),
+                        };
+                        let file = Err(refusal);
+                        main.heard(Event::Fetched { number, file });
+                        continue;
+                    }
                     let bytes: Arc<[u8]> = match source {
+                        // What the session is, which nobody here asks about.
+                        Source::Own(_) => continue,
                         Source::Path(path) if path.contains("/small/") => png(SMALL).into(),
                         Source::Path(_) => png(WHOLE).into(),
                         Source::File(bytes) => bytes,
@@ -174,8 +189,8 @@ fn the_file_of_a_sent_picture_is_what_is_copied() {
     let mut host = Host::new(true);
     host.answer_all(&mut runtime);
     let id = "shot-23";
-    let main = main_mut(&mut runtime);
-    main.arm_picture(id);
+    main_mut(&mut runtime).arm_picture(id);
+    let main = main_of(&runtime);
     assert!(main.armed_picture().is_none(), "never the copy");
     settle(&mut runtime);
     right(&mut runtime, "picture:shot-23");
@@ -224,6 +239,7 @@ fn says_it(runtime: &mut Runtime<App>) {
         origin: FAR.to_owned(),
         refused: Vec::new(),
         pairs: false,
+        quick: false,
     });
     let mut view = main.view.clone();
     let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
@@ -285,4 +301,122 @@ fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
         "{asked:?}"
     );
     assert!(whole_is_viewed(&runtime));
+}
+
+#[test]
+fn over_a_line_that_answers_at_once_the_files_come() {
+    let mut runtime = scene("gone-pictures");
+    let mut host = Host::new(true);
+    host.done = actions(&runtime).len();
+    says_it(&mut runtime);
+    let way = &mut main_mut(&mut runtime).view.way;
+    way.as_mut().expect("a way").quick = true;
+    // The one that was asked for before that stays as it is.
+    assert_eq!(host.answer_all(&mut runtime).len(), 1);
+    main_mut(&mut runtime).open_picture(&Origin::Named {
+        item: "said".to_owned(),
+        source: NAMED.to_owned(),
+    });
+    settle(&mut runtime);
+    let asked = host.answer_all(&mut runtime);
+    assert!(
+        asked.iter().all(|one| one.get("fit").is_none()),
+        "{asked:?}"
+    );
+    assert!(whole_is_viewed(&runtime));
+}
+
+#[test]
+fn a_picture_on_its_way_when_the_screen_gets_sharper_is_got_again() {
+    let mut runtime = scene("gone-pictures");
+    let mut host = Host::new(true);
+    host.done = actions(&runtime).len();
+    says_it(&mut runtime);
+    main_mut(&mut runtime).see_scale(3.0);
+    let asked = host.answer_all(&mut runtime);
+    let sides: Vec<_> = asked.iter().map(|one| &one["fit"]["width"]).collect();
+    assert_eq!(sides, [960, 1440]);
+}
+
+#[test]
+fn the_ones_beside_the_opened_picture_wait_for_it() {
+    let mut runtime = opened(FAR);
+    let mut host = Host::new(true);
+    host.answer_all(&mut runtime);
+    main_mut(&mut runtime).open_picture(&Origin::Attachment("shot-22".to_owned()));
+    settle(&mut runtime);
+    let id = |one: &Value| one["resource"]["attachmentId"].as_str().map(str::to_owned);
+    let first: Vec<_> = host.answer(&mut runtime).iter().filter_map(id).collect();
+    assert_eq!(first, ["shot-22"]);
+    let rest = host.answer_all(&mut runtime);
+    let rest: Vec<_> = rest.iter().filter_map(id).collect();
+    for beside in ["shot-21", "shot-23"] {
+        assert!(rest.iter().any(|one| one == beside), "{beside}: {rest:?}");
+    }
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    let mut texts = elements.iter().filter_map(|one| one.text.as_deref());
+    texts.any(|text| text.contains(words))
+}
+
+#[test]
+fn an_original_that_is_not_reached_is_no_deleted_file() {
+    let mut runtime = opened(FAR);
+    let mut host = Host::new(true);
+    host.answer_all(&mut runtime);
+    host.away = true;
+    main_mut(&mut runtime).open_picture(&Origin::Attachment("shot-23".to_owned()));
+    settle(&mut runtime);
+    host.answer_all(&mut runtime);
+    assert!(says(&runtime, "is not reached"));
+    assert!(!says(&runtime, "moved or deleted"));
+    assert!(
+        runtime.find("picture-coming").is_some(),
+        "the small one stays"
+    );
+    // By hand, in vain.
+    runtime.click_by_role("button", "Try again");
+    settle(&mut runtime);
+    assert!(!says(&runtime, "is not reached"), "it is asked for");
+    assert!(!host.answer_all(&mut runtime).is_empty());
+    assert!(says(&runtime, "is not reached"));
+    // And by itself when the server is back.
+    let lost = State::Waiting {
+        failures: 1,
+        reason: "Connection refused".into(),
+    };
+    connection(&mut runtime, lost);
+    host.away = false;
+    connection(&mut runtime, State::Connected { failures: 0 });
+    host.answer_all(&mut runtime);
+    assert!(whole_is_viewed(&runtime));
+    assert!(!says(&runtime, "is not reached"));
+}
+
+#[test]
+fn a_picture_that_took_long_is_offered_and_not_copied() {
+    let mut runtime = opened(FAR);
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let mut host = Host::new(true);
+    host.answer_all(&mut runtime);
+    right(&mut runtime, "picture:shot-23");
+    runtime.click_by_role("menuitem", "Copy image");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Loading image"));
+    later(3.0);
+    host.answer_all(&mut runtime);
+    until(&mut runtime, "offer", |runtime| {
+        says(runtime, "The image is loaded")
+    });
+    assert!(!says(&runtime, "Image copied"));
+    runtime.click_by_role("button", "Copy image");
+    until(&mut runtime, "word that it was copied", |runtime| {
+        says(runtime, "Image copied")
+    });
 }

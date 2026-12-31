@@ -36,6 +36,9 @@ const STILL_BUSY: Duration = Duration::from_millis(250);
 /// …and the connection that waits for that is kept so long.
 const KEPT_READY: Duration = Duration::from_secs(10);
 
+/// There and back in the same house, or the same data centre.
+const QUICK: Duration = Duration::from_millis(10);
+
 /// Over which way a server is reached, or was last.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InUse {
@@ -48,6 +51,8 @@ pub struct InUse {
     /// This device can be paired with the machine's other addresses over it
     /// ([`crate::Action::PairDirectly`]).
     pub pairs: bool,
+    /// An answer came back over it within [`QUICK`]: a file is here sooner than a smaller one is made.
+    pub quick: bool,
 }
 
 /// What came of opening a connection over each of these ways. None: nobody answered there.
@@ -98,6 +103,8 @@ pub(super) struct Ways {
     pub(super) removed: Option<direct::Removed>,
     /// The machine that is connected can pair its addresses directly.
     pub(super) pairs: bool,
+    /// [`InUse::quick`]
+    pub(super) quick: bool,
     /// The addresses that a machine told which was paired by its address.
     pub(super) learning: Learning,
 }
@@ -357,6 +364,15 @@ impl Worker {
         self.ways.look_at = better.then(|| Instant::now() + LOOK_AFTER);
     }
 
+    /// An answer took so long. None is here sooner than the line lets it, however busy both ends are,
+    /// so one is enough to know a quick line.
+    pub(super) fn answered_after(&mut self, took: Duration) {
+        if took < QUICK && !self.ways.quick {
+            self.ways.quick = true;
+            self.publish_way();
+        }
+    }
+
     fn publish_way(&self) {
         let Some(active) = self.gate.at().and_then(|at| self.gate.routes().get(at)) else {
             return;
@@ -366,6 +382,7 @@ impl Worker {
             origin: self.gate.keys().origin(),
             refused: self.ways.refused.clone(),
             pairs: self.ways.pairs && active.is_opened_by_account(),
+            quick: self.ways.quick,
         });
         if self.publisher.borrow().way != way {
             self.publish(|view| view.way = way);

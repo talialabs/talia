@@ -4610,10 +4610,19 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   and T3 Code's drop the field and send the file, and all is as before.
 - Whether a copy came shows in its size: the answer to `assets.createUrl` says how large the file's picture is. Everything
   that goes by a picture's size (its shape in the conversation, a picture among words) goes by that one.
+- Not over a line that answers within 10 ms (`InUse::quick`, from any answer of the connection: none is here sooner than the
+  line lets it): there a file of 1 MB is here before a copy of it is made.
 - The viewer, "Save image", "Copy image" and "Add to chat" get the file. Until it is there the viewer shows the small one,
-  as large as the file will be. "Copy image" of a copy is therefore a row of the app's own menu, and tells when it is done.
+  as large as the file will be. If the machine is not reached it stays, with words that say so and "Try again"; when the
+  connection is back it is got by itself. "Moved or deleted" is said only when the server said no. The pictures beside
+  the opened one are got once that is there.
+- "Copy image" of a copy is a row of the app's own menu. A file that is here within two seconds goes to the clipboard; one
+  that takes longer is offered with a button, because by then the person may have copied something else. What is
+  copied by selecting words or in another program cannot be seen from here, so within the two seconds it would be replaced.
 - A window that goes to a screen with more pixels, or is enlarged, gets the pictures of answers again that are too coarse
-  for it; the coarse ones stay until then. Never for fewer pixels.
+  for it, also those that were on their way; the coarse ones stay until then. Never for fewer pixels. At more than four pixels
+  to a point the files are asked for.
+- The server drops what upstream's schema does not have, so `fit` is named in `keep_added` (`talia-server`'s `methods.rs`).
 - Not so: a server on this computer (its files take nobody's line), the pictures in the output of a tool, videos.
 
 ## Pictures that move, and formats

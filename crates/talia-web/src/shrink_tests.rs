@@ -171,7 +171,7 @@ fn what_it_says_of_its_colours_and_its_way_up_goes_along() {
     let reader = Decoder::new(Cursor::new(&copy)).read_info().expect("a PNG");
     let info = reader.info();
     assert_eq!(info.size(), (32, 16));
-    assert_eq!(info.source_gamma, Some(gamma));
+    assert_eq!(info.gama_chunk, Some(gamma));
     assert_eq!(info.exif_metadata.as_deref(), Some(&exif[..]));
 }
 

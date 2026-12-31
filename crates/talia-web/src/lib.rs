@@ -218,7 +218,7 @@ impl Web {
         if deleted > 0 {
             tracing::info!(deleted, "removed expired attachment uploads");
         }
-        copies::sweep(self.options.get(), now).await;
+        self.copies.sweep(self.options.get(), now);
     }
 
     async fn immutable(&self) -> &HashSet<String> {
@@ -492,7 +492,7 @@ impl Feature for WebFeature {
             async move {
                 web.immutable().await;
                 let now = web.env.get().clock.now_millis();
-                copies::sweep(web.options.get(), now).await;
+                web.copies.sweep(web.options.get(), now);
                 Ok(web.descriptor.prepare().await?)
             }
         });
