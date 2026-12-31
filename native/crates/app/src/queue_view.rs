@@ -5,6 +5,8 @@ use rune::{Cursor, Drag, El, Icon, Phase, ScrollSpec, Tx, col, el, icon, row, te
 use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link::{Link, Tone};
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -60,13 +62,12 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             format!("Show all {count} queued")
         };
         row().key("queue-more-row").justify_end().child(
-            text(words)
-                .key("queue-more")
-                .role("button")
-                .focusable(true)
-                .expanded(all)
+            Link::new(words)
+                .tone(Tone::Muted)
                 .font(TINY_MEDIUM)
-                .color(look.muted)
+                .build(look.paint())
+                .key("queue-more")
+                .expanded(all)
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.turns.queue_all = !main.turns.queue_all;
@@ -226,9 +227,16 @@ fn queued(
     );
     let full = full(look, &one.message, &one.text, open);
     if editing {
-        let cancel = word(look, "cancel-edit", "Cancel").label("Cancel editing queued message");
-        let cancel = if main.is_saving_keys() {
-            cancel.disabled(true)
+        let saving = main.is_saving_keys();
+        let cancel = Button::new("Cancel")
+            .size(Size::Xs)
+            .variant(Variant::Ghost)
+            .disabled(saving)
+            .build(look.paint())
+            .key("cancel-edit")
+            .label("Cancel editing queued message");
+        let cancel = if saving {
+            cancel
         } else {
             cancel.on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -264,10 +272,11 @@ fn queued(
     let blocked = main.edit_blocked().filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
-    let edit = sign(look, &icons::PENCIL, can_edit)
-        .key("edit-queued")
-        .label("Edit queued message")
+    let edit = sign(&icons::PENCIL, "Edit queued message")
         .help(blocked.unwrap_or("Edit in the composer"))
+        .disabled(!can_edit)
+        .build(look.paint())
+        .key("edit-queued")
         .help_above();
     let edit = if can_edit {
         edit.on_press(move |app: &mut App, tx: &mut rune::Tx| {
@@ -277,13 +286,13 @@ fn queued(
             }
         })
     } else {
-        edit.disabled(true)
+        edit
     };
     let run = one.run.clone();
-    let remove = sign(look, &icons::CLOSE, true)
-        .key("remove-queued")
-        .label("Remove queued message")
+    let remove = sign(&icons::CLOSE, "Remove queued message")
         .help("Remove from queue")
+        .build(look.paint())
+        .key("remove-queued")
         .help_above()
         .on_press(crate::keys::meant_for(move |main| {
             main.queued(&run, false);
@@ -293,15 +302,6 @@ fn queued(
         .children(send)
         .child(edit)
         .child(remove)
-}
-
-fn word(look: &Look, key: &str, words: &str) -> El {
-    text(words)
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .font(TINY_MEDIUM)
-        .color(look.muted)
 }
 
 /// "Send now", which says what it does and with which keys; the `first` row also shows them, as
@@ -317,18 +317,15 @@ fn send_now(look: &Look, main: &Main, first: bool) -> El {
         Some(keys) => format!("{does} ({keys})"),
         None => does.to_owned(),
     };
-    let button = match keys {
-        Some(keys) => row()
-            .key("send-queued")
-            .role("button")
-            .label("Send now")
-            .focusable(true)
-            .gap(4.0)
-            .child(text("Send now").font(TINY_MEDIUM).color(look.muted))
-            .child(text(chip(&keys)).font(TINY).color(look.faint)),
-        None => word(look, "send-queued", "Send now"),
-    };
-    button.help(help).help_above()
+    Button::new("Send now")
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .icon(&icons::SEND)
+        .help(help)
+        .build(look.paint())
+        .key("send-queued")
+        .children(keys.map(|keys| text(chip(&keys)).font(TINY).color(look.faint)))
+        .help_above()
 }
 
 /// The keys as the button shows them: `Ctrl↵`, `⌃↵`.
@@ -336,20 +333,12 @@ fn chip(keys: &str) -> String {
     keys.replace('+', "").replace("Enter", "↵")
 }
 
-fn sign(look: &Look, drawn: &'static Icon, on: bool) -> El {
-    let ink = if on { look.muted } else { look.faint };
-    let button = el()
-        .role("button")
-        .focusable(on)
-        .size(22.0, 22.0)
-        .radius(6.0)
-        .center()
-        .child(icon(drawn, 13.0).color(ink));
-    if on {
-        button.hover_fill(look.hover)
-    } else {
-        button
-    }
+/// A button of an icon at the end of a message's line.
+fn sign(drawn: &'static Icon, name: &str) -> IconButton {
+    IconButton::new(drawn, name)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(13.0)
 }
 
 fn mover(
@@ -367,9 +356,12 @@ fn mover(
     } else {
         &icons::SEND
     };
-    let button = sign(look, drawn, there).key(key).label(words);
+    let button = sign(drawn, words)
+        .disabled(!there)
+        .build(look.paint())
+        .key(key.to_owned());
     if !there {
-        return button.disabled(true);
+        return button;
     }
     let run = one.run.clone();
     button.on_press(crate::keys::meant_for(move |main| {

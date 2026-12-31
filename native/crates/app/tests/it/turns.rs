@@ -1119,6 +1119,30 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
 }
 
 #[test]
+fn the_buttons_of_a_queued_message_have_one_height_and_the_first_shows_its_keys() {
+    let runtime = scene("queue");
+    let elements = runtime.elements();
+    let all = |key: &str| {
+        let found = elements
+            .iter()
+            .filter(|one| one.key.as_deref() == Some(key));
+        found.collect::<Vec<_>>()
+    };
+    let sends = all("send-queued");
+    let one = |key: &str| all(key)[0].rect;
+    for button in ["send-queued", "edit-queued", "remove-queued", "move-up"] {
+        assert_eq!(one(button)[3], 24.0, "{button}");
+    }
+    // No two of them lie on each other, and the row is no wider than the list.
+    assert!(one("send-queued")[0] + one("send-queued")[2] <= one("edit-queued")[0]);
+    assert!(sends.len() > 1);
+    assert_eq!(sends[0].label.as_deref(), Some("Send now"));
+    assert!(sends[0].rect[2] > sends[1].rect[2], "the keys are seen");
+    // The first cannot go up: dimmed once, and told so.
+    crate::dimmed_once(&runtime, "move-up");
+}
+
+#[test]
 fn a_queued_message_is_dragged_to_another_place_and_escape_puts_it_back() {
     let mut runtime = scene("queue");
     runtime.click("queue-more");

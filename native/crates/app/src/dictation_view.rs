@@ -7,6 +7,7 @@ use rune::{
 };
 use rune_kit::TextAreaMetrics;
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::values;
 
 use crate::app::dictation::{Dictating, LINE, Phase};
@@ -25,7 +26,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     if shown.is_none() && main.voice_way().is_none() && !audio {
         main.thread_id()?;
         if main.voice_needs_model() {
-            let button = set_up(look, "dictate".to_owned(), 32.0);
+            let button = set_up(look, "dictate".to_owned(), Square::Lg);
             return Some(row().key("dictation").child(button));
         }
         return main.voice_unavailable().map(|why| unavailable(look, why));
@@ -125,17 +126,13 @@ fn voice_menu(comment: bool) -> impl Fn(&mut App, PointerPress, &mut Tx) + 'stat
 
 /// The button while nothing can be recorded from here: dimmed, and says why.
 fn unavailable(look: &Look, why: String) -> El {
-    let button = el()
-        .key("dictate")
-        .role("button")
-        .focusable(true)
-        .label(why.clone())
+    let button = IconButton::new(&icons::MIC, why.clone())
         .help(why)
-        .aria_disabled(true)
-        .size(32.0, 32.0)
-        .radius(10.0)
-        .center()
-        .child(icon(&icons::MIC, 16.0).color(look.faint));
+        .size(Square::Lg)
+        .icon_size(16.0)
+        .unavailable(true)
+        .build(look.paint())
+        .key("dictate");
     row().key("dictation").child(button)
 }
 
@@ -305,17 +302,14 @@ pub fn comment_preview(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// The microphone's button while the server has no model: it leads to where one is downloaded.
-pub(crate) fn set_up(look: &Look, key: String, side: f32) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label("Set up voice input")
-        .help("Set up voice input")
-        .size(side, side)
-        .radius(if side < 32.0 { 8.0 } else { 10.0 })
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::MIC, 16.0).color(look.muted))
+pub(crate) fn set_up(look: &Look, key: String, side: Square) -> El {
+    const NAME: &str = "Set up voice input";
+    IconButton::new(&icons::MIC, NAME)
+        .help(NAME)
+        .size(side)
+        .icon_size(16.0)
+        .build(look.paint())
+        .key(key)
         .on_press(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_settings(Page::Voice);

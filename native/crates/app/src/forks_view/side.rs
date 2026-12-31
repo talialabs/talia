@@ -758,17 +758,11 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
 /// `into`: where the files go.
 fn attach(look: &Look, into: &str) -> El {
     let into = into.to_owned();
-    el().key("side-attach")
-        .role("button")
-        .focusable(true)
-        .label("Attach files")
-        .size(32.0, 32.0)
-        .radius(10.0)
-        .center()
-        .child(icon(&icons::ATTACH, 16.0).color(look.muted))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+    composer::attach_button(look, "side-attach", false).on_press(
+        move |app: &mut App, tx: &mut Tx| {
             composer::pick_files_for(app, tx, into.clone());
-        })
+        },
+    )
 }
 
 /// The key, by the pane, of what is as large as the box round a side chat's field.
