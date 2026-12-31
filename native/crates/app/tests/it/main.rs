@@ -25,6 +25,7 @@ mod app_sign_in;
 mod appearance;
 mod approval_text;
 mod archive;
+mod arrow_choices;
 mod at_rest;
 mod attached_words;
 mod background;

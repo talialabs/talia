@@ -87,8 +87,6 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
-- Choices of which one is on (the schedule form's days and kinds) are no buttons on the web but a
-  toggle group. They wait for a part of their own.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.
@@ -109,6 +107,23 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
+
+## One of a few, several of a few
+
+`Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
+
+- What each is to who hears the screen, and what the keys do, is `rune-headless`'s: radios in their group
+  or checkboxes, one stop for Tab, then the arrows, Home and End. As in the web app the arrows choose
+  among cards (`no_focus_follows()` stops that), and among segments and chips they only go, and Space
+  and Enter choose. `arrows_choose()` is for segments whose choice only shows something: an arrow
+  passes over all that lie between.
+- Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
+  box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
+- Without room they go on to a next line, and longer words wrap; nothing is cut.
+- One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
+  segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
+- The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
+  `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
 
@@ -135,6 +150,19 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - It is there at once and gone at once, as in the web app.
 - The place says what a press does, what closes the menu and where the keyboard goes then: in the app
   `Left::closes_to`, which gives it back to what opened the menu.
+- A press beside an open list, or a second one on its button, lands on the layer under the list.
+  `popover::scrim_back` closes and leaves the keyboard on the button; the app's `floats::scrim` is that,
+  for the lists not yet moved here too. `popover::scrim` only closes: for the lists of the message
+  field, which has the keyboard after them.
+- The chosen row is in sight as the menu opens, and the keys begin at it; without one they begin at the
+  first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
+  that its reason is heard, and does nothing.
+- In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
+  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
+  where that stands: in a pane, on the thread's card, over the window.
+- A row can have a second line, an icon with a colour of its own, or anything else before its words
+  (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
+  its menu at a point: `At::point`.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.

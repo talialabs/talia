@@ -66,7 +66,7 @@ struct Live {
 
 struct Open {
     runtime: Arc<dyn SessionRuntime>,
-    events: AdapterEvents,
+    events: ReportedEvents,
     thread: ProviderThread,
     asked: Option<RuntimeRequestId>,
     /// What the last turn is now.

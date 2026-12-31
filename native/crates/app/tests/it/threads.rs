@@ -79,12 +79,13 @@ fn a_new_thread_starts_with_the_message_that_was_typed() {
     assert_eq!(launch.payload["initialMessage"]["text"], "Light the lamp");
     assert_eq!(launch.payload["workspaceStrategy"], json!({"type": "root"}));
     assert_eq!(launch.payload["runtimeMode"], "full-access");
-    assert!(runtime.find("sent-message").is_some());
+    // Its page is the thread's from the press on.
+    assert!(runtime.find("draft-heading").is_none());
+    assert!(main_of(&runtime).draft_page().is_none());
     assert!(main_of(&runtime).draft.text.is_empty());
 
     answer(&mut runtime, "orchestration.launchThread", Ok(json!({})));
     assert_eq!(opened(&runtime), Some(Some(id)));
-    assert!(runtime.find("sent-message").is_none());
 }
 
 #[test]

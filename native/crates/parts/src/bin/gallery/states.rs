@@ -6,10 +6,12 @@ use std::error::Error;
 use std::path::Path;
 
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
-use rune::{Align, El, Side, Tx, col, el, row, text};
+use rune::{Align, El, Side, Tx, col, el, icon, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
 use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::choice_card::ChoiceCard;
+use talia_native_parts::choices::{Chips, Choice, Segmented};
 use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::{self, At};
@@ -70,6 +72,21 @@ pub enum Piece {
     Offer {
         shown: bool,
     },
+    /// Three segments, the one in the middle on or not. `fill`: as wide as the window.
+    Segments {
+        on: bool,
+        off: bool,
+        fill: bool,
+    },
+    Chips {
+        on: bool,
+        off: bool,
+    },
+    Card {
+        on: bool,
+        off: bool,
+        long: bool,
+    },
     /// Asked before something is deleted.
     Question {
         open: bool,
@@ -119,7 +136,7 @@ const KINDS: [(&str, Of); 7] = [
 /// Under the element with this key.
 fn under(anchor: &str) -> At {
     At {
-        anchor: anchor.to_owned(),
+        anchor: anchor.into(),
         side: Side::Bottom,
         align: Align::Start,
     }
@@ -172,6 +189,19 @@ fn menu_of(paint: Paint, marked: Of, long: bool) -> El {
             Of::Off,
             Row::new("Not now").icon(glyph).off("The server is away"),
         ),
+        Row::new("Ask a question")
+            .icon(glyph)
+            .second("Opens a thread that knows which one you mean.")
+            .build(paint)
+            .key("second"),
+        Row::new("Harbour")
+            .before(el().size(16.0, 16.0).radius(8.0).fill(paint.input))
+            .build(paint)
+            .key("own"),
+        Row::new("Bug")
+            .icon_in(glyph, paint.red)
+            .build(paint)
+            .key("coloured"),
         menu::separator(paint).key("line"),
         one(Of::On, Row::check("Wrap lines", true)),
         one(Of::NotOn, Row::check("Whole files", false)),
@@ -277,6 +307,33 @@ pub fn view(page: &Gallery) -> El {
             let line = super::folds(paint, name, open).role("button").label(PIECE);
             return col().padding(8.0).w_full().child(line);
         }
+        Piece::Segments { on, off, fill } => {
+            let segments = Segmented::new("segments", "How to show it").choices(few(on, off));
+            let segments = if fill { segments.fill() } else { segments };
+            let line = row().w_full().child(segments.build(paint));
+            return col().padding(8.0).w_full().child(line);
+        }
+        Piece::Chips { on, off } => {
+            let chips = Chips::new("chips", "Days").choices(few(on, off));
+            return col().padding(8.0).w_full().child(chips.build(paint));
+        }
+        Piece::Card { on, off, long } => {
+            let (words, about) = if long {
+                (
+                    "A name too long to stand on one line",
+                    "What it does takes more words than there is room for beside the tick",
+                )
+            } else {
+                ("Claude", "Two accounts")
+            };
+            let card = ChoiceCard::new(words, on)
+                .about(about)
+                .label(PIECE)
+                .before(icon(&super::CHEVRON, 16.0).color(paint.words))
+                .disabled(off)
+                .build(paint);
+            return col().padding(8.0).w_full().child(card);
+        }
         Piece::Offer { shown } => {
             let list = text("The list under it").font(SMALL).color(paint.muted);
             return col()
@@ -337,6 +394,14 @@ pub fn view(page: &Gallery) -> El {
         }
     };
     alone.child(part)
+}
+
+/// Three to choose from. The one in the middle is what the picture is of.
+fn few(on: bool, off: bool) -> [Choice; 3] {
+    [("Tokens", !on), (PIECE, on), ("Sessions", false)].map(|(words, on)| {
+        let one = Choice::new(words, words, on);
+        one.disabled(off && words == PIECE)
+    })
 }
 
 /// Where the pointer and the keyboard are when the picture is taken.
@@ -634,6 +699,65 @@ fn boxes(stories: &mut Vec<Story>) {
     }
 }
 
+fn choices(stories: &mut Vec<Story>) {
+    const BOX: (f32, f32) = (230.0, 44.0);
+    const CARD: (f32, f32) = (220.0, 72.0);
+    type Of = fn(bool, bool) -> Piece;
+    let kinds: [(&str, (f32, f32), Of); 3] = [
+        ("segments", BOX, |on, off| Piece::Segments {
+            on,
+            off,
+            fill: false,
+        }),
+        ("chips", BOX, |on, off| Piece::Chips { on, off }),
+        ("choice-card", CARD, |on, off| Piece::Card {
+            on,
+            off,
+            long: false,
+        }),
+    ];
+    for (name, size, of) in kinds {
+        for (value, on) in [("off", false), ("on", true)] {
+            for (look_name, look) in LOOKS {
+                stories.push(story(
+                    format!("{name}-{value}-{look_name}"),
+                    size,
+                    piece(of(on, false)),
+                    Then::Still(look),
+                ));
+            }
+        }
+        stories.push(story(
+            format!("{name}-disabled"),
+            size,
+            piece(of(false, true)),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let segments = |fill| Piece::Segments {
+        on: true,
+        off: false,
+        fill,
+    };
+    let chips = Piece::Chips {
+        on: true,
+        off: false,
+    };
+    let long = Piece::Card {
+        on: true,
+        off: false,
+        long: true,
+    };
+    for (name, size, shown) in [
+        ("segments-fill-rest", (320.0, 44.0), segments(true)),
+        ("segments-narrow-rest", (150.0, 72.0), segments(false)),
+        ("chips-narrow-rest", (150.0, 80.0), chips),
+        ("choice-card-long-rest", (200.0, 160.0), long),
+    ] {
+        stories.push(story(name, size, piece(shown), Then::Still(Look::Rest)));
+    }
+}
+
 fn lines(stories: &mut Vec<Story>) {
     const WIDE: (f32, f32) = (260.0, 48.0);
     const NARROW: (f32, f32) = (160.0, 48.0);
@@ -715,7 +839,7 @@ fn lines(stories: &mut Vec<Story>) {
 fn menus(stories: &mut Vec<Story>) {
     const BUTTON: (f32, f32) = (200.0, 44.0);
     const LIST: (f32, f32) = (240.0, 150.0);
-    const MENU: (f32, f32) = (280.0, 350.0);
+    const MENU: (f32, f32) = (280.0, 480.0);
     let select = |open, disabled, long| Piece::Select {
         open,
         disabled,
@@ -751,7 +875,7 @@ fn menus(stories: &mut Vec<Story>) {
     for (name, size, long) in [
         ("menu-rest", MENU, false),
         ("menu-long", MENU, true),
-        ("menu-narrow", (180.0, 350.0), true),
+        ("menu-narrow", (180.0, 520.0), true),
         ("menu-low", (280.0, 160.0), false),
     ] {
         let at = Of::Action;
@@ -1066,6 +1190,7 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     buttons(&mut stories);
     links(&mut stories);
     boxes(&mut stories);
+    choices(&mut stories);
     lines(&mut stories);
     menus(&mut stories);
     surfaces(&mut stories);

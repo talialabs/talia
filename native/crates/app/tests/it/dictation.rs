@@ -1436,6 +1436,53 @@ fn a_microphone_is_dragged_up_the_order_and_escape_puts_it_back() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// As in the web app: the arrows open it too, at the language that is chosen, and the keyboard is
+/// back on the button after a choice.
+#[test]
+fn the_language_is_chosen_with_the_keys_alone() {
+    let (mut runtime, _mic) = ready();
+    runtime.update(|app, _| {
+        app.choose_voice_device(|device| device.language = "uk".to_owned());
+        app.main_mut().expect("a screen").open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let held = |runtime: &Runtime<App>| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        held.and_then(|one| one.key).unwrap_or_default()
+    };
+    let in_sight = |runtime: &Runtime<App>| {
+        let shown = runtime.elements();
+        let of = |key: &str| {
+            let one = shown.iter().find(|one| one.key.as_deref() == Some(key));
+            one.unwrap_or_else(|| panic!("{key}")).rect
+        };
+        let ([_, y, _, high], [_, top, _, tall]) = (of("voice-pick"), of("language:uk"));
+        top >= y && top + tall <= y + high
+    };
+    let stroke = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    // The mouse opens and closes it, and leaves the keyboard on the button.
+    click(&mut runtime, "voice-language");
+    assert!(in_sight(&runtime));
+    click(&mut runtime, "voice-language");
+    for open in [Key::Down, Key::Up, Key::Text(" ".to_owned()), Key::Enter] {
+        stroke(&mut runtime, open.clone());
+        assert_eq!(held(&runtime), "language:uk", "{open:?}");
+        assert!(in_sight(&runtime), "{open:?}");
+        stroke(&mut runtime, Key::Enter);
+        assert!(runtime.find("voice-pick").is_none(), "{open:?}");
+        assert_eq!(held(&runtime), "voice-language", "{open:?}");
+    }
+    for key in [Key::Down, Key::Down, Key::Enter] {
+        stroke(&mut runtime, key);
+    }
+    let now = label(&runtime, "voice-language");
+    assert_eq!(now.as_deref(), Some("Language: Urdu"));
+    assert_eq!(held(&runtime), "voice-language");
+}
+
 #[test]
 fn the_language_and_microphone_of_this_device_are_used() {
     let folder = std::env::temp_dir().join(format!("talia-voice-device-{}", std::process::id()));

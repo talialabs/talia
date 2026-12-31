@@ -1,7 +1,7 @@
 //! Settings, "Environments" (the web app's `/settings/connections`): this app's own, then every
 //! saved server with what can be done to it, and "Add environment".
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::failure::Failure;
@@ -9,6 +9,7 @@ use talia_native_client::machines_map::node_id;
 use talia_native_client::offline::details::advice;
 use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::access_view::granted;
 use crate::app::connect::is_of_account;
@@ -85,40 +86,14 @@ fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
 /// "Map" and "List": the one that is shown is marked.
 fn ways_to_see(look: &Look, as_map: bool) -> El {
     let one = |key: &str, words: &str, shown: bool, as_list: bool| {
-        el().key(key.to_owned())
-            .role("radio")
-            .label(words.to_owned())
-            .focusable(true)
-            .press_on_return()
-            .checked(shown)
-            .h(24.0)
-            .px(10.0)
-            .center()
-            .radius(6.0)
-            .fill(if shown {
-                look.hover
-            } else {
-                Color::TRANSPARENT
-            })
-            .hover_fill(look.hover)
+        Choice::new(key, words, shown)
             .on_press(move |app: &mut App| app.machines.map.as_list = as_list)
-            .child(text(words.to_owned()).font(TINY).color(if shown {
-                look.text
-            } else {
-                look.muted
-            }))
     };
-    row()
-        .key("environments-view")
-        .role("radiogroup")
-        .label("Show environments as")
-        .focus_group()
-        .padding(1.0)
-        .gap(2.0)
-        .radius(7.0)
-        .border(1.0, look.line)
-        .child(one("environments-as-map", "Map", as_map, false))
-        .child(one("environments-as-list", "List", !as_map, true))
+    Segmented::new("environments-view", "Show environments as")
+        .arrows_choose()
+        .choice(one("environments-as-map", "Map", as_map, false))
+        .choice(one("environments-as-list", "List", !as_map, true))
+        .build(look.paint())
 }
 
 /// What the list has of one machine, for its details on the map. `id` is that of the node.
