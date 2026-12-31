@@ -156,6 +156,27 @@ impl Bench {
         self.spawn(self.command()).await
     }
 
+    /// The same with these arguments too.
+    pub async fn start_with(&self, arguments: &[&str]) -> (Server, Tunnel) {
+        let mut command = self.command();
+        command.args(arguments);
+        self.spawn(command).await
+    }
+
+    /// The same as a desktop app starts it.
+    #[cfg(target_os = "linux")]
+    pub async fn start_by_app(&self) -> (Server, Tunnel) {
+        use std::os::fd::AsRawFd as _;
+
+        let line = self.home.path().join("envelope");
+        std::fs::write(&line, crate::desktop::envelope()).unwrap();
+        let line = std::fs::File::open(&line).unwrap();
+        // Inherited, as what a parent hands over is.
+        rustix::io::fcntl_setfd(&line, rustix::io::FdFlags::empty()).unwrap();
+        self.start_with(&[&format!("--bootstrap-fd={}", line.as_raw_fd())])
+            .await
+    }
+
     /// What [`Bench::start`] runs, but for where its output goes.
     fn command(&self) -> Command {
         let mut command = command_on(&self.home, "0");

@@ -22,6 +22,7 @@ mod desk;
 mod feature;
 mod files;
 mod guide;
+mod home;
 mod hooks;
 mod http;
 mod internet;

@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use axum::extract::{ConnectInfo, OriginalUri};
 use axum::http::request::Parts;
 use sha2::{Digest, Sha256};
-use talia_app::{DevWeb, ServerOptions};
+use talia_app::{DevWeb, ServerOptions, ViaHome};
 use talia_prims::js;
 use url::Url;
 
@@ -101,6 +101,11 @@ pub(crate) fn credential(parts: &Parts, cookies: &CookieNames) -> Option<Credent
         cookie(parts, cookies.legacy.as_deref()?)?,
         Source::LegacyCookie,
     )
+}
+
+/// Whether it came to the port that is open at home for the devices of the account.
+pub(crate) fn via_home(parts: &Parts) -> bool {
+    parts.extensions.get::<ViaHome>().is_some()
 }
 
 /// The token of an `Authorization: Bearer` header.

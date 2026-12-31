@@ -8,13 +8,13 @@ use futures_util::FutureExt as _;
 use futures_util::stream::{self, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, Route, RpcError,
-    RpcRequest, RpcSink, ServedAddress, ServerOptions, Streaming, Want,
+    ACCOUNT_ONLY, ClientSession, ConfigCompactor, ConfigParts, Environment, HomeDoor, HookError,
+    Need, Route, RpcError, RpcRequest, RpcSink, ServedAddress, ServerOptions, Streaming, Want,
 };
 use talia_contracts::{ServerConfig, ServerSettings};
 use talia_kernel::Env;
 use talia_prims::clock::timeout;
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, watch};
 
 use crate::discovery::{Discovery, direct};
 use crate::{Host, die, now};
@@ -32,6 +32,7 @@ pub(crate) struct Config {
     pub found: OnceCell<Host>,
     pub discovery: Discovery,
     pub served: Want<dyn ServedAddress>,
+    pub home: Want<dyn HomeDoor>,
 }
 
 /// The settings of a server nobody has configured, as upstream has them after
@@ -51,6 +52,7 @@ pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
     let own: Vec<(&str, Value)> = { talia_contracts::ADDED_CAPABILITIES.iter() }
         .filter_map(|name| Some((*name, capabilities?.get(name)?.clone())))
         .collect();
+    let marked = marked_addresses(config.get(ENDPOINTS));
     let config = Value::Object(config);
     let mut config = with_installation(config, "/environment/capabilities", |config| {
         serde_json::to_value(serde_json::from_value::<ServerConfig>(config)?)
@@ -58,7 +60,23 @@ pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
     for (name, value) in own {
         config["environment"]["capabilities"][name] = value;
     }
+    let told = config.get_mut(ENDPOINTS).and_then(Value::as_array_mut);
+    for one in told.into_iter().flatten() {
+        if { marked.iter() }.any(|marked| one["httpBaseUrl"] == *marked) {
+            one[ACCOUNT_ONLY] = Value::Bool(true);
+        }
+    }
     Ok(config)
+}
+
+const ENDPOINTS: &str = "directEndpoints";
+
+/// Those at which only the devices of the account get in, which the contract's type does not know.
+fn marked_addresses(endpoints: Option<&Value>) -> Vec<Value> {
+    let told = endpoints.and_then(Value::as_array).into_iter().flatten();
+    told.filter(|one| one[ACCOUNT_ONLY] == true)
+        .map(|one| one["httpBaseUrl"].clone())
+        .collect()
 }
 
 /// What `typed` makes of the value. How talia was installed is said at
@@ -122,8 +140,19 @@ impl Config {
         }
     }
 
+    /// The port that is open at home for the devices of the account, for such a device: nobody else
+    /// gets in there.
+    fn home(&self, session: &ClientSession) -> Option<watch::Receiver<Vec<Value>>> {
+        let home = self.home.get().filter(|_| session.is_of_account())?;
+        Some(home.endpoints())
+    }
+
     /// The addresses of the listener, and the one it is published under.
-    async fn direct_endpoints(&self, served: Option<String>) -> Vec<Value> {
+    async fn direct_endpoints(
+        &self,
+        session: &ClientSession,
+        served: Option<String>,
+    ) -> Vec<Value> {
         let options = self.options.get();
         let clock = &self.env.get().clock;
         let mut endpoints = self
@@ -133,6 +162,9 @@ impl Config {
         if let Some(url) = served {
             direct::drop_shadowed(&mut endpoints, &url, options.port);
             endpoints.push(json!({ "kind": "tailnet", "httpBaseUrl": url }));
+        }
+        if let Some(home) = self.home(session) {
+            endpoints.extend(home.borrow().iter().cloned());
         }
         endpoints
     }
@@ -169,7 +201,7 @@ impl Config {
                 None => served.current(),
             }
         };
-        let endpoints = async { self.direct_endpoints(served.await).await };
+        let endpoints = async { self.direct_endpoints(session, served.await).await };
         let (targets, endpoints) = tokio::join!(targets, endpoints);
         let mut config = Map::new();
         let mut set = |key: &str, value: Value| {
@@ -206,7 +238,7 @@ impl Config {
             set(empty, json!([]));
         }
         set("remoteOpenTargets", Value::Array(targets));
-        set("directEndpoints", Value::Array(endpoints));
+        set(ENDPOINTS, Value::Array(endpoints));
         set(
             "observability",
             json!({
@@ -227,6 +259,17 @@ impl Config {
         }
         Ok(config)
     }
+}
+
+/// Returns when the port at home was opened or shut somewhere. Never without one.
+async fn moved(home: &mut Option<watch::Receiver<Vec<Value>>>) {
+    if let Some(open) = home
+        && open.changed().await.is_ok()
+    {
+        return;
+    }
+    *home = None;
+    std::future::pending().await
 }
 
 /// What the stream waited for.
@@ -269,6 +312,7 @@ impl Streaming for ConfigStream {
                 .iter()
                 .map(|part| part.events(&request.session, &request.payload)),
         );
+        let mut home = config.home(&request.session);
         config.readable(&request.session, &request.payload)?;
         let mut current = config
             .current(&request.session, &request.payload, true)
@@ -290,6 +334,7 @@ impl Streaming for ConfigStream {
             .get()
             .map_or_else(|| stream::empty().boxed(), |served| served.changes())
             .fuse();
+        let mut at = config.served.get().and_then(|served| served.current());
         // The targets the snapshot lacks or has from before.
         let mut late = config.discovery.settled_targets(&clock).boxed().fuse();
         let deltas = request.payload["discoveryDeltas"] == true;
@@ -301,8 +346,13 @@ impl Streaming for ConfigStream {
                 event = events.next(), if !events_over => Next::Part(event),
                 targets = &mut late => Next::Found("remoteOpenTargets", targets),
                 Some(address) = served.next() => {
-                    let endpoints = config.direct_endpoints(address).await;
-                    Next::Found("directEndpoints", endpoints)
+                    at = address;
+                    let endpoints = config.direct_endpoints(&request.session, at.clone()).await;
+                    Next::Found(ENDPOINTS, endpoints)
+                }
+                () = moved(&mut home) => {
+                    let endpoints = config.direct_endpoints(&request.session, at.clone()).await;
+                    Next::Found(ENDPOINTS, endpoints)
                 }
             };
             let event = match next {
