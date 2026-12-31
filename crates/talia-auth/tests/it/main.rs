@@ -6,6 +6,7 @@ mod command_sessions;
 mod connect_right;
 mod desktop;
 mod devices;
+mod log;
 mod outage;
 mod owners;
 mod proofs;
