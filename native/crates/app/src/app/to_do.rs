@@ -4,10 +4,10 @@
 //! disk too. "Done" says that it is done; words alone say something about it, and it waits on.
 
 use rune::Tx;
+use talia_native_client::Action;
 use talia_native_client::background::Line;
 use talia_native_client::background::action::Need;
 use talia_native_client::send::Outgoing;
-use talia_native_client::Action;
 
 use super::background::Done;
 use super::notices::Notice;
@@ -288,7 +288,9 @@ impl Main {
         if message.done.is_empty() && told.is_none() {
             return false;
         }
-        self.background.done.retain(|done| done.message != message.id);
+        self.background
+            .done
+            .retain(|done| done.message != message.id);
         self.message_answered(thread, None);
         self.sending_ended(thread, message);
         self.sent_gone(thread, &message.id);
@@ -330,13 +332,7 @@ impl Main {
     }
 
     /// What was written stands in its field again, or where that is gone in the message's.
-    fn to_do_back(
-        &mut self,
-        told: Told,
-        message: &Outgoing,
-        reason: &str,
-        error: Option<String>,
-    ) {
+    fn to_do_back(&mut self, told: Told, message: &Outgoing, reason: &str, error: Option<String>) {
         let (thread, request) = (told.thread, told.request);
         self.asks.entry(request.clone()).or_insert_with(|| Ask {
             thread: thread.clone(),

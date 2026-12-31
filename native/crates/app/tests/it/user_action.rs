@@ -574,9 +574,8 @@ fn a_question_goes_first() {
     let asks_too = |runtime: &mut Runtime<App>| {
         let from = scene("question");
         let items = main_of(&from).thread().expect("a thread").items.clone();
-        let question = { items.iter() }.find(|item| {
-            matches!(&item.kind, Kind::Question(asked) if asked.waiting.pending)
-        });
+        let question = { items.iter() }
+            .find(|item| matches!(&item.kind, Kind::Question(asked) if asked.waiting.pending));
         let question = Arc::clone(question.expect("a question"));
         still::forget();
         server_says(runtime, |thread, _| {
@@ -659,7 +658,8 @@ fn nothing_goes_past_an_approval() {
     write(&mut runtime, "There is");
     let from = scene("approval");
     let items = main_of(&from).thread().expect("a thread").items.clone();
-    let waits = |item: &&Arc<Item>| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending);
+    let waits =
+        |item: &&Arc<Item>| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending);
     let approval = Arc::clone(items.iter().find(waits).expect("an approval"));
     still::forget();
     server_says(&mut runtime, |thread, _| {

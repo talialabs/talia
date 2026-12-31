@@ -522,12 +522,7 @@ fn more(
                 .child(card.key("card"));
             (format!("card:{item}"), card)
         });
-        return opened(
-            look,
-            main,
-            WIDEST.min(room),
-            card.into_iter().chain(others),
-        );
+        return opened(look, main, WIDEST.min(room), card.into_iter().chain(others));
     }
     if face.about == About::ForUser {
         let (user, own) = main.background_lines();
@@ -548,14 +543,19 @@ fn more(
     // What the user left for later, behind the news.
     let later = main.to_do_in_pill().map(|(request, need)| {
         let words = format!("Waiting for you: {}", need.words);
-        let row = presses(entry(look, "pill-later".to_owned(), &icons::WARNING, &words))
-            .label(words)
-            .hover_fill(look.hover)
-            .on_press(once_still(move |app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.show_ask(&request);
-                }
-            }));
+        let row = presses(entry(
+            look,
+            "pill-later".to_owned(),
+            &icons::WARNING,
+            &words,
+        ))
+        .label(words)
+        .hover_fill(look.hover)
+        .on_press(once_still(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.show_ask(&request);
+            }
+        }));
         ("later".to_owned(), col().px(10.0).py(6.0).child(row))
     });
     let work = main.work_face(now);
@@ -727,11 +727,7 @@ fn standing(
     let apart = (!apart.is_empty()).then(|| {
         scrolls(under, (high * 0.4).max(WORDS))
             .shrink_by(0.0)
-            .child(
-                col()
-                    .shrink_by(0.0)
-                    .children(apart.into_iter().map(part)),
-            )
+            .child(col().shrink_by(0.0).children(apart.into_iter().map(part)))
     });
     col().w(wide).child(rest).child(answer).children(apart)
 }

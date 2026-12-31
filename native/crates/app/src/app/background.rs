@@ -3,12 +3,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use talia_native_client::Call;
 use talia_native_client::background::{
     self, Line, STOP_AGAIN_AFTER, STOP_FAILED, Shown, Task, Work,
 };
 use talia_native_client::thread::{RunStatus, ThreadView};
 use talia_native_client::time::Millis;
-use talia_native_client::Call;
 
 use super::Main;
 use super::to_do::Told;

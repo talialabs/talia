@@ -208,9 +208,7 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
     answers_with(move |app, _| act(app))
 }
 
-fn answers_with(
-    act: impl Fn(&mut App, &mut Tx) + 'static,
-) -> impl Fn(&mut App, &mut Tx) + 'static {
+fn answers_with(act: impl Fn(&mut App, &mut Tx) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {

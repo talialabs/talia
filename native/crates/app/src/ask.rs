@@ -753,9 +753,9 @@ pub(crate) fn seen(
 pub(crate) fn to_pill(main: &mut Main, tx: &mut Tx) {
     main.question_reached(tx.clock());
     let writes = |question: &Question| question.allow_custom_answer != Some(false);
-    let field =
-        { main.asks() }.is_some_and(|(_, ask, question)| !ask.responding && writes(question))
-            || main.to_do_ask().is_some();
+    let field = { main.asks() }
+        .is_some_and(|(_, ask, question)| !ask.responding && writes(question))
+        || main.to_do_ask().is_some();
     pane_view::focus(main, tx, if field { ANSWER } else { "pill-line" });
 }
 

@@ -212,7 +212,11 @@ fn ends(
                 crate::about_view::open_link(app, &href, tx);
             }))
     });
-    row().key("action-ends").gap(6.0).children(opens).child(done)
+    row()
+        .key("action-ends")
+        .gap(6.0)
+        .children(opens)
+        .child(done)
 }
 
 /// That the last words about it went off, and which they were.
