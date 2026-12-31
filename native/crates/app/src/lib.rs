@@ -987,7 +987,7 @@ fn over_the_panes(
     over.extend(saved_views_view::dialog::<PullViews>(look, main));
     over.extend(saved_views_view::question::<IssueViews>(look, main));
     over.extend(saved_views_view::question::<PullViews>(look, main));
-    over.extend(ways_view::question(look, main));
+    over.extend(ways_view::question(look, main, app.now));
     over.extend(issue_links_view::picker(app, main, dark));
     over.extend(workflows_view::dialogs(look, main, window));
     over.extend(thread_pulls_view::dialog(app, main, dark));

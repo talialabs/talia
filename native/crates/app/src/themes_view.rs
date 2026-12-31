@@ -15,6 +15,7 @@ use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
+use crate::app::settings::Page;
 use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
 use crate::dialogs;
@@ -245,9 +246,11 @@ fn entry(
         )
 }
 
-/// "Remove “…”?": asked before a theme that was added goes.
+/// "Remove “…”?": asked before a theme that was added goes. Its words are not the web app's, which
+/// promise its JSON file: a theme that was made here has none until it is exported.
 pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
-    main.settings_page()?;
+    main.settings_page()
+        .filter(|page| *page == Page::Appearance)?;
     let id = main.theme_imports().removing.clone()?;
     let theme = { themes::installed(main.device()).into_iter() }.find(|one| one.id == id)?;
     let keep = |app: &mut App| {
@@ -272,7 +275,7 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
             keep,
             no,
         )
-        .words("You can bring it back anytime by importing its JSON file.")
+        .words("You can bring it back only from its JSON file. Export it first if you have none.")
         .act(remove.variant(Variant::DestructiveOutline))
         .build(app.look(dark).paint()),
     )

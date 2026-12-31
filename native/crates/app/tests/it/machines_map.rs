@@ -70,7 +70,9 @@ fn removing_a_machine_is_asked_over_the_map() {
     let mut runtime = scene("machines-map-machine");
     press(&mut runtime, "machine-remove:env-desk");
     let asks = runtime.elements();
-    assert!(asks.iter().any(|one| one.path.contains("remove-question")));
+    let named = asks.iter().find(|one| one.role == "alertdialog");
+    let named = named.and_then(|one| one.accessible_name.as_deref());
+    assert_eq!(named, Some("Remove Desk from this device?"));
 }
 
 #[test]

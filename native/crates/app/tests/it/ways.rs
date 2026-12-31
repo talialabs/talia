@@ -281,6 +281,22 @@ fn a_file_goes_aside_with_its_prompt_once_it_is_up() {
     stash(&mut runtime);
     assert_eq!(draft(&runtime), "<notes.txt> with notes");
     assert_eq!(main_of(&runtime).files().len(), 1);
+    // The cross of its row asks, and says that the file goes too.
+    stash(&mut runtime);
+    runtime.click("stash-badge");
+    settle(&mut runtime);
+    runtime.click("delete-stashed");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).stashed().len(), 1);
+    let elements = runtime.elements();
+    let said = { elements.iter() }.filter_map(|one| one.text.as_deref());
+    let said = { said }.find(|text| text.contains("You can't undo this."));
+    let said = said.expect("what is lost");
+    assert!(said.contains("with notes” with 1 file, stashed "), "{said}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("stash-delete-yes");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).stashed().is_empty());
 }
 
 #[test]

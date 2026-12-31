@@ -205,10 +205,25 @@ fn entry(look: &Look, one: &Unsent, marked: bool, now: Millis) -> El {
 
 /// Asks before a prompt that was put aside goes. The keys of its list need the message field, which
 /// has the keyboard again after either answer.
-pub fn question(look: &Look, main: &Main) -> Option<El> {
+pub fn question(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let one = main.stashed_deleting()?;
     let (id, written) = (one.thread.clone(), &one.written);
-    let words = snippet(&written.text, written.pictures.len(), written.files.len());
+    let (pictures, files) = (written.pictures.len(), written.files.len());
+    // What is attached goes too, and is named as on its row, without the brackets.
+    let attached = (pictures + files > 0).then(|| snippet("", pictures, files));
+    let attached = attached.map(|said| said.trim_matches(['(', ')']).to_owned());
+    let mut said = match (written.text.trim().is_empty(), attached) {
+        (true, Some(attached)) => attached,
+        (true, None) => snippet("", 0, 0),
+        (false, Some(attached)) => format!("“{}” with {attached}", snippet(&written.text, 0, 0)),
+        (false, None) => format!("“{}”", snippet(&written.text, 0, 0)),
+    };
+    if let Some(then) = one.stashed {
+        said.push_str(&match age(then, now).as_str() {
+            "now" => ", stashed just now".to_owned(),
+            ago => format!(", stashed {ago} ago"),
+        });
+    }
     let keep = |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.ask_delete_stashed(None);
@@ -231,7 +246,7 @@ pub fn question(look: &Look, main: &Main) -> Option<El> {
             keep,
             no,
         )
-        .words(format!("“{words}”\nYou can't undo this."))
+        .words(format!("{said}.\nYou can't undo this."))
         .act(delete.variant(Variant::DestructiveOutline))
         .build(look.paint()),
     )

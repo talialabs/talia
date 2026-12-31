@@ -244,7 +244,17 @@ impl Main {
         let saved = V::saved(self);
         let id = saved.deleting.as_ref()?;
         let view = saved.list.iter().find(|view| view.id == *id);
-        view.filter(|_| self.page() == Some(V::PAGE))
+        view.filter(|_| self.shows_views::<V>())
+    }
+
+    /// Its list is in front, and no settings stand in its place.
+    fn shows_views<V: ViewsPage>(&self) -> bool {
+        self.page() == Some(V::PAGE) && self.settings_page().is_none()
+    }
+
+    /// The question goes with its page. True when one was taken away.
+    pub(super) fn drop_unseen_view<V: ViewsPage>(&mut self) -> bool {
+        !self.shows_views::<V>() && V::saved_mut(self).deleting.take().is_some()
     }
 
     pub fn keep_view<V: ViewsPage>(&mut self) {

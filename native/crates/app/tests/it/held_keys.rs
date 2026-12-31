@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native_client::thread::Kind;
 
 use crate::appearance::click;
@@ -283,6 +284,22 @@ fn a_second_key_does_not_remove_a_theme() {
         "theme-remove-yes-sea",
     );
     assert!(runtime.find("theme-remove-sea").is_some());
+    // Leaving the page takes the question along.
+    let page = |runtime: &mut Runtime<App>, page: Page| {
+        runtime.update(|app, _| app.main_mut().expect("main").open_settings(page));
+        settle(runtime);
+    };
+    tab_to(&mut runtime, "theme-remove-sea");
+    stroke(&mut runtime, SPACE, false);
+    page(&mut runtime, Page::Home);
+    page(&mut runtime, Page::Appearance);
+    assert!(runtime.find("theme-remove-yes-sea").is_none());
+    // With the keyboard alone it goes.
+    tab_to(&mut runtime, "theme-remove-sea");
+    stroke(&mut runtime, SPACE, false);
+    tab_to(&mut runtime, "theme-remove-yes-sea");
+    stroke(&mut runtime, SPACE, false);
+    assert!(runtime.find("theme-remove-sea").is_none());
 }
 
 #[test]
