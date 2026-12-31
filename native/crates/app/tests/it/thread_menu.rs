@@ -369,7 +369,7 @@ fn a_thread_is_moved_from_its_dialog_and_not_twice() {
         "threads.moveWorkspace",
         Err(refusal("It is busy.")),
     );
-    let said = runtime.find("move-error").is_some();
+    let said = runtime.find("move-dialog-error").is_some();
     assert!(said);
     runtime.click("move-confirm");
     settle(&mut runtime);

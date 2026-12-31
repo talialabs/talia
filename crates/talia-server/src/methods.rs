@@ -158,7 +158,7 @@ impl Bridge {
 }
 
 /// Fields that talia adds to a payload of upstream's, whose schema drops them.
-/// The handler checks them.
+/// The handler checks them. They are of the payload itself: none is deeper in it yet.
 fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
     let added: &[&str] = match method {
         "projects.mutate" => &["faviconUpload"],
@@ -166,6 +166,10 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "agentSessions.importChosen" => &["sessions"],
         "appImport.allowKeys" => &["threadId", "allow"],
         "assets.createUrl" => &["fit"],
+        // "Done" of a message (`talia-web`, `user_action.rs`).
+        "orchestration.dispatchCommand" => &["doneTaskIds"],
+        // A tab of the server's own browser (`talia-preview`).
+        "preview.open" => &["headless"],
         _ => &[],
     };
     for name in added {
@@ -259,24 +263,73 @@ mod tests {
 
     use super::*;
 
+    /// Not kept, and why.
+    const LOST: &[(&str, &str, &str)] = &[(
+        "orchestration.dispatchCommand",
+        "$.retryOfRunId",
+        "changes what is stored of a message, so its repair is a change of its own",
+    )];
+
+    /// The keys of `sent` that `kept` has not.
+    fn missing(sent: &Value, kept: &Value, path: &str, found: &mut Vec<String>) {
+        match sent {
+            Value::Object(fields) => {
+                for (name, value) in fields {
+                    let path = format!("{path}.{name}");
+                    match kept.get(name) {
+                        Some(kept) => missing(value, kept, &path, found),
+                        None => found.push(path),
+                    }
+                }
+            }
+            Value::Array(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    missing(item, &kept[index], &format!("{path}[{index}]"), found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The examples have every field that talia's app sends beyond upstream's schema: a test of
+    /// `native/crates/contract` says which one is not there.
     #[test]
     fn a_field_that_talia_adds_reaches_the_handler() {
+        let examples = include_str!("../tests/added_fields.json");
+        let examples: Vec<Value> = serde_json::from_str(examples).expect("the examples");
+        let mut lost = Vec::new();
+        for example in &examples {
+            let method = example["method"].as_str().expect("a method");
+            let sent = &example["payload"];
+            let schema = schema(&format!("rpc:{}:payload", payload_of(method)));
+            let schema = schema.expect("a schema");
+            let mut decoded = schema.decode(sent).expect("a payload");
+            keep_added(method, sent, &mut decoded);
+            let mut found = Vec::new();
+            missing(sent, &decoded, "$", &mut found);
+            lost.extend(found.into_iter().map(|path| (method, path)));
+        }
+        let lost: Vec<_> = { lost.iter() }
+            .map(|(method, path)| (*method, path.as_str()))
+            .collect();
+        let known: Vec<_> = LOST
+            .iter()
+            .map(|(method, path, _)| (*method, *path))
+            .collect();
+        assert_eq!(
+            lost, known,
+            "a field that is lost belongs into `keep_added`"
+        );
+    }
+
+    #[test]
+    fn what_nobody_knows_is_dropped() {
+        let method = "projects.writeFile";
         let sent = json!({ "cwd": "/a", "relativePath": "b", "contents": "c", "expected": "d",
             "other": "e" });
-        let schema = schema("rpc:projects.writeFile:payload").expect("a schema");
+        let schema = schema(&format!("rpc:{method}:payload")).expect("a schema");
         let mut decoded = schema.decode(&sent).expect("a payload");
-        assert_eq!(decoded.get("expected"), None);
-        keep_added("projects.writeFile", &sent, &mut decoded);
-        assert_eq!(decoded["expected"], "d");
-        assert_eq!(decoded.get("other"), None);
-
-        let method = "assets.createUrl";
-        let sent = json!({ "resource": { "_tag": "attachment", "attachmentId": "a" },
-            "fit": { "width": 960, "height": 960 } });
-        let schema = super::schema(&format!("rpc:{method}:payload")).expect("a schema");
-        let mut decoded = schema.decode(&sent).expect("a payload");
-        assert_eq!(decoded.get("fit"), None);
         keep_added(method, &sent, &mut decoded);
-        assert_eq!(decoded, sent);
+        assert_eq!(decoded.get("other"), None);
     }
 }

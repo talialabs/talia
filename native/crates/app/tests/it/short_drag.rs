@@ -235,6 +235,7 @@ fn a_group_is_pinned_and_unpinned_whole_from_its_menu() {
     assert_eq!(kept().pinned_groups, Some(vec!["g-lamps".to_owned()]));
     heading_menu(&mut runtime, "group-pinned-g-lamps");
     choose(&mut runtime, "Unpin group");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("thread-group-confirm");
     settle(&mut runtime);
     assert_eq!(kept().pinned_groups, Some(Vec::new()));
