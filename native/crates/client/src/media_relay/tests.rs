@@ -528,3 +528,30 @@ fn a_file_is_told_by_its_ending() {
     assert_eq!(of("/a/b.exe"), (String::new(), "application/octet-stream"));
     assert_eq!(of("/a.mp4/b").0, "");
 }
+
+#[tokio::test]
+async fn who_reads_in_parts_is_told_which_state_of_the_file_each_is_of() {
+    let head = async |address: &str| {
+        let mut answer = Vec::new();
+        let mut socket = ask(address, "20-29").await;
+        within(socket.read_to_end(&mut answer)).await.unwrap();
+        String::from_utf8_lossy(&answer).to_lowercase()
+    };
+    // Kept, and passed on from this computer's own server.
+    let own = Stage::at("http://127.0.0.1:3773", 1 << 30).await;
+    for (stage, status) in [(Stage::new().await, "410"), (own, "206")] {
+        stage.there.state.store(7, Ordering::SeqCst);
+        let address = stage.open(file()).await;
+        let said = head(&address).await;
+        assert!(said.contains("\r\nx-talia-file-revision: 7\r\n"), "{said}");
+        stage.there.state.store(8, Ordering::SeqCst);
+        // Past what is kept.
+        let mut answer = Vec::new();
+        let mut socket = ask(&address, &format!("{}-", 100 * BLOCK)).await;
+        within(socket.read_to_end(&mut answer)).await.unwrap();
+        let said = String::from_utf8_lossy(&answer).to_lowercase();
+        assert_eq!(&said[9..12], status);
+        let is_new = said.contains("\r\nx-talia-file-revision: 8\r\n");
+        assert_eq!(is_new, status == "206");
+    }
+}

@@ -8,7 +8,7 @@ use super::pipeline::{GstPipeline, POLL_NS};
 use super::state::{
     GST_SECOND, normalize_duration_ns, resolve_source_for_open, sanitize_time, secs_to_gst_ns,
 };
-use crate::native_surface::{ByteFrame, Transfer};
+use crate::native_surface::{ByteFrame, ColorGamut, Transfer};
 use std::time::Duration;
 
 /// Maximum time headless `probe` / `decode` waits for GStreamer preroll or seek completion.
@@ -53,7 +53,7 @@ impl StillDecoder {
                 match ev {
                     BusEvent::AsyncDone => break,
                     BusEvent::Error { message, .. } => return Err(message),
-                    BusEvent::StreamCollection { has_audio } => stream_has_audio = Some(has_audio),
+                    BusEvent::StreamCollection { has_audio, .. } => stream_has_audio = Some(has_audio),
                     _ => {}
                 }
             }
@@ -185,8 +185,9 @@ fn clone_byte_frame(f: &ByteFrame) -> ByteFrame {
 
 /// talia: what [`first_picture`] reads of a video.
 pub struct FirstPicture {
-    /// As large as the video has it.
+    /// No smaller than it is shown, and less than twice as wide and as high as that.
     pub pixels: rune_image::Pixels,
+    /// The video's own.
     pub size: (u32, u32),
     /// Its seconds, where the file says.
     pub duration: Option<f64>,
@@ -197,6 +198,47 @@ pub struct FirstPicture {
 /// list on the disk, for every program of this user.
 pub fn has_players() -> bool {
     gst_api().is_ok()
+}
+
+/// talia: a video with larger pictures than this many pixels is left to the player: a small file can
+/// say that it has pictures that take a gigabyte.
+const MOST_PIXELS: u64 = 4096 * 4096;
+
+fn is_too_large((width, height): (u32, u32)) -> bool {
+    u64::from(width) * u64::from(height) > MOST_PIXELS
+}
+
+/// talia: how many pixels of a picture of `size`, across and down, are one of what is kept of it,
+/// so that it is not smaller than shown in a room of `most`.
+fn shrinks_by((width, height): (u32, u32), most: (u32, u32)) -> u32 {
+    (width / most.0.max(1)).max(height / most.1.max(1)).max(1)
+}
+
+/// talia: each `by` times `by` pixels of four bytes as one, the mean of them. What is left over at the
+/// right and at the bottom is one too.
+fn shrunk(bytes: &[u8], width: u32, height: u32, by: u32) -> (u32, u32, Vec<u8>) {
+    let (across, down) = (width.div_ceil(by), height.div_ceil(by));
+    let mut small = Vec::with_capacity(across as usize * down as usize * 4);
+    let row = width as usize * 4;
+    let mut sums = vec![[0_u32; 5]; across as usize];
+    for rows in bytes.chunks(row * by as usize) {
+        sums.fill([0; 5]);
+        for row in rows.chunks_exact(row) {
+            for (sum, group) in sums.iter_mut().zip(row.chunks(by as usize * 4)) {
+                for px in group.chunks_exact(4) {
+                    for (sum, value) in sum.iter_mut().zip(px) {
+                        *sum += u32::from(*value);
+                    }
+                    sum[4] += 1;
+                }
+            }
+        }
+        for [r, g, b, a, count] in &sums {
+            let mean = |sum: &u32| ((sum + count / 2) / count.max(&1)) as u8;
+            small.extend([r, g, b, a].map(mean));
+        }
+    }
+    (across, down, small)
 }
 
 /// talia: a video's value as the player shows it: that takes the curve of BT.709 off and puts the
@@ -210,9 +252,11 @@ fn shown_by_player(value: u8) -> u8 {
 
 /// talia: a video's first picture, for the processor to draw: no player is made for it, and nothing
 /// needs a graphics chip. Blocks until it is there, `wanted` says no, or it cannot be had. A
-/// [`MediaSource::Stream`] is read only where the picture is: also when the index is at its end.
+/// [`MediaSource::Stream`] is read only where the picture is: also when the index is at its end. It is
+/// shown in at most so many pixels (`most`), across and down.
 pub fn first_picture(
     source: &MediaSource,
+    most: (u32, u32),
     wanted: &dyn Fn() -> bool,
 ) -> Result<FirstPicture, String> {
     let api = gst_api()?;
@@ -233,7 +277,12 @@ pub fn first_picture(
             Some(BusEvent::AsyncDone) => break,
             Some(BusEvent::Error { message, .. }) => return Err(message),
             Some(BusEvent::Eos) => return Err("it ends before its first picture".into()),
-            Some(BusEvent::StreamCollection { has_audio }) => has_sound = Some(has_audio),
+            Some(BusEvent::StreamCollection { has_audio, size }) => {
+                has_sound = Some(has_audio);
+                if size.is_some_and(is_too_large) {
+                    return Err("its pictures are too large".into());
+                }
+            }
             _ => {}
         }
     }
@@ -241,13 +290,27 @@ pub fn first_picture(
         .appsink_try_pull_preroll(GST_SECOND)
         .ok_or_else(|| "GStreamer did not produce a first picture".to_owned())?;
     let (frame, caps, _) = sample.unpack()?;
+    drop(sample);
+    let size = (caps.width, caps.height);
+    if is_too_large(size) {
+        return Err("its pictures are too large".into());
+    }
+    // The player brings light that a screen does not have, and colours of a wider range, into what the
+    // window shows. That is not done here, and the colours would jump when the film begins.
+    let is_plain = matches!(caps.color.transfer, Transfer::Bt709 | Transfer::Srgb);
+    if caps.has_colorimetry && !(is_plain && caps.color.gamut == ColorGamut::Srgb) {
+        return Err("its colours are for the player".into());
+    }
     // A file that does not say is taken for BT.709, by the player too.
     let video_curve = !caps.has_colorimetry || caps.color.transfer == Transfer::Bt709;
     let shown: [u8; 256] = std::array::from_fn(|value| {
         let value = value as u8;
         if video_curve { shown_by_player(value) } else { value }
     });
-    let ByteFrame { width, height, planes: [mut bytes, _], .. } = frame;
+    let ByteFrame { width, height, planes: [bytes, _], .. } = frame;
+    let by = shrinks_by(size, most);
+    let (width, height, mut bytes) =
+        if by > 1 { shrunk(&bytes, width, height, by) } else { (width, height, bytes) };
     // It was RGBA and is BGRA now, as all that is packed here.
     for px in bytes.chunks_exact_mut(4) {
         px.swap(0, 2);
@@ -259,8 +322,40 @@ pub fn first_picture(
     let duration = normalize_duration_ns(pipe.playbin().query_duration_ns());
     Ok(FirstPicture {
         pixels: rune_image::Pixels::from_rgba(width, height, bytes),
-        size: (width, height),
+        size,
         duration: (duration.is_finite() && duration > 0.0).then_some(duration),
         has_sound: pipe.detect_has_audio(Kind::Video, has_sound),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_is_kept_as_small_as_it_is_shown_and_never_smaller() {
+        assert_eq!(shrinks_by((1920, 1080), (480, 360)), 4);
+        assert_eq!(shrinks_by((1280, 720), (480, 360)), 2);
+        assert_eq!(shrinks_by((1080, 1920), (480, 360)), 5);
+        assert_eq!(shrinks_by((1920, 1080), (960, 720)), 2);
+        assert_eq!(shrinks_by((320, 240), (480, 360)), 1);
+        assert_eq!(shrinks_by((320, 240), (0, 0)), 320);
+    }
+
+    #[test]
+    fn each_pixel_is_the_mean_of_those_it_stands_for() {
+        // Three across and three down: at the right and at the bottom some are left over.
+        let bytes: Vec<u8> = (0..9).flat_map(|at| [at * 10, 0, 100, 255]).collect();
+        let (width, height, small) = shrunk(&bytes, 3, 3, 2);
+        assert_eq!((width, height), (2, 2));
+        let red: Vec<u8> = small.chunks_exact(4).map(|px| px[0]).collect();
+        assert_eq!(red, [20, 35, 65, 80]);
+        assert!(small.chunks_exact(4).all(|px| px[1..] == [0, 100, 255]));
+    }
+
+    #[test]
+    fn a_picture_that_would_take_a_gigabyte_is_refused() {
+        assert!(!is_too_large((3840, 2160)) && !is_too_large((4096, 4096)));
+        assert!(is_too_large((16_384, 16_384)) && is_too_large((u32::MAX, u32::MAX)));
+    }
 }

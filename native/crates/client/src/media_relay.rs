@@ -58,12 +58,14 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const SURE: Duration = Duration::from_secs(50 * 60);
 
 const ASKED: [HeaderName; 3] = [header::RANGE, header::IF_RANGE, header::IF_NONE_MATCH];
-const TOLD: [HeaderName; 5] = [
+const TOLD: [HeaderName; 6] = [
     header::CONTENT_LENGTH,
     header::CONTENT_RANGE,
     header::ACCEPT_RANGES,
     header::ETAG,
     header::LAST_MODIFIED,
+    // Who reads a file in parts sees by it that it was written anew meanwhile.
+    HeaderName::from_static(film::REVISION),
 ];
 /// And of a page and its files. Not the server's policy, which takes a page's origin away so that
 /// it cannot reach the web app it is shown in: here it is in an engine of its own, and without an
@@ -488,6 +490,10 @@ async fn answer_kept(
     for (name, value) in [
         (header::ETAG, &film.facts.etag),
         (header::LAST_MODIFIED, &film.facts.modified),
+        (
+            HeaderName::from_static(film::REVISION),
+            &film.facts.revision,
+        ),
     ] {
         if let Some(value) = value {
             told.insert(name, value.clone());

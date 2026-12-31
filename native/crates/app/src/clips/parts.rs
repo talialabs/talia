@@ -17,32 +17,85 @@ const BLOCK: u64 = 16 * 1024;
 const LEAST: u64 = 4 * BLOCK;
 /// One that goes on after another part is twice as long as that, up to this.
 const LONGEST: u64 = 16 * BLOCK;
-/// So much is held of what is read after the first parts, the latest. The relay itself keeps what
-/// came from another machine, and any other file is on this one.
+/// So much is held of what is read after the first parts, the latest. What was read before that is
+/// asked for again. The relay has a file of this machine near, and what it keeps of another one; of one
+/// that it cannot keep, as its server does not say which state the file is in, that costs the way there.
 const HELD: u64 = 4 * 1024 * 1024;
 /// How often one that waits for bytes looks whether anybody still wants them.
 const LOOKS: Duration = Duration::from_millis(250);
 /// And for how long it waits: as the relay waits for the server.
 const PATIENCE: u32 = 120;
 
+/// No head of an answer is longer.
+const MOST_SAID: usize = 64 * 1024;
+
 /// Where a part begins, and its bytes.
 type Part = (u64, Vec<u8>);
+
+/// What the server says of the file with each part. Two parts belong together only where it says the
+/// same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Told {
+    size: u64,
+    /// Another one whenever the file was written: talia's server says it, others may not.
+    state: Option<String>,
+    /// To the second only.
+    modified: Option<String>,
+}
+
+/// What reads the file here, and whoever waits for it.
+pub(super) struct Wish {
+    pub(super) wanted: AtomicBool,
+    /// So many bytes came in all.
+    pub(super) came: AtomicU64,
+}
+
+impl Default for Wish {
+    fn default() -> Self {
+        Self {
+            wanted: AtomicBool::new(true),
+            came: AtomicU64::new(0),
+        }
+    }
+}
 
 pub(super) struct Parts {
     from: Relayed,
     ending: String,
-    size: u64,
-    /// The first parts, which stay, and then the latest.
-    got: Mutex<Vec<Part>>,
+    /// With the first part.
+    told: Told,
+    got: Mutex<Got>,
+    /// So many parts stay.
     stays: usize,
     read: AtomicU64,
     broke: AtomicBool,
+    changed: AtomicBool,
+}
+
+#[derive(Default)]
+struct Got {
+    /// The first parts, which stay, and then the latest.
+    parts: Vec<Part>,
+    /// Where one is read on and on, the rest of it comes in one answer: a server far away would else
+    /// be waited for before each part. With the place of its next byte.
+    goes_on: Option<(u64, Answer)>,
 }
 
 struct Relayed {
     host: String,
     path: String,
-    wanted: Arc<AtomicBool>,
+    wish: Arc<Wish>,
+}
+
+/// One that has begun. Its bytes come as they are taken.
+struct Answer {
+    socket: TcpStream,
+    wish: Arc<Wish>,
+    told: Told,
+    /// Came already.
+    came: Vec<u8>,
+    /// How many there are, with those.
+    left: u64,
 }
 
 fn end((first, bytes): &Part) -> u64 {
@@ -54,14 +107,19 @@ fn holding(got: &[Part], at: u64) -> Option<&Part> {
 }
 
 impl Parts {
-    pub(super) fn open(host: String, path: String, wanted: Arc<AtomicBool>) -> io::Result<Self> {
-        let from = Relayed { host, path, wanted };
-        let (size, begins) = from.asked(0, BLOCK - 1)?;
+    pub(super) fn open(host: String, path: String, wish: Arc<Wish>) -> io::Result<Self> {
+        let from = Relayed { host, path, wish };
+        let (told, begins) = from.part(0, BLOCK - 1)?;
+        let size = told.size;
         let index = index_after_the_film(&begins, size);
         let mut got = vec![(0, begins)];
         if size > BLOCK {
-            let get = |first: u64| Some((first, from.asked(first, first + LEAST - 1).ok()?.1));
-            // What does not come here is asked for again when it is read.
+            // What does not come here, or is of another state of the file, is asked for again when it
+            // is read.
+            let get = |first: u64| {
+                let (now, bytes) = from.part(first, first + LEAST - 1).ok()?;
+                (now == told).then_some((first, bytes))
+            };
             let both = std::thread::scope(|scope| {
                 let index = index.map(|at| (at / BLOCK * BLOCK).max(BLOCK + LEAST));
                 let index = index.filter(|at| *at < size).map(|at| {
@@ -78,11 +136,15 @@ impl Parts {
         Ok(Self {
             from,
             ending: ending.unwrap_or_default(),
-            size,
+            told,
             stays: got.len(),
             read: AtomicU64::new(got.iter().map(|part| part.1.len() as u64).sum()),
-            got: Mutex::new(got),
+            got: Mutex::new(Got {
+                parts: got,
+                goes_on: None,
+            }),
             broke: AtomicBool::new(false),
+            changed: AtomicBool::new(false),
         })
     }
 
@@ -101,11 +163,103 @@ impl Parts {
         self.broke.store(false, Ordering::Relaxed);
     }
 
-    fn part(&self, first: u64, last: u64) -> io::Result<Vec<u8>> {
-        let part = self.from.asked(first, last);
-        self.broke.store(part.is_err(), Ordering::Relaxed);
-        let bytes = part?.1;
-        (self.read).fetch_add(bytes.len() as u64, Ordering::Relaxed);
+    /// The file was written anew since its first part was read: what is here does not belong to what
+    /// would come.
+    pub(super) fn changed(&self) -> bool {
+        self.changed.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn is_another(&self) {
+        self.changed.store(true, Ordering::Relaxed);
+        self.broke.store(true, Ordering::Relaxed);
+    }
+
+    /// Asks whether the file is still the one that was read. Where its server does not say which
+    /// state it is in, its beginning is read again, and its end where that is here: one of the
+    /// same size with both alike is taken for the same. One that cannot be asked now says nothing.
+    pub(super) fn look_again(&self) {
+        if let Ok(false) = self.is_the_same() {
+            self.is_another();
+        }
+    }
+
+    fn is_the_same(&self) -> io::Result<bool> {
+        let size = self.told.size;
+        // The first of these parts is always here.
+        for first in [0, size.saturating_sub(1) / BLOCK * BLOCK] {
+            let last = (first + BLOCK).min(size).max(1) - 1;
+            let Some(held) = self.holds(first, last) else {
+                break;
+            };
+            let mut answer = match self.from.asked(first, last) {
+                Err(error) if is_stale(&error) => return Ok(false),
+                answer => answer?,
+            };
+            if answer.told != self.told {
+                return Ok(false);
+            }
+            if answer.told.state.is_some() {
+                break;
+            }
+            if answer.take(last + 1 - first)? != held {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn holds(&self, first: u64, last: u64) -> Option<Vec<u8>> {
+        let got = self.got.lock().unwrap_or_else(PoisonError::into_inner);
+        let part = holding(&got.parts, first).filter(|part| end(part) > last)?;
+        let from = usize::try_from(first - part.0).ok()?;
+        let until = usize::try_from(last + 1 - part.0).ok()?;
+        Some(part.1[from..until].to_vec())
+    }
+
+    /// The bytes from `first` to `last`. With `on` the ones after them are asked for too.
+    fn part(
+        &self,
+        first: u64,
+        last: u64,
+        on: bool,
+        goes_on: &mut Option<(u64, Answer)>,
+    ) -> io::Result<Vec<u8>> {
+        let part = self.had(first, last, on, goes_on);
+        match &part {
+            Ok(bytes) => {
+                (self.read).fetch_add(bytes.len() as u64, Ordering::Relaxed);
+                self.broke.store(false, Ordering::Relaxed);
+            }
+            Err(error) if is_stale(error) => self.is_another(),
+            Err(_) => self.broke.store(true, Ordering::Relaxed),
+        }
+        part
+    }
+
+    fn had(
+        &self,
+        first: u64,
+        last: u64,
+        on: bool,
+        goes_on: &mut Option<(u64, Answer)>,
+    ) -> io::Result<Vec<u8>> {
+        let count = last + 1 - first;
+        if let Some((_, mut answer)) = goes_on.take_if(|(at, _)| *at == first)
+            && let Ok(bytes) = answer.take(count)
+        {
+            *goes_on = (answer.left > 0).then_some((last + 1, answer));
+            return Ok(bytes);
+        }
+        // Also where that one broke off.
+        let until = if on { self.told.size - 1 } else { last };
+        let mut answer = self.from.asked(first, until)?;
+        if answer.told != self.told {
+            return Err(stale());
+        }
+        let bytes = answer.take(count)?;
+        if answer.left > 0 {
+            *goes_on = Some((last + 1, answer));
+        }
         Ok(bytes)
     }
 }
@@ -118,21 +272,26 @@ impl Parts {
             from: Relayed {
                 host: "127.0.0.1:1".into(),
                 path: "/secret/file.mp4".into(),
-                wanted: Arc::new(AtomicBool::new(true)),
+                wish: Arc::default(),
             },
             ending: "mp4".into(),
-            size: 1_000,
+            told: Told {
+                size: 1_000,
+                state: None,
+                modified: None,
+            },
             got: Mutex::default(),
             stays: 0,
             read: AtomicU64::new(0),
             broke: AtomicBool::new(false),
+            changed: AtomicBool::new(false),
         }
     }
 }
 
 impl ByteStream for Parts {
     fn len(&self) -> u64 {
-        self.size
+        self.told.size
     }
 
     /// `GStreamer` looks for itself what it is, and first for what its ending says.
@@ -145,26 +304,32 @@ impl ByteStream for Parts {
     }
 
     fn read_at(&self, offset: u64, into: &mut [u8]) -> io::Result<usize> {
-        if offset >= self.size || into.is_empty() {
+        let size = self.told.size;
+        if offset >= size || into.is_empty() {
             return Ok(0);
         }
         let mut got = self.got.lock().unwrap_or_else(PoisonError::into_inner);
-        if holding(&got, offset).is_none() {
+        let Got {
+            parts: got,
+            goes_on,
+        } = &mut *got;
+        if holding(got, offset).is_none() {
             let block = offset / BLOCK * BLOCK;
-            let first = holding(&got, block).map_or(block, end);
-            let before = first.checked_sub(1).and_then(|at| holding(&got, at));
-            let more = before.map_or(0, |part| 2 * part.1.len() as u64);
+            let first = holding(got, block).map_or(block, end);
+            let before = first.checked_sub(1).and_then(|at| holding(got, at));
+            let before = before.map_or(0, |part| part.1.len() as u64);
             let next = got.iter().map(|part| part.0).filter(|at| *at > offset);
             let until = (offset + into.len() as u64)
-                .max(first + more.clamp(LEAST, LONGEST))
-                .min(next.min().unwrap_or(self.size));
-            got.push((first, self.part(first, until - 1)?));
+                .max(first + (2 * before).clamp(LEAST, LONGEST))
+                .min(next.min().unwrap_or(size));
+            let part = self.part(first, until - 1, before >= LONGEST, goes_on)?;
+            got.push((first, part));
             let held = |got: &[Part]| got.iter().map(|part| part.1.len() as u64).sum::<u64>();
             while got.len() > self.stays + 1 && held(&got[self.stays..]) > HELD {
                 got.remove(self.stays);
             }
         }
-        let Some((first, bytes)) = holding(&got, offset) else {
+        let Some((first, bytes)) = holding(got, offset) else {
             return Err(io::Error::other("no such part"));
         };
         let from = usize::try_from(offset - first).map_err(io::Error::other)?;
@@ -203,62 +368,132 @@ fn index_after_the_film(begins: &[u8], size: u64) -> Option<u64> {
     }
 }
 
+/// The file is another one now.
+fn stale() -> io::Error {
+    io::ErrorKind::StaleNetworkFileHandle.into()
+}
+
+fn is_stale(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::StaleNetworkFileHandle
+}
+
 impl Relayed {
-    /// The size of the file, and its bytes from `first` to `last` or to its end.
-    fn asked(&self, first: u64, last: u64) -> io::Result<(u64, Vec<u8>)> {
-        let Self { host, path, wanted } = self;
+    /// Asks for the bytes from `first` to `last`, or to the end of the file.
+    fn asked(&self, first: u64, last: u64) -> io::Result<Answer> {
+        let Self { host, path, wish } = self;
         let mut socket = TcpStream::connect(host)?;
         socket.set_read_timeout(Some(LOOKS))?;
         write!(
             socket,
             "GET {path} HTTP/1.1\r\nHost: {host}\r\nRange: bytes={first}-{last}\r\nConnection: close\r\n\r\n"
         )?;
-        let mut answer = Vec::new();
-        let mut waited = 0;
-        let mut some = vec![0; 64 * 1024];
-        loop {
-            match socket.read(&mut some) {
-                Ok(0) => break,
-                Ok(count) => {
-                    answer.extend_from_slice(&some[..count]);
-                    waited = 0;
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error)
-                    if [io::ErrorKind::WouldBlock, io::ErrorKind::TimedOut]
-                        .contains(&error.kind())
-                        && waited < PATIENCE =>
-                {
-                    waited += 1;
-                }
-                Err(error) => return Err(error),
+        let mut came = Vec::new();
+        let mut some = [0; 4 * 1024];
+        let ends = loop {
+            if let Some(ends) = came.windows(4).position(|four| four == b"\r\n\r\n") {
+                break ends;
             }
-            if !wanted.load(Ordering::Relaxed) {
-                return Err(io::Error::other("nobody wants it any more"));
+            let count = next(&mut socket, wish, &mut some)?;
+            if count == 0 || came.len() > MOST_SAID {
+                return Err(io::Error::other("no answer"));
             }
-        }
-        read(&answer, first, last).ok_or_else(|| io::Error::other("no such part"))
+            came.extend_from_slice(&some[..count]);
+        };
+        let (told, left) = read(&came[..ends], first, last)?;
+        came.drain(..ends + 4);
+        Ok(Answer {
+            socket,
+            wish: Arc::clone(wish),
+            told,
+            came,
+            left,
+        })
+    }
+
+    /// All of them.
+    fn part(&self, first: u64, last: u64) -> io::Result<(Told, Vec<u8>)> {
+        let mut answer = self.asked(first, last)?;
+        let bytes = answer.take(answer.left)?;
+        Ok((answer.told, bytes))
     }
 }
 
-/// The size and the bytes out of a whole answer. None for a refusal, and where some are missing.
-fn read(answer: &[u8], first: u64, last: u64) -> Option<(u64, Vec<u8>)> {
-    let ends = answer.windows(4).position(|four| four == b"\r\n\r\n")?;
-    let head = std::str::from_utf8(&answer[..ends]).ok()?;
-    let mut lines = head.split("\r\n");
-    if lines.next()?.split(' ').nth(1)? != "206" {
-        return None;
+impl Answer {
+    /// Its next bytes, so many of them.
+    fn take(&mut self, count: u64) -> io::Result<Vec<u8>> {
+        if count > self.left {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        let wanted = usize::try_from(count).map_err(io::Error::other)?;
+        let mut some = vec![0; 64 * 1024];
+        while self.came.len() < wanted {
+            match next(&mut self.socket, &self.wish, &mut some)? {
+                0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+                more => self.came.extend_from_slice(&some[..more]),
+            }
+        }
+        self.left -= count;
+        let rest = self.came.split_off(wanted);
+        Ok(std::mem::replace(&mut self.came, rest))
     }
-    let told = lines.find_map(|line| {
-        let (name, value) = line.split_once(':')?;
-        name.eq_ignore_ascii_case("content-range").then_some(value)
-    })?;
-    let (part, size) = told.trim().strip_prefix("bytes ")?.split_once('/')?;
-    let size: u64 = size.parse().ok()?;
-    let last = last.min(size.checked_sub(1)?);
-    let bytes = &answer[ends + 4..];
-    let whole = part == format!("{first}-{last}") && bytes.len() as u64 == last + 1 - first;
-    whole.then(|| (size, bytes.to_vec()))
+}
+
+/// What comes next, as long as somebody wants it.
+fn next(socket: &mut TcpStream, wish: &Wish, some: &mut [u8]) -> io::Result<usize> {
+    let mut waited = 0;
+    loop {
+        let came = socket.read(some);
+        if !wish.wanted.load(Ordering::Relaxed) {
+            return Err(io::Error::other("nobody wants it any more"));
+        }
+        match came {
+            Ok(count) => {
+                wish.came.fetch_add(count as u64, Ordering::Relaxed);
+                return Ok(count);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error)
+                if [io::ErrorKind::WouldBlock, io::ErrorKind::TimedOut].contains(&error.kind())
+                    && waited < PATIENCE =>
+            {
+                waited += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// What the head of an answer says of the file, and how many bytes follow. An error for a refusal,
+/// and where it is not what was asked for.
+fn read(head: &[u8], first: u64, last: u64) -> io::Result<(Told, u64)> {
+    let other = || io::Error::other("no such part");
+    let head = std::str::from_utf8(head).map_err(io::Error::other)?;
+    let mut lines = head.split("\r\n");
+    match lines.next().and_then(|line| line.split(' ').nth(1)) {
+        Some("206") => {}
+        // The relay knows that it is another one now, or it has become shorter.
+        Some("410" | "416") => return Err(stale()),
+        _ => return Err(other()),
+    }
+    let said: Vec<_> = lines.filter_map(|line| line.split_once(':')).collect();
+    let of = |wanted: &str| {
+        let found = |(name, _): &&(&str, &str)| name.eq_ignore_ascii_case(wanted);
+        said.iter().find(found).map(|(_, value)| value.trim())
+    };
+    let range = of("content-range").and_then(|range| range.strip_prefix("bytes ")?.split_once('/'));
+    let (part, size) = range.ok_or_else(other)?;
+    let size: u64 = size.parse().map_err(io::Error::other)?;
+    let last = last.min(size.checked_sub(1).ok_or_else(other)?);
+    if part != format!("{first}-{last}") {
+        return Err(other());
+    }
+    let state = of("x-talia-file-revision").or_else(|| of("etag"));
+    let told = Told {
+        size,
+        state: state.map(str::to_owned),
+        modified: of("last-modified").map(str::to_owned),
+    };
+    Ok((told, last + 1 - first))
 }
 
 #[cfg(test)]
@@ -270,15 +505,25 @@ mod tests {
     /// The first and the last byte of each question.
     type Asked = Arc<Mutex<Vec<(usize, usize)>>>;
 
+    /// A file that can be written anew, and what its server says of its state.
+    type Written = Arc<Mutex<(Vec<u8>, Option<&'static str>)>>;
+
     /// A relay with one file, which notes what it is asked for.
     fn relay(file: Vec<u8>) -> (String, Asked) {
+        let (host, asked, _) = relay_of(file, None);
+        (host, asked)
+    }
+
+    fn relay_of(file: Vec<u8>, state: Option<&'static str>) -> (String, Asked, Written) {
+        let file: Written = Arc::new(Mutex::new((file, state)));
+        let written = Arc::clone(&file);
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let host = listener.local_addr().expect("its address").to_string();
         let asked = Asked::default();
         let notes = Arc::clone(&asked);
-        std::thread::spawn(move || {
-            for socket in listener.incoming() {
-                let mut socket = socket.expect("a connection");
+        let answer = move |mut socket: TcpStream| {
+            let (file, state) = file.lock().expect("a file").clone();
+            {
                 let mut head = Vec::new();
                 let mut one = [0];
                 while !head.ends_with(b"\r\n\r\n") {
@@ -292,21 +537,32 @@ mod tests {
                 let first: usize = first.parse().expect("a number");
                 let last = last.parse::<usize>().expect("one").min(file.len() - 1);
                 notes.lock().expect("notes").push((first, last));
+                if first > last {
+                    let _gone = write!(socket, "HTTP/1.1 416 Range Not Satisfiable\r\n\r\n");
+                    return;
+                }
                 let size = file.len();
                 // Who asked may be gone already.
+                let state = state.map(|state| format!("X-Talia-File-Revision: {state}\r\n"));
+                let state = state.unwrap_or_default();
                 let _gone = write!(
                     socket,
-                    "HTTP/1.1 206 Partial Content\r\ncontent-range: bytes {first}-{last}/{size}\r\n\r\n"
+                    "HTTP/1.1 206 Partial Content\r\n{state}content-range: bytes {first}-{last}/{size}\r\n\r\n"
                 )
                 .and_then(|()| socket.write_all(&file[first..=last]));
             }
+        };
+        std::thread::spawn(move || {
+            for socket in listener.incoming() {
+                let answer = answer.clone();
+                std::thread::spawn(move || answer(socket.expect("a connection")));
+            }
         });
-        (host, asked)
+        (host, asked, written)
     }
 
     fn open(host: String) -> Parts {
-        let wanted = Arc::new(AtomicBool::new(true));
-        Parts::open(host, "/secret/file.mp4".into(), wanted).expect("it is there")
+        Parts::open(host, "/secret/file.mp4".into(), Arc::default()).expect("it is there")
     }
 
     fn boxed(name: &[u8; 4], length: u32) -> Vec<u8> {
@@ -378,10 +634,16 @@ mod tests {
             assert_eq!(bytes, file[at..at + bytes.len()]);
         }
         let got = parts.got.lock().expect("parts");
-        let held: usize = got.iter().map(|part| part.1.len()).sum();
+        assert!(got.goes_on.is_none(), "all of it came");
+        let held: usize = got.parts.iter().map(|part| part.1.len()).sum();
         drop(got);
         assert!(held < 4_500_000, "{held}");
         assert_eq!(parts.read_so_far(), 6_000_000);
+        // Until it is clear that it is read on and on, part by part. Then all the rest at once.
+        assert_eq!(
+            asked.lock().expect("notes")[2..],
+            [(81_920, 212_991), (212_992, 475_135), (475_136, 5_999_999)]
+        );
         let before = asked.lock().expect("notes").len();
         assert!(parts.read_at(10, &mut bytes).is_ok());
         assert_eq!(asked.lock().expect("notes").len(), before, "the beginning");
@@ -394,12 +656,12 @@ mod tests {
         let (host, _) = relay(vec![1; 1_000_000]);
         let parts = open(host);
         let mut bytes = [0; 10];
-        parts.from.wanted.store(false, Ordering::Relaxed);
+        parts.from.wish.wanted.store(false, Ordering::Relaxed);
         assert!(parts.read_at(500_000, &mut bytes).is_err());
         assert!(parts.broke());
         parts.mend();
         assert!(!parts.broke());
-        parts.from.wanted.store(true, Ordering::Relaxed);
+        parts.from.wish.wanted.store(true, Ordering::Relaxed);
         assert!(parts.read_at(500_000, &mut bytes).is_ok());
         assert!(!parts.broke());
     }
@@ -433,12 +695,92 @@ mod tests {
 
     #[test]
     fn a_refusal_and_half_an_answer_are_no_part() {
-        let good = b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-3/4\r\n\r\nabcd";
-        assert_eq!(read(good, 0, 9), Some((4, b"abcd".to_vec())));
-        assert_eq!(read(&good[..good.len() - 1], 0, 9), None);
-        assert_eq!(read(good, 1, 9), None);
-        assert_eq!(read(b"HTTP/1.1 502 Bad Gateway\r\n\r\n", 0, 9), None);
-        let whole = b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nabcd";
-        assert_eq!(read(whole, 0, 9), None);
+        let good = b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-3/4\r\nETag: \"a\"";
+        let (told, count) = read(good, 0, 9).expect("a part");
+        assert_eq!((told.size, count), (4, 4));
+        assert_eq!(told.state.as_deref(), Some("\"a\""));
+        assert!(read(good, 1, 9).is_err());
+        let refused = |head: &[u8]| read(head, 0, 9).expect_err("no part");
+        assert!(!is_stale(&refused(b"HTTP/1.1 502 Bad Gateway")));
+        assert!(!is_stale(&refused(b"HTTP/1.1 200 OK\r\ncontent-length: 4")));
+        assert!(is_stale(&refused(b"HTTP/1.1 410 Gone")));
+
+        // It says ten and brings four.
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let host = listener.local_addr().expect("its address").to_string();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().expect("a connection");
+            let _asked = socket.read(&mut [0; 1024]);
+            let _gone = socket.write_all(
+                b"HTTP/1.1 206 Partial Content\r\ncontent-range: bytes 0-9/10\r\n\r\nabcd",
+            );
+        });
+        assert!(Parts::open(host, "/secret/file.mp4".into(), Arc::default()).is_err());
+    }
+
+    /// Of a file that is written anew once its beginning was read: whether that is seen when it is
+    /// looked at again, and by whoever reads on.
+    fn seen(
+        state: [Option<&'static str>; 2],
+        now: impl FnOnce(&mut Vec<u8>),
+    ) -> (bool, bool, bool) {
+        let file: Vec<u8> = { (0..=250).cycle() }.take(1_000_000).collect();
+        let (host, _, written) = relay_of(file, state[0]);
+        let (looks, reads) = (open(host.clone()), open(host));
+        {
+            let mut file = written.lock().expect("a file");
+            now(&mut file.0);
+            file.1 = state[1];
+        }
+        looks.look_again();
+        let read = reads.read_at(500_000, &mut [0; 10]);
+        assert_eq!(read.is_err(), reads.changed());
+        assert_eq!(reads.broke(), reads.changed());
+        (looks.changed(), reads.changed(), read.is_ok())
+    }
+
+    #[test]
+    fn a_file_that_is_written_anew_is_not_read_from_two_states() {
+        let same = |_: &mut Vec<u8>| {};
+        let grows = |file: &mut Vec<u8>| file.extend([1; 5_000]);
+        let shorter = |file: &mut Vec<u8>| file.truncate(400_000);
+        assert_eq!(seen([Some("1"), Some("1")], same), (false, false, true));
+        assert_eq!(seen([None, None], same), (false, false, true));
+        assert_eq!(seen([Some("1"), Some("2")], same), (true, true, false));
+        assert_eq!(seen([None, None], grows), (true, true, false));
+        assert_eq!(seen([Some("1"), Some("2")], grows), (true, true, false));
+        assert!(seen([None, None], shorter).0);
+    }
+
+    #[test]
+    fn one_of_the_same_size_whose_server_says_no_state_is_known_by_its_beginning() {
+        let another = |file: &mut Vec<u8>| file.fill(9);
+        // Who only reads on cannot see it: so it is looked at when it is started.
+        assert_eq!(seen([None, None], another), (true, false, true));
+        let in_the_middle = |file: &mut Vec<u8>| file[500_000..600_000].fill(9);
+        assert_eq!(seen([None, None], in_the_middle), (false, false, true));
+    }
+
+    #[test]
+    fn one_whose_index_is_at_its_end_is_known_by_that_too() {
+        let film = |last: u8| {
+            let mut index = boxed(b"moov", 9_968);
+            index[9_967] = last;
+            [boxed(b"ftyp", 32), boxed(b"mdat", 990_000), index].concat()
+        };
+        let (host, _, written) = relay_of(film(1), None);
+        let parts = open(host);
+        parts.look_again();
+        assert!(!parts.changed());
+        written.lock().expect("a file").0 = film(2);
+        parts.look_again();
+        assert!(parts.changed());
+    }
+
+    #[test]
+    fn one_that_cannot_be_asked_now_is_not_another_one() {
+        let parts = Parts::of_nothing();
+        parts.look_again();
+        assert!(!parts.changed() && !parts.broke());
     }
 }

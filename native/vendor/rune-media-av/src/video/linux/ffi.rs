@@ -36,7 +36,8 @@ pub(crate) enum BusEvent {
     Error { message: String, not_negotiated: bool },
     AsyncDone,
     DurationChanged,
-    StreamCollection { has_audio: bool },
+    /// talia: `size` is that of the largest video, where the file says it.
+    StreamCollection { has_audio: bool, size: Option<(u32, u32)> },
     Other,
 }
 
@@ -149,21 +150,49 @@ impl GstBusRef {
             return BusEvent::Other;
         }
         let mut has_audio = false;
+        let mut size = None;
         // SAFETY: `coll` is a live `GstStreamCollection*`; elements returned by
         // `gst_stream_collection_get_stream` are borrowed (transfer-none).
         unsafe {
             let n = coll_size(coll);
             for i in 0..n {
                 let s = coll_stream(coll, i);
-                if !s.is_null() && (stream_type(s) & GST_STREAM_TYPE_AUDIO) != 0 {
-                    has_audio = true;
-                    break;
+                if s.is_null() {
+                    continue;
                 }
+                has_audio |= (stream_type(s) & GST_STREAM_TYPE_AUDIO) != 0;
+                let own = stream_size(self.api, s);
+                let pixels = |of: &(u32, u32)| u64::from(of.0) * u64::from(of.1);
+                size = size.into_iter().chain(own).max_by_key(pixels);
             }
             (self.api.gst_object_unref)(coll);
         }
-        BusEvent::StreamCollection { has_audio }
+        BusEvent::StreamCollection { has_audio, size }
     }
+}
+
+/// talia: how large the pictures of a stream are, where its caps say it.
+fn stream_size(api: GstApi, stream: *mut c_void) -> Option<(u32, u32)> {
+    let get_caps = api.gst_stream_get_caps?;
+    // SAFETY: `stream` is a live `GstStream*`; the returned caps are owned here.
+    let ptr = unsafe { get_caps(stream) };
+    if ptr.is_null() {
+        return None;
+    }
+    let caps = GstCapsRef { api, ptr };
+    let (mut width, mut height): (c_int, c_int) = (0, 0);
+    // SAFETY: `caps.ptr` is live until `caps` is dropped, its structure is borrowed from it, and the
+    // field names are NUL-terminated.
+    let is_told = unsafe {
+        (api.gst_caps_get_size)(caps.ptr) > 0 && {
+            let first = (api.gst_caps_get_structure)(caps.ptr, 0);
+            !first.is_null()
+                && (api.gst_structure_get_int)(first, c"width".as_ptr(), &mut width) != 0
+                && (api.gst_structure_get_int)(first, c"height".as_ptr(), &mut height) != 0
+        }
+    };
+    let size = (u32::try_from(width).ok()?, u32::try_from(height).ok()?);
+    is_told.then_some(size)
 }
 
 /// Owned reference to a `GstCaps`.

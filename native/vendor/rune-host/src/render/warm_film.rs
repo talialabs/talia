@@ -2,7 +2,7 @@
 //! beside the thread that draws (`linux::handover`).
 
 use std::sync::atomic::Ordering;
-use std::thread::JoinHandle;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::Duration;
 
 use rune_gpu::{Device, Queue, TextureFormat};
@@ -37,7 +37,8 @@ const BUILDING: Duration = Duration::from_secs(3);
 /// compiles goes into Mesa's cache, where [`WarmFilm::finish`] finds it, so that the film does not
 /// wait for the sum of both.
 pub(crate) struct WarmFilm {
-    beside: Option<JoinHandle<()>>,
+    /// Says nothing and ends with that thread.
+    beside: Option<Receiver<()>>,
     letters: Letters,
 }
 
@@ -71,21 +72,26 @@ impl WarmFilm {
     pub(crate) fn begin(gpu: &Gpu, format: TextureFormat, srgb: bool, shown: &[Instance]) -> Self {
         let letters = Letters::of(shown);
         let (adapter, mine) = (gpu.adapter.clone(), letters.clone());
+        let (ends, ended) = channel::<()>();
         let work = move || {
+            let _ends = ends;
             if let Ok((device, queue)) = Gpu::device_on(&adapter, rune_gpu::Features::empty()) {
                 draw(&device, &queue, format, srgb, &mine, false);
             }
         };
         let films = crate::el::used::USED_VIDEO.load(Ordering::Relaxed);
         let thread = || std::thread::Builder::new().name("talia-warm-film".into()).spawn(work).ok();
-        Self { beside: films.then(thread).flatten(), letters }
+        Self { beside: films.then(thread).flatten().map(|_| ended), letters }
     }
 
     /// All of it once more on the window's device, which has it from the cache now.
     pub(crate) fn finish(self, gpu: &Gpu, format: TextureFormat, srgb: bool) {
         match self.beside {
-            Some(beside) => {
-                beside.join().ok();
+            // A driver that hangs in there: the window has its own frame, and goes on with that.
+            Some(beside) if beside.recv_timeout(MOST) == Err(RecvTimeoutError::Timeout) => {
+                wait(&gpu.device);
+            }
+            Some(_) => {
                 draw(&gpu.device, &gpu.queue, format, srgb, &self.letters, true);
             }
             None => wait(&gpu.device),

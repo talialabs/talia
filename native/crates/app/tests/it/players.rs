@@ -321,6 +321,37 @@ fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() 
 }
 
 #[test]
+fn a_video_whose_file_was_written_anew_begins_with_the_new_one() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    press(&mut runtime, 1, "start");
+    let old = made.clip("run.mp4");
+    assert_eq!(old.shows.get(), (480.0, false));
+    old.time.set(3.0);
+    woken(&mut runtime);
+    let before = asked(&runtime).0;
+    let again = |runtime: &mut Runtime<App>| {
+        made.clip("run.mp4").changed.set(true);
+        woken(runtime);
+        assert!(face(runtime, RUN).playing, "the person still wants it");
+        runtime.update(|app, _| serve(app.main_mut().expect("an app")));
+        woken(runtime);
+    };
+    again(&mut runtime);
+    assert!(asked(&runtime).0 > before, "its server is asked anew");
+    let new = made.clip("run.mp4");
+    assert!(!Rc::ptr_eq(&old, &new));
+    assert_eq!(new.state.get(), State::Playing);
+    assert!(new.time.get() < 0.1, "from its beginning");
+    assert!(!new.shows.get().1);
+    // Somebody is writing it: the player takes what is there.
+    again(&mut runtime);
+    let plain = made.clip("run.mp4");
+    assert!(plain.shows.get().1);
+    assert_eq!(plain.state.get(), State::Playing);
+    assert_eq!(face(&runtime, RUN).lost, None);
+}
+
+#[test]
 fn the_settings_pause_it_and_another_thread_ends_it() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     press(&mut runtime, 0, "play");

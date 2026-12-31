@@ -4519,12 +4519,23 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   picture, not with the player: an empty surface lies under it. The processor draws the window until all of it is compiled
   (`warm_film.rs` in `native/vendor/rune-host`), so the app goes on working. Started before its picture is there or before
   it could be seen (`clips::can_show`), a video says "Loading…" and plays when both are; after ten seconds without a
-  renderer it is at least heard. The picture stays under the player for the first five seconds of the film. A player that breaks before anybody
+  renderer it is at least heard, and from then on every press begins at once.
+  The picture stays under the player for the first five seconds of the film. A player that breaks before anybody
   has started the video is dropped, and the picture stays. Not on a Mac: its player is made at the press.
-  Only the relay's addresses: a video of the web, and one whose picture cannot be had so, has its player at once.
+  Only the relay's addresses: a video of the web, and one whose picture cannot be had so, has its player at once. That
+  goes for one whose decoder brings nothing while no byte has come for 15 seconds, for one with more than 4096 x 4096
+  pixels, and for HDR and wide colours, which only the player maps to the window's. The picture is kept in a whole part of its size,
+  the smallest that is no smaller than it is shown (`shrinks_by`): 480 x 270 of 1080p at one pixel for each point.
 - That player reads the file through the same `Parts`, not from the address: what the picture read is there, and
   GStreamer goes to the places it wants. From an address it read a small file with its index at the end whole first. When
   a part cannot be had GStreamer takes it for the end of the file, so `Parts` remembers it and the clip says "failed".
+- A file that is written anew while its thread is open is not read from two states. Each part has to say the same size and
+  state (`x-talia-file-revision`, which the relay passes on, else `ETag`) and the same `Last-Modified` as the first, and at each press on play the file is asked for once more.
+  Where the server does not say the state, the first 16 KiB and, where they are here, the last are compared: a file of the same
+  size with both alike is taken for the same. Another one is opened anew from its beginning (`Clip::changed`), with "Loading…"
+  until its picture is there. If that changes again, somebody is writing it, and the player reads the address itself.
+- What is read on and on past 464 KiB comes in one answer. Part by part, a server at 62 ms whose files the relay cannot keep would
+  give 12 Mbit/s at most.
 - What it asks for: 16 KiB, which the relay has from its own first question, then 64 KiB more and, at the same time, the
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:

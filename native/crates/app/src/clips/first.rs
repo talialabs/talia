@@ -16,14 +16,15 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rune::media::{FirstPicture, MediaStream, first_picture};
 use rune::{El, MediaSource, NativeSurface, SurfaceFit, Waker, el};
 
-use super::parts::Parts;
+use super::parts::{Parts, Wish};
 use super::{Clip, State, System};
 
 /// What the relay's addresses begin with.
@@ -35,14 +36,37 @@ const MOST: u64 = 64 * 1024 * 1024;
 /// A video that was started waits this long for what draws it. Where nothing can, it is at least heard.
 const LONGEST: Duration = Duration::from_secs(10);
 
+/// When nothing of the file has come for so long and there is no picture either, the player is to
+/// say what is wrong with it.
+const STUCK: Duration = Duration::from_secs(15);
+
+/// How often that is looked at.
+const LOOKS: Duration = Duration::from_secs(1);
+
 /// So many seconds a video begins.
 const BEGINS: f64 = 5.0;
 
 /// What was found of a video, and whether it is still wanted.
 struct Look {
-    wanted: Arc<AtomicBool>,
+    wish: Arc<Wish>,
     /// None inside where there is no picture without a player.
     found: OnceLock<Option<Found>>,
+}
+
+/// How long nothing has come.
+struct Silence {
+    since: Instant,
+    came: u64,
+}
+
+impl Silence {
+    /// Whether that is too long by `now`, when `came` bytes have come in all.
+    fn is_over(&mut self, now: Instant, came: u64) -> bool {
+        if came != self.came {
+            *self = Self { since: now, came };
+        }
+        now.saturating_duration_since(self.since) >= STUCK
+    }
 }
 
 struct Found {
@@ -73,51 +97,91 @@ pub(super) struct Film {
 
 impl Drop for Film {
     fn drop(&mut self) {
-        self.look.wanted.store(false, Ordering::Relaxed);
+        self.look.wish.wanted.store(false, Ordering::Relaxed);
     }
 }
 
 impl Film {
     /// None for an address that is not the relay's.
-    pub(super) fn at(address: &str, waker: Option<Waker>) -> Option<Self> {
+    /// It is shown in at most so many pixels, across and down.
+    pub(super) fn at(address: &str, most: (u32, u32), waker: Option<Waker>) -> Option<Self> {
         let (host, path) = address.strip_prefix("http://")?.split_once('/')?;
         if !address.starts_with(HERE) {
             return None;
         }
         let film = Self::new(address, waker.clone());
         let (host, path) = (host.to_owned(), format!("/{path}"));
-        let look = Arc::clone(&film.look);
-        let looks = move || {
-            let wanted = || look.wanted.load(Ordering::Relaxed);
-            let found = Parts::open(host, path, Arc::clone(&look.wanted))
-                .map_err(|error| error.to_string())
-                .and_then(|parts| {
-                    let parts = Arc::new(parts);
-                    let stream = MediaStream::new(Arc::<Parts>::clone(&parts));
-                    let goes_on = || wanted() && !parts.broke() && parts.read_so_far() <= MOST;
-                    let source = MediaSource::Stream(stream.clone());
-                    let picture = first_picture(&source, &goes_on)?;
-                    Ok(Found {
-                        picture,
-                        parts,
-                        stream,
-                    })
+        let wish = Arc::clone(&film.look.wish);
+        let reads = move || {
+            let parts = Parts::open(host, path, Arc::clone(&wish)).ok()?;
+            let parts = Arc::new(parts);
+            let stream = MediaStream::new(Arc::<Parts>::clone(&parts));
+            let goes_on = || {
+                let is_wanted = wish.wanted.load(Ordering::Relaxed);
+                is_wanted && !parts.broke() && parts.read_so_far() <= MOST
+            };
+            let source = MediaSource::Stream(stream.clone());
+            let picture = first_picture(&source, most, &goes_on).ok()?;
+            Some(Found {
+                picture,
+                parts,
+                stream,
+            })
+        };
+        film.look_for(reads, waker);
+        Some(film)
+    }
+
+    /// Without a picture the player says what is wrong with the file: also when the decoder never
+    /// comes back, for which another thread waits, as nothing ends one that hangs.
+    fn look_for(
+        &self,
+        reads: impl FnOnce() -> Option<Found> + Send + 'static,
+        waker: Option<Waker>,
+    ) {
+        let look = Arc::clone(&self.look);
+        let (tell, told) = channel();
+        let waits = move || {
+            let begun = std::thread::Builder::new()
+                .name("first-picture".into())
+                .spawn(move || {
+                    // Nobody listens once it has taken too long.
+                    let _late = tell.send(reads());
                 });
-            // Without one the player says what is wrong with the file.
-            let _first = look.found.set(found.ok());
-            if wanted()
+            let mut silence = Silence {
+                since: Instant::now(),
+                came: 0,
+            };
+            let found = loop {
+                match told.recv_timeout(LOOKS) {
+                    Ok(found) => break found,
+                    Err(RecvTimeoutError::Disconnected) => break None,
+                    Err(RecvTimeoutError::Timeout) => {}
+                }
+                if !look.wish.wanted.load(Ordering::Relaxed) {
+                    return;
+                }
+                let came = look.wish.came.load(Ordering::Relaxed);
+                if silence.is_over(Instant::now(), came) {
+                    look.wish.wanted.store(false, Ordering::Relaxed);
+                    break None;
+                }
+            };
+            drop(begun);
+            let _first = look.found.set(found);
+            // Of a film that was dropped meanwhile, this is the last that holds it.
+            if Arc::strong_count(&look) > 1
                 && let Some(waker) = waker
             {
                 waker();
             }
         };
         let begun = std::thread::Builder::new()
-            .name("first-picture".into())
-            .spawn(looks);
+            .name("video-picture".into())
+            .spawn(waits);
         if begun.is_err() {
-            let _first = film.look.found.set(None);
+            let _first = self.look.found.set(None);
         }
-        Some(film)
     }
 
     fn new(address: &str, waker: Option<Waker>) -> Self {
@@ -125,7 +189,7 @@ impl Film {
             address: address.to_owned(),
             waker,
             look: Arc::new(Look {
-                wanted: Arc::new(AtomicBool::new(true)),
+                wish: Arc::default(),
                 found: OnceLock::new(),
             }),
             player: RefCell::default(),
@@ -140,6 +204,32 @@ impl Film {
 
     fn found(&self) -> Option<&Found> {
         self.look.found.get()?.as_ref()
+    }
+
+    /// Its file was written anew since its picture was read, and somebody wants to see it. Until
+    /// then the picture is as good as any that was there when the conversation was opened.
+    fn is_another(&self) -> bool {
+        self.started.get() && self.found().is_some_and(|found| found.parts.changed())
+    }
+
+    /// Asks beside this thread whether the file is still the one that is here. It plays meanwhile.
+    fn look_again(&self) {
+        let Some(found) = self.found() else { return };
+        let (parts, waker) = (Arc::clone(&found.parts), self.waker.clone());
+        let looks = move || {
+            parts.look_again();
+            if parts.changed()
+                && let Some(waker) = waker
+            {
+                waker();
+            }
+        };
+        // Without it a file that has another size or state is still seen when it is read on.
+        drop(
+            std::thread::Builder::new()
+                .name("same-video".into())
+                .spawn(looks),
+        );
     }
 
     fn picture(&self) -> Option<&FirstPicture> {
@@ -170,8 +260,7 @@ impl Film {
 
     /// Whether one that was started so long ago is to play now: it would be heard before it is seen.
     fn may_begin(&self, waited: Duration) -> bool {
-        let shows = super::SHOWS.with(Cell::get) || waited >= LONGEST;
-        self.look.found.get().is_some() && shows
+        self.look.found.get().is_some() && (super::shows() || waited >= LONGEST)
     }
 
     /// The player, where there is one or nothing goes without.
@@ -179,6 +268,9 @@ impl Film {
         if let Some(since) = self.begins.get()
             && self.may_begin(since.elapsed())
         {
+            if !super::shows() {
+                super::never_shows();
+            }
             self.begins.set(None);
             self.player().play();
         }
@@ -208,6 +300,7 @@ impl Clip for Film {
 
     fn play(&self) {
         self.started.set(true);
+        self.look_again();
         // Its picture is on its way, and comes sooner than a player that reads the file again.
         let comes = self.look.found.get().is_none() && self.there().is_none();
         if comes || !self.may_begin(Duration::ZERO) {
@@ -246,7 +339,14 @@ impl Clip for Film {
         }
     }
 
+    fn changed(&self) -> bool {
+        self.is_another()
+    }
+
     fn state(&self) -> State {
+        if self.is_another() {
+            return State::Loading;
+        }
         match self.made().map(|player| self.said(&player)) {
             // Nobody has asked for more than the picture, and that is here.
             Some(State::Failed) if self.picture().is_some() && !self.started.get() => {
@@ -435,6 +535,64 @@ mod tests {
     }
 
     #[test]
+    fn a_decoder_that_brings_nothing_is_given_up_after_a_while() {
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let mut silence = Silence {
+            since: start,
+            came: 0,
+        };
+        assert!(!silence.is_over(after(14), 0));
+        // On a slow line something comes now and then.
+        assert!(!silence.is_over(after(16), 4_096));
+        assert!(!silence.is_over(after(30), 4_096));
+        assert!(silence.is_over(after(31), 4_096));
+    }
+
+    #[test]
+    fn a_decoder_that_ends_without_a_word_leaves_the_video_to_the_player() {
+        let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
+        let (woken, wakes) = channel();
+        let waker: Waker = Arc::new(move || woken.send(()).expect("somebody waits"));
+        film.look_for(|| panic!("as a decoder may"), Some(waker));
+        wakes.recv().expect("it is told");
+        assert!(matches!(film.look.found.get(), Some(None)));
+        let _said = film.state();
+        assert!(film.there().is_some());
+    }
+
+    #[test]
+    fn a_video_whose_file_was_written_anew_says_so_once_somebody_starts_it() {
+        let film = with_picture();
+        film.found().expect("a picture").parts.is_another();
+        assert!(!film.changed());
+        assert_eq!(film.state(), State::Ready);
+        film.play();
+        assert!(film.changed());
+        assert_eq!(film.state(), State::Loading);
+    }
+
+    #[test]
+    fn where_nothing_can_draw_a_video_only_the_first_waits_for_it() {
+        super::super::can_show(false);
+        let film = with_picture();
+        film.play();
+        assert!(film.begins.get().is_some());
+        film.begins.set(Instant::now().checked_sub(LONGEST));
+        assert!(film.begins.get().is_some());
+        let _said = film.state();
+        assert!(film.begins.get().is_none(), "it is heard");
+        film.pause();
+        film.play();
+        assert!(film.begins.get().is_none(), "at once");
+        // Something can by now, and if that goes again it is waited for again.
+        super::super::can_show(true);
+        super::super::can_show(false);
+        assert!(!with_picture().may_begin(Duration::ZERO));
+        super::super::can_show(true);
+    }
+
+    #[test]
     fn started_before_its_picture_is_there_it_waits_for_that() {
         let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
         film.play();
@@ -476,8 +634,8 @@ mod tests {
 
     #[test]
     fn a_video_of_the_web_is_not_asked_for_in_parts() {
-        assert!(Film::at("https://example.com/run.mp4", None).is_none());
-        assert!(Film::at("http://example.com/run.mp4", None).is_none());
+        assert!(Film::at("https://example.com/run.mp4", (480, 360), None).is_none());
+        assert!(Film::at("http://example.com/run.mp4", (480, 360), None).is_none());
     }
 
     #[test]

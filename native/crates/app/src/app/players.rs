@@ -29,7 +29,8 @@ use super::right::Surface;
 use super::tab_player::is_of_tab;
 use super::viewer::{is_attached, kept};
 use super::{Main, PaneId};
-use crate::clips::{self, Clip, Clips, Decoded, State};
+use crate::clips::{self, Clip, Clips, Decoded, Shows, State};
+use crate::player_view;
 
 pub(super) const WAKE: WakeKey = WakeKey::new(231);
 /// How often the place of one that plays is read.
@@ -114,6 +115,10 @@ struct Held {
     nears: bool,
     /// What it got from [`clips::begin`] when it was last started.
     turn: u64,
+    /// Its file was another one once it was started, and it was opened again for that.
+    anew: bool,
+    /// And that was another one again: somebody is writing it.
+    plain: bool,
     /// The person wants it to play.
     wanted: bool,
     fresh: bool,
@@ -151,6 +156,8 @@ impl Held {
             stands: None,
             nears: false,
             turn: 0,
+            anew: false,
+            plain: false,
             wanted: false,
             fresh: true,
             rate: 1.0,
@@ -483,7 +490,18 @@ impl Main {
         held.opened = None;
         held.put(match held.media {
             Media::Audio => clips.sound(address, waker),
-            _ => clips.video(address, waker),
+            _ => {
+                let in_tab = is_of_tab(key);
+                let shows = Shows {
+                    most: if in_tab {
+                        player_view::TAB
+                    } else {
+                        player_view::VIDEO
+                    },
+                    plain: held.plain,
+                };
+                clips.video(address, shows, waker)
+            }
         });
         self.players_changed();
         self.play_on(key);
@@ -625,6 +643,8 @@ impl Main {
             held.wanted = true;
             held.fresh = false;
             held.turn = clips::begin();
+            held.anew = false;
+            held.plain = false;
             if let Some(clip) = &held.clip {
                 clip.play();
             }
@@ -782,6 +802,7 @@ impl Main {
         let clips = self.players.clips.clone();
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
+        let mut others = Vec::new();
         let mut sizes = Vec::new();
         let mut changed = false;
         let mut due = None;
@@ -813,7 +834,9 @@ impl Main {
             held.note();
             let opened = *held.opened.get_or_insert(now);
             let old = now >= opened + AGAIN;
-            if held.state() == State::Failed {
+            if held.clip.as_ref().is_some_and(|clip| clip.changed()) {
+                others.push(key.clone());
+            } else if held.state() == State::Failed {
                 failed.push((key.clone(), old));
             }
             if held.stands.is_none() && held.state() == State::Ready {
@@ -836,6 +859,10 @@ impl Main {
         }
         for (key, old) in failed {
             self.player_failed(&key, old);
+            changed = true;
+        }
+        for key in others {
+            self.player_is_another(&key);
             changed = true;
         }
         if changed {
@@ -895,6 +922,18 @@ impl Main {
             shelf.version += u64::from(brings);
         });
         (brings, None)
+    }
+
+    /// The file was written anew since the picture of a video was read, and somebody started that: it
+    /// begins with the new one. Where that is another one again, somebody is writing it, and the
+    /// player reads what is there.
+    fn player_is_another(&mut self, key: &str) {
+        if let Some(held) = self.seen.players.held.get_mut(key) {
+            held.plain = std::mem::replace(&mut held.anew, true);
+            held.from = 0.0;
+            held.seconds = None;
+            self.reopen_player(key);
+        }
     }
 
     fn player_failed(&mut self, key: &str, old: bool) {

@@ -21,7 +21,8 @@ Our lines are marked with `talia:`.
   paused (`pip_state.rs`).
 - `src/video/linux/still.rs`: `first_picture` reads a video's first picture without a player, and
   `has_players` lets GStreamer make its list of plugins. The picture has the colours the player shows
-  (`shown_by_player`, `caps.rs`). `src/video/linux/ffi/element.rs`: what is read here and
+  (`shown_by_player`, `caps.rs`), and is no larger than it is shown. One with too many pixels (`ffi.rs` reads them from
+  the list of streams) or with HDR or wide colours is refused. `src/video/linux/ffi/element.rs`: what is read here and
   there from a `MediaStream` gets exactly as many bytes as it asked for. It got 4096 at least, and
   the decoder refused every smaller picture.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
