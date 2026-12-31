@@ -4562,11 +4562,15 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   time, while none that is seen is on its way.
 - From any other one: once those on the screen are here, those within 250 points above and below it
   (`viewer::when_near`, a second observer with a margin), so that a first move from rest shows no empty box, and nothing
-  further while the thread is only looked at. T3 Code's list draws 250 points beyond (`drawDistance`), split by the
-  way it was last scrolled, 375 and 125; here it is 250 on both sides. A scroll by hand gets the next one on the side it
-  goes to, two when it is faster than two screens a second, and nothing more 250 ms after it stops. Of those that come
+  further while the thread is only looked at. Pictures only: a video or a sound of an answer is got once it is seen.
+  T3 Code's list draws 250 points beyond (`drawDistance`), split by the way it was last scrolled, 375 and 125; here it
+  is 250 on both sides. A scroll by hand gets the next one on the side it goes to, two when it is faster than two
+  screens a second, while none that is seen is on its way, and nothing more 250 ms after it stops. Of those that come
   onto the screen three are on their way at a time; the next waits and is asked for only if its row is still on the
   screen when there is room. So a flick asks for few of those it passes.
+- What waits is found again by the rows of the conversation, so only what the conversation asks for ever waits
+  (`holds_back`). What a side chat, a subagent, an opened step or the viewer asks for does not, also where the
+  conversation has the same picture: a fork shows what its thread has, under the same key.
 - What an opened step shows gets no margin: it is got when it is seen.
 - A LAN address counts as another computer here on purpose, unlike in the check for a silent server: a VPN gives the
   same addresses over any line, and on a real home network a picture asked for late costs a few milliseconds.

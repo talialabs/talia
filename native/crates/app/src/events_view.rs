@@ -571,7 +571,7 @@ fn own(
             shown.pictures,
             &item.id,
             shown.aside.events.files,
-            shown.links,
+            (shown.links, shown.beside),
             |file, total| recording_view::sent(look, shown.links, thread, file, total),
         ))
         .children(bubble)
@@ -770,8 +770,12 @@ fn written(
                 main.want_answer_media_of(laid_beside.as_deref(), &laid);
             }
         });
+    let (near_of, near) = (shown_beside.clone(), id.clone());
     let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &id);
-    let part = viewer::when_near(main, part, name.clone(), want.clone());
+    // Beyond the screen its pictures only.
+    let part = viewer::when_near(main, part, name.clone(), move |main| {
+        main.want_answer_pictures_of(near_of.as_deref(), &near);
+    });
     media::in_sight(main, part, vec![name], want)
 }
 
@@ -919,7 +923,7 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                 .border(1.0, look.line)
                 .children(annotation_card::parts(look, card, picture, open, &told));
             let ids = attachment.into_iter().cloned().collect();
-            return media::sent_in_sight(shown.links, drawn, ids);
+            return media::sent_in_sight(shown.links, drawn, shown.beside, ids);
         }
         let mut instructions = None;
         if let Some(name) = &held.skill {

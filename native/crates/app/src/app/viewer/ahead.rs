@@ -7,7 +7,7 @@
 //! With any other one, what is on the screen is got first. Then what lies within [`MARGIN`] of it,
 //! so that a first move from rest shows no empty box, and nothing further while the thread is only
 //! looked at. A scroll gets one or two on the side it goes to, and no more than [`AT_ONCE`] that
-//! came onto the screen are on their way at a time.
+//! came onto the conversation's screen are on their way at a time.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -101,7 +101,9 @@ pub(crate) fn sent_when_near(main: &Main, shown: El, ids: &[String]) -> El {
         return shown;
     };
     let (name, ids) = (attached_key(first), ids.to_vec());
-    when_near(main, shown, name, move |main| main.want_sent_pictures(&ids))
+    when_near(main, shown, name, move |main| {
+        main.want_sent_pictures(None, &ids)
+    })
 }
 
 /// How the conversation is scrolled by hand.
@@ -218,16 +220,20 @@ impl Main {
             }
         });
         // What is on the screen has the line to itself until it is here.
-        if under_way == ahead {
-            self.every_pane(|main| {
-                while under_way < BESIDE && !main.seen.near.is_empty() {
-                    let (_, want) = main.seen.near.remove(0);
-                    let before = main.pictures_under_way().len();
-                    want(main);
-                    under_way += main.pictures_under_way().len().saturating_sub(before);
-                }
-            });
+        if under_way > ahead {
+            return;
         }
+        self.every_pane(|main| {
+            while under_way < BESIDE && !main.seen.near.is_empty() {
+                let (_, want) = main.seen.near.remove(0);
+                let before = main.pictures_under_way().len();
+                want(main);
+                let now = main.pictures_under_way();
+                under_way += now.len().saturating_sub(before);
+                // Nothing that is on its way here is in sight: these are got early.
+                main.seen.ahead.extend(now);
+            }
+        });
         self.every_pane(|main| {
             let Some((up, many)) = main.seen.scrolled.heading(now) else {
                 return;
@@ -269,17 +275,23 @@ impl Main {
         self.seen.scrolled.moved(at, by_hand, now) && !self.is_on_this_computer()
     }
 
-    /// Whether a picture that came onto the screen waits: the line to another computer is full.
-    /// Only one that [`Self::next_held`] finds again by its row does, so one whose row has left
-    /// the screen by then is not asked for.
-    pub(in crate::app) fn holds_back(&mut self, name: &str) -> bool {
-        if self.is_on_this_computer() || self.pictures_under_way().len() < AT_ONCE {
+    /// Whether a picture that the conversation asks for waits: the line to another computer is
+    /// full. Only one that [`Self::next_held`] finds again by its row does, so one whose row has
+    /// left the screen by then is not asked for. What is asked for from `beside` the conversation
+    /// never waits, also where the conversation has it too: no row would bring it back there.
+    pub(in crate::app) fn holds_back(&mut self, beside: Option<&str>, name: &str) -> bool {
+        if beside.is_some()
+            || self.is_on_this_computer()
+            || self.pictures_under_way().len() < AT_ONCE
+        {
             return false;
         }
         // Also a little beyond the screen: the list tells of its rows a moment after a picture
         // of them has come onto it.
         let waits = self.pictures_around(ROWS).any(|next| next.name() == name);
         if waits {
+            // It is waited for now, also if it was asked for early once, in vain.
+            self.seen.look_at(name);
             self.seen.held.insert(name.to_owned());
         }
         waits

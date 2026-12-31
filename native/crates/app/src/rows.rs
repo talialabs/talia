@@ -968,8 +968,12 @@ pub fn said(
                 }
             }
         });
+    let (near_of, near) = (shown_beside.clone(), item.clone());
     let want = move |main: &mut Main| main.want_answer_media_of(shown_beside.as_deref(), &item);
-    let answer = viewer::when_near(main, answer, name.clone(), want.clone());
+    // Beyond the screen its pictures only.
+    let answer = viewer::when_near(main, answer, name.clone(), move |main| {
+        main.want_answer_pictures_of(near_of.as_deref(), &near);
+    });
     media::in_sight(main, answer, vec![name], want)
 }
 
@@ -1147,7 +1151,7 @@ fn answer_files(item: &Item, asked: &Asked, shown: &Shown) -> Vec<El> {
         shown.pictures,
         &item.id,
         shown.aside.events.files,
-        shown.links,
+        (shown.links, shown.beside),
         |file, total| recording_view::sent(look, shown.links, thread, file, total),
     )
 }
