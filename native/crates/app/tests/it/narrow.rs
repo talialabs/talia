@@ -1122,3 +1122,39 @@ fn the_buttons_of_a_new_provider_stay_in_the_smallest_window() {
     let keys = ["add-back", "add-instance"];
     all_inside("providers-add-config", "add-provider-dialog", &keys);
 }
+
+/// The address has the whole field until the button that opens it elsewhere is there, and its words
+/// stay where they begin.
+#[test]
+fn an_address_has_the_room_of_its_button_while_that_is_not_seen() {
+    let mut runtime = smallest("browser");
+    // The words' part of the field, and how much is seen of the button.
+    let look = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let field = { all.iter() }
+            .find(|one| one.key.as_deref() == Some("browser-address"))
+            .expect("the address");
+        let words = { within(&all, &field.path).into_iter() }
+            .find(|one| one.key.as_deref() == Some("value"))
+            .expect("its words");
+        let button = { all.iter() }
+            .find(|one| one.key.as_deref() == Some("browser-outside"))
+            .expect("the button");
+        (words.rect, button.rect, button.opacity)
+    };
+    let (rest, button, seen) = look(&runtime);
+    assert!(seen < 0.05, "{seen}");
+    assert!(over(rest, button), "{rest:?} leaves room for {button:?}");
+
+    let [x, y, w, h] = button;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    let (pointed, button, seen) = look(&runtime);
+    assert!(seen > 0.95, "{seen}");
+    assert!(!over(pointed, button), "{pointed:?} is under {button:?}");
+    assert_eq!(pointed[..2], rest[..2], "the words moved");
+
+    runtime.pointer_leave();
+    settle(&mut runtime);
+    assert_eq!(look(&runtime).0, rest);
+}
