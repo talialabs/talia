@@ -165,3 +165,22 @@ impl Discovery {
         lock(&self.targets).value.clone().unwrap_or_default()
     }
 }
+
+/// The local networks and the tailnet this machine is in, for a server that listens on this machine
+/// alone and opens its port there beside that (`PrivateNetworkListener` in upstream's `server.ts`,
+/// newer than the pin).
+pub struct HomeNetwork(Discovery);
+
+impl HomeNetwork {
+    #[must_use]
+    pub fn new(machine: Arc<dyn Machine>) -> Self {
+        // A cloud machine's private network is left out: its neighbours are strangers.
+        Self(Discovery::new(machine, true))
+    }
+
+    /// Its addresses there now, as `directEndpoints` has them, for a listener on `port`.
+    pub async fn endpoints(&self, clock: &dyn Clock, port: u16) -> Vec<Value> {
+        let everywhere = Some("0.0.0.0".to_owned());
+        self.0.endpoints(clock, everywhere, port).await
+    }
+}

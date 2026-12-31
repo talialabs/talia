@@ -442,6 +442,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
         None
     };
     let proven = proof.is_some();
+    let at_home = request::via_home(&parts);
     let is_outage = request.connect_outage.as_deref() == Some("1");
     let answered = async {
         let auth = service.opened(FAILED)?;
@@ -464,6 +465,9 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                     ends_in = Some(left / 1000);
                     (Some(issued), now)
                 })
+            } else if at_home {
+                // Only what pairing gave renews, never a session of the account.
+                Err(AuthError::AccountOnly)
             } else {
                 auth.write(move |core, tx| {
                     let issued = core.renew_token(tx, &token, &proof)?;
@@ -485,7 +489,8 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 .write(move |core, tx| {
                     let code = request.subject_token.as_str();
                     let requested = requested.as_deref();
-                    let issued = core.pair_token(tx, code, client, requested, proof.as_ref())?;
+                    let issued =
+                        core.pair_token(tx, code, client, requested, proof.as_ref(), at_home)?;
                     Ok((issued, core.now()))
                 })
                 .await;

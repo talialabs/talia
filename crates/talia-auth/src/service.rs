@@ -84,6 +84,12 @@ impl Auth {
     /// Lets the body of a request that may be here take its time, and logs why
     /// a credential was refused.
     fn checked(&self, parts: &Parts, checked: Result<Verified>) -> Result<Verified> {
+        let checked = checked.and_then(|session| {
+            if request::via_home(parts) && !session.is_of_account() {
+                return Err(AuthError::AccountOnly);
+            }
+            Ok(session)
+        });
         match &checked {
             Ok(session) => {
                 BodyDeadline::vouch_for(&parts.extensions);
@@ -379,6 +385,7 @@ impl Service {
 }
 
 fn client_session(session: Verified, parts: &Parts) -> ClientSession {
+    let (of_account, without_service) = (session.is_of_account(), session.without_service);
     // With it this server can be put into another account (`talia-connect`), which lasts.
     let withheld = session.without_service.then_some(Scope::RelayConfigure);
     let mut query = request::query(parts);
@@ -396,6 +403,8 @@ fn client_session(session: Verified, parts: &Parts) -> ClientSession {
         query,
     };
     client.set_route(talia_app::route_of(&parts.headers, request::peer(parts)));
+    client.set_of_account(of_account);
+    client.set_lets_nobody_in(without_service);
     client
 }
 

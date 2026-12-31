@@ -135,6 +135,11 @@ pub(crate) struct Verified {
 }
 
 impl Verified {
+    /// Whether it is of a device that Talia Connect vouched for, and no good without its key.
+    pub(crate) fn is_of_account(&self) -> bool {
+        self.subject == CONNECT_SUBJECT && self.method == Method::DpopAccessToken
+    }
+
     /// Whether it may hand `scope` on to another client. What a press gave is for this one alone.
     pub(crate) fn may_give(&self, scope: Scope) -> bool {
         self.scopes.contains(&scope) && !(self.pressed && scope == Scope::RelayConfigure)
@@ -600,7 +605,9 @@ impl Core {
 
     /// A pairing code for a token of its own, bound to the key that signed
     /// `proof` if one came with it. `None`: the proof had been used before; the
-    /// code is spent all the same, as upstream spends it.
+    /// code is spent all the same, as upstream spends it. `at_home`: it came to the port for the
+    /// devices of the account ([`talia_app::ViaHome`]), where no other code counts. Such a code is not
+    /// spent there.
     pub(crate) fn pair_token(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
@@ -608,9 +615,13 @@ impl Core {
         mut client: Client,
         requested: Option<&[Scope]>,
         proof: Option<&dpop::Proof>,
+        at_home: bool,
     ) -> Result<Option<Issued>> {
         let key = proof.map(|proof| proof.thumbprint.clone());
         let link = self.consume(tx, credential, requested, key.as_deref())?;
+        if at_home && (link.subject != CONNECT_SUBJECT || key.is_none()) {
+            return Err(AuthError::AccountOnly);
+        }
         // Remembered whether or not it had to ask, so that the devices already
         // in use stay in when somebody turns approval on, and are listed.
         if link.subject == CONNECT_SUBJECT

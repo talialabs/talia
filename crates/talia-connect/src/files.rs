@@ -44,6 +44,8 @@ const LOCKED: Duration = Duration::from_secs(5);
 const LOCK_LOOK: Duration = Duration::from_millis(50);
 /// When this machine was on.
 const UPTIME: &str = "uptime.json";
+/// For whom the port at home is open. Without it, it is shut.
+const AT_HOME: &str = "devices-at-home.json";
 /// What is not secret.
 const FOLDER: &str = "connect";
 /// A marker only matters while its note passes the time check, some minutes.
@@ -143,6 +145,14 @@ pub struct Preferences {
     pub publish_agent_activity: bool,
     /// The service keeps webhooks for this machine while it is off.
     pub hold_webhooks_while_offline: bool,
+}
+
+/// The account whose devices reach this machine at home without the tunnel (`home.rs`). Not one of the
+/// [`Preferences`]: it is for this account and no other.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AtHome {
+    user: String,
 }
 
 /// The sign-in of this machine. No `Debug`: it holds secrets.
@@ -341,7 +351,61 @@ impl Files {
     }
 
     pub(crate) fn forget_preferences(&self) -> Result<(), FileError> {
-        forget(&self.open("preferences.json"))
+        // First: this one lets somebody in.
+        let shut = self.forget_at_home();
+        forget(&self.open("preferences.json"))?;
+        shut
+    }
+
+    fn forget_at_home(&self) -> Result<(), FileError> {
+        let path = self.open(AT_HOME);
+        if path.try_exists().is_ok_and(|is_there| !is_there) {
+            return Ok(());
+        }
+        let gone = forget_for_good(&path);
+        self.link_changed();
+        gone
+    }
+
+    /// Whether the devices of the account that this machine is in are to be let in at home.
+    pub(crate) fn is_at_home(&self) -> Result<bool, FileError> {
+        let Some(home) = read::<AtHome>(&self.open(AT_HOME))? else {
+            return Ok(false);
+        };
+        // An end takes the wish away first.
+        let link = self.link()?.filter(|link| link.user == home.user);
+        let is_reached = link.is_some_and(|link| link.tunnel.is_some() && !link.revoked);
+        Ok(is_reached && self.wish()?.is_some())
+    }
+
+    /// The same, and once the machine was taken out of the account, or is in another one, it is over:
+    /// it does not come back with the next link.
+    pub(crate) fn settle_at_home(&self) -> Result<bool, FileError> {
+        if self.is_at_home()? {
+            return Ok(true);
+        }
+        let Some(home) = read::<AtHome>(&self.open(AT_HOME))? else {
+            return Ok(false);
+        };
+        if { self.link()? }.is_some_and(|link| link.revoked || link.user != home.user) {
+            self.forget_at_home()?;
+        }
+        Ok(false)
+    }
+
+    /// For the account of the link there is. False without one that has a tunnel, when it is turned
+    /// on.
+    pub(crate) fn set_at_home(&self, on: bool) -> Result<bool, FileError> {
+        if !on {
+            return self.forget_at_home().map(|()| true);
+        }
+        let link = { self.link()? }.filter(|link| link.tunnel.is_some() && !link.revoked);
+        let Some(link) = link else {
+            return Ok(false);
+        };
+        write_json(&self.open(AT_HOME), &AtHome { user: link.user })?;
+        self.link_changed();
+        Ok(true)
     }
 
     /// What is in the link makes no sense.

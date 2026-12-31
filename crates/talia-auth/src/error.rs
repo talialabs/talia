@@ -36,6 +36,9 @@ pub(crate) enum AuthError {
     /// What goes on without the account service lets nobody in, itself for longer neither.
     #[error("the session goes on without Talia Connect and cannot give access")]
     WithoutService,
+    /// It came to the port that is open at home for the devices of the account.
+    #[error("only a device of the Talia Connect account gets in here")]
+    AccountOnly,
     #[error("a client cannot revoke its own session")]
     OwnSession,
     #[error(transparent)]
@@ -67,6 +70,7 @@ impl AuthError {
             Self::ScopeNotGranted => Some("the credential does not grant the requested scopes"),
             Self::Waiting(_) => Some("the device waits for approval"),
             Self::ServiceIsThere => Some("Talia Connect can be reached"),
+            Self::AccountOnly => Some("not a device of the account, at the port for those"),
             Self::WithoutService => Some("a session without Talia Connect cannot give access"),
             _ => None,
         }

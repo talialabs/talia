@@ -5,10 +5,13 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
 use talia_app::{
-    App, Desktop, DevWeb, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook,
+    App, Desktop, DevWeb, Feature, HomeDoor as _, HomeWish, Phase, Problems, PublicHost, Registry,
+    ServerOptions, StartHook,
 };
 use talia_auth::{SessionCheck, StartupPairing};
+use talia_config::discovery::{HomeNetwork, machine::ThisMachine};
 use talia_host::Exports;
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
@@ -27,6 +30,7 @@ use crate::access;
 use crate::core::Core;
 use crate::deadline::Bodies;
 use crate::front::{self, Stage, StageSender};
+use crate::home::{self, Home};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::private_network::{self, Rule};
@@ -89,6 +93,8 @@ pub(crate) struct Assembled {
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
     pub public: Arc<dyn PublicHost>,
+    /// Whether the account's devices are let in at home. None without Talia Connect.
+    home: Option<Arc<dyn HomeWish>>,
     /// Takes what the trace file gets.
     exports: Exports,
     /// The web app's own spans, for the trace file and the collector.
@@ -115,6 +121,7 @@ pub(crate) fn assemble(
     let sessions = registry.needs::<dyn SessionCheck>();
     let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
     let public = registry.needs::<dyn PublicHost>();
+    let home = registry.wants::<dyn HomeWish>();
     let exports = registry.slot::<Exports>().clone();
     let spans = registry.slot::<BrowserSpans>().clone();
     let app = registry.finish()?;
@@ -127,6 +134,7 @@ pub(crate) fn assemble(
         sessions: Arc::clone(sessions.get()),
         pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
         public: Arc::clone(public.get()),
+        home: home.get().cloned(),
         exports,
         spans,
     })
@@ -211,10 +219,14 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let origin = front::origin(server.host.as_deref(), server.port);
     let private = options.private_network_only;
     let capacity = Capacity::of(descriptors::limit());
+    // Whoever says where the server listens has decided who reaches it.
+    let is_default = server.host.is_none() && !private && options.dev.is_none();
+    let is_default = is_default && options.desktop.is_none() && options.test_session.is_none();
+    let app = front::service(stages, Bodies::new(Arc::clone(&env.clock), capacity.bodies));
     let http = serving::start(
         listener.socket,
         private.then_some(private_network::accepts as Rule),
-        front::service(stages, Bodies::new(Arc::clone(&env.clock), capacity.bodies)),
+        app.clone(),
         capacity,
         Arc::clone(&env.clock),
     );
@@ -245,6 +257,8 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         service: options.service,
         has_port: matches!(options.port, Port::Fixed(port) if port != 0),
         private_network_only: private,
+        app,
+        home: Arc::new(Home::new(is_default)),
         publication,
         log_requests: options.log_requests,
         dev: options.dev,
@@ -422,6 +436,10 @@ struct Running {
     /// Somebody chose the port.
     has_port: bool,
     private_network_only: bool,
+    /// What the listener serves.
+    app: Router,
+    /// The port for the account's devices at home.
+    home: Arc<Home>,
     /// `--tailscale-serve`.
     publication: Option<Publication>,
     /// The log's way into the trace file.
@@ -449,6 +467,7 @@ impl Running {
             desktop: self.desktop.clone(),
             store: self.store.clone(),
             env: self.env.clone(),
+            home: self.home.clone(),
         };
         let serves = match self.service {
             _ if self.desktop.is_some() || self.dev.is_some() => Serves::Nobody,
@@ -471,6 +490,7 @@ impl Running {
             sessions,
             pairing,
             public,
+            home: home_wish,
             exports,
             spans,
         } = assemble(&features, is_test)?;
@@ -556,6 +576,16 @@ impl Running {
             }
             self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
+            if let Some(wish) = home_wish.filter(|_| self.home.possible()) {
+                let keeper = home::Keeper {
+                    home: Arc::clone(&self.home),
+                    network: HomeNetwork::new(Arc::new(ThisMachine::default())),
+                    port: self.server.port,
+                    app: self.app.clone(),
+                    clock: Arc::clone(&self.env.clock),
+                };
+                tokio::spawn(keeper.keep(wish.wanted(), self.sockets_stop.clone()));
+            }
             tokio::spawn(intervals::make_missing_indexes(
                 self.store.clone(),
                 Arc::clone(&self.env.clock),
@@ -736,6 +766,7 @@ mod tests {
             desktop: None,
             store: store.clone(),
             env: system_env(),
+            home: Arc::new(Home::new(true)),
         };
         let mut features = features(false, Serves::Nobody);
         if one_session {
