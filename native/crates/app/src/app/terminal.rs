@@ -748,7 +748,9 @@ impl Main {
         };
         if !is_there || !self.terminal.known {
             let key = (self.thread_id()?.to_owned(), id.clone());
-            self.terminal.last_typed.insert(key, Some(command.to_owned()));
+            self.terminal
+                .last_typed
+                .insert(key, Some(command.to_owned()));
         }
         Some((id, is_there))
     }
