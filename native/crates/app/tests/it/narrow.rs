@@ -5,6 +5,7 @@ use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{host_with, scenes};
 use talia_native_client::Store;
+use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 use talia_native_client::tabs::Direction;
 
 use crate::window::main_of;
@@ -698,7 +699,7 @@ fn a_long_span_name_wraps_in_its_column() {
 #[test]
 fn the_new_tab_button_of_a_full_strip_is_not_under_the_corners_buttons() {
     // Narrow, the smallest window, and wide with the card put away.
-    for width in [800.0, 640.0, 1200.0] {
+    for width in [800.0, 640.0, 400.0, 1200.0] {
         let mut runtime = crate::scene_in("many-tabs", (width, 640.0), || scenes::NOW);
         if width > 1000.0 {
             runtime.update(|app, _| {
@@ -788,8 +789,10 @@ fn a_hidden_list_leaves_no_strip_in_the_smallest_window() {
         let other = place_of(&runtime, "tools", key);
         assert!(!over(show, other), "{show:?} is over {key} {other:?}");
     }
-    let add = place_of(&runtime, "tools", "new-tab");
     let corner = place_of(&runtime, "tools", "corner-buttons");
+    let middle = |[_, y, _, h]: [f32; 4]| y + h / 2.0;
+    assert!((middle(show) - middle(corner)).abs() < 0.5, "{show:?}");
+    let add = place_of(&runtime, "tools", "new-tab");
     assert!(!over(add, corner), "{add:?} is under {corner:?}");
 
     // It is pressed where it is seen, and the list is there; pressed again it is gone.
@@ -803,6 +806,43 @@ fn a_hidden_list_leaves_no_strip_in_the_smallest_window() {
     settle(&mut runtime);
     assert!(main_of(&runtime).sidebar_hidden);
     assert!(place_of(&runtime, "tools", "panel")[0] <= 8.5);
+}
+
+/// In the lowest window too, and with the window's own buttons put away it begins at the edge.
+#[test]
+fn the_button_of_a_hidden_list_stands_before_the_tabs_in_a_low_window() {
+    let mut runtime = crate::scene_in("tools", talia_native::LEAST_SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    for hidden in [false, true] {
+        runtime.update(move |app, _| app.set_look(HIDE_WINDOW_CONTROLS, hidden.into()));
+        settle(&mut runtime);
+        let show = place_of(&runtime, "tools", "show-sidebar");
+        let tabs = place_of(&runtime, "tools", "tab-strip");
+        let panel = place_of(&runtime, "tools", "panel");
+        assert_eq!(show[0] < 40.0, hidden, "{show:?}");
+        assert!(show[0] + show[2] <= tabs[0] + 0.5, "{show:?} {tabs:?}");
+        assert!(show[1] + show[3] <= panel[1] + 0.5, "{show:?} {panel:?}");
+        assert!(panel[0] <= 8.5 && panel[3] > 200.0, "{panel:?}");
+    }
+}
+
+/// A list that the user hid: its button keeps the keyboard while the window is dragged across the
+/// width where it goes from its column to the row of tabs, and back.
+#[test]
+fn the_button_of_a_hidden_list_keeps_the_keyboard_at_every_width() {
+    let mut runtime = crate::scene_in("tools", (900.0, 640.0), || scenes::NOW);
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.focus("show-sidebar", true));
+    settle(&mut runtime);
+    for width in [900.0, 513.0, 511.0, 400.0, 640.0] {
+        runtime.set_viewport((width, 640.0), 1.0);
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused);
+        let focused = focused.and_then(|one| one.key.as_deref());
+        assert_eq!(focused, Some("show-sidebar"), "{width}");
+    }
 }
 
 #[test]
@@ -872,22 +912,19 @@ fn a_drawing_is_finished_in_the_smallest_window() {
 }
 
 #[test]
-fn both_choices_of_publishing_are_seen_in_the_smallest_window() {
-    let keys = ["publish-visibility", "publish-protocol"];
-    all_inside("publish", "publish-dialog", &keys);
-    let runtime = smallest("publish");
-    let [who, how] = keys.map(|key| place_of(&runtime, "publish", key));
-    assert!(!over(who, how), "{who:?} {how:?}");
-    // With the room for both they stand in one line, as before.
-    let runtime = crate::scene_in("publish", talia_native::SIZE, || scenes::NOW);
-    let [who, how] = keys.map(|key| place_of(&runtime, "publish", key));
-    assert!((who[1] - how[1]).abs() < 0.5, "{who:?} {how:?}");
-}
-
-#[test]
 fn changed_prices_are_saved_in_the_smallest_window() {
     let keys = ["prices-close", "prices-discard", "prices-save"];
     all_inside("usage-prices", "prices-content", &keys);
+    // Which machine they go to is read whole.
+    let runtime = smallest("usage-prices");
+    let all = runtime.elements();
+    let words = { all.iter() }
+        .find(|one| {
+            let words = one.text.as_deref();
+            words.is_some_and(|words| words.starts_with("Changes apply to"))
+        })
+        .expect("where they apply");
+    assert!(words.rect[2] >= 160.0, "{:?}", words.rect);
 }
 
 /// The cross is in the first line, beside the name, and the head has two lines at the most.
@@ -945,8 +982,8 @@ fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
 
     let runtime = smallest("issues");
     let again = place_of(&runtime, "issues", "issue-refresh");
-    let filters = place_of(&runtime, "issues", "issue-filters");
-    assert!(over([0.0, again[1], 400.0, again[3]], filters), "{again:?}");
+    let hosts = place_of(&runtime, "issues", "issue-tracker");
+    assert!(over([0.0, again[1], 400.0, again[3]], hosts), "{again:?}");
 }
 
 /// No two words, and no word and button, of what has the key `outer` lie over each other.

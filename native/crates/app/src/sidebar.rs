@@ -418,6 +418,8 @@ pub(crate) fn low(main: &Main, look: &Look) -> El {
         .absolute(0.0, 0.0)
         .size(low_end(main), LOW_BAR)
         .pl(low_start(main))
+        // In one line with the tabs and the buttons of the other corner.
+        .pt(8.0)
         .items_center()
         .window_drag()
         .child(show(main, look))
