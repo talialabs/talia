@@ -113,8 +113,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
         Some(Dropdown::Views) => {
+            // It closes itself, and gives the keyboard back to its button: `closes` below would
+            // take Escape before it.
             let menu = saved_views_view::menu::<PullViews>(look, main);
-            page = page.children(menu.into_iter().flatten());
+            return page.children(menu.into_iter().flatten());
         }
         Some(Dropdown::Stack) => {
             let menu = pulls_stack_view::layers(look, main, app.now);
