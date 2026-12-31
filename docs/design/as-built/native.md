@@ -454,7 +454,11 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
   would be that of the project's folder (`Main::branch_waits`).
 - A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
-  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it.
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. Nothing
+  runs yet when it is sent off, so whether it is queued or steers is decided when it goes
+  (`Held::idle`).
+- Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
+  chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 

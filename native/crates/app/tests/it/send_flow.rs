@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::{self, App};
+use talia_native::app::{self, App, Main};
 use talia_native::composer;
 use talia_native::field::Menu;
 use talia_native::scenes::NOW;
@@ -19,7 +19,7 @@ use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, Steer
 use talia_native_client::threads::Mode;
 use talia_native_client::timeline::Row;
 use talia_native_client::wire::ShellItem;
-use talia_native_client::{Action, Call, Event, News, Refusal};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 
 use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::on_its_way::row_of;
@@ -232,8 +232,11 @@ impl Film {
         let all = runtime.elements();
         self.message(&all);
         self.started(&all);
+        let row = one(&all, &self.row, frame);
+        // The card of a worktree's setup comes under the message, in the same row.
+        let card = { keyed(&all, "setup").into_iter() }.find(|one| one.path.starts_with(&row.path));
         let stands = Stands {
-            row_high: one(&all, &self.row, frame).rect[3],
+            row_high: row.rect[3] - card.map_or(0.0, |card| card.rect[3]),
             field: one(&all, &self.place.field, frame).rect,
             button: self.button(&all).rect,
             fill: self.button(&all).fill,
@@ -431,6 +434,7 @@ fn play(case: &Case) {
         runtime.key(KeyEvent::from(Key::Enter));
         runtime.frame(FRAME);
     }
+    assert!(has_keyboard(&runtime.elements(), "message"));
     let message = newest(&runtime);
     let mut film = Film::new(Place::thread(), &case.words, &message);
     film.look(&runtime);
@@ -533,6 +537,15 @@ fn aside_says(runtime: &mut Runtime<App>, sequence: u64, items: &[Value], runs: 
 
 #[test]
 fn a_message_in_a_side_chat() {
+    aside_plays(false);
+}
+
+#[test]
+fn a_message_in_a_side_chat_with_the_button() {
+    aside_plays(true);
+}
+
+fn aside_plays(pressed: bool) {
     let words = "Light the lamp";
     let mut runtime = scene_in("tools", SIZE, goes_on);
     open_aside(&mut runtime);
@@ -544,8 +557,13 @@ fn a_message_in_a_side_chat() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
-    runtime.key(KeyEvent::from(Key::Enter));
-    runtime.frame(FRAME);
+    if pressed {
+        runtime.click("side-send");
+    } else {
+        runtime.key(KeyEvent::from(Key::Enter));
+        runtime.frame(FRAME);
+    }
+    assert!(has_keyboard(&runtime.elements(), &place.field));
     let message = newest(&runtime);
     let mut film = Film::new(place, words, &message);
     film.look(&runtime);
@@ -765,6 +783,11 @@ fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
 
 /// The server tells how far the worktree is.
 fn setup_runs(runtime: &mut Runtime<App>) {
+    setup_is(runtime, "running");
+}
+
+/// The setup is in this phase, and so is the only stage of it.
+fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
     let followed = actions(runtime)
         .iter()
         .rev()
@@ -778,9 +801,15 @@ fn setup_runs(runtime: &mut Runtime<App>) {
         });
     let (number, thread) = followed.expect("the setup is followed");
     let at = "2026-12-21T12:00:00.000Z";
-    let setup = json!({"threadId": thread, "phase": "running", "startedAt": at, "endedAt": null,
+    let ended = (phase != "running").then_some(at);
+    let stage = if phase == "cancelled" {
+        "skipped"
+    } else {
+        phase
+    };
+    let setup = json!({"threadId": thread, "phase": phase, "startedAt": at, "endedAt": ended,
         "branch": null, "baseRef": "main", "worktreePath": null, "setupScript": null,
-        "stages": [{"id": "checkout", "status": "running", "startedAt": at, "endedAt": null,
+        "stages": [{"id": "checkout", "status": stage, "startedAt": at, "endedAt": ended,
             "percent": null, "detail": null, "tail": []}],
         "error": null, "sequence": 1});
     let news = News::Values(vec![setup]);
@@ -912,6 +941,66 @@ fn the_first_message_of_a_new_thread_in_a_new_worktree() {
     assert!(ready.iter().all(|one| one.focusable && !one.disabled));
 }
 
+/// Nothing is made any more: the thread is in the project's folder, whose branch can be changed.
+#[test]
+fn a_worktree_that_is_not_made_is_not_waited_for() {
+    for phase in ["failed", "cancelled"] {
+        let start = Start {
+            worktree: true,
+            ..Start::default()
+        };
+        let (mut runtime, _) = start.play();
+        setup_is(&mut runtime, phase);
+        a_few_frames(&mut runtime);
+        let all = runtime.elements();
+        for place in [PLACES[0], PLACES[2]] {
+            assert_eq!(read_at(&all, place), "Local checkout", "{phase}");
+        }
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("paired");
+            main.open_menu(Menu::Branch);
+            assert_eq!(main.menu(), Some(Menu::Branch), "{phase}");
+        });
+    }
+}
+
+/// Refused in a new worktree and sent again in the project's folder, it says nothing of the first.
+#[test]
+fn a_refused_worktree_is_forgotten_by_the_next_start() {
+    let mut start = Start {
+        worktree: true,
+        ..Start::default()
+    };
+    let mut runtime = start.written();
+    start.send(&mut runtime);
+    refuse(&mut runtime);
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.choose_mode(Mode::Checkout);
+    });
+    settle(&mut runtime);
+    start.worktree = false;
+    start.send(&mut runtime);
+    let (_, launch) = asked(&runtime, LAUNCH).expect("a launch");
+    assert_eq!(launch.payload["workspaceStrategy"]["type"], "root");
+    let says = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let said = PLACES.map(|place| read_at(&all, place));
+        assert_eq!(said, ["Local checkout", HERE, "Local checkout", HERE]);
+    };
+    says(&runtime);
+    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    a_few_frames(&mut runtime);
+    says(&runtime);
+    list_has_it(&mut runtime, None);
+    a_few_frames(&mut runtime);
+    says(&runtime);
+    let all = runtime.elements();
+    let ready = [placed(&all, PLACES[1]), placed(&all, PLACES[3])].concat();
+    assert!(ready.iter().all(|one| one.focusable && !one.disabled));
+}
+
 /// The field stands elsewhere from the press on; the next letter is for it all the same.
 #[test]
 fn a_key_right_after_the_press_is_not_lost() {
@@ -943,9 +1032,15 @@ fn a_few_frames(runtime: &mut Runtime<App>) {
 /// Starts a thread, and sends another message before the server has it. The access is changed
 /// between the two.
 fn two_messages() -> (Runtime<App>, &'static str) {
+    two_messages_with(|_| {})
+}
+
+/// The same, with what else is done before the second is written.
+fn two_messages_with(also: impl FnOnce(&mut Main)) -> (Runtime<App>, &'static str) {
     let start = Start::default();
     let mut runtime = start.written();
     start.send(&mut runtime);
+    runtime.update(|app, _| also(app.main_mut().expect("paired")));
     let access = match main_of(&runtime).access() {
         Some("full-access") => "approval-required",
         _ => "full-access",
@@ -978,9 +1073,58 @@ fn a_second_message_goes_once_the_thread_is_there() {
     let second = newest(&runtime);
     assert_eq!(second.text, "And the fog?");
     assert_eq!(second.access, Some(access));
+    assert!(!second.queue);
     let main = main_of(&runtime);
     assert!(!main.sending_is_held());
     assert_eq!(main.draft_words(), "");
+}
+
+/// Nothing ran yet when it was sent off: how it goes is decided when it goes.
+#[test]
+fn a_second_message_is_queued_where_that_is_the_setting() {
+    let (mut runtime, _) = two_messages_with(|main| {
+        main.keep_preference("followUpBehavior", json!("queue"));
+    });
+    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    list_has_it(&mut runtime, None);
+    a_few_frames(&mut runtime);
+    assert_eq!(sent(&runtime), 1);
+    assert!(newest(&runtime).queue);
+}
+
+#[test]
+fn a_second_message_takes_its_picture_along() {
+    let (mut runtime, _) = two_messages_with(|main| {
+        main.attach(Picture::new("lamp.png", PNG.to_vec()).expect("a picture"));
+    });
+    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    list_has_it(&mut runtime, None);
+    a_few_frames(&mut runtime);
+    assert_eq!(sent(&runtime), 1);
+    assert_eq!(newest(&runtime).pictures.len(), 1);
+    assert!(main_of(&runtime).pictures().is_empty());
+}
+
+/// The answer to the start was lost, and then the list has the thread: the first message is there,
+/// and only the second is still to be sent.
+#[test]
+fn a_second_message_stays_alone_when_the_first_did_arrive() {
+    let (mut runtime, _) = two_messages();
+    let (number, _) = asked(&runtime, LAUNCH).expect("a launch");
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    a_few_frames(&mut runtime);
+    let both = format!("{WORDS}\n\nAnd the fog?");
+    assert_eq!(main_of(&runtime).draft_words(), both);
+    list_has_it(&mut runtime, None);
+    a_few_frames(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.draft_words(), "And the fog?");
+    assert_eq!(main.notice, None);
+    assert_eq!(sent(&runtime), 0);
 }
 
 /// It does not go alone: both are in the field again.

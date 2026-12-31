@@ -11,6 +11,7 @@ use talia_native_client::threads::{self as start};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News};
 
+use super::Stage;
 use crate::app::Main;
 
 /// The stream of one thread's setup.
@@ -38,9 +39,11 @@ impl Main {
         let prepares = asked.is_some();
         let from = asked.and_then(|draft| draft.starts_from.clone());
         if watched.is_some() && watched == id {
-            // Asked for once more, after a refusal: maybe from another branch.
-            if let Some(watch) = self.setup.as_mut().filter(|_| prepares) {
-                (watch.asked, watch.from) = (true, from);
+            // Asked for once more, after a refusal: maybe from another branch, or in the project's
+            // own folder.
+            let starts = id.is_some_and(|id| self.threads.starting(&id).is_some());
+            if let Some(watch) = self.setup.as_mut().filter(|_| starts) {
+                (watch.asked, watch.from) = (prepares, from);
             }
             return;
         }
@@ -111,8 +114,10 @@ impl Main {
         if thread.worktree {
             return false;
         }
-        if self.threads.prepares(&thread.id).is_some() {
-            return true;
+        // Until the list has the thread, what it was asked for with counts: not an earlier start
+        // that was refused.
+        if let Some(draft) = self.threads.find(&thread.id) {
+            return draft.prepares && draft.stage != Stage::Writing;
         }
         let watch = self.setup.as_ref();
         let Some(watch) = watch.filter(|watch| watch.thread == thread.id) else {

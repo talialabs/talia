@@ -17,6 +17,7 @@ use talia_native_client::{Call, Refusal, account, commands, commits, many, prefe
 
 use crate::app::model_picker::Whose;
 use crate::app::notices::Notice;
+use crate::app::threads::Took;
 use crate::app::{Main, attached_words};
 
 /// The list that is open under the field.
@@ -149,6 +150,21 @@ impl Field {
                 save,
             };
             self.chosen.insert(thread.to_owned(), chosen);
+        }
+    }
+
+    /// The new thread was started with these. What was picked then is kept as it went, until the
+    /// list says that the thread has it ([`Field::settle`]); what was picked since goes with the
+    /// next message.
+    pub(crate) fn launched_with(&mut self, thread: &str, took: Took) {
+        let Some(chosen) = self.chosen.get_mut(thread) else {
+            return;
+        };
+        if chosen.model.is_some() && chosen.model == took.picked.model {
+            chosen.model = Some(took.model);
+        }
+        if chosen.access.is_some() && chosen.access == took.picked.access {
+            chosen.access = Some(took.access);
         }
     }
 

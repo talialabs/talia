@@ -37,6 +37,7 @@ use super::Main;
 use super::notices::Notice;
 use super::spread::Route;
 use super::ways::Then;
+use crate::field::Chosen;
 
 #[derive(Default)]
 pub struct State {
@@ -161,6 +162,18 @@ struct Launching {
     files: Vec<File>,
     /// False while the server takes the pictures: the launch has not gone.
     sent: bool,
+    /// None for one that was asked for before the app was closed.
+    chosen: Option<Took>,
+}
+
+/// The model and the access that a launch took along.
+#[derive(Clone)]
+pub(crate) struct Took {
+    /// What was picked in the field then.
+    pub(crate) picked: Chosen,
+    /// What went, which can be another: the one that takes over, or the nearest its account takes.
+    pub(crate) model: ModelSelection,
+    pub(crate) access: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -886,6 +899,11 @@ impl Main {
         if prepares && self.asks_commands_first(&id, &project, then) {
             return;
         }
+        let took = Took {
+            picked: self.field.chosen.get(&id).cloned().unwrap_or_default(),
+            model: model.clone(),
+            access,
+        };
         let text = self.message_to_send();
         let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
@@ -919,6 +937,7 @@ impl Main {
                 pictures: pictures.clone(),
                 files: launch.files.clone(),
                 sent: false,
+                chosen: Some(took),
             });
         }
         self.show_sent(
@@ -943,7 +962,7 @@ impl Main {
         self.navigate.away = false;
         self.follow_sent(tx);
         // The field stands at another place from now on, and the next key is for it: whether the
-        // keyboard was in it, or on Send, which was pressed.
+        // keyboard was in it, also when Send was clicked, or on Send, pressed by Space.
         let kept = self.draft.focused || tx.focused() == Some("send");
         if kept && self.has_keyboard(self.pane()) {
             crate::composer::focus(self, tx);
@@ -1001,13 +1020,14 @@ impl Main {
 
     fn launched(&mut self, id: &str) {
         self.link_checkout(id);
-        if let Some(draft) = self.threads.find_mut(id) {
+        let launching = self.threads.find_mut(id).and_then(|draft| {
             draft.stage = Stage::Started;
-            draft.launching = None;
             draft.unconfirmed = None;
+            draft.launching.take()
+        });
+        if let Some(took) = launching.and_then(|one| one.chosen) {
+            self.field.launched_with(id, took);
         }
-        // What was chosen for it stays until the list says that the thread has it
-        // (`Field::settle`): what was chosen since goes with the next message.
         self.field.replies.remove(id);
         match self.pane_of(id) {
             Some(pane) if self.has_keyboard(pane) => {
@@ -1135,6 +1155,9 @@ impl Main {
             // Its words are in the field of the pane that shows it.
             let pane = self.pane_of(&id).unwrap_or(self.pane());
             self.in_pane(pane, |main| main.settle_launch(&id, &launch));
+            if let Some(draft) = self.threads.find_mut(&id) {
+                draft.launching = Some(launch);
+            }
             self.launched(&id);
         }
     }
@@ -1146,19 +1169,33 @@ impl Main {
         } else {
             self.drafts.get(id).cloned().unwrap_or_default()
         };
-        let kept = self.field.take(id);
-        let files = self.take_files(id);
-        let untouched =
-            words.trim() == launch.text && files == launch.files && kept == launch.pictures;
+        let mut kept = self.field.take(id);
+        let mut files = self.take_files(id);
         let held = !words.is_empty() || !files.is_empty() || !kept.is_empty();
-        if !untouched {
-            self.field.give_back(id, kept);
-            self.give_files_back(id, files);
-        } else if open {
-            self.draft.replace_text("");
+        // What was written behind it since is another message (`put_back`), and stays.
+        let rest = if words.trim() == launch.text {
+            Some("")
         } else {
-            self.drafts.remove(id);
+            { words.strip_prefix(&launch.text) }.and_then(|rest| rest.strip_prefix("\n\n"))
+        };
+        let rest =
+            rest.filter(|_| kept.starts_with(&launch.pictures) && files.starts_with(&launch.files));
+        let untouched = rest.is_some();
+        if let Some(rest) = rest {
+            kept.drain(..launch.pictures.len());
+            files.drain(..launch.files.len());
+            if open && rest.is_empty() {
+                self.draft.replace_text("");
+            } else if open {
+                self.set_draft_words(rest);
+            } else if rest.is_empty() {
+                self.drafts.remove(id);
+            } else {
+                self.drafts.insert(id.to_owned(), rest.to_owned());
+            }
         }
+        self.field.give_back(id, kept);
+        self.give_files_back(id, files);
         self.doubts.remove(id);
         let unknown = |one: &str| one.starts_with(UNKNOWN_LAUNCH);
         if open && self.notice.as_deref().is_some_and(unknown) {
@@ -1292,6 +1329,7 @@ impl Main {
                 pictures: message.pictures,
                 files: message.files,
                 sent: false,
+                chosen: None,
             }
         });
         if let Some(asked) = &asked {
