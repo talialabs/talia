@@ -11,6 +11,7 @@ use talia_native_client::device_settings::{
 use talia_native_client::device_settings_clouds::{self as clouds, Kind};
 use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
+use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -360,20 +361,17 @@ fn platforms(look: &Look, all: &[Availability]) -> El {
                 .unwrap_or("Not set up on this machine.");
             (format!("No {name}"), format!("{name} not available. {why}"))
         };
-        row()
-            .key(format!("platform-{}", one.platform.wire()))
-            .px(7.0)
-            .py(2.0)
-            .radius(6.0)
-            .border(1.0, look.line)
-            .role("note")
-            .label(help.clone())
+        // The one that can be used draws the eye.
+        let tone = if one.available {
+            badge::Tone::Plain
+        } else {
+            badge::Tone::Outline
+        };
+        Badge::new(said)
+            .tone(tone)
             .help(help)
-            .child(
-                text(said)
-                    .font(TINY)
-                    .color(if one.available { look.text } else { look.muted }),
-            )
+            .build(look.paint())
+            .key(format!("platform-{}", one.platform.wire()))
     });
     row().gap(5.0).children(chips)
 }
@@ -408,11 +406,9 @@ pub(crate) struct Source<'a> {
 
 pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let badge = one.kind.map(|kind| {
-        row()
-            .px(6.0)
-            .radius(values::BADGE)
-            .border(1.0, look.line)
-            .child(text(kind.to_owned()).font(TINY).color(look.muted))
+        Badge::new(kind)
+            .tone(badge::Tone::Outline)
+            .build(look.paint())
     });
     let name = row()
         .gap(6.0)

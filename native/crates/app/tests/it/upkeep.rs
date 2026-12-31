@@ -546,8 +546,14 @@ fn a_real_server_fills_the_page_diagnostics() {
         runtime.find("nav-maintenance").is_some()
     });
     to_maintenance(&mut runtime);
+    // The last cleanup, which every server does as it starts, and the size of its database come after
+    // the page is drawn and make it longer above the way there.
     until(&mut runtime, "the way there", |runtime| {
+        let main = runtime.state.main();
         runtime.find("view-diagnostics").is_some()
+            && main.is_some_and(|main| {
+                main.cleanup_report().is_some() && main.database_size().is_some()
+            })
     });
     show(&mut runtime, "view-diagnostics");
     runtime.click("view-diagnostics");
