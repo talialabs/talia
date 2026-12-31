@@ -1,6 +1,6 @@
 //! The Code tab of a pull request's page: its files, their marks and the pages of its diff.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use rune_kit::diff::DiffMode;
 use serde_json::{Value, json};
 use talia_native::app::notices::Kind;
@@ -184,6 +184,49 @@ fn one_commit_is_read_by_itself_and_its_marks_name_no_version() {
         sent["files"],
         json!([{"path": "src/lamp.ts", "viewed": true}])
     );
+}
+
+#[test]
+fn the_menus_of_the_code_tab_are_used_with_the_keys_alone() {
+    let mut runtime = scene("pull-code");
+    let stroke = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    let held = |runtime: &Runtime<App>| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        held.and_then(|one| one.key).unwrap_or_default()
+    };
+    let at = |runtime: &mut Runtime<App>, button: &'static str| {
+        runtime.update(move |_, tx| tx.focus(button, true));
+        settle(runtime);
+    };
+    // One without a choice begins at its first row, and after Up at its last.
+    at(&mut runtime, "pull-code-more");
+    for (open, row) in [(Key::Down, "pull-wrap"), (Key::Up, "pull-fold-all")] {
+        stroke(&mut runtime, open);
+        assert_eq!(held(&runtime), row);
+        stroke(&mut runtime, Key::Escape);
+        assert_eq!(held(&runtime), "pull-code-more");
+    }
+    stroke(&mut runtime, Key::Up);
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("pull-code-menu").is_none());
+    assert_eq!(held(&runtime), "pull-code-more");
+
+    at(&mut runtime, "pull-code-scope");
+    for (key, row) in [
+        (Key::Down, "pull-scope:all"),
+        (Key::Up, "pull-scope:2222222bbbb"),
+        (Key::Enter, "pull-code-scope"),
+        // The commit that is chosen now, from either end.
+        (Key::Up, "pull-scope:2222222bbbb"),
+        (Key::Escape, "pull-code-scope"),
+        (Key::Down, "pull-scope:2222222bbbb"),
+    ] {
+        stroke(&mut runtime, key);
+        assert_eq!(held(&runtime), row);
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! The language on Settings → Voice, and the lists that open there.
 
-use rune::{Align, El, ScrollSpec, Side, col, icon, row, text};
+use rune::{Align, El, ScrollSpec, Side, Tx, col, icon, row, text};
 use talia_native_client::dictation::{
     AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
@@ -12,7 +12,7 @@ use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::{Left as _, Opener};
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL};
 use crate::preferences_view::around;
 use crate::settings_page::setting;
@@ -78,13 +78,12 @@ pub(crate) fn select(
     if off {
         return button.expanded(false);
     }
-    button
-        .opens_list(open, "voice-pick", close)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice((!open).then_some(pick));
-            }
-        })
+    let toggle = move |app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.pick_voice((!open).then_some(pick));
+        }
+    };
+    button.opens_menu(open, "voice-pick", toggle, close)
 }
 
 fn close(app: &mut App) {
@@ -100,7 +99,7 @@ pub(crate) fn choices(
     rows: impl IntoIterator<Item = El>,
 ) -> [El; 2] {
     let at = At {
-        anchor: anchor.to_owned(),
+        anchor: anchor.into(),
         side: Side::Bottom,
         align: Align::End,
     };
@@ -108,7 +107,7 @@ pub(crate) fn choices(
         .key("voice-pick")
         .label(name.to_owned())
         .w(240.0)
-        .closes_to(close, Opener::Window(anchor));
+        .closes_to(close, Opener::window(anchor));
     [beside(anchor), list]
 }
 
@@ -117,16 +116,18 @@ fn beside(anchor: &'static str) -> El {
     crate::floats::scrim("voice-pick-scrim", anchor, close)
 }
 
-/// A row of [`choices`].
+/// A row of [`choices`] under `anchor`. `press` closes them.
 pub(crate) fn choice(
     look: &Look,
+    anchor: &'static str,
     key: String,
     words: &str,
     on: bool,
     press: impl Fn(&mut App) + 'static,
 ) -> El {
     let row = Row::choice(words, on).build(look.paint());
-    row.key(key).on_press(press)
+    row.key(key)
+        .on_press(and_back(Opener::window(anchor), press))
 }
 
 /// An entry of a list with a search field, which keeps the keyboard.
@@ -200,6 +201,7 @@ pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option
         named.sort();
         let mut rows = vec![choice(
             look,
+            LANGUAGE,
             "language:auto".to_owned(),
             "Auto",
             wanted == AUTO,
@@ -207,7 +209,7 @@ pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option
         )];
         rows.extend(named.into_iter().map(|(name, code)| {
             let key = format!("language:{code}");
-            choice(look, key, &name, wanted == code, choose(code))
+            choice(look, LANGUAGE, key, &name, wanted == code, choose(code))
         }));
         let list = (LANGUAGE, "Transcription language");
         layers.extend(choices(look, list, rows));

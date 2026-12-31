@@ -101,6 +101,15 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - It is there at once and gone at once, as in the web app.
 - The place says what a press does, what closes the menu and where the keyboard goes then: in the app
   `Left::closes_to`, which gives it back to what opened the menu.
+- The chosen row is in sight as the menu opens, and the keys begin at it; without one they begin at the
+  first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
+  that its reason is heard, and does nothing.
+- In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
+  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
+  where that stands: in a pane, on the thread's card, over the window.
+- A row can have a second line, an icon with a colour of its own, or anything else before its words
+  (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
+  its menu at a point: `At::point`.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.

@@ -16,12 +16,15 @@ use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::icons;
-use crate::left::{Left as _, Opener};
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
+/// The buttons of the two menus.
+const SCOPE: &str = "pull-code-scope";
+const MORE: &str = "pull-code-more";
 
 const TREE: Of = Of {
     changes: |main| {
@@ -312,14 +315,23 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
     let scope = (!commits.is_empty()).then(|| {
         let words = scope_words(&commits, tab.commit());
         let button = row()
-            .key("pull-code-scope")
+            .key(SCOPE)
             .role("button")
             .focusable(true)
             .label(format!("Diff scope: {words}"))
-            .opens_list(
+            .opens_menu(
                 main.pull_code.menu.is_some(),
                 "pull-code-menu",
-                |app: &mut App| act(app, close_menus),
+                |app, _| {
+                    act(app, |main| {
+                        main.pull_code.more = false;
+                        main.pull_code.menu = match main.pull_code.menu {
+                            Some(_) => None,
+                            None => Some(COMMITS),
+                        };
+                    });
+                },
+                |app| act(app, close_menus),
             )
             .h(28.0)
             .px(8.0)
@@ -328,15 +340,6 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
             .items_center()
             .hover_fill(look.hover)
             .min_w(0.0)
-            .on_press(|app: &mut App| {
-                act(app, |main| {
-                    main.pull_code.more = false;
-                    main.pull_code.menu = match main.pull_code.menu {
-                        Some(_) => None,
-                        None => Some(COMMITS),
-                    };
-                });
-            })
             .child(
                 text(words)
                     .font(SMALL_MEDIUM)
@@ -346,7 +349,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     .min_w(0.0),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-        pane_view::opens(main, "pull-code-scope", button)
+        pane_view::opens(main, SCOPE, button)
     });
     let split = main.changes.split;
     let split_words = if split {
@@ -385,23 +388,25 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
         )
         .child(pane_view::opens(
             main,
-            "pull-code-more",
+            MORE,
             sign(
                 look,
-                "pull-code-more",
+                MORE,
                 "More diff actions",
                 &icons::DOTS,
                 main.pull_code.more,
             )
-            .opens_list(main.pull_code.more, "pull-code-menu", |app: &mut App| {
-                act(app, close_menus)
-            })
-            .on_press(|app: &mut App| {
-                act(app, |main| {
-                    main.pull_code.menu = None;
-                    main.pull_code.more = !main.pull_code.more;
-                });
-            }),
+            .opens_menu(
+                main.pull_code.more,
+                "pull-code-menu",
+                |app, _| {
+                    act(app, |main| {
+                        main.pull_code.menu = None;
+                        main.pull_code.more = !main.pull_code.more;
+                    });
+                },
+                |app| act(app, close_menus),
+            ),
         ))
 }
 
@@ -411,10 +416,10 @@ fn scopes(look: &Look, main: &Main, tab: &Code, shown: usize) -> Vec<El> {
         Row::choice(words, on)
             .build(look.paint())
             .key(key)
-            .on_press(move |app: &mut App| {
+            .on_press(and_back(Opener::pane(SCOPE), move |app| {
                 let commit = commit.clone();
                 act(app, |main| main.choose_pull_commit(commit));
-            })
+            }))
     };
     let commits = main.pull_commits();
     let mut rows = vec![pick(
@@ -451,7 +456,7 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         Row::check(words, on)
             .build(look.paint())
             .key(key.to_owned())
-            .on_press(move |app: &mut App| act(app, run))
+            .on_press(and_back(Opener::pane(MORE), move |app| act(app, run)))
     };
     let mut rows = vec![
         item(
@@ -487,7 +492,9 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
                 .inset()
                 .build(look.paint())
                 .key("pull-fold-all")
-                .on_press(|app: &mut App| act(app, Main::toggle_all_pull_files)),
+                .on_press(and_back(Opener::pane(MORE), |app| {
+                    act(app, Main::toggle_all_pull_files);
+                })),
         );
     }
     rows
@@ -505,7 +512,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     }
     let (anchor, label, align, wide, rows) = if let Some(shown) = main.pull_code.menu {
         (
-            "pull-code-scope",
+            SCOPE,
             "Diff scope",
             rune::Align::Start,
             384.0,
@@ -513,7 +520,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         )
     } else if main.pull_code.more {
         (
-            "pull-code-more",
+            MORE,
             "More diff actions",
             rune::Align::End,
             230.0,
@@ -528,7 +535,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         |app: &mut App| act(app, close_menus),
     );
     let at = At {
-        anchor: pane_view::way_back(main, anchor),
+        anchor: pane_view::way_back(main, anchor).into(),
         side: rune::Side::Bottom,
         align,
     };
@@ -536,7 +543,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .key("pull-code-menu")
         .label(label)
         .w(wide)
-        .closes_to(|app: &mut App| act(app, close_menus), Opener::Pane(anchor));
+        .closes_to(|app: &mut App| act(app, close_menus), Opener::pane(anchor));
     vec![scrim, list]
 }
 

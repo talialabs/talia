@@ -183,6 +183,7 @@ fn a_way_of_merging_is_chosen_with_the_keys_alone() {
             }
             stroke(&mut runtime, press.clone());
             assert!(!main_of(&runtime).pull_methods_open(), "{press:?}");
+            assert_eq!(held(&runtime).as_deref(), Some("pull-methods"), "{press:?}");
             let said = format!("Merge method: {method}");
             assert!(says(&runtime, &said), "{press:?}: {method}");
         }

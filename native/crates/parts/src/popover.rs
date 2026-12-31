@@ -54,12 +54,44 @@ pub fn floating(owner: &El) -> impl Iterator<Item = &El> {
     { portals.into_iter() }.flat_map(|portals| portals.portals.iter().map(|one| &one.content))
 }
 
+/// What a popover stands beside.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Anchor {
+    /// The element with this key.
+    Key(String),
+    /// A point of the window, as of a right press. There is no gap to it.
+    Point([f32; 2]),
+}
+
+impl From<String> for Anchor {
+    fn from(key: String) -> Self {
+        Self::Key(key)
+    }
+}
+
+impl From<&str> for Anchor {
+    fn from(key: &str) -> Self {
+        Self::Key(key.to_owned())
+    }
+}
+
 /// Where a popover stands.
 pub struct At {
-    /// The key of what it stands beside.
-    pub anchor: String,
+    pub anchor: Anchor,
     pub side: Side,
     pub align: Align,
+}
+
+impl At {
+    /// With a corner at this point of the window, below it and to its right where there is room.
+    #[must_use]
+    pub const fn point(x: f32, y: f32) -> Self {
+        Self {
+            anchor: Anchor::Point([x, y]),
+            side: Side::Bottom,
+            align: Align::Start,
+        }
+    }
 }
 
 /// What closes a popover on a press beside it, under the popover and over everything else.
@@ -114,8 +146,11 @@ pub fn popover<A: 'static>(paint: Paint, at: At, role: &'static str) -> El {
 
 /// The same panel, which is there at once and gone at once, as the web app's menus are.
 pub(crate) fn still<A: 'static>(paint: Paint, at: At, role: &'static str) -> El {
-    col()
-        .anchored_fit(at.anchor, at.side, at.align, GAP)
+    let panel = match at.anchor {
+        Anchor::Key(key) => col().anchored_fit(key, at.side, at.align, GAP),
+        Anchor::Point([x, y]) => col().anchored_rect_fit([x, y, 0.0, 0.0], at.side, at.align, 0.0),
+    };
+    panel
         .radius(CARD)
         .fill(paint.raised)
         .border(EDGE, paint.line)

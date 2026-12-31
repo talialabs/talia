@@ -20,6 +20,8 @@ static DOT: Icon = Icon {
 
 const SIZE: (f32, f32) = (500.0, 700.0);
 const WHY: &str = "The server is away";
+const MEANS: &str = "Opens a thread that knows which one you mean";
+const LONG: &str = "A name that is far too long to stand whole in a menu of this width";
 /// The rows the keys go to, from the first to the last.
 const KEYS: [&str; 9] = [
     "plain",
@@ -32,6 +34,11 @@ const KEYS: [&str; 9] = [
     "radio",
     "radio.not",
 ];
+
+/// A colour that says something.
+fn bug() -> Color {
+    Color::srgb_u8(220, 30, 40)
+}
 
 /// What the browser said.
 fn web() -> Value {
@@ -62,6 +69,14 @@ struct Page {
     down: f32,
     /// The red row is given its icon before it is red.
     turned: bool,
+    /// One of the choices is chosen.
+    chosen: bool,
+    /// The first and the last row are off.
+    ends_off: bool,
+    /// A menu of its own width with the rarer rows alone.
+    rare: bool,
+    /// Where a right press opened it.
+    point: Option<[f32; 2]>,
     pressed: Vec<&'static str>,
 }
 
@@ -124,23 +139,39 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         menu::separator(paint).key("separator"),
         press(Row::check("Wrap", true), "check"),
         press(Row::check("Fold", false), "check.not"),
-        press(choice("Newest", true), "radio"),
+        press(choice("Newest", page.chosen), "radio"),
         press(choice("Oldest", false), "radio.not"),
     ];
+    let off = |words: &str, key: &'static str| Row::new(words).off(WHY).build(paint).key(key);
+    if page.ends_off {
+        rows.insert(1, off("First", "off.first"));
+        rows.push(off("Last", "off.last"));
+    }
+    if page.rare {
+        rows = vec![
+            press(Row::new("Ask").icon(&DOT).second(MEANS), "second"),
+            press(Row::new("Bug").icon_in(&DOT, bug()), "coloured"),
+            press(Row::new("Harbour").before(el().size(20.0, 20.0)), "own"),
+            press(Row::new(LONG), "long"),
+            off(LONG, "long.off"),
+        ];
+    }
     if page.many {
         rows.extend((0..40).map(|at| {
             let row = Row::new(format!("More {at}")).build(paint);
             row.key(format!("more-{at}"))
         }));
     }
-    let at = At {
-        anchor: "opener".to_owned(),
+    let under = At {
+        anchor: "opener".into(),
         side: Side::Bottom,
         align: Align::Start,
     };
+    let at = page.point.map_or(under, |[x, y]| At::point(x, y));
     let panel = menu::menu::<Page>(paint, at, page.high, rows)
         .key("panel")
         .label("What to do");
+    let panel = if page.rare { panel.w(200.0) } else { panel };
     around
         .child(popover::layer())
         .child(popover::float("floated", [panel]))
@@ -174,6 +205,10 @@ fn window_of(theme: &str, size: (f32, f32)) -> Runtime<Page> {
             high: 640.0,
             down: 0.0,
             turned: false,
+            chosen: true,
+            ends_off: false,
+            rare: false,
+            point: None,
             pressed: Vec::new(),
         }
     });
@@ -354,14 +389,26 @@ fn the_colours_are_those_of_the_web_apps_in_light_and_dark() {
 }
 
 #[test]
-fn the_keys_go_round_pass_what_is_off_and_press() {
+fn the_keys_go_round_and_press() {
     let mut runtime = window("light");
     runtime.update(|_, tx| tx.focus("plain", true));
     rest(&mut runtime);
-    for key in KEYS.into_iter().chain(["plain"]) {
-        assert_eq!(held(&runtime).as_deref(), Some(key));
+    // Also to what is off, so that why is heard; there they do nothing.
+    let (above, below) = KEYS.split_at(5);
+    for key in { above.iter() }.chain(&["off"]).chain(below) {
+        assert_eq!(held(&runtime).as_deref(), Some(*key));
+        if *key == "off" {
+            let mark = found(&runtime, "off").effective_fill;
+            assert!(mark.is_some_and(|mark| mark.a > 0.0), "{mark:?}");
+            stroke(&mut runtime, Key::Enter);
+            stroke(&mut runtime, Key::Text(" ".to_owned()));
+            assert_eq!(held(&runtime).as_deref(), Some("off"));
+            assert!(runtime.state.pressed.is_empty());
+        }
         stroke(&mut runtime, Key::Down);
     }
+    assert_eq!(held(&runtime).as_deref(), Some("plain"));
+    stroke(&mut runtime, Key::Down);
     assert_eq!(held(&runtime).as_deref(), Some("icon"));
     stroke(&mut runtime, Key::End);
     assert_eq!(held(&runtime).as_deref(), Some("radio.not"));
@@ -375,6 +422,90 @@ fn the_keys_go_round_pass_what_is_off_and_press() {
     assert_eq!(runtime.state.pressed, ["check"]);
     stroke(&mut runtime, Key::Text(" ".to_owned()));
     assert_eq!(runtime.state.pressed, ["check", "check"]);
+}
+
+#[test]
+fn the_keys_begin_at_the_chosen_row_or_at_the_first_or_last_that_is_not_off() {
+    for (chosen, down, up) in [(true, "radio", "radio"), (false, "plain", "radio.not")] {
+        let mut runtime = window("light");
+        change(&mut runtime, |page| {
+            (page.chosen, page.ends_off) = (chosen, true);
+        });
+        runtime.update(|_, tx| tx.focus_next_in("panel", true));
+        rest(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some(down), "chosen: {chosen}");
+        runtime.update(|_, tx| tx.focus_in("panel", menu::UP, true));
+        rest(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some(up), "chosen: {chosen}");
+    }
+}
+
+#[test]
+fn the_chosen_row_is_in_sight_as_the_menu_opens() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| (page.open, page.high) = (false, 120.0));
+    runtime.update(|page, _| page.open = true);
+    // From the first frame on, and without the keyboard.
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+        let [_, y, _, high] = found(&runtime, "panel").rect;
+        let [_, top, _, tall] = found(&runtime, "radio").rect;
+        assert!(top >= y && top + tall <= y + high, "{top} in {y}, {high}");
+    }
+    assert_eq!(held(&runtime), None);
+}
+
+#[test]
+fn a_second_line_a_coloured_icon_and_a_picture_stand_in_a_row() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.rare = true);
+    let row = found(&runtime, "second");
+    let said = format!("Ask, {MEANS}");
+    assert_eq!(row.label.as_deref(), Some(said.as_str()));
+    let (words, signs) = inside(&runtime, "second");
+    assert_eq!(words[1].text.as_deref(), Some(MEANS));
+    // It takes the lines it needs, and the icon stays beside the first.
+    assert!(words[1].rect[1] >= words[0].rect[1] + words[0].rect[3]);
+    assert!(row.rect[3] >= words[0].rect[3] + words[1].rect[3]);
+    let down = signs[0].rect[1] - row.rect[1];
+    assert!((down - 6.0).abs() < 0.02, "{down}");
+
+    let (_, signs) = inside(&runtime, "coloured");
+    let ink = signs[0].text_color.expect("ink");
+    let should = bug();
+    let apart = [ink.r - should.r, ink.g - should.g, ink.b - should.b];
+    assert!(apart.into_iter().all(|one| one.abs() < 0.01), "{ink:?}");
+
+    let row = found(&runtime, "own");
+    let (words, _) = inside(&runtime, "own");
+    let left = words[0].rect[0] - row.rect[0];
+    let should = values::MENU_ROW_PAD + 20.0 + values::MENU_GAP;
+    assert!((left - should).abs() < 0.02, "{left}");
+}
+
+#[test]
+fn words_that_are_cut_stand_whole_under_the_pointer() {
+    let mut runtime = window("light");
+    assert_eq!(found(&runtime, "plain").help, None);
+    change(&mut runtime, |page| page.rare = true);
+    assert_eq!(found(&runtime, "coloured").help, None);
+    assert_eq!(found(&runtime, "long").help.as_deref(), Some(LONG));
+    // With why it is off.
+    let both = found(&runtime, "long.off").help.unwrap_or_default();
+    assert!(both.contains(LONG) && both.contains(WHY), "{both}");
+}
+
+#[test]
+fn a_right_press_has_its_menu_at_the_pointer_and_inside_the_window() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.point = Some([60.0, 90.0]));
+    let [x, y, ..] = found(&runtime, "panel").rect;
+    assert!((x - 60.0).abs() < 1.0 && (y - 90.0).abs() < 1.0, "{x}, {y}");
+    let corner = [SIZE.0 - 10.0, SIZE.1 - 10.0];
+    change(&mut runtime, |page| page.point = Some(corner));
+    let [x, y, wide, high] = found(&runtime, "panel").rect;
+    assert!(x >= 0.0 && x + wide <= SIZE.0, "{x}, {wide} wide");
+    assert!(y >= 0.0 && y + high <= SIZE.1, "{y}, {high} high");
 }
 
 #[test]
@@ -416,7 +547,7 @@ fn there_is_one_mark_for_the_pointer_and_the_keys() {
 }
 
 #[test]
-fn what_is_off_is_dimmed_says_why_and_takes_no_mark() {
+fn what_is_off_is_dimmed_says_why_and_takes_no_mark_of_the_pointer() {
     let mut runtime = window("light");
     let off = found(&runtime, "off");
     assert!(off.disabled);

@@ -6,9 +6,12 @@
 //! first letters of a row, Return and Space. The pointer and the keys share one mark: a pointer that
 //! moves takes the keyboard along. What closes the menu, and where the keyboard goes then, is its
 //! place's to say; so is what a press of a row does.
+//!
+//! The keys begin at the row that is chosen, which is in sight as the menu opens, or else at the
+//! first that is not off: there `Tx::focus_next_in` leads. A menu that Up opens begins at [`UP`].
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 
 use crate::Paint;
 use crate::popover::{At, EDGE, still};
@@ -18,12 +21,29 @@ use crate::values::{
     MENU_TEXT, MENU_WIDE,
 };
 
+/// The box round the row at which the keys begin when Up opens the menu: the chosen one, or else the
+/// last that is not off.
+pub const UP: &str = "menu-up";
+
+/// What scrolls.
+const ROWS: &str = "menu-rows";
+
 /// The panel with its rows. It has the keyboard's group, and no key, name or width yet: the least
 /// one is there. `high` is the most it takes of the window, which may have less. `A` is the app's
-/// state.
+/// state. The rows have their keys.
 #[must_use]
 pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator<Item = El>) -> El {
+    let mut rows: Vec<El> = rows.into_iter().collect();
+    let chosen = rows.iter().position(|row| row.cold.focus.selected);
+    let usable = |row: &El| row.cold.focus.enabled && !row.cold.a11y.disabled;
+    let first = chosen.or_else(|| rows.iter().position(usable));
+    let first = first.and_then(|at| rows[at].key_ref().map(str::to_owned));
+    if let Some(at) = chosen.or_else(|| rows.iter().rposition(usable)) {
+        let up = std::mem::replace(&mut rows[at], el());
+        rows[at] = col().key(UP).child(up);
+    }
     let rows = col()
+        .key(ROWS)
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec {
@@ -31,8 +51,14 @@ pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator
         })
         .padding(MENU_PAD)
         .children(rows);
+    let rows = if chosen.is_some() {
+        rows.on_mount(|_: &mut A, tx: &mut Tx| tx.scroll_into_view_in(ROWS, UP))
+    } else {
+        rows
+    };
     still::<A>(paint, at, "menu")
         .focus_group()
+        .focus_group_active(first.unwrap_or_default())
         .min_w(MENU_WIDE)
         .max_h(high)
         // In the web app the line takes room of its own.
@@ -52,11 +78,12 @@ enum Kind {
 }
 
 /// What stands before a row's words.
-#[derive(Clone, Copy)]
 enum Before {
-    Icon(&'static Icon),
+    /// With a colour of its own, or that of every icon.
+    Icon(&'static Icon, Option<Color>),
     /// The room of an icon.
     Room,
+    Own(Box<El>),
 }
 
 /// A row, without its key and what a press does.
@@ -64,6 +91,7 @@ pub struct Row {
     words: String,
     kind: Kind,
     before: Option<Before>,
+    second: Option<String>,
     detail: Option<String>,
     keys: Option<String>,
     destroys: bool,
@@ -78,6 +106,7 @@ impl Row {
             words: words.into(),
             kind: Kind::Action,
             before: None,
+            second: None,
             detail: None,
             keys: None,
             destroys: false,
@@ -106,7 +135,23 @@ impl Row {
     /// Before the words.
     #[must_use]
     pub fn icon(mut self, glyph: &'static Icon) -> Self {
-        self.before = Some(Before::Icon(glyph));
+        self.before = Some(Before::Icon(glyph, None));
+        self
+    }
+
+    /// The same with a colour that says something, as a label's or a state's. It stays where the
+    /// row [`destroys`](Self::destroys).
+    #[must_use]
+    pub fn icon_in(mut self, glyph: &'static Icon, color: Color) -> Self {
+        self.before = Some(Before::Icon(glyph, Some(color)));
+        self
+    }
+
+    /// Anything else before the words, as a picture of a person or a project. It has its own size.
+    /// Only the words are heard.
+    #[must_use]
+    pub fn before(mut self, own: El) -> Self {
+        self.before = Some(Before::Own(Box::new(own)));
         self
     }
 
@@ -114,6 +159,13 @@ impl Row {
     #[must_use]
     pub fn inset(mut self) -> Self {
         self.before = Some(Before::Room);
+        self
+    }
+
+    /// What it means, smaller and under the words. It takes as many lines as it needs.
+    #[must_use]
+    pub fn second(mut self, words: impl Into<String>) -> Self {
+        self.second = Some(words.into());
         self
     }
 
@@ -138,7 +190,8 @@ impl Row {
         self
     }
 
-    /// Seen dimmed, with why under the pointer. The keys pass it by. Leave what a press does off.
+    /// Seen dimmed, with why under the pointer. The keys go to it too, so that why is heard, as in
+    /// the web app; there it does nothing. Leave what a press does off.
     #[must_use]
     pub fn off(mut self, why: impl Into<String>) -> Self {
         self.off = Some(why.into());
@@ -157,14 +210,20 @@ impl Row {
     pub fn build(self, paint: Paint) -> El {
         let ink = self.ink(paint, paint.words);
         let [over, held] = paint.grounds();
+        let quiet = self.ink(paint, paint.muted);
+        let two = self.second.is_some();
         let before = self.before.map(|before| match before {
-            Before::Icon(glyph) => icon(glyph, MENU_ICON)
-                .color(self.ink(paint, paint.muted))
-                .opacity(MENU_ICON_SEEN),
+            Before::Icon(glyph, own) => {
+                let sign = icon(glyph, MENU_ICON)
+                    .color(own.unwrap_or(quiet))
+                    .opacity(MENU_ICON_SEEN);
+                if two { beside_first_line(sign) } else { sign }
+            }
             Before::Room => el().w(MENU_ICON),
+            Before::Own(own) => own.a11y_hidden(),
         });
         // All that is seen in the row is heard.
-        let ends = self.detail.iter().chain(&self.keys);
+        let ends = { self.second.iter() }.chain(&self.detail).chain(&self.keys);
         let said = ends.fold(self.words.clone(), |said, end| format!("{said}, {end}"));
         let line = row()
             .label(said)
@@ -178,21 +237,36 @@ impl Row {
             Kind::Action => line.role("menuitem"),
             Kind::Check(on) => {
                 let tick = on.then(|| icon(&TICK, MENU_ICON).color(paint.words));
-                line.role("menuitemcheckbox")
-                    .checked(on)
-                    .child(el().w(MENU_ICON).children(tick))
+                let tick = el().w(MENU_ICON).children(tick);
+                line.role("menuitemcheckbox").checked(on).child(if two {
+                    beside_first_line(tick)
+                } else {
+                    tick
+                })
             }
             Kind::Choice(on) => {
-                let line = line.role("menuitemradio").checked(on);
+                // Where the keys begin.
+                let line = line.role("menuitemradio").checked(on).focus_selected(on);
                 if on { line.fill(over) } else { line }
             }
         };
-        let words = text(self.words)
+        let words = text(self.words.clone())
+            .key(WORDS)
             .font(font(paint, MENU_TEXT, 400.0))
-            .color(ink);
+            .color(ink)
+            .truncate()
+            .min_w(0.0);
+        let words = match self.second {
+            None => words.grow(1.0),
+            Some(second) => {
+                let second = text(second).font(font(paint, MENU_HEAD_TEXT, 400.0));
+                let lines = col().key(LINES).min_w(0.0).grow(1.0).child(words);
+                lines.child(second.color(paint.muted).wrap())
+            }
+        };
         let line = line
             .children(before)
-            .child(words.truncate().min_w(0.0).grow(1.0))
+            .child(words)
             .children(self.detail.map(|detail| {
                 let detail = text(detail).font(font(paint, MENU_TEXT, 400.0));
                 // Twice as far from the words as an icon is.
@@ -206,8 +280,23 @@ impl Row {
                 });
                 keys.color(paint.muted).nowrap()
             }));
-        if let Some(why) = self.off {
-            return line.aria_disabled(true).help(why).opacity(DIMMED);
+        // Words that are cut stand whole under the pointer.
+        let cut = if two {
+            format!("{LINES}/{WORDS}")
+        } else {
+            WORDS.to_owned()
+        };
+        let line = line
+            .help_when_descendant_truncated(cut, self.words, self.off.as_deref())
+            .focusable(true);
+        if self.off.is_some() {
+            // The mark of the keys alone: a pointer passes it by. Return ends here, and does not go
+            // on to what is behind the menu.
+            return line
+                .aria_disabled(true)
+                .focus_fill(over)
+                .press_on_return()
+                .opacity(DIMMED);
         }
         // The mark is laid over the ground of a chosen row, which shall then be that of both.
         let mark = if self.kind == Kind::Choice(true) {
@@ -215,8 +304,18 @@ impl Row {
         } else {
             over
         };
-        line.focusable(true).focus_highlight(mark)
+        line.focus_highlight(mark)
     }
+}
+
+/// The keys of a row's words, and of the box round them where it has a second line.
+const WORDS: &str = "menu-words";
+const LINES: &str = "menu-lines";
+
+/// A sign beside the first of two lines, as high as it stands in a row of one.
+fn beside_first_line(sign: El) -> El {
+    sign.self_start()
+        .mt((CONTROL_HIGH - MENU_ICON) / 2.0 - MENU_ROW_HIGH)
 }
 
 /// Words over a group of rows (`MenuGroupLabel`).

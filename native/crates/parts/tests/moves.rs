@@ -603,7 +603,7 @@ fn floating(page: &Floats, _: &mut Cx<Floats>) -> El {
         return window.child(room).child(popover::layer());
     }
     let at = popover::At {
-        anchor: "trigger".to_owned(),
+        anchor: "trigger".into(),
         side: Side::Top,
         align: Align::Start,
     };
