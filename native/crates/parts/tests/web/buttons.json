@@ -17,6 +17,12 @@
   "icon": {"high":32,"corner":8,"wide":32,"icon":16,"mark":8},
   "icon-lg": {"high":36,"corner":8,"wide":36,"icon":16,"mark":10}
 },
+"links": {
+  "default": {"high":18,"words":13,"weight":500,"left":0,"gap":2,"right":0,"under":2,"foot":13,"line":15,"thick":1},
+  "muted": {"high":18,"words":13,"weight":500,"left":0,"gap":2,"right":0,"under":2,"foot":13,"line":15,"thick":1},
+  "destructive": {"high":18,"words":13,"weight":500,"left":0,"gap":2,"right":0,"under":2,"foot":13,"line":15,"thick":1},
+  "picker": {"high":18,"words":13,"weight":500,"left":0,"gap":4,"right":0,"under":4,"foot":13,"line":17,"thick":1}
+},
 "light": {
   "paint": {"background":[252,252,252,1],"foreground":[24,24,27,1],"muted-foreground":[113,113,123,1],"contrast-muted-foreground":[113,113,123,1],"destructive":[251,44,54,1],"destructive-foreground":[193,0,7,1]},
   "default": {"rest":{"fill":[24,24,27,1],"words":[252,252,252,1],"icon":[252,252,252,1]},"pointer":{"fill":[24,24,27,0.88],"words":[252,252,252,1],"icon":[252,252,252,1]},"held":{"fill":[24,24,27,0.88],"words":[252,252,252,1],"icon":[252,252,252,1]}},
@@ -24,7 +30,11 @@
   "destructive": {"rest":{"fill":[251,44,54,1],"words":[255,255,255,1],"icon":[255,255,255,1]},"pointer":{"fill":[250,44,54,0.88],"words":[255,255,255,1],"icon":[255,255,255,1]},"held":{"fill":[250,44,54,0.88],"words":[255,255,255,1],"icon":[255,255,255,1]}},
   "destructive-outline": {"rest":{"fill":[17,17,34,0.06],"words":[193,0,7,1],"icon":[193,0,7,1]},"pointer":{"fill":[255,39,59,0.1],"words":[193,0,7,1],"icon":[193,0,7,1]},"held":{"fill":[249,44,56,0.16],"words":[193,0,7,1],"icon":[193,0,7,1]}},
   "ghost": {"rest":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[113,113,123,1]},"pointer":{"fill":[17,17,34,0.06],"words":[24,24,27,1],"icon":[113,113,123,1]},"held":{"fill":[20,20,29,0.1],"words":[24,24,27,1],"icon":[113,113,123,1]}},
-  "ghost-muted": {"rest":{"fill":[0,0,0,0],"words":[113,113,123,1],"icon":[113,113,123,1]},"pointer":{"fill":[17,17,34,0.06],"words":[24,24,27,1],"icon":[24,24,27,1]},"held":{"fill":[20,20,29,0.1],"words":[24,24,27,1],"icon":[24,24,27,1]}}
+  "ghost-muted": {"rest":{"fill":[0,0,0,0],"words":[113,113,123,1],"icon":[113,113,123,1]},"pointer":{"fill":[17,17,34,0.06],"words":[24,24,27,1],"icon":[24,24,27,1]},"held":{"fill":[20,20,29,0.1],"words":[24,24,27,1],"icon":[24,24,27,1]}},
+  "link-default": {"rest":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"underline"}},
+  "link-muted": {"rest":{"fill":[0,0,0,0],"words":[113,113,123,1],"icon":[113,113,123,1],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"underline"}},
+  "link-destructive": {"rest":{"fill":[0,0,0,0],"words":[251,44,54,0.8],"icon":[251,44,54,0.8],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[251,44,54,1],"icon":[251,44,54,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[251,44,54,1],"icon":[251,44,54,1],"line":"underline"}},
+  "link-picker": {"rest":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[24,24,27,1],"icon":[24,24,27,1],"line":"underline"}}
 },
 "dark": {
   "paint": {"background":[0,0,0,1],"foreground":[245,245,245,1],"muted-foreground":[161,161,161,1],"contrast-muted-foreground":[161,161,161,1],"destructive":[251,65,74,1],"destructive-foreground":[255,100,103,1]},
@@ -33,6 +43,10 @@
   "destructive": {"rest":{"fill":[251,65,74,1],"words":[255,255,255,1],"icon":[255,255,255,1]},"pointer":{"fill":[250,65,74,0.88],"words":[255,255,255,1],"icon":[255,255,255,1]},"held":{"fill":[250,65,74,0.88],"words":[255,255,255,1],"icon":[255,255,255,1]}},
   "destructive-outline": {"rest":{"fill":[242,242,242,0.08],"words":[255,100,103,1],"icon":[255,100,103,1]},"pointer":{"fill":[255,69,78,0.1],"words":[255,100,103,1],"icon":[255,100,103,1]},"held":{"fill":[249,62,75,0.16],"words":[255,100,103,1],"icon":[255,100,103,1]}},
   "ghost": {"rest":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[161,161,161,1]},"pointer":{"fill":[242,242,242,0.08],"words":[245,245,245,1],"icon":[161,161,161,1]},"held":{"fill":[247,247,247,0.12],"words":[245,245,245,1],"icon":[161,161,161,1]}},
-  "ghost-muted": {"rest":{"fill":[0,0,0,0],"words":[161,161,161,1],"icon":[161,161,161,1]},"pointer":{"fill":[242,242,242,0.08],"words":[245,245,245,1],"icon":[245,245,245,1]},"held":{"fill":[247,247,247,0.12],"words":[245,245,245,1],"icon":[245,245,245,1]}}
+  "ghost-muted": {"rest":{"fill":[0,0,0,0],"words":[161,161,161,1],"icon":[161,161,161,1]},"pointer":{"fill":[242,242,242,0.08],"words":[245,245,245,1],"icon":[245,245,245,1]},"held":{"fill":[247,247,247,0.12],"words":[245,245,245,1],"icon":[245,245,245,1]}},
+  "link-default": {"rest":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"underline"}},
+  "link-muted": {"rest":{"fill":[0,0,0,0],"words":[161,161,161,1],"icon":[161,161,161,1],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"underline"}},
+  "link-destructive": {"rest":{"fill":[0,0,0,0],"words":[251,65,74,0.8],"icon":[251,65,74,0.8],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[251,65,74,1],"icon":[251,65,74,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[251,65,74,1],"icon":[251,65,74,1],"line":"underline"}},
+  "link-picker": {"rest":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"none"},"pointer":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"underline"},"held":{"fill":[0,0,0,0],"words":[245,245,245,1],"icon":[245,245,245,1],"line":"underline"}}
 }
 }

@@ -68,7 +68,19 @@ fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
     } else {
         list(look, app, main)
     };
-    col().gap(8.0).child(head).child(body)
+    // Once for all machines, over the map as over the list.
+    let here = app.network_said().map(|said| {
+        let line = |words: String, ink| text(words).font(TINY).color(ink).wrap();
+        col()
+            .key("network-trouble")
+            .role("status")
+            .label(said.headline.as_str())
+            .px(4.0)
+            .gap(2.0)
+            .child(line(said.headline, look.text))
+            .children(said.advice.map(|advice| line(advice, look.muted)))
+    });
+    col().gap(8.0).child(head).children(here).child(body)
 }
 
 /// "Map" and "List": the one that is shown is marked.
@@ -177,8 +189,12 @@ fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) 
     let label = screen.environment.as_str();
     let open = screen.shows_details();
     let given_up = matches!(screen.standing(), Connection::Blocked { .. });
+    // What to do about this computer's network stands over all machines.
+    let of_here = screen.lacks_network();
     let (headline, ink) = if why.awaits_approval() {
         (awaiting(label), look.text)
+    } else if of_here {
+        (headline(label, why), look.muted)
     } else {
         (headline(label, why), look.failed)
     };
@@ -187,7 +203,7 @@ fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) 
         .gap(2.0)
         .child(text(headline).font(TINY).color(ink).wrap())
         // The opened details begin with it.
-        .children((!open).then(|| {
+        .children((!open && !of_here).then(|| {
             text(advice(label, why, given_up))
                 .font(TINY)
                 .color(look.muted)

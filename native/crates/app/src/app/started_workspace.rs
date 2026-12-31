@@ -174,8 +174,7 @@ impl Main {
         self.doubts.remove(&thread);
         self.came_back.remove(&thread);
         self.forget_gone_draft(&thread);
-        self.stay();
-        tx.scroll_to_bottom(self.scroll_key());
+        self.follow_sent(tx);
         self.prepare_started(launch, before);
         self.take_step(step);
         true

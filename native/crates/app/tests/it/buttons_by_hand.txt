@@ -44,8 +44,8 @@ events_view.rs 3
 everything_view.rs 1
 failed.rs 3
 file_tools_view.rs 4
-find_view.rs 3
-folders_view.rs 3
+find_view.rs 1
+folders_view.rs 2
 forks_view.rs 2
 forks_view/lineage.rs 10
 forks_view/side.rs 5
@@ -72,7 +72,7 @@ model_picker_view.rs 5
 motion_preview.rs 1
 navigate_view.rs 5
 new_thread.rs 1
-notices_view.rs 4
+notices_view.rs 1
 offline_view.rs 1
 pages_view.rs 2
 pages_view/panel.rs 1
@@ -129,9 +129,8 @@ setup_card.rs 2
 short_list.rs 1
 short_list/heading.rs 2
 short_list/row.rs 2
-short_list/top.rs 1
 shortcuts_view.rs 3
-sidebar.rs 6
+sidebar.rs 3
 sign_in_view.rs 2
 snooze_dialog.rs 1
 spread_view.rs 1
@@ -140,8 +139,8 @@ starts_view.rs 1
 starts_view/pull.rs 1
 strip_view.rs 1
 subagent.rs 5
-surfaces.rs 3
-tabs_view.rs 5
+surfaces.rs 2
+tabs_view.rs 1
 task_line_view.rs 1
 terminal_view.rs 1
 text_generators_view.rs 2
@@ -149,9 +148,9 @@ theme_collections.rs 3
 theme_previews.rs 1
 themes_view.rs 1
 thread.rs 2
-thread_groups_view.rs 3
+thread_groups_view.rs 1
 thread_pulls_view.rs 4
-tidy_view.rs 4
+tidy_view.rs 2
 tools_view/approvals.rs 1
 turn_fold_view.rs 3
 updates_view.rs 1
@@ -164,8 +163,6 @@ usage_rest_view.rs 3
 usage_segment_view.rs 1
 usage_view.rs 7
 viewer_view.rs 3
-voice_device_view.rs 1
-voice_engines_view.rs 1
 voice_page_view.rs 1
 warnings_view.rs 1
 ways_view.rs 5

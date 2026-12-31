@@ -11,7 +11,7 @@ use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::fold;
 
 use crate::app::one_list::Listed;
@@ -359,18 +359,14 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
 
 pub(crate) fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
     let label = format!("Group actions for {}", group.name);
-    let trigger = el()
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label.clone())
-        .hover_fill(look.hover)
-        .child(icon(&icons::DOTS, 14.0).color(look.muted));
     let id = group.id.clone();
     let (edited, dissolved, shown) = (group.clone(), group.clone(), group.clone());
     let open = app.group_menu_open(part, &id);
+    let trigger = IconButton::new(&icons::DOTS, label.clone())
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .on(open)
+        .build(look.paint());
     let mut menu = Menu::new(format!("{}-menu", key(part, &group.id)))
         .label(label)
         .trigger(trigger)
@@ -583,16 +579,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
         usable,
         App::submit_group,
     );
-    let close = el()
+    let close = IconButton::new(&icons::CLOSE, "Close")
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
+        .build(look.paint())
         .key("thread-group-close")
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Close")
-        .hover_fill(look.hover)
-        .child(icon(&icons::CLOSE, 14.0).color(look.muted))
         .on_press(App::close_group_dialog);
     let card = col()
         .key("thread-group-dialog")

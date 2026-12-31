@@ -163,7 +163,7 @@ impl ChoiceCard {
             .children(self.before.map(|sign| slot().child(sign)))
             .child(words)
             .child(slot().w(SIGN_LARGE).children(tick));
-        let [over, _] = paint.fills();
+        let [over, _] = paint.grounds();
         let (line, ground) = if self.on {
             (paint.ring(), over)
         } else {

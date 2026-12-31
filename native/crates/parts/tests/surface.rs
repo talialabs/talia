@@ -80,6 +80,7 @@ fn open(size: [f32; 2]) -> Runtime<Page> {
 /// Changes the page as a server's news do: nobody pressed, and nothing asks to move.
 fn told(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
     runtime.update(|page, _| {
+        page.news.over();
         change(page);
         page.news.begin();
     });
@@ -88,6 +89,7 @@ fn told(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
 /// The same, where the news also move `place`: the app's list, or the surface.
 fn asked(runtime: &mut Runtime<Page>, place: &'static str, change: impl FnOnce(&mut Page)) {
     runtime.update(|page, tx| {
+        page.news.over();
         change(page);
         page.news.ask(place, tx, values::out(values::SHIFT));
         page.news.begin();
@@ -97,6 +99,7 @@ fn asked(runtime: &mut Runtime<Page>, place: &'static str, change: impl FnOnce(&
 /// The same as what a press does.
 fn pressed(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
     runtime.update(|page, tx| {
+        page.news.over();
         change(page);
         page.news.begin();
         tx.animated();

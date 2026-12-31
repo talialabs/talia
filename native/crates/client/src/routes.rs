@@ -12,6 +12,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use tokio::time::Sleep;
 use url::Url;
 
 use crate::connect::over_connect;
@@ -145,6 +146,10 @@ pub(crate) const CHECK: Duration = Duration::from_millis(2_500);
 /// The ways before the last have this long between them, so that a connection over the account does
 /// not wait for a network the device has left.
 const HEAD_START: Duration = Duration::from_millis(500);
+/// A home address that is there answers about as soon as a farther one. So once a farther one has
+/// answered, those at home have only this long, also the one that worked last: if it answers after
+/// all, the look for a better way goes back to it (`NEARBY_ROUTE_GRACE_MS`, newer than the pin).
+const GRACE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Check {
@@ -318,7 +323,13 @@ impl<D: Dial> Attempt<'_, D> {
         let mut checks: Vec<Checking> = { ways.iter() }
             .map(|at| Checking::Runs(tokio::spawn(self.dial.check(*at))))
             .collect();
-        let mut head_start = Box::pin(tokio::time::sleep(HEAD_START));
+        let kinds = self.kinds;
+        let near = |at: usize| matches!(kinds[at], Kind::Loopback | Kind::Lan);
+        let mut patience = Patience {
+            head_start: Box::pin(tokio::time::sleep(HEAD_START)),
+            farther: (0..ways.len()).filter(|at| !near(ways[*at])).collect(),
+            grace: None,
+        };
         let mut silent = Vec::new();
         let mut still = Vec::new();
         let mut start = 0;
@@ -330,12 +341,9 @@ impl<D: Dial> Attempt<'_, D> {
             }
             // Those of one kind race, so that the one that is there does not wait for the other.
             let mut pending: Vec<usize> = (start..end).collect();
+            let is_near = near(ways[start]);
             while !pending.is_empty() {
-                let answered = tokio::select! {
-                    biased;
-                    answered = first(&mut checks, &pending) => Some(answered),
-                    () = &mut head_start => None,
-                };
+                let answered = patience.first(&mut checks, &pending, is_near).await;
                 let Some((position, check)) = answered else {
                     silent.append(&mut pending);
                     break;
@@ -422,15 +430,63 @@ impl Drop for Checking {
 
 /// The first of these checks that is over, by its place in `of`.
 async fn first(checks: &mut [Checking], of: &[usize]) -> (usize, Check) {
-    std::future::poll_fn(|context| {
-        for (position, index) in of.iter().enumerate() {
-            if let Poll::Ready(check) = checks[*index].poll(context) {
-                return Poll::Ready((position, check));
-            }
+    std::future::poll_fn(|context| poll_first(checks, of, context)).await
+}
+
+fn poll_first(
+    checks: &mut [Checking],
+    of: &[usize],
+    context: &mut Context<'_>,
+) -> Poll<(usize, Check)> {
+    for (position, index) in of.iter().enumerate() {
+        if let Poll::Ready(check) = checks[*index].poll(context) {
+            return Poll::Ready((position, check));
         }
-        Poll::Pending
-    })
-    .await
+    }
+    Poll::Pending
+}
+
+/// How long the ways of an attempt are waited for before the next one's turn.
+struct Patience {
+    head_start: Pin<Box<Sleep>>,
+    /// The checks of the ways that are not at home.
+    farther: Vec<usize>,
+    /// Runs once one of those has answered.
+    grace: Option<Pin<Box<Sleep>>>,
+}
+
+impl Patience {
+    /// [`first`], or none once those of these ways have had their time.
+    async fn first(
+        &mut self,
+        checks: &mut [Checking],
+        of: &[usize],
+        is_near: bool,
+    ) -> Option<(usize, Check)> {
+        std::future::poll_fn(|context| {
+            if let Poll::Ready(answered) = poll_first(checks, of, context) {
+                return Poll::Ready(Some(answered));
+            }
+            if self.head_start.as_mut().poll(context).is_ready() {
+                return Poll::Ready(None);
+            }
+            if !is_near {
+                return Poll::Pending;
+            }
+            // Each is asked, so that whichever answers first wakes this.
+            for at in &self.farther {
+                let answered = checks[*at].poll(context) == Poll::Ready(Check::Answered);
+                if answered && self.grace.is_none() {
+                    self.grace = Some(Box::pin(tokio::time::sleep(GRACE)));
+                }
+            }
+            match &mut self.grace {
+                Some(grace) => grace.as_mut().poll(context).map(|()| None),
+                None => Poll::Pending,
+            }
+        })
+        .await
+    }
 }
 
 #[cfg(test)]

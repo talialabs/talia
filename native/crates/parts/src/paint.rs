@@ -32,10 +32,10 @@ impl Paint<'_> {
         rune_kit::over(self.words.alpha(FOCUS_INK), self.ground)
     }
 
-    /// The ground of what is under the pointer, and of what is held down or on (`--fill-hover`,
-    /// `--fill-active`).
+    /// The grounds of what is pointed at or chosen (`--fill-hover`), and of what is held down, or is
+    /// both (`--fill-active`).
     #[must_use]
-    pub fn fills(&self) -> [Color; 2] {
+    pub fn grounds(&self) -> [Color; 2] {
         let shares = if self.kit.dark {
             [FILL_HOVER_DARK, FILL_ACTIVE_DARK]
         } else {

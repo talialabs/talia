@@ -19,11 +19,7 @@ pub struct Asked {
     pub on: Vec<String>,
     /// The servers it was asked about: one that comes later is left as it is.
     servers: Vec<String>,
-    shown: Option<f64>,
 }
-
-/// As a button of a question of the web app: none answers until a double click would be over.
-const DOUBLE_CLICK: f64 = 0.5;
 
 impl Main {
     #[must_use]
@@ -33,22 +29,6 @@ impl Main {
 
     pub fn keep_settings(&mut self) {
         self.appearance.restore = None;
-    }
-
-    pub(crate) fn restore_shown(&mut self, clock: f64) {
-        if let Some(asked) = &mut self.appearance.restore {
-            asked.shown = Some(clock);
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn restore_takes_an_answer(&self, clock: f64, double_click: f64) -> bool {
-        let shown = self
-            .appearance
-            .restore
-            .as_ref()
-            .and_then(|asked| asked.shown);
-        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
     }
 }
 
@@ -112,12 +92,7 @@ impl App {
             .collect();
         let lines = lines.into_iter().map(|(label, _)| label).collect();
         if let Some(main) = self.main_mut() {
-            main.appearance.restore = Some(Asked {
-                lines,
-                on,
-                servers,
-                shown: None,
-            });
+            main.appearance.restore = Some(Asked { lines, on, servers });
         }
     }
 

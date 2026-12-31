@@ -303,7 +303,7 @@ impl Chips {
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
-        let [over, on] = paint.fills();
+        let [over, on] = paint.grounds();
         let all = self.all.into_iter().map(|one| {
             let dress = Dress {
                 rest: if one.on { on } else { Color::TRANSPARENT },
