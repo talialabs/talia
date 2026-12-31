@@ -90,6 +90,14 @@ pub(crate) fn wire_with(
         .iter()
         .filter_map(|link| Some((link.thread.as_str(), main.chip_project(link)?)))
         .collect();
+    // A thread that was given with a message is a chip there, with its project's icon too.
+    let threads: BTreeMap<&str, &wire::Project> = chips
+        .iter()
+        .filter_map(|(url, target)| {
+            let thread = target.strip_prefix("thread ")?;
+            Some((url.as_str(), main.project_of_thread(thread)?))
+        })
+        .collect();
     let gone: BTreeSet<String> = links
         .iter()
         .filter(|link| main.thread_chip(link, None).1)
@@ -131,7 +139,11 @@ pub(crate) fn wire_with(
         .iter()
         .map(|(thread, project)| (*thread, icon::version(main, &project.id)))
         .collect();
-    (&origins, &gone, &drawn, own).hash(&mut key);
+    let chipped: BTreeMap<&str, _> = threads
+        .iter()
+        .map(|(url, project)| (*url, icon::version(main, &project.id)))
+        .collect();
+    (&origins, &gone, &drawn, &chipped, own).hash(&mut key);
     // The project's icon before the title, as the web app's chip has it.
     let marks: BTreeMap<String, Pixels> = projects
         .iter()
@@ -140,6 +152,10 @@ pub(crate) fn wire_with(
             Some(((*thread).to_owned(), mark))
         })
         .collect();
+    let chip_marks: BTreeMap<String, Pixels> = threads
+        .iter()
+        .filter_map(|(url, project)| Some(((*url).to_owned(), icon::mark(look, main, project)?)))
+        .collect();
     let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
     let held = look.hover;
     markdown
@@ -147,7 +163,8 @@ pub(crate) fn wire_with(
             let sign = signs.get(url);
             if sign.is_some() || chips.contains_key(url) {
                 let style = PillStyle::new().bg(held).radius(4.0);
-                return Some((sign.map_or(style, |sign| style.icon(sign)), None));
+                let style = sign.map_or(style, |sign| style.icon(sign));
+                return Some((style, chip_marks.get(url).cloned()));
             }
             let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
             let link = read::thread_link(url, &origins)?;
@@ -527,9 +544,12 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
     let row_of = main.view.shell.thread(&id);
     let project = project.and_then(|project| {
         let mut projects = main.view.shell.projects.iter();
-        projects
-            .find(|one| one.id == project)
-            .map(|one| one.title.clone())
+        let one = projects.find(|one| one.id == project)?;
+        Some(signed(
+            look,
+            icon::of(look, main, &one.id, 12.0),
+            one.title.as_str(),
+        ))
     });
     let branch = row_of.and_then(|row| row.branch.clone());
     // The provider's logo before the model, as `ThreadChipHoverCard` has it.
@@ -556,7 +576,7 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
         col()
             .gap(6.0)
             .child(text(title).font(SMALL_MEDIUM).color(look.title).truncate())
-            .children(project.map(|words| line(look, &icons::FOLDER, words)))
+            .children(project)
             .children(branch.map(|words| line(look, &icons::BRANCH, words)))
             .children(
                 model

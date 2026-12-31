@@ -5,7 +5,8 @@
 //! and, on Linux and macOS, serves only processes of this user; it takes at most
 //! [`MOST_CONNECTIONS`] at once. The token goes to the server that gave it and to no other. It ends
 //! when the caller drops its sender: when it is stopped, when the session is over, and with the
-//! client. Over Talia Connect it also ends by itself when the person signs out. A dropped connection does not end it: it serves again once the server is back.
+//! client. Over Talia Connect it also ends by itself when the person signs out. A dropped connection does not end it:
+//! what comes meanwhile waits for the server as long as it may take to reach it ([`CONNECT_TIMEOUT`]).
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -122,15 +123,25 @@ struct Server {
 }
 
 impl Server {
-    /// A socket to `port` of the server's machine.
-    async fn dial(&self, port: u16) -> Result<Socket, Undialled> {
+    /// A socket to `port` of the server's machine, and what it goes over: it ends with that,
+    /// whatever other way there is by then. A connection that is on its way back is waited for.
+    async fn dial(&self, port: u16) -> Result<(Socket, Keys), Undialled> {
         let path = format!("/api/preview/tunnel?port={port}");
-        let opening = self.keys.socket(&path, true);
-        match tokio::time::timeout(CONNECT_TIMEOUT, opening).await {
-            Ok(Ok(socket)) => Ok(socket),
-            Ok(Err(Unopened::NothingThere)) => Err(Undialled::Refused),
-            Ok(Err(_)) | Err(_) => Err(Undialled::Unreachable),
-        }
+        let opening = async {
+            let _ = self.keys.connected().await;
+            let keys = self.keys.pinned();
+            let opened = tokio::select! {
+                opened = keys.socket(&path, true) => opened,
+                () = keys.over() => return Err(Undialled::Unreachable),
+            };
+            match opened {
+                Ok(socket) => Ok((socket, keys)),
+                Err(Unopened::NothingThere) => Err(Undialled::Refused),
+                Err(_) => Err(Undialled::Unreachable),
+            }
+        };
+        let opened = tokio::time::timeout(CONNECT_TIMEOUT, opening).await;
+        opened.unwrap_or(Err(Undialled::Unreachable))
     }
 
     /// Whether the server's loopback is this one: a nonce is sent through the tunnel to a probe
@@ -143,7 +154,7 @@ impl Server {
             .map_err(|error| Why::Listen(error.to_string()))?
             .port();
         let mut socket = match self.dial(port).await {
-            Ok(socket) => socket,
+            Ok((socket, _)) => socket,
             // Proof that the server was reached and has nothing there.
             Err(Undialled::Refused) => return Ok(false),
             Err(Undialled::Unreachable) => return Err(Why::Unreachable),
@@ -255,17 +266,8 @@ async fn serve_port(
                     while open.try_join_next().is_some() {}
                     // Closed at once, so that nobody can queue sockets to the server.
                     if open.len() < MOST_CONNECTIONS {
-                        // It ends with what the way it goes over came from, whatever other one
-                        // there is by then.
-                        let keys = server.keys.pinned();
-                        let over = keys.clone();
-                        open.spawn(async move {
-                            let server = Arc::new(Server { keys });
-                            tokio::select! {
-                                () = serve(server, connection, client, address, port) => {}
-                                () = over.over() => {}
-                            }
-                        });
+                        let server = Arc::clone(&server);
+                        open.spawn(serve(server, connection, client, address, port));
                     }
                 }
                 // Out of files, for one: not in a busy circle.
@@ -328,10 +330,13 @@ async fn serve(
     if !own_connection(client, listener).await {
         return;
     }
-    let Ok(socket) = server.dial(port).await else {
+    let Ok((socket, over)) = server.dial(port).await else {
         return;
     };
-    carry(connection, socket, None).await;
+    tokio::select! {
+        () = carry(connection, socket, None) => {}
+        () = over.over() => {}
+    }
 }
 
 /// Passes on what both ends say until one has said all.

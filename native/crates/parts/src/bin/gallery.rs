@@ -521,6 +521,10 @@ fn host(dark: bool, threads: Value, switches: Value, messages: Value) -> Host<Ga
             ("lines", |page| page.shown = Shown::Lines),
             ("buttons", |page| page.shown = Shown::Buttons),
         ],
+        poll: Some(|page, _, _| {
+            page.news.over();
+            false
+        }),
         ..AppSpec::new("parts", size, || unreachable!("the state is given"), view)
     };
     Host::new_with(spec, move || {

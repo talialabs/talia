@@ -6,6 +6,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
 use crate::app::{App, Main};
@@ -172,7 +173,7 @@ fn name(look: &Look, command: &str, source: Source) -> El {
         row()
             .h(18.0)
             .px(6.0)
-            .radius(5.0)
+            .radius(values::BADGE)
             .center()
             .fill(look.hover)
             .child(text(source.name()).font(TINY).color(look.muted))

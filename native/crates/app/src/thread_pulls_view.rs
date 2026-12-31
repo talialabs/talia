@@ -18,6 +18,7 @@ use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::drag::DISTANCE;
 use crate::app::right::Surface;
@@ -336,7 +337,7 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
                 .help(words)
                 .px(5.0)
                 .gap(3.0)
-                .radius(5.0)
+                .radius(values::BADGE)
                 .items_center()
                 .fill(look.hover)
                 .child(icon(&icons::BRANCH, 11.0).color(look.muted))

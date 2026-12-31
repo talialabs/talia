@@ -8,14 +8,17 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use rune::{Icon, PillStyle, Pixels, TextEdit};
 use talia_native_client::attached::{bytes, words};
 use talia_native_client::browser_draw;
+use talia_native_client::forks::aside;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::quotes::{labelled, reference_insertion};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
+use talia_native_client::shell::ThreadRow;
 
 use super::Main;
 use super::answer_files::is_answer_key;
@@ -23,6 +26,7 @@ use super::notices::Notice;
 use super::quotes::{written, written_before};
 use super::turns::is_edit_key;
 use crate::look::Look;
+use crate::project_setup_view::icon as project_icon;
 use crate::{file_icons, icons};
 use talia_native_client::report_box::WRITING;
 
@@ -223,7 +227,12 @@ fn chips_to_names(edit: &mut TextEdit, lost: &HashSet<String>) -> Vec<String> {
 
 /// How the chips of a message's attachments look now, for one drawing of its field.
 #[derive(Default)]
-pub(crate) struct Signs(HashMap<String, Sign>);
+pub(crate) struct Signs {
+    /// By the id of the picture or the file.
+    attached: HashMap<String, Sign>,
+    /// Those of threads.
+    threads: Vec<(Arc<ThreadRow>, Sign)>,
+}
 
 struct Sign {
     picture: Option<Pixels>,
@@ -233,7 +242,12 @@ struct Sign {
 
 impl Signs {
     fn of(&self, link: &str) -> Option<&Sign> {
-        self.0.get(words::named(link)?)
+        if let Some(id) = aside::linked(link) {
+            let mut threads = self.threads.iter();
+            let found = threads.find(|(row, _)| aside::names(id, &row.id));
+            return found.map(|(_, sign)| sign);
+        }
+        self.attached.get(words::named(link)?)
     }
 
     pub(crate) fn picture(&self, link: &str) -> Option<Pixels> {
@@ -250,9 +264,10 @@ impl Signs {
 }
 
 impl Main {
-    /// The signs of the chips in the field of `thread`: a picture is seen small, a file by its
-    /// type, one that is on its way up is pale, and one that did not arrive is red.
-    pub(crate) fn attached_signs(&self, look: &Look, thread: &str) -> Signs {
+    /// The signs of the chips in `field`, which is that of `thread`: a picture is seen small, a file
+    /// by its type, one that is on its way up is pale, and one that did not arrive is red. A thread
+    /// has the icon of its project.
+    pub(crate) fn attached_signs(&self, look: &Look, thread: &str, field: &TextEdit) -> Signs {
         let pictures = self.pictures_for(thread).iter().map(|picture| {
             let sign = Sign {
                 picture: self.thumbnail(picture).cloned(),
@@ -280,7 +295,22 @@ impl Main {
             };
             (words::file_id(file), sign)
         });
-        Signs(pictures.chain(files).collect())
+        let threads = field.pills().filter_map(|(_, link)| {
+            let id = aside::linked(link)?;
+            let mut rows = self.view.shell.threads.iter();
+            let row = rows.find(|row| aside::names(id, &row.id))?;
+            let picture = project_icon::mark(look, self, self.project_of_thread(&row.id)?);
+            let sign = Sign {
+                picture,
+                icon: &icons::MESSAGES,
+                fg: None,
+            };
+            Some((Arc::clone(row), sign))
+        });
+        Signs {
+            threads: threads.collect(),
+            attached: pictures.chain(files).collect(),
+        }
     }
 
     /// A press on the chip of an attachment: a picture opens large, a file opens beside the

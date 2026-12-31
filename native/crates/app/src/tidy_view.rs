@@ -11,6 +11,7 @@ use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::list;
 
 use crate::app::notices::Notice;
@@ -246,18 +247,12 @@ pub(crate) fn offer(
     then: fn(&mut App, &mut Tx),
 ) -> El {
     row().child(
-        row()
+        Button::new(words)
+            .size(Size::Xs)
+            .variant(Variant::Secondary)
+            .build(look.paint())
             .key(key)
-            .h(24.0)
-            .px(8.0)
-            .items_center()
-            .radius(6.0)
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .fill(look.hover)
-            .on_press(then)
-            .child(text(words).font(TINY_MEDIUM).color(look.text)),
+            .on_press(then),
     )
 }
 
@@ -366,18 +361,13 @@ pub fn project_pin(
         format!("Pin {name}")
     };
     let members = members.to_vec();
-    let button = el()
+    let button = IconButton::new(&icons::PIN, words)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
         .key(format!("pin:{}", kept[0].1))
-        .size(22.0, 22.0)
-        .radius(5.0)
-        .center()
-        .role("button")
         // Tab reaches it; a press of the pointer leaves the caret in the search field.
-        .focusable(true)
         .preserve_focus_on_press(true)
-        .label(words)
-        .hover_fill(look.hover)
-        .child(icon(&icons::PIN, 14.0).color(look.muted))
         .on_press(move |app: &mut App| app.pin_projects(&members, !pinned));
     Some(if pinned { button } else { list::over(button) })
 }

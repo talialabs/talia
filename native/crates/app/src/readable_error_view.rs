@@ -4,6 +4,7 @@
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::readable_error;
+use talia_native_parts::values;
 
 use crate::app::{App, PaneId, code_blocks};
 use crate::look::{BODY, Look, TINY, TITLE};
@@ -77,7 +78,7 @@ pub(crate) fn view(
             .label("Error details")
             .max_h(DETAILS)
             .padding(10.0)
-            .radius(8.0)
+            .radius(values::CONTROL)
             .fill(look.code)
             .scroll(ScrollSpec {
                 stick_bottom: false,

@@ -9,6 +9,7 @@ use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, Targ
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::link::{Card, Dialog};
 use crate::app::link_ask::Shown as Asking;
@@ -368,7 +369,7 @@ fn warning(open: &Dialog, shown: &Asking, look: &Look) -> Option<El> {
             .role("note")
             .padding(10.0)
             .gap(4.0)
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .border(1.0, look.waiting)
             .child(strong(look, "Check this address"))
             .child(words(

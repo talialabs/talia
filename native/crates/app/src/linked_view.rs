@@ -6,6 +6,7 @@ use rune::{
 };
 use talia_native_client::linked::{self, Failure};
 use talia_native_client::timeline::Row;
+use talia_native_parts::values;
 
 use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
@@ -150,7 +151,7 @@ fn alert(look: &Look, failure: &Failure, ink: rune::Color, machine: &str, thread
         .label(failure.title.clone())
         .padding(12.0)
         .gap(6.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, ink.alpha(0.5))
         .child(
             text(failure.title.as_str())
@@ -208,7 +209,7 @@ fn connect_notice(look: &Look, read: &Read) -> Option<El> {
         .label(title.clone())
         .padding(12.0)
         .gap(6.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
         .children(detail)
@@ -270,7 +271,7 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
         .py(8.0)
         .gap(8.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .child(icon(&icons::EYE, 16.0).color(look.muted))
         .child(text("Read-only").font(SMALL_MEDIUM).color(look.text))

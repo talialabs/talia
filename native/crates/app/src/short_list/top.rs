@@ -4,6 +4,7 @@
 
 use rune::{El, TextStyle, Tx, el, icon, row};
 use rune_kit::{Menu, MenuItem, Placement, TextInput};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use super::values::{AFTER_WAYS, FIELD, FIELD_GAP, FIELD_ICON, FIELD_SIGN, TOOL};
 use super::{CORNER, icons};
@@ -23,8 +24,6 @@ const NAME: f32 = 66.0;
 /// Where "Hide sidebar" leaves the field less than this, it takes its place too. The fork's page leaves
 /// it as narrow as it comes.
 const FIELD_LEAST: f32 = 140.0;
-/// A button in the field.
-const IN_FIELD: f32 = 20.0;
 const WORDS: TextStyle = TextStyle::new(14.0, 500.0);
 
 const MENU: &str = "recent-menu";
@@ -62,7 +61,6 @@ pub(crate) fn line(app: &App, look: &Look, main: &Main, wide: f32, working: bool
             "open-search",
             &crate::icons::SEARCH,
             "Search threads",
-            true,
             |app, tx| app.open_search(tx),
             "Search".to_owned(),
         ))
@@ -89,20 +87,23 @@ fn field(app: &App, look: &Look, main: &Main) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         });
     if !main.thread_query().is_empty() {
-        let clear = in_field(look, find_view::CLEAR, "Clear thread search", &icons::CLOSE);
+        let clear = "Clear thread search";
+        let clear = in_field(look, find_view::CLEAR, clear, &icons::CLOSE, false);
         field = field.trailing(clear.on_press(|app: &mut App, tx: &mut Tx| {
             app.clear_search(tx);
             // It may have stood here for its words alone, with the keyboard elsewhere.
             app.open_search(tx);
         }));
     } else if !app.searches.words().is_empty() {
+        let open = app.searches.menu_is_open();
         let recent = in_field(
             look,
             &format!("{MENU}-trigger"),
             "Recent searches",
             &crate::icons::HISTORY,
+            open,
         );
-        let recent = recent.expanded(app.searches.menu_is_open());
+        let recent = recent.expanded(open);
         field = field.trailing(recent.on_press(|app: &mut App| {
             app.show_search_menu(true);
         }));
@@ -123,20 +124,17 @@ fn field(app: &App, look: &Look, main: &Main) -> El {
         .child(field)
 }
 
-fn in_field(look: &Look, key: &str, words: &str, sign: &'static rune::Icon) -> El {
-    row()
+fn in_field(look: &Look, key: &str, words: &str, sign: &'static rune::Icon, on: bool) -> El {
+    IconButton::new(sign, words)
+        .size(Square::Micro)
+        .variant(Variant::GhostMuted)
+        .icon_size(FIELD_SIGN)
+        .help(words)
+        .on(on)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .label(words)
-        .help(words.to_owned())
-        .focusable(true)
         .press_on_return()
         .preserve_focus_on_press(true)
-        .size(IN_FIELD, IN_FIELD)
-        .center()
-        .radius(CORNER - super::values::CORNER_LESS)
-        .hover_fill(look.hover)
-        .child(icon(sign, FIELD_SIGN).color(look.muted))
 }
 
 /// The last searches, under the clock in the field.

@@ -10,6 +10,7 @@ use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Fi
 use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::agent_sign;
 use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text, is_run};
@@ -1056,7 +1057,7 @@ fn driver_option(look: &Look, driver: &'static Driver, chosen: bool) -> El {
         .w(166.0)
         .px(10.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .items_center()
         .border(1.0, if chosen { look.text } else { look.line })
         .hover_fill(look.hover)

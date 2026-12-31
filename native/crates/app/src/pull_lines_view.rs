@@ -7,6 +7,7 @@ use rune_kit::diff::Annotation;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::comments::{self, Held};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
@@ -32,7 +33,7 @@ fn card_of(look: &Look) -> El {
         .my(8.0)
         .padding(10.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .fill(look.raised)
 }

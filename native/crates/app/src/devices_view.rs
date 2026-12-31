@@ -12,6 +12,7 @@ use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
 };
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::devices::{DeviceTab, FLOAT_OVER, Live, MenuOf};
 use crate::app::right::Surface;
@@ -516,7 +517,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
                         .gap(10.0)
                         .px(16.0)
                         .py(16.0)
-                        .radius(12.0)
+                        .radius(values::CARD)
                         .fill(look.card)
                         .border(1.0, look.edge)
                         .children(body),
@@ -651,7 +652,7 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
                     .child(text(label).font(TINY).color(look.section))
                     .child(
                         col()
-                            .radius(10.0)
+                            .radius(values::ROW_CARD)
                             .fill(look.card)
                             .border(1.0, look.edge)
                             .children(rows),
@@ -768,7 +769,7 @@ fn notices(look: &Look, main: &Main, service: &Service) -> Vec<El> {
                 .gap(4.0)
                 .px(12.0)
                 .py(8.0)
-                .radius(10.0)
+                .radius(values::ROW_CARD)
                 .border(1.0, look.waiting)
                 .child(
                     row()
@@ -1000,7 +1001,7 @@ fn note(look: &Look, main: &Main, service: &Service, host: &Host) -> Option<El> 
             .gap(8.0)
             .px(12.0)
             .py(10.0)
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .border(1.0, look.edge)
             .child(icon(mark, 16.0).color(colour))
             .child(

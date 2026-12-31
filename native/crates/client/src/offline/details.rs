@@ -95,7 +95,8 @@ pub fn stages(host: &str, failure: &Failure) -> Vec<Stage> {
         &[Hop::Device, Hop::Machine]
     };
     let at = way.iter().position(|one| *one == hop(failure));
-    let known = failure.stop.hop.is_some();
+    // That there is no internet is what it looks like, and not seen.
+    let known = failure.stop.hop.is_some() && failure.stop.cause != Some(Cause::NoInternet);
     let stage = |(place, one): (usize, &Hop)| Stage {
         name: match one {
             Hop::Device => "This device".to_owned(),
@@ -208,6 +209,12 @@ fn steps(host: &str, failure: &Failure) -> Vec<String> {
             vec![format!("Make sure {host} is awake and online."), check]
         }
         Cause::Ssh(how) => over_ssh(host, how),
+        Cause::NoNetwork => over_ssh(host, OverSsh::NoNetwork),
+        Cause::NoInternet => vec![
+            "See whether a page opens in the browser. If none does, look at the Wi-Fi or the router.".to_owned(),
+            "Some networks want a sign-in in the browser first.".to_owned(),
+            "A VPN, a firewall or a DNS filter can be the reason too.".to_owned(),
+        ],
     }
 }
 
