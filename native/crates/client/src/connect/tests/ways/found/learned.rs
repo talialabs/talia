@@ -846,7 +846,7 @@ impl Learns {
         self.comes("all of them", |one| one.learned().len() == origins.len())
             .await;
         // Each is renewed once after that. If the clock moved while one of them is, that one would be
-        // let go, or left alone for longer than a test waits.
+        // left alone for longer than a test waits.
         let is_renewed = |one: &Self, origin: &String| {
             let all = one.stage.there.redeemed.lock().expect("redeemed");
             all.iter().filter(|(at, _)| at == host(origin)).count() > 1
@@ -858,9 +858,53 @@ impl Learns {
         doors
     }
 
+    /// How many were renewed after this.
+    fn renewed_since(&self, then: i64) -> usize {
+        let all = self.learned();
+        all.iter().filter(|way| way.last > then).count()
+    }
+
+    /// Whether the machine has yet to answer one who asks for a session.
+    fn asks_still(&self) -> bool {
+        let answered = self.stage.there.redeemed.lock().expect("redeemed").len();
+        self.stage.times(REDEEMED) > answered
+    }
+
     fn has(&self, origin: &str) -> bool {
         self.learned().iter().any(|way| way.found.origin == origin)
     }
+}
+
+/// The computer slept while a session was asked for, so the machine does not take that proof. The
+/// session is as good as before, and no other address takes its place.
+#[tokio::test]
+async fn a_proof_that_comes_too_late_costs_no_address() {
+    let mut learns = Learns::new().await;
+    let near = learns.near.clone();
+    let doors = learns.many().await;
+    // Another one is told in their place: it is learned as soon as one of them is let go.
+    tells(&learns.stage.there, &[&near]);
+    learns.hears(2).await;
+    assert!(!learns.has(&near));
+    let first = learns.learned()[0].last;
+    let at_home = host(&doors[0].0).split(':').next().expect("a name");
+    let held = format!("{REDEEMED} at {at_home}");
+    learns.stage.there.holds(&held);
+    learns.stage.there.later(2 * DAY);
+    learns.client.act(Action::RetryNow);
+    learns.comes("a renewal", Learns::asks_still).await;
+    learns.stage.there.later(DAY);
+    learns.stage.there.lets_go(&held);
+    // One after the other: it is over once the others are renewed.
+    let then = first + 2 * DAY * 1000;
+    learns
+        .comes("the others", |one| {
+            one.renewed_since(then) >= doors.len() - 1
+        })
+        .await;
+    assert!(!learns.has(&near));
+    assert_eq!(learns.learned().len(), doors.len());
+    learns.nothing_was_mixed();
 }
 
 /// A machine whose number at home changes again and again. What is told no longer makes room.
@@ -906,14 +950,11 @@ async fn over_an_unencrypted_address_none_goes_because_it_is_not_told() {
     learns.stage.there.later(20 * DAY);
     learns.client.act(Action::RetryNow);
     let first = before[0].last;
-    let noted = |one: &Learns| {
-        let all = one.learned();
-        all.iter()
-            .filter(|way| way.last > first + 19 * DAY * 1000)
-            .count()
-    };
+    let then = first + 19 * DAY * 1000;
     learns
-        .comes("the renewals", |one| noted(one) == doors.len() - 1)
+        .comes("the renewals", |one| {
+            one.renewed_since(then) == doors.len() - 1
+        })
         .await;
     assert!(!learns.has(&near));
     learns.stage.there.later(12 * DAY);
