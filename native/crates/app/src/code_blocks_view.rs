@@ -15,6 +15,7 @@ use rune_kit::mermaid::{self, FenceState};
 use rune_kit::{Markdown, Menu, MenuItem, Placement};
 use talia_native_client::code_blocks::table::{self, Format};
 use talia_native_client::code_blocks::{self, Fence};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::code_blocks::State;
@@ -47,23 +48,21 @@ pub fn table_button(look: &Look, table: &str, source: &str, state: &State) -> El
     let label = if copied { "Copied" } else { "Copy table" };
     let open = state.table_menu().is_some_and(|(of, _)| of == table);
     let (key, source) = (table.to_owned(), source.to_owned());
-    let button = el()
-        .key("copy-table")
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    let sign = if copied { &icons::CHECK } else { &icons::COPY };
+    let button = IconButton::new(sign, label)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(12.0)
         .help(label)
+        .on(open)
+        .build(look.paint())
+        .key("copy-table")
         .expanded(open)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_table_menu(&key, &source);
             }
-        })
-        .child(icon(if copied { &icons::CHECK } else { &icons::COPY }, 12.0).color(look.muted));
+        });
     Menu::new(table)
         .trigger(button)
         .open(open)
