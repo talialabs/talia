@@ -158,8 +158,11 @@ pub(crate) fn host_button(look: &Look, main: &Main) -> El {
         .variant(Variant::Outline)
         .icon(&icons::PLUG)
         .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(14.0)
         .build(look.paint())
         .key("pull-host")
+        // As "Sort", "Filters" and "Views" beside it.
+        .fill(look.raised)
         .label(label);
     dropper(button, Dropdown::Host, "pull-host", main)
 }

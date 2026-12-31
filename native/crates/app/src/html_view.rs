@@ -91,17 +91,24 @@ fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
     let large = page.clone();
     let pane = spot.pane;
     let open = IconButton::new(&icons::MAXIMIZE, format!("Open {} full screen", page.title))
-        .variant(Variant::Secondary)
         .icon_size(14.0)
         .help("Open full screen")
         .build(look.paint())
         .key("enlarge")
-        .group_opacity(0.0, 1.0)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.enlarge_page(pane, large.clone());
             }
         });
+    // A page has any colour: the button is seen on each by a ground and a line of its own.
+    let open = el()
+        .key("ground")
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .group_opacity(0.0, 1.0)
+        .child(open);
     rune::row()
         .key("corner")
         .absolute(0.0, 8.0)

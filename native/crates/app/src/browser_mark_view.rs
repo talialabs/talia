@@ -42,6 +42,7 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let button = IconButton::new(&icons::POINTER, name)
         .size(Square::Xs)
         .icon_size(14.0)
+        .icon_color(if on { look.text } else { look.muted })
         .on(on)
         .build(look.paint())
         .key("browser-pick")

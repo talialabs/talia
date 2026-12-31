@@ -148,6 +148,7 @@ fn of(
 ) -> El {
     IconButton::new(sign, name)
         .icon_size(16.0)
+        .icon_color(if on { look.text } else { look.muted })
         .on(on)
         .unavailable(!there)
         .build(look.paint())
