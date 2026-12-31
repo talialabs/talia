@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::io::{Read as _, Write as _};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,13 +11,16 @@ use rune::{Env, Runtime, TextEdit};
 use talia_native::app::connect::Who;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, closing};
+use talia_native::web_engine::tab::Profile;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::browser::here::Own;
 use talia_native_client::connect::{Account, Place};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::ssh::Options;
 use talia_native_client::unsent::{Message, Shelf, Unsent};
 use talia_native_client::{Session, Store, Vault};
 use tempfile::TempDir;
+use tokio::sync::Semaphore;
 
 use crate::FRAME;
 use crate::server::{now, until};
@@ -582,8 +586,226 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
         runtime.find("connect-nothing").is_some()
     });
     assert_eq!(stage.there.count(&delete), 1);
-    // The saved server stays, as in the web app.
-    assert_eq!(saved(&stage).len(), 2);
+    // It goes from this device too, and nothing is told of it twice.
+    until(&mut runtime, "the one that was paired", |_| {
+        saved(&stage) == [("workshop".to_owned(), "Workshop".to_owned())]
+    });
+    some_frames(&mut runtime);
+    let said = format!("{:?}", runtime.elements());
+    assert!(!said.contains("is gone from this device"), "{said}");
+}
+
+/// The person takes the machine out of the account on another device, and this app hears of it.
+fn taken_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
+    stage.there.unlinked.store(true, Ordering::SeqCst);
+    asks_again(runtime);
+}
+
+#[test]
+fn a_machine_that_is_taken_out_on_another_device_goes_and_comes_back_with_its_drafts() {
+    let stage = Stage::new();
+    let draft = Unsent {
+        thread: "thread-1".to_owned(),
+        written: Message {
+            text: "Half a message".to_owned(),
+            ..Message::default()
+        },
+        ..Unsent::default()
+    };
+    let (mut shelf, _) = Shelf::open(&stage.store(), MACHINE);
+    shelf.keep(&[draft]).expect("written");
+    drop(shelf);
+    let mut runtime = at_the_machine(&stage);
+    keeps_pages(&stage);
+    // The service fails: that says nothing about the machine.
+    let list = "/v1/environments".to_owned();
+    let fails = (500, serde_json::json!({}));
+    let instead = || stage.there.instead.lock().expect("the answers");
+    instead().insert(list.clone(), fails);
+    taken_out_elsewhere(&stage, &mut runtime);
+    asks_again(&mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+
+    instead().remove(&list);
+    asks_again(&mut runtime);
+    until(&mut runtime, "the end of it", |runtime| {
+        runtime.state.main().is_none()
+    });
+    assert_eq!(saved(&stage), []);
+    let said = runtime.state.machines.said().expect("it is told");
+    assert!(said.contains("taken out of your Talia Connect"), "{said}");
+    let (shelf, kept) = Shelf::open(&stage.store(), MACHINE);
+    let words: Vec<_> = kept.iter().map(|one| one.written.text.as_str()).collect();
+    assert_eq!(words, ["Half a message"]);
+    drop(shelf);
+
+    // Nothing that is here was deleted by what was done there.
+    assert!(pages_are_kept(&stage));
+
+    stage.there.unlinked.store(false, Ordering::SeqCst);
+    asks_again(&mut runtime);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    assert_eq!(saved(&stage).len(), 1);
+    assert!(pages_are_kept(&stage));
+}
+
+/// Where the pages of the machine keep what they do on this computer.
+fn pages(stage: &Stage) -> PathBuf {
+    let profiles = stage.store().browser_folder().join("profiles");
+    Profile::folder_of(&profiles, MACHINE)
+}
+
+fn keeps_pages(stage: &Stage) {
+    let own = Own {
+        environment: MACHINE,
+        epoch: "1",
+        tab: "tab-1",
+    };
+    stage.store().keep_own_tab(own, true).expect("written");
+    std::fs::create_dir_all(pages(stage)).expect("a folder");
+    std::fs::write(pages(stage).join("cookies"), "made up").expect("written");
+}
+
+/// All of it or nothing.
+fn pages_are_kept(stage: &Stage) -> bool {
+    let tabs = !stage.store().own_tabs(MACHINE, "1").is_empty();
+    assert_eq!(tabs, pages(stage).join("cookies").exists());
+    tabs
+}
+
+#[test]
+fn what_the_pages_of_a_machine_kept_that_was_taken_out_goes_with_the_sign_in() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    keeps_pages(&stage);
+    taken_out_elsewhere(&stage, &mut runtime);
+    until(&mut runtime, "the end of it", |_| saved(&stage).is_empty());
+    some_frames(&mut runtime);
+    assert!(pages_are_kept(&stage));
+
+    // Also when the app was closed in between.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "who it is", |runtime| {
+        runtime.state.connect_who().is_some()
+    });
+    asks_again(&mut runtime);
+    assert!(pages_are_kept(&stage));
+    runtime.state.sign_out_of_connect();
+    until(&mut runtime, "the end of the pages", |_| {
+        !pages(&stage).exists()
+    });
+    assert!(!pages_are_kept(&stage));
+    until_forgotten(&stage, &mut runtime);
+}
+
+/// Another device links it again at that moment, or the first answer was of before.
+#[test]
+fn a_machine_that_is_back_in_the_second_list_does_not_go() {
+    const LIST: &str = "/v1/environments";
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    let quiet = |runtime: &Runtime<App>| !runtime.state.asks_connect();
+    until(&mut runtime, "the answer to what was asked before", quiet);
+    let before = stage.there.count(LIST);
+    // The first goes through, and the second waits.
+    let one = Arc::new(Semaphore::new(1));
+    { stage.there.held.lock().expect("what waits") }.insert(LIST.to_owned(), one);
+    stage.there.unlinked.store(true, Ordering::SeqCst);
+    runtime.state.refresh_connect();
+    until(&mut runtime, "the second question", |_| {
+        stage.there.count(LIST) == before + 2
+    });
+    assert_eq!(saved(&stage).len(), 1);
+    stage.there.unlinked.store(false, Ordering::SeqCst);
+    stage.there.lets_go(LIST);
+    until(&mut runtime, "the answer", quiet);
+    some_frames(&mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+    assert!(is_connected(&runtime, MACHINE));
+}
+
+/// The app does not use an address of another service. The machine is in the account all the same.
+#[test]
+fn a_machine_that_is_listed_with_an_address_that_is_not_used_does_not_go() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    let at = "http://machine.example.org/";
+    let list = serde_json::json!({"environments": [{
+        "environmentId": MACHINE, "label": "A machine", "linkedAt": "2026-12-26T10:00:00.000Z",
+        "endpoint": {"httpBaseUrl": at, "wsBaseUrl": at, "providerKind": "cloudflare_tunnel"},
+    }]});
+    { stage.there.instead.lock().expect("the answers") }
+        .insert("/v1/environments".to_owned(), (200, list));
+    asks_again(&mut runtime);
+    asks_again(&mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+}
+
+/// It goes on without the account, so nothing is said of an end, whatever is on its screen.
+#[test]
+fn a_machine_that_was_paired_directly_too_stays_and_nothing_is_said() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    let [machine] = stage.store().machines().try_into().expect("one machine");
+    let direct = serde_json::json!({ MACHINE: {"account": machine.origin, "ways": [{
+        "origin": "http://192.168.1.20:3773", "link": "link-1", "token": "made-up",
+        "expiresAt": now() + 86_400_000, "sure": true,
+    }]}});
+    let file = stage.folder.path().join("app/direct.json");
+    std::fs::write(file, direct.to_string()).expect("written");
+    write_on_an_issue(&mut runtime, "Half a comment");
+    taken_out_elsewhere(&stage, &mut runtime);
+    asks_again(&mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+    let main = runtime.state.main_mut().expect("its screen");
+    let said = format!("{:?}", main.notices_said());
+    assert!(!said.contains("not connected any more"), "{said}");
+    assert!(!said.contains("is gone"), "{said}");
+}
+
+#[test]
+fn a_machine_that_is_switched_off_is_told_when_it_goes_and_comes_back_switched_off() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    runtime.update(|app, tx| app.press_switch(MACHINE, tx));
+    until(&mut runtime, "it is off", |runtime| {
+        runtime.state.is_switched_off(MACHINE) && !is_connected(runtime, MACHINE)
+    });
+    taken_out_elsewhere(&stage, &mut runtime);
+    until(&mut runtime, "the end of it", |_| saved(&stage).is_empty());
+    some_frames(&mut runtime);
+    let said = runtime.state.machines.said().expect("it is told");
+    assert!(said.contains("taken out of your Talia Connect"), "{said}");
+    stage.there.unlinked.store(false, Ordering::SeqCst);
+    asks_again(&mut runtime);
+    until(&mut runtime, "it is back", |_| saved(&stage).len() == 1);
+    some_frames(&mut runtime);
+    assert!(runtime.state.is_switched_off(MACHINE));
+}
+
+#[test]
+fn a_machine_that_is_taken_out_stays_for_unsaved_work_and_is_not_asked_about_again_and_again() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    write_on_an_issue(&mut runtime, "Half a comment");
+    taken_out_elsewhere(&stage, &mut runtime);
+    asks_again(&mut runtime);
+    let asked = stage.there.count("/v1/environments");
+    some_frames(&mut runtime);
+    some_frames(&mut runtime);
+    assert_eq!(stage.there.count("/v1/environments"), asked);
+    assert_eq!(saved(&stage).len(), 1);
+    let words = written_on_an_issue(&runtime);
+    assert_eq!(words.as_deref(), Some("Half a comment"));
+    // It does not go under the hand that cuts the words out, but once it is left.
+    write_on_an_issue(&mut runtime, "");
+    some_frames(&mut runtime);
+    assert!(runtime.state.main().is_some());
+    runtime.state.add_machine();
+    until(&mut runtime, "the end of it", |_| saved(&stage).is_empty());
 }
 
 #[test]

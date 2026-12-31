@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::WakeKey;
+use talia_native_client::events;
 use talia_native_client::footnotes;
 use talia_native_client::issues::{self, Detail, Reference};
 use talia_native_client::link_subject::{self, Subject};
 use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
 use talia_native_client::preferences;
 use talia_native_client::quotes::{self, Part, Selector};
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Item, Kind};
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
 use talia_native_client::trackers;
@@ -157,7 +158,7 @@ pub struct State {
     threads: HashMap<String, Read<Metadata>>,
     /// The thread links of each row, by key, as of its version.
     named: HashMap<String, (u64, Vec<ThreadLink>)>,
-    /// What the chips of each row with thread links say, hashed.
+    /// What the chips of each row with threads say and are drawn with, hashed.
     stamps: HashMap<String, u64>,
 }
 
@@ -189,6 +190,47 @@ fn pull_key(pull: &Pull) -> String {
         "{}/{}/{}#{}",
         pull.project, pull.host, pull.repository, pull.number
     )
+}
+
+/// The words of an answer, whose links are looked up.
+fn answered(item: &Item) -> Option<&str> {
+    match &item.kind {
+        Kind::Assistant { text, .. } | Kind::SentMessage(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// The words in which threads are chips.
+fn words_of(item: &Item) -> Option<&str> {
+    match &item.kind {
+        Kind::User { text, .. } => Some(text),
+        _ => answered(item),
+    }
+}
+
+/// The thread links of the row `key`, read again only when its `version` is another.
+fn links_of<'a>(
+    named: &'a mut HashMap<String, (u64, Vec<ThreadLink>)>,
+    key: &str,
+    version: u64,
+    item: &Item,
+    origins: &[&str],
+) -> &'a [ThreadLink] {
+    let Some(words) = words_of(item) else {
+        return &[];
+    };
+    if named.get(key).is_none_or(|(known, _)| *known != version) {
+        let found = links::thread_links(words, origins);
+        named.insert(key.to_owned(), (version, found));
+    }
+    named.get(key).map_or(&[], |(_, found)| &found[..])
+}
+
+fn note(stamps: &mut HashMap<String, u64>, key: &str, stamp: Option<u64>) {
+    match stamp {
+        Some(stamp) => stamps.insert(key.to_owned(), stamp),
+        None => stamps.remove(key),
+    };
 }
 
 fn web(url: &str) -> bool {
@@ -356,6 +398,15 @@ impl Main {
         let project = project?;
         let mut projects = self.view.shell.projects.iter();
         projects.find(|one| one.id == project).map(|one| &**one)
+    }
+
+    /// The project of a thread of the list.
+    pub(crate) fn project_of_thread(&self, thread: &str) -> Option<&wire::Project> {
+        let row = self.view.shell.thread(thread)?;
+        let mut projects = self.view.shell.projects.iter();
+        projects
+            .find(|one| one.id == row.project_id)
+            .map(|one| &**one)
     }
 
     /// The words of an answer with each thread link saying what the web app's chip says.
@@ -531,52 +582,47 @@ impl Main {
         self.follow_links();
     }
 
-    /// Looks through the answers that are new or have changed for links to threads: asks the
-    /// server, once, for those the list does not hold, and notes what each row's chips say.
+    /// Looks through the messages that are new or have changed for threads: asks the server, once,
+    /// for those that answers link and the list does not hold, and notes what each row's chips say
+    /// and which icons they have. Also after an icon has changed or its picture has come: a row is
+    /// drawn again only when what is noted of it is another.
     pub(super) fn follow_links(&mut self) {
         let mut wanted = Vec::new();
+        let mut trackers = false;
         let mut named = std::mem::take(&mut self.links.named);
-        let rows = std::mem::take(&mut self.rows);
-        for entry in &rows {
+        let mut stamps = std::mem::take(&mut self.links.stamps);
+        for entry in &self.rows {
             let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
                 continue;
             };
-            let (Kind::Assistant { text: words, .. } | Kind::SentMessage(words)) = &item.kind
-            else {
-                continue;
-            };
             let key = entry.row.key();
-            if named
-                .get(key)
-                .is_none_or(|(version, _)| *version != entry.version)
-            {
-                let found = links::thread_links(words, &self.origins());
-                self.links.wants_trackers |= links::may_link_linear(words);
-                named.insert(key.to_owned(), (entry.version, found));
+            let new = (named.get(key)).is_none_or(|(version, _)| *version != entry.version);
+            let links = links_of(&mut named, key, entry.version, item, &self.origins());
+            if let Some(words) = answered(item) {
+                trackers |= new && links::may_link_linear(words);
+                self.unlisted(links, &mut wanted);
             }
-            let Some((_, found)) = named.get(key).filter(|(_, found)| !found.is_empty()) else {
+            note(&mut stamps, key, self.link_stamp(item, links));
+        }
+        for row in self.every_side_row() {
+            let (Row::Item(item) | Row::Answer(item) | Row::Member(item)) = row else {
                 continue;
             };
-            let own = self.environment_id();
-            let mut stamp = DefaultHasher::new();
-            for link in found {
-                for (environment, id) in link.candidates(own) {
-                    let listed = self.view.shell.thread(&id).is_some()
-                        || self.threads.row(&id).is_some()
-                        || self.links.threads.contains_key(&id);
-                    if environment == own && !listed && !wanted.contains(&id) {
-                        wanted.push(id);
-                    }
-                }
-                self.thread_chip(link, None).hash(&mut stamp);
-                let project = self.chip_project(link);
-                let drawn = project.map(|project| icon::version(self, &project.id));
-                drawn.hash(&mut stamp);
-            }
-            self.links.stamps.insert(key.to_owned(), stamp.finish());
+            // These rows have no version of their own.
+            let mut version = DefaultHasher::new();
+            words_of(item).hash(&mut version);
+            let links = links_of(
+                &mut named,
+                row.key(),
+                version.finish(),
+                item,
+                &self.origins(),
+            );
+            note(&mut stamps, row.key(), self.link_stamp(item, links));
         }
         self.links.named = named;
-        self.rows = rows;
+        self.links.stamps = stamps;
+        self.links.wants_trackers |= trackers;
         self.read_link_trackers();
         if wanted.is_empty() {
             return;
@@ -612,6 +658,44 @@ impl Main {
                 main.each_pane(Self::follow_links);
             }
         });
+    }
+
+    /// Adds the threads of these links that neither the list nor the server's answers hold.
+    fn unlisted(&self, links: &[ThreadLink], wanted: &mut Vec<String>) {
+        let own = self.environment_id();
+        for (environment, id) in links.iter().flat_map(|link| link.candidates(own)) {
+            let listed = self.view.shell.thread(&id).is_some()
+                || self.threads.row(&id).is_some()
+                || self.links.threads.contains_key(&id);
+            if environment == own && !listed && !wanted.contains(&id) {
+                wanted.push(id);
+            }
+        }
+    }
+
+    /// What the message's chips of threads say and are drawn with; none for one without any.
+    fn link_stamp(&self, item: &Item, links: &[ThreadLink]) -> Option<u64> {
+        let given = match &item.kind {
+            Kind::User { context, .. } => Some(context),
+            _ => None,
+        };
+        let mut given = given.into_iter().flat_map(events::threads).peekable();
+        if links.is_empty() && given.peek().is_none() {
+            return None;
+        }
+        let mut stamp = DefaultHasher::new();
+        for link in links {
+            self.thread_chip(link, None).hash(&mut stamp);
+            let project = self.chip_project(link);
+            let drawn = project.map(|project| icon::version(self, &project.id));
+            drawn.hash(&mut stamp);
+        }
+        for thread in given {
+            let project = self.project_of_thread(thread);
+            let drawn = project.map(|project| icon::version(self, &project.id));
+            drawn.hash(&mut stamp);
+        }
+        Some(stamp.finish())
     }
 
     /// The pointer is on a link, or has left the links of the message. Returns when to look again.

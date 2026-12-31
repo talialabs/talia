@@ -16,7 +16,7 @@ use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::floats::Floats as _;
 use crate::icons;
-use crate::issues_view::{button, chevron, entry, page_notice, scrolls, tool};
+use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls, tool};
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
@@ -624,13 +624,10 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
             for project in main.projects_in_order(&main.view.shell.projects) {
                 let on = filter.project_id.as_ref() == Some(&project.id);
                 let id = project.id.clone();
-                rows.push(
-                    entry(look, format!("pull-project:{id}"), &project.title, Some(on)).on_press(
-                        move |app: &mut App| {
-                            act(app, |main| main.set_pull_project(Some(id.clone())));
-                        },
-                    ),
-                );
+                let line = project_entry(look, main, format!("pull-project:{id}"), project, on);
+                rows.push(line.on_press(move |app: &mut App| {
+                    act(app, |main| main.set_pull_project(Some(id.clone())));
+                }));
             }
             rows
         }

@@ -1042,3 +1042,17 @@ fn a_side_chats_picture_is_drawn_anew_when_its_folder_is_known() {
     assert!(says(&runtime, "Loading image"));
     assert!(!says(&runtime, "Image unavailable · The dock"));
 }
+
+#[test]
+fn a_threads_card_has_the_icon_of_its_project() {
+    let mut runtime = scene_timed("links-icons", || CLOCK.with(Cell::get));
+    crate::project_icons::give_fish(&mut runtime);
+    let fish = |runtime: &Runtime<App>| {
+        let texts = runtime.elements().into_iter().filter_map(|one| one.text);
+        texts.filter(|one| one == "🐟").count()
+    };
+    let before = fish(&runtime);
+    rest_on(&mut runtime, "t3-thread://v1/t4");
+    later(&mut runtime, 400);
+    assert_eq!(fish(&runtime), before + 1);
+}

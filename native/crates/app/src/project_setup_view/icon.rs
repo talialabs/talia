@@ -1,6 +1,7 @@
 //! A project's icon, as every list draws it (`ProjectFavicon`): the one that was chosen, else the
 //! picture the server found, else the letters of its name; the same for every copy of the project
-//! (`app::project_icons`).
+//! (`app::project_icons`). A project is always given by its server and its id, never by its name: a
+//! list may call it otherwise, and two servers may each have one of that name.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -11,8 +12,8 @@ use talia_native_client::project_setup::offered::COLORS;
 use talia_native_client::wire;
 
 use super::lucide::{ALIASES, ICONS};
-use crate::app::Main;
 use crate::app::project_icons::Shown;
+use crate::app::{App, Main};
 use crate::look::Look;
 use crate::project_mark;
 
@@ -46,7 +47,7 @@ pub(crate) fn shade(look: &Look, color: &str) -> Color {
 }
 
 /// The letters that stand for a project of this name, and their colour.
-pub(crate) fn letters(look: &Look, title: &str) -> (String, Color) {
+fn letters(look: &Look, title: &str) -> (String, Color) {
     (icon::monogram(title), shade(look, icon::color(title)))
 }
 
@@ -85,7 +86,16 @@ pub(crate) fn chosen(look: &Look, one: &Chosen, size: f32) -> El {
     }
 }
 
-/// The icon of a project of the list; nothing for one the list does not have.
+/// The icon of a project of this server; nothing for one that is not there.
+pub(crate) fn on(app: &App, look: &Look, server: &str, project: &str, size: f32) -> El {
+    match app.server_screen(server) {
+        Some(screen) => of(look, screen, project, size),
+        None => el().w(size).h(size),
+    }
+}
+
+/// The icon of a project of the server `main` is the screen of; nothing for one its list does not
+/// have.
 pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
     let mut projects = main.view.shell.projects.iter();
     let Some(project) = projects.find(|one| one.id == project) else {
@@ -119,13 +129,13 @@ pub(crate) fn mark(look: &Look, main: &Main, project: &wire::Project) -> Option<
     project_mark::mark(&letters, ink)
 }
 
-/// The icon of the project of this name, for a place that has no more of it.
-pub(crate) fn named(look: &Look, main: &Main, title: &str, size: f32) -> El {
-    let mut projects = main.view.shell.projects.iter();
-    match projects.find(|one| one.title == title) {
-        Some(project) => of(look, main, &project.id, size),
-        None => tile(look, &icon::monogram(title), icon::color(title), size),
+/// [`of`], and for a project that the list no longer has the letters of the `title` that is still
+/// known: the archive's, whose answer is another than the list's.
+pub(crate) fn of_archived(look: &Look, main: &Main, project: &str, title: &str, size: f32) -> El {
+    if main.view.shell.projects.iter().any(|one| one.id == project) {
+        return of(look, main, project, size);
     }
+    tile(look, &icon::monogram(title), icon::color(title), size)
 }
 
 /// The icon of the project a thread of the list belongs to.
