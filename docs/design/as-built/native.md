@@ -3620,13 +3620,15 @@ thread and the width of the list stay.
   - **No network:** the system says so, and this computer has no number in any (`transport::leads_out`). The system goes
     by the way to the internet: with a number, or with a machine at home connected, it counts as "no internet". Numbers
     of bridges without a card beneath (Docker, libvirt) and Tailscale's do not count; those of another VPN do.
-  - **No internet:** Talia Connect and the list of releases both did not answer within five minutes, and nothing on the
+  - **No internet:** Talia Connect and the list of releases both did not answer within eleven minutes, and nothing on the
     internet answered since. It says "seems". A person's own machines never show it, however many are silent: they may
     be off. So it is seldom said: only with a sign-in at Talia's own Talia Connect and where releases are looked for.
+    The list is asked every ten minutes, so the words stay through a long outage.
   - An answer counts from anywhere, also a refusal or a certificate that is not taken. A silence counts only where
     the caller names itself as a `Witness` (`Trust::asking`): pictures and icons in a thread do not.
   - The first answer ends it, and so do another network, a sleep and the time. Only an answer has machines tried, at
-    most once in a minute: those that the internet was blamed for, and none that was given up.
+    most once in a minute, also when the words ran out before it: those that the internet was blamed for and those over
+    SSH, and none that was given up.
   - A machine that is connected over more than the home network proves that there is internet, but not in the first
     16 seconds after the network went. SSH is no proof and is not blamed on the internet: nobody knows where it leads.
   - It takes the place of a failure that is a silence (`Failure::of_the_network`), never of an answer. This computer's

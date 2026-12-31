@@ -541,6 +541,20 @@ fn without_internet_it_says_so_and_the_first_answer_ends_it_and_has_it_tried() {
     assert_eq!(wakes(&runtime).len(), before + 2);
 }
 
+/// Its words are its own again by then, and it may be in the middle of a long wait.
+#[test]
+fn an_answer_long_after_the_words_ran_out_has_it_tried_too() {
+    let mut runtime = scene("offline-no-internet");
+    let before = wakes(&runtime).len();
+    runtime.state.internet.heard.runs_out();
+    settle(&mut runtime);
+    let service = Some("Talia Connect does not answer.");
+    assert_eq!(reason(&runtime).as_deref(), service);
+    assert_eq!(wakes(&runtime).len(), before);
+    answers(&mut runtime);
+    assert_eq!(wakes(&runtime)[before..], [Wake::Network]);
+}
+
 /// Nobody blamed the internet for it, and another attempt would only be refused again.
 #[test]
 fn an_internet_that_is_back_revives_nothing_that_was_given_up() {

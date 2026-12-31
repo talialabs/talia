@@ -26,6 +26,8 @@ pub struct State {
     tried: Option<Millis>,
     /// When the system said that the network went.
     went: Option<Millis>,
+    /// What [`State::in_a_network`] said, and when: that reads every interface.
+    looked: Option<(Millis, bool)>,
 }
 
 pub(super) const WAKE: WakeKey = WakeKey::new(300);
@@ -36,6 +38,9 @@ const DOUBTED: Millis = 16_000;
 /// An internet that comes and goes has the machines tried no more often than this. Between, each
 /// goes by its own waits.
 const AGAIN: Millis = 60_000;
+/// The numbers are read again after this, too: one can come from a network without a way to the
+/// internet, and of that the system says nothing.
+const LOOKED: Millis = 5_000;
 
 impl Default for State {
     fn default() -> Self {
@@ -45,6 +50,7 @@ impl Default for State {
             returns: 0,
             tried: None,
             went: None,
+            looked: None,
         }
     }
 }
@@ -139,15 +145,25 @@ impl App {
         reached
     }
 
+    fn is_in_a_network(&mut self) -> bool {
+        let now = self.time();
+        let kept = { self.internet.looked }.filter(|(at, _)| (0..LOOKED).contains(&(now - at)));
+        let (_, is_in) = kept.unwrap_or_else(|| (now, (self.internet.in_a_network)()));
+        if kept.is_none() {
+            self.internet.looked = Some((now, is_in));
+        }
+        is_in
+    }
+
     /// What is wrong with this computer's network. None where nothing is, or nobody can tell: a
     /// machine that is connected from farther away says more than all else.
-    fn network_trouble(&self) -> Option<Cause> {
+    fn network_trouble(&mut self) -> Option<Cause> {
         let reached = self.reached();
         if reached.farther {
             return None;
         }
         if self.is_offline() {
-            let has_one = reached.at_home || (self.internet.in_a_network)();
+            let has_one = reached.at_home || self.is_in_a_network();
             return Some(if has_one {
                 Cause::NoInternet
             } else {
@@ -183,13 +199,16 @@ impl App {
         }
         let mut changed = false;
         for (main, explained) in self.every_screen_mut().zip(all) {
-            let was_it = main.lacks_network();
             changed |= main.network_explains(trouble.filter(|_| explained));
             // Never one that the internet was not blamed for, nor one that was given up.
-            if again && was_it && !main.lacks_network() {
+            if again && main.was_cut_off() {
                 main.tries_anew();
                 main.act(Action::Wake(Wake::Network));
             }
+        }
+        // Nothing is said of these, but they may have waited for the same. None that was given up.
+        if again {
+            self.ssh_woke(Wake::Network);
         }
         changed
     }
@@ -198,13 +217,11 @@ impl App {
     pub(super) fn on_new_network(&mut self) {
         self.forget_internet();
         self.internet.went = self.is_offline().then(|| self.time());
-        let blamed: Vec<bool> = { self.screens_by_id() }
-            .map(|(_, main)| main.lacks_network())
-            .collect();
+        self.internet.looked = None;
         // At once: a machine is not blamed for what is over, or has just begun.
         self.tend_internet();
-        for (main, was_it) in self.every_screen_mut().zip(blamed) {
-            if was_it && !main.lacks_network() {
+        for main in self.every_screen_mut() {
+            if main.was_cut_off() {
                 main.tries_anew();
             }
         }

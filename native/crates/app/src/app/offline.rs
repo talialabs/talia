@@ -44,6 +44,8 @@ pub struct State {
     reason: Option<Failure>,
     /// The same, or that nothing can be tried, where this computer's own network explains it.
     here: Option<Failure>,
+    /// That was so at some time since it was last connected or given up.
+    blamed: bool,
     /// It was given up, and somebody has it tried again: what was wrong may be over.
     anew: bool,
     /// "Details" of it stand open, here and in the row of the server.
@@ -185,6 +187,7 @@ impl Main {
             Connection::Connected { .. } => {
                 offline.since = None;
                 offline.away = None;
+                offline.blamed = false;
                 offline.reason = None;
                 offline.anew = false;
                 offline.changed = None;
@@ -200,6 +203,7 @@ impl Main {
             Connection::Blocked { reason, .. } => {
                 offline.reason = Some(reason.clone());
                 offline.anew = true;
+                offline.blamed = false;
                 offline.lost = true;
             }
         }
@@ -329,12 +333,19 @@ impl Main {
         });
         let is_new = self.offline.here != here;
         self.offline.here = here;
+        self.offline.blamed |= self.lacks_network();
         is_new
     }
 
     /// This computer's network was why the last attempt failed. That is over, and the next one begins.
     pub(super) fn tries_anew(&mut self) {
         self.offline.reason = None;
+        self.offline.blamed = false;
+    }
+
+    /// Whether this computer's network was why, at some time in this outage, and is not now.
+    pub(super) fn was_cut_off(&self) -> bool {
+        self.offline.blamed && !self.lacks_network()
     }
 
     /// Why it is not reached, for a line that has the machine's name already.

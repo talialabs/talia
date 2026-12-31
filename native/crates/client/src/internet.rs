@@ -16,9 +16,9 @@ use url::Url;
 
 /// Where something answered this lately, others that do not are at fault themselves.
 const ANSWERED: Duration = Duration::from_secs(30);
-/// What did not answer longer ago says nothing of now. The list of releases is asked again two
-/// minutes after a failure.
-const COUNTS: Duration = Duration::from_secs(5 * 60);
+/// What did not answer longer ago says nothing of now. The list of releases is asked every ten
+/// minutes and may take half of one to fail: so the words stay the same through a long outage.
+const COUNTS: Duration = Duration::from_secs(11 * 60);
 /// A connection that was given up sooner says nothing: it may have been needed no longer.
 const PATIENT: Duration = Duration::from_secs(5);
 
@@ -42,7 +42,7 @@ struct Known {
     /// Who did not answer, and when that was last seen. Empty after an answer.
     silent: HashMap<Witness, Instant>,
     answered: Option<Instant>,
-    /// How often an answer came while it was gone.
+    /// How often an answer came after all witnesses were silent, however long before.
     returns: u64,
     /// Counts the networks: what began on one says nothing of the next.
     network: u64,
@@ -83,23 +83,31 @@ impl Internet {
         self.known().gone_for(Instant::now())
     }
 
-    /// How often it came back: something answered while it was gone.
+    /// How often it came back: something answered after nobody did. Also where [`Internet::gone_for`]
+    /// has run out: what is no longer said may still have been so.
     #[must_use]
     pub fn returns(&self) -> u64 {
         self.known().returns
     }
 
-    /// `tells` is called when an answer or a silence changes whether it is gone.
+    /// `tells` is called when whether it is gone is changed by what is heard, and when it comes back.
     pub fn on_change(&self, tells: Tells) {
         self.known().tells = Some(tells);
     }
 
     /// This computer is on another network, or on none, or it slept.
     pub fn new_network(&self) {
-        let mut known = self.known();
-        known.silent.clear();
-        known.answered = None;
-        known.network += 1;
+        let tells = {
+            let mut known = self.known();
+            let was = known.gone_for(Instant::now()).is_some();
+            known.silent.clear();
+            known.answered = None;
+            known.network += 1;
+            { known.tells.clone() }.filter(|_| was)
+        };
+        if let Some(tells) = tells {
+            tells();
+        }
     }
 
     /// Something at `address` answered.
@@ -117,6 +125,14 @@ impl Internet {
         }
     }
 
+    /// For a test: the silences are so old that they are no longer said.
+    #[doc(hidden)]
+    pub fn runs_out(&self) {
+        for at in self.known().silent.values_mut() {
+            *at = at.checked_sub(COUNTS).unwrap_or(*at);
+        }
+    }
+
     /// Something answered, or this witness did not.
     fn hears(&self, silent: Option<Witness>, now: Instant, network: Option<u64>) {
         let tells = {
@@ -125,18 +141,20 @@ impl Internet {
                 return;
             }
             let was = known.gone_for(now).is_some();
+            let mut is_back = false;
             if let Some(witness) = silent {
                 let since = known.answered.map(|at| now.saturating_duration_since(at));
                 if since.is_none_or(|since| since >= ANSWERED) {
                     known.silent.insert(witness, now);
                 }
             } else {
+                is_back = WITNESSES.iter().all(|one| known.silent.contains_key(one));
                 known.silent.clear();
                 known.answered = Some(now);
-                known.returns += u64::from(was);
+                known.returns += u64::from(is_back);
             }
             let is = known.gone_for(now).is_some();
-            { known.tells.clone() }.filter(|_| is != was)
+            { known.tells.clone() }.filter(|_| is_back || is != was)
         };
         if let Some(tells) = tells {
             tells();
@@ -159,7 +177,9 @@ impl Internet {
 pub(crate) struct Try {
     internet: Internet,
     /// Not told yet. Never for an address of this computer, a network at home or a VPN, nor for one
-    /// without encryption, where the page of a hotel's network answers in the server's name.
+    /// without encryption, where the page of a hotel's network answers in the server's name. Whoever
+    /// takes the call counts, before any certificate: a hotel's gateway that does so for every
+    /// address passes for the internet, and then nothing is claimed.
     waits: bool,
     witness: Option<Witness>,
     network: u64,
@@ -255,7 +275,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn it_runs_out_by_itself_and_that_is_no_return() {
+    async fn it_runs_out_by_itself_and_an_answer_after_that_is_a_return() {
         let internet = Internet::default();
         internet.silent(LIST, Some(Releases));
         tokio::time::advance(COUNTS / 2).await;
@@ -263,8 +283,30 @@ mod tests {
         assert_eq!(internet.gone_for(), Some(COUNTS / 2));
         tokio::time::advance(COUNTS / 2).await;
         assert!(!internet.is_gone(), "the first may be back since");
-        internet.answered(&url(SERVICE));
         assert_eq!(internet.returns(), 0);
+        let told = Arc::new(Mutex::new(0));
+        let count = Arc::clone(&told);
+        internet.on_change(Arc::new(move || *count.lock().expect("a count") += 1));
+        internet.answered(&url(SERVICE));
+        assert_eq!(internet.returns(), 1);
+        internet.answered(&url(SERVICE));
+        assert_eq!(internet.returns(), 1);
+        assert_eq!(*told.lock().expect("a count"), 1);
+    }
+
+    /// The list is asked every ten minutes and fails late, Talia Connect more often.
+    #[tokio::test(start_paused = true)]
+    async fn it_stays_gone_through_a_long_outage() {
+        let internet = Internet::default();
+        internet.lose();
+        for _ in 0..6 {
+            for _ in 0..2 {
+                tokio::time::advance(Duration::from_secs(5 * 60 + 15)).await;
+                assert!(internet.is_gone());
+                internet.silent(SERVICE, Some(Connect));
+            }
+            internet.silent(LIST, Some(Releases));
+        }
     }
 
     #[test]
