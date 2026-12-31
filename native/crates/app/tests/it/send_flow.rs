@@ -22,6 +22,7 @@ use talia_native_client::thread::{
 };
 use talia_native_client::threads::Mode;
 use talia_native_client::timeline::Row;
+use talia_native_client::turns::banners::RunStop;
 use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Beside, Call, Event, NOT_REACHED, News, Refusal, View};
 
@@ -1868,4 +1869,209 @@ fn a_visit_that_is_refused_leaves_it_done() {
         assert_eq!(listed.as_deref(), Some("Done"), "frame {frame}");
         time_goes_on(&mut runtime);
     }
+}
+
+/// Where the answer stands while its turn ends, and the line that its work leaves.
+struct Closes {
+    /// The upper edge of its words in each frame, from the last one of the turn on.
+    answer: Vec<f32>,
+    /// The upper edge of the line, from the end on.
+    line: Vec<f32>,
+    /// The upper edge of what is read further up.
+    read: Vec<f32>,
+}
+
+/// The answer's words, as [`writes`] has them.
+const ANSWER: &str = "The lamp is lit.";
+
+/// What stands further up in a thread that is longer than the window.
+fn earlier(number: usize) -> String {
+    format!("Entry {number} of the log")
+}
+
+/// A turn with steps ends, in a thread with so many entries before it. The view is scrolled up by
+/// `up`.
+fn closes(entries: usize, up: f32, reduced: bool) -> Closes {
+    let (mut runtime, _) = runs_on(SIZE, true);
+    runtime.set_system_reduced_motion(reduced);
+    server_says(&mut runtime, |thread, _| {
+        let old = thread.items.to_vec();
+        let of = |is: fn(&Kind) -> bool, id: String, run: &str| {
+            let mut item = { old.iter().find(|item| is(&item.kind)) }
+                .map(|item| Item::clone(item))
+                .expect("one to go by");
+            (item.id, item.run, item.message) = (id, Some(run.to_owned()), None);
+            item
+        };
+        let asks = |id: &str, run: &str| {
+            Arc::new(of(|kind| matches!(kind, Kind::User { .. }), id.into(), run))
+        };
+        let step = |id: &str| {
+            let is_step = |kind: &Kind| matches!(kind, Kind::Tool(_));
+            Arc::new(of(is_step, id.into(), "run"))
+        };
+        let says = |id: String, run: &str, words: String| {
+            let mut item = of(|kind| matches!(kind, Kind::Assistant { .. }), id, run);
+            item.kind = Kind::Assistant {
+                text: words,
+                streaming: false,
+            };
+            Arc::new(item)
+        };
+        let mut items = Vec::new();
+        if entries > 0 {
+            items.push(asks("log-asked", "r1"));
+        }
+        let log: Vec<String> = (0..entries).map(earlier).collect();
+        items.extend((entries > 0).then(|| says("log".into(), "r1", log.join("\n\n"))));
+        items.push(asks("asked", "run"));
+        items.push(step("first-step"));
+        let words = "It is dark up here. I look for the matches.";
+        items.push(says("on-the-way".into(), "run", words.into()));
+        items.push(step("second-step"));
+        thread.items = items.into();
+        writes(thread, true, RunStatus::Running);
+    });
+    settle(&mut runtime);
+    if up > 0.0 {
+        runtime.wheel(700.0, 300.0, up);
+        settle(&mut runtime);
+    }
+    let read = earlier(entries.saturating_sub(12));
+    let top = |all: &[ElementInfo], words: &str| {
+        { all.iter() }
+            .filter(|one| one.path.contains("/timeline/") && !one.exiting && is_seen(one))
+            .find(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
+            .map(|one| one.rect[1])
+    };
+    let mut seen = Closes {
+        answer: Vec::new(),
+        line: Vec::new(),
+        read: Vec::new(),
+    };
+    let mut line = Line::new(&runtime);
+    for frame in 0..40 {
+        if frame == 0 {
+            line.says(|thread, _| writes(thread, false, RunStatus::Running));
+        }
+        if frame == 3 {
+            line.says(|thread, row| {
+                writes(thread, false, RunStatus::Completed);
+                listed(row, "ended and seen");
+            });
+        }
+        line.frame(&mut runtime);
+        let all = runtime.elements();
+        let folds = keyed(&all, "fold");
+        let own = { folds.iter() }.rfind(|one| one.path.contains("/timeline/") && is_seen(one));
+        let steps = |id: &str| keyed(&all, id).into_iter().any(is_seen);
+        if frame >= 2 {
+            seen.answer.extend(top(&all, ANSWER));
+        }
+        if frame >= 3 {
+            assert!(!steps("on-the-way"), "frame {frame}: the work is there");
+            seen.line.extend(own.map(|one| one.rect[1]));
+        }
+        seen.read.extend(top(&all, &read));
+    }
+    seen
+}
+
+fn stands(places: &[f32]) -> bool {
+    places
+        .windows(2)
+        .all(|two| (two[1] - two[0]).abs() < STANDS)
+}
+
+/// The steps make room for the line that says how long they took, and the answer, which one reads,
+/// goes up once and at one pace: it does not jump.
+#[test]
+fn the_work_closes_in_one_movement() {
+    let Closes { answer, line, .. } = closes(0, 0.0, false);
+    assert_eq!((answer.len(), line.len()), (38, 37), "{answer:?} {line:?}");
+    assert!(stands(&line), "{line:?}");
+    let far = answer[0] - answer[answer.len() - 1];
+    assert!(far > 30.0, "{answer:?}");
+    // Two tenths of a second are twelve frames.
+    let most = far / 9.0;
+    for (at, two) in answer.windows(2).enumerate() {
+        let by = two[0] - two[1];
+        assert!((-0.1..most).contains(&by), "step {at}: {answer:?}");
+    }
+    assert!(stands(&answer[16..]), "{answer:?}");
+    assert!(answer[8] > answer[16] + STANDS, "{answer:?}");
+}
+
+#[test]
+fn the_work_closes_at_once_where_motion_is_reduced() {
+    let Closes { answer, line, .. } = closes(0, 0.0, true);
+    assert_eq!((answer.len(), line.len()), (38, 37), "{answer:?} {line:?}");
+    assert!(answer[0] - answer[1] > 30.0, "{answer:?}");
+    assert!(stands(&answer[1..]) && stands(&line), "{answer:?} {line:?}");
+}
+
+/// The end of what one follows stays where it is, and the pill leaves as much room as the line
+/// under the answer takes.
+#[test]
+fn the_end_of_a_long_thread_stays_when_the_work_closes() {
+    let Closes { answer, .. } = closes(60, 0.0, false);
+    assert_eq!(answer.len(), 38);
+    assert!(stands(&answer), "{answer:?}");
+    assert!((answer[0] - answer[37]).abs() < STANDS, "{answer:?}");
+}
+
+#[test]
+fn what_is_read_further_up_stays_when_the_work_closes() {
+    let Closes { read, .. } = closes(60, 400.0, false);
+    assert_eq!(read.len(), 40, "{read:?}");
+    assert!(stands(&read), "{read:?}");
+    assert!((read[0] - read[39]).abs() < STANDS, "{read:?}");
+}
+
+/// Stop is pressed, and the server says that it stops: the pill has its words from the first frame
+/// on, and is never an empty box.
+#[test]
+fn the_pill_is_never_empty_while_a_turn_stops() {
+    let (mut runtime, _) = runs_on(SIZE, true);
+    runtime.click("stop");
+    let mut said = Vec::new();
+    for frame in 0..20 {
+        if frame == 2 {
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("paired");
+                let mut view = main.view.clone();
+                say_in(&mut view, |thread, _| {
+                    thread.stop = Some(RunStop {
+                        run: "run".into(),
+                        unresponsive: false,
+                        requested: Some(NOW + 3_000),
+                        background: false,
+                    });
+                });
+                main.show_at_once(view);
+            });
+        }
+        time_goes_on(&mut runtime);
+        runtime.frame(FRAME);
+        let all = runtime.elements();
+        let key = main_of(&runtime).pill_key();
+        let pill = one(&all, &key, frame);
+        let words = |one: &&ElementInfo| {
+            let words = one.text.as_deref().unwrap_or_default();
+            matches!(words, "Writing" | "Stopping") && one.path.starts_with(&pill.path)
+        };
+        let there: Vec<_> = all
+            .iter()
+            .filter(words)
+            .filter(|one| !one.exiting)
+            .collect();
+        let [words] = there.as_slice() else {
+            panic!("frame {frame}: {} times words", there.len());
+        };
+        let seen = words.opacity * words.layer_opacity;
+        assert!(seen > 0.99, "frame {frame}: the words at {seen}");
+        said.push(words.text.clone().unwrap_or_default());
+    }
+    said.dedup();
+    assert_eq!(said, ["Writing", "Stopping"]);
 }

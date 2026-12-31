@@ -107,6 +107,7 @@ impl Main {
                 }
             }
         }
+        let closes = { self.whole.working }.and_then(|_| fold_closes::closes(&self.rows, &rows));
         self.revision += 1;
         let revision = self.revision;
         let mut before = std::mem::take(&mut self.rows);
@@ -138,6 +139,10 @@ impl Main {
         });
         self.rows = entries.collect();
         self.whole = Whole::of(&self.rows);
+        self.work_closes = match closes {
+            Some(at) => Some(fold_closes::Closing::new(&self.rows, at)),
+            None => { self.work_closes.take() }.and_then(|closing| closing.follow(&self.rows)),
+        };
         self.refold_side();
         self.follow_children();
         self.navigate_refold();

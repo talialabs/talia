@@ -33,6 +33,11 @@ each value stands the file and the line it is from. The colours are the app's (`
 - Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
   and `still_since` keeps a press off it while it moves.
+- Another: the work of a turn that ends (`app/fold_closes.rs`). Its steps go and the line that says
+  how long they took is there, in one frame, but the answer under them is what one reads just then,
+  and would be somewhere else in the next one: it goes up once, by an offset, in `UNFOLD`. Where the
+  thread is longer than the window its end does not move at all, and one who has scrolled up keeps
+  what one reads.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
