@@ -26,7 +26,7 @@ use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::fold;
-use talia_native_parts::list::{self, Moves, Rows};
+use talia_native_parts::list::{self, Moves, Pointed, Rows};
 use talia_native_parts::values::{USUAL, even};
 
 use crate::agent_sign;
@@ -102,6 +102,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
         app.rows.away();
+        app.low_limit_room.away();
         return rail(main, look);
     }
     let all = app.one_list(main);
@@ -267,8 +268,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(first)
         .children(second)
         .child(short.unwrap_or_else(|| {
-            app.rows
-                .viewport(moved(col().key("thread-list")), [INSET, 0.0])
+            let viewport = moved(col().key("thread-list"));
+            let viewport = app.rows.viewport(viewport, [INSET, 0.0]);
+            app.low_limit_room
+                .hears_scrolling(viewport)
                 .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
                     app.carry_over(hover.point().is_some(), tx);
                     app.aim_in_cards();
@@ -293,7 +296,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .children(shelves.into_iter().flatten())
         }))
         .children(updates_view::sidebar(look, main))
-        .children(low_limits_view::view(app, look, main))
+        .children(low_limits_view::view(app, look, main, wide))
         .children(environments::lost(app, look))
         .child(
             pages_view::footer(app, look, main)
@@ -675,7 +678,7 @@ fn cards(
             (
                 (shown.mark.map(|mark| mark as u8), shown.recedes),
                 thread.section as u8,
-                thread.pinned,
+                (thread.pinned, thread.pending),
                 (thread.settled, lit, snoozable, held, glance::woke(thread)),
                 it.server.as_ref(),
                 (one_line, draft),
@@ -1104,7 +1107,9 @@ pub(crate) struct Row<'a> {
     pub(crate) lit: bool,
 }
 
-pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
+/// `said`: what stands at the end of its first line, for one who hears the list. It is drawn where
+/// the buttons come, and what is drawn there is not read out.
+pub(crate) fn surface(look: &Look, row: El, it: Row, said: &str) -> El {
     let Row {
         thread,
         server,
@@ -1128,9 +1133,11 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         .key("card")
         .role("listitem")
         .label(format!(
-            "{}, {}",
+            "{}, {}{}{}",
             thread.title,
-            shown.mark.map_or("idle", Mark::spoken)
+            shown.mark.map_or("idle", Mark::spoken),
+            if said.is_empty() { "" } else { ", " },
+            said,
         ))
         .focus_selected(chosen)
         // A stop of Tab before its buttons: Return and Space open it, the Menu key and Shift+F10
@@ -1161,6 +1168,12 @@ pub(crate) struct ThreadDrag {
 /// row that the list has just moved (the web app's shift guard).
 pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
     tx.press_point().is_none() || pointer_counts(app, server, thread)
+}
+
+/// The same for a line of the list that is no thread of a server: a heading, a draft.
+pub(crate) fn line_counts(app: &App, tx: &Tx) -> bool {
+    let stands = |main: &Main| main.list_stands(app.time());
+    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(stands)
 }
 
 /// The same for what is known to come from the pointer: Rune does not say where a drag began.
@@ -1445,7 +1458,8 @@ fn card(
         swept,
         lit,
     } = it;
-    let whole = chosen || carried || field.is_some();
+    let renames = field.is_some();
+    let whole = chosen || carried || renames;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -1489,30 +1503,27 @@ fn card(
         let ends = layout.time_in_corner() || layout.hides(Item::Time);
         match hint {
             Some(keys) if ends => jump_hint(look, corner, keys),
-            _ if held && ends => corner.opacity(0.0),
-            _ if carried => corner,
-            _ if ends => list::at_once(list::under(corner)),
             _ => corner,
         }
     };
-    // Over the first line, and as much of it as they need, under the pointer and while the
-    // keyboard is in the row, which a press of the pointer alone does not count as.
-    let buttons = (when != DELETING && !carried).then(|| {
-        let buttons = row()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h(20.0)
-            .justify_end()
-            .child(actions(look, server, thread, snoozable, draft));
-        if hint.is_some() || swept.is_some() {
-            buttons.opacity(0.0)
+    // At the end of the first line under the pointer and while the keyboard is in the row, which a
+    // press of the pointer alone does not count as. A title that is being written has none.
+    let pointed = (when != DELETING && !carried && !renames).then(|| {
+        let when = if hint.is_some() || swept.is_some() {
+            Pointed::Never
         } else if held {
-            buttons
+            Pointed::Always
         } else {
-            list::at_once(list::over(buttons))
-        }
+            Pointed::Pointer
+        };
+        (actions(look, server, thread, snoozable, draft), when)
     });
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
+    let ends = layout.time_in_corner() || layout.hides(Item::Time);
+    // A word such as "Working", which the row's name has, stands in place of the age.
+    let aged = shown.mark.is_none() && !layout.hides(Item::Time);
+    let when = if aged { when } else { "" };
+    let said = said_at_end(thread, when, ends && pointed.is_some());
     let pieces = Pieces {
         thread,
         environment,
@@ -1527,12 +1538,13 @@ fn card(
         pull: signs.pull,
         issues: signs.issues,
         agent,
-        buttons,
+        buttons: None,
+        pointed,
     };
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
     let lines = at_work(lines, whole, shown);
     let body = col().min_h(height).px(10.0).py(8.0).child(lines);
-    surface(look, body, it)
+    surface(look, body, it, said)
 }
 
 /// What a row shows. While its agent works it is 70 % there, and whole under the pointer: there is
@@ -1587,16 +1599,31 @@ pub(crate) fn folder_lines(
         issues: signs.issues,
         agent: agent_sign::row_signs(look, main, thread),
         buttons: None,
+        pointed: None,
     };
     row_layout_view::folder_lines(look, layout, marks, outline, pieces)
 }
+
+/// The words of a row's corner beside its state, which the row says itself where its buttons are
+/// `offered` in the corner's place. Elsewhere the corner is read out as it is drawn.
+pub(crate) fn said_at_end<'a>(thread: &ThreadRow, when: &'a str, offered: bool) -> &'a str {
+    if !offered {
+        ""
+    } else if thread.pending {
+        SYNCS
+    } else {
+        when
+    }
+}
+
+const SYNCS: &str = "Waiting to sync with its environment";
 
 /// What a row says while a change of it waits for its server (`PendingSyncLabel`).
 pub(crate) fn waits_to_sync(look: &Look) -> El {
     text("Pending")
         .font(TINY_MEDIUM)
         .color(look.muted)
-        .label("Waiting to sync with its environment")
+        .label(SYNCS)
 }
 
 /// The pen of a thread that something is written in.
@@ -1892,7 +1919,7 @@ fn slim(
                 }
             },
         );
-    surface(look, line, it)
+    surface(look, line, it, "")
 }
 
 /// The keys that open the row, over what the slot holds, which keeps its width

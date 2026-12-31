@@ -130,7 +130,7 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
     settle(&mut runtime);
     // A settle that cannot be sent to its server waits for it, and its row says so. The row is of the
     // kept list, which is read beside the first server's and can come after it.
-    press_once_live(&mut runtime, "two/card/row-settle");
+    press_once_live(&mut runtime, "two/card/row-buttons/row-settle");
     // The answer comes from the connection's own thread, which no count of frames waits for.
     until(&mut runtime, "the waiting change", |runtime| {
         let kept = runtime.state.machines.parked(&id_b).expect("beside");
@@ -174,7 +174,7 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
     let mut runtime = started(&store);
     until(&mut runtime, "both servers' threads", |runtime| {
-        open(runtime) == Some("two") && runtime.find("one/card/row-settle").is_some()
+        open(runtime) == Some("two") && runtime.find("one/card/row-buttons/row-settle").is_some()
     });
     until_beside_is_live(&mut runtime, &id_a);
     let stays = |runtime: &Runtime<App>| {
@@ -183,17 +183,18 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     };
 
     // Its buttons.
-    runtime.click("one/card/row-settle");
+    runtime.click("one/card/row-buttons/row-settle");
     // It is offered back though its server is not shown.
     until(&mut runtime, "the offer, and the row gone", |runtime| {
         runtime.find("undo-last").is_some() && runtime.find("one/card").is_none()
     });
     runtime.click("undo-last");
     until(&mut runtime, "taken back by Undo", |runtime| {
-        runtime.find("one/card/row-settle").is_some() && runtime.find("undo-last").is_none()
+        runtime.find("one/card/row-buttons/row-settle").is_some()
+            && runtime.find("undo-last").is_none()
     });
     assert_eq!(open(&runtime), Some("two"));
-    press_once_live(&mut runtime, "one/card/row-settle");
+    press_once_live(&mut runtime, "one/card/row-buttons/row-settle");
     until(&mut runtime, "it is settled", |runtime| {
         runtime.find("one/card").is_none()
     });
@@ -202,7 +203,7 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     settle(&mut runtime);
     press_once_live(&mut runtime, "one/card/row-back");
     until(&mut runtime, "it is back", |runtime| {
-        runtime.find("one/card/row-settle").is_some()
+        runtime.find("one/card/row-buttons/row-settle").is_some()
     });
     stays(&runtime);
 
@@ -1097,7 +1098,7 @@ fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
     let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
     let mut runtime = started(&store);
     until(&mut runtime, "both servers' threads", |runtime| {
-        open(runtime) == Some("two") && runtime.find("one/card/row-settle").is_some()
+        open(runtime) == Some("two") && runtime.find("one/card/row-buttons/row-settle").is_some()
     });
     until_beside_is_live(&mut runtime, &id_a);
     settle(&mut runtime);
@@ -1117,7 +1118,10 @@ fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
     }
     until_beside_is_live(&mut runtime, upper.1);
     wait_out_a_double_click(&mut runtime);
-    press_once_live(&mut runtime, &format!("{}/card/row-settle", lower.0));
+    press_once_live(
+        &mut runtime,
+        &format!("{}/card/row-buttons/row-settle", lower.0),
+    );
     until(
         &mut runtime,
         "the next one, of the other server",
@@ -1128,7 +1132,10 @@ fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
     // None is left: a new thread, where the settled one was.
     until_beside_is_live(&mut runtime, lower.1);
     wait_out_a_double_click(&mut runtime);
-    press_once_live(&mut runtime, &format!("{}/card/row-settle", upper.0));
+    press_once_live(
+        &mut runtime,
+        &format!("{}/card/row-buttons/row-settle", upper.0),
+    );
     until(&mut runtime, "a new thread", |runtime| {
         runtime
             .state

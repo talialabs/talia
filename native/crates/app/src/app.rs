@@ -116,7 +116,7 @@ pub mod links;
 mod lists_watch;
 pub mod live_html;
 pub mod local_env;
-mod low_limits;
+pub(crate) mod low_limits;
 pub mod machine_menu;
 pub mod machines;
 pub mod machines_map;
@@ -557,6 +557,7 @@ pub struct App {
     pub(crate) spread: spread::State,
     /// The low limits the thread list no longer warns of.
     hidden_limits: Vec<Hidden>,
+    pub(crate) low_limit_room: Rc<low_limits::Room>,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -1020,6 +1021,7 @@ impl App {
             short: short_list::State::default(),
             spread: spread::State::default(),
             hidden_limits: store.hidden_limits(),
+            low_limit_room: Rc::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             connect: connect::State::default(),
@@ -2037,6 +2039,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.drop_unseen_switch();
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
+    changed |= low_limits::tick(app, now, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
