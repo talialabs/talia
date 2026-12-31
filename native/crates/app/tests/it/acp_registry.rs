@@ -7,7 +7,7 @@ use talia_native::app::providers::{Scope, Text};
 use talia_native_client::Action;
 
 use crate::providers::{WHOLE, answer, press, sized, words_of};
-use crate::window::actions;
+use crate::window::{actions, main_of};
 
 const SEARCH: &str = "server.searchAcpRegistry";
 const PREPARE: &str = "server.prepareAcpRegistryAgent";
@@ -38,6 +38,13 @@ fn found() -> Value {
     ]})
 }
 
+/// Whether another provider cannot be chosen now.
+fn held(runtime: &Runtime<App>) -> Option<bool> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some("add-driver-codex"))
+        .map(|one| one.disabled)
+}
+
 /// "Add provider" with "Show more" open and the registry's first list in it.
 fn open() -> Runtime<App> {
     let mut runtime = sized("settings-providers", WHOLE);
@@ -63,6 +70,12 @@ fn a_picked_agent_is_prepared_and_added_under_its_name() {
     let before = actions(&runtime).len();
     runtime.click("registry-add-goose");
     assert_eq!(actions(&runtime).len(), before, "asked once");
+    // The wizard waits for this one: the others are seen dimmed, and a press does nothing.
+    let driver = main_of(&runtime).adding_provider().map(|one| one.driver);
+    press(&mut runtime, "add-driver-codex");
+    let now = main_of(&runtime).adding_provider().map(|one| one.driver);
+    assert_eq!(now, driver);
+    assert_eq!(held(&runtime), Some(true));
 
     let prepared = json!({"agentId": "goose", "version": "1.3.0", "distribution": "binary",
         "prepared": true});
@@ -89,8 +102,10 @@ fn an_agent_that_cannot_be_prepared_says_why_and_stays_to_be_tried_again() {
     let mut runtime = open();
     press(&mut runtime, "registry-add-goose");
     let (number, _) = called(&runtime, PREPARE);
+    assert_eq!(held(&runtime), Some(true));
     answer(&mut runtime, number, Err("No room is left for it."));
     assert!(said(&runtime, "No room is left for it."));
+    assert_eq!(held(&runtime), Some(false), "another can be chosen again");
     assert!(said(&runtime, "Add Goose"));
     press(&mut runtime, "registry-add-goose");
     let (again, _) = called(&runtime, PREPARE);

@@ -47,8 +47,8 @@ const KINDS: &[Kind] = &[
     (
         "choice",
         choices,
-        "for one of a few, or a button that stays pressed, the parts Segmented, Chips and \
-         ChoiceCard are coming: take those (docs/design/design-system.md)",
+        "take Segmented or Chips of talia_native_parts::choices, or ChoiceCard of \
+         talia_native_parts::choice_card",
     ),
 ];
 

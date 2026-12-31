@@ -178,17 +178,7 @@ pub(crate) fn open(
         random: Arc::clone(&adapter.host.random),
         memory: adapter.memory.clone(),
     });
-    let (out, mut waiting) = mpsc::unbounded_channel();
-    // Upstream's queue has no limit; the forwarder gives the consumer its
-    // bounded stream without making anyone here wait.
-    let (sender, receiver) = mpsc::channel(256);
-    tokio::spawn(async move {
-        while let Some(event) = waiting.recv().await {
-            if sender.send(event).await.is_err() {
-                break;
-            }
-        }
-    });
+    let (out, reported) = mpsc::unbounded_channel();
     let shared = Arc::new(Shared {
         transcripts: Transcripts::new(adapter.instance.env.clone()),
         session,
@@ -224,7 +214,7 @@ pub(crate) fn open(
     ));
     Ok(OpenAdapterSession {
         runtime: Arc::new(runtime::ClaudeSession::new(shared)),
-        events: receiver,
+        events: reported,
     })
 }
 
