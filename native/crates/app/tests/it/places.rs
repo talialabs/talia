@@ -849,6 +849,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     runtime.click("remove-project");
     settle(&mut runtime);
     std::thread::sleep(READ);
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     until(&mut runtime, "the removal", |runtime| {
         let main = main_of(runtime);
@@ -867,6 +868,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     runtime.click("remove-project");
     settle(&mut runtime);
     std::thread::sleep(READ);
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     until(
         &mut runtime,
@@ -1002,6 +1004,7 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     runtime.click("remove-project");
     settle(&mut runtime);
     wait();
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     settle(&mut runtime);
     // It cannot be called back once it is sent.
@@ -1027,6 +1030,7 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     runtime.click("remove-project");
     settle(&mut runtime);
     wait();
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     settle(&mut runtime);
     answer(&mut runtime, "projects.mutate", json!({}));
@@ -1202,6 +1206,7 @@ fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
     runtime.click("remove-project");
     settle(&mut runtime);
     wait();
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     settle(&mut runtime);
     runtime.click("hide-project");
@@ -1226,6 +1231,7 @@ fn a_removal_without_a_connection_says_that_nothing_was_done() {
     runtime.click("remove-project");
     settle(&mut runtime);
     wait();
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     settle(&mut runtime);
     let number = asked(&runtime, "projects.mutate")
@@ -1317,6 +1323,7 @@ fn a_clone_that_failed_is_tried_again_or_its_project_removed() {
     settle(&mut runtime);
     assert!(runtime.find("project-question").is_some());
     wait();
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
@@ -1404,12 +1411,16 @@ fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
     folders(&mut runtime, "~/", &["notes", "work"]);
     press(&mut runtime, Key::Down);
     let keys = if cfg!(target_os = "macos") {
-        "⌘ ↵"
+        "Command Enter"
     } else {
-        "Ctrl ↵"
+        "Ctrl Enter"
     };
     let elements = runtime.elements();
-    assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
+    assert!(
+        elements
+            .iter()
+            .any(|one| one.label.as_deref() == Some(keys))
+    );
 }
 
 /// The list of one thread is not made again from the words of another.

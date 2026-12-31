@@ -443,6 +443,22 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - The send button keeps its look until Stop takes its place, in a side chat too: until the server
   tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
+- The first message of a new thread: from the press on, the page, the tab and the details card are the
+  thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
+  the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
+  with its default of no panel animation (`resolveDraftHeroState`). The tab has the title the server
+  is told, the card the branch it was asked to start from, which takes no press yet. When it is
+  refused the page it was written on comes back.
+- The server answers the launch before a new worktree is made, and the list then has the thread in the
+  project's own folder and without a branch. Until the folder is there `Main::makes_worktree` keeps
+  "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
+  would be that of the project's folder (`Main::branch_waits`).
+- A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. Nothing
+  runs yet when it is sent off, so whether it is queued or steers is decided when it goes
+  (`Held::idle`).
+- Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
+  chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 
@@ -1390,7 +1406,10 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 - The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
   and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
   this user's processes only, ends when stopped, signed out, removed, or with the app). A connection made while the server
-  is away waits for it up to 10 s, then goes over the way there is by then. Every forward of every paired
+  is away, or over a way that is dead without the app knowing yet, waits for the next one up to 10 s
+  (`Keys::socket_when_connected`, also for the browser's `door.rs`). A 502 to 504, or one of Cloudflare's 520 to 530, says that the way is
+  dead too (`Stop::is_of_the_way`). A program that hangs up before it has said anything is let go at once; what one has said still goes there.
+  A forward that is being made can be stopped at its button and in the palette, and holds up no other. Every forward of every paired
   server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
 - A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
 - What fills the context: the parts under "Context", closed at first.
@@ -3621,6 +3640,15 @@ thread and the width of the list stay.
   the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
+- What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
+  those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
+  pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
+  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server, over a
+  metered line, or for a window that is not seen. On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
+  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden, and when the connection is lost.
+    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes.
+  - The limits: 40 threads and 10 MB in an hour of each machine, and 1 MB a thread, over Talia Connect too. The client counts the bytes as they were on the line, packed (`View::brought`), and with them what the
+    pointer loaded ahead. A server sends a thread in one go, so what is left of one that was too large still arrives. It is counted, and nothing more is asked for until there is room for a whole thread again.
 - Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
   app does not notice it either, and neither does a connection that comes back.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the

@@ -61,6 +61,8 @@ struct Menu {
 struct Held {
     thread: String,
     queue: bool,
+    /// Nothing ran when the person pressed, so that there was nothing to queue behind or to steer.
+    idle: bool,
     then: Option<Then>,
     /// What was to be sent. A change to it takes the send back.
     message: Written,
@@ -111,6 +113,7 @@ impl Main {
         let held = Held {
             thread: thread.to_owned(),
             queue,
+            idle: self.thread_id() == Some(thread) && !self.is_running(),
             then,
             message: self.written_for(thread),
             checkout: self.checkout_runs(thread),
@@ -280,7 +283,12 @@ impl Main {
                 self.notify(Notice::error("Message not sent").text(why));
             }
             Files::Up if open => {
-                self.send_then(tx, held.queue, held.then);
+                let queue = if held.idle {
+                    self.follow_up_queues(false)
+                } else {
+                    held.queue
+                };
+                self.send_then(tx, queue, held.then);
             }
             // Its first message makes a worktree, which is done from the thread only.
             Files::Up
@@ -312,9 +320,15 @@ impl Main {
 
     /// Sends what was written for a thread that is not open.
     fn send_left(&mut self, held: Held) {
-        let (thread, queue, compacts) = (held.thread.as_str(), held.queue, held.compacts);
+        let (thread, compacts) = (held.thread.as_str(), held.compacts);
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
+        };
+        let queue = if held.idle {
+            let asks = row.state == ThreadState::NeedsApproval;
+            talia_native_client::preferences::queues(self.device(), row.is_running(), asks, false)
+        } else {
+            held.queue
         };
         let text = self.drafts.remove(thread).unwrap_or_default();
         let (model, access) = self.take_changes_left(&row, held.model);

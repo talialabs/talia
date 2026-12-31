@@ -4,15 +4,18 @@ use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts::projects::{self, Host};
 use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::Dialog;
 
-use super::pull::button;
-use super::{over, switch_line};
+use super::pull::{button, foot};
+use super::switch_line;
 use crate::app::adding::Machine;
 use crate::app::places::Step;
 use crate::app::starts::create::{Form, Kind};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{composer, icons};
+
+const WIDE: f32 = 520.0;
 
 /// The rows of the first step of the dialog that adds a project.
 pub(crate) fn sources(look: &Look, main: &Main, highlighted: Option<usize>) -> Vec<El> {
@@ -64,63 +67,33 @@ fn close(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// `rows` over the buttons "Cancel" and `words`, which is off while it `waits`.
 fn card(
     look: &Look,
     title: &str,
     sign: &'static rune::Icon,
     machine: Option<&Machine>,
     rows: Vec<El>,
-) -> El {
-    col()
-        .key("making-dialog")
-        .role("dialog")
-        .label(title.to_owned())
-        .w(520.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            app.close_adding();
-        })
-        .child(
-            row()
-                .key("making-head")
-                .gap(8.0)
-                .items_center()
-                .child(icon(sign, 16.0).color(look.text))
-                .child(text(title.to_owned()).font(TITLE).color(look.text)),
-        )
-        .children(machine.map(|machine| crate::add_project::machine(look, machine)))
-        .children(rows)
-}
-
-fn buttons(look: &Look, words: &str, waits: bool, go: fn(&mut Main)) -> El {
-    row()
-        .key("making-buttons")
-        .gap(8.0)
-        .justify_end()
-        .child(button(
-            look,
-            "making-cancel",
-            "Cancel",
-            Variant::Secondary,
-            false,
-            close,
-        ))
-        .child(button(
-            look,
-            "making-go",
-            words,
-            Variant::Default,
-            waits,
-            move |app: &mut App, _: &mut Tx| {
-                app.on_adding(go);
-            },
-        ))
+    (words, waits, go): (&str, bool, fn(&mut Main)),
+) -> Dialog {
+    let cancel = foot(
+        look,
+        "making-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        close,
+    );
+    let go = move |app: &mut App, _: &mut Tx| {
+        app.on_adding(go);
+    };
+    let go = foot(look, "making-go", words, Variant::Default, waits, go);
+    let machine = machine.map(|machine| crate::add_project::machine(look, machine));
+    Dialog::new("making-scrim", "making-dialog", title, App::close_adding)
+        .wide(WIDE)
+        .sign(icon(sign, 16.0).color(look.text))
+        .body(machine.into_iter().chain(rows))
+        .foot([cancel, go])
 }
 
 /// The field of the open form.
@@ -181,7 +154,7 @@ fn new_project(
     machine: Option<&Machine>,
     name: &rune::TextEdit,
     publishes: bool,
-) -> El {
+) -> Dialog {
     let typed = name.text.trim();
     let root = main.new_projects_root().unwrap_or_default();
     let path = (!typed.is_empty()).then(|| projects::preview(root, typed));
@@ -216,13 +189,10 @@ fn new_project(
         publishes,
         path.as_deref().unwrap_or_default(),
     ));
-    rows.push(buttons(
-        look,
-        words,
-        busy || typed.is_empty(),
-        Main::make_project,
-    ));
-    card(look, "New project", &icons::PLUS, machine, rows)
+    let waits = busy || typed.is_empty();
+    let go = (words, waits, Main::make_project as fn(&mut Main));
+    // The name is not lost by a press beside it.
+    card(look, "New project", &icons::PLUS, machine, rows, go).closes_outside(typed.is_empty())
 }
 
 fn lookup(
@@ -231,7 +201,7 @@ fn lookup(
     machine: Option<&Machine>,
     typed: &rune::TextEdit,
     looking: bool,
-) -> El {
+) -> Dialog {
     let title = format!("{} repository", host.label);
     let field = TextInput::new(typed)
         .label(title.clone())
@@ -252,8 +222,9 @@ fn lookup(
             .color(look.muted)
             .wrap(),
     );
-    let rows = vec![field, hint, buttons(look, words, waits, Main::look_up)];
-    card(look, &title, &icons::GLOBE, machine, rows)
+    let go = (words, waits, Main::look_up as fn(&mut Main));
+    let empty = typed.text.trim().is_empty();
+    card(look, &title, &icons::GLOBE, machine, vec![field, hint], go).closes_outside(empty)
 }
 
 /// The open form, over the window.
@@ -274,5 +245,5 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         }) => lookup(look, host, machine, field, *looking),
         None => return,
     };
-    layer.push(over("making-scrim", card));
+    layer.push(card.build(look.paint()));
 }

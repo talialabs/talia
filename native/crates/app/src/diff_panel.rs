@@ -526,14 +526,10 @@ fn sections(look: &Look, main: &Main) -> Vec<El> {
     std::iter::once(all).chain(each).collect()
 }
 
-/// Where a list of the Diff tab opens. Another pane may show a diff too, and a list is placed by
-/// one key only.
-fn place(main: &Main, button: &str) -> String {
-    format!("{}:{button}", main.pane_key())
-}
-
+/// Where a list of the Diff tab opens. Another pane may show a diff too.
 fn at(main: &Main, name: &str, button: El) -> El {
-    row().key(place(main, name)).min_w(0.0).child(button)
+    let place = row().key(pane_view::way_back(main, name));
+    place.min_w(0.0).child(button)
 }
 
 /// What is said in place of files.
@@ -1095,10 +1091,9 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         Menu::Sections => (SECTION, "Repository", 288.0, sections(look, main)),
         Menu::Base => return bases(look, main, close),
     };
-    let anchor = place(main, button);
-    let scrim = crate::floats::scrim("diff-scrim", anchor.clone(), close);
+    let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
     let at = At {
-        anchor: anchor.into(),
+        anchor: pane_view::way_back(main, button).into(),
         side: rune::Side::Bottom,
         align: rune::Align::Start,
     };
@@ -1113,9 +1108,9 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
 /// The list of what the branch's changes are counted against. Its search field has the keyboard, so
 /// it is no menu of the shared parts yet.
 fn bases(look: &Look, main: &Main, close: fn(&mut App)) -> Vec<El> {
-    let anchor = place(main, "diff-base");
-    let back = main.diff().by_keys.then(|| anchor.clone());
-    let scrim = crate::floats::scrim("diff-scrim", anchor.clone(), close);
+    let button = "diff-base";
+    let back = { main.diff().by_keys }.then(|| pane_view::way_back(main, button));
+    let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
     let list = col()
         .key(LIST)
         // It reaches over the thread beside the tab.
@@ -1123,7 +1118,12 @@ fn bases(look: &Look, main: &Main, close: fn(&mut App)) -> Vec<El> {
         .label("Comparison target")
         // Arrows, Home and End go from row to row; Return presses one.
         .focus_group()
-        .anchored(anchor, rune::Side::Bottom, rune::Align::Start, 4.0)
+        .anchored(
+            pane_view::way_back(main, button),
+            rune::Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        )
         .w(290.0)
         .max_h(HIGH)
         .scroll(ScrollSpec {

@@ -259,7 +259,6 @@ const HUNG: &[(&str, usize, &str)] = &[
         1,
         "the key was made with the pane when the field took the caret",
     ),
-    ("diff_panel.rs", 2, "the pane is in the key"),
     ("mentions.rs", 1, "the pane is in the key"),
     ("navigate_view.rs", 4, "the pane is in the key"),
     (
