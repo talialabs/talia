@@ -1270,6 +1270,8 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
         ("Renamed", &Reach::Online, None)
     );
     assert_eq!(roster.tunnels, Some(5));
+    // One more is in the account, at an address that is of no use here.
+    assert_eq!(roster.unusable, ["environment-2"]);
 
     // A look a moment later asks nothing. One after half a minute does.
     let list = "/v1/environments";
