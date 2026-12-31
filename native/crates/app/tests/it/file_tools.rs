@@ -552,6 +552,8 @@ fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
         // Yes to both.
         leave(&mut runtime);
         press(&mut runtime, "parting-yes");
+        // Not as the second press of a double one, whose first said yes to the question before.
+        runtime.frame(1.0);
         runtime.click("quit-lose");
         assert_eq!(runtime.take_shell_request(), Some(gone));
     }

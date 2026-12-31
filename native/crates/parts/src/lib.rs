@@ -9,6 +9,7 @@
 
 pub mod button;
 pub mod checkbox;
+pub mod dialog;
 pub mod fold;
 pub mod list;
 pub mod news;

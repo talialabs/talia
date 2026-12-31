@@ -73,6 +73,31 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
+## Dialogs
+
+The app had 78 cards with the role of a dialog or a question made by hand on 31 December 2026, in
+these forms:
+
+| form | what differed among them | the part |
+|---|---|---|
+| a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
+| a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
+| a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
+| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+
+- `crates/app/tests/it/dialogs_by_hand.txt` has the most each file may have, as with the buttons;
+  `scripts/dialogs-by-hand` lowers the numbers. The first six are moved, the rest follows by area.
+- The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- What says no has the keyboard first. What agrees is an `Act`, which takes no press until it has
+  stood where it is for the time of a double click (0.5 to 1 second), nor after the card grew and
+  moved it. A place's own guards stay beside that.
+- A press beside a dialog closes it only where `closes_outside` says so: not where something typed
+  would be lost. A question never.
+- The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
+  `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
+  the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
+  the window), and the ground is dark without a blur.
+
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;

@@ -3,15 +3,16 @@
 use std::ops::Range;
 
 use rune::{
-    Color, Cursor, El, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon,
-    row, text,
+    Cursor, El, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row,
+    text,
 };
 use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
 use talia_native_client::file_tools::notebook::MAX_BYTES;
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, Viewer, markdown};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::{Act, Question};
 
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
@@ -23,7 +24,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY};
 use crate::tables;
 use crate::{
     browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
@@ -253,67 +254,19 @@ pub fn mark(look: &Look, main: &Main, held: &Held) -> Option<El> {
 /// Asked when the app is to quit and something typed could not be written.
 pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
     let files = app.quit_question()?;
-    let look = &app.look(dark);
     let names: Vec<String> = files.iter().map(named).collect();
     let said = format!("Not saved yet:\n{}", names.join("\n"));
     let (title, lose) = match app.leaving()? {
         Parting::Quit => ("Quit and lose changes?", "Quit and lose the changes"),
         Parting::Close => ("Close and lose changes?", "Close and lose the changes"),
     };
-    let button = |key: &'static str, words: &str, variant, press: fn(&mut App, &mut Tx)| {
-        Button::new(words)
-            .variant(variant)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(press)
-            .key(key)
-            .press_on_return()
-    };
-    let card = col()
-        .key("quit-files")
-        .role("alertdialog")
-        .label(title)
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal_tx(false, |app: &mut App, tx: &mut Tx| app.stay(tx))
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    button("quit-stay", "Stay", Variant::Secondary, |app, tx| {
-                        app.stay(tx);
-                    })
-                    .autofocus(),
-                )
-                .child(button(
-                    "quit-lose",
-                    lose,
-                    Variant::DestructiveOutline,
-                    App::quit_anyway,
-                )),
-        );
+    let stay = |app: &mut App, tx: &mut Tx| app.stay(tx);
+    let no = ("quit-stay", "Stay", stay);
     Some(
-        col()
-            .key("quit-question")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Question::new("quit-question", "quit-files", title, stay, no)
+            .words(said)
+            .act(Act::new("quit-lose", lose, App::quit_anyway).variant(Variant::DestructiveOutline))
+            .build(app.look(dark).paint()),
     )
 }
 

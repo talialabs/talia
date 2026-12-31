@@ -182,3 +182,57 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// How many dialogs and questions each file may still make by hand, as [`BUTTONS`] says it of
+/// buttons; `scripts/dialogs-by-hand` lowers the numbers. Those that stay for good are no such
+/// card: a list to search in, what hangs on a button, what takes the whole window.
+const DIALOGS: &str = include_str!("dialogs_by_hand.txt");
+
+/// How many dialogs and questions `text`, a source without its white space, makes by hand: by their
+/// role, or by a helper of the file's that is given it.
+fn dialogs_by_hand(text: &str) -> usize {
+    let count = |kind: &str| {
+        let given = format!(",\"{kind}\",");
+        let given = text.match_indices(&given);
+        // In a list of roles another one follows.
+        let given = given.filter(|(at, one)| !text[at + one.len()..].starts_with('"'));
+        text.matches(&format!(".role(\"{kind}\")")).count()
+            + text.matches(&format!(".surface(\"{kind}\")")).count()
+            + text.matches(&format!("{{\"{kind}\"}}")).count()
+            + given.count()
+    };
+    count("dialog") + count("alertdialog")
+}
+
+#[test]
+fn no_file_makes_more_dialogs_by_hand_than_before() {
+    assert_eq!(dialogs_by_hand("card(look,\"k\",\"dialog\",&title)"), 1);
+    assert_eq!(dialogs_by_hand("[\"menu\",\"dialog\",\"alertdialog\"]"), 0);
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&folder, &mut files);
+    let listed: BTreeMap<&str, usize> = DIALOGS
+        .lines()
+        .map(|line| {
+            let (name, count) = line.split_once(' ').expect("a file and its number");
+            (name, count.parse().expect("a number"))
+        })
+        .collect();
+    let mut wrong = Vec::new();
+    for file in files {
+        let now = dialogs_by_hand(&squeezed(
+            &fs::read_to_string(&file).expect("a source file"),
+        ));
+        let name = file.strip_prefix(&folder).expect("a file of the app");
+        let name = name.to_string_lossy().replace('\\', "/");
+        let before = listed.get(name.as_str()).copied().unwrap_or(0);
+        if now > before {
+            wrong.push(format!(
+                "{name}: {now} dialogs by hand, {before} before: take Dialog or Question of \
+                 talia_native_parts::dialog. A file that was renamed or split takes its number \
+                 with it in dialogs_by_hand.txt, there by hand"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

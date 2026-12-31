@@ -5,16 +5,16 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{El, Tx};
 use talia_native_client::threads::delete;
 use talia_native_client::tidy;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::{Act, Question as Card};
 
 use crate::app::threads::delete::{Asking, Step};
 use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::keys;
-use crate::look::{Look, SMALL, TITLE};
 
 struct Question {
     key: &'static str,
@@ -135,29 +135,18 @@ fn question(main: &Main, asking: &Asking) -> Question {
     }
 }
 
-fn button(
-    look: &Look,
-    server: &Arc<str>,
-    key: &str,
-    label: &str,
-    variant: Variant,
+/// A press of one of its buttons, once a double click would be over.
+fn answer(
+    server: Arc<str>,
     press: impl Fn(&mut App) + 'static,
-) -> El {
-    let server = Arc::clone(server);
-    Button::new(label)
-        .variant(variant)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
-            let (clock, double) = (tx.clock(), tx.double_click_interval());
-            let answers = |main: &mut Main| main.takes_an_answer(clock, double);
-            if app.server_mut(&server).is_some_and(answers) {
-                press(app);
-            }
-        }))
-        .key(key.to_owned())
-        // As a button of a web page: Return presses the one that has the keyboard.
-        .press_on_return()
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    keys::meant(move |app: &mut App, tx: &mut Tx| {
+        let (clock, double) = (tx.clock(), tx.double_click_interval());
+        let answers = |main: &mut Main| main.takes_an_answer(clock, double);
+        if app.server_mut(&server).is_some_and(answers) {
+            press(app);
+        }
+    })
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
@@ -176,93 +165,46 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         format!("delete-question:{server}")
     };
     let (mounted, left) = (Arc::clone(&server), Arc::clone(&server));
-    let look = &app.look(dark);
     let question = question(main, asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
-    let variant = question.variant;
-    let card = col()
-        .key(question.key)
-        .role("alertdialog")
-        .label(question.title.as_str())
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.server_mut(&mounted) {
-                main.question_shown(tx.clock());
-            }
-        })
-        .modal(false, move |app: &mut App| {
-            if let Some(main) = app.server_mut(&left) {
+    let keep = answer(Arc::clone(&server), {
+        let server = Arc::clone(&server);
+        move |app| {
+            if let Some(main) = app.server_mut(&server) {
                 no(main);
             }
-        })
-        .child(text(question.title).font(TITLE).color(look.text).wrap())
-        .children((!question.said.is_empty()).then(|| {
-            text(question.said)
-                .font(SMALL.lh(18.0))
-                .color(look.muted)
-                .wrap()
-        }))
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                // It has the keyboard when the question opens, so that Return says no.
-                .child(
-                    button(
-                        look,
-                        &server,
-                        "delete-cancel",
-                        question.keep,
-                        Variant::Secondary,
-                        {
-                            let server = Arc::clone(&server);
-                            move |app| {
-                                if let Some(main) = app.server_mut(&server) {
-                                    no(main);
-                                }
-                            }
-                        },
-                    )
-                    .autofocus(),
-                )
-                .child(button(
-                    look,
-                    &server,
-                    "delete-confirm",
-                    question.yes,
-                    variant,
-                    {
-                        let server = Arc::clone(&server);
-                        move |app| {
-                            if let Some(several) = several {
-                                several(app, &server);
-                            } else if let Some(main) = app.server_mut(&server) {
-                                confirm(main);
-                            }
-                        }
-                    },
-                )),
-        );
+        }
+    });
+    let yes = answer(Arc::clone(&server), {
+        let server = Arc::clone(&server);
+        move |app| {
+            if let Some(several) = several {
+                several(app, &server);
+            } else if let Some(main) = app.server_mut(&server) {
+                confirm(main);
+            }
+        }
+    });
+    let close = move |app: &mut App| {
+        if let Some(main) = app.server_mut(&left) {
+            no(main);
+        }
+    };
+    let card = Card::new(
+        name,
+        question.key,
+        question.title,
+        close,
+        ("delete-cancel", question.keep, keep),
+    );
     layer.push(
-        col()
-            // Without a name it is drawn anew when something comes or goes before it.
-            .key(name)
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        card.words(question.said)
+            .act(Act::new("delete-confirm", question.yes, yes).variant(question.variant))
+            .shown(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.server_mut(&mounted) {
+                    main.question_shown(tx.clock());
+                }
+            })
+            .build(app.look(dark).paint()),
     );
 }
