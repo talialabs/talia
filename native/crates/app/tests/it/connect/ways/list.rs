@@ -414,6 +414,10 @@ fn an_address_told_over_ssh_can_be_taken_away_and_used_again() {
     assert!(runtime.find(&remove).is_some() && runtime.find(ssh).is_none());
     assert!(runtime.find(&again).is_none());
 
+    // Away, it stays a route that can be removed.
+    let runtime = crate::scene("connect-routes-ssh-away");
+    assert!(runtime.find(&remove).is_some() && runtime.find(&again).is_none());
+
     let runtime = crate::scene("connect-routes-ssh-removed");
     assert!(runtime.find(&again).is_some());
     assert!(runtime.find(&remove).is_none() && runtime.find(ssh).is_none());

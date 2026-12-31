@@ -85,6 +85,16 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         routes_ssh(app, false);
         app.machines.map.as_list = false;
     }),
+    ("connect-routes-ssh-away", |app| {
+        routes_ssh_away(app, false);
+    }),
+    ("connect-routes-ssh-away-dark", |app| {
+        routes_ssh_away(app, true);
+    }),
+    ("connect-routes-ssh-away-map", |app| {
+        routes_ssh_away(app, false);
+        app.machines.map.as_list = false;
+    }),
     ("connect-routes-ssh-removed", |app| {
         routes_ssh_removed(app, false);
     }),
@@ -422,6 +432,10 @@ const SSH: &str = "http://0123456789abcdef.ssh.invalid";
 /// is used at that.
 fn routes_ssh(app: &mut App, dark: bool) {
     signed_out(app, dark);
+    let mut known = app.machines.known.iter_mut();
+    if let Some(workshop) = known.find(|one| one.environment_id == "workshop") {
+        SSH.clone_into(&mut workshop.origin);
+    }
     app.machines.has_ways("workshop", vec![SSH.to_owned()]);
     if let Some(main) = app.main_mut() {
         let found = on_tailscale();
@@ -432,15 +446,19 @@ fn routes_ssh(app: &mut App, dark: bool) {
             pairs: true,
             quick: false,
         });
-        main.view.found = Arc::new(FoundWays {
-            beside: vec![Beside {
-                found,
-                own: SSH.to_owned(),
-            }],
-            ..FoundWays::default()
-        });
+        main.view.found = Arc::new(given_on_tailscale());
     }
     app.toggle_ways("workshop");
+}
+
+fn given_on_tailscale() -> FoundWays {
+    FoundWays {
+        beside: vec![Beside {
+            found: on_tailscale(),
+            own: SSH.to_owned(),
+        }],
+        ..FoundWays::default()
+    }
 }
 
 fn on_tailscale() -> Found {
@@ -461,6 +479,11 @@ fn over_ssh_with(app: &mut App, dark: bool, found: FoundWays) {
         "http://127.0.0.1:41000".clone_into(&mut way.origin);
         main.view.found = Arc::new(found);
     }
+}
+
+/// Tailscale does not get there now, so SSH is used until it does.
+fn routes_ssh_away(app: &mut App, dark: bool) {
+    over_ssh_with(app, dark, given_on_tailscale());
 }
 
 /// The person took that address away.
