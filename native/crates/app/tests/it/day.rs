@@ -452,7 +452,6 @@ fn a_thread_works_from_start_to_end() {
 }
 
 #[test]
-#[ignore = "one press on Retry makes one run, but its message is stored without `retryOfRunId` and stands twice"]
 fn a_retried_message_is_shown_once() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();

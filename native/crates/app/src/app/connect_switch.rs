@@ -7,11 +7,13 @@
 
 use rune::{Tx, WakeKey};
 use talia_native_client::Action;
+use talia_native_client::access;
 use talia_native_client::connect::{
-    Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Place,
-    Roster, Row, SignIn, Told, looks_like_a_tunnel, over_connect,
+    Account, Ask, AtHome, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May,
+    Place, PortAtHome, Roster, Row, SignIn, Told, looks_like_a_tunnel, over_connect,
 };
 use talia_native_client::connection::State as Connection;
+use talia_native_client::network;
 use talia_native_client::time::Millis;
 
 use super::notices::Notice;
@@ -54,7 +56,7 @@ pub struct State {
     verify: Option<Millis>,
     /// The press under way.
     switching: Option<Switching>,
-    /// The press on "Hold webhooks while offline" that is under way.
+    /// The press on "Hold webhooks while offline" or "Local network access" that is under way.
     holding: Option<Holding>,
     /// How the last one ended, when not well.
     failure: Option<Failure>,
@@ -106,9 +108,17 @@ struct Switching {
 
 struct Holding {
     number: u64,
+    which: Kept,
     on: bool,
     /// It has failed, and how the machine stands since is being asked.
     ended: bool,
+}
+
+/// What the machine keeps for its link, each with a switch under that of Talia Connect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    Webhooks,
+    AtHome,
 }
 
 impl State {
@@ -163,8 +173,42 @@ impl Main {
     /// hold for.
     #[must_use]
     pub fn hold_row(&self) -> Option<Hold> {
+        let mut row = Hold::of(&self.connect_facts()?, self.keeping(Kept::Webhooks))?;
+        row.ready &= self.connect_switch.holding.is_none();
+        Some(row)
+    }
+
+    /// Whether the devices of the machine's account get to it at home without the tunnel. None where
+    /// it has none, or cannot let them.
+    #[must_use]
+    pub fn at_home_row(&self) -> Option<AtHome> {
+        let told = network::at_home(self.server_config().value());
+        let mut row = AtHome::of(&self.connect_facts()?, self.keeping(Kept::AtHome), &told)?;
+        row.ready &= self.connect_switch.holding.is_none();
+        Some(row)
+    }
+
+    /// Whether they get in there, as far as it is known.
+    #[must_use]
+    pub fn port_at_home(&self) -> PortAtHome {
+        let state = &self.connect_switch;
+        let told = network::is_open_at_home(self.server_config().value());
+        PortAtHome::of(&state.known, state.stale, self.keeping(Kept::AtHome), told)
+    }
+
+    /// Whether this app reaches the server over that port now. Nothing encrypts what goes over it, so
+    /// the server makes no code, link or address of a webhook there.
+    #[must_use]
+    pub fn is_at_the_port_at_home(&self) -> bool {
+        let is_connected = matches!(self.view.connection, Connection::Connected { .. });
+        let way = self.view.way.as_ref().filter(|_| is_connected);
+        way.is_some_and(|way| self.view.found.is_account_only(&way.saved))
+    }
+
+    /// What a press that is not answered yet turns `which` to.
+    fn keeping(&self, which: Kept) -> Option<bool> {
         let holding = self.connect_switch.holding.as_ref();
-        Hold::of(&self.connect_facts()?, holding.map(|one| one.on))
+        holding.filter(|one| one.which == which).map(|one| one.on)
     }
 
     /// Whether the service keeps webhook requests while the machine is away, as the machine last
@@ -186,6 +230,7 @@ impl Main {
                 read: self.may(READ),
                 write: self.may(WRITE),
                 configure: self.may(CONFIGURE),
+                access: self.may(access::WRITE),
             },
             sign_in,
             waits: state.waits,
@@ -215,42 +260,70 @@ impl Main {
         if !self.hold_row().is_some_and(|row| row.ready && row.on != on) {
             return;
         }
+        self.keep(Kept::Webhooks, on);
+    }
+
+    /// The switch "Local network access".
+    pub fn let_in_at_home(&mut self, on: bool) {
+        if { self.at_home_row() }.is_some_and(|row| row.ready && row.on != on) {
+            self.keep(Kept::AtHome, on);
+        }
+    }
+
+    fn keep(&mut self, which: Kept, on: bool) {
         let number = self.next_access();
         let state = &mut self.connect_switch;
         // What was asked before the press says nothing about after it.
         state.asking = None;
         state.holding = Some(Holding {
             number,
+            which,
             on,
             ended: false,
         });
-        let ask = Ask::Hold { on };
+        let ask = match which {
+            Kept::Webhooks => Ask::Hold { on },
+            Kept::AtHome => Ask::AtHome { on },
+        };
         self.act(Action::Connect { number, ask });
     }
 
-    fn webhooks_held(&mut self, number: u64, held: Result<LinkState, Failure>) {
+    fn link_kept(&mut self, number: u64, held: Result<LinkState, Failure>) {
         let state = &mut self.connect_switch;
         let Some(holding) = state.holding.as_mut().filter(|one| one.number == number) else {
             return;
         };
-        let on = holding.on;
+        let (which, on) = (holding.which, holding.on);
         let notice = match held {
             Ok(link) => {
                 state.holding = None;
                 state.tunnel = link.tunnel().or(state.tunnel.take());
-                state.known = Known::Read(link);
-                let (title, words) = if on {
-                    (
+                state.known = Known::Read(Box::new(link));
+                if which == Kept::AtHome {
+                    // Where it is open now: the port opens right after the answer.
+                    state.due = None;
+                }
+                let (title, words) = match (which, on) {
+                    (Kept::Webhooks, true) => (
                         "Webhooks held while offline",
                         "Talia Connect keeps webhook requests for up to 24 hours while this \
                          environment is offline.",
-                    )
-                } else {
-                    (
+                    ),
+                    (Kept::Webhooks, false) => (
                         "Webhooks no longer held",
                         "Requests to an offline environment now fail. Anything already held is \
                          still delivered.",
-                    )
+                    ),
+                    (Kept::AtHome, true) => (
+                        "Local network access is on",
+                        "Devices signed in to the machine's Talia Connect account can connect \
+                         without the tunnel. Each asks first where nothing encrypts the way.",
+                    ),
+                    (Kept::AtHome, false) => (
+                        "Local network access is off",
+                        "The port is closed, and whoever was connected there goes on through the \
+                         tunnel.",
+                    ),
                 };
                 Notice::success(title).text(words)
             }
@@ -387,7 +460,7 @@ impl Main {
         let service = state.service.as_deref();
         let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
         let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
-        holds.then_some(link)
+        holds.then_some(link.as_ref())
     }
 
     /// Whether the machine was reached at that address when it last looked.
@@ -511,7 +584,7 @@ impl Main {
                 }
                 state.known = known;
             }
-            Heard::Held(held) => self.webhooks_held(number, held),
+            Heard::Held(held) => self.link_kept(number, held),
             Heard::Told(told) => {
                 let switching = self.connect_switch.switching.as_mut();
                 let Some(switching) = switching.filter(|one| one.number == number) else {
@@ -638,8 +711,9 @@ impl Main {
         let shown = self.own_settings_page() == Some(Page::Access);
         let opened = !std::mem::replace(&mut self.connect_switch.shown, shown) && shown;
         let there = self.connect_there();
+        // An app without Talia Connect asks too: the page says who gets to the machine, and only its
+        // answer tells whether devices of an account do.
         let state = &mut self.connect_switch;
-        state.sign_in.as_ref()?;
         if !shown && !state.wanted {
             state.fresh = false;
         }
@@ -837,6 +911,7 @@ mod tests {
         new.connect_switch.switching = None;
         new.connect_switch.holding = Some(Holding {
             number: 1,
+            which: Kept::Webhooks,
             on: true,
             ended: false,
         });

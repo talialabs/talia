@@ -62,6 +62,23 @@ pub enum HttpError {
     /// longer than that.
     #[error("{WITHOUT_CONNECT}")]
     WithoutConnect,
+    /// Nothing encrypts the way, and what was asked for lets in whoever reads it first.
+    #[error("{UNENCRYPTED}")]
+    Unencrypted,
+    #[error("{ACCOUNT_ONLY}")]
+    AccountOnly,
+    /// The same, before a pairing code was sent there.
+    #[error(
+        "{ACCOUNT_ONLY} The pairing code was not sent and is still good: use it at another address of \
+        the machine."
+    )]
+    CodeKept,
+    /// The same, after that.
+    #[error(
+        "{ACCOUNT_ONLY} The pairing code went there unencrypted and is used up: make a new one, and use \
+        it at another address of the machine."
+    )]
+    CodeSpent,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
     /// It is busy or cannot, and says in words why.
@@ -70,6 +87,10 @@ pub enum HttpError {
     #[error("The server's answer cannot be read: {0}")]
     Unreadable(String),
 }
+
+/// Said of the port that a machine opens at home (`accountOnly`, talia's own).
+pub(crate) const ACCOUNT_ONLY: &str = "Only the devices of this machine's Talia Connect account get in at \
+    this address.";
 
 /// A request that carries no session: the description and the exchange of a pairing code.
 async fn ask(
@@ -97,10 +118,16 @@ pub const WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this mac
     device in without it for now. Nothing can be paired or approved from here until Talia Connect \
     can be reached again.";
 
-/// The machine's refusal of that (`crates/talia-auth/src/answer.rs`).
-fn is_without_connect(refusal: &[u8]) -> bool {
+/// Said where a pairing code is asked for over the port that is open at home for the devices of the
+/// account.
+pub const UNENCRYPTED: &str = "This device reaches the machine over the local network, where nothing \
+    encrypts a pairing code. Make it on the machine itself, or move Talia Connect to the top of the \
+    machine's routes and try again.";
+
+/// The machine's refusals of these, by their tag (`crates/talia-auth/src/answer.rs`).
+fn is_refused_as(tag: &str, refusal: &[u8]) -> bool {
     let refusal: Option<serde_json::Value> = serde_json::from_slice(refusal).ok();
-    refusal.is_some_and(|refusal| refusal["_tag"] == "TaliaConnectOutageError")
+    refusal.is_some_and(|refusal| refusal["_tag"] == tag)
 }
 
 impl HttpError {
@@ -124,7 +151,15 @@ pub(crate) fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, Http
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED => Err(HttpError::SignInRefused),
-        StatusCode::FORBIDDEN if is_without_connect(&body) => Err(HttpError::WithoutConnect),
+        StatusCode::FORBIDDEN if is_refused_as("TaliaConnectOutageError", &body) => {
+            Err(HttpError::WithoutConnect)
+        }
+        StatusCode::FORBIDDEN if is_refused_as("TaliaUnencryptedError", &body) => {
+            Err(HttpError::Unencrypted)
+        }
+        StatusCode::FORBIDDEN if is_refused_as("TaliaAccountOnlyError", &body) => {
+            Err(HttpError::AccountOnly)
+        }
         StatusCode::FORBIDDEN => Err(HttpError::Forbidden),
         _ => Err(HttpError::Status(status)),
     }
@@ -569,11 +604,23 @@ pub(crate) async fn environment_expecting(
     expected: Option<&str>,
 ) -> Result<Environment, HttpError> {
     let environment = environment_trusting(&pairing.origin, trust).await?;
+    if environment.account_only {
+        return Err(HttpError::CodeKept);
+    }
     // The code is not given to a server that is not the one it is for.
     if expected.is_some_and(|expected| expected != environment.environment_id) {
         return Err(HttpError::OtherMachine(crate::one_line(&environment.label)));
     }
     Ok(environment)
+}
+
+/// Why no session was given for a code.
+pub(crate) fn of_a_code(error: HttpError) -> HttpError {
+    match error {
+        HttpError::SignInRefused => HttpError::CodeRefused,
+        HttpError::AccountOnly => HttpError::CodeSpent,
+        other => other,
+    }
 }
 
 /// What a server is sent for a session, with what lets this device in once.
@@ -613,10 +660,7 @@ pub(crate) async fn redeem(
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
     let answer = ask(&pairing.origin, trust, request, body).await;
     // Here there is no sign-in yet: it is the code that was turned down.
-    let answer = answer.map_err(|error| match error {
-        HttpError::SignInRefused => HttpError::CodeRefused,
-        other => other,
-    })?;
+    let answer = answer.map_err(of_a_code)?;
     let token: Token = read(&answer)?;
     Ok(Session {
         origin: pairing.origin.clone(),

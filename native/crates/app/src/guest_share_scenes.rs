@@ -8,6 +8,7 @@ use talia_native_client::guest_share::Share;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::connect_scenes;
 use crate::details_card_scenes::allow;
 use crate::scenes::{NOW, Scene, answer_call, invented, show, thread_of, tools};
 use crate::{labs_view, settings_scenes};
@@ -15,6 +16,8 @@ use crate::{labs_view, settings_scenes};
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("guest-link", |app| ask(app, false)),
     ("guest-link-dark", |app| ask(app, true)),
+    ("guest-link-at-home", |app| at_home(app, false)),
+    ("guest-link-at-home-dark", |app| at_home(app, true)),
     ("guest-link-made", |app| made(app, false)),
     ("guest-link-made-dark", |app| made(app, true)),
     ("guest-link-again", |app| again(app, false)),
@@ -240,6 +243,14 @@ fn ask(app: &mut App, dark: bool) {
         offered(main, &OWNER);
         main.close_title_menu();
         main.open_guest_share("t1");
+    }
+}
+
+/// Over the port that the machine opened at home, where it makes no link.
+fn at_home(app: &mut App, dark: bool) {
+    ask(app, dark);
+    if let Some(main) = app.main_mut() {
+        connect_scenes::at_the_port_at_home(main);
     }
 }
 

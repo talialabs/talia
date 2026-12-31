@@ -5,6 +5,7 @@
 // {base_dir}, and print a pairing credential as upstream's does: a line
 // `Token: <credential>` or a URL ending `#token=<credential>`.
 import { spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { createWriteStream, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,15 +13,22 @@ import { setTimeout as delay } from "node:timers/promises";
 const running = new Set();
 const sandboxes = new Set();
 
-export function freePort() {
-  return new Promise((resolve, reject) => {
+const isFree = (port) =>
+  new Promise((resolve, reject) => {
     const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
+    server.on("error", (error) => (error.code === "EADDRINUSE" ? resolve(false) : reject(error)));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
   });
+
+/**
+ * A port nobody has. It is below those that the system gives to connections and to whoever takes any
+ * port (from 32768 on Linux, 49152 on macOS): one of those may be somebody else's before the server listens.
+ */
+export async function freePort() {
+  for (;;) {
+    const port = randomInt(15_000, 32_000);
+    if (await isFree(port)) return port;
+  }
 }
 
 const signalGroup = (pid, signal) => {

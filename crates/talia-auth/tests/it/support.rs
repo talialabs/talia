@@ -357,7 +357,14 @@ async fn probe(sessions: Arc<dyn SessionCheck>, request: Request, usage: TicketU
     match sessions.authenticate_upgrade(&parts, usage).await {
         Err(refusal) => refusal,
         Ok(session) => {
-            let body: Value = json!({ "sessionId": session.session_id, "scopes": session.scopes });
+            let mut body: Value = json!({
+                "sessionId": session.session_id,
+                "scopes": session.scopes,
+            });
+            // Upstream's has no such thing. It is in no answer of the server's own.
+            if session.is_via_home() {
+                body["viaHome"] = true.into();
+            }
             ([("content-type", "application/json")], body.to_string()).into_response()
         }
     }

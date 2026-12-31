@@ -7,23 +7,14 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { createRoot, createSandbox, removeRoot } from "../../parity/lib/run/sandbox.mjs";
+import { freePort } from "../../parity/lib/run/server.mjs";
 
 const archive = resolve(process.argv[2] ?? "");
 assert.ok(process.argv[2] && existsSync(archive), "usage: smoke.mjs <talia-….tar.gz>");
-
-const freePort = () =>
-  new Promise((done, fail) => {
-    const server = createServer().once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => done(port));
-    });
-  });
 
 const root = createRoot();
 let server;

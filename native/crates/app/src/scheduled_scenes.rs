@@ -9,6 +9,7 @@ use talia_native_client::{Action, Event};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::connect_scenes;
 use crate::connect_switch_scenes;
 use crate::details_card_scenes;
 use crate::settings_scenes;
@@ -202,6 +203,18 @@ pub fn webhook_out(app: &mut App, dark: bool) {
         app.time() + 20 * 60 * 60 * 1000,
     );
     app.connect.shows_without(&machine, until);
+}
+
+/// The same over the port that the machine opened at home, where it tells no address of a webhook.
+pub fn webhook_at_home(app: &mut App, dark: bool) {
+    let mut list = list();
+    if let Some(task) = list["tasks"][3].as_object_mut() {
+        task.remove("webhook");
+    }
+    hooked(app, dark, list, &["orchestration:operate"]);
+    if let Some(main) = app.main_mut() {
+        connect_scenes::at_the_port_at_home(main);
+    }
 }
 
 fn hooked(app: &mut App, dark: bool, mut list: Value, permissions: &[&str]) {
