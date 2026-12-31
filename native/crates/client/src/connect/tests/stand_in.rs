@@ -120,6 +120,8 @@ pub struct StandIn {
     pub over: Mutex<Option<&'static str>>,
     /// The machine can go on letting a device in while the account service is out.
     pub outlasts: AtomicBool,
+    /// Through its tunnel as well, which is the address that the account gives.
+    pub outlasts_by_tunnel: AtomicBool,
     /// It finds that service out itself. Otherwise it says that it is there.
     pub finds_out: AtomicBool,
     /// What it says to a device that asks for that instead of granting or refusing it by itself.
@@ -1137,7 +1139,8 @@ impl StandIn {
             let body = json!({
                 "environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version,
                 "capabilities": {"accessTokenRenewal": pairs, "sessionKeyPairing": pairs,
-                    "connectOutageRenewal": self.outlasts.load(Ordering::SeqCst)},
+                    "connectOutageRenewal": self.outlasts.load(Ordering::SeqCst),
+                    "connectOutageTunnel": self.outlasts_by_tunnel.load(Ordering::SeqCst)},
             });
             return (200, body);
         }

@@ -14,7 +14,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::{MethodRouter, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use talia_app::{BodyDeadline, Registry, ViaTunnel};
+use talia_app::{BodyDeadline, Registry};
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess, ServerAuthSessionMethod as Method,
@@ -459,7 +459,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             };
             let token = String::from(request.subject_token);
             if is_outage {
-                let outlasted = outlasted(&service, auth, &parts, token, proof).await;
+                let outlasted = outlasted(&service, auth, token, proof).await;
                 outlasted.map(|(issued, left, now)| {
                     ends_in = Some(left / 1000);
                     (Some(issued), now)
@@ -537,13 +537,11 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
 async fn outlasted(
     service: &Service,
     auth: &Auth,
-    parts: &Parts,
     token: String,
     proof: dpop::Proof,
 ) -> Result<(Issued, i64, DateTimeUtc), AuthError> {
-    if parts.extensions.get::<ViaTunnel>().is_some() {
-        return Err(AuthError::Invalid("not over the tunnel"));
-    }
+    // Before anything is read or written: the tunnel brings requests of strangers.
+    auth.core.of_device(&token, &proof)?;
     let not_linked = || AuthError::Invalid("not linked with Talia Connect");
     let outage = service.outage.get().ok_or_else(not_linked)?;
     let link = outage.link().await.ok_or_else(not_linked)?;
@@ -555,7 +553,7 @@ async fn outlasted(
     if !may.await? {
         return Err(AuthError::Ended(Ended::Expired));
     }
-    // Only now, so that no stranger has this server ask.
+    // Only now, so that no stranger has this server ask, nor a proof that was seen before.
     let is_out = outage.is_out().await;
     if outage.link().await.as_ref() != Some(&link) {
         return Err(not_linked());

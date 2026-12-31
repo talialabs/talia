@@ -6,13 +6,14 @@
 //! the page of a hotel's network, which has no certificate for the service's name. A proxy that
 //! refuses the way is no silence either, whatever its reason is.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use hyper::StatusCode;
 use sha2::{Digest as _, Sha256};
 use talia_auth::ConnectOutage;
+use talia_prims::Clock;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -20,10 +21,14 @@ use crate::feature::Shared;
 use crate::files::{FileError, Files, Link};
 use crate::web::{NoAnswer, Web};
 
-/// That this server can do it, for the app.
-pub(crate) const CAPABILITY: &str = "connectOutageRenewal";
+/// That this server can do it, for the app: at its own addresses, and through the tunnel too. One
+/// that has only the first is from before the second.
+pub(crate) const CAPABILITIES: [&str; 2] = ["connectOutageRenewal", "connectOutageTunnel"];
 /// A device waits for this, and has waited for the service itself before.
 const PATIENCE: Duration = Duration::from_secs(4);
+/// An answer is as good as a new one for this long: a device that asks again and again, also from the
+/// internet, does not have this machine ask as often.
+const FRESH: Duration = Duration::from_secs(5);
 
 /// What `talia-auth` calls the link: another one, also with the same account, has another name.
 pub(crate) fn name_of(link: &Link) -> String {
@@ -60,35 +65,43 @@ fn says_out(answer: &Result<StatusCode, NoAnswer>) -> bool {
     }
 }
 
-/// The question that is under way. Whoever asks in the meantime gets its answer, so that many
-/// devices, or one that asks again and again, are one request at a time.
+/// Whether it is out, and when that was found.
+type Found = Option<(bool, Duration)>;
+
+/// The last question. Whoever asks while it is under way, or soon after its answer, gets that answer,
+/// so that many devices, or one that asks again and again, are few requests.
 #[derive(Default)]
-pub(crate) struct Question(Mutex<Option<(String, watch::Receiver<Option<bool>>)>>);
+pub(crate) struct Question(Mutex<Option<(String, watch::Receiver<Found>)>>);
 
 impl Question {
-    async fn is_out(&self, web: &Web, address: String) -> bool {
-        let mut said = self.under_way(web, address);
+    async fn is_out(&self, web: &Web, clock: &Arc<dyn Clock>, address: String) -> bool {
+        let mut said = self.last(web, clock, address);
         let said = said.wait_for(Option::is_some).await;
-        said.is_ok_and(|is_out| *is_out == Some(true))
+        said.is_ok_and(|found| found.is_some_and(|(is_out, _)| is_out))
     }
 
-    fn under_way(&self, web: &Web, address: String) -> watch::Receiver<Option<bool>> {
+    fn last(&self, web: &Web, clock: &Arc<dyn Clock>, address: String) -> watch::Receiver<Found> {
         let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((of, said)) = &*asked
             && *of == address
-            && said.borrow().is_none()
-            && said.has_changed().is_ok()
         {
-            return said.clone();
+            let holds = match *said.borrow() {
+                Some((_, at)) => clock.monotonic().saturating_sub(at) < FRESH,
+                None => said.has_changed().is_ok(),
+            };
+            if holds {
+                return said.clone();
+            }
         }
         let (says, said) = watch::channel(None);
         *asked = Some((address.clone(), said.clone()));
-        let web = web.clone();
+        let (web, clock) = (web.clone(), Arc::clone(clock));
         // By itself: the one who asked first may leave.
         tokio::spawn(async move {
             // Its first line is enough, whatever becomes of the rest.
             let answer = web.begin(&address, PATIENCE).await;
-            says.send_replace(Some(says_out(&answer.map(|answer| answer.status()))));
+            let is_out = says_out(&answer.map(|answer| answer.status()));
+            says.send_replace(Some((is_out, clock.monotonic())));
         });
         said
     }
@@ -117,7 +130,8 @@ impl ConnectOutage for Shared {
             return false;
         };
         let address = format!("{}/health", link.service.trim_end_matches('/'));
-        clients.outage.is_out(&clients.afresh, address).await
+        let clock = &clients.asked.env.clock;
+        clients.outage.is_out(&clients.afresh, clock, address).await
     }
 }
 

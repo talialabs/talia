@@ -14,9 +14,7 @@ use talia_auth::{ConnectDevice, ConnectOutage};
 use talia_prims::DateTimeUtc;
 use tokio::sync::mpsc::unbounded_channel;
 
-use crate::devices::{
-    all_watched, changed, ends, gets_in_with, minutes, revoke, runs_out, watched,
-};
+use crate::devices::{changed, ends, gets_in_with, minutes, revoke, runs_out, watched};
 use crate::proofs::{Phone, renewing};
 use crate::replay::{Chan, next_events};
 use crate::support::{Answer, START, Server, SignedIn, get_with, post};
@@ -36,6 +34,8 @@ struct Outage {
     meanwhile: Mutex<Option<Meanwhile>>,
     /// How often the link can be asked for before there is none.
     looks: Mutex<Option<usize>>,
+    /// How often it was.
+    looked: AtomicUsize,
 }
 
 type Meanwhile = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -43,6 +43,7 @@ type Meanwhile = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
 #[async_trait]
 impl ConnectOutage for Outage {
     async fn link(&self) -> Option<String> {
+        self.looked.fetch_add(1, Ordering::SeqCst);
         let mut looks = self.looks.lock().unwrap();
         match looks.as_mut() {
             Some(0) => return None,
@@ -80,11 +81,17 @@ struct Stage {
     service: Arc<Outage>,
     phone: Phone,
     count: AtomicUsize,
+    /// What the phone asks for comes through the public tunnel.
+    via_tunnel: bool,
 }
 
 impl Stage {
     /// The service is out.
     async fn new() -> Self {
+        Self::by(false).await
+    }
+
+    async fn by(via_tunnel: bool) -> Self {
         let service = Arc::new(Outage {
             link: Mutex::new(Some(LINK.to_owned())),
             is_out: AtomicBool::new(true),
@@ -92,12 +99,14 @@ impl Stage {
             then: Mutex::default(),
             meanwhile: Mutex::default(),
             looks: Mutex::default(),
+            looked: AtomicUsize::new(0),
         });
         Self {
             server: Server::start_with(None, &Connect(service.clone())).await,
             service,
             phone: Phone::new(),
             count: AtomicUsize::new(0),
+            via_tunnel,
         }
     }
 
@@ -132,7 +141,18 @@ impl Stage {
 
     async fn goes_on(&self, token: &str) -> Answer {
         let proof = self.proof(&self.phone);
-        self.server.send(asks(token, &proof, true)).await
+        self.sends(asks(token, &proof, true)).await
+    }
+
+    async fn sends(&self, request: Request<Body>) -> Answer {
+        self.sends_by(request, self.via_tunnel).await
+    }
+
+    async fn sends_by(&self, mut request: Request<Body>, via_tunnel: bool) -> Answer {
+        if via_tunnel {
+            request.extensions_mut().insert(ViaTunnel);
+        }
+        self.server.send(request).await
     }
 
     /// It goes on, and this is its token, how long it lasts and how long it can at most, in minutes.
@@ -167,16 +187,13 @@ impl Stage {
     }
 
     async fn is_in(&self, token: &str) -> bool {
-        self.is_in_by(token, false).await
+        self.is_in_by(token, self.via_tunnel).await
     }
 
     async fn is_in_by(&self, token: &str, via_tunnel: bool) -> bool {
         let shown = self.shows(("GET", "/api/auth/session"), token);
-        let mut request = get_with("/api/auth/session", &headers(&shown));
-        if via_tunnel {
-            request.extensions_mut().insert(ViaTunnel);
-        }
-        let answer = self.server.send(request).await;
+        let request = get_with("/api/auth/session", &headers(&shown));
+        let answer = self.sends_by(request, via_tunnel).await;
         let answer: Value = serde_json::from_str(&answer.body).unwrap();
         answer["authenticated"] == true
     }
@@ -184,10 +201,10 @@ impl Stage {
     /// The phone asks for something with `token`.
     async fn posts(&self, path: &str, body: &Value, token: &str) -> Answer {
         let shown = self.shows(("POST", path), token);
-        self.server.send(post(path, body, &headers(&shown))).await
+        self.sends(post(path, body, &headers(&shown))).await
     }
 
-    /// The status of an upgrade with a ticket for `token`, which is got directly.
+    /// The status of an upgrade with a ticket for `token`.
     async fn upgrades(&self, token: &str, via_tunnel: bool) -> u16 {
         let answer = self
             .posts("/api/auth/websocket-ticket", &json!({}), token)
@@ -197,11 +214,8 @@ impl Stage {
         let ticket = answer["ticket"].as_str().unwrap();
         let shown = self.shows(("GET", "/probe/rpc"), ticket);
         let path = format!("/probe/rpc?wsTicket={ticket}");
-        let mut request = get_with(&path, &headers(&shown[1..]));
-        if via_tunnel {
-            request.extensions_mut().insert(ViaTunnel);
-        }
-        self.server.send(request).await.status
+        let request = get_with(&path, &headers(&shown[1..]));
+        self.sends_by(request, via_tunnel).await.status
     }
 
     async fn minutes(&self, count: i64) {
@@ -266,81 +280,85 @@ fn time(minutes: i64) -> String {
 
 #[tokio::test]
 async fn a_device_stays_in_while_the_service_is_out_and_goes_back_to_it() {
-    let stage = Stage::new().await;
-    let owner = stage.server.sign_in().await;
-    let (session, token) = stage.gets_in().await;
-    let parts = Server::session(&session);
-    let socket = stage.server.sessions.connected(&parts);
-    let socket = socket.await;
-    watched(&stage.server).await;
-    assert_eq!(stage.shown(&owner, &session).await, None);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let owner = stage.server.sign_in().await;
+        let (session, token) = stage.gets_in().await;
+        let parts = Server::session(&session);
+        let socket = stage.server.sessions.connected(&parts);
+        let socket = socket.await;
+        watched(&stage.server).await;
+        assert_eq!(stage.shown(&owner, &session).await, None);
 
-    stage.minutes(55).await;
-    let (token, lasts, most) = stage.went_on(&token).await;
-    assert_eq!((lasts, most), (10, DAY - 55));
-    assert_eq!(stage.shown(&owner, &session).await, Some(time(DAY)));
-    stage.minutes(9).await;
-    let (token, lasts, most) = stage.went_on(&token).await;
-    assert_eq!((lasts, most), (10, DAY - 64));
-    stage.minutes(9).await;
-    assert!(stage.is_in(&token).await);
-    assert!(!socket.ended.is_cancelled(), "past the hour");
+        stage.minutes(55).await;
+        let (token, lasts, most) = stage.went_on(&token).await;
+        assert_eq!((lasts, most), (10, DAY - 55));
+        assert_eq!(stage.shown(&owner, &session).await, Some(time(DAY)));
+        stage.minutes(9).await;
+        let (token, lasts, most) = stage.went_on(&token).await;
+        assert_eq!((lasts, most), (10, DAY - 64));
+        stage.minutes(9).await;
+        assert!(stage.is_in(&token).await);
+        assert!(!socket.ended.is_cancelled(), "past the hour");
 
-    // It is there again: this machine lengthens nothing, whatever the device says.
-    stage.is_out(false);
-    let answer = stage.goes_on(&token).await;
-    assert_eq!(answer.status, 409, "{}", answer.body);
-    let answer: Value = serde_json::from_str(&answer.body).unwrap();
-    assert_eq!(answer["_tag"], "TaliaConnectIsThereError");
-    let (next, _) = stage.gets_in().await;
-    assert_ne!(next, session);
-    for id in [&session, &next] {
-        assert_eq!(stage.shown(&owner, id).await, None);
+        // It is there again: this machine lengthens nothing, whatever the device says.
+        stage.is_out(false);
+        let answer = stage.goes_on(&token).await;
+        assert_eq!(answer.status, 409, "{}", answer.body);
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        assert_eq!(answer["_tag"], "TaliaConnectIsThereError");
+        let (next, _) = stage.gets_in().await;
+        assert_ne!(next, session);
+        for id in [&session, &next] {
+            assert_eq!(stage.shown(&owner, id).await, None);
+        }
+        stage.minutes(2).await;
+        assert!(!stage.is_in(&token).await);
+        watched(&stage.server).await;
+        assert!(!socket.ended.is_cancelled(), "it has the next session");
     }
-    stage.minutes(2).await;
-    assert!(!stage.is_in(&token).await);
-    watched(&stage.server).await;
-    assert!(!socket.ended.is_cancelled(), "it has the next session");
 }
 
 #[tokio::test]
 async fn it_ends_with_the_24th_hour_however_often_it_is_used() {
-    let stage = Stage::new().await;
-    let (session, mut token) = stage.gets_in().await;
-    let parts = Server::session(&session);
-    let socket = stage.server.sessions.connected(&parts);
-    let socket = socket.await;
-    let mut passed = 0;
-    while passed + 9 < DAY {
-        stage.minutes(9).await;
-        passed += 9;
-        let (next, lasts, most) = stage.went_on(&token).await;
-        assert_eq!(most, DAY - passed);
-        assert_eq!(lasts, most.min(10), "{passed}");
-        token = next;
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (session, mut token) = stage.gets_in().await;
+        let parts = Server::session(&session);
+        let socket = stage.server.sessions.connected(&parts);
+        let socket = socket.await;
+        let mut passed = 0;
+        while passed + 9 < DAY {
+            stage.minutes(9).await;
+            passed += 9;
+            let (next, lasts, most) = stage.went_on(&token).await;
+            assert_eq!(most, DAY - passed);
+            assert_eq!(lasts, most.min(10), "{passed}");
+            token = next;
+        }
+        // This machine looked for the service itself each time.
+        assert_eq!(i64::try_from(stage.asked()).unwrap(), passed / 9);
+        assert!(!socket.ended.is_cancelled());
+        // The time was moved on above while the socket's task was still reading, so it may look late. One
+        // that begins now has looked before the time moves.
+        drop(socket);
+        while stage.server.clock.sleepers() > 0 {
+            stage.server.settled().await;
+        }
+        let socket = stage.server.sessions.connected(&parts).await;
+        watched(&stage.server).await;
+        stage.minutes(DAY - passed - 1).await;
+        assert!(stage.is_in(&token).await);
+        assert!(!socket.ended.is_cancelled());
+        // It looked again in between.
+        watched(&stage.server).await;
+        stage.minutes(1).await;
+        assert!(!stage.is_in(&token).await);
+        runs_out(&stage.server, &socket).await;
+        let asked = stage.asked();
+        stage.is_turned_away(&token, "a day").await;
+        assert_eq!(stage.asked(), asked, "nobody is asked for nothing");
     }
-    // This machine looked for the service itself each time.
-    assert_eq!(i64::try_from(stage.asked()).unwrap(), passed / 9);
-    assert!(!socket.ended.is_cancelled());
-    // The time was moved on above while the socket's task was still reading, so it may look late. One
-    // that begins now has looked before the time moves.
-    drop(socket);
-    while stage.server.clock.sleepers() > 0 {
-        stage.server.settled().await;
-    }
-    let socket = stage.server.sessions.connected(&parts).await;
-    watched(&stage.server).await;
-    stage.minutes(DAY - passed - 1).await;
-    assert!(stage.is_in(&token).await);
-    assert!(!socket.ended.is_cancelled());
-    // It looked again in between.
-    watched(&stage.server).await;
-    stage.minutes(1).await;
-    assert!(!stage.is_in(&token).await);
-    runs_out(&stage.server, &socket).await;
-    let asked = stage.asked();
-    stage.is_turned_away(&token, "a day").await;
-    assert_eq!(stage.asked(), asked, "nobody is asked for nothing");
 }
 
 /// A machine that slept is past the end while its sockets still wait. Here the end comes nearer.
@@ -367,67 +385,73 @@ async fn a_socket_looks_at_the_time_every_half_minute() {
 
 #[tokio::test]
 async fn only_a_new_yes_of_the_service_moves_the_end() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    // It is there for a moment and vouches for nobody.
-    stage.minutes(20 * 60).await;
-    stage.is_out(false);
-    assert_eq!(stage.goes_on(&token).await.status, 409);
-    stage.is_out(true);
-    stage.minutes(5).await;
-    let (first, _, most) = stage.went_on(&token).await;
-    assert_eq!(most, 4 * 60 - 5);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (_, token) = stage.gets_in().await;
+        // It is there for a moment and vouches for nobody.
+        stage.minutes(20 * 60).await;
+        stage.is_out(false);
+        assert_eq!(stage.goes_on(&token).await.status, 409);
+        stage.is_out(true);
+        stage.minutes(5).await;
+        let (first, _, most) = stage.went_on(&token).await;
+        assert_eq!(most, 4 * 60 - 5);
 
-    stage.minutes(55).await;
-    let (_, second) = stage.gets_in().await;
-    stage.minutes(3 * 60).await;
-    stage
-        .is_turned_away(&first, "a day after its own yes")
-        .await;
-    stage.minutes(16 * 60).await;
-    let (_, _, most) = stage.went_on(&second).await;
-    assert_eq!(most, 5 * 60);
+        stage.minutes(55).await;
+        let (_, second) = stage.gets_in().await;
+        stage.minutes(3 * 60).await;
+        stage
+            .is_turned_away(&first, "a day after its own yes")
+            .await;
+        stage.minutes(16 * 60).await;
+        let (_, _, most) = stage.went_on(&second).await;
+        assert_eq!(most, 5 * 60);
+    }
 }
 
 #[tokio::test]
 async fn a_restart_moves_nothing() {
-    let mut stage = Stage::new().await;
-    let (_, mut token) = stage.gets_in().await;
-    for hours in 1..24 {
+    for via_tunnel in [false, true] {
+        let mut stage = Stage::by(via_tunnel).await;
+        let (_, mut token) = stage.gets_in().await;
+        for hours in 1..24 {
+            stage.minutes(60).await;
+            stage = stage.restarted().await;
+            let (next, _, most) = stage.went_on(&token).await;
+            assert_eq!(most, DAY - 60 * hours);
+            assert!(stage.is_in(&next).await);
+            token = next;
+        }
         stage.minutes(60).await;
         stage = stage.restarted().await;
-        let (next, _, most) = stage.went_on(&token).await;
-        assert_eq!(most, DAY - 60 * hours);
-        assert!(stage.is_in(&next).await);
-        token = next;
+        assert!(!stage.is_in(&token).await);
+        stage.is_turned_away(&token, "a day").await;
     }
-    stage.minutes(60).await;
-    stage = stage.restarted().await;
-    assert!(!stage.is_in(&token).await);
-    stage.is_turned_away(&token, "a day").await;
 }
 
 #[tokio::test]
 async fn a_clock_that_is_set_back_ends_it() {
-    for restarts in [false, true] {
-        let mut stage = Stage::new().await;
-        let (_, token) = stage.gets_in().await;
-        stage.minutes(60).await;
-        let (token, ..) = stage.went_on(&token).await;
-        stage.back(30).await;
-        if restarts {
-            stage = stage.restarted().await;
-        }
-        assert!(!stage.is_in(&token).await, "{restarts}");
-        stage.is_turned_away(&token, "set back").await;
-        // Not either once it is right again.
-        stage.minutes(31).await;
-        stage.is_turned_away(&token, "right again").await;
+    for via_tunnel in [false, true] {
+        for restarts in [false, true] {
+            let mut stage = Stage::by(via_tunnel).await;
+            let (_, token) = stage.gets_in().await;
+            stage.minutes(60).await;
+            let (token, ..) = stage.went_on(&token).await;
+            stage.back(30).await;
+            if restarts {
+                stage = stage.restarted().await;
+            }
+            assert!(!stage.is_in(&token).await, "{restarts}");
+            stage.is_turned_away(&token, "set back").await;
+            // Not either once it is right again.
+            stage.minutes(31).await;
+            stage.is_turned_away(&token, "right again").await;
 
-        // The service has the last word, by whatever clock.
-        let (_, token) = stage.gets_in().await;
-        stage.minutes(60).await;
-        assert_eq!(stage.went_on(&token).await.2, DAY - 60);
+            // The service has the last word, by whatever clock.
+            let (_, token) = stage.gets_in().await;
+            stage.minutes(60).await;
+            assert_eq!(stage.went_on(&token).await.2, DAY - 60);
+        }
     }
 }
 
@@ -468,90 +492,98 @@ async fn small_steps_back_are_counted() {
 
 #[tokio::test]
 async fn another_key_or_another_device_gets_nothing() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    stage.minutes(30).await;
-    let other = Phone::called("another phone");
-    let proof = stage.proof(&other);
-    let answer = stage.server.send(asks(&token, &proof, true)).await;
-    assert_eq!(answer.status, 401, "{}", answer.body);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (_, token) = stage.gets_in().await;
+        stage.minutes(30).await;
+        let other = Phone::called("another phone");
+        let proof = stage.proof(&other);
+        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        assert_eq!(answer.status, 401, "{}", answer.body);
 
-    // One that was paired here directly goes on as it always did, and not by this.
-    let paired = renewing(&stage.server, &other).await;
-    let proof = stage.proof(&other);
-    let answer = stage.server.send(asks(&paired, &proof, true)).await;
-    assert_eq!(answer.status, 401, "{}", answer.body);
-    let proof = stage.proof(&other);
-    let answer = stage.server.send(asks(&paired, &proof, false)).await;
-    assert_eq!(answer.status, 200, "{}", answer.body);
-    assert!(!answer.body.contains("connect_outage"), "{}", answer.body);
-    assert_eq!(stage.asked(), 0, "a stranger has nobody asked");
+        // One that was paired here directly goes on as it always did, and not by this.
+        let paired = renewing(&stage.server, &other).await;
+        let proof = stage.proof(&other);
+        let answer = stage.server.send(asks(&paired, &proof, true)).await;
+        assert_eq!(answer.status, 401, "{}", answer.body);
+        let proof = stage.proof(&other);
+        let answer = stage.server.send(asks(&paired, &proof, false)).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        assert!(!answer.body.contains("connect_outage"), "{}", answer.body);
+        assert_eq!(stage.asked(), 0, "a stranger has nobody asked");
+    }
 }
 
 #[tokio::test]
 async fn a_proof_is_good_for_one_question() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    let proof = stage.proof(&stage.phone);
-    stage.is_out(false);
-    let answer = stage.server.send(asks(&token, &proof, true)).await;
-    assert_eq!(answer.status, 409, "{}", answer.body);
-    stage.is_out(true);
-    let answer = stage.server.send(asks(&token, &proof, true)).await;
-    assert_eq!(answer.status, 401, "{}", answer.body);
-    assert_eq!(stage.asked(), 1);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (_, token) = stage.gets_in().await;
+        let proof = stage.proof(&stage.phone);
+        stage.is_out(false);
+        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        assert_eq!(answer.status, 409, "{}", answer.body);
+        stage.is_out(true);
+        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        assert_eq!(answer.status, 401, "{}", answer.body);
+        assert_eq!(stage.asked(), 1);
+    }
 }
 
 #[tokio::test]
 async fn whoever_is_revoked_here_is_out_at_once_also_during_an_outage() {
-    for by_device in [false, true] {
-        let stage = Stage::new().await;
-        let owner = stage.server.sign_in().await;
-        let (session, token) = stage.gets_in().await;
-        let parts = Server::session(&session);
-        let socket = stage.server.sessions.connected(&parts);
-        let socket = socket.await;
-        stage.minutes(55).await;
-        let (token, ..) = stage.went_on(&token).await;
-        if by_device {
-            let body = json!({ "proofKeyThumbprint": stage.phone.thumbprint() });
-            let path = "/api/auth/connect-devices/revoke";
-            let answer = post(path, &body, &[("cookie", &owner.cookie)]);
-            let answer = stage.server.send(answer).await;
-            assert_eq!(answer.body, "{\"revoked\":true}");
-        } else {
-            revoke(&stage.server, &owner, &session).await;
+    for via_tunnel in [false, true] {
+        for by_device in [false, true] {
+            let stage = Stage::by(via_tunnel).await;
+            let owner = stage.server.sign_in().await;
+            let (session, token) = stage.gets_in().await;
+            let parts = Server::session(&session);
+            let socket = stage.server.sessions.connected(&parts);
+            let socket = socket.await;
+            stage.minutes(55).await;
+            let (token, ..) = stage.went_on(&token).await;
+            if by_device {
+                let body = json!({ "proofKeyThumbprint": stage.phone.thumbprint() });
+                let path = "/api/auth/connect-devices/revoke";
+                let answer = post(path, &body, &[("cookie", &owner.cookie)]);
+                let answer = stage.server.send(answer).await;
+                assert_eq!(answer.body, "{\"revoked\":true}");
+            } else {
+                revoke(&stage.server, &owner, &session).await;
+            }
+            ends(&socket).await;
+            assert!(!stage.is_in(&token).await);
+            let asked = stage.asked();
+            stage.is_turned_away(&token, "revoked").await;
+            assert_eq!(stage.asked(), asked);
         }
-        ends(&socket).await;
-        assert!(!stage.is_in(&token).await);
-        let asked = stage.asked();
-        stage.is_turned_away(&token, "revoked").await;
-        assert_eq!(stage.asked(), asked);
     }
 }
 
 /// The service said that this machine is no longer in the account, or it is in another.
 #[tokio::test]
 async fn a_clear_no_that_this_machine_hears_ends_it_at_once() {
-    for now in [None, Some("another link")] {
-        let stage = Stage::new().await;
-        let (session, token) = stage.gets_in().await;
-        let parts = Server::session(&session);
-        let socket = stage.server.sessions.connected(&parts);
-        let socket = socket.await;
-        stage.minutes(55).await;
-        let (token, ..) = stage.went_on(&token).await;
-        stage.server.connect.linked_by(Some(LINK)).await;
-        assert!(stage.is_in(&token).await, "nothing is new");
+    for via_tunnel in [false, true] {
+        for now in [None, Some("another link")] {
+            let stage = Stage::by(via_tunnel).await;
+            let (session, token) = stage.gets_in().await;
+            let parts = Server::session(&session);
+            let socket = stage.server.sessions.connected(&parts);
+            let socket = socket.await;
+            stage.minutes(55).await;
+            let (token, ..) = stage.went_on(&token).await;
+            stage.server.connect.linked_by(Some(LINK)).await;
+            assert!(stage.is_in(&token).await, "nothing is new");
 
-        *stage.service.link.lock().unwrap() = now.map(str::to_owned);
-        stage.is_turned_away(&token, "another link").await;
-        stage.server.connect.linked_by(now).await;
-        assert!(!stage.is_in(&token).await);
-        ends(&socket).await;
-        // It is back in the account, which vouched for nobody since.
-        *stage.service.link.lock().unwrap() = Some(LINK.to_owned());
-        stage.is_turned_away(&token, "it was over").await;
+            *stage.service.link.lock().unwrap() = now.map(str::to_owned);
+            stage.is_turned_away(&token, "another link").await;
+            stage.server.connect.linked_by(now).await;
+            assert!(!stage.is_in(&token).await);
+            ends(&socket).await;
+            // It is back in the account, which vouched for nobody since.
+            *stage.service.link.lock().unwrap() = Some(LINK.to_owned());
+            stage.is_turned_away(&token, "it was over").await;
+        }
     }
 }
 
@@ -570,178 +602,243 @@ async fn a_clear_no_leaves_the_hour_of_the_service() {
 
 #[tokio::test]
 async fn a_no_that_comes_while_the_service_is_asked_counts() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    stage.minutes(55).await;
-    *stage.service.then.lock().unwrap() = Some(None);
-    stage.is_turned_away(&token, "no longer linked").await;
-    assert_eq!(stage.asked(), 1);
-    stage.minutes(5).await;
-    assert!(!stage.is_in(&token).await);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (_, token) = stage.gets_in().await;
+        stage.minutes(55).await;
+        *stage.service.then.lock().unwrap() = Some(None);
+        stage.is_turned_away(&token, "no longer linked").await;
+        assert_eq!(stage.asked(), 1);
+        stage.minutes(5).await;
+        assert!(!stage.is_in(&token).await);
+    }
 }
 
+/// Whoever has the session has it by either way, and with neither more than with the other.
 #[tokio::test]
-async fn nothing_goes_on_over_the_tunnel() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    let proof = stage.proof(&stage.phone);
-    let mut request = asks(&token, &proof, true);
-    request.extensions_mut().insert(ViaTunnel);
-    let answer = stage.server.send(request).await;
-    assert_eq!(answer.status, 401, "{}", answer.body);
-    assert_eq!(stage.asked(), 0);
+async fn what_goes_on_is_the_same_by_the_tunnel_and_directly() {
+    for (asked_by_tunnel, other) in [(false, true), (true, false)] {
+        let stage = Stage::by(asked_by_tunnel).await;
+        let owner = stage.server.sign_in().await;
+        let (session, token) = stage.gets_in().await;
+        let parts = Server::session(&session);
+        let socket = stage.server.sessions.connected(&parts).await;
+        watched(&stage.server).await;
+
+        stage.minutes(55).await;
+        let (token, _, most) = stage.went_on(&token).await;
+        assert_eq!(most, DAY - 55);
+        for way in [asked_by_tunnel, other] {
+            assert!(stage.is_in_by(&token, way).await);
+            assert_eq!(stage.upgrades(&token, way).await, 200);
+            let path = "/api/auth/pairing-token";
+            let shown = stage.shows(("POST", path), &token);
+            let request = post(path, &json!({}), &headers(&shown));
+            assert_eq!(stage.sends_by(request, way).await.status, 403);
+        }
+        assert_eq!(stage.shown(&owner, &session).await, Some(time(DAY)));
+
+        // The other way goes on with the same session, to the same end.
+        stage.minutes(9).await;
+        let proof = stage.proof(&stage.phone);
+        let answer = stage.sends_by(asks(&token, &proof, true), other).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        assert_eq!(answer["connect_outage_ends_in"], (DAY - 64) * 60);
+        assert_eq!(stage.shown(&owner, &session).await, Some(time(DAY)));
+        assert!(!socket.ended.is_cancelled(), "past the hour");
+
+        // Nobody asks any more, and it is over by both.
+        let token = answer["access_token"].as_str().unwrap();
+        stage.minutes(11).await;
+        assert!(!stage.is_in_by(token, false).await && !stage.is_in_by(token, true).await);
+        runs_out(&stage.server, &socket).await;
+    }
 }
 
+/// A socket goes on with the newest session of its key, as ever. That can be one from another
+/// address, which goes on without the service.
 #[tokio::test]
-async fn what_goes_on_is_over_for_the_tunnel() {
-    let stage = Stage::new().await;
-    let (session, token) = stage.gets_in().await;
-    let mut parts = Server::session(&session);
-    let direct = stage.server.sessions.connected(&parts).await;
-    parts.set_via_tunnel(true);
-    let tunnelled = stage.server.sessions.connected(&parts).await;
-    all_watched(&stage.server, 2).await;
-    assert!(stage.is_in_by(&token, true).await, "the service's own hour");
-    assert_eq!(stage.upgrades(&token, true).await, 200);
-
-    stage.minutes(55).await;
-    let (token, ..) = stage.went_on(&token).await;
-    assert!(stage.is_in(&token).await);
-    assert!(!stage.is_in_by(&token, true).await);
-    assert_eq!(stage.upgrades(&token, false).await, 200);
-    assert_eq!(stage.upgrades(&token, true).await, 401);
-    stage.minutes(6).await;
-    runs_out(&stage.server, &tunnelled).await;
-    assert!(!direct.ended.is_cancelled());
-}
-
-/// A socket goes on with the newest session of its key. That can be one from another address, which
-/// goes on without the service.
-#[tokio::test]
-async fn a_socket_over_the_tunnel_does_not_move_on_to_what_goes_on() {
-    let stage = Stage::new().await;
+async fn a_socket_moves_on_to_what_goes_on_and_ends_with_it() {
+    let stage = Stage::by(true).await;
+    let owner = stage.server.sign_in().await;
     let (first, _) = stage.gets_in().await;
     stage.minutes(5).await;
-    let (_, second) = stage.gets_in().await;
-    let mut parts = Server::session(&first);
-    let direct = stage.server.sessions.connected(&parts).await;
-    parts.set_via_tunnel(true);
-    let tunnelled = stage.server.sessions.connected(&parts).await;
-    all_watched(&stage.server, 2).await;
+    let (other, second) = stage.gets_in().await;
+    let parts = Server::session(&first);
+    let socket = stage.server.sessions.connected(&parts).await;
+    watched(&stage.server).await;
     stage.minutes(54).await;
     stage.went_on(&second).await;
-    stage.minutes(2).await;
-    runs_out(&stage.server, &tunnelled).await;
-    assert!(!direct.ended.is_cancelled());
+    for _ in 0..3 {
+        stage.minutes(1).await;
+        watched(&stage.server).await;
+    }
+    assert!(!socket.ended.is_cancelled());
+    // It has no more than that session: it gives nobody access either.
+    let mut parts = parts;
+    parts.scopes = ["access:write".to_owned()].into();
+    let may = |method| {
+        let sessions = &stage.server.sessions;
+        sessions.authorize(&parts, method, &json!({})).is_ok()
+    };
+    assert!(!may("peerLinks.pairClient"));
+    revoke(&stage.server, &owner, &other).await;
+    ends(&socket).await;
+}
+
+/// What anybody on the internet can send. None of it has this machine ask the service, or even look at
+/// its own data, and none of it stands in the way of the device that it is about.
+#[tokio::test]
+async fn false_requests_ask_nobody_and_lock_nobody_out() {
+    let stage = Stage::by(true).await;
+    let (session, token) = stage.gets_in().await;
+    stage.minutes(55).await;
+    let stranger = Phone::new();
+    let (head, tail) = token.split_at(token.len() / 2);
+    let looked = stage.service.looked.load(Ordering::SeqCst);
+    for _ in 0..20 {
+        for (token, by) in [
+            // Seen somewhere, with a key of their own.
+            (token.clone(), &stranger),
+            // Made up, and changed.
+            ("made-up".to_owned(), &stranger),
+            (format!("{head}A{tail}"), &stranger),
+            (format!("{head}A{tail}"), &stage.phone),
+        ] {
+            let proof = stage.proof(by);
+            let answer = stage.sends(asks(&token, &proof, true)).await;
+            assert_eq!(answer.status, 401, "{}", answer.body);
+        }
+    }
+    assert_eq!(stage.asked(), 0);
+    assert_eq!(stage.service.looked.load(Ordering::SeqCst), looked);
+
+    // The device's own request, which somebody has copied, is good once.
+    let proof = stage.proof(&stage.phone);
+    let answer = stage.sends(asks(&token, &proof, true)).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    for _ in 0..20 {
+        let answer = stage.sends(asks(&token, &proof, true)).await;
+        assert_eq!(answer.status, 401, "{}", answer.body);
+    }
+    assert_eq!(stage.asked(), 1);
+    let (token, ..) = stage.went_on(&token).await;
+    assert!(stage.is_in(&token).await);
+    let owner = stage.server.sign_in().await;
+    assert_eq!(stage.shown(&owner, &session).await, Some(time(DAY)));
 }
 
 /// Whatever would let somebody in for longer than the day.
 #[tokio::test]
 async fn it_gives_nobody_access_and_can_take_it_away() {
-    let stage = Stage::new().await;
-    let owner = stage.server.sign_in().await;
-    let (session, token) = stage.gets_in().await;
-    // A socket that was opened before the service was out goes by the first session's name.
-    let mut socket = Server::session(&session);
-    let scopes = "access:read access:write orchestration:read orchestration:operate settings:write";
-    socket.scopes = scopes.split(' ').map(str::to_owned).collect();
-    let access = json!({ "access": "read-only" });
-    let calls = [
-        ("guestShare.create", json!({})),
-        ("peerLinks.pairClient", json!({})),
-        ("peerLinks.pairLink", access.clone()),
-        ("peerLinks.link", json!({})),
-        ("peerLinks.answerRequest", json!({})),
-        (
-            "server.updateSettings",
-            json!({ "patch": { "requireConnectDeviceApproval": false } }),
-        ),
-        (
-            "scheduledTasks.upsert",
-            json!({ "id": "one", "schedule": { "type": "webhook" } }),
-        ),
-        ("scheduledTasks.rotateWebhookToken", json!({ "id": "one" })),
-        // It can be a webhook's.
-        (
-            "scheduledTasks.setEnabled",
-            json!({ "id": "one", "enabled": true }),
-        ),
-    ];
-    let may = |method: &str, payload: &Value| {
-        let may = stage.server.sessions.authorize(&socket, method, payload);
-        may.map_err(|error| format!("{error:?}"))
-    };
-    for (method, payload) in &calls {
-        assert_eq!(may(method, payload), Ok(()), "{method}");
-    }
-    let path = "/api/auth/pairing-token";
-    let answer = stage.posts(path, &json!({}), &token).await;
-    assert_eq!(answer.status, 200, "{}", answer.body);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let owner = stage.server.sign_in().await;
+        let (session, token) = stage.gets_in().await;
+        // A socket that was opened before the service was out goes by the first session's name.
+        let mut socket = Server::session(&session);
+        let scopes =
+            "access:read access:write orchestration:read orchestration:operate settings:write";
+        socket.scopes = scopes.split(' ').map(str::to_owned).collect();
+        let access = json!({ "access": "read-only" });
+        let calls = [
+            ("guestShare.create", json!({})),
+            ("peerLinks.pairClient", json!({})),
+            ("peerLinks.pairLink", access.clone()),
+            ("peerLinks.link", json!({})),
+            ("peerLinks.answerRequest", json!({})),
+            (
+                "server.updateSettings",
+                json!({ "patch": { "requireConnectDeviceApproval": false } }),
+            ),
+            (
+                "scheduledTasks.upsert",
+                json!({ "id": "one", "schedule": { "type": "webhook" } }),
+            ),
+            ("scheduledTasks.rotateWebhookToken", json!({ "id": "one" })),
+            // It can be a webhook's.
+            (
+                "scheduledTasks.setEnabled",
+                json!({ "id": "one", "enabled": true }),
+            ),
+        ];
+        let may = |method: &str, payload: &Value| {
+            let may = stage.server.sessions.authorize(&socket, method, payload);
+            may.map_err(|error| format!("{error:?}"))
+        };
+        for (method, payload) in &calls {
+            assert_eq!(may(method, payload), Ok(()), "{method}");
+        }
+        let path = "/api/auth/pairing-token";
+        let answer = stage.posts(path, &json!({}), &token).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
 
-    stage.minutes(55).await;
-    let (token, ..) = stage.went_on(&token).await;
-    let link = json!({ "access": "read-only", "purpose": "peer-link" });
-    for (path, body) in [
-        (path, json!({ "bindToSessionKey": true })),
-        (path, json!({})),
-        (path, access),
-        (path, link),
-        (
-            "/api/auth/connect-devices/approve",
-            json!({ "pairingLinkId": "one" }),
-        ),
-        ("/api/talia/connect-right", json!({})),
-    ] {
-        let answer = stage.posts(path, &body, &token).await;
-        assert_eq!(answer.status, 403, "{path} {body}: {}", answer.body);
-        let answer: Value = serde_json::from_str(&answer.body).unwrap();
-        assert_eq!(answer["_tag"], "TaliaConnectOutageError", "{path} {body}");
-    }
-    for (method, payload) in &calls {
-        let refused = may(method, payload).unwrap_err();
-        assert!(
-            refused.contains("Talia Connect cannot be reached"),
-            "{refused}"
-        );
-    }
-    let others = [
-        ("server.updateSettings", json!({ "patch": {} })),
-        ("peerLinks.unlink", json!({})),
-        ("peerLinks.list", json!({})),
-        (
-            "scheduledTasks.upsert",
-            json!({ "schedule": { "type": "interval", "everyMs": 3_600_000 } }),
-        ),
-        (
-            "scheduledTasks.upsert",
-            json!({ "schedule": { "type": "fixed_time", "timeOfDay": "02:30" } }),
-        ),
-        (
-            "scheduledTasks.upsert",
-            json!({ "schedule": { "type": "once", "runAt": "2027-01-01T09:00:00.000Z" } }),
-        ),
-        (
-            "scheduledTasks.setEnabled",
-            json!({ "id": "one", "enabled": false }),
-        ),
-        ("scheduledTasks.runNow", json!({ "id": "one" })),
-        ("scheduledTasks.delete", json!({ "id": "one" })),
-    ];
-    for (method, payload) in &others {
-        assert_eq!(may(method, payload), Ok(()), "{method}");
-    }
-    let body = json!({ "sessionId": owner.id });
-    let answer = stage.posts("/api/auth/clients/revoke", &body, &token);
-    assert_eq!(answer.await.body, "{\"revoked\":true}");
+        stage.minutes(55).await;
+        let (token, ..) = stage.went_on(&token).await;
+        let link = json!({ "access": "read-only", "purpose": "peer-link" });
+        for (path, body) in [
+            (path, json!({ "bindToSessionKey": true })),
+            (path, json!({})),
+            (path, access),
+            (path, link),
+            (
+                "/api/auth/connect-devices/approve",
+                json!({ "pairingLinkId": "one" }),
+            ),
+            ("/api/talia/connect-right", json!({})),
+        ] {
+            let answer = stage.posts(path, &body, &token).await;
+            assert_eq!(answer.status, 403, "{path} {body}: {}", answer.body);
+            let answer: Value = serde_json::from_str(&answer.body).unwrap();
+            assert_eq!(answer["_tag"], "TaliaConnectOutageError", "{path} {body}");
+        }
+        for (method, payload) in &calls {
+            let refused = may(method, payload).unwrap_err();
+            assert!(
+                refused.contains("Talia Connect cannot be reached"),
+                "{refused}"
+            );
+        }
+        let others = [
+            ("server.updateSettings", json!({ "patch": {} })),
+            ("peerLinks.unlink", json!({})),
+            ("peerLinks.list", json!({})),
+            (
+                "scheduledTasks.upsert",
+                json!({ "schedule": { "type": "interval", "everyMs": 3_600_000 } }),
+            ),
+            (
+                "scheduledTasks.upsert",
+                json!({ "schedule": { "type": "fixed_time", "timeOfDay": "02:30" } }),
+            ),
+            (
+                "scheduledTasks.upsert",
+                json!({ "schedule": { "type": "once", "runAt": "2027-01-01T09:00:00.000Z" } }),
+            ),
+            (
+                "scheduledTasks.setEnabled",
+                json!({ "id": "one", "enabled": false }),
+            ),
+            ("scheduledTasks.runNow", json!({ "id": "one" })),
+            ("scheduledTasks.delete", json!({ "id": "one" })),
+        ];
+        for (method, payload) in &others {
+            assert_eq!(may(method, payload), Ok(()), "{method}");
+        }
+        let body = json!({ "sessionId": owner.id });
+        let answer = stage.posts("/api/auth/clients/revoke", &body, &token);
+        assert_eq!(answer.await.body, "{\"revoked\":true}");
 
-    // The service vouches for it again.
-    let (_, token) = stage.gets_in().await;
-    let answer = stage
-        .posts(path, &json!({ "bindToSessionKey": true }), &token)
-        .await;
-    assert_eq!(answer.status, 200, "{}", answer.body);
-    for (method, payload) in &calls {
-        assert_eq!(may(method, payload), Ok(()), "{method}");
+        // The service vouches for it again.
+        let (_, token) = stage.gets_in().await;
+        let answer = stage
+            .posts(path, &json!({ "bindToSessionKey": true }), &token)
+            .await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        for (method, payload) in &calls {
+            assert_eq!(may(method, payload), Ok(()), "{method}");
+        }
     }
 }
 
@@ -749,28 +846,30 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
 /// into another account.
 #[tokio::test]
 async fn it_approves_no_agent_and_moves_the_machine_nowhere() {
-    let stage = Stage::new().await;
-    let (session, token) = stage.gets_in().await;
-    let rights = "scopes = json_array('access:write', 'orchestration:read', 'relay:configure')";
-    changed(&stage.server, &session, rights).await;
-    let asks = |token: &str| {
-        let path = "/api/auth/session";
-        let shown = stage.shows(("GET", path), token);
-        let mut shown = headers(&shown);
-        shown.push(("host", "127.0.0.1:3773"));
-        get_with(path, &shown).into_parts().0
-    };
-    let approver = stage.server.links.approver(&asks(&token)).await;
-    assert_eq!(approver.expect("it may").session_id, session);
-    let me = stage.server.sessions.authenticate(&asks(&token)).await;
-    assert!(me.expect("it is in").has_scope("relay:configure"));
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (session, token) = stage.gets_in().await;
+        let rights = "scopes = json_array('access:write', 'orchestration:read', 'relay:configure')";
+        changed(&stage.server, &session, rights).await;
+        let asks = |token: &str| {
+            let path = "/api/auth/session";
+            let shown = stage.shows(("GET", path), token);
+            let mut shown = headers(&shown);
+            shown.push(("host", "127.0.0.1:3773"));
+            get_with(path, &shown).into_parts().0
+        };
+        let approver = stage.server.links.approver(&asks(&token)).await;
+        assert_eq!(approver.expect("it may").session_id, session);
+        let me = stage.server.sessions.authenticate(&asks(&token)).await;
+        assert!(me.expect("it is in").has_scope("relay:configure"));
 
-    stage.minutes(55).await;
-    let (token, ..) = stage.went_on(&token).await;
-    assert!(stage.server.links.approver(&asks(&token)).await.is_none());
-    let me = stage.server.sessions.authenticate(&asks(&token)).await;
-    let me = me.expect("it is in");
-    assert!(me.has_scope("access:write") && !me.has_scope("relay:configure"));
+        stage.minutes(55).await;
+        let (token, ..) = stage.went_on(&token).await;
+        assert!(stage.server.links.approver(&asks(&token)).await.is_none());
+        let me = stage.server.sessions.authenticate(&asks(&token)).await;
+        let me = me.expect("it is in");
+        assert!(me.has_scope("access:write") && !me.has_scope("relay:configure"));
+    }
 }
 
 /// What this server knows of the sessions that go on is gone then, and read again.
@@ -796,26 +895,28 @@ async fn it_gives_nobody_access_after_a_restart_either() {
 
 #[tokio::test]
 async fn a_revocation_while_the_service_is_asked_wins() {
-    for by_device in [false, true] {
-        let stage = Stage::new().await;
-        let owner = stage.server.sign_in().await;
-        let (session, token) = stage.gets_in().await;
-        stage.minutes(55).await;
-        let (path, body) = match by_device {
-            true => (
-                "/api/auth/connect-devices/revoke",
-                json!({ "proofKeyThumbprint": stage.phone.thumbprint() }),
-            ),
-            false => ("/api/auth/clients/revoke", json!({ "sessionId": session })),
-        };
-        let revoked = post(path, &body, &[("cookie", &owner.cookie)]);
-        let revoked = stage.server.sending(revoked);
-        *stage.service.meanwhile.lock().unwrap() = Some(Box::pin(async move {
-            assert_eq!(revoked.await.body, "{\"revoked\":true}");
-        }));
-        stage.is_turned_away(&token, "revoked").await;
-        assert_eq!(stage.asked(), 1);
-        assert!(!stage.is_in(&token).await);
+    for via_tunnel in [false, true] {
+        for by_device in [false, true] {
+            let stage = Stage::by(via_tunnel).await;
+            let owner = stage.server.sign_in().await;
+            let (session, token) = stage.gets_in().await;
+            stage.minutes(55).await;
+            let (path, body) = match by_device {
+                true => (
+                    "/api/auth/connect-devices/revoke",
+                    json!({ "proofKeyThumbprint": stage.phone.thumbprint() }),
+                ),
+                false => ("/api/auth/clients/revoke", json!({ "sessionId": session })),
+            };
+            let revoked = post(path, &body, &[("cookie", &owner.cookie)]);
+            let revoked = stage.server.sending(revoked);
+            *stage.service.meanwhile.lock().unwrap() = Some(Box::pin(async move {
+                assert_eq!(revoked.await.body, "{\"revoked\":true}");
+            }));
+            stage.is_turned_away(&token, "revoked").await;
+            assert_eq!(stage.asked(), 1);
+            assert!(!stage.is_in(&token).await);
+        }
     }
 }
 
@@ -833,18 +934,20 @@ async fn a_no_that_comes_while_it_is_written_ends_it_again() {
 
 #[tokio::test]
 async fn it_goes_on_with_the_rights_it_had() {
-    let stage = Stage::new().await;
-    let (session, token) = stage.gets_in().await;
-    changed(
-        &stage.server,
-        &session,
-        "scopes = '[\"orchestration:read\"]'",
-    )
-    .await;
-    stage.minutes(55).await;
-    let answer = stage.goes_on(&token).await;
-    let answer: Value = serde_json::from_str(&answer.body).unwrap();
-    assert_eq!(answer["scope"], "orchestration:read");
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (session, token) = stage.gets_in().await;
+        changed(
+            &stage.server,
+            &session,
+            "scopes = '[\"orchestration:read\"]'",
+        )
+        .await;
+        stage.minutes(55).await;
+        let answer = stage.goes_on(&token).await;
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        assert_eq!(answer["scope"], "orchestration:read");
+    }
 }
 
 /// The service vouches for a device by a code. Until the device uses it, nothing is new.
@@ -867,31 +970,35 @@ async fn a_code_that_is_not_used_moves_nothing() {
 /// The device is no longer trusted, and its session was not ended with that.
 #[tokio::test]
 async fn a_device_that_is_not_trusted_does_not_go_on() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    stage.minutes(55).await;
-    let forgotten = stage
-        .server
-        .store
-        .write(|tx| -> Result<_, talia_store::Error> {
-            Ok(tx.execute("DELETE FROM auth_connect_devices", [])?)
-        });
-    assert_eq!(forgotten.await.unwrap(), 1);
-    assert!(stage.is_in(&token).await);
-    stage.is_turned_away(&token, "not trusted").await;
-    assert_eq!(stage.asked(), 0);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (_, token) = stage.gets_in().await;
+        stage.minutes(55).await;
+        let forgotten = stage
+            .server
+            .store
+            .write(|tx| -> Result<_, talia_store::Error> {
+                Ok(tx.execute("DELETE FROM auth_connect_devices", [])?)
+            });
+        assert_eq!(forgotten.await.unwrap(), 1);
+        assert!(stage.is_in(&token).await);
+        stage.is_turned_away(&token, "not trusted").await;
+        assert_eq!(stage.asked(), 0);
+    }
 }
 
 #[tokio::test]
 async fn a_proof_for_something_else_is_no_proof() {
-    let stage = Stage::new().await;
-    let (_, token) = stage.gets_in().await;
-    for line in [("GET", "/oauth/token"), ("POST", "/api/auth/session")] {
-        let proof = stage.phone.proof(&stage.server, &stage.id(), line, None);
-        let answer = stage.server.send(asks(&token, &proof, true)).await;
-        assert_eq!(answer.status, 401, "{line:?}: {}", answer.body);
+    for via_tunnel in [false, true] {
+        let stage = Stage::by(via_tunnel).await;
+        let (_, token) = stage.gets_in().await;
+        for line in [("GET", "/oauth/token"), ("POST", "/api/auth/session")] {
+            let proof = stage.phone.proof(&stage.server, &stage.id(), line, None);
+            let answer = stage.server.send(asks(&token, &proof, true)).await;
+            assert_eq!(answer.status, 401, "{line:?}: {}", answer.body);
+        }
+        assert_eq!(stage.asked(), 0);
     }
-    assert_eq!(stage.asked(), 0);
 }
 
 /// An app that does not know of this, and a server that has no Talia Connect.

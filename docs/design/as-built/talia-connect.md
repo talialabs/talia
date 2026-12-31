@@ -390,16 +390,17 @@ Decided on the way, and not in the task:
 
 ## Other than upstream
 
-- While the account service is out, devices that it let in before go on at the direct addresses for up
-  to a day (`outage.rs`, the rules are in `talia-auth.md`). This server asks `GET /health` of the
-  service itself, on a new connection, when a device wants to go on; those who ask meanwhile share the
-  answer. Out is no answer or a 5xx, and also when this machine has no network. A proxy that refuses the
+- While the account service is out, devices that it let in before go on for up to a day, at the direct
+  addresses and through the tunnel (`outage.rs`, the rules are in `talia-auth.md`). It announces the first as
+  `connectOutageRenewal` and the second as `connectOutageTunnel`: a server from before the second says no
+  at its tunnel. This server asks `GET /health` of the service itself, on a new connection, when a device
+  wants to go on; those who ask meanwhile, or within five seconds of the answer, share it. Out is no answer or a 5xx, and also when this machine has no network. A proxy that refuses the
   way (`CONNECT`) is not out, whatever its reason: which status it said is not known here, so also one
   that says it cannot reach the service. A SOCKS proxy that refuses cannot be told from silence, and
   counts as out. A 4xx, a redirect, another kind of page, and one with a
   foreign certificate (a hotel's sign-in) are not. A service that was closed for good answers there,
   so it is not out. A service whose `/health` answers while its sign-in is broken is not out either:
-  then the direct addresses stop within the hour, as they did before.
+  then all of it stops within the hour, as it did before.
   `talia connect status` names the devices and the time (`letInWithoutConnect` in JSON).
 - Upstream gives a tunnel that the command line made back at each shutdown,
   because Cloudflare bills by the tunnel. Here it stays, and the name of the

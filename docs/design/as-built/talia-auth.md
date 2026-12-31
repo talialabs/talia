@@ -111,9 +111,8 @@ that does not renew. Whoever calls it must have checked the service's signature;
 Not upstream's. A device that the service vouched for asks `POST /oauth/token` with its last
 session, over or not, and `connect_outage=1`; the same session row then goes on for ten minutes.
 All of it has to hold each time: the proof is new and by the session's key, neither session nor
-device was revoked, the link with Talia Connect is the one the service vouched by, the request did
-not come through the tunnel, less than 24 hours passed since the service asked for the code, and
-`ConnectOutage::is_out` finds the service out (`talia-connect` asks it). What the app says of the
+device was revoked, the link with Talia Connect is the one the service vouched by, less than 24 hours
+passed since the service asked for the code, and `ConnectOutage::is_out` finds the service out (`talia-connect` asks it). What the app says of the
 service does not count. The answer has `connect_outage_ends_in` in seconds.
 
 - `talia_connect_yes` has the time of the yes for each session. Only another code of the service
@@ -130,15 +129,32 @@ service does not count. The answer has `connect_outage_ends_in` in seconds.
   It can take access away. Nor does it make, change or turn on a webhook, whose address starts agents from
   the internet: `scheduledTasks.rotateWebhookToken`, an `upsert` with a webhook, and `setEnabled` with
   `true`, for any task, since the call does not say whether it is a webhook's.
-- **It is over for the public tunnel** (`Core::is_over`, the one place): a request or a ticket that came
-  through it is refused, and a socket that was opened over it ends with the hour of the service and does
-  not move on to such a session. The signed addresses of files (about an hour) and of uploads (ten minutes)
-  ask for no session and work over the tunnel until their own time is over, as ever.
+- **The public tunnel is a way like the others**, by the owner's decision, as in T3 Code. A session is the
+  same by either way: the same end, the same rights, and the same refusals. Each rule above is tested both ways.
+  - Anybody can send requests there. The token's signature and its key are looked at first
+    (`Core::of_device`): without a session of this server and the key of it nothing is read, nothing
+    written and the service not asked, and nothing changes for the device whose token it was. A copied
+    request is worth nothing after the first.
+  - Whoever has the key can ask often. An answer about the service counts for five seconds
+    (`talia-connect`), so that is one question to it in that time at most, whoever asks.
+  - The tunnel needs the account service only to be made or repaired: the link and the tunnel's token lie on the
+    disk, and `cloudflared` goes by these alone, also after a restart. A tunnel that is deleted, or an edge
+    or name of Cloudflare's that is out, is not helped by any of this.
 - A socket of a session that the service vouched for looks at the time every half minute, also before that
   goes on without the service: a machine that sleeps stops the wait and not the time.
 - The day is counted on a clock that does not go back (`Steady`, written down at every use). Steps
   back of up to two minutes are added to the age. After a larger one every yes is forgotten and what
   went on by it ends: nobody can say how long the machine slept.
+
+**Weaker than T3 Code.** Its machine (`cloud/ConnectRenewal.ts`, from after our pin) asks the device for a
+token of Clerk that shows that the same sign-in is still live. So there a device that was signed out in the account
+is refused, also in an outage. Here **a signed-out or stolen computer that has its key and its last session gets in
+from anywhere on the internet until 24 hours after the service's last yes.** The owner knows this and decided so. It cannot be asked for
+here: our app signs in with OAuth, Clerk does not know when that was ended (only the account service does,
+`connect/service`, patch 13), and the token that the app has there opens all machines of the account, so it must not go to
+one where agents read files. "Revoke" at the machine ends it at once, as does `talia auth connect-device revoke
+<code>`; an app of the account that is connected and may do so tells the machine of signed-out keys by itself.
+T3 Code's limit is the same day: 23 hours, and an hour for the last session.
 
 **Three limits.** (1) This server does not hear that one device was signed out; only the app does. An
 app that was changed to ignore that no is refused while the service answers, but gets in again if

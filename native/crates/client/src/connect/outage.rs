@@ -1,10 +1,12 @@
 //! While the account service is out: a machine goes on letting this device in at the addresses that
-//! it told itself, for a day after the service last vouched for this device there. Not upstream's;
-//! the other half, and all of the limits, are in the machine (`crates/talia-auth/src/outage.rs`).
+//! it told itself and through its tunnel, for a day after the service last vouched for this device
+//! there. Not upstream's; the other half, and all of the limits, are in the machine
+//! (`crates/talia-auth/src/outage.rs`).
 //!
 //! What this keeps is the last session that each address gave for a yes of the service, beside the
 //! sign-in and as well guarded ([`crate::store::connect`]). The machine gives the next one for it
-//! and for a proof of this device's key, and only when it finds the service out itself.
+//! and for a proof of this device's key, and only when it finds the service out itself. Where the
+//! tunnel is only the service says, so its address is kept with its session and goes with it.
 //!
 //! A clear no counts at once: whatever is kept for the machine goes, and what it gave without the
 //! service since is not used any more, also where a connection is open with it. The service says it, or the
@@ -61,8 +63,11 @@ impl Change {
     }
 }
 
+/// A machine has one tunnel: the last address that the account gave counts.
 fn is_for_same(one: &Lasting, other: &Lasting) -> bool {
-    one.environment_id == other.environment_id && one.origin == other.origin
+    one.environment_id == other.environment_id
+        && one.of_account == other.of_account
+        && (one.of_account || one.origin == other.origin)
 }
 
 /// That a session was given without the service.
@@ -306,17 +311,21 @@ impl Inner {
     }
 
     /// The last session that the machine gave at `origin` for a yes of the service, to the key with
-    /// this thumbprint, and how many noes there had been before this looked.
+    /// this thumbprint, and how many noes there had been before this looked. Without an `origin` it is
+    /// that of the tunnel, which says where that is.
     pub(super) async fn lasting(
         self: &Arc<Self>,
         turn: u64,
         machine: &str,
-        (origin, key): (&str, &str),
+        (origin, key): (Option<&str>, &str),
     ) -> Option<(Lasting, u64)> {
+        let is_turned_down = |seen: &Seen, origin: &str| {
+            let at = (machine.to_owned(), origin.to_owned());
+            seen.turned_down.contains(&at)
+        };
         let since = {
             let seen = lock(&self.outage.seen);
-            let at = (machine.to_owned(), origin.to_owned());
-            if seen.turned_down.contains(&at) {
+            if origin.is_some_and(|origin| is_turned_down(&seen, origin)) {
                 return None;
             }
             seen.noes
@@ -329,9 +338,17 @@ impl Inner {
         let all = told.await.ok()??;
         self.same(turn).ok()?;
         let mut all = all.into_iter();
+        let is_there = |one: &Lasting| match origin {
+            Some(origin) => !one.of_account && one.origin == origin,
+            None => one.of_account,
+        };
         let one =
-            all.find(|one| one.environment_id == machine && one.origin == origin && one.key == key);
-        one.map(|one| (one, since))
+            all.find(|one| one.environment_id == machine && is_there(one) && one.key == key)?;
+        // An address that the account may give, whatever has become of the file.
+        let is_usable = origin.is_some()
+            || (self.asker.place.machine(&one.origin).as_ref() == Some(&one.origin)
+                && !is_turned_down(&lock(&self.outage.seen), &one.origin));
+        is_usable.then_some((one, since))
     }
 
     /// Writes down what waits, and says what the disk has then. None when that is not known: then
@@ -379,6 +396,7 @@ mod tests {
         Lasting {
             environment_id: machine.to_owned(),
             origin: origin.to_owned(),
+            of_account: false,
             key: "a key".to_owned(),
             token: "made-up".into(),
             until,
@@ -418,6 +436,26 @@ mod tests {
             assert_eq!(after(&seen.waits), after(&changes[..count]), "{count}");
             assert!(seen.waits.len() <= 5, "{count}");
         }
+    }
+
+    #[test]
+    fn a_machine_has_one_tunnel_beside_the_addresses_it_told() {
+        let tunnel = |origin: &str, until| {
+            Change::Keep(Lasting {
+                of_account: true,
+                ..session("a", origin, until)
+            })
+        };
+        let kept = after(&[
+            Change::Keep(session("a", "one", 1)),
+            tunnel("old", 2),
+            Change::Keep(session("a", "two", 3)),
+            tunnel("new", 4),
+        ]);
+        let left = [("one", 1), ("two", 3), ("new", 4)];
+        let left = left.map(|(origin, until)| ("a".to_owned(), origin.to_owned(), until));
+        assert_eq!(kept, left);
+        assert_eq!(after(&[tunnel("one", 1), Change::Forget("a".into())]), []);
     }
 
     #[test]

@@ -4256,7 +4256,10 @@ renewal, and the machine only after no answer or a 5xx, at the address that the 
 only a machine that announces `connectOutageRenewal`. Such a machine is also asked when the service has
 said nothing for 15 of the 30 seconds that all of it may take; if it does not go on, the service has the
 rest of them.
-The account's own address (the tunnel) is left out on purpose.
+Through the tunnel it is the same, with a machine that announces `connectOutageTunnel` too. Where the tunnel
+is only the service says, and the list of the account is not on the disk: so the session of the tunnel is kept with
+its address (`Lasting::of_account`), one for each machine, and the last one counts. It is asked who it is before
+anything is sent there. An app from before does not ask at a tunnel, and leaves what it does not know.
 
 - What it goes by is the last session that the service vouched for, one for each address. It lies beside
   the sign-in with the same protection (`connect.json`, on a Mac the Keychain's `talia-connect-sessions …`)

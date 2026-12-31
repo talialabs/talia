@@ -109,6 +109,10 @@ pub(crate) struct Lasting {
     pub(crate) environment_id: String,
     /// It is sent nowhere else.
     pub(crate) origin: String,
+    /// The account gave that address: it is the machine's tunnel. Otherwise the machine told it. After a
+    /// start of the app nothing else says where the tunnel is while the service is out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) of_account: bool,
     /// The thumbprint of the key that it is bound to.
     pub(crate) key: String,
     #[serde(serialize_with = "as_text")]
@@ -710,10 +714,24 @@ mod tests {
         Lasting {
             environment_id: machine.to_owned(),
             origin: "http://192.0.2.10:4773".to_owned(),
+            of_account: false,
             key: "a thumbprint".to_owned(),
             token: "made-up session".into(),
             until: 1,
         }
+    }
+
+    #[test]
+    fn a_session_that_an_older_app_kept_is_of_an_address_that_the_machine_told() {
+        let text = serde_json::to_string(&lasting("one")).expect("text");
+        assert!(!text.contains("ofAccount"), "{text}");
+        assert!(serde_json::from_str::<Lasting>(&text).expect("read") == lasting("one"));
+        let tunnel = Lasting {
+            of_account: true,
+            ..lasting("one")
+        };
+        let text = serde_json::to_string(&tunnel).expect("text");
+        assert!(serde_json::from_str::<Lasting>(&text).expect("read") == tunnel);
     }
 
     /// In the file only where the sign-in is there, too.

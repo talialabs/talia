@@ -92,6 +92,9 @@ pub struct Capabilities {
     /// A device of Talia Connect goes on being let in for a while when its service is out.
     #[serde(default)]
     pub connect_outage_renewal: Option<bool>,
+    /// The same through its tunnel. One that says only the first is let alone there.
+    #[serde(default)]
+    pub connect_outage_tunnel: Option<bool>,
 }
 
 impl Capabilities {

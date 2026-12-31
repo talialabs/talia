@@ -12,17 +12,25 @@
 //! - the service vouched for that session less than [`MOST`] ago, for the link this server has now;
 //! - neither the session nor the device was revoked here;
 //! - this server itself finds the service out ([`ConnectOutage`]). What the device says does not
-//!   count;
-//! - the request did not come through the public tunnel (`http.rs`).
+//!   count.
 //!
 //! **What it does not give access to.** A session that goes on so
 //!
-//! - is over for whatever comes through the public tunnel ([`Core::is_over`]). The signed addresses
-//!   of files and uploads ask for no session and go on until their own time is over;
 //! - makes no code, approves nobody and is given no more rights ([`Core::may_let_in`],
 //!   [`GoingOn`]): what it would leave behind would last longer than it. It can still take access
 //!   away;
 //! - makes or changes no webhook and turns no scheduled task on (`scopes::lets_in`).
+//!
+//! **The public tunnel.** All of it holds there as at any other address, so what comes that way has
+//! neither more nor less. Whoever is at the other end of the internet can send requests: without the
+//! key of a session that this server signed none of them is worth a look at the data or a question
+//! to the service ([`Core::of_device`]), and none changes anything for the device that has it.
+//!
+//! **Where T3 Code is stricter.** Its machine also asks for a token of the sign-in service (Clerk)
+//! that shows that the device is still signed in there. Ours cannot: that service does not know when
+//! an app of ours was signed out, only the account service does, and the app's own token there opens
+//! the whole account, so it must not be sent to a machine. So a device that was signed out in the
+//! account stays in until the day is over, from anywhere, unless it is revoked here.
 //!
 //! **What is not held back.** With a terminal, an agent or a scheduled task a person can leave behind
 //! on the machine whatever they like, as with any session, and the list of the tasks shows the
@@ -359,12 +367,6 @@ impl Core {
         Ok(session.subject == CONNECT_SUBJECT && yes_of(conn, &session.id)?.is_some())
     }
 
-    /// The one place that keeps the public tunnel out of this: whether a session is over for what
-    /// came through it, although it goes on without the service for everybody else.
-    pub(crate) fn is_over(without_service: bool, via_tunnel: bool) -> bool {
-        without_service && via_tunnel
-    }
-
     /// The session `caller`, which is about to give access that can last longer than itself: to
     /// another device, or to its own. It is read again in here: one that was revoked a moment ago
     /// gives nothing, nor does one that goes on without the service.
@@ -390,6 +392,17 @@ impl Core {
         Ok(DateTimeUtc::from_millis(end).filter(|_| !is_over))
     }
 
+    /// Which session `token` is of, when this server signed it for the key of `proof` and for a
+    /// device of Talia Connect. It takes no look at the data.
+    pub(crate) fn of_device(&self, token: &str, proof: &dpop::Proof) -> Result<String> {
+        let claims = self.signer.session(token)?;
+        if claims.sub != CONNECT_SUBJECT || claims.jkt.as_ref() != Some(&proof.thumbprint) {
+            let why = "not a session of this device of Talia Connect";
+            return Err(AuthError::Invalid(why));
+        }
+        Ok(claims.sid.as_str().to_owned())
+    }
+
     /// The session of `token`, when the device with the key of `proof` had it from the service and
     /// is still let in here.
     fn session_of_device(
@@ -398,12 +411,9 @@ impl Core {
         token: &str,
         proof: &dpop::Proof,
     ) -> Result<Session> {
-        let claims = self.signer.session(token)?;
+        let id = self.of_device(token, proof)?;
         let refused = |why| Err(AuthError::Invalid(why));
-        if claims.sub != CONNECT_SUBJECT || claims.jkt.as_ref() != Some(&proof.thumbprint) {
-            return refused("not a session of this device of Talia Connect");
-        }
-        let Some(row) = rows::session(tx, claims.sid.as_str())? else {
+        let Some(row) = rows::session(tx, &id)? else {
             return refused("unknown session");
         };
         if row.revoked_at.is_some() {
