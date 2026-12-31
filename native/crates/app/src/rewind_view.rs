@@ -22,6 +22,9 @@ fn confirm(app: &mut App, files: bool) {
     }
 }
 
+/// Its three buttons stand in one row.
+const WIDE: f32 = 480.0;
+
 /// The confirmation over the window, when one is asked for.
 pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     let restore = main.rewind_question()?;
@@ -43,6 +46,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     );
     Some(
         question
+            .wide(WIDE)
             .words(about)
             .act(files)
             .act(keep)

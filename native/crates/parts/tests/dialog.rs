@@ -340,6 +340,25 @@ fn a_narrow_and_a_very_low_window_hide_nothing() {
 }
 
 #[test]
+fn the_heading_of_a_question_stays_whole_in_the_lowest_window() {
+    let mut runtime = window("question-long", [400.0, 130.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let title = { runtime.elements().into_iter() }
+        .find(|one| one.text.as_deref() == Some("Delete it?"))
+        .expect("the heading");
+    let [_, y, _, high] = title.rect;
+    let no = rect(&runtime, "no");
+    let line = no[1] - values::DIALOG_FOOT;
+    assert!(
+        y >= 0.0 && y + high <= line,
+        "{:?}, the line at {line}",
+        title.rect
+    );
+    assert!(no[1] + no[3] <= 130.0, "{no:?}");
+}
+
+#[test]
 fn it_grows_and_fades_in_and_asks_for_no_frame_then() {
     let mut runtime = window("question", [800.0, 600.0]);
     open(&mut runtime);

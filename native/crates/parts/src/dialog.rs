@@ -138,7 +138,9 @@ impl Card {
             head.pb(DIALOG_UNDER)
         };
         if self.asks() {
-            head.shrink().min_h(0.0)
+            // The words give way in a low window, and the heading does not.
+            let least = DIALOG_PAD + kit.text_size(DIALOG_TITLE_LINE);
+            head.shrink().min_h(least)
         } else {
             head
         }
@@ -534,6 +536,13 @@ impl Question {
     #[must_use]
     pub fn words(mut self, words: impl Into<String>) -> Self {
         self.card.words = Some(words.into()).filter(|words| !words.is_empty());
+        self
+    }
+
+    /// Wider than the web's, where its buttons would not stand in one row.
+    #[must_use]
+    pub fn wide(mut self, points: f32) -> Self {
+        self.card.wide = points;
         self
     }
 
