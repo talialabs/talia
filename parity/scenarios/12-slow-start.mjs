@@ -11,9 +11,6 @@ export default {
     "provider-session.updated":
       "the session manager stores what the starting agent reports while the run's start stores its own events",
   },
-  // Seen once in CI, a node and its message with one write less each, and not again in 160 runs on
-  // a busy machine.
-  uncounted: "the writer keeps one of the two writes of a thing that wait for it together, by how busy the machine is",
   async run(t) {
     await t.connect();
     const projectId = await createProject(t);
