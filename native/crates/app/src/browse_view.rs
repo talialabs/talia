@@ -17,7 +17,7 @@ use rune::{
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Line, Switches};
 use talia_native_client::file_tools::{self, Form};
-use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::drag::DISTANCE;
@@ -103,15 +103,11 @@ fn filter_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn button(look: &Look, key: &'static str, label: &'static str, sign: &'static Icon) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label(label)
-        .size(26.0, 26.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key)
 }
 
 /// The field, "Expand all folders" and "Refresh files".

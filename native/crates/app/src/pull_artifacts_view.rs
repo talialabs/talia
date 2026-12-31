@@ -7,6 +7,7 @@ use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_artifacts::Artifact;
 use talia_native_client::pull_review::host_label;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::pull_artifacts::{Report, View};
@@ -77,7 +78,7 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
 
 fn failure(look: &Look, view: &View, words: &str, host: &str, address: &str) -> El {
     let retry = (!view.reading()).then(|| {
-        plain(look, "pull-artifacts-retry", "Retry")
+        plain(look, "pull-artifacts-retry", "Retry", true)
             .on_press(|app: &mut App| act(app, Main::retry_pull_artifacts))
     });
     card(look)
@@ -93,20 +94,14 @@ fn failure(look: &Look, view: &View, words: &str, host: &str, address: &str) -> 
         )))
 }
 
-/// A button of words.
-fn plain(look: &Look, key: &str, words: &str) -> El {
-    row()
+/// A button of words. `on`: it can be pressed.
+fn plain(look: &Look, key: &str, words: &str, on: bool) -> El {
+    Button::new(words)
+        .size(Size::Xs)
+        .variant(Variant::Outline)
+        .disabled(!on)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(words.to_owned())
-        .h(26.0)
-        .px(10.0)
-        .radius(7.0)
-        .border(1.0, look.line)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.text))
 }
 
 /// Opens an address of the host in the system's browser.
@@ -269,11 +264,11 @@ const SOURCE: usize = 100_000;
 
 fn paging(look: &Look, page: u64, next: bool) -> El {
     let one = |key: &str, words: &str, on: bool, to: u64| {
-        let button = plain(look, key, words);
+        let button = plain(look, key, words, on);
         if on {
             button.on_press(move |app: &mut App| act(app, |main| main.turn_pull_artifacts(to)))
         } else {
-            button.focusable(false).disabled(true).opacity(0.5)
+            button
         }
     };
     row()

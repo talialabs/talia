@@ -78,6 +78,8 @@ struct Page {
     keys: Option<&'static str>,
     keys_seen: bool,
     help: Option<&'static str>,
+    /// Set on what is built.
+    help_later: Option<&'static str>,
     on: bool,
     disabled: bool,
     unavailable: bool,
@@ -148,6 +150,10 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         words.build(paint).key("words"),
         alone.build(paint).key("alone"),
     ]
+    .map(|one| match page.help_later {
+        Some(help) => one.help(help),
+        None => one,
+    })
     .map(|one| one.on_press(press));
     let narrow = col().w(page.room).items_start();
     col()
@@ -188,6 +194,7 @@ fn window(theme: &str) -> Runtime<Page> {
             keys: None,
             keys_seen: false,
             help: None,
+            help_later: None,
             on: false,
             disabled: false,
             unavailable: false,
@@ -621,6 +628,17 @@ fn its_help_is_read_aloud_unless_it_is_its_name() {
     assert_eq!(described(&runtime), [None, Some("Send it".to_owned())]);
     change(&mut runtime, |page| page.help = Some("Send it now"));
     assert_eq!(described(&runtime), [Some("Send it now".to_owned()), None]);
+}
+
+/// The place that asks for the button often knows only afterwards why it is off, or its keys.
+#[test]
+fn a_help_that_is_set_on_the_built_button_is_read_aloud_too() {
+    let mut runtime = window("dark");
+    change(&mut runtime, |page| page.help_later = Some("It is off"));
+    let said = || Some("It is off".to_owned());
+    assert_eq!(described(&runtime), [said(), said()]);
+    change(&mut runtime, |page| page.help_later = Some("Send it"));
+    assert_eq!(described(&runtime), [None, None], "it is in both names");
 }
 
 #[test]

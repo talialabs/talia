@@ -17,6 +17,7 @@ const SWEEP_POLL: Duration = Duration::from_millis(20);
 pub struct ProcessInfo {
     pub pid: i32,
     pub parent: i32,
+    pub group: i32,
     pub session: i32,
     /// The process group in the foreground of its terminal, or 0.
     pub foreground_group: i32,
@@ -35,7 +36,7 @@ fn parse_stat(line: &str) -> Option<ProcessInfo> {
     let zombie = fields.next()? == "Z";
     let mut number = || fields.next()?.parse::<i32>().ok();
     let parent = number()?;
-    let _group = number()?;
+    let group = number()?;
     let session = number()?;
     let _terminal = number()?;
     let foreground_group = number()?.max(0);
@@ -46,6 +47,7 @@ fn parse_stat(line: &str) -> Option<ProcessInfo> {
     Some(ProcessInfo {
         pid: pid.trim().parse().ok()?,
         parent,
+        group,
         session,
         foreground_group,
         name,
@@ -76,7 +78,7 @@ pub fn table() -> io::Result<Vec<ProcessInfo>> {
 #[cfg(not(target_os = "linux"))]
 pub fn table() -> io::Result<Vec<ProcessInfo>> {
     let output = std::process::Command::new("ps")
-        .args(["-eo", "pid=,ppid=,tpgid=,stat=,comm="])
+        .args(["-eo", "pid=,ppid=,pgid=,tpgid=,stat=,comm="])
         .output()?;
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(text
@@ -90,6 +92,7 @@ pub fn table() -> io::Result<Vec<ProcessInfo>> {
             };
             let pid: i32 = field()?.parse().ok()?;
             let parent = field()?.parse().ok()?;
+            let group = field()?.parse().ok()?;
             let foreground_group = field()?.parse::<i32>().ok()?.max(0);
             let zombie = field()?.starts_with('Z');
             let session = Pid::from_raw(pid)
@@ -98,6 +101,7 @@ pub fn table() -> io::Result<Vec<ProcessInfo>> {
             Some(ProcessInfo {
                 pid,
                 parent,
+                group,
                 session,
                 foreground_group,
                 name: rest.to_owned(),
@@ -186,10 +190,11 @@ mod tests {
 
     #[test]
     fn a_name_with_spaces_and_parentheses_is_read_whole() {
-        let line = "41 (a) b (c) Z 7 41 41 34816 -1 0";
+        let line = "41 (a) b (c) Z 7 40 39 34816 -1 0";
         let process = parse_stat(line).expect("a line");
         assert_eq!(process.name, "a) b (c <defunct>");
-        assert_eq!((process.pid, process.parent, process.session), (41, 7, 41));
+        assert_eq!((process.pid, process.parent), (41, 7));
+        assert_eq!((process.group, process.session), (40, 39));
         assert_eq!(process.foreground_group, 0);
         assert!(process.zombie);
     }

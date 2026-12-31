@@ -241,8 +241,9 @@ fn an_actions_terminal_has_a_number_for_a_name() {
     let mut runtime = scene("actions");
     press(&mut runtime, "actions");
     press(&mut runtime, "run-action-1");
-    // Again at once: the server has not listed the first one's terminal yet.
-    press(&mut runtime, "run-action");
+    // Another at once: the server has not listed the first one's terminal yet, so it has its own.
+    press(&mut runtime, "actions");
+    press(&mut runtime, "run-action-0");
     let main = runtime.state.main().expect("main");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");

@@ -87,6 +87,13 @@ impl Ahead {
         self.held.drain(..more);
     }
 
+    /// Rune says of no pointer that it left a row when the window goes out of sight, and a row that is
+    /// held would keep everything else back until the window is seen again.
+    pub(super) fn let_go(&mut self) {
+        self.over = None;
+        self.held.clear();
+    }
+
     /// Returns when to look again.
     fn tick(&mut self, now: Millis, scrolled: f32) -> Option<Millis> {
         self.held
@@ -116,8 +123,9 @@ impl Ahead {
 impl App {
     /// The pointer came onto a row of the list, or left it.
     pub(crate) fn point_ahead(&mut self, server: &Arc<str>, thread: &str, on: bool, tx: &mut Tx) {
-        // What is passed over with something on the pointer is not pointed at.
-        if on && self.is_dragging_row() {
+        // What is passed over with something on the pointer is not pointed at, nor is what comes under
+        // it in a window that nobody sees.
+        if on && (self.is_dragging_row() || self.is_hidden()) {
             return;
         }
         let (now, scrolled) = (self.time(), self.rows.scrolled_by());

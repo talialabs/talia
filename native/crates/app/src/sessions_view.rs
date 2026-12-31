@@ -214,14 +214,18 @@ fn session(look: &Look, one: &Session, listing: &Listing, busy: bool, now: Milli
         .pl(26.0)
         .gap(8.0)
         .items_start()
+        // What is said about it goes under its title where both have no room in one line.
+        .flex_wrap()
+        .justify_end()
         .child(
             col()
                 .grow(1.0)
                 .flex_basis(0.0)
-                .min_w(0.0)
+                .min_w(190.0)
                 .child(
                     Checkbox::new(listing.picked.contains(&one.id))
                         .label(one.title.as_str())
+                        .wrap()
                         .disabled(busy || !one.pickable())
                         .on_toggle(move |app: &mut App| app.pick_session(&id))
                         .build(look.paint())

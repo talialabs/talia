@@ -152,6 +152,7 @@ pub fn closed(app: &mut App, tx: &mut Tx) {
         false
     });
     app.tell_closed(true);
+    app.follow_ahead(app.time(), tx);
 }
 
 /// Run with every poll.

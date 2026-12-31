@@ -166,8 +166,9 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "agentSessions.importChosen" => &["sessions"],
         "appImport.allowKeys" => &["threadId", "allow"],
         "assets.createUrl" => &["fit"],
-        // "Done" of a message (`talia-web`, `user_action.rs`).
-        "orchestration.dispatchCommand" => &["doneTaskIds"],
+        // "Done" of a message (`talia-web`, `user_action.rs`), and which run it tries again
+        // (`talia-cmd-message`).
+        "orchestration.dispatchCommand" => &["doneTaskIds", "retryOfRunId"],
         // A tab of the server's own browser (`talia-preview`).
         "preview.open" => &["headless"],
         _ => &[],
@@ -263,13 +264,6 @@ mod tests {
 
     use super::*;
 
-    /// Not kept, and why.
-    const LOST: &[(&str, &str, &str)] = &[(
-        "orchestration.dispatchCommand",
-        "$.retryOfRunId",
-        "changes what is stored of a message, so its repair is a change of its own",
-    )];
-
     /// The keys of `sent` that `kept` has not.
     fn missing(sent: &Value, kept: &Value, path: &str, found: &mut Vec<String>) {
         match sent {
@@ -309,16 +303,9 @@ mod tests {
             missing(sent, &decoded, "$", &mut found);
             lost.extend(found.into_iter().map(|path| (method, path)));
         }
-        let lost: Vec<_> = { lost.iter() }
-            .map(|(method, path)| (*method, path.as_str()))
-            .collect();
-        let known: Vec<_> = LOST
-            .iter()
-            .map(|(method, path, _)| (*method, *path))
-            .collect();
-        assert_eq!(
-            lost, known,
-            "a field that is lost belongs into `keep_added`"
+        assert!(
+            lost.is_empty(),
+            "a field that is lost belongs into `keep_added`: {lost:?}"
         );
     }
 

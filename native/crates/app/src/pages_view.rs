@@ -2,7 +2,8 @@
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
 //! only the way back. A person can hide them (`navigation_entries_view.rs`).
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, icon, row, text};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main};
@@ -201,18 +202,13 @@ fn entry(look: &Look, main: &Main, page: Page) -> El {
         Page::NewTab => "open-new-tab",
     };
     let name = page.title();
-    let drawn = el()
-        .key(key)
-        .size(32.0, 32.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .press_on_return()
-        .label(name)
+    let drawn = IconButton::new(sign(page), name)
+        .size(Square::Lg)
+        .icon_size(16.0)
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(sign(page), 16.0).color(look.muted))
+        .build(look.paint())
+        .key(key)
+        .press_on_return()
         .on_press(move |app: &mut App| {
             let now = app.time();
             app.leave_settings_for();
