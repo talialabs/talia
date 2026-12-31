@@ -6,6 +6,7 @@ use rune_kit::SelectOption;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{MAX_FILTERS, Op};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
@@ -180,7 +181,7 @@ fn address(look: &Look, main: &Main, editor: &Editor, (now, is_out): (Millis, bo
         .label("Webhook URL")
         .px(10.0)
         .py(6.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .child(shown);
     col()

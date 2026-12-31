@@ -11,6 +11,7 @@ use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
+use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -65,7 +66,7 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
             .pr(4.0)
             .gap(8.0)
             .items_center()
-            .radius(8.0)
+            .radius(values::CONTROL)
             .fill(look.code)
             .child(
                 text(name)

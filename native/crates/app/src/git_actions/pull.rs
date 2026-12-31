@@ -1,5 +1,6 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::tables;
@@ -170,7 +171,7 @@ fn linked(look: &Look, key: String, words: &str) -> Markdown {
 pub(crate) fn card(look: &Look) -> El {
     col()
         .w_full()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .px(14.0)
         .py(10.0)

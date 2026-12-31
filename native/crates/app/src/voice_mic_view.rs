@@ -6,6 +6,7 @@ use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
 use talia_native_client::time;
 use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::values;
 
 use crate::app::dictation::{TEST_SECONDS, TestPhase};
 use crate::app::{App, Main};
@@ -208,7 +209,7 @@ fn order_list(look: &Look, main: &Main) -> El {
         .key("microphone-order")
         .role("list")
         .label("Microphones, preferred first")
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .padding(2.0)
         .children(rows.collect::<Vec<_>>())

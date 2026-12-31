@@ -9,6 +9,7 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::time::Millis;
 use talia_native_client::updates as update;
 use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::values;
 
 use crate::access_view;
 use crate::agent_sign;
@@ -810,7 +811,7 @@ pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
             one.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         }
     });
-    let card = col().radius(12.0).border(1.0, look.line);
+    let card = col().radius(values::CARD).border(1.0, look.line);
     look.card_face(card).children(rows)
 }
 
@@ -906,7 +907,7 @@ fn appearance(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<
             .padding(7.0)
             .gap(8.0)
             .items_center()
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, if on { look.muted } else { look.line })
             .fill(look.raised)
             .child(preview)

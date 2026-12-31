@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use rune::{El, Icon, TextStyle, Tx, col, icon, row, text};
 use talia_native_client::threads::setup::{Line, Phase, Setup, Status};
 use talia_native_client::time::{Millis, duration, working};
+use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -25,7 +26,7 @@ pub fn view(look: &Look, setup: &Setup, open: &HashSet<String>, now: Millis) -> 
                 .mb(8.0)
                 .px(10.0)
                 .py(8.0)
-                .radius(8.0)
+                .radius(values::CONTROL)
                 .fill(look.code)
                 .child(text(body.clone()).font(OUTPUT).color(look.text).wrap())
         });

@@ -25,7 +25,7 @@ Scrolling stays smooth on slow devices as long as what follows the scroll only s
 
 The page needs no script to be read. Its numbers have a date: `numbers.json` for the calls that talia answers. When they are counted again, change them and the date.
 
-Everything about speed comes from one run of `bench/apps` in `benchmarks.json`: the page of the benchmarks with each round (`src/pages/benchmarks.html`), the tables of `src/pages/t3-code.html` (`{{row mac: the row of the run = the words on the page}}`) and the bars on the front page (`src/races.html`), with their lengths, versions and dates. The table in the README of the repository comes from it too. Only whole runs count, never rows of different runs. When a number was wrong, it goes into "What we had wrong" on the page of the benchmarks.
+Everything about speed comes from one run of `bench/apps` in `benchmarks.json`: the page of the benchmarks with each round (`src/pages/benchmarks.html`), the tables of `src/pages/t3-code.html` and `src/pages/linux.html` (`{{row mac: the row of the run = the words on the page}}`) and the bars on the front page (`src/races.html`), with their lengths, versions and dates. The table in the README of the repository comes from it too. Only whole runs count, never rows of different runs. When a number was wrong, it goes into "What we had wrong" on the page of the benchmarks.
 
 ```sh
 site/refresh take [run]   # the newest whole run on main (or this one): a new branch with its numbers, everything built; needs ffmpeg

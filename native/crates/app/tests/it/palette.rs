@@ -389,6 +389,35 @@ fn a_pointer_at_rest_under_the_list_chooses_nothing() {
     assert_eq!(lit(&runtime), 0);
 }
 
+/// A server that has only just connected brings its projects while the palette is open. The row that
+/// was chosen moves down by them, and Return runs that one.
+#[test]
+fn rows_that_come_above_do_not_take_return_from_the_chosen_one() {
+    let mut runtime = opened();
+    let full = std::sync::Arc::clone(&main_of(&runtime).view.shell);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        std::sync::Arc::make_mut(&mut main.view.shell)
+            .projects
+            .clear();
+    });
+    settle(&mut runtime);
+    let place = |runtime: &Runtime<App>| {
+        let mut rows = rows(runtime).into_iter();
+        rows.position(|row| row.1 == "Change theme").expect("a row")
+    };
+    let before = place(&runtime);
+    for _ in 0..before {
+        press(&mut runtime, Key::Down);
+    }
+    runtime.update(|app, _| app.main_mut().expect("the main screen").view.shell = full);
+    settle(&mut runtime);
+    assert!(place(&runtime) > before, "nothing came above it");
+    press(&mut runtime, Key::Enter);
+    let page = main_of(&runtime).palette().map(|palette| palette.page);
+    assert_eq!(page, Some(talia_native::app::palette::Page::Theme));
+}
+
 /// Two projects of one name and path on two servers are told apart by the machine, in what is
 /// drawn and in what is spoken.
 #[test]
