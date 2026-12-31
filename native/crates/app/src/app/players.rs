@@ -832,6 +832,7 @@ impl Main {
                 held.pause();
             }
             held.note();
+            changed |= held.clip.as_ref().is_some_and(|clip| clip.brings());
             let opened = *held.opened.get_or_insert(now);
             let old = now >= opened + AGAIN;
             if held.clip.as_ref().is_some_and(|clip| clip.changed()) {

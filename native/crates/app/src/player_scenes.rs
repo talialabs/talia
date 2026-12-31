@@ -64,6 +64,8 @@ pub struct MadeUp {
     pub neared: Cell<bool>,
     /// Whether its file was written anew meanwhile.
     pub changed: Cell<bool>,
+    /// Whether it has something new to draw.
+    pub brings: Cell<bool>,
     /// The most points it takes across, and whether the system's player reads the address itself.
     pub shows: Cell<(f32, bool)>,
 }
@@ -78,6 +80,10 @@ impl Clip for MadeUp {
             self.time.set(0.0);
         }
         self.state.set(State::Playing);
+    }
+
+    fn brings(&self) -> bool {
+        self.brings.take()
     }
 
     fn changed(&self) -> bool {
@@ -191,6 +197,7 @@ impl Made {
             roughly: Cell::new(false),
             neared: Cell::new(false),
             changed: Cell::new(false),
+            brings: Cell::new(false),
             shows: Cell::default(),
         });
         { self.clips.borrow_mut() }.insert(name, Rc::clone(&clip));

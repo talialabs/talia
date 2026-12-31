@@ -321,6 +321,22 @@ fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() 
 }
 
 #[test]
+fn a_video_that_has_something_new_to_draw_is_drawn_once() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    woken(&mut runtime);
+    // One's player steps in for its picture: nothing that is told of it is another.
+    let draws = |runtime: &mut Runtime<App>| {
+        let mut news = false;
+        runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
+        news
+    };
+    assert!(!draws(&mut runtime), "it rests");
+    made.clip("run.mp4").brings.set(true);
+    assert!(draws(&mut runtime));
+    assert!(!draws(&mut runtime), "it rests again");
+}
+
+#[test]
 fn a_video_whose_file_was_written_anew_begins_with_the_new_one() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     press(&mut runtime, 1, "start");

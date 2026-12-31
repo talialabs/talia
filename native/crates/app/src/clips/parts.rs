@@ -415,10 +415,11 @@ impl Relayed {
         let Self { host, path, wish } = self;
         let mut socket = TcpStream::connect(host)?;
         socket.set_read_timeout(Some(LOOKS))?;
-        write!(
-            socket,
+        // In one piece: written as it is put together, it would go out word by word.
+        let question = format!(
             "GET {path} HTTP/1.1\r\nHost: {host}\r\nRange: bytes={first}-{last}\r\nConnection: close\r\n\r\n"
-        )?;
+        );
+        socket.write_all(question.as_bytes())?;
         let mut came = Vec::new();
         let mut some = [0; 4 * 1024];
         let ends = loop {
@@ -738,9 +739,13 @@ mod tests {
         std::thread::spawn(move || {
             let cuts = |mut socket: TcpStream, whole: &str| {
                 let mut there = TcpStream::connect(whole).expect("a relay");
-                let mut some = [0; 1024];
-                let count = socket.read(&mut some).expect("a question");
-                there.write_all(&some[..count]).expect("it is passed on");
+                let mut question = Vec::new();
+                while !question.ends_with(b"\r\n\r\n") {
+                    let mut one = [0];
+                    socket.read_exact(&mut one).expect("a question");
+                    question.push(one[0]);
+                }
+                there.write_all(&question).expect("it is passed on");
                 let _gone = io::copy(&mut there.take(1_000_000), &mut socket);
             };
             for socket in listener.incoming() {

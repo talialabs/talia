@@ -105,6 +105,10 @@ pub trait Clip {
     fn nears(&self) -> bool {
         false
     }
+    /// True once when it has something to draw that nothing else it says tells of.
+    fn brings(&self) -> bool {
+        false
+    }
     /// Starts, or goes on; from the beginning after its end.
     fn play(&self);
     fn pause(&self);

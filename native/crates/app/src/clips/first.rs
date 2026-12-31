@@ -91,6 +91,8 @@ pub(super) struct Film {
     begins: Cell<Option<Instant>>,
     /// Its player broke before that: the next is made only when it is started.
     waits: Cell<bool>,
+    /// There is no picture, and its player was not drawn yet.
+    steps_in: Cell<bool>,
     muted: Cell<bool>,
     rate: Cell<f32>,
 }
@@ -199,6 +201,7 @@ impl Film {
             started: Cell::new(false),
             begins: Cell::new(None),
             waits: Cell::new(false),
+            steps_in: Cell::new(false),
             muted: Cell::new(false),
             rate: Cell::new(1.0),
         }
@@ -277,9 +280,8 @@ impl Film {
             self.player().play();
         }
         if matches!(self.look.found.get(), Some(None)) && self.there().is_none() {
-            // Nothing of it is drawn anew until it says something, and a player that is not drawn
-            // reads nothing by itself: the video would stay black.
-            self.player().0.preload();
+            self.player();
+            self.steps_in.set(true);
         }
         self.there()
     }
@@ -300,6 +302,10 @@ impl Clip for Film {
             self.player().0.preload();
         }
         comes
+    }
+
+    fn brings(&self) -> bool {
+        self.steps_in.take()
     }
 
     fn play(&self) {
@@ -390,6 +396,7 @@ impl Clip for Film {
     fn draw(&self, place: El) -> El {
         let whole = |key| el().key(key).absolute(0.0, 0.0).w_full().h_full();
         let made = self.made();
+        self.steps_in.set(false);
         // It stays under the player while that begins: what draws a video may be ready later than the
         // video, and nothing is to be black until then. Later a video one can see through is alone.
         let first = made
@@ -656,9 +663,15 @@ mod tests {
     #[test]
     fn without_a_picture_the_player_is_there_at_once() {
         let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
+        assert!(!film.brings());
         assert!(film.look.found.set(None).is_ok());
         let _said = film.state();
         assert!(film.there().is_some());
+        // A player reads nothing until it is drawn, and one that has said nothing yet changes nothing.
+        assert!(film.brings(), "it is to be drawn");
+        let _said = film.state();
+        assert!(!film.brings(), "once");
+        assert!(!with_picture().brings());
     }
 
     #[test]
