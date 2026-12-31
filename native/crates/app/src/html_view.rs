@@ -104,7 +104,7 @@ fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
     let open = el()
         .key("ground")
         .size(28.0, 28.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.raised)
         .border(1.0, look.line)
         .group_opacity(0.0, 1.0)
