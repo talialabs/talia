@@ -913,7 +913,11 @@ fn the_first_message_of_a_new_thread_in_a_new_worktree() {
         ..Start::default()
     };
     let (mut runtime, film) = start.play();
-    says_one_thing(&film, "New worktree", "From main");
+    // The branch is a local one, and the worktree starts from its remote unless the settings say
+    // otherwise. The setup tells the name alone, which changes nothing here.
+    let (_, launch) = asked(&runtime, LAUNCH).expect("a launch");
+    assert_eq!(launch.payload["workspaceStrategy"]["startFromOrigin"], true);
+    says_one_thing(&film, "New worktree", "From main (remote)");
     let all = runtime.elements();
     let waiting = [placed(&all, PLACES[1]), placed(&all, PLACES[3])].concat();
     assert_eq!(waiting.len(), 2);
