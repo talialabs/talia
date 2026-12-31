@@ -324,6 +324,10 @@ async fn what_a_plain_session_gets_for_this_devices_key_ends_with_it() {
     let link = Pairing::parse(&server.new_pairing_url(&first).await).expect("a link");
     let bystander = http::pair(&link).await.expect("a session");
     assert!(!token_of(&first).starts_with("DPoP "));
+    // An app asks for one only where the server says that it gives them.
+    let path = "/.well-known/t3/environment";
+    let (_, told) = says(&server.origin, path, "", None).await;
+    assert_eq!(told["capabilities"]["ownKeyPairing"], true, "{told}");
     let (_there, account) = signed_out(&home).await;
     let key = account.device_key();
     let other = server.origin.replace("127.0.0.1", "0.0.0.0");
@@ -355,7 +359,8 @@ async fn what_a_plain_session_gets_for_this_devices_key_ends_with_it() {
     let door = server.origin.clone();
     let ended = tokio::task::spawn_blocking(move || ending.end_blocking(&key, Some(&door)));
     ended.await.expect("it ran");
+    assert!(http::own_session(&first).await.is_err(), "it is not ended");
+    // The connection that is open is cut off: the client has asked for nothing since.
     is_refused(&mut client).await;
-    assert!(http::own_session(&first).await.is_err());
     http::own_session(&bystander).await.expect("another one's");
 }

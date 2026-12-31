@@ -608,7 +608,15 @@ fn what_was_given_over_ssh_ends_with_it() {
             let ended = stage.there.ended_ones.lock().expect("the ended ones");
             *ended == [super::super::stand_in::FIRST]
         });
-        until(&mut runtime, "nothing is kept", |_| !learned.exists());
+        // How many were asked for stays while the machine does.
+        until(
+            &mut runtime,
+            "no session is kept",
+            |_| match std::fs::read_to_string(&learned) {
+                Ok(kept) => !whole && !kept.contains("\"given\""),
+                Err(_) => true,
+            },
+        );
     }
 }
 

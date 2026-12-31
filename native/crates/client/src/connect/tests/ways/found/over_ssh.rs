@@ -77,6 +77,17 @@ impl Tunnelled {
         this
     }
 
+    /// The app starts anew, at Tailscale. A way that a client only went over to and that breaks in the
+    /// next moments is not tried again for a while. Gives the client of before.
+    async fn starts_anew(&mut self) -> Client {
+        self.ssh.open.send_replace(false);
+        let new = launch(&self.stage, way(&self.stage, &self.ssh, &self.key));
+        let before = std::mem::replace(&mut self.client, new);
+        self.over(TAILNET).await;
+        self.ssh.open.send_replace(true);
+        before
+    }
+
     async fn until(&mut self, what: &str, done: impl FnMut(&View) -> bool) -> View {
         let view = tokio::time::timeout(PATIENCE, self.client.until(done)).await;
         let Ok(view) = view else {
@@ -267,6 +278,7 @@ async fn one_that_is_taken_away_while_it_is_made_is_ended_too() {
 #[tokio::test]
 async fn one_that_a_person_ended_at_the_machine_does_not_come_back_by_itself() {
     let mut one = Tunnelled::over_tailscale().await;
+    drop(one.starts_anew().await);
     one.stage.there.end_given();
     one.stage.there.ends_sockets();
     one.over(SSH).await;
@@ -287,6 +299,7 @@ async fn one_that_a_person_ended_at_the_machine_does_not_come_back_by_itself() {
 #[tokio::test]
 async fn one_whose_end_was_not_answered_is_not_taken_for_one_that_a_person_ended() {
     let mut one = Tunnelled::over_tailscale().await;
+    drop(one.starts_anew().await);
     one.stage.there.refuses_given();
     { one.stage.there.cut.lock().expect("the cuts") }.insert(ENDED.to_owned());
     one.stage.there.ends_sockets();
@@ -308,9 +321,7 @@ async fn one_whose_end_was_not_answered_is_not_taken_for_one_that_a_person_ended
 #[tokio::test]
 async fn what_another_running_app_has_back_is_not_taken_away_again() {
     let mut one = Tunnelled::over_tailscale().await;
-    let mut other = launch(&one.stage, way(&one.stage, &one.ssh, &one.key));
-    std::mem::swap(&mut one.client, &mut other);
-    one.over(TAILNET).await;
+    let mut other = one.starts_anew().await;
     std::mem::swap(&mut one.client, &mut other);
     one.uses(false);
     one.over(SSH).await;
@@ -344,8 +355,7 @@ async fn an_older_server_on_the_same_data_is_told_of_no_end() {
             .there
             .gives_over_ssh
             .store(false, Ordering::SeqCst);
-        one.client = launch(&one.stage, way(&one.stage, &one.ssh, &one.key));
-        one.over(TAILNET).await;
+        drop(one.starts_anew().await);
         if by_hand {
             one.stage.there.end_given();
             one.stage.there.ends_sockets();
