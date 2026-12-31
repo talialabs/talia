@@ -139,6 +139,14 @@ fn address(folder: &Path, user: u32) -> io::Result<PathBuf> {
     Ok(short.join(format!("{name}.sock")))
 }
 
+/// Whether an app runs that keeps its things in `store`. Nothing is made or sent.
+#[must_use]
+pub fn is_running(store: &Store) -> bool {
+    let lock = File::open(store.folder().join("running.lock"));
+    // Shared: two that look at once are no app to each other.
+    lock.is_ok_and(|lock| matches!(lock.try_lock_shared(), Err(TryLockError::WouldBlock)))
+}
+
 /// Becomes the app that runs, or hands `request` to the one that does.
 ///
 /// # Errors

@@ -116,6 +116,8 @@ pub enum Failure {
     Unreachable,
     #[error("GitHub did not answer in time.")]
     Silent,
+    #[error("The proxy that is set on this computer does not lead to GitHub.")]
+    Proxy,
     #[error("GitHub answered with {0}.")]
     Status(u16),
     #[error("GitHub sent the download to an address talia does not take one from.")]

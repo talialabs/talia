@@ -1296,6 +1296,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());
             let point = [at.window_x, at.window_y];
             app.pointer.pressed(point, clock, interval, at.touch());
+            app.low_limit_room.pressed(point[0], app.time());
             app.let_files_go();
             if let Some(main) = app.main() {
                 main.own_input();
@@ -1304,7 +1305,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
             app.presses.moved([at.window_x, at.window_y]);
-            if !app.let_files_go() {
+            let list = app
+                .low_limit_room
+                .pointed(at.window_x, at.pressing, app.time());
+            if !(app.let_files_go() | list) {
                 tx.live_only();
             }
         })
@@ -1333,12 +1337,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             corner_view::buttons(look, main, width, expanded)
                 .map(|buttons| app.page_turns.panes(under(buttons))),
         )
-        // There without it too: it renames nothing when it comes and goes.
+        // There without it too: it renames nothing when it comes and goes. With a key, or its own
+        // name went by what stands before it, and it counted as new when the card closes.
         .child(if low {
             let rail = sidebar::low(main, app.look(app.chrome_dark(dark)));
             if covered { rail.inert() } else { rail }
         } else {
-            el().absolute(0.0, 0.0).size(0.0, 0.0)
+            el().key("sidebar-shown").absolute(0.0, 0.0).size(0.0, 0.0)
         })
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.

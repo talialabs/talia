@@ -5,6 +5,7 @@ use std::rc::Rc;
 use rune::{El, Icon, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::comment_help::Completion;
+use talia_native_parts::button::Square;
 use talia_native_parts::values;
 
 use crate::app::comment_help::{Field, List};
@@ -31,7 +32,11 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
         return main.voice_needs_model().then(|| {
             row()
                 .key(format!("comment-dictation:{key}"))
-                .child(dictation_view::set_up(look, format!("dictate:{key}"), 28.0))
+                .child(dictation_view::set_up(
+                    look,
+                    format!("dictate:{key}"),
+                    Square::Sm,
+                ))
         });
     }
     let other = main.field_waits_for_another(field);

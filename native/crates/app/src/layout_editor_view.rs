@@ -2,12 +2,13 @@
 //! can be dragged, a menu on each pane, and kinds of pane to drag onto it.
 
 use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row, text};
-use rune_kit::{Placement, Popover, SegmentedControl, Slider};
+use rune_kit::{Placement, Popover, Slider};
 use talia_native_client::layout_template::{
     Axis, Divider, Frame, PaneKind, PaneSlot, Path, Span, Template, slots,
 };
 use talia_native_client::tabs::Direction;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::layout_page::{CANVAS_HEIGHT, CANVAS_PADDING, Chip};
@@ -491,20 +492,17 @@ fn menu(look: &Look, main: &Main, template: &Template, path: Path, layer: &mut V
     });
     let kinds = section("Pane", row().gap(2.0).children(kinds));
     let spans = template.can_span(path).then(|| {
-        let at = usize::from(pane.span == Span::Full);
-        let spans = SegmentedControl::new(&["Under chat", "Full width"], Some(at))
-            .label("Pane span")
-            .segment_key(0, "layout-span-column")
-            .segment_key(1, "layout-span-full")
-            .on_pick(|app: &mut App, chosen, _: &mut Tx| {
-                let span = if chosen == 1 {
-                    Span::Full
-                } else {
-                    Span::Column
-                };
-                with(app, |main| main.set_pane_span(span));
-            })
-            .build(&look.kit);
+        let spans = [
+            (Span::Column, "layout-span-column", "Under chat"),
+            (Span::Full, "layout-span-full", "Full width"),
+        ];
+        let spans = Segmented::new("layout-span", "Pane span")
+            .fill()
+            .choices(spans.map(|(span, key, words)| {
+                Choice::new(key, words, pane.span == span)
+                    .on_press(move |app: &mut App| with(app, |main| main.set_pane_span(span)))
+            }))
+            .build(look.paint());
         section("Spans", spans)
     });
     let size = template.measure(path).map(|(axis, share)| {

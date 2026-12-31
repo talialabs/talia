@@ -6,6 +6,7 @@ use rune_kit::{Menu, MenuItem, Select, SelectOption, TextInput};
 use talia_native_client::devices::tools::{self, Action, Decision, Named, Toggle};
 use talia_native_client::devices::{Device, HostKind, Platform, Service, Status};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{self, Segmented};
 
 use crate::app::devices_tools::{Line, Open, Shown};
 use crate::app::{App, Main, PaneId};
@@ -196,23 +197,19 @@ pub(crate) fn panel(
 
     body.push(app_section(look, main, ios));
 
-    let appearance = |dark: bool, words: &'static str| {
+    let appearance = [(false, "Light"), (true, "Dark")].map(|(dark, words)| {
         let on = detail.and_then(|detail| detail.dark) == Some(dark);
-        let key = format!("device-appearance:{words}");
-        segment(look, key, words, on, disabled, move |app| {
-            act(app, Action::Appearance { dark });
-        })
-    };
+        choices::Choice::new(format!("device-appearance:{words}"), words, on)
+            .on_press(move |app: &mut App| act(app, Action::Appearance { dark }))
+    });
     let mut settings = vec![
         line(
             look,
             "Appearance",
-            row()
-                .gap(2.0)
-                .role("radiogroup")
-                .label("Appearance")
-                .child(appearance(false, "Light"))
-                .child(appearance(true, "Dark")),
+            Segmented::new("device-appearance", "Appearance")
+                .choices(appearance)
+                .disabled(disabled)
+                .build(look.paint()),
         ),
         line(
             look,
@@ -698,17 +695,14 @@ fn glass(look: &Look, main: &Main) -> El {
     let current = detail.and_then(|detail| detail.liquid_glass);
     let disabled = main.device_tools_disabled() || current.is_none();
     let styles = tools::LIQUID_GLASS.iter().map(|&(value, words)| {
-        let key = format!("device-glass:{value}");
         let on = current == Some(value);
-        segment(look, key, words, on, disabled, move |app| {
-            act(app, Action::LiquidGlass(value));
-        })
+        choices::Choice::new(format!("device-glass:{value}"), words, on)
+            .on_press(move |app: &mut App| act(app, Action::LiquidGlass(value)))
     });
-    row()
-        .gap(2.0)
-        .role("radiogroup")
-        .label("Liquid Glass")
-        .children(styles)
+    Segmented::new("device-glass", "Liquid Glass")
+        .choices(styles)
+        .disabled(disabled)
+        .build(look.paint())
 }
 
 fn switch(look: &Look, main: &Main, which: Toggle, on: Option<bool>) -> El {
@@ -726,32 +720,6 @@ fn switch(look: &Look, main: &Main, which: Toggle, on: Option<bool>) -> El {
         };
         act(app, action);
     })
-}
-
-/// One of a row of choices that are all in sight.
-fn segment(
-    look: &Look,
-    key: String,
-    words: &'static str,
-    on: bool,
-    disabled: bool,
-    press: impl Fn(&mut App) + 'static,
-) -> El {
-    let one = el()
-        .key(key)
-        .role("radio")
-        .label(words)
-        .checked(on)
-        .px(10.0)
-        .h(24.0)
-        .center()
-        .radius(6.0)
-        .child(text(words).font(SMALL).color(look.text));
-    let one = if on { one.fill(look.hover) } else { one };
-    if disabled {
-        return one.aria_disabled(true).opacity(0.5);
-    }
-    one.focusable(true).hover_fill(look.hover).on_press(press)
 }
 
 fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> El {

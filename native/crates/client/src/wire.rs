@@ -668,6 +668,8 @@ pub struct DomainEvent {
     pub kind: String,
     #[serde(default)]
     pub payload: Value,
+    #[serde(default, rename = "occurredAt")]
+    pub occurred_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
