@@ -1069,6 +1069,10 @@ task).
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
 `app/src/row_menu.rs`, `delete_dialog.rs`, `setup_card.rs`.
 
+- Another page stands at once in its pane, whichever way led to it (`app/page_turns.rs`), as in the web app. Rune fades by itself what a press
+  puts in and takes out, for a third of a second; what changed its page since the last drawing is told to land. The palette and the menus
+  keep their own fade over it, and a pane that comes beside another still slides. A thread that still loads, and a tab beside a conversation
+  that is opened for the first time, has the page before it fading as Rune does it: its pane would else be blank until the server has answered.
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.

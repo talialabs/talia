@@ -748,10 +748,10 @@ fn panes(
         in_pane,
     };
     let drawn = columns.iter().enumerate();
+    let row = app.page_turns.panes(row());
     let drawn =
         drawn.flat_map(|(at, column)| all.column(app, cx, front, dark, beside, (at, column)));
-    row()
-        .key("main-column")
+    row.key("main-column")
         .on_key(left::into_card)
         .grow(1.0)
         .min_w(0.0)
@@ -877,6 +877,7 @@ impl Columns<'_> {
                         .w_full()
                         .child(shown.grow(1.0).min_w(0.0))
                         .children(card.map(|card| pane_view::own(id, card).key("details-column")));
+                    let shown = app.page_turns.pane(main.place(), shown);
                     let pane = gaps(col().key(main.pane_key()));
                     let (pane, button) = match corner && fills {
                         // Under what the page floats over the pane, such as an open list.
@@ -1124,6 +1125,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         each.drawn_in(width);
     }
     let columns = app.window_columns(main);
+    app.page_turns.drawing(&columns);
     // The pane in the window's corner.
     let corner = columns.last().and_then(|column| column.panes.first());
     let corner = corner.map(|(pane, _)| pane.clone());
@@ -1159,6 +1161,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
     };
+    let card = beside.filter(|_| alone).and_then(card);
+    let card = app.page_turns.details("details-column", card);
     let floating = talk.filter(|_| !inline).and_then(|talk| {
         let drawn = main.with_pane(talk, |main| {
             (main.card_floats()).then(|| panel::floating(app, main, dark, cx.window_size()))
@@ -1247,7 +1251,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // The settings, and the usage, stand in the place of the thread: what they cover is drawn and
     // does nothing.
     let settings = settings_page::view(app, main, dark, cx.window_size());
+    let settings = app.page_turns.settings(main, settings);
     let usage = pages_view::in_their_place(app, main, dark, cx.window_size());
+    let usage = app::page_turns::in_their_place(usage);
     let covered = settings.is_some() || usage.is_some();
     // It goes by itself with what it was opened over, which may be the settings.
     let mut viewer = viewer_view::view(look, main, cx.window_size());
@@ -1294,7 +1300,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .child(threads)
         // The details' column is the right part of the thread's panel, and its margin.
         .child(under(if details { thread.pr(0.0) } else { thread }))
-        .children(beside.filter(|_| alone).and_then(card).map(under))
+        .children(card.map(under))
         // Under the card that floats, and gone under the settings, whose controls reach the corner.
         .children(
             (!covered && !in_pane.get())
@@ -1302,7 +1308,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .flatten(),
         )
         .children(floating.into_iter().flatten().map(under))
-        .children(corner_view::buttons(look, main, width, expanded).map(under))
+        .children(
+            corner_view::buttons(look, main, width, expanded)
+                .map(|buttons| app.page_turns.panes(under(buttons))),
+        )
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())
