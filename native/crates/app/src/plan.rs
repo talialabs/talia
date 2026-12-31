@@ -13,7 +13,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::opened::{menu_opened, opened};
+use crate::opened::menu_opened;
 use crate::rows::{self, Shown};
 
 /// The key of the path's field.
@@ -158,7 +158,8 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
             })
             .build(&look.kit)
             .key(PATH);
-        let field = opened(field, PATH);
+        // With the mark of the keys, so that the button has it again after Escape.
+        let field = field.on_mount(|_: &mut App, tx: &mut Tx| tx.focus(PATH, tx.focus_visible()));
         let error = save.error.as_ref().map(|words| {
             col()
                 .role("alert")
@@ -219,7 +220,7 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
             if let Some(words) = words {
                 tx.copy(words);
             }
-            back.after_keys(app, tx);
+            back.after_choice(app, tx);
         });
     let download = downloads.then(|| {
         entry("plan-download", "Download as markdown").on_press(and_back(opener.clone(), |app| {

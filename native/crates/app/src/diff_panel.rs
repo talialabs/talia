@@ -378,7 +378,7 @@ fn host_link(look: &Look, key: String, sha: &str, address: String) -> El {
             // The list of commits closes, as a menu does.
             let list = { app.main_mut() }.and_then(|main| main.diff_mut().menu.take());
             if list.is_some() {
-                Opener::pane(SCOPE).after_keys(app, tx);
+                Opener::pane(SCOPE).after_choice(app, tx);
             }
             if !crate::links_view::open_web(app, &address, tx)
                 && let Some(main) = app.main_mut()

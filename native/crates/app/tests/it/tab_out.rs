@@ -652,22 +652,52 @@ fn a_dialog_that_a_menu_opened_gives_the_keyboard_back_to_the_button_of_the_menu
             "plan-confirm",
         ),
     ] {
+        for keys in [true, false] {
+            let case = format!("{row}, by keys: {keys}");
+            let mut runtime = at(scene, SIZE);
+            if scene == "git" {
+                status(&mut runtime, on_main(true, 1));
+            }
+            if keys {
+                by_key(&mut runtime, opener, Key::Enter);
+                runtime.update(move |_, tx| tx.focus_in(list, row, true));
+                settle(&mut runtime);
+                stroke(&mut runtime, Key::Enter);
+            } else {
+                click(&mut runtime, opener);
+                click(&mut runtime, row);
+            }
+            assert!(runtime.find(dialog).is_some(), "{case}");
+            // It has the keyboard, and a plan's is in its field.
+            assert!(!held(&runtime).ends_with(opener), "{case}");
+            if scene == "plan" {
+                assert!(held(&runtime).contains("/plan-path/"), "{case}");
+            }
+            stroke(&mut runtime, Key::Escape);
+            assert!(runtime.find(dialog).is_none(), "{case}");
+            let at = held(&runtime);
+            assert!(at.ends_with(opener), "{case}: {at}");
+            let mut all = runtime.elements().into_iter();
+            assert!(
+                all.any(|one| one.focused && one.focus_visible == keys),
+                "{case}"
+            );
+        }
+    }
+}
+
+/// The row that was pressed is gone, and what stands next to it would get its keyboard.
+#[test]
+fn a_choice_by_the_pointer_gives_the_keyboard_back_to_the_button_of_the_menu() {
+    for (scene, opener, row) in [
+        ("panel", "diff-scope", "scope:uncommitted"),
+        ("plan", "plan-menu:proposed", "plan-copy"),
+        ("details-editors", "environment-editors", "open-preferred"),
+    ] {
         let mut runtime = at(scene, SIZE);
-        if scene == "git" {
-            status(&mut runtime, on_main(true, 1));
-        }
-        by_key(&mut runtime, opener, Key::Enter);
-        runtime.update(move |_, tx| tx.focus_in(list, row, true));
-        settle(&mut runtime);
-        stroke(&mut runtime, Key::Enter);
-        assert!(runtime.find(dialog).is_some(), "{row}");
-        // It has the keyboard, and a plan's is in its field.
-        assert!(!held(&runtime).ends_with(opener), "{row}");
-        if scene == "plan" {
-            assert!(held(&runtime).ends_with("plan-path"), "{}", held(&runtime));
-        }
-        stroke(&mut runtime, Key::Escape);
-        assert!(runtime.find(dialog).is_none(), "{row}");
+        click(&mut runtime, opener);
+        click(&mut runtime, row);
+        assert!(runtime.find(row).is_none(), "{row}");
         assert!(
             held(&runtime).ends_with(opener),
             "{row}: {}",

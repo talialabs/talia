@@ -34,41 +34,52 @@ impl Opener {
         Self::Window(key.into())
     }
 
-    /// Gives it the keyboard after a choice by the keys, as in the web app.
-    pub(crate) fn after_keys(&self, app: &App, tx: &mut Tx) {
-        if tx.by_keys() {
-            self.back(app, tx);
+    /// Gives it the keyboard after a choice, as in the web app: the row that had it is gone, and
+    /// what stands next to it would get it. Its mark is seen after the keys alone. A text that is
+    /// being typed keeps it from a pointer.
+    pub(crate) fn after_choice(&self, app: &App, tx: &mut Tx) {
+        let ring = tx.by_keys();
+        if ring || !tx.text_focused() {
+            self.focus(app, tx, ring);
         }
     }
 
     /// Gives it the keyboard.
     fn back(&self, app: &App, tx: &mut Tx) {
+        self.focus(app, tx, true);
+    }
+
+    /// `ring` is whether the keys asked.
+    fn focus(&self, app: &App, tx: &mut Tx, ring: bool) {
         match self {
             Self::Pane(key) => {
                 if let Some(main) = app.main() {
-                    pane_view::focus_now(main, tx, key, true);
+                    pane_view::focus_now(main, tx, key, ring);
                 }
             }
             Self::Card(key) => {
                 if let Some(main) = app.main() {
-                    pane_view::focus_card_now(main, tx, key, true);
+                    pane_view::focus_card_now(main, tx, key, ring);
                 }
             }
             // A setting that a server keeps is off until that has answered.
-            Self::Window(key) => tx.focus_when_shown(key.as_str(), true),
+            Self::Window(key) if ring => tx.focus_when_shown(key.as_str(), true),
+            // The pointer may have pressed something else by then.
+            Self::Window(key) => tx.focus(key.as_str(), false),
         }
     }
 }
 
-/// What a row does that closes its menu. A choice by the keys gives the keyboard back to the
-/// button, as in the web app. Not for a row that opens a field or another list.
+/// What a row does that closes its menu. A choice gives the keyboard back to the button, as in the
+/// web app, and a dialog that it opens takes it from there and gives it back there. Not for a row
+/// that opens a field in the page or another list.
 pub(crate) fn and_back(
     opener: Opener,
     act: impl Fn(&mut App) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app, tx| {
         act(app);
-        opener.after_keys(app, tx);
+        opener.after_choice(app, tx);
     }
 }
 
