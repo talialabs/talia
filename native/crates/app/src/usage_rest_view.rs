@@ -56,11 +56,13 @@ pub fn dialog(app: &App, look: &Look, main: &Main, window: (f32, f32)) -> Option
             text("Mixed cells keep each environment’s rate until you edit them.")
                 .font(TINY)
                 .color(look.muted)
+                .wrap()
         }))
         .children(table.targets.is_empty().then(|| {
             text("Select an environment to see and change its model prices.")
                 .font(SMALL)
                 .color(look.muted)
+                .wrap()
         }))
         .child(
             text("Blank cache rates use the input price. Enter 0 for free tokens. A mapped model’s usage counts as the model it maps to.")
@@ -313,13 +315,13 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
     let changes = table
         .changed
         .then(|| format!("Changes apply to {}", destination(editor, main)));
-    row()
-        // By key: what is said above it must not move its buttons.
-        .key("prices-buttons")
+    let buttons = row()
+        .key("prices-acts")
+        .max_w_full()
+        .flex_wrap()
+        .justify_end()
         .gap(8.0)
         .items_center()
-        .children(changes.map(|words| text(words).font(TINY).color(look.muted)))
-        .child(el().grow(1.0))
         .child(button(
             look,
             "prices-close",
@@ -356,7 +358,25 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
             .build(look.paint())
             .on_press(App::save_prices)
             .key("prices-save"),
-        )
+        );
+    row()
+        // By key: what is said above it must not move its buttons.
+        .key("prices-buttons")
+        .flex_wrap()
+        .justify_end()
+        .gap(8.0)
+        .items_center()
+        .children(changes.map(|words| {
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+                .grow(1.0)
+                .flex_basis(0.0)
+                // The buttons go under it before it is cut: it names the machine they save on.
+                .min_w(160.0)
+        }))
+        .child(buttons)
 }
 
 fn heading(look: &Look, words: &str, width: f32) -> El {

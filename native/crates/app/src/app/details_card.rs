@@ -134,6 +134,18 @@ impl Main {
         }
     }
 
+    /// In a narrow window without the list, the button that shows it lies over the start of the row
+    /// of tabs of the upper pane of the window's first column, which leaves it so much room.
+    pub(crate) fn under_rail(&self) -> f32 {
+        let columns = self.columns(|pane| Some(pane.id == self.place()));
+        let first = columns.first().and_then(|column| column.panes.first());
+        if first.is_none_or(|(own, _)| *own) {
+            self.rail_room.get()
+        } else {
+            0.0
+        }
+    }
+
     /// The card is open over the window, for the thread that is worked for.
     #[must_use]
     pub fn card_floats(&self) -> bool {
