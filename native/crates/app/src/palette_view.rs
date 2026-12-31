@@ -73,7 +73,10 @@ fn changed(app: &mut App, tx: &mut Tx) {
     if let Some(first) = commands(app).first()
         && let Some(main) = app.main_mut()
     {
-        main.palette_hold(first);
+        // Of other lists the first row stays lit, whichever it is: nobody chose it.
+        if matches!(first, Command::Ports(_)) {
+            main.palette_hold(first);
+        }
         tx.scroll_into_view(row_key(0, first));
     }
 }
