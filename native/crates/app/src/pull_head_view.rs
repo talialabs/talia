@@ -6,7 +6,7 @@ use rune::{Align, El, Icon, ScrollPos, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
-use talia_native_client::{issues, pull_ask, pull_head, pull_review, pullwork};
+use talia_native_client::{issues, pull_ask, pull_branch, pull_head, pull_review, pullwork};
 use talia_native_parts::button::{Button, IconButton, Size, Variant};
 use talia_native_parts::values;
 
@@ -63,6 +63,17 @@ fn leave(url: String) -> impl Fn(&mut App, &mut Tx) {
     move |app: &mut App, tx: &mut Tx| {
         act(app, |main| main.show_pull_more(false));
         open(app, tx);
+    }
+}
+
+/// An item of the menu that copies `what`, and says so.
+fn copies(what: String, said: &'static str) -> impl Fn(&mut App, &mut Tx) {
+    move |app: &mut App, tx: &mut Tx| {
+        tx.copy(what.clone());
+        act(app, |main| {
+            main.show_pull_more(false);
+            main.notify(Notice::success(said));
+        });
     }
 }
 
@@ -738,6 +749,22 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
             menu = menu.item(item);
         }
         menu = menu.separator();
+    }
+    let number = main.shown_pull()?.number;
+    menu = menu.item(
+        item("pull-copy-number", "Copy number", &icons::COPY, "")
+            .on_select_tx(copies(format!("#{number}"), "Number copied")),
+    );
+    if let Some(command) = pull_branch::checkout_command(detail, number) {
+        menu = menu.item(
+            item(
+                "pull-copy-checkout",
+                "Copy checkout command",
+                &icons::TERMINAL,
+                "",
+            )
+            .on_select_tx(copies(command, "Checkout command copied")),
+        );
     }
     let host = issues::provider_name(&detail.provider);
     menu = menu.item(
