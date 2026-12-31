@@ -443,6 +443,22 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - The send button keeps its look until Stop takes its place, in a side chat too: until the server
   tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
+- The first message of a new thread: from the press on, the page, the tab and the details card are the
+  thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
+  the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
+  with its default of no panel animation (`resolveDraftHeroState`). The tab has the title the server
+  is told, the card the branch it was asked to start from, which takes no press yet. When it is
+  refused the page it was written on comes back.
+- The server answers the launch before a new worktree is made, and the list then has the thread in the
+  project's own folder and without a branch. Until the folder is there `Main::makes_worktree` keeps
+  "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
+  would be that of the project's folder (`Main::branch_waits`).
+- A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. Nothing
+  runs yet when it is sent off, so whether it is queued or steers is decided when it goes
+  (`Held::idle`).
+- Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
+  chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 

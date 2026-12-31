@@ -855,7 +855,7 @@ impl Columns<'_> {
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
-                    } else if let Some(draft) = main.new_draft() {
+                    } else if let Some(draft) = main.draft_page() {
                         let beside = beside == Some(id);
                         let taken = if beside && split { panel::WIDTH } else { 0.0 };
                         let narrow = narrow || beside && split && wide - taken < NARROW;
