@@ -963,12 +963,14 @@ fn a_new_threads_first_message_stays_while_the_thread_is_started() {
         .as_str()
         .expect("its id")
         .to_owned();
-    assert_eq!(said(main_of(&runtime)), [pair(&id, "Light the lamp")]);
+    let row = format!("turn-item:message:{}", component(&id));
+    assert_eq!(said(main_of(&runtime)), [pair(&row, "Light the lamp")]);
     assert!(runtime.find("sent-message").is_some());
     let answer = Ok(json!({"sequence": 9}));
     hear(&mut runtime, Event::Answered { number, answer });
-    // The thread is there and nothing of it was read yet: the message does not blink away.
-    assert_eq!(said(main_of(&runtime)), [pair(&id, "Light the lamp")]);
+    // The thread is there and nothing of it was read yet: the message does not blink away, and is
+    // the same row.
+    assert_eq!(said(main_of(&runtime)), [pair(&row, "Light the lamp")]);
 }
 
 #[test]

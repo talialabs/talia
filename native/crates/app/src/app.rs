@@ -1802,6 +1802,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if app.last_work.begun() {
         return false;
     }
+    app.news.places.over();
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }

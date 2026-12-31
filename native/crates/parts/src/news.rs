@@ -42,9 +42,21 @@ impl<P: PartialEq> News<P> {
         }
     }
 
-    /// A drawing begins: what was asked for is for this one.
+    /// The window begins to draw itself: what was asked for is for this drawing. Rune may begin it
+    /// several times before it shows it, as a list learns how high its new rows are: each of them
+    /// has all that was asked for, until it is [`over`].
+    ///
+    /// [`over`]: Self::over
     pub fn begin(&self) {
-        self.drawing.replace(self.asked.take());
+        self.drawing
+            .borrow_mut()
+            .append(&mut self.asked.borrow_mut());
+    }
+
+    /// The window hears what is new, so the last drawing is over: call it first of all in what the
+    /// host polls, which comes before each new one.
+    pub fn over(&self) {
+        self.drawing.borrow_mut().clear();
         self.held.set(false);
     }
 

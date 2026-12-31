@@ -12,7 +12,7 @@ use talia_native_client::Action;
 use talia_native_client::devices::component;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
-use talia_native_client::thread::{Item, RunStatus, RunTimes, ThreadView};
+use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, Steer, ThreadView};
 
 use crate::on_its_way::row_of;
 use crate::window::{actions, main_of};
@@ -104,6 +104,11 @@ impl Film {
     /// Draws one frame and looks at it.
     fn step(&mut self, runtime: &mut Runtime<App>) {
         runtime.frame(FRAME);
+        self.look(runtime);
+    }
+
+    /// Looks at the frame that was drawn last.
+    fn look(&mut self, runtime: &Runtime<App>) {
         self.frame += 1;
         let frame = self.frame;
         let all = runtime.elements();
@@ -160,7 +165,11 @@ impl Film {
             .filter(|one| is_seen(one))
             .collect();
         let [button] = there.as_slice() else {
-            panic!("frame {frame}: {} buttons", there.len());
+            let all = there.iter().map(|one| {
+                let seen = one.opacity * one.layer_opacity;
+                (one.path.as_str(), seen, one.exiting)
+            });
+            panic!("frame {frame}: {:?}", all.collect::<Vec<_>>());
         };
         assert!(button.opacity * button.layer_opacity > 0.99, "{frame}");
         button
@@ -228,10 +237,8 @@ fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
         let id = format!("turn-item:message:{}", component(&message.id));
         row_of(thread, &id, message);
         let mut runs = thread.runs.to_vec();
-        if runs
-            .last()
-            .is_none_or(|run| run.status != RunStatus::Running)
-        {
+        let steers = { runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
+        if !steers {
             let run = RunTimes {
                 id: "sent".into(),
                 status: RunStatus::Running,
@@ -244,10 +251,13 @@ fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
         }
         let mut items = thread.items.to_vec();
         if let Some(last) = items.last_mut() {
-            *last = Arc::new(Item {
-                run: runs.last().map(|run| run.id.clone()),
-                ..Item::clone(last)
-            });
+            let mut item = Item::clone(last);
+            item.run = runs.last().map(|run| run.id.clone());
+            if steers && let Kind::User { steer, .. } = &mut item.kind {
+                *steer = Some(Steer::Sent);
+                item.status = Status::Running;
+            }
+            *last = Arc::new(item);
         }
         thread.items = items.into();
         row.state = ThreadState::Working;
@@ -271,10 +281,12 @@ fn play(case: &Case) {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
+    // The frame that the press or the key is drawn in: a click draws it itself.
     if case.pressed {
         runtime.click("send");
     } else {
         runtime.key(KeyEvent::from(Key::Enter));
+        runtime.frame(FRAME);
     }
     let message = { actions(&runtime).iter().rev() }.find_map(|action| match action {
         Action::Send { message, .. } => Some(message.clone()),
@@ -282,7 +294,9 @@ fn play(case: &Case) {
     });
     let message = message.expect("a send");
     let mut film = Film::new(&case.words, &message);
-    for _ in 0..case.answers {
+    film.look(&runtime);
+    time_goes_on(&mut runtime);
+    for _ in 1..case.answers {
         film.step(&mut runtime);
         time_goes_on(&mut runtime);
     }

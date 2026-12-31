@@ -434,6 +434,10 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   second element: the row that had begun to unfold was thrown away and the server's put in, two
   frames later on this machine.
 - The drawing that first shows it lands at once, whoever sent it (`app/news.rs`, `News::hold`).
+- Rune calls the view again within one frame until its lists know how high their new rows are. What
+  a view takes away in its first call is missing in the one that is shown: so what was asked of
+  `News` lasts until the window next hears something (`News::over`). Before, Send and Stop faded
+  over each other for ten frames whenever the turn and the list of threads changed in one frame.
 - The dots come after 300 ms, and the send button keeps its look until Stop takes its place.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
