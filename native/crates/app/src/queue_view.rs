@@ -140,18 +140,24 @@ fn line_of(look: &Look, mark: El, words: &str, attachments: usize, open: bool) -
     }
 }
 
-/// A message with what can be done with it, beside its words or `under` them.
+/// A message with what can be done with it, beside its words or `under` them. Both ways it is the
+/// same two boxes, each with its key: a window that is made narrower while a grip is dragged or has
+/// the keyboard must not give the grip another place in the tree.
 fn row_of(key: &str, label: String, line: El, buttons: Vec<El>, under: bool) -> El {
+    let any = !buttons.is_empty();
+    let buttons = row()
+        .key("queue-buttons")
+        .items_center()
+        .justify_end()
+        .children(buttons);
+    let line = line.key("queue-line");
     let one = if under {
-        let buttons = row()
-            .key("queue-buttons")
-            .h(BUTTONS)
-            .items_center()
-            .justify_end()
-            .children(buttons);
-        col().child(line).child(buttons)
+        col().child(line).child(buttons.h(BUTTONS))
     } else {
-        line.children(buttons)
+        // They stay at the first line of a message that is shown in full.
+        let buttons = buttons.h(LINE).gap(8.0);
+        let one = row().items_start().gap(if any { 8.0 } else { 0.0 });
+        one.child(line.grow(1.0).min_w(0.0)).child(buttons)
     };
     one.key(key.to_owned())
         .role("listitem")
