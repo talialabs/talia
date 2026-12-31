@@ -1122,6 +1122,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let width = cx.window_size().0;
     for (_, each) in app.on_screen(main) {
         each.drawn_in(width);
+        each.begun.set(false);
     }
     let columns = app.window_columns(main);
     // The pane in the window's corner.

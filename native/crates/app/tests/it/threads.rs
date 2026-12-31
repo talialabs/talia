@@ -18,6 +18,8 @@ use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
+use crate::keyboard::primary;
+use crate::one_list::shift;
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
@@ -2009,4 +2011,41 @@ fn words_sent_while_an_answer_to_an_approval_is_on_its_way_stay_in_the_field() {
         Some("The answer to the approval is still on its way.")
     );
     assert_eq!(actions(&runtime).len(), sent);
+}
+
+/// Rune fades what a press puts in and takes out, where nothing else is said.
+#[test]
+fn a_new_thread_stands_at_once() {
+    for shown in ["light", "dark"] {
+        for by_key in [true, false] {
+            let mut runtime = scene(shown);
+            // With Shift nothing asks which project.
+            if by_key {
+                let key = Key::Command('n');
+                let mods = Mods {
+                    shift: true,
+                    ..primary()
+                };
+                runtime.key(KeyEvent { key, mods });
+            } else {
+                shift(&mut runtime, true);
+                runtime.click("new-thread");
+            }
+            runtime.frame(FRAME);
+            assert!(main_of(&runtime).new_draft().is_some());
+            let half: Vec<String> = { runtime.elements().into_iter() }
+                .filter(|one| one.path.contains("main-column") && one.exiting)
+                .map(|one| one.path)
+                .collect();
+            assert!(half.is_empty(), "{shown}, {by_key}: {half:?}");
+            let seen = |runtime: &Runtime<App>| {
+                let field = runtime.elements().into_iter();
+                let mut field = field.filter(|one| one.path.ends_with("/message"));
+                field.next().expect("the message field").opacity
+            };
+            let at_first = seen(&runtime);
+            settle(&mut runtime);
+            assert!((at_first - seen(&runtime)).abs() < 0.001, "{at_first}");
+        }
+    }
 }
