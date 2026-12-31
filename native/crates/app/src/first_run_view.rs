@@ -303,7 +303,7 @@ fn agent(look: &Look, main: &Main, one: &Agent, config: &Value) -> El {
         }
         State::SignIn if one.signs_in => {
             let press = on_main(move |main| main.open_sign_in(&id, false));
-            Some(small(look, "Sign in", Variant::Default, press))
+            Some(small(look, "Sign in", Variant::Outline, press))
         }
         State::SignIn | State::Install | State::Attention => Some(check()),
         State::Checking | State::Ready => None,

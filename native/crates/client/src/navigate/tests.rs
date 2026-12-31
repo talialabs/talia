@@ -164,5 +164,11 @@ fn a_message_is_previewed_as_the_web_app_previews_it() {
             .as_deref(),
         Some("see math.ts and a diff now")
     );
+    // What a person writes shows its tags, an answer does not (`escapeHtml`).
+    assert_eq!(
+        user_preview("Use <div> or **Vec<T>**").as_deref(),
+        Some("Use <div> or Vec<T>")
+    );
+    assert_eq!(shown("Use <b>this</b>"), "Use this");
     assert_eq!(preview(""), None);
 }
