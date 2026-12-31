@@ -10,7 +10,7 @@ use talia_model::*;
 use talia_muse::{Host, MuseFactory};
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RequestResponse, RuntimePolicy,
+    AdapterEvent, EnsureThread, OpenSession, ReportedEvents, RequestResponse, RuntimePolicy,
     SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
 };
 
@@ -70,7 +70,7 @@ struct Muse {
     _dir: tempfile::TempDir,
     log: std::path::PathBuf,
     runtime: std::sync::Arc<dyn SessionRuntime>,
-    events: AdapterEvents,
+    events: ReportedEvents,
     thread: ProviderThread,
     policy: RuntimePolicy,
 }
@@ -244,6 +244,21 @@ impl Muse {
         let log = std::fs::read_to_string(&self.log).unwrap();
         log.lines().filter(|it| *it == "turn/interrupt").count()
     }
+}
+
+/// The session stores all of it before the run that starts next is stored. What is still carried
+/// from one queue to another then would be stored after that, as "resuming" was.
+#[tokio::test]
+async fn what_it_reported_can_be_read_once_the_thread_is_loaded() {
+    let mut muse = Muse::open().await;
+    let mut last = None;
+    while let Ok(event) = muse.events.try_recv() {
+        last = Some(event.unwrap());
+    }
+    let Some(AdapterEvent::ThreadUpdated { thread, .. }) = last else {
+        panic!("the thread was reported last: {last:?}");
+    };
+    assert_eq!(thread.id, muse.thread.id);
 }
 
 /// Nobody stopped the turn before, but its run is over: the next run of the

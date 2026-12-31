@@ -19,7 +19,7 @@ use crate::retry::RetryWatch;
 use crate::work::RosterTask;
 
 /// Reads and drops events until the process has closed.
-pub(crate) fn discard(mut events: AdapterEvents, live: &Live) {
+pub(crate) fn discard(mut events: ReportedEvents, live: &Live) {
     let closed = live.closed.clone();
     tokio::spawn(async move {
         tokio::select! {
@@ -46,7 +46,7 @@ impl Live {
 pub(crate) fn start(
     inner: Arc<Inner>,
     live: Arc<Live>,
-    mut events: AdapterEvents,
+    mut events: ReportedEvents,
     mut waits: Waits,
 ) {
     tokio::spawn(async move {
