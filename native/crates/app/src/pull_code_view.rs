@@ -327,7 +327,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                         main.pull_code.more = false;
                         main.pull_code.menu = match main.pull_code.menu {
                             Some(_) => None,
-                            None => Some(COMMITS),
+                            None => Some(first_shown(main)),
                         };
                     });
                 },
@@ -408,6 +408,14 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                 |app| act(app, close_menus),
             ),
         ))
+}
+
+/// How many commits the list shows as it opens: the chosen one is among them.
+fn first_shown(main: &Main) -> usize {
+    let chosen = main.pull_code().and_then(Code::commit);
+    let commits = main.pull_commits();
+    let place = { commits.iter() }.position(|commit| Some(commit.oid.as_str()) == chosen);
+    COMMITS.max(place.map_or(0, |at| at + 1))
 }
 
 fn scopes(look: &Look, main: &Main, tab: &Code, shown: usize) -> Vec<El> {

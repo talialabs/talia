@@ -179,7 +179,7 @@ fn tab_out_of_a_list_or_a_card_closes_it() {
 /// The layer that closes an open list lies over its button too: the second press lands there.
 #[test]
 fn a_second_press_on_its_button_closes_a_list_and_leaves_the_keyboard_on_the_button() {
-    let more: [Case; 6] = [
+    let more: [Case; 8] = [
         ("pull-code", SIZE, &[], "pull-code-scope", "pull-code-menu"),
         ("pull-code", SIZE, &[], "pull-code-more", "pull-code-menu"),
         (
@@ -191,6 +191,9 @@ fn a_second_press_on_its_button_closes_a_list_and_leaves_the_keyboard_on_the_but
         ),
         ("voice-settings", SIZE, &[], "voice-language", "voice-pick"),
         ("issues", SIZE, &[], "issue-sort", "issue-menu"),
+        // Their list hangs on the line of facts, and not on them.
+        ("issue", SIZE, &[], "issue-labels", "issue-menu"),
+        ("issue", SIZE, &[], "issue-assignees", "issue-menu"),
         ("diff-base", SIZE, &["diff-base"], "diff-base", "diff-menu"),
     ];
     // Those of the message field give it the keyboard, and the card has rules of its own.

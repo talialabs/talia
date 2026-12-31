@@ -11,7 +11,7 @@
 //! first that is not off: there `Tx::focus_next_in` leads. A menu that Up opens begins at [`UP`].
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 
 use crate::Paint;
 use crate::popover::{At, EDGE, still};
@@ -22,7 +22,7 @@ use crate::values::{
 };
 
 /// The box round the row at which the keys begin when Up opens the menu: the chosen one, or else the
-/// last that is not off.
+/// last that is not off, or the last where all are.
 pub const UP: &str = "menu-up";
 
 /// What scrolls.
@@ -38,7 +38,8 @@ pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator
     let usable = |row: &El| row.cold.focus.enabled && !row.cold.a11y.disabled;
     let first = chosen.or_else(|| rows.iter().position(usable));
     let first = first.and_then(|at| rows[at].key_ref().map(str::to_owned));
-    if let Some(at) = chosen.or_else(|| rows.iter().rposition(usable)) {
+    let last = chosen.or_else(|| rows.iter().rposition(usable));
+    if let Some(at) = last.or_else(|| rows.iter().rposition(|row| row.cold.focus.enabled)) {
         let up = std::mem::replace(&mut rows[at], el());
         rows[at] = col().key(UP).child(up);
     }
@@ -295,7 +296,7 @@ impl Row {
             return line
                 .aria_disabled(true)
                 .focus_fill(over)
-                .press_on_return()
+                .on_key_any(|event: &KeyEvent, _: &mut Tx| presses(event))
                 .opacity(DIMMED);
         }
         // The mark is laid over the ground of a chosen row, which shall then be that of both.
@@ -306,6 +307,18 @@ impl Row {
         };
         line.focus_highlight(mark)
     }
+}
+
+/// What presses a row.
+fn presses(event: &KeyEvent) -> bool {
+    let mods = event.mods;
+    let plain = !(mods.cmd || mods.ctrl || mods.alt || mods.logo);
+    plain
+        && match &event.key {
+            Key::Enter => true,
+            Key::Text(typed) => typed == " ",
+            _ => false,
+        }
 }
 
 /// The keys of a row's words, and of the box round them where it has a second line.

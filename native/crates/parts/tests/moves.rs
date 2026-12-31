@@ -926,6 +926,7 @@ fn twins(page: &Twins, _: &mut Cx<Twins>) -> El {
         let button = col()
             .key(key)
             .size(80.0, 28.0)
+            .focusable(true)
             .on_press(move |page: &mut Twins| page.open = Some(at));
         let mark = col().key(name);
         let button = match at {

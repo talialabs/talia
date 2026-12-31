@@ -4,7 +4,7 @@
 
 use rune::{
     Align, App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Runtime,
-    Side, col, el,
+    Side, Tx, col, el,
 };
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
@@ -73,11 +73,15 @@ struct Page {
     chosen: bool,
     /// The first and the last row are off.
     ends_off: bool,
+    /// There are no rows but two that are off.
+    all_off: bool,
     /// A menu of its own width with the rarer rows alone.
     rare: bool,
     /// Where a right press opened it.
     point: Option<[f32; 2]>,
     pressed: Vec<&'static str>,
+    /// How many keys went on to what is behind the menu.
+    behind: usize,
 }
 
 fn paint(page: &Page) -> Paint<'_> {
@@ -106,6 +110,10 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .w_full()
         .h_full()
         .items_start()
+        .on_key(|page: &mut Page, _: &KeyEvent, _: &mut Tx| {
+            page.behind += 1;
+            false
+        })
         .child(el().h(page.down))
         .child(opener)
         .child(below);
@@ -155,6 +163,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             press(Row::new(LONG), "long"),
             off(LONG, "long.off"),
         ];
+    }
+    if page.all_off {
+        rows = vec![off("First", "off.first"), off("Last", "off.last")];
     }
     if page.many {
         rows.extend((0..40).map(|at| {
@@ -207,9 +218,11 @@ fn window_of(theme: &str, size: (f32, f32)) -> Runtime<Page> {
             turned: false,
             chosen: true,
             ends_off: false,
+            all_off: false,
             rare: false,
             point: None,
             pressed: Vec::new(),
+            behind: 0,
         }
     });
     let mut runtime = host.headless_runtime(size, Env::new(dark, 1.0));
@@ -400,8 +413,13 @@ fn the_keys_go_round_and_press() {
         if *key == "off" {
             let mark = found(&runtime, "off").effective_fill;
             assert!(mark.is_some_and(|mark| mark.a > 0.0), "{mark:?}");
+            // One that no menu takes goes on, and these two do not.
+            stroke(&mut runtime, Key::Function(5));
+            let behind = runtime.state.behind;
+            assert!(behind > 0);
             stroke(&mut runtime, Key::Enter);
             stroke(&mut runtime, Key::Text(" ".to_owned()));
+            assert_eq!(runtime.state.behind, behind);
             assert_eq!(held(&runtime).as_deref(), Some("off"));
             assert!(runtime.state.pressed.is_empty());
         }
@@ -438,6 +456,18 @@ fn the_keys_begin_at_the_chosen_row_or_at_the_first_or_last_that_is_not_off() {
         rest(&mut runtime);
         assert_eq!(held(&runtime).as_deref(), Some(up), "chosen: {chosen}");
     }
+}
+
+#[test]
+fn a_menu_whose_rows_are_all_off_is_gone_through_from_either_end() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.all_off = true);
+    runtime.update(|_, tx| tx.focus_next_in("panel", true));
+    rest(&mut runtime);
+    assert_eq!(held(&runtime).as_deref(), Some("off.first"));
+    runtime.update(|_, tx| tx.focus_in("panel", menu::UP, true));
+    rest(&mut runtime);
+    assert_eq!(held(&runtime).as_deref(), Some("off.last"));
 }
 
 #[test]
