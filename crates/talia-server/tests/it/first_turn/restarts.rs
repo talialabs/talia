@@ -75,7 +75,7 @@ pub(super) fn is_over(run: &Value) -> bool {
 }
 
 /// The runs of a thread that go on with one that was cut off.
-fn continuations(stored: &Stored, thread: &str) -> Vec<Value> {
+pub(super) fn continuations(stored: &Stored, thread: &str) -> Vec<Value> {
     let mut runs = runs_of(stored, thread);
     runs.retain(|run| run["restartContinuationOfRunId"].is_string());
     runs

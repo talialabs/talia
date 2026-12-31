@@ -1,6 +1,8 @@
 //! The walker: a value beside the part of the schema that describes it. The marks of
 //! `tools/contracts-export/README.md` that change what may be written are read here.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value};
 
 use crate::Missing;
@@ -39,13 +41,36 @@ pub(crate) fn tags<'a>(definitions: &'a Definitions, schema: &'a Value) -> Vec<&
 }
 
 /// The definition a `$ref` names, however many lie between.
-fn resolve<'a>(definitions: &'a Definitions, mut schema: &'a Value) -> &'a Value {
+pub(crate) fn resolve<'a>(definitions: &'a Definitions, mut schema: &'a Value) -> &'a Value {
     while let Some(name) = schema["$ref"].as_str().and_then(|to| to.rsplit('/').next())
         && let Some(found) = definitions.get(name)
     {
         schema = found;
     }
     schema
+}
+
+/// The names of all definitions that `schema` leads to.
+pub(crate) fn reached<'a>(
+    definitions: &'a Definitions,
+    schema: &'a Value,
+    names: &mut HashSet<&'a str>,
+) {
+    let inside: Vec<&Value> = match schema {
+        Value::Object(fields) => fields.values().collect(),
+        Value::Array(items) => items.iter().collect(),
+        _ => return,
+    };
+    let to = schema["$ref"].as_str();
+    if let Some(name) = to.and_then(|to| to.rsplit('/').next())
+        && names.insert(name)
+        && let Some(found) = definitions.get(name)
+    {
+        reached(definitions, found, names);
+    }
+    for one in inside {
+        reached(definitions, one, names);
+    }
 }
 
 /// The forms of a union, with one that is itself a union taken apart.
