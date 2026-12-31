@@ -735,6 +735,8 @@ const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
 const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// To open a connection and to be told on it which server it is.
 const CHECK_PATIENCE: Duration = Duration::from_secs(15);
+/// Before a socket is tried again over a connection that is not known to be lost.
+const AGAIN: Duration = Duration::from_millis(500);
 /// A connection that a server or a proxy closes right after the check is opened again this often.
 const TRIES: u32 = 3;
 /// One that waited may have died without a word. After this time without an answer a new one is opened
@@ -1522,6 +1524,52 @@ impl Keys {
         let address = format!("{}{path}", keys.origin().replacen("http", "ws", 1));
         let (socket, ..) = { keys.upgrade_while(&address, signed, None, true, false) }.await?;
         Ok(socket)
+    }
+
+    /// [`Keys::socket`] once there is a connection, and what it goes over: it ends with that, whatever
+    /// other way there is by then. When the connection is lost before the socket is open, or the way
+    /// turns out to be dead without the app knowing yet, as after sleep or in another network, it
+    /// begins again over the next one. Nobody's words have gone over it by then, so none go twice. It
+    /// has no end of its own: the caller gives it one.
+    pub(crate) async fn socket_when_connected(
+        &self,
+        path: &str,
+        signed: bool,
+    ) -> Result<(Socket, Self), Unopened> {
+        let no_connection = || Unopened::Failed(NOT_CONNECTED.into());
+        loop {
+            let number = self.connected().await.map_err(|_| no_connection())?;
+            let keys = self.pinned();
+            // Without a client nothing comes after this one.
+            let lost = async {
+                self.lost_after(number).await;
+                if self.client_is_gone() {
+                    std::future::pending::<()>().await;
+                }
+            };
+            let opened = tokio::select! {
+                opened = keys.socket(path, signed) => opened,
+                () = lost => continue,
+                () = keys.over() => return Err(no_connection()),
+            };
+            let why = match opened {
+                Ok(socket) => return Ok((socket, keys)),
+                Err(why) => why,
+            };
+            let is_of_the_way = match &why {
+                Unopened::Failed(failure) => {
+                    *self.up.borrow() != number || failure.stop.class == failure::Class::Unreachable
+                }
+                // The address is another machine's in this network.
+                Unopened::OtherServer => true,
+                _ => false,
+            };
+            if !is_of_the_way || self.client_is_gone() {
+                return Err(why);
+            }
+            // The app notices soon. If it was only this one, it is tried again.
+            let _ = tokio::time::timeout(AGAIN, self.lost_after(number)).await;
+        }
     }
 
     /// A socket through a file of this computer, which the caller knows to be this server's. Only what

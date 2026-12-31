@@ -503,7 +503,7 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         .child(press)
         .children(
             // A forward that stands can be stopped, whether another can be made or not.
-            (main.can_forward() || main.forwarded_to(port).is_some())
+            (main.can_forward() || main.forwarded_to(port).is_some() || main.is_forwarding(port))
                 .then(|| forward_button(look, main, port, &address)),
         )
         .children(
@@ -531,8 +531,13 @@ fn action(key: &str, name: String, busy: bool, sign: &'static Icon, ink: Color, 
 
 fn forward_button(look: &Look, main: &Main, port: u16, address: &str) -> El {
     let local = main.forwarded_to(port);
-    let waiting = main.forwarding();
+    let is_begun = main.is_forwarding(port);
     let (name, help, ink) = match local {
+        None if is_begun => (
+            format!("Stop forwarding {address}"),
+            "Forwarding to this machine. Click to stop.".to_owned(),
+            look.muted,
+        ),
         Some(local) => (
             format!("Stop forwarding {address}"),
             format!("Forwarded to localhost:{local} on this machine. Click to stop."),
@@ -544,25 +549,15 @@ fn forward_button(look: &Look, main: &Main, port: u16, address: &str) -> El {
             look.muted,
         ),
     };
-    let button = action(
-        "forward-server",
-        name,
-        waiting == Some(port),
-        &icons::PLUG,
-        ink,
-        look,
-    )
-    .checked(local.is_some())
-    .help(help);
-    if waiting.is_some() {
-        return button.disabled(true);
-    }
+    let button = action("forward-server", name, is_begun, &icons::PLUG, ink, look);
     button
+        .checked(local.is_some())
+        .help(help)
         .focusable(true)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             let Some(main) = app.main_mut() else { return };
-            if main.forwarded_to(port).is_some() {
+            if main.forwarded_to(port).is_some() || main.is_forwarding(port) {
                 main.stop_forwarding(port);
             } else {
                 main.forward_port(port, None);

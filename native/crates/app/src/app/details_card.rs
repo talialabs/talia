@@ -670,11 +670,11 @@ impl Main {
         self.details_card.forwards.get(&port)?.local
     }
 
-    /// The port whose forward is being made; one at a time.
+    /// The forward of this port is being made. While the server is away that takes some seconds, in
+    /// which it can be stopped, and others can be made.
     #[must_use]
-    pub fn forwarding(&self) -> Option<u16> {
-        let mut forwards = self.details_card.forwards.iter();
-        forwards.find_map(|(port, one)| one.local.is_none().then_some(*port))
+    pub fn is_forwarding(&self, port: u16) -> bool {
+        { self.details_card.forwards.get(&port) }.is_some_and(|one| one.local.is_none())
     }
 
     #[must_use]
@@ -989,7 +989,7 @@ mod tests {
         told(&mut main, number, json!({"failed": "same-machine"}));
         assert_eq!(main.take_forwarded_urls(), ["http://localhost:3000/"]);
         assert!(main.notices_said().is_empty());
-        assert_eq!(main.forwarding(), None);
+        assert!(!main.is_forwarding(3000));
     }
 
     #[test]

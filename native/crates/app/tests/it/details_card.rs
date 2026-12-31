@@ -163,19 +163,25 @@ fn a_port_is_forwarded_and_the_forward_is_stopped() {
     let asked = forwards(&runtime);
     let (number, forward) = *asked.last().expect("a forward");
     assert_eq!(forward, Forward::Port(3000));
-    // One at a time.
-    runtime.click("server:Some(4102):localhost:5173/forward-server");
-    settle(&mut runtime);
-    assert_eq!(forwards(&runtime).len(), asked.len());
+    // While the machine is away that takes its time. Another one can be made meanwhile, and stopped.
+    let second = "server:Some(4102):localhost:5173/forward-server";
+    press(&mut runtime, second);
+    let (other, forward) = *forwards(&runtime).last().expect("a forward");
+    assert_eq!(forward, Forward::Port(5173));
+    assert!(has(&runtime, "Stop forwarding localhost:5173"));
+    press(&mut runtime, second);
+    let is_stopped = |runtime: &Runtime<App>, number: u64| {
+        let mut all = actions(runtime).iter();
+        all.any(|action| matches!(action, Action::Unwatch { number: one } if *one == number))
+    };
+    assert!(is_stopped(&runtime, other) && !is_stopped(&runtime, number));
+    assert!(has(&runtime, "Forward localhost:5173 to this machine"));
 
     told(&mut runtime, number, json!({"listening": 3001}));
     assert!(has(&runtime, "localhost:3000 Forwarded to :3001"));
     assert!(has(&runtime, "Stop forwarding localhost:3000"));
     press(&mut runtime, first);
-    let stopped = actions(&runtime)
-        .iter()
-        .any(|action| matches!(action, Action::Unwatch { number: one } if *one == number));
-    assert!(stopped);
+    assert!(is_stopped(&runtime, number));
     assert!(has(&runtime, "localhost:3000 node"));
 
     press(&mut runtime, first);
