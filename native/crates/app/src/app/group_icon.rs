@@ -93,11 +93,8 @@ impl App {
         }
     }
 
-    pub fn group_icon_kind(&mut self, at: usize) {
-        let kind = [Kind::Lucide, Kind::Emoji, Kind::Monogram];
-        if let Some(&kind) = kind.get(at) {
-            self.pick_group_icon(|draft| draft.kind = kind);
-        }
+    pub fn group_icon_kind(&mut self, kind: Kind) {
+        self.pick_group_icon(|draft| draft.kind = kind);
     }
 
     /// An emoji of the grid, which takes the place of one typed.

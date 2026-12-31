@@ -54,6 +54,8 @@ pub enum LookError {
     Unreachable,
     #[error("GitHub did not answer in time.")]
     Silent,
+    #[error("The proxy that is set on this computer does not lead to GitHub.")]
+    Proxy,
     #[error("GitHub answered with {0}.")]
     Status(u16),
     #[error("GitHub takes no more requests from this network for now. Try again later.")]
@@ -219,6 +221,7 @@ pub fn look(list: &str, this: &str, download: &str) -> Result<Option<Newer>, Loo
     runtime.shutdown_background();
     let answer = answer.map_err(|error| match error {
         HttpError::Silent => LookError::Silent,
+        HttpError::Proxy(_) => LookError::Proxy,
         HttpError::Unreadable(_) => LookError::Unreadable,
         _ => LookError::Unreachable,
     })?;
