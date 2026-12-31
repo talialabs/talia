@@ -136,6 +136,12 @@ async fn a_connection_made_while_the_server_is_away_waits_for_it() {
         panic!("not listening");
     };
     assert_eq!(get(local).await, "HTTP/1.0 200 OK\r\n\r\nhello");
+    let hears = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let port = hears.local_addr().expect("its port").port();
+    forward(&client, 2, Forward::Unprobed(port));
+    let Told::Listening(into) = told(&mut client, &mut woke, 2).await else {
+        panic!("not listening");
+    };
 
     line.cut().await;
     crate::until(&mut client, "a lost connection", |view| {
@@ -143,12 +149,29 @@ async fn a_connection_made_while_the_server_is_away_waits_for_it() {
     })
     .await;
     let mut waits = asks(local).await.expect("it is taken in");
+    // This one says all and closes its side, as `nc -N` does.
+    let mut sends = TcpStream::connect(("127.0.0.1", into))
+        .await
+        .expect("it is taken in");
+    sends.write_all(b"all of it").await.expect("said");
+    sends.shutdown().await.expect("its side is closed");
     line.mend().await;
     client.act(Action::RetryNow);
     let mut answer = String::new();
     let read = tokio::time::timeout(PATIENCE, waits.read_to_string(&mut answer)).await;
     read.expect("an end").expect("an answer");
     assert_eq!(answer, "HTTP/1.0 200 OK\r\n\r\nhello");
+    let came = async {
+        let (mut connection, _) = hears.accept().await.expect("a connection");
+        let mut came = String::new();
+        connection
+            .read_to_string(&mut came)
+            .await
+            .expect("all of it");
+        came
+    };
+    let came = tokio::time::timeout(PATIENCE, came).await;
+    assert_eq!(came.expect("an end"), "all of it");
     drop(client);
     server.kill().await;
 }

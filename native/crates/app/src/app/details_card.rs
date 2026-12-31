@@ -670,8 +670,9 @@ impl Main {
         self.details_card.forwards.get(&port)?.local
     }
 
-    /// The forward of this port is being made. While the server is away that takes some seconds, in
-    /// which it can be stopped, and others can be made.
+    /// The forward of this port is being made. That takes some seconds when the server goes away
+    /// meanwhile, in which it can be stopped. Others cannot be begun then: whether the server is on
+    /// this computer is not known until it is back.
     #[must_use]
     pub fn is_forwarding(&self, port: u16) -> bool {
         { self.details_card.forwards.get(&port) }.is_some_and(|one| one.local.is_none())
@@ -841,6 +842,13 @@ impl Main {
         for port in ports {
             self.stop_forwarding(port);
         }
+    }
+
+    /// The ports of the server whose forwards are being made.
+    pub(super) fn forwards_begun(&self) -> Vec<u16> {
+        let forwards = self.details_card.forwards.iter();
+        let begun = forwards.filter(|(_, one)| one.local.is_none());
+        begun.map(|(port, _)| *port).collect()
     }
 
     /// Each port that is listened on: the server's, and this machine's.

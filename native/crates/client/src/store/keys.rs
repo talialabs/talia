@@ -1558,7 +1558,7 @@ impl Keys {
             };
             let is_of_the_way = match &why {
                 Unopened::Failed(failure) => {
-                    *self.up.borrow() != number || failure.stop.class == failure::Class::Unreachable
+                    *self.up.borrow() != number || failure.stop.is_of_the_way()
                 }
                 // The address is another machine's in this network.
                 Unopened::OtherServer => true,

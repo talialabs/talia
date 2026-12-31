@@ -163,7 +163,7 @@ fn a_port_is_forwarded_and_the_forward_is_stopped() {
     let asked = forwards(&runtime);
     let (number, forward) = *asked.last().expect("a forward");
     assert_eq!(forward, Forward::Port(3000));
-    // While the machine is away that takes its time. Another one can be made meanwhile, and stopped.
+    // One that is being made does not hold up another, and can be stopped.
     let second = "server:Some(4102):localhost:5173/forward-server";
     press(&mut runtime, second);
     let (other, forward) = *forwards(&runtime).last().expect("a forward");
@@ -376,6 +376,45 @@ fn a_forward_whose_server_has_ended_is_stopped_from_the_palette() {
     assert!(stopped);
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(main.forwarded_to(3000), None);
+}
+
+#[test]
+fn a_forward_that_is_being_made_is_stopped_from_the_palette() {
+    let mut runtime = scene("details-servers");
+    // One of a dev server, and one that has no row in the card.
+    for port in [3000, 7000] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.forward_port(port, None);
+        });
+        settle(&mut runtime);
+        let (number, forward) = *forwards(&runtime).last().expect("a forward");
+        assert_eq!(forward, Forward::Port(port));
+        open_palette(&mut runtime);
+        pick(&mut runtime, "Forwarded ports");
+        pick(&mut runtime, &format!("Stop forwarding localhost:{port}"));
+        let mut all = actions(&runtime).iter();
+        assert!(
+            all.any(|action| matches!(action, Action::Unwatch { number: of } if *of == number))
+        );
+        let main = runtime.state.main().expect("the main screen");
+        assert!(!main.is_forwarding(port));
+    }
+    // And can be made again.
+    open_palette(&mut runtime);
+    pick(&mut runtime, "Forwarded ports");
+    pick(&mut runtime, "Forward localhost:3000");
+    assert_eq!(
+        forwards(&runtime).last().expect("a forward").1,
+        Forward::Port(3000)
+    );
+    assert!(
+        runtime
+            .state
+            .main()
+            .expect("the main screen")
+            .is_forwarding(3000)
+    );
 }
 
 /// Says these are the thread's servers now, as the stream of them does.
