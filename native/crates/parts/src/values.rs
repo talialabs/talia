@@ -336,6 +336,26 @@ pub const BADGE_LOW: f32 = 16.0;
 /// `apps/web/src/components/ui/badge.tsx:17`
 pub const BADGE_TALL: f32 = 22.0;
 
+/// Beside what a badge says, its line counted in.
+///
+/// `apps/web/src/components/ui/badge.tsx:16`
+pub const BADGE_PAD: f32 = 4.0;
+
+/// The same of the one beside a title.
+///
+/// `apps/web/src/components/ui/badge.tsx:17`
+pub const BADGE_PAD_TALL: f32 = 6.0;
+
+/// Between its icon and its words.
+///
+/// `apps/web/src/components/ui/badge.tsx:8`
+pub const BADGE_GAP: f32 = 4.0;
+
+/// The widest a label from outside grows before it is cut.
+///
+/// `apps/web/src/components/pullRequest/pullRequestPresentation.tsx:89`
+pub const BADGE_WIDE: f32 = 160.0;
+
 /// One step of room between and around things. The usual ones are 1, 1.5, 2, 3 and 4 of it.
 ///
 /// `Tailwind 4.3.3, theme.css:325`
@@ -410,6 +430,58 @@ pub const CHECK_DARK: f32 = 0.32;
 ///
 /// `refurnish, apps/web/src/index.css:1440`
 pub const INPUT_DARK: f32 = 0.11;
+
+// How much colour a badge has: its ground, and its words where they are mixed.
+
+/// The black over the ground, of a badge that says nothing by its colour.
+///
+/// `apps/web/src/index.css:3069`
+pub const BADGE_GROUND: f32 = 0.0431;
+
+/// The white over it, in a dark window.
+///
+/// `apps/web/src/index.css:3215`
+pub const BADGE_GROUND_DARK: f32 = 0.0706;
+
+/// Of the usual words in the muted ones of a badge, which stand on grey.
+///
+/// `apps/web/src/index.css:1684`
+pub const BADGE_LIFT: f32 = 0.35;
+
+/// Of the colour of its words, behind them.
+///
+/// `apps/web/src/components/ui/badge.tsx:43`
+pub const BADGE_TINT: f32 = 0.102;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/components/ui/badge.tsx:43`
+pub const BADGE_TINT_DARK: f32 = 0.122;
+
+/// Of the colour somebody gave a label, behind its words.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_TINT: f32 = 0.08;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_TINT_DARK: f32 = 0.12;
+
+/// Of that colour in the label's words, which are else the usual ones.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_INK: f32 = 0.3;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_INK_DARK: f32 = 0.45;
+
+/// How much is seen of a badge's icon.
+///
+/// `apps/web/src/components/ui/badge.tsx:8`
+pub const BADGE_SIGN: f32 = 0.8;
 
 // How much of a thing is seen.
 
@@ -837,4 +909,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 37968f7a9d8b40f4b452f5154023644823a086525c821131b209cf5003c40596
+// 3e84b7dca8034795f5cc15e926e81360803175fc14f264423f9c5eb87258a414

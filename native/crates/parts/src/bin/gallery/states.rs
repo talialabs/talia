@@ -365,6 +365,21 @@ fn buttons(stories: &mut Vec<Story>) {
     }
 }
 
+fn badges(stories: &mut Vec<Story>) {
+    // In the narrow one only the label from outside gives way.
+    for (name, room) in [
+        ("badge-all", (560.0, 260.0)),
+        ("badge-narrow", (260.0, 260.0)),
+    ] {
+        stories.push(story(
+            name,
+            room,
+            |page| page.shown = Shown::Badges,
+            Then::Still(Look::Rest),
+        ));
+    }
+}
+
 fn boxes(stories: &mut Vec<Story>) {
     const BOX: (f32, f32) = (40.0, 36.0);
     for (value, on, mixed) in [
@@ -748,6 +763,7 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     let mut stories = Vec::new();
     switches(&mut stories);
     buttons(&mut stories);
+    badges(&mut stories);
     boxes(&mut stories);
     lines(&mut stories);
     surfaces(&mut stories);

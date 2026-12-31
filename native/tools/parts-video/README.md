@@ -56,6 +56,10 @@ The button's boxes and colours are not looked at but measured, on refurnish's ow
 
     node web-buttons.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+and the badge's, with refurnish's key, for `crates/parts/tests/badge.rs`, by
+
+    node web-badges.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 For the eye, the states of the switch and the checkbox beside the web app's own:
 
     node web-states.mjs --repo <web app checkout> --out <directory>

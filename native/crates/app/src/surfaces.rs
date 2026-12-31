@@ -314,8 +314,7 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
         .map(|line| line.iter().map(|one| one.letter).collect())
         .collect();
     let mut cells = offers.into_iter().map(|one| {
-        let letter = one.letter.to_ascii_uppercase().to_string();
-        let letter = text(letter).font(TINY).color(look.muted);
+        let letter = keycap(look, &one.letter.to_ascii_uppercase().to_string());
         cell(look, main, one, letter)
             .h(34.0)
             .grow(1.0)

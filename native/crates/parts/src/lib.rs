@@ -7,9 +7,11 @@
 //!
 //! What moves, and when, is one rule for all ([`news`]).
 
+pub mod badge;
 pub mod button;
 pub mod checkbox;
 pub mod fold;
+pub mod keys;
 pub mod list;
 pub mod news;
 pub mod notice;

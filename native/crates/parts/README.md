@@ -76,6 +76,16 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
+## Badges and keys
+
+- A badge is not pressed, and its colour says nothing alone: the words name the state too.
+- Its muted words are a third of the way to the usual ones, since they stand on grey, as the web app does it.
+- A label from outside may have any colour. Its words are the usual ones with some of that colour, so that they
+  can be read on both grounds; only a label is cut, at 160 points or where there is less room.
+- `Keys::of` takes a binding as `shortcuts` writes it, "⇧⌘N" or "Ctrl+Shift+N", and draws a cap for each key.
+  A screen reader hears one name for them all, with the signs of a Mac as words.
+- Boxes and colours are measured: `tests/web/badges.json`, by `tools/parts-video/web-badges.mjs`.
+
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;

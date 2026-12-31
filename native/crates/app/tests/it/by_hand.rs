@@ -25,6 +25,16 @@ const KINDS: &[Kind] = &[
          A dot is `size / 2.0`",
     ),
     (
+        "badge",
+        |text| text.matches(".radius(values::BADGE)").count(),
+        "take talia_native_parts::badge, or ::keys if it is a key",
+    ),
+    (
+        "keys",
+        |text| text.matches(".radius(values::KBD)").count(),
+        "take talia_native_parts::keys",
+    ),
+    (
         "words",
         |text| after(text, "TextStyle::new(", starts_with_digit),
         "take a style of look.rs (BODY, TITLE, SMALL, TINY ...)",
@@ -118,6 +128,11 @@ fn what_is_counted() {
     );
     assert_eq!(of("corner", "a.corners([0.0,12.0,12.0,0.0])"), 1);
     assert_eq!(of("corner", "a.corners([ROUND,round,0.0,4.0*k])"), 0);
+    assert_eq!(
+        of("badge", "a.radius(values::BADGE).radius(values::CARD)"),
+        1
+    );
+    assert_eq!(of("keys", "a.radius(values::KBD).radius(values::BADGE)"), 1);
     assert_eq!(of("words", "TextStyle::new(11.0,500.0)"), 1);
     assert_eq!(of("words", "TextStyle::new(values::TEXT_META,500.0)"), 0);
     assert_eq!(of("colour", "hex(\"#ff0000\");Color::BLACK.alpha(0.35)"), 2);

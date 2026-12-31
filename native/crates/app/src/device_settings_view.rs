@@ -11,6 +11,7 @@ use talia_native_client::device_settings::{
 use talia_native_client::device_settings_clouds::{self as clouds, Kind};
 use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
+use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::values;
 
 use crate::app::device_settings::{Editor, Tool, Working};
@@ -358,20 +359,18 @@ fn platforms(look: &Look, all: &[Availability]) -> El {
                 .unwrap_or("Not set up on this machine.");
             (format!("No {name}"), format!("{name} not available. {why}"))
         };
-        row()
+        let tone = if one.available {
+            badge::Tone::Outline
+        } else {
+            badge::Tone::Plain
+        };
+        Badge::new(said)
+            .tone(tone)
+            .build(look.paint())
             .key(format!("platform-{}", one.platform.wire()))
-            .px(7.0)
-            .py(2.0)
-            .radius(6.0)
-            .border(1.0, look.line)
             .role("note")
             .label(help.clone())
             .help(help)
-            .child(
-                text(said)
-                    .font(TINY)
-                    .color(if one.available { look.text } else { look.muted }),
-            )
     });
     row().gap(5.0).children(chips)
 }
@@ -406,11 +405,9 @@ pub(crate) struct Source<'a> {
 
 pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let badge = one.kind.map(|kind| {
-        row()
-            .px(6.0)
-            .radius(values::BADGE)
-            .border(1.0, look.line)
-            .child(text(kind.to_owned()).font(TINY).color(look.muted))
+        Badge::new(kind)
+            .tone(badge::Tone::Outline)
+            .build(look.paint())
     });
     let name = row()
         .gap(6.0)
