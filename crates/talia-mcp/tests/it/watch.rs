@@ -9,7 +9,10 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Need, Registry};
 use talia_fold::Fold;
-use talia_kernel::{EventSink, OrchestrationRegistry as _, PullRequestActions, Write};
+use talia_kernel::testing::id;
+use talia_kernel::{
+    EventSink, OrchestrationRegistry as _, PullRequestActions, Reads, WATCHED_DETAIL, Write,
+};
 use talia_log::LogFeature;
 use talia_model::Event;
 use talia_pull_requests::PullRequestCommands;
@@ -20,14 +23,27 @@ use talia_store::{Options, StateDir, Store};
 use crate::links::{Projects, said};
 use crate::support::{World, fixture};
 
-/// The host's summary of whichever pull request is asked for.
+/// The host's summary of whichever pull request is asked for. `missing` in it
+/// is what the read for who waits for checks says is not listed yet.
 struct Summary(Arc<Mutex<Result<Value, Value>>>);
 
 #[async_trait]
 impl PullRequestActions for Summary {
     async fn pull_requests(&self, method: &str, _input: Value) -> Result<Value, Value> {
+        let mut answer = self.0.lock().unwrap().clone();
+        let missing = answer.as_mut().ok().and_then(|answer| {
+            let answer = answer.as_object_mut()?;
+            answer.remove("missing")
+        });
+        if method == WATCHED_DETAIL {
+            return match missing {
+                Some(Value::Null) => Err(json!({ "_tag": "PullRequestOperationError" })),
+                Some(names) => Ok(json!({ "state": "open", "missingRequiredChecks": names })),
+                None => Ok(json!({ "state": "open" })),
+            };
+        }
         assert_eq!(method, "summary");
-        self.0.lock().unwrap().clone()
+        answer
     }
 }
 
@@ -36,6 +52,7 @@ struct Stack {
     projects: Arc<Projects>,
     host: Arc<Summary>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
+    reads: Mutex<Option<Need<dyn Reads>>>,
 }
 
 impl Feature for Stack {
@@ -55,6 +72,7 @@ impl Feature for Stack {
             app.command(kind, commands.clone());
         }
         *self.sink.lock().unwrap() = Some(app.needs());
+        *self.reads.lock().unwrap() = Some(app.needs());
     }
 }
 
@@ -73,9 +91,11 @@ async fn a_watch_is_started_and_stopped_as_upstream_does() {
         projects: Arc::new(Projects(projects.collect())),
         host: Arc::new(Summary(Arc::clone(&answer))),
         sink: Mutex::default(),
+        reads: Mutex::default(),
     };
     let world = World::stored(directory.path(), &stack);
     let sink = stack.sink.lock().unwrap().take().unwrap();
+    let reads = stack.reads.lock().unwrap().take().unwrap();
     for event in recorded["seed"].as_array().unwrap() {
         let event: Event = serde_json::from_value(event.clone()).unwrap();
         let write = Write {
@@ -117,6 +137,33 @@ async fn a_watch_is_started_and_stopped_as_upstream_does() {
         passed["text"]["next"],
         "Checks already pass on this head, so no wake will come for them. Act on that now; the watch still wakes you on later changes."
     );
+
+    // Unlike upstream: a required check that has not begun is still to come,
+    // whether the host lists others that passed or none yet.
+    for (number, checks) in [(20, json!("passing")), (21, Value::Null)] {
+        *answer.lock().unwrap() = Ok(json!({
+            "state": "open", "checksState": checks, "missing": ["Check", "Late"],
+        }));
+        let early = ask(&full, "watch_pull_request", number).await;
+        let told = &early["text"];
+        assert_eq!(told["watching"], true, "{early}");
+        assert_eq!(told["checksState"], "pending", "{early}");
+        assert_eq!(
+            told["next"],
+            "Not every required check has begun on this head, so do not take it as passed. Still to come: Check, Late. End your turn; the watch wakes you when the checks have passed, when one fails, or when one does not come."
+        );
+        // The watch starts as one of running checks, so it holds the thread.
+        let thread = reads.get().find_thread(&id("t-full")).await.unwrap();
+        let thread = serde_json::to_value(thread.unwrap()).unwrap();
+        let links = thread["pullRequests"].as_array().unwrap();
+        let link = links.iter().find(|link| link["number"] == number).unwrap();
+        assert_eq!(link["watch"]["checksPending"], true, "{link}");
+    }
+    // Where what is missing cannot be read, the summary decides as upstream.
+    *answer.lock().unwrap() =
+        Ok(json!({ "state": "open", "checksState": "passing", "missing": null }));
+    let unread = ask(&full, "watch_pull_request", 22).await;
+    assert_eq!(unread["text"]["checksState"], "passing", "{unread}");
 
     *answer.lock().unwrap() = Ok(json!({ "state": "merged" }));
     let merged = ask(&full, "watch_pull_request", 11).await;
