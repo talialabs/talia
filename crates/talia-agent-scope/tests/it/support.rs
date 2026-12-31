@@ -9,6 +9,7 @@ use talia_agent_scope::{AgentScopes, Env, Host, Launch, Launched};
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, ManualClock, SystemClock, SystemRandom, Uuids};
 use tempfile::TempDir;
+use tokio::sync::Semaphore;
 
 /// Time stands still between the looks at a scope. What limits the scripts is
 /// real, so that a machine with much to do does not fail a test.
@@ -16,6 +17,8 @@ use tempfile::TempDir;
 pub struct Looks {
     pub manual: ManualClock,
     real: SystemClock,
+    /// One for each time that a scope which is still stopping is left for a second.
+    pub waits: Arc<Semaphore>,
 }
 
 impl Clock for Looks {
@@ -29,7 +32,11 @@ impl Clock for Looks {
         if duration >= Duration::from_secs(3) {
             self.real.sleep(duration)
         } else {
-            self.manual.sleep(duration)
+            let sleep = self.manual.sleep(duration);
+            if duration == Duration::from_secs(1) {
+                self.waits.add_permits(1);
+            }
+            sleep
         }
     }
 }
@@ -50,6 +57,7 @@ impl World {
         let clock = Looks {
             manual: ManualClock::default(),
             real: SystemClock::new(),
+            waits: Arc::new(Semaphore::new(0)),
         };
         let shared: Arc<dyn Clock> = Arc::new(clock.clone());
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));

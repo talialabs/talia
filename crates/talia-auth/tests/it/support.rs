@@ -216,6 +216,7 @@ impl Server {
         script: Arc<Script>,
         others: Option<&dyn Feature>,
     ) -> Self {
+        crate::log::listen();
         let state = dir.path().join("userdata");
         let store = Store::open(talia_store::Options::new(StateDir::new(&state)))
             .await

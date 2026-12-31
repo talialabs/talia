@@ -239,7 +239,9 @@ pub(super) fn is_served(program: &Path, ours: Option<u32>) -> bool {
     })
 }
 
-/// By what the process was given: `talia [start|serve] [options] [folder]`.
+/// By what the process was given: `talia [start|serve] [options] [folder]`. For a moment after its start
+/// the system names a process's file and not yet its words. Then it counts as a server: nobody can say
+/// that it is none, and its file stays.
 fn serves(given: &Path) -> bool {
     let given = std::fs::read(given).unwrap_or_default();
     let first = given.split(|byte| *byte == 0).nth(1).unwrap_or_default();
