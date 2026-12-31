@@ -468,7 +468,10 @@ impl Cli {
             .and_then(|rest| rest.split_once("]\n\n"))
             .map_or(prompt, |(_, task)| task);
         self.init();
-        if let Some((tool, arguments)) =
+        if task.starts_with("Note: ") {
+            // What a restart cut off is named in it, and is no order.
+            self.answer(&format!("You said: {prompt}"));
+        } else if let Some((tool, arguments)) =
             { prompt.strip_prefix("call asking ") }.and_then(|rest| rest.split_once(' '))
         {
             let arguments = talia_json::parse(arguments).expect("the arguments of a call");

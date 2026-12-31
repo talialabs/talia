@@ -2,7 +2,8 @@
 //! running, and a message of the app says that they did it (`doneTaskIds`).
 
 use super::agent_tools::call;
-use super::restarts::{all_done, steps, stored_until};
+use super::delegated::{records, runs_of};
+use super::restarts::{all_done, continuations, nothing_comes_twice, steps, stored_until};
 use super::*;
 
 /// The command that the agent left running, as every client reads it.
@@ -74,21 +75,60 @@ async fn what_the_user_has_done_is_not_asked_again() {
     assert_ne!(again, before);
     say_done(&mut path, &mut watch, "done-again").await;
 
-    let log = server.log.clone();
     drop(path);
-    server.stop().await;
-    let problems = Stored::read(&home).problems(&log.text());
-    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+    a_restart_tells_the_agent_once(&home, server).await;
+}
 
+/// A restart does the same where the user has not said that it is done.
+#[tokio::test]
+async fn a_restart_ends_what_waits_for_the_user() {
+    let home = Home::new();
+    use_fake_claude(&home);
     let server = Server::start(&home).await;
     let mut path = steps(&home, &server).await;
+    path.create_project_and_thread().await;
     let mut watch = Watch::open(&home, &mut path.client).await;
-    assert!(!is_for_the_user(task(&home).as_ref()));
-    let last = path.send("last", "Hello").await;
-    let end = watch.ended(&mut path.client, &last).await;
+    let first = path.send("first", "leave it running").await;
+    let end = watch.ended(&mut path.client, &first).await;
     assert_eq!(end, "completed", "{}", path.trouble());
-    stored_until(&mut path, &mut watch, "end of the turn", all_done).await;
-    assert!(!is_for_the_user(task(&home).as_ref()));
+    mark(&mut path, &mut watch, "mark").await;
+    drop(path);
+    a_restart_tells_the_agent_once(&home, server).await;
+}
+
+/// The command ends with the server. The agent waited for it, so the next server tells it so, as
+/// upstream's does: one turn, which ends, and nothing waits for the user after it.
+async fn a_restart_tells_the_agent_once(home: &Home, server: Server) {
+    let log = server.log.clone();
+    server.stop().await;
+    let stored = Stored::read(home);
+    let left = ["effect provider-runtime.continue pending None"];
+    assert_eq!(stored.problems(&log.text()), left, "{}", log.text());
+    let runs = runs_of(&stored, THREAD);
+    let cut = &runs.last().expect("a run")["id"];
+
+    let server = Server::start(home).await;
+    let mut path = steps(home, &server).await;
+    let mut watch = Watch::open(home, &mut path.client).await;
+    let told = |stored: &Stored| !continuations(stored, THREAD).is_empty() && all_done(stored);
+    let stored = stored_until(&mut path, &mut watch, "turn about the restart", told).await;
+    let trouble = path.trouble();
+    let runs = continuations(&stored, THREAD);
+    assert_eq!(runs.len(), 1, "{trouble}");
+    assert_eq!(runs[0]["status"], "completed", "{trouble}");
+    assert_eq!(&runs[0]["restartContinuationOfRunId"], cut, "{trouble}");
+    let items = records(&stored, &["turn-item.updated"]);
+    let answers = items.iter().filter(|item| {
+        let text = item["text"].as_str().unwrap_or_default();
+        item["type"] == "assistant_message"
+            && text.starts_with("You said: Note: the talia server restarted")
+    });
+    assert_eq!(answers.count(), 1, "{trouble}");
+    assert!(!is_for_the_user(task(home).as_ref()), "{trouble}");
     drop(path);
     server.stop().await;
+
+    // One more restart says nothing of it again, and the thread takes the next message.
+    nothing_comes_twice(home, &stored).await;
+    assert!(!is_for_the_user(task(home).as_ref()));
 }
