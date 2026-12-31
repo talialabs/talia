@@ -367,11 +367,9 @@ fn platforms(look: &Look, all: &[Availability]) -> El {
         };
         Badge::new(said)
             .tone(tone)
+            .help(help)
             .build(look.paint())
             .key(format!("platform-{}", one.platform.wire()))
-            .role("note")
-            .label(help.clone())
-            .help(help)
     });
     row().gap(5.0).children(chips)
 }

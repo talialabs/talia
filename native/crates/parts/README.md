@@ -92,6 +92,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - A label from outside may have any colour. Its words are the usual ones with some of that colour, so that they
   can be read on both grounds. In a dark window the web app's share leaves the darkest ones about 4 to 1 on the
   page (black 4.0) and less on a raised ground, where usual words have more; it is kept as it is there.
+- Words that are short for more get `help` before `build`: the pointer shows it, and a screen reader says it
+  instead of them.
 - Only a label is cut, at 160 points or where there is less room, with or without a colour; the pointer then
   shows its whole name.
 - `Keys::new` takes a cap for each key, as `shortcuts::page::caps` writes them, or a whole binding for one cap.

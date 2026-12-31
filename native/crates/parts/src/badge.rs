@@ -2,8 +2,8 @@
 //! is about. It is not pressed; what is pressed is a button.
 //!
 //! What it says is read where it stands, as any words. Its colour says nothing alone: the words have
-//! to name the state too. Who asks for one sets its key, and a `label` or `help` where the words are
-//! short for more.
+//! to name the state too, and `help` says it at length where they are short for more. Who asks for one
+//! sets its key.
 
 use rune::tok::TextStyle;
 use rune::{Color, Direction, El, Icon, icon, row, text};
@@ -62,6 +62,7 @@ pub struct Badge {
     tone: Tone,
     size: Size,
     icon: Option<&'static Icon>,
+    help: Option<String>,
 }
 
 impl Badge {
@@ -72,6 +73,7 @@ impl Badge {
             tone: Tone::default(),
             size: Size::default(),
             icon: None,
+            help: None,
         }
     }
 
@@ -94,6 +96,16 @@ impl Badge {
         }
     }
 
+    /// What it says at length, where its words are short for more: the pointer shows it, and a screen
+    /// reader says it instead of the words.
+    #[must_use]
+    pub fn help(self, help: impl Into<String>) -> Self {
+        Self {
+            help: Some(help.into()),
+            ..self
+        }
+    }
+
     /// It keeps its width beside what gives way; only a label from outside, which may be long, is cut
     /// where there is no room for it. The pointer then shows its whole name.
     #[must_use]
@@ -101,7 +113,8 @@ impl Badge {
         let [high, pad, size] = self.size.bounds();
         let (ground, ink) = colors(paint, self.tone);
         let style = TextStyle::new(size, MEDIUM);
-        let whole = matches!(self.tone, Tone::Label(_)).then(|| self.words.clone());
+        let cut = matches!(self.tone, Tone::Label(_));
+        let whole = self.words.clone();
         let mut words = text(self.words).font(style).color(ink);
         let mut badge = row()
             .h(high)
@@ -110,10 +123,12 @@ impl Badge {
             .gap(BADGE_GAP)
             .radius(BADGE)
             .center();
-        if let Some(whole) = whole {
+        if cut {
             // A name from right to left is cut at its own end, wherever the row stands.
             words = words.dir(Direction::Auto).min_w(0.0).truncate();
-            words = words.help_when_truncated(whole);
+            if self.help.is_none() {
+                words = words.help_when_truncated(whole);
+            }
             // Nothing gives way by itself.
             badge = badge.max_w(BADGE_WIDE).shrink_by(1.0);
         }
@@ -121,6 +136,10 @@ impl Badge {
             Some(ground) => badge.fill(ground),
             None => badge.border(1.0, paint.line),
         };
+        if let Some(help) = self.help {
+            words = words.a11y_hidden();
+            badge = badge.role("note").label(help.clone()).help(help);
+        }
         badge
             .children(
                 self.icon

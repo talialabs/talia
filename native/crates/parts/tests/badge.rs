@@ -376,6 +376,21 @@ fn help_on(runtime: &mut Runtime<Page>, words: &str) -> Option<String> {
 }
 
 #[test]
+fn a_badge_short_for_more_says_it_at_length_and_once() {
+    let mut runtime = window("light", "paint");
+    let long = "iOS not available. Not set up on this machine.";
+    change(&mut runtime, |page| {
+        page.badge = Badge::new("No iOS").help(long);
+    });
+    let heard = heard(&runtime);
+    let badge = (Role::Note, long.to_owned());
+    assert!(heard.contains(&badge), "{heard:?}");
+    let short = heard.iter().any(|(_, words)| words == "No iOS");
+    assert!(!short, "{heard:?}");
+    assert_eq!(help_on(&mut runtime, "No iOS").as_deref(), Some(long));
+}
+
+#[test]
 fn a_label_that_is_cut_shows_its_whole_name_to_the_pointer() {
     for color in [None, Some(Color::srgb_u8(192, 32, 96))] {
         for (words, help) in [("bug", None), (LONG, Some(LONG))] {
