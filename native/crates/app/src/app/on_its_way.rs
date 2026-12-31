@@ -232,8 +232,12 @@ impl Main {
     }
 
     /// A message sent to the thread now could reach the server before one that still sends its
-    /// pictures there: it waits, as the web app blocks a send for that long.
+    /// pictures there, or before the thread itself, which its first message starts: it waits, as the
+    /// web app blocks a send for that long.
     pub(super) fn would_overtake(&self, thread: &str) -> bool {
+        if self.starting(thread).is_some() {
+            return true;
+        }
         let mut all = self.on_its_way.sent.iter();
         all.any(|sent| sent.thread == thread && !sent.pictures.is_empty() && !sent.answered)
     }

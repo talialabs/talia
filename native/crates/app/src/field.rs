@@ -339,8 +339,7 @@ impl Main {
 
     /// The same from the field of a side chat: what is chosen there is that chat's.
     pub fn open_menu_of(&mut self, side: Option<&str>, menu: Menu) {
-        // The branch of a thread that is being started cannot be changed until the server has it.
-        if menu == Menu::Branch && side.is_none() && self.is_being_started() {
+        if menu == Menu::Branch && side.is_none() && self.branch_waits().is_some() {
             return;
         }
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
@@ -387,7 +386,7 @@ impl Main {
     /// The same for a thread that works in the pane's folder: its own, or a side chat of it.
     pub(crate) fn branch_of<'a>(&'a self, thread: &'a ThreadRow) -> Option<&'a str> {
         // Not yet that of the folder: a new worktree is not there.
-        if let Some(from) = self.starts_from(&thread.id) {
+        if let Some(from) = self.starts_from(thread) {
             return Some(from);
         }
         // What is known of a checkout is of the pane's thread's folder alone.

@@ -264,9 +264,10 @@ impl State {
         self.drafts.iter_mut().for_each(change);
     }
 
-    fn prepares(&self, id: &str) -> bool {
+    /// The draft of a thread that was asked for with a new worktree.
+    fn prepares(&self, id: &str) -> Option<&Draft> {
         self.find(id)
-            .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+            .filter(|draft| draft.prepares && draft.stage != Stage::Writing)
     }
 
     /// The draft of a thread whose first message is sent, until the list has the thread.
@@ -392,21 +393,28 @@ impl Main {
         self.view.shell.thread(id).is_none().then_some(draft)
     }
 
-    /// Whether the open thread's first message is sent and the list does not have the thread.
-    pub(crate) fn is_being_started(&self) -> bool {
-        self.thread_id()
-            .is_some_and(|id| self.starting(id).is_some())
+    /// The branch that a thread which is being started was asked to start from, until it works in
+    /// its folder.
+    pub(crate) fn starts_from(&self, thread: &ThreadRow) -> Option<&str> {
+        match self.starting(&thread.id) {
+            Some(draft) => draft.starts_from.as_deref(),
+            None => self.worktree_starts_from(thread),
+        }
     }
 
-    /// The branch that a thread which is being started was asked to start from.
-    pub(crate) fn starts_from(&self, id: &str) -> Option<&str> {
-        self.starting(id)?.starts_from.as_deref()
+    /// Why the branch of the open thread cannot be changed yet, if it cannot.
+    pub(crate) fn branch_waits(&self) -> Option<&'static str> {
+        let thread = self.thread_row()?;
+        if self.makes_worktree(thread) {
+            return Some("The branch can be changed once the worktree is there.");
+        }
+        let starting = self.starting(&thread.id).is_some();
+        starting.then_some("The branch can be changed once the thread has started.")
     }
 
     /// Where a started thread works, in words.
     pub(crate) fn checkout_words<'a>(&self, thread: &'a ThreadRow) -> &'a str {
-        let making = !thread.worktree && self.threads.prepares(&thread.id);
-        if making {
+        if self.makes_worktree(thread) {
             return Mode::Worktree.words();
         }
         crate::panel::checkout_words(thread)
@@ -934,8 +942,10 @@ impl Main {
         // The conversation begins with this message; where another one stood says nothing of it.
         self.navigate.away = false;
         self.follow_sent(tx);
-        // The field takes the keyboard along to its new place; Send, pressed by a key, does not.
-        if tx.focused() == Some("send") && self.has_keyboard(self.pane()) {
+        // The field stands at another place from now on, and the next key is for it: whether the
+        // keyboard was in it, or on Send, which was pressed.
+        let kept = self.draft.focused || tx.focused() == Some("send");
+        if kept && self.has_keyboard(self.pane()) {
             crate::composer::focus(self, tx);
         }
         if pictures.is_empty() {
@@ -996,7 +1006,9 @@ impl Main {
             draft.launching = None;
             draft.unconfirmed = None;
         }
-        self.field.forget(id);
+        // What was chosen for it stays until the list says that the thread has it
+        // (`Field::settle`): what was chosen since goes with the next message.
+        self.field.replies.remove(id);
         match self.pane_of(id) {
             Some(pane) if self.has_keyboard(pane) => {
                 self.act(Action::Open(Some(id.to_owned())));

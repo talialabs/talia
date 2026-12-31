@@ -156,7 +156,8 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
         None => main.branch(),
     };
     let branch = branch.filter(|_| repository);
-    let quiet = (draft.is_some() || main.is_being_started()) && git_actions::nothing_to_do(main);
+    let quiet =
+        (draft.is_some() || main.branch_waits().is_some()) && git_actions::nothing_to_do(main);
     let git = main.card_shows("gitActions") && !quiet && (repository || main.offers_git_init());
     let changes = main
         .own_changes()
@@ -441,17 +442,20 @@ fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>, side:
 fn switch(look: &Look, main: &Main, branch: &str) -> El {
     let line = line(look, &icons::BRANCH, branch);
     let line = line.key("branch");
-    // What it starts from: its own branch the server says with the thread.
-    if main.is_being_started() {
-        return line;
-    }
-    let line = line.on_secondary_press(crate::small_menu_view::branch(branch));
+    let waits = main.branch_waits();
+    let line = match waits {
+        // What it starts from, which is no branch of its own.
+        Some(_) => line,
+        None => line.on_secondary_press(crate::small_menu_view::branch(branch)),
+    };
     if main.thread_row().is_none_or(|thread| thread.cwd.is_empty()) {
         return line;
     }
-    line.role("button")
-        .focusable(true)
-        .label(format!("Branch: {branch}"))
+    let line = line.role("button").label(format!("Branch: {branch}"));
+    if let Some(why) = waits {
+        return line.aria_disabled(true).help(why);
+    }
+    line.focusable(true)
         .opens_list(
             main.menu() == Some(Menu::Branch) && main.menu_of().is_none() && !main.menu_under,
             "menu",

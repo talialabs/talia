@@ -480,8 +480,8 @@ pub(crate) fn context(
         let part = button(part, CONTEXT_BRANCH.to_owned(), said, open)
             .shrink()
             .min_w(SIGN);
-        if main.is_being_started() {
-            return part;
+        if let Some(why) = main.branch_waits() {
+            return part.focusable(false).aria_disabled(true).help(why);
         }
         part.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {

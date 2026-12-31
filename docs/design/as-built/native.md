@@ -449,6 +449,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   with its default of no panel animation (`resolveDraftHeroState`). The tab has the title the server
   is told, the card the branch it was asked to start from, which takes no press yet. When it is
   refused the page it was written on comes back.
+- The server answers the launch before a new worktree is made, and the list then has the thread in the
+  project's own folder and without a branch. Until the folder is there `Main::makes_worktree` keeps
+  "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
+  would be that of the project's folder (`Main::branch_waits`).
+- A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 
