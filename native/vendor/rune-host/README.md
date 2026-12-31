@@ -21,8 +21,8 @@ moves, copy the crate again.
   `crates/app/src/main.rs` and the app's `rune-host` dependency go then too. It is talia's own code and has one `unsafe` block,
   `set_var`, which the app's crates may not have: it runs only while the process has one thread.
 - `src/render/warm_film.rs` (new, talia's own code), called in `start_gpu` (`src/window/linux/handover.rs`): a window that
-  the processor draws goes to Mesa's software GPU only when that has compiled what the window needs, a picture and a
-  film too. Rune reported it ready as soon as its test frame was handed in. Mesa compiles while it draws and holds the
+  the processor draws goes to Mesa's software GPU only when that has compiled what the window needs, a picture, a
+  film and rows of text too. Rune reported it ready as soon as its test frame was handed in. Mesa compiles while it draws and holds the
   whole device, so the window stood still, for two to three seconds the first time ever.
 - `src/input/even_scroll.rs` (new, talia's own code) and what uses it, each behind `target_os = "macos"`:
   what macOS reports after the fingers have left the trackpad (`gliding` in `src/input/time.rs`) waits in a

@@ -485,7 +485,7 @@ impl Host {
             warm_frame_prepared(gpu, renderer, format, srgb, size, &instances);
             // talia: the window goes to a software GPU only when that has compiled everything.
             #[cfg(all(target_os = "linux", feature = "native-surface"))]
-            if software { crate::render::warm_film::warm_film(gpu, format, srgb); }
+            if software { crate::render::warm_film::warm_film(gpu, format, srgb, &instances.instances); }
             crate::marks::mark("gpu.window.warmed");
         };
         let started = crate::render::warm_gpu_then(
