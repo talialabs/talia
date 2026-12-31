@@ -29,7 +29,7 @@ use url::Host;
 use super::here::{is_own, is_own_address};
 use super::stand_in::{StandIn, Talk, sent_room};
 use super::stream::Seen;
-use crate::details_card::forward::{carry, own_connection, stopped};
+use crate::details_card::forward::{carry, gave_up, own_connection, stopped};
 use crate::keys::{Keys, Socket, Unopened};
 
 /// The name that goes with the key: SOCKS wants one.
@@ -338,7 +338,11 @@ impl Door {
             Host::Ipv6(ip) => is_own_address((*ip).into()),
         };
         if is_the_servers {
-            match dial(keys, port).await {
+            let dialled = tokio::select! {
+                dialled = dial(keys, port) => dialled,
+                () = gave_up(&connection) => return Ok(()),
+            };
+            match dialled {
                 Ok((socket, over)) => {
                     self.note(port, None);
                     answer(&mut connection, 0).await?;
@@ -395,18 +399,11 @@ fn code(error: &io::Error) -> u8 {
     }
 }
 
-/// A socket to this port of the server's machine, and what it goes over: it ends with that, whatever
-/// other way there is by then.
+/// A socket to this port of the server's machine, and what it goes over. A page loads on when the
+/// connection comes back soon, as after sleep.
 async fn dial(keys: &Keys, port: u16) -> Result<(Socket, Keys), Why> {
     let path = format!("/api/preview/tunnel?port={port}");
-    // A page loads on when the connection comes back soon, as after sleep.
-    let opening = async {
-        let _ = keys.connected().await;
-        let keys = keys.pinned();
-        let socket = keys.socket(&path, true).await?;
-        Ok::<_, Unopened>((socket, keys))
-    };
-    match tokio::time::timeout(REACH, opening).await {
+    match tokio::time::timeout(REACH, keys.socket_when_connected(&path, true)).await {
         Ok(Ok(opened)) => Ok(opened),
         Ok(Err(why)) => Err(match why {
             Unopened::NothingThere => Why::Nothing,

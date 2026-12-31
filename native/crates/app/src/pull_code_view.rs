@@ -6,6 +6,8 @@ use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::{self as code, Commit};
 use talia_native_client::pull_review::term;
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
@@ -13,14 +15,16 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
-use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
+/// The buttons of the two menus.
+const SCOPE: &str = "pull-code-scope";
+const MORE: &str = "pull-code-more";
 
 const TREE: Of = Of {
     changes: |main| {
@@ -311,14 +315,23 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
     let scope = (!commits.is_empty()).then(|| {
         let words = scope_words(&commits, tab.commit());
         let button = row()
-            .key("pull-code-scope")
+            .key(SCOPE)
             .role("button")
             .focusable(true)
             .label(format!("Diff scope: {words}"))
-            .opens_list(
+            .opens_menu(
                 main.pull_code.menu.is_some(),
                 "pull-code-menu",
-                |app: &mut App| act(app, close_menus),
+                |app, _| {
+                    act(app, |main| {
+                        main.pull_code.more = false;
+                        main.pull_code.menu = match main.pull_code.menu {
+                            Some(_) => None,
+                            None => Some(first_shown(main)),
+                        };
+                    });
+                },
+                |app| act(app, close_menus),
             )
             .h(28.0)
             .px(8.0)
@@ -327,15 +340,6 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
             .items_center()
             .hover_fill(look.hover)
             .min_w(0.0)
-            .on_press(|app: &mut App| {
-                act(app, |main| {
-                    main.pull_code.more = false;
-                    main.pull_code.menu = match main.pull_code.menu {
-                        Some(_) => None,
-                        None => Some(COMMITS),
-                    };
-                });
-            })
             .child(
                 text(words)
                     .font(SMALL_MEDIUM)
@@ -345,7 +349,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     .min_w(0.0),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-        pane_view::opens(main, "pull-code-scope", button)
+        pane_view::opens(main, SCOPE, button)
     });
     let split = main.changes.split;
     let split_words = if split {
@@ -384,61 +388,46 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
         )
         .child(pane_view::opens(
             main,
-            "pull-code-more",
+            MORE,
             sign(
                 look,
-                "pull-code-more",
+                MORE,
                 "More diff actions",
                 &icons::DOTS,
                 main.pull_code.more,
             )
-            .opens_list(main.pull_code.more, "pull-code-menu", |app: &mut App| {
-                act(app, close_menus)
-            })
-            .on_press(|app: &mut App| {
-                act(app, |main| {
-                    main.pull_code.menu = None;
-                    main.pull_code.more = !main.pull_code.more;
-                });
-            }),
+            .opens_menu(
+                main.pull_code.more,
+                "pull-code-menu",
+                |app, _| {
+                    act(app, |main| {
+                        main.pull_code.menu = None;
+                        main.pull_code.more = !main.pull_code.more;
+                    });
+                },
+                |app| act(app, close_menus),
+            ),
         ))
 }
 
-fn choice(look: &Look, key: String, words: String, on: bool) -> El {
-    row()
-        .key(key)
-        .focusable(true)
-        .label(words.clone())
-        .h(28.0)
-        .px(8.0)
-        .gap(12.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(
-            text(words)
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .truncate()
-                .min_w(0.0)
-                .grow(1.0),
-        )
-        .child(
-            el().w(14.0)
-                .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
-        )
+/// How many commits the list shows as it opens: the chosen one is among them.
+fn first_shown(main: &Main) -> usize {
+    let chosen = main.pull_code().and_then(Code::commit);
+    let commits = main.pull_commits();
+    let place = { commits.iter() }.position(|commit| Some(commit.oid.as_str()) == chosen);
+    COMMITS.max(place.map_or(0, |at| at + 1))
 }
 
 fn scopes(look: &Look, main: &Main, tab: &Code, shown: usize) -> Vec<El> {
     let pick = |key: String, words: String, commit: Option<String>| {
         let on = tab.commit() == commit.as_deref();
-        choice(look, key, words, on)
-            .role("menuitemradio")
-            .checked(on)
-            .on_press(move |app: &mut App| {
+        Row::choice(words, on)
+            .build(look.paint())
+            .key(key)
+            .on_press(and_back(Opener::pane(SCOPE), move |app| {
                 let commit = commit.clone();
                 act(app, |main| main.choose_pull_commit(commit));
-            })
+            }))
     };
     let commits = main.pull_commits();
     let mut rows = vec![pick(
@@ -457,18 +446,14 @@ fn scopes(look: &Look, main: &Main, tab: &Code, shown: usize) -> Vec<El> {
     if commits.len() > shown {
         let left = commits.len() - shown;
         rows.push(
-            choice(
-                look,
-                "pull-scope:more".to_owned(),
-                format!("Show more ({left} left)"),
-                false,
-            )
-            .role("menuitem")
-            .on_press(|app: &mut App| {
-                act(app, |main| {
-                    main.pull_code.menu = main.pull_code.menu.map(|shown| shown + COMMITS);
-                });
-            }),
+            Row::new(format!("Show more ({left} left)"))
+                .build(look.paint())
+                .key("pull-scope:more")
+                .on_press(|app: &mut App| {
+                    act(app, |main| {
+                        main.pull_code.menu = main.pull_code.menu.map(|shown| shown + COMMITS);
+                    });
+                }),
         );
     }
     rows
@@ -476,10 +461,10 @@ fn scopes(look: &Look, main: &Main, tab: &Code, shown: usize) -> Vec<El> {
 
 fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     let item = |key: &str, words: String, on: bool, run: fn(&mut Main)| {
-        choice(look, key.to_owned(), words, on)
-            .role("menuitemcheckbox")
-            .checked(on)
-            .on_press(move |app: &mut App| act(app, run))
+        Row::check(words, on)
+            .build(look.paint())
+            .key(key.to_owned())
+            .on_press(and_back(Opener::pane(MORE), move |app| act(app, run)))
     };
     let mut rows = vec![
         item(
@@ -511,13 +496,13 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
             "Collapse all files"
         };
         rows.push(
-            item(
-                "pull-fold-all",
-                words.to_owned(),
-                false,
-                Main::toggle_all_pull_files,
-            )
-            .role("menuitem"),
+            Row::new(words)
+                .inset()
+                .build(look.paint())
+                .key("pull-fold-all")
+                .on_press(and_back(Opener::pane(MORE), |app| {
+                    act(app, Main::toggle_all_pull_files);
+                })),
         );
     }
     rows
@@ -535,7 +520,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     }
     let (anchor, label, align, wide, rows) = if let Some(shown) = main.pull_code.menu {
         (
-            "pull-code-scope",
+            SCOPE,
             "Diff scope",
             rune::Align::Start,
             384.0,
@@ -543,7 +528,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         )
     } else if main.pull_code.more {
         (
-            "pull-code-more",
+            MORE,
             "More diff actions",
             rune::Align::End,
             230.0,
@@ -557,30 +542,16 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         pane_view::way_back(main, anchor),
         |app: &mut App| act(app, close_menus),
     );
-    let list = col()
+    let at = At {
+        anchor: pane_view::way_back(main, anchor).into(),
+        side: rune::Side::Bottom,
+        align,
+    };
+    let list = menu::menu::<App>(look.paint(), at, 360.0, rows)
         .key("pull-code-menu")
-        .surface("menu")
-        .focus_group()
         .label(label)
-        .anchored(
-            pane_view::way_back(main, anchor),
-            rune::Side::Bottom,
-            align,
-            4.0,
-        )
         .w(wide)
-        .max_h(360.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .px(4.0)
-        .py(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| act(app, close_menus))
-        .children(rows);
+        .closes_to(|app: &mut App| act(app, close_menus), Opener::pane(anchor));
     vec![scrim, list]
 }
 

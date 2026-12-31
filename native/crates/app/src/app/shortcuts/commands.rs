@@ -111,7 +111,8 @@ pub(super) fn branch_menu(main: &mut Main) -> bool {
         }
         return there;
     }
-    let there = main.branch().is_some() && main.selection().is_some();
+    let waits = main.branch_waits().is_some();
+    let there = !waits && main.branch().is_some() && main.selection().is_some();
     if there {
         main.open_menu(Menu::Branch);
     }

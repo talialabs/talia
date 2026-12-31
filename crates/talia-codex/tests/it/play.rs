@@ -10,7 +10,7 @@ use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::{ProviderThread, ProviderTurnId, TurnItem};
 use talia_prims::ManualClock;
 use talia_provider::*;
-use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinHandle;
 
 use crate::codex::{Codex, ensure, factory_with, from, native, opened_as, policy, selection};
@@ -24,7 +24,7 @@ pub struct Play {
     pub thread: ProviderThread,
     pub wakes: UnboundedReceiver<ContinuationRequest>,
     pub mcp: Arc<McpSessions>,
-    events: Receiver<Result<AdapterEvent, AdapterError>>,
+    events: ReportedEvents,
     seen: Vec<AdapterEvent>,
 }
 

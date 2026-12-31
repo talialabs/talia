@@ -12,6 +12,7 @@ use talia_native_client::details_card::{items, segments, tokens};
 use talia_native_client::scheduled::{Run, Task};
 use talia_native_client::time::{Millis, duration};
 use talia_native_client::wire::ContextUsage;
+use talia_native_parts::button::{IconButton, Variant};
 
 use crate::app::details_card::{PAGE, SERVERS};
 use crate::app::notices::Notice;
@@ -503,7 +504,7 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         .child(press)
         .children(
             // A forward that stands can be stopped, whether another can be made or not.
-            (main.can_forward() || main.forwarded_to(port).is_some())
+            (main.can_forward() || main.forwarded_to(port).is_some() || main.is_forwarding(port))
                 .then(|| forward_button(look, main, port, &address)),
         )
         .children(
@@ -514,55 +515,45 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         )
 }
 
-fn action(key: &str, name: String, busy: bool, sign: &'static Icon, ink: Color, look: &Look) -> El {
-    let drawn = if busy {
-        look.spinner(14.0, look.muted)
-    } else {
-        icon(sign, 14.0).color(ink)
-    };
-    el().key(key.to_owned())
-        .role("button")
-        .label(name)
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .child(drawn)
+/// A button of an icon at the end of a row of the card.
+fn at_end(name: impl Into<String>, sign: &'static Icon) -> IconButton {
+    IconButton::new(sign, name)
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
 }
 
 fn forward_button(look: &Look, main: &Main, port: u16, address: &str) -> El {
     let local = main.forwarded_to(port);
-    let waiting = main.forwarding();
+    let is_begun = main.is_forwarding(port);
     let (name, help, ink) = match local {
+        None if is_begun => (
+            format!("Stop forwarding {address}"),
+            "Forwarding to this machine. Click to stop.".to_owned(),
+            None,
+        ),
         Some(local) => (
             format!("Stop forwarding {address}"),
             format!("Forwarded to localhost:{local} on this machine. Click to stop."),
-            look.link,
+            Some(look.link),
         ),
         None => (
             format!("Forward {address} to this machine"),
             "Forward to this machine, for any app here".to_owned(),
-            look.muted,
+            None,
         ),
     };
-    let button = action(
-        "forward-server",
-        name,
-        waiting == Some(port),
-        &icons::PLUG,
-        ink,
-        look,
-    )
-    .checked(local.is_some())
-    .help(help);
-    if waiting.is_some() {
-        return button.disabled(true);
+    // While it is being made a press gives it up.
+    let mut button = at_end(name, &icons::PLUG).help(help).turning(is_begun);
+    if let Some(ink) = ink {
+        button = button.icon_color(ink);
     }
     button
-        .focusable(true)
-        .hover_fill(look.hover)
+        .build(look.paint())
+        .key("forward-server")
+        .checked(local.is_some())
         .on_press(move |app: &mut App| {
             let Some(main) = app.main_mut() else { return };
-            if main.forwarded_to(port).is_some() {
+            if main.forwarded_to(port).is_some() || main.is_forwarding(port) {
                 main.stop_forwarding(port);
             } else {
                 main.forward_port(port, None);
@@ -572,26 +563,20 @@ fn forward_button(look: &Look, main: &Main, port: u16, address: &str) -> El {
 
 fn stop_button(look: &Look, main: &Main, pid: u32, port: u16, address: &str) -> El {
     let stopping = main.stopping_server();
-    let button = action(
-        "stop-server",
-        format!("Stop {address}"),
-        stopping == Some((pid, port)),
-        &icons::STOP,
-        look.muted,
-        look,
-    )
-    .help("Stop server");
+    let button = at_end(format!("Stop {address}"), &icons::STOP)
+        .help("Stop server")
+        .loading(stopping == Some((pid, port)))
+        .disabled(stopping.is_some())
+        .build(look.paint())
+        .key("stop-server");
     if stopping.is_some() {
-        return button.disabled(true);
+        return button;
     }
-    button
-        .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.stop_server(pid, port);
-            }
-        })
+    button.on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.stop_server(pid, port);
+        }
+    })
 }
 
 /// CPU, memory and disk of the machine the thread runs on; none until it has said.
@@ -708,17 +693,10 @@ pub fn automations(look: &Look, main: &Main, now: Millis) -> Option<El> {
                 .child(text(words).font(TINY).color(look.failed).wrap()),
         );
     }
-    let manage = row()
-        .key("automations-manage")
-        .role("button")
-        .focusable(true)
-        .label("Manage scheduled tasks")
+    let manage = at_end("Manage scheduled tasks", &icons::SLIDERS)
         .help("Manage scheduled tasks")
-        .size(28.0, 28.0)
-        .center()
-        .radius(7.0)
-        .hover_fill(look.hover)
-        .child(icon(&icons::SLIDERS, 14.0).color(look.muted))
+        .build(look.paint())
+        .key("automations-manage")
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_settings(Page::Scheduled);
@@ -800,27 +778,20 @@ fn automation_row(look: &Look, main: &Main, task: &Task, zone: Option<&str>, now
     let free = main.may_operate() && !main.automations_busy();
     let run = automations::runs_by_hand(task).then(|| {
         let id = task.id.clone();
-        let button = row()
-            .key("automation-run")
-            .role("button")
-            .label(format!("Run {title} now"))
+        let can = free && !automations::under_way(task);
+        let button = at_end(format!("Run {title} now"), &icons::PLAY)
             .help("Run now")
-            .size(28.0, 28.0)
-            .center()
-            .radius(7.0)
-            .child(icon(&icons::PLAY, 14.0).color(look.muted));
-        if free && !automations::under_way(task) {
-            button
-                .focusable(true)
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.run_automation(&id);
-                    }
-                })
-        } else {
-            button.disabled(true)
+            .disabled(!can)
+            .build(look.paint())
+            .key("automation-run");
+        if !can {
+            return button;
         }
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.run_automation(&id);
+            }
+        })
     });
     let words = if task.enabled { "Pause" } else { "Resume" };
     let mut toggle = settings_page::switch(look, task.enabled)

@@ -284,6 +284,8 @@ impl SessionRuntime for Exposed {
         let target = input.target_thread.clone();
         let (selection, policy) = (input.model_selection.clone(), input.runtime_policy.clone());
         let thread = self.runtime().fork_thread(input).await?;
+        // A run starts next here too.
+        self.live.caught_up().await;
         let key = LoadKey::new(&thread, selection.as_ref(), policy.as_ref());
         self.inner.mark_loaded(&self.live, &target, key);
         Ok(thread)

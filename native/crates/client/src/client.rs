@@ -34,6 +34,8 @@ use silence::{Doubt, Spares};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
+#[cfg(feature = "testing")]
+pub use ways::tailscale_has;
 use ways::{Came, Ways};
 
 use std::collections::{BTreeMap, HashMap};
@@ -194,6 +196,8 @@ pub enum Action {
     Unpair(String),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
+    /// Nobody sees the app any more, or somebody does again. Until it is told, somebody does.
+    Hidden(bool),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
     Details {
@@ -542,6 +546,37 @@ impl Client {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
+        let (client, worker) = Self::with_worker(gate, kept, wake);
+        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
+        // drops the client may be the thread that draws.
+        std::thread::Builder::new()
+            .name("talia-client".to_owned())
+            .spawn(move || {
+                runtime.block_on(worker.run());
+                // Dropping the runtime would wait for a name lookup that is still under way.
+                runtime.shutdown_background();
+            })?;
+        Ok(client)
+    }
+
+    /// In the runtime of a test, whose time it goes by. `tailscale`: the numbers that Tailscale gave
+    /// this computer.
+    #[cfg(test)]
+    pub(crate) fn launch_here(
+        gate: Gate,
+        tailscale: impl Fn() -> Vec<std::net::IpAddr> + Send + 'static,
+    ) -> Self {
+        let (client, mut worker) = Self::with_worker(gate, None, || {});
+        worker.ways.tailscale.numbers = Box::new(tailscale);
+        tokio::task::spawn_local(worker.run());
+        client
+    }
+
+    fn with_worker(
+        gate: Gate,
+        kept: Option<Keeper>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> (Self, Worker) {
         let (actions, inbox) = mpsc::unbounded_channel();
         let (publisher, view) = watch::channel(View {
             connection: State::START,
@@ -593,21 +628,13 @@ impl Client {
             unapproved: 0,
             installation: None,
         };
-        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
-        // drops the client may be the thread that draws.
-        std::thread::Builder::new()
-            .name("talia-client".to_owned())
-            .spawn(move || {
-                runtime.block_on(worker.run());
-                // Dropping the runtime would wait for a name lookup that is still under way.
-                runtime.shutdown_background();
-            })?;
-        Ok(Self {
+        let client = Self {
             actions,
             view,
             events,
             signs,
-        })
+        };
+        (client, worker)
     }
 
     /// Goes on counting whatever becomes of the connection.
@@ -913,6 +940,7 @@ impl Worker {
                     Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         return Ok(connection::Event::RetryNow);
                     },
+                    Action::Hidden(hidden) => self.ways.hide(hidden),
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
                             return Ok(connection::Event::RetryNow);
@@ -1018,7 +1046,9 @@ impl Worker {
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
                 () = at(settling) => self.publish_shell(),
-                () = tokio::time::sleep_until(look) => {}
+                () = tokio::time::sleep_until(look) => if self.ways.has_tailscale_back() {
+                    return Ok(connection::Event::RetryNow);
+                },
             }
         }
     }
@@ -1070,6 +1100,7 @@ impl Worker {
                     Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         opened.set(self.dial());
                     },
+                    Action::Hidden(hidden) => self.ways.hide(hidden),
                     Action::Wake(wake) => match self.wakes.take(wake) {
                         Some(Wake::Slept) => opened.set(self.dial()),
                         // A slow attempt is let finish; a failed one is soon tried again.
@@ -1320,6 +1351,7 @@ impl Worker {
             let again = [self.threads_again_at(), self.follows_again_at()];
             let again = again.into_iter().flatten().min();
             let look_at = self.ways.when();
+            let read_at = self.ways.read_when();
             let tend_at = self.ways.learning.when();
             let step = tokio::select! {
                 frame = link.socket.next() => self.hear(link, frame).await,
@@ -1363,6 +1395,10 @@ impl Worker {
                     }
                 },
                 () = at(look_at) => self.switch_or_look(link),
+                () = at(read_at) => {
+                    self.mind_tailscale();
+                    Ok(())
+                }
                 () = at(tend_at) => {
                     self.tend();
                     Ok(())

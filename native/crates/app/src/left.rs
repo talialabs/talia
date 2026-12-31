@@ -6,8 +6,62 @@ use rune::{El, ElementInfo, Key, KeyEvent, Tx};
 
 use crate::app::{App, Main};
 use crate::keys::LAYERS;
+use crate::opened::menu_opened;
 use crate::panel::FLOATING;
 use crate::{composer, corner_view, pane_view};
+
+/// The key of the button that opened a menu, and where it stands.
+#[derive(Clone)]
+pub(crate) enum Opener {
+    /// In the pane in front.
+    Pane(String),
+    /// On the thread's card, which may float beside the panes.
+    Card(String),
+    /// Over the window, as the settings.
+    Window(String),
+}
+
+impl Opener {
+    pub(crate) fn pane(key: impl Into<String>) -> Self {
+        Self::Pane(key.into())
+    }
+
+    pub(crate) fn window(key: impl Into<String>) -> Self {
+        Self::Window(key.into())
+    }
+
+    /// Gives it the keyboard.
+    fn back(&self, app: &App, tx: &mut Tx) {
+        match self {
+            Self::Pane(key) => {
+                if let Some(main) = app.main() {
+                    pane_view::focus_now(main, tx, key, true);
+                }
+            }
+            Self::Card(key) => {
+                if let Some(main) = app.main() {
+                    pane_view::focus_card_now(main, tx, key, true);
+                }
+            }
+            // A setting that a server keeps is off until that has answered.
+            Self::Window(key) => tx.focus_when_shown(key.as_str(), true),
+        }
+    }
+}
+
+/// What a row does that closes its menu. A choice by the keys gives the keyboard back to the
+/// button, as in the web app. Not for a row that opens a field or another list.
+pub(crate) fn and_back(
+    opener: Opener,
+    act: impl Fn(&mut App) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        act(app);
+        if tx.by_keys() {
+            opener.back(app, tx);
+        }
+    }
+}
 
 pub(crate) trait Left {
     /// `close` runs when Tab takes the keyboard from this to the page behind, and not when it goes
@@ -27,6 +81,10 @@ pub(crate) trait Left {
     /// The same, and Escape closes too.
     fn closes(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
 
+    /// The same for a menu, whose Escape gives the keyboard back to the button that opened it, as
+    /// the web app's does (Base UI's `returnFocus`). A keyboard that is elsewhere stays there.
+    fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self;
+
     /// This opens the list with the key `list`, which is now `open`. A press leaves the keyboard
     /// here: Tab and Down then go into the list, and Shift+Tab goes on and closes it. After the
     /// key too.
@@ -34,6 +92,18 @@ pub(crate) trait Left {
         self,
         open: bool,
         list: &'static str,
+        close: impl Fn(&mut App) + Clone + 'static,
+    ) -> Self;
+
+    /// The button of a menu of the shared parts, which `toggle` opens and closes and `close`
+    /// closes. As in the web app, Down and Up open it too, and a menu that the keys open has the
+    /// keyboard at once ([`menu_opened`]). The pointer leaves it on the button, unless `toggle`
+    /// moves it: Tab, Down and Up then go into the menu. After the key too.
+    fn opens_menu(
+        self,
+        open: bool,
+        list: &'static str,
+        toggle: impl Fn(&mut App, &mut Tx) + Clone + 'static,
         close: impl Fn(&mut App) + Clone + 'static,
     ) -> Self;
 }
@@ -57,20 +127,17 @@ impl Left for El {
         let own = self.key_ref().map(str::to_owned);
         self.on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
             if !within {
-                let (close, opener) = (close.clone(), opener.clone());
+                let close = close.clone();
+                let opener = match &opener {
+                    // The rows of the thread's card have such keys.
+                    Some(key) if key.starts_with("card-") => Opener::Card(key.clone()),
+                    Some(key) => Opener::Pane(key.clone()),
+                    // The field of the list's own pane, which need not be the one in front.
+                    None => Opener::pane(composer::FIELD),
+                };
                 left(app, tx, own.clone(), move |app, tx| {
                     close(app);
-                    let Some(main) = app.main() else {
-                        return;
-                    };
-                    // The field of the list's own pane, which need not be the one in front.
-                    let key = opener.as_deref().unwrap_or(composer::FIELD);
-                    // The rows of the thread's card have such keys; it may float beside the panes.
-                    if key.starts_with("card-") {
-                        pane_view::focus_card_now(main, tx, key, true);
-                    } else {
-                        pane_view::focus_now(main, tx, key, true);
-                    }
+                    opener.back(app, tx);
                 });
             }
         })
@@ -80,6 +147,20 @@ impl Left for El {
         let escape = close.clone();
         self.closes_when_left(close)
             .on_escape(move |app: &mut App, _: &mut Tx| escape(app))
+    }
+
+    fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self {
+        let own = self.key_ref().map(str::to_owned);
+        let escape = close.clone();
+        self.closes_when_left(close)
+            .on_escape(move |app: &mut App, tx: &mut Tx| {
+                let held = own.as_deref().is_some_and(|own| tx.focus_within(own));
+                let back = held || tx.focused().is_none();
+                escape(app);
+                if back {
+                    opener.back(app, tx);
+                }
+            })
     }
 
     fn opens_list(
@@ -106,6 +187,38 @@ impl Left for El {
                 left(app, tx, own.clone(), move |app, _| close(app));
             }
         })
+    }
+
+    fn opens_menu(
+        self,
+        open: bool,
+        list: &'static str,
+        toggle: impl Fn(&mut App, &mut Tx) + Clone + 'static,
+        close: impl Fn(&mut App) + Clone + 'static,
+    ) -> Self {
+        let by_arrow = toggle.clone();
+        self.opens_list(open, list, close)
+            .chain_on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                let up = event.key == Key::Up;
+                let ours = up || event.key == Key::Down || open && event.key == Key::Tab;
+                if !ours || !is_plain(event) {
+                    return false;
+                }
+                // A key that is held down opens it once.
+                if open || !tx.key_repeat() {
+                    if !open {
+                        by_arrow(app, tx);
+                    }
+                    menu_opened(tx, list, up);
+                }
+                true
+            })
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                toggle(app, tx);
+                if !open && tx.by_keys() {
+                    menu_opened(tx, list, false);
+                }
+            })
     }
 }
 

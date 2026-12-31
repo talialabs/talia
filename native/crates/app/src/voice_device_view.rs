@@ -1,15 +1,18 @@
 //! The language on Settings → Voice, and the lists that open there.
 
-use rune::{Align, El, ScrollSpec, Side, col, icon, row, text};
+use rune::{Align, El, ScrollSpec, Side, Tx, col, icon, row, text};
 use talia_native_client::dictation::{
     AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
+use talia_native_parts::select;
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL};
 use crate::preferences_view::around;
 use crate::settings_page::setting;
@@ -59,35 +62,75 @@ fn said(languages: &[String], detects: bool, wanted: &str) -> String {
     }
 }
 
-/// The button that opens the list of languages.
-fn button(look: &Look, main: &Main, now: String) -> El {
-    let open = main.voice_picking() == Some(Pick::Language);
-    row()
-        .key(LANGUAGE)
-        .role("button")
-        .focusable(true)
-        .label(format!("Language: {now}"))
-        .opens_list(open, "voice-pick", |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice(None);
-            }
-        })
-        .h(32.0)
-        .px(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(now).font(SMALL).color(look.text).nowrap())
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice((!open).then_some(Pick::Language));
-            }
-        })
+/// The button of a list, with what is chosen in it. `off`: nothing can be chosen now.
+pub(crate) fn select(
+    look: &Look,
+    main: &Main,
+    pick: Pick,
+    (key, name): (&'static str, &str),
+    now: &str,
+    off: bool,
+) -> El {
+    let open = main.voice_picking() == Some(pick) && !off;
+    let button = select::button(look.paint(), now, open, off)
+        .key(key)
+        .label(format!("{name}: {now}"));
+    if off {
+        return button.expanded(false);
+    }
+    let toggle = move |app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.pick_voice((!open).then_some(pick));
+        }
+    };
+    button.opens_menu(open, "voice-pick", toggle, close)
 }
 
+fn close(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.pick_voice(None);
+    }
+}
+
+/// The open list of the [`select`] with the key `anchor`, and what closes it on a press beside it.
+pub(crate) fn choices(
+    look: &Look,
+    (anchor, name): (&'static str, &str),
+    rows: impl IntoIterator<Item = El>,
+) -> [El; 2] {
+    let at = At {
+        anchor: anchor.into(),
+        side: Side::Bottom,
+        align: Align::End,
+    };
+    let list = menu::menu::<App>(look.paint(), at, 280.0, rows)
+        .key("voice-pick")
+        .label(name.to_owned())
+        .w(240.0)
+        .closes_to(close, Opener::window(anchor));
+    [beside(anchor), list]
+}
+
+/// What closes the open list under `anchor` on a press beside it.
+fn beside(anchor: &'static str) -> El {
+    crate::floats::scrim("voice-pick-scrim", anchor, close)
+}
+
+/// A row of [`choices`] under `anchor`. `press` closes them.
+pub(crate) fn choice(
+    look: &Look,
+    anchor: &'static str,
+    key: String,
+    words: &str,
+    on: bool,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
+    let row = Row::choice(words, on).build(look.paint());
+    row.key(key)
+        .on_press(and_back(Opener::window(anchor), press))
+}
+
+/// An entry of a list with a search field, which keeps the keyboard.
 pub(crate) fn entry(
     look: &Look,
     key: String,
@@ -120,11 +163,6 @@ pub(crate) fn entry(
 
 /// The open list, under its button, and what closes it on a press beside it.
 pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
-    let scrim = crate::floats::scrim("voice-pick-scrim", anchor, |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.pick_voice(None);
-        }
-    });
     let list = col()
         .key("voice-pick")
         .surface("menu")
@@ -138,13 +176,9 @@ pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .scroll(ScrollSpec::default())
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice(None);
-            }
-        })
+        .closes(close)
         .children(entries);
-    [scrim, list]
+    [beside(anchor), list]
 }
 
 pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
@@ -165,20 +199,30 @@ pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option
             .map(|code| (language_name(code), code.as_str()))
             .collect();
         named.sort();
-        let mut entries = vec![entry(
+        let mut rows = vec![choice(
             look,
+            LANGUAGE,
             "language:auto".to_owned(),
             "Auto",
             wanted == AUTO,
             choose(AUTO),
         )];
-        entries.extend(named.into_iter().map(|(name, code)| {
+        rows.extend(named.into_iter().map(|(name, code)| {
             let key = format!("language:{code}");
-            entry(look, key, &name, wanted == code, choose(code))
+            choice(look, LANGUAGE, key, &name, wanted == code, choose(code))
         }));
-        layers.extend(list(look, LANGUAGE, "Transcription language", entries));
+        let list = (LANGUAGE, "Transcription language");
+        layers.extend(choices(look, list, rows));
     }
-    let button = button(look, main, said(&languages, detects, wanted));
+    let now = said(&languages, detects, wanted);
+    let button = select(
+        look,
+        main,
+        Pick::Language,
+        (LANGUAGE, "Language"),
+        &now,
+        false,
+    );
     let row = setting(look, "Language", &about, None, vec![button]);
     Some(around(look, main, "speech-language", row))
 }

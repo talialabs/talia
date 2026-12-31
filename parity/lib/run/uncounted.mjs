@@ -7,6 +7,10 @@
 //   - the tables, without the numbers that count events,
 //   - of a stream, the last thing told of each thing it told of,
 //   - of the stored events, which types there are.
+//
+// So a wrong state in between, an event stored twice and one that lost its run
+// are not seen. For one event more or less, leave out that event (`opening.mjs`,
+// `twice.mjs`) and not the count.
 const LEFT_OUT = "<uncounted>";
 
 const unnumbered = (value) => {

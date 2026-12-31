@@ -267,3 +267,63 @@ fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// How many menus, lists of choices and rows of them each file may still make by hand, as with
+/// [`BUTTONS`]; `scripts/menus-by-hand` lowers the numbers.
+const MENUS: &str = include_str!("menus_by_hand.txt");
+
+/// What `scripts/menus-by-hand` counts too: the roles, and how a source gives one.
+fn menus_by_hand(text: &str) -> usize {
+    let roles = [
+        "menu",
+        "listbox",
+        "menuitem",
+        "menuitemradio",
+        "menuitemcheckbox",
+        "option",
+    ];
+    let of = |role: &str| {
+        [
+            format!(".role(\"{role}\")"),
+            format!(".surface(\"{role}\")"),
+            format!("{{\"{role}\"}}"),
+            format!("=>\"{role}\""),
+            format!(",at,\"{role}\")"),
+        ]
+        .iter()
+        .map(|form| text.matches(form.as_str()).count())
+        .sum::<usize>()
+    };
+    roles.into_iter().map(of).sum()
+}
+
+#[test]
+fn no_file_makes_more_menus_by_hand_than_before() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&folder, &mut files);
+    let listed: BTreeMap<&str, usize> = MENUS
+        .lines()
+        .map(|line| {
+            let (name, count) = line.split_once(' ').expect("a file and its number");
+            (name, count.parse().expect("a number"))
+        })
+        .collect();
+    let mut wrong = Vec::new();
+    for file in files {
+        let text = fs::read_to_string(&file).expect("a source file");
+        let text: String = text.split_whitespace().collect();
+        let name = file.strip_prefix(&folder).expect("a file of the app");
+        let name = name.to_string_lossy().replace('\\', "/");
+        let now = menus_by_hand(&text);
+        let before = listed.get(name.as_str()).copied().unwrap_or(0);
+        if now > before {
+            wrong.push(format!(
+                "{name}: {now} menus, lists and rows by hand, {before} before: take \
+                 talia_native_parts::menu or ::select. A file that was renamed or split takes its \
+                 number with it, there by hand"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

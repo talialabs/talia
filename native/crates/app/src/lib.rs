@@ -608,7 +608,7 @@ fn host_in(
     })
     // What may have cost a connection, or brought a server back.
     .on_visibility(|app: &mut App, visible, tx| {
-        app.unseen = !visible;
+        app.window_is_hidden(!visible);
         app.hold_pictures(tx);
         if visible {
             app.window_is_back();
@@ -855,7 +855,7 @@ impl Columns<'_> {
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
-                    } else if let Some(draft) = main.new_draft() {
+                    } else if let Some(draft) = main.draft_page() {
                         let beside = beside == Some(id);
                         let taken = if beside && split { panel::WIDTH } else { 0.0 };
                         let narrow = narrow || beside && split && wide - taken < NARROW;

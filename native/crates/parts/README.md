@@ -61,15 +61,14 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings and of the sidebar and its lists are done, 434 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
+  406 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
-- Choices of which one is on (the schedule form's days and kinds) are no buttons on the web but a
-  toggle group. They wait for a part of their own.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.
@@ -86,8 +85,74 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Still by hand on purpose, beside whole rows and cards: what a thread's row shows under the pointer
   (Snooze, Settle, Unpin, Discard draft), which on the web is a kind of its own without a ground; signs
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
-  the project filter, which shows the projects' own icons.
+  the project filter, which shows the projects' own icons; the heads of code blocks and
+  the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
+  lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
+
+## One of a few, several of a few
+
+`Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
+
+- What each is to who hears the screen, and what the keys do, is `rune-headless`'s: radios in their group
+  or checkboxes, one stop for Tab, then the arrows, Home and End. As in the web app the arrows choose
+  among cards (`no_focus_follows()` stops that), and among segments and chips they only go, and Space
+  and Enter choose. `arrows_choose()` is for segments whose choice only shows something: an arrow
+  passes over all that lie between.
+- Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
+  box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
+- Without room they go on to a next line, and longer words wrap; nothing is cut.
+- One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
+  segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
+- The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
+  `choice` in `crates/app/tests/it/by_hand.txt`.
+
+## Menus and selects
+
+`menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list
+under it is a `menu` of choices. The app had 93 of the four signs of a menu made by hand (the roles of a list and
+of its rows) in 35 files on 31 December 2026, and no two areas agreed:
+
+| | by hand | the part |
+|---|---|---|
+| height of a row | 28, 30, or what its words and room made of it | 28 |
+| corners, panel and row | 10 or 12, 6 or 7 | 12 and 8 |
+| words | 12 at weight 500, or 13 at 400 | 13 at 400 |
+| what is chosen | a tick at the end or at the start, a ground, a strip, a sign of its own | one of several: a ground. On or off by itself: a tick at the start |
+| the keys | arrows in some, nothing in others | the arrows round, Home, End, first letters, Return, Space |
+| the mark | one of the pointer and another of the keys | one for both |
+| headings, lines between groups | 22 or 24 high; in few | 28 high; `heading`, `separator` |
+| what takes something away | red in one place | `destroys` |
+| what is switched off | a reason in one place | `off` asks for the reason |
+| the keys that do the same | in one place | `keys` |
+
+- The numbers and colours are measured on refurnish's menu and select in a browser: `tests/web/menus.json`, by
+  `tools/parts-video/web-menus.mjs`. Different on purpose: the panel is not of glass, as every
+  popover here, and a select's ring is that of the other parts.
+- It is there at once and gone at once, as in the web app.
+- The place says what a press does, what closes the menu and where the keyboard goes then: in the app
+  `Left::closes_to`, which gives it back to what opened the menu.
+- A press beside an open list, or a second one on its button, lands on the layer under the list.
+  `popover::scrim_back` closes and leaves the keyboard on the button; the app's `floats::scrim` is that,
+  for the lists not yet moved here too. `popover::scrim` only closes: for the lists of the message
+  field, which has the keyboard after them.
+- The chosen row is in sight as the menu opens, and the keys begin at it; without one they begin at the
+  first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
+  that its reason is heard, and does nothing.
+- In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
+  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
+  where that stands: in a pane, on the thread's card, over the window.
+- A row can have a second line, an icon with a colour of its own, or anything else before its words
+  (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
+  its menu at a point: `At::point`.
+- A menu that takes the keyboard as it opens asks for it in the press, by the app's
+  `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
+  keyboard there, and later nobody knows that any more.
+- Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
+  a list, and a row that opens a second menu, have no part yet.
+- `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
+  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  do not have this look yet.
 
 ## Dialogs
 

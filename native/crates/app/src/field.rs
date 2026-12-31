@@ -17,6 +17,7 @@ use talia_native_client::{Call, Refusal, account, commands, commits, many, prefe
 
 use crate::app::model_picker::Whose;
 use crate::app::notices::Notice;
+use crate::app::threads::Took;
 use crate::app::{Main, attached_words};
 
 /// The list that is open under the field.
@@ -149,6 +150,21 @@ impl Field {
                 save,
             };
             self.chosen.insert(thread.to_owned(), chosen);
+        }
+    }
+
+    /// The new thread was started with these. What was picked then is kept as it went, until the
+    /// list says that the thread has it ([`Field::settle`]); what was picked since goes with the
+    /// next message.
+    pub(crate) fn launched_with(&mut self, thread: &str, took: Took) {
+        let Some(chosen) = self.chosen.get_mut(thread) else {
+            return;
+        };
+        if chosen.model.is_some() && chosen.model == took.picked.model {
+            chosen.model = Some(took.model);
+        }
+        if chosen.access.is_some() && chosen.access == took.picked.access {
+            chosen.access = Some(took.access);
         }
     }
 
@@ -339,6 +355,9 @@ impl Main {
 
     /// The same from the field of a side chat: what is chosen there is that chat's.
     pub fn open_menu_of(&mut self, side: Option<&str>, menu: Menu) {
+        if menu == Menu::Branch && side.is_none() && self.branch_waits().is_some() {
+            return;
+        }
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
@@ -361,11 +380,11 @@ impl Main {
         }
     }
 
-    /// Settings › Appearance › Composer context, of a thread that has started.
+    /// Settings › Appearance › Composer context, of a thread that has started or is being started.
     #[must_use]
     pub(crate) fn keeps_context(&self) -> bool {
         self.device().on(preferences::COMPOSER_CONTEXT)
-            && self.new_draft().is_none()
+            && self.draft_page().is_none()
             && self.thread_id().is_some()
     }
 
@@ -382,6 +401,10 @@ impl Main {
 
     /// The same for a thread that works in the pane's folder: its own, or a side chat of it.
     pub(crate) fn branch_of<'a>(&'a self, thread: &'a ThreadRow) -> Option<&'a str> {
+        // Not yet that of the folder: a new worktree is not there.
+        if let Some(from) = self.starts_from(thread) {
+            return Some(from);
+        }
         // What is known of a checkout is of the pane's thread's folder alone.
         let here = self.thread_row().is_some_and(|row| row.cwd == thread.cwd);
         let checkout = self.own_changes();

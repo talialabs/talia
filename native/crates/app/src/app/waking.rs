@@ -7,6 +7,28 @@ use talia_native_client::{Action, Wake};
 use super::{App, Screen};
 
 impl App {
+    /// The window went out of sight, or came back. Unseen, the connections look less often for a better
+    /// way.
+    pub fn window_is_hidden(&mut self, hidden: bool) {
+        self.unseen = hidden;
+        self.tell_hidden();
+    }
+
+    /// Also when the window was closed and the app goes on, or was opened again.
+    pub(super) fn tell_hidden(&mut self) {
+        let hidden = self.is_hidden();
+        if let Screen::Main(main) = &mut self.screen {
+            main.act(Action::Hidden(hidden));
+        }
+        for main in self.machines.every_parked() {
+            main.act(Action::Hidden(hidden));
+        }
+    }
+
+    pub(super) fn is_hidden(&self) -> bool {
+        self.unseen || self.is_window_closed()
+    }
+
     pub fn woke(&mut self, wake: Wake) {
         if wake == Wake::Slept {
             self.forget_internet();

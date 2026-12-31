@@ -16,11 +16,11 @@ use talia_native_parts::values;
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, TINY_MEDIUM};
 use crate::settings_page::{app_select, card, heading, setting, setting_noted, switch};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
+use crate::{icons, rows};
 
 /// Under an answer: reads it, stops it, or goes on with it. `state` is how far a reading of this
 /// answer is.
@@ -30,23 +30,13 @@ pub fn button(look: &Look, id: &str, words: &str, state: Option<Status>) -> El {
         Some(Status::Preparing | Status::Playing) => "Stop reading",
         Some(Status::Paused) => "Resume reading",
     };
-    let ink = if state.is_some() {
-        look.text
-    } else {
-        look.muted
-    };
     let (id, words) = (id.to_owned(), words.to_owned());
-    el().key("read-answer")
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    rows::small(label, &icons::VOLUME)
         .help(label)
+        .on(state.is_some())
+        .build(look.paint())
+        .key("read-answer")
         .checked(state.is_some())
-        .hover_fill(look.hover)
-        .child(icon(&icons::VOLUME, 12.0).color(ink))
         .on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.press_read_aloud(&id, &words);

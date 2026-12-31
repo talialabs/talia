@@ -9,6 +9,7 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::threads::Mode;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::small_menu::Act;
 use crate::app::threads::{self, Draft};
@@ -136,8 +137,9 @@ pub(crate) fn checkout_words(thread: &ThreadRow) -> &str {
 fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     // A worktree goes by its folder's name (`resolveLockedWorkspaceLabel`).
     let thread = main.thread_row();
-    let draft = main.new_draft();
-    let checkout = thread.map_or("Local checkout", checkout_words);
+    // Only while it is written: from the press of Send the card is the thread's.
+    let draft = main.draft_page();
+    let checkout = thread.map_or("Local checkout", |thread| main.checkout_words(thread));
     // As the web app: a folder that is no repository has no branch and no changes, and its Git
     // row is there only to make it one.
     let ours = !main.git_is_not_ours();
@@ -155,7 +157,8 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
         None => main.branch(),
     };
     let branch = branch.filter(|_| repository);
-    let quiet = draft.is_some() && git_actions::nothing_to_do(main);
+    let quiet =
+        (draft.is_some() || main.branch_waits().is_some()) && git_actions::nothing_to_do(main);
     let git = main.card_shows("gitActions") && !quiet && (repository || main.offers_git_init());
     let changes = main
         .own_changes()
@@ -328,7 +331,7 @@ fn of_branch(
     now: Millis,
 ) -> Vec<El> {
     let mut all = Vec::new();
-    let named = branch.map(|branch| match main.new_draft() {
+    let named = branch.map(|branch| match main.draft_page() {
         Some(draft) => draft_branch(look, main, draft, branch),
         None => switch(look, main, branch),
     });
@@ -439,15 +442,21 @@ fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>, side:
 /// The branch's row, which switches branches where there is a folder to do it in.
 fn switch(look: &Look, main: &Main, branch: &str) -> El {
     let line = line(look, &icons::BRANCH, branch);
-    let line = line
-        .key("branch")
-        .on_secondary_press(crate::small_menu_view::branch(branch));
+    let line = line.key("branch");
+    let waits = main.branch_waits();
+    let line = match waits {
+        // What it starts from, which is no branch of its own.
+        Some(_) => line,
+        None => line.on_secondary_press(crate::small_menu_view::branch(branch)),
+    };
     if main.thread_row().is_none_or(|thread| thread.cwd.is_empty()) {
         return line;
     }
-    line.role("button")
-        .focusable(true)
-        .label(format!("Branch: {branch}"))
+    let line = line.role("button").label(format!("Branch: {branch}"));
+    if let Some(why) = waits {
+        return line.aria_disabled(true).help(why);
+    }
+    line.focusable(true)
         .opens_list(
             main.menu() == Some(Menu::Branch) && main.menu_of().is_none() && !main.menu_under,
             "menu",
@@ -633,33 +642,22 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
 pub(crate) fn compacts(look: &Look, main: &Main) -> El {
     let reason = main.compact_unavailable();
     let words = reason.unwrap_or("Compact context");
-    let ink = if reason.is_some() {
-        look.faint
-    } else {
-        look.muted
-    };
-    let button = row()
-        .key("compact")
-        .role("button")
-        .label(words)
+    let button = IconButton::new(&icons::MINIMIZE, words)
+        .size(Square::Xs)
+        .variant(Variant::Secondary)
+        .icon_size(13.0)
+        .icon_color(look.muted)
         .help(words)
-        .help_above()
-        .w(24.0)
-        .h(24.0)
-        .radius(6.0)
-        .items_center()
-        .justify_center()
-        .fill(look.text.alpha(0.06))
-        .child(icon(&icons::MINIMIZE, 13.0).color(ink));
+        .disabled(reason.is_some())
+        .build(look.paint())
+        .key("compact")
+        .help_above();
     if reason.is_some() {
-        return button.disabled(true);
+        return button;
     }
     // It asks the agent for work: the second press of a double one is not another. It stands in the
     // card that may float over the window, so a key is taken there too.
-    button
-        .focusable(true)
-        .hover_fill(look.text.alpha(0.1))
-        .on_press(crate::keys::meant_for(Main::compact))
+    button.on_press(crate::keys::meant_for(Main::compact))
 }
 
 /// What is in the card while that lies over the window.

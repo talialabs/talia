@@ -4,6 +4,7 @@
 //! (Rune's `autofocus` speaks to dialogs alone.)
 
 use rune::{El, Tx};
+use talia_native_parts::menu::UP;
 
 use crate::app::App;
 use crate::app::comment_help::Field;
@@ -38,4 +39,21 @@ pub(crate) fn opened_once_in_pane(field: El, which: Field, key: impl Into<String
 pub(crate) fn opened(field: El, key: impl Into<String>) -> El {
     let key = key.into();
     field.on_mount(move |_: &mut App, tx: &mut Tx| tx.focus(key.clone(), false))
+}
+
+/// Gives the keyboard to the open menu with the key `list`, or in the press that opens it: to the
+/// row that is chosen, or else the first. After the key Up (`up`) it is the last one, as in the web
+/// app. Of the menus with one key one is open.
+///
+/// Every menu that takes the keyboard as it opens is opened through here, not by [`opened`]: a row
+/// shows its mark, and takes Return and Space, only when the keyboard came by keys, and only the
+/// press knows that.
+pub(crate) fn menu_opened(tx: &mut Tx, list: &str, up: bool) {
+    let ring = tx.by_keys();
+    if up {
+        tx.focus_in(list, UP, ring);
+        tx.scroll_into_view_in(list, UP);
+    } else {
+        tx.focus_next_in(list, ring);
+    }
 }

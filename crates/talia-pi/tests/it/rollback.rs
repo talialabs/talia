@@ -14,7 +14,7 @@ use talia_pi::{Host, PiFactory};
 use talia_prims::uuid::Uuids;
 use talia_prims::{ManualClock, SystemRandom};
 use talia_provider::{
-    AdapterError, AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RollbackTarget,
+    AdapterError, AdapterEvent, EnsureThread, OpenSession, ReportedEvents, RollbackTarget,
     RollbackThread, RuntimePolicy, SessionRuntime, ThreadSnapshot,
 };
 use tempfile::TempDir;
@@ -101,7 +101,7 @@ struct Pi {
     dir: TempDir,
     clock: ManualClock,
     runtime: Arc<dyn SessionRuntime>,
-    events: AdapterEvents,
+    events: ReportedEvents,
     thread: ProviderThread,
     policy: RuntimePolicy,
     /// What the files held before the rollback.

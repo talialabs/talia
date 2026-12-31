@@ -16,6 +16,11 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | words alone that are pressed | `link::Link`: a line under the pointer, no room around it | `ui/button.tsx`, `link` |
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
+| one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
+| several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
+| one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
+| a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
+| what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | help under the pointer | `.help(...)`, which looks as `tooltip` says | `ui/tooltip.tsx` |
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
@@ -31,18 +36,8 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 
 | Part | In the web app |
 | --- | --- |
-| a menu, a list to choose from, a select | `ui/menu.tsx`, `ui/select.tsx` |
 | the icon buttons of the thread and the composer | `ui/button.tsx` |
 | the icon of a project | `ProjectFavicon.tsx` |
-
-**Ordered, not there yet.** Take that part, it is coming. Copy no place that is there today: none of the
-seven looks is the right one. If yours cannot wait, say so in the pull request.
-
-| Part | What it is for | In the web app |
-| --- | --- | --- |
-| `Segmented` | one of two to five that are all seen | `ui/toggle-group.tsx` |
-| `Chips` | several of a few, or a button that stays pressed | `ui/toggle-group.tsx` |
-| `ChoiceCard` | one of a few with a picture or a sentence each | |
 
 **Missing.** Until they are there, copy the place named here and no other:
 
@@ -143,14 +138,15 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 
 | What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
 | --- | --- | --- |
-| corners that are typed | 845 in 236 files | `by_hand.txt`, `corner` |
+| corners that are typed | 804 in 234 files | `by_hand.txt`, `corner` |
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 143 in 62 | `colour` |
 | dialogs | 65 in 59 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 85 in 47 | `choice` |
-| buttons | 434 in 179 | `buttons_by_hand.txt` |
+| radios and their groups, and buttons by hand that stay pressed | 73 in 43 | `choice` |
+| buttons | 403 in 176 | `buttons_by_hand.txt` |
+| menus, lists to choose from and their rows | 83 in 31 | `menus_by_hand.txt` |
 
-Menus and lists get theirs with their part. Not counted: a number that comes out of a `const` or an
+Not counted: a number that comes out of a `const` or an
 `if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper
 (the dialogs of `linking_view.rs`, `link_several_view.rs` and `usage_sources_view.rs`) or is set with
 `.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go

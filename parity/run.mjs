@@ -10,11 +10,8 @@ import { LIST, PARITY, readList, rowId, writeList } from "./lib/table.mjs";
 const { readIgnored } = await import("./lib/run/compare.mjs");
 const { createRoot, createSandbox, removeRoot, withScopes } = await import("./lib/run/sandbox.mjs");
 const { killEverything } = await import("./lib/run/server.mjs");
-const { inTaliasNames, withoutAdded, withoutFeedback, withoutRaces, withoutRacingRefs, withoutRacingRequests } = await import("./lib/run/racing.mjs");
-const { uncounted } = await import("./lib/run/uncounted.mjs");
-const { withoutNodeEnds } = await import("./lib/run/nodeends.mjs");
-const { withoutSecondEnds } = await import("./lib/run/twice.mjs");
-const { derived } = await import("./lib/run/derived.mjs");
+const { withoutAdded } = await import("./lib/run/racing.mjs");
+const { asCompared } = await import("./lib/run/ascompared.mjs");
 const { runSide } = await import("./lib/run/side.mjs");
 const { collect, httpRouter, judge } = await import("./lib/run/verdict.mjs");
 
@@ -162,17 +159,7 @@ async function play(scenario) {
     }
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
-    const compared = (side) => {
-      const once = scenario.endedTwice ? withoutSecondEnds(side, scenario.endedTwice) : side;
-      const ended = withoutNodeEnds(once, scenario.racingNodeEnds);
-      const asked = withoutRacingRequests(inTaliasNames(withoutFeedback(ended)), scenario.racingRequests);
-      const raced = withoutRacingRefs(withoutRaces(asked, scenario.racing), scenario.racingRefs);
-      // The capabilities a scenario names are of what talia has not built yet.
-      const settled = scenario.unbuilt ? withoutAdded(raced, scenario.unbuilt) : raced;
-      const counted = scenario.uncounted ? uncounted(settled) : settled;
-      return scenario.derived ? derived(counted) : counted;
-    };
-    const steps = judge(compared(reference), withoutAdded(compared(target), { ...ADDED, ...scenario.adds }), ignored);
+    const steps = judge(asCompared(reference, scenario), withoutAdded(asCompared(target, scenario), { ...ADDED, ...scenario.adds }), ignored);
     return { steps, error: target.error?.message };
   } finally {
     if (values.keep) console.error(`${scenario.name}: kept ${root}`);

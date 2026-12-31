@@ -19,6 +19,7 @@ use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::workflows::{Deciding, Scope};
@@ -49,14 +50,15 @@ pub(crate) static WORKFLOW: Icon = Icon {
 /// The page in its pane.
 pub fn page(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    // At the right of the tabs, in the window's bar where the pane is an upper one.
-    let header = row()
-        .key("workflows-bar")
-        .h(crate::pages_view::bar(main))
-        .px(4.0)
-        .gap(8.0)
-        .items_center()
-        .window_drag();
+    // At the right of the tabs, in the window's bar where the pane is an upper one. A narrow page has
+    // it on a line of its own, which wraps: beside them it would push the tabs and "+" away.
+    let narrow = main.workflows_narrow();
+    let header = row().key("workflows-bar").gap(8.0).items_center();
+    let header = if narrow {
+        header.flex_wrap().px(8.0).pt(8.0)
+    } else {
+        header.h(crate::pages_view::bar(main)).px(4.0).window_drag()
+    };
     // The lists of the pickers, which lie over the page.
     let mut layer = Vec::new();
     let header = if main.workflows_on() && main.definitions_shown() {
@@ -81,13 +83,30 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .corners(tabs_view::corners(main))
         .fill(look.panel)
         .clip_rounded(12.0)
+        .on_layout(|app: &mut App, [_, _, width, _]| {
+            if let Some(main) = app.main_mut() {
+                main.set_workflows_width(width);
+            }
+        });
+    // Of a key: the line over it comes and goes with the width, and a list that is read keeps its
+    // place, the keyboard and a press meanwhile.
+    let content = col()
+        .key("workflows-content")
+        .grow(1.0)
+        .min_h(0.0)
         .child(content(app, main, dark, &mut layer));
+    let top = tabs_view::top(app, main, dark);
+    let (top, panel) = if narrow {
+        (top, panel.child(header))
+    } else {
+        (top.child(header), panel)
+    };
     col()
         .h_full()
         .grow(1.0)
         .min_w(0.0)
-        .child(tabs_view::top(app, main, dark).child(header))
-        .child(panel)
+        .child(top)
+        .child(panel.child(content))
         .children(layer)
 }
 
@@ -241,42 +260,17 @@ fn confirm(
 
 /// "Needs you" and "All runs".
 fn scopes(look: &Look, main: &Main) -> El {
-    let one = |key: &str, label: &str, scope: Scope| {
-        let on = main.workflows_scope() == scope;
-        let tab = row()
-            .key(key.to_owned())
-            .role("button")
-            .focusable(true)
-            .checked(on)
-            .label(label.to_owned())
-            .checked(on)
-            .h(24.0)
-            .px(10.0)
-            .radius(6.0)
-            .items_center()
-            .child(text(label.to_owned()).font(TINY_MEDIUM).color(if on {
-                look.title
-            } else {
-                look.muted
-            }))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.set_workflows_scope(scope);
-                }
-            });
-        if on {
-            tab.fill(look.raised).border(1.0, look.line)
-        } else {
-            tab.hover_fill(look.hover)
-        }
+    let one = |key: &str, words: &str, scope: Scope| {
+        Choice::new(key, words, main.workflows_scope() == scope).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_workflows_scope(scope);
+            }
+        })
     };
-    row()
-        .key("workflows-scopes")
-        .role("group")
-        .label("How to show workflows")
-        .gap(2.0)
-        .child(one("workflows-needs-you", "Needs you", Scope::NeedsYou))
-        .child(one("workflows-all", "All runs", Scope::All))
+    Segmented::new("workflows-scopes", "How to show workflows")
+        .choice(one("workflows-needs-you", "Needs you", Scope::NeedsYou))
+        .choice(one("workflows-all", "All runs", Scope::All))
+        .build(look.paint())
 }
 
 /// What stands where there are no runs.
@@ -375,11 +369,6 @@ fn content(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> El {
             .key("workflows-columns")
             .grow(1.0)
             .min_h(0.0)
-            .on_layout(|app: &mut App, [_, _, width, _]| {
-                if let Some(main) = app.main_mut() {
-                    main.set_workflows_width(width);
-                }
-            })
             .children(list)
             .children(detail),
     )

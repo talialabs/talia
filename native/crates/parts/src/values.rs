@@ -552,12 +552,193 @@ pub const KEY_GAP: f32 = 4.0;
 /// `refurnish, apps/web/src/components/ui/kbd.tsx:19`
 pub const KEY_GROUND: f32 = 0.07;
 
+// A menu, and the list of a select.
+
+/// Between the edge of the panel and its rows.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:80`
+pub const MENU_PAD: f32 = 4.0;
+
+/// The least width of a menu.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:74`
+pub const MENU_WIDE: f32 = 160.0;
+
+/// Left and right in a row.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ROW_PAD: f32 = 8.0;
+
+/// Over and under the words of a row, which grows with them.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ROW_HIGH: f32 = 4.0;
+
+/// Between the icon, the words and what is at the end of a row.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_GAP: f32 = 8.0;
+
+/// The icon of a row, and the column of its tick.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ICON: f32 = 16.0;
+
+/// How much is seen of that icon.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ICON_SEEN: f32 = 0.8;
+
+/// The size of a row's words, `text-body`.
+///
+/// `refurnish, apps/web/src/index.css:3064`
+pub const MENU_TEXT: f32 = 13.0;
+
+/// The size of a heading and of the keys at the end, `text-meta`.
+///
+/// `refurnish, apps/web/src/index.css:3062`
+pub const MENU_HEAD_TEXT: f32 = 11.0;
+
+/// How far the keys at the end stand apart, as a part of their size.
+///
+/// `Tailwind 4.3.3, theme.css:389`
+pub const MENU_KEYS_APART: f32 = 0.1;
+
+/// Beside the line between two groups.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:327`
+pub const MENU_RULE_SIDE: f32 = 8.0;
+
+/// Over and under that line.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:327`
+pub const MENU_RULE_HIGH: f32 = 4.0;
+
+/// Left and right in the button of a select.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:40`
+pub const SELECT_PAD: f32 = 10.0;
+
+/// Between its words and its arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:24`
+pub const SELECT_GAP: f32 = 8.0;
+
+/// Its arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_ARROW: f32 = 14.0;
+
+/// How much is seen of the arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_ARROW_SEEN: f32 = 0.7;
+
+/// The arrow is this much nearer to the edge.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_PULL: f32 = 4.0;
+
+/// The least width of that button.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:33`
+pub const SELECT_WIDE: f32 = 144.0;
+
 // A button.
 
 /// An icon in a button is drawn this much nearer to what is on its two sides.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
+
+// A few choices side by side: one of them in a track, or several as chips.
+
+/// The corner of the track.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENTS: f32 = 9.0;
+
+/// Between two of them, and around them with the track's line.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENT_GAP: f32 = 2.0;
+
+/// One of them, in a track as high as a button.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_HIGH: f32 = 24.0;
+
+/// Beside its words, without its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_PAD: f32 = 10.0;
+
+/// How much of the input colour the track has.
+///
+/// `refurnish, apps/web/src/components/ui/toggle-group.tsx:33`
+pub const SEGMENT_TRACK: f32 = 0.4;
+
+/// How much of the chosen one's ground another has under the pointer.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER: f32 = 0.55;
+
+/// In a dark window: how much of the input colour.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER_DARK: f32 = 0.32;
+
+/// The same of the chosen one.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_ON_DARK: f32 = 0.72;
+
+/// The shadow of the chosen one, `shadow-xs`: how far down.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_DOWN: f32 = 1.0;
+
+/// How soft.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_SOFT: f32 = 2.0;
+
+/// And how dark.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_INK: f32 = 0.1;
+
+/// Between two chips.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:38`
+pub const CHIP_GAP: f32 = 4.0;
+
+/// Beside the words of a chip, with its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:24`
+pub const CHIP_PAD: f32 = 6.0;
+
+// A card that is one choice.
+
+/// How high it is at least.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_HIGH: f32 = 44.0;
+
+/// Between its sign, its words and its tick.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_GAP: f32 = 10.0;
+
+/// Beside what is in it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_WIDE: f32 = 12.0;
+
+/// Over and under it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_HIGH: f32 = 8.0;
 
 // A dialog, and a question.
 
@@ -966,4 +1147,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// a23262ca8e7970699c7f640bf4d1923d61086b7c52b01f40c280eda46db8411b
+// 400fcf94f1c0b670d8a981d9c29143ebdc44bdacf1677c2ddf5de79d17d7a621

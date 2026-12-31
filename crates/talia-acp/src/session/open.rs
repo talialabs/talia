@@ -54,17 +54,7 @@ pub(super) async fn open(
             "lastError": null,
         }),
     )?;
-    let (out, mut waiting) = mpsc::unbounded_channel();
-    // Upstream's queue has no limit; the forwarder gives the consumer its
-    // bounded stream without making the agent's reader wait.
-    let (sender, receiver) = mpsc::channel(256);
-    tokio::spawn(async move {
-        while let Some(event) = waiting.recv().await {
-            if sender.send(event).await.is_err() {
-                break;
-            }
-        }
-    });
+    let (out, reported) = mpsc::unbounded_channel();
     let state = State {
         out: Some(out),
         names: Names {
@@ -167,7 +157,7 @@ pub(super) async fn open(
     given_up.disarm();
     Ok(OpenAdapterSession {
         runtime: Arc::new(turns::AcpSession::new(shared, opened)),
-        events: receiver,
+        events: reported,
     })
 }
 

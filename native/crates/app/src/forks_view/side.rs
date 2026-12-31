@@ -4,13 +4,14 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el,
-    icon, memo, row, text,
+    ClipboardContent, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el, icon,
+    memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{GONE, Kind, ThreadView};
 use talia_native_client::timeline::Row;
+use talia_native_parts::button::{Button, IconButton, Variant};
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
@@ -314,13 +315,20 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let words =
         format!("Delete side chat \"{title}\"? This permanently clears its conversation history.");
     let asked = text(words).font(SMALL).color(look.text).wrap().grow(1.0);
-    let keep = plain(look, "keep-side", "Cancel", look.text).on_press(|app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.keep_side();
-        }
-    });
-    let delete =
-        plain(look, "delete-side-confirm", "Delete", look.failed).on_press(|app: &mut App| {
+    let keep = Button::new("Cancel")
+        .variant(Variant::Secondary)
+        .build(look.paint())
+        .key("keep-side")
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.keep_side();
+            }
+        });
+    let delete = Button::new("Delete")
+        .variant(Variant::DestructiveOutline)
+        .build(look.paint())
+        .key("delete-side-confirm")
+        .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.delete_side();
             }
@@ -347,13 +355,15 @@ pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
     let going = main.side_deleting(thread);
     let can = !going && main.side_written(thread);
     let adds = thread.to_owned();
-    let added = sign(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS)
+    let added = sign("Add to chat", &icons::MESSAGE_PLUS)
         .help(if can {
             "Adds this side chat to the main thread's next message."
         } else {
             "Available after the first message."
         })
-        .aria_disabled(!can);
+        .unavailable(!can)
+        .build(look.paint())
+        .key("add-to-chat");
     let added = if can {
         added.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -361,14 +371,16 @@ pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
             }
         })
     } else {
-        added.opacity(0.6)
+        added
     };
     let deletes = thread.to_owned();
-    let delete = sign(look, "delete-side", "Delete side chat", &icons::TRASH)
+    let delete = sign("Delete side chat", &icons::TRASH)
         .help("Delete side chat")
-        .aria_disabled(going);
+        .unavailable(going)
+        .build(look.paint())
+        .key("delete-side");
     let delete = if going {
-        delete.opacity(0.6)
+        delete
     } else {
         delete.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -387,31 +399,10 @@ pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
 }
 
 /// A button of a sign alone.
-pub(super) fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .size(28.0, 28.0)
-        .center()
-        .radius(8.0)
-        .hover_fill(look.hover)
-        .child(icon(icon_of, 14.0).color(look.muted))
-}
-
-/// A button of words.
-fn plain(look: &Look, key: &str, name: &str, ink: Color) -> El {
-    row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .h(28.0)
-        .px(10.0)
-        .radius(8.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(name).font(SMALL_MEDIUM).color(ink))
+pub(super) fn sign(name: &str, icon_of: &'static Icon) -> IconButton {
+    IconButton::new(icon_of, name)
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
 }
 
 fn hint(look: &Look, words: &str) -> El {
@@ -822,6 +813,8 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let button = el()
         .key(key)
         .role("button")
+        // Else the next letter went to the thread beside it (`composer::typed_beside`).
+        .preserve_focus_on_press(true)
         .label(name)
         .aria_disabled(!can)
         .size(32.0, 32.0)

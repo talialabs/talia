@@ -158,6 +158,29 @@ fn the_turns_are_stepped_through_and_the_overview_jumps() {
 }
 
 #[test]
+fn the_way_to_an_earlier_turn_is_dimmed_once_at_the_first_one() {
+    let mut runtime = scene("turns");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(0);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).turn_beside(false), None);
+    let rail = (runtime.elements().into_iter())
+        .find(|element| element.key.as_deref() == Some("overview-rail"))
+        .expect("the overview");
+    let [x, y, ..] = rail.rect;
+    runtime.pointer_move(x + 2.0, y + 1.0);
+    settle(&mut runtime);
+    crate::dimmed_once(&runtime, "overview-previous");
+    let next = (runtime.elements().into_iter())
+        .find(|element| element.key.as_deref() == Some("overview-next"))
+        .expect("the way on");
+    assert_eq!(next.opacity * next.layer_opacity, 1.0);
+}
+
+#[test]
 fn rows_that_come_into_sight_within_a_turn_ask_for_no_view_and_another_turn_does() {
     let mut runtime = scene("turns");
     let main = runtime.state.main_mut().expect("the main screen");
@@ -700,6 +723,10 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
             .main()
             .and_then(|main| main.navigate.find.as_ref());
         loaded(runtime) && find.is_some_and(|find| find.row.is_some())
+    });
+    // The server sends the first hit ahead of the count.
+    until(&mut runtime, "the count", |runtime| {
+        count(runtime) != "Counting…"
     });
     // The message and its echo.
     let label = count(&runtime);

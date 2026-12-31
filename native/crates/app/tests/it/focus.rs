@@ -66,8 +66,9 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("opened.rs", 1, "for what lies over the window"),
     (
         "left.rs",
-        2,
-        "of a key's lists one is open, and the card that floats is there once",
+        3,
+        "of a key's lists one is open, the card that floats is there once, and so is the button \
+         over the settings that opened a list",
     ),
     (
         "plan.rs",
@@ -253,11 +254,6 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
-    (
-        "floats.rs",
-        1,
-        "the shared closing layer: its callers are counted here",
-    ),
     (
         "comment_help_view.rs",
         1,
@@ -574,10 +570,9 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     }
 }
 
-#[test]
-fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
-    let mut runtime = scene("tools");
-    let main = main_mut(&mut runtime);
+/// The issues in the right pane, and the pull requests in the left one, which is worked in.
+fn two_pages(runtime: &mut Runtime<App>) -> (PaneId, PaneId) {
+    let main = main_mut(runtime);
     let left = main.pane();
     main.open_page(Page::Issues);
     let shown = main.tab_pane().and_then(|pane| pane.active.clone());
@@ -587,7 +582,55 @@ fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
     main.focus_pane(left);
     main.open_page(Page::Pulls);
     assert_eq!(main.page(), Some(Page::Pulls));
-    settle(&mut runtime);
+    settle(runtime);
+    (left, right)
+}
+
+/// Escape gives the keyboard back to the button that opened the menu, and not to the first of its
+/// key in the window.
+#[test]
+fn escape_gives_the_keyboard_back_to_the_button_of_its_own_pane() {
+    let mut runtime = scene("tools");
+    let (left, right) = two_pages(&mut runtime);
+    for pane in [right, left] {
+        press(&mut runtime, pane, "saved-views");
+        key(&mut runtime, Key::Down);
+        let held = |runtime: &Runtime<App>| {
+            let held = runtime.elements().into_iter().find(|one| one.focused);
+            held.map(|one| one.path.to_string()).unwrap_or_default()
+        };
+        assert!(held(&runtime).contains("/views-menu/"), "{pane:?}");
+        key(&mut runtime, Key::Escape);
+        assert!(runtime.find("views-menu").is_none(), "{pane:?}");
+        let at = held(&runtime);
+        let place = main_of(&runtime).pane_ref(pane).expect("a pane").place();
+        let own = at.contains(&format!("pane:{place}/")) && at.ends_with("/saved-views");
+        assert!(own, "{pane:?}: the keyboard is at {at}");
+    }
+}
+
+/// So does a second press on it, and one beside the menu.
+#[test]
+fn a_second_press_gives_the_keyboard_back_to_the_button_of_its_own_pane() {
+    let mut runtime = scene("tools");
+    let (left, right) = two_pages(&mut runtime);
+    for pane in [right, left] {
+        press(&mut runtime, pane, "saved-views");
+        assert!(runtime.find("views-menu").is_some(), "{pane:?}");
+        press(&mut runtime, pane, "saved-views");
+        assert!(runtime.find("views-menu").is_none(), "{pane:?}");
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        let at = held.map(|one| one.path.to_string()).unwrap_or_default();
+        let place = main_of(&runtime).pane_ref(pane).expect("a pane").place();
+        let own = at.contains(&format!("pane:{place}/")) && at.ends_with("/saved-views");
+        assert!(own, "{pane:?}: the keyboard is at {at}");
+    }
+}
+
+#[test]
+fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
+    let mut runtime = scene("tools");
+    let (left, right) = two_pages(&mut runtime);
     let of = |pane| main_of(&runtime).with_pane(pane, Main::page);
     assert_eq!(of(right), Some(Some(Page::Issues)));
     for pane in [right, left] {

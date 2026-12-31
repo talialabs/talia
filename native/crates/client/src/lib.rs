@@ -189,6 +189,7 @@ pub mod pull_talk;
 pub mod pull_talk_order;
 pub mod pull_timeline;
 pub mod pullwork;
+pub mod question_words;
 pub mod quotes;
 pub mod raw_audio;
 pub mod reactions;
@@ -272,6 +273,8 @@ pub mod workflows;
 pub mod writers;
 pub mod writing;
 
+#[cfg(feature = "testing")]
+pub use client::tailscale_has;
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, InUse, NOT_CONNECTED, NOT_REACHED, News, RunView,
     STALLED, Script, Signs, Unencrypted, View, Wake, new_id,

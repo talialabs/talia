@@ -9,14 +9,18 @@
 
 pub mod button;
 pub mod checkbox;
+pub mod choice_card;
+pub mod choices;
 pub mod dialog;
 pub mod fold;
 pub mod link;
 pub mod list;
+pub mod menu;
 pub mod news;
 pub mod notice;
 mod paint;
 pub mod popover;
+pub mod select;
 pub mod surface;
 pub mod switch;
 pub mod tooltip;
