@@ -622,9 +622,9 @@ impl App {
     }
 
     /// Whether a machine whose sign-in is over, or that is not in the account any more, keeps its
-    /// screen: while something is on it that is
-    /// nowhere else, unless the person let go of that, and from then on for as long as it is on the
-    /// window. It would else be gone the moment the last words are cut out of a field.
+    /// screen: while something is on it that is nowhere else, unless the person let go of that, and
+    /// from then on for as long as it is on the window. It would else be gone the moment the last words
+    /// are cut out of a field.
     pub(super) fn stays(&mut self, machine: &Machine, goes: Goes) -> bool {
         let id = &machine.environment_id;
         if self.connect.let_go.contains(id) {

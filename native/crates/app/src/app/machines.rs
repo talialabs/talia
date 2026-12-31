@@ -134,7 +134,7 @@ pub(super) enum Goes {
 }
 
 impl Goes {
-    fn words(self) -> &'static str {
+    pub(super) fn words(self) -> &'static str {
         match self {
             Self::Removed => "Its server was removed.",
             Self::SignedOut => "The Talia Connect sign-in is over.",
