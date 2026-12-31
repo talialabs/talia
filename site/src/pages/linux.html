@@ -1,0 +1,84 @@
+title: Claude Code and Codex desktop app for Linux: talia
+description: A free, open source desktop app for Claude Code, Codex and other agents on Linux. How to install it on Ubuntu and Debian, what it needs, and what is missing.
+name: Linux
+<section class="hero">
+<h1>A desktop app for Claude Code and Codex on Linux</h1>
+<div>
+<p class="lead">talia is a native Linux app for the coding agents on your computer. <a href="/claude-code">Claude Code</a>, <a href="/codex">Codex</a>, <a href="/antigravity">Antigravity</a>, <a href="/opencode">OpenCode</a> and <a href="/kiro">Kiro</a> work side by side in one window, with your own accounts.</p>
+<div class="act"><a class="go" href="/download/linux">Download for Linux</a></div>
+</div>
+</section>
+<section class="show wide">
+<div class="slab">{{picture panes: The talia window split in four, with a coding agent at work in each pane.}}</div>
+</section>
+<section class="part">
+<h2>What it needs</h2>
+<div>
+<ul>
+<li>A 64-bit PC with Intel or AMD. The app is not there for ARM yet; <a href="#server">the server</a> is.</li>
+<li>glibc 2.35 or newer, as in Ubuntu 22.04 and Debian 12.</li>
+<li>X11 or Wayland, and a Vulkan driver. Mesa has one that works without a graphics chip.</li>
+<li>git, and at least one agent that is signed in.</li>
+</ul>
+</div>
+</section>
+<section class="part">
+<h2>Install it</h2>
+<div>
+<p>On Ubuntu and Debian, these are the packages that may be missing:</p>
+<pre><code>sudo apt install curl git libvulkan1 mesa-vulkan-drivers \
+  libfontconfig1 libxkbcommon-x11-0 procps</code></pre>
+<p>Then fetch the newest version, unpack it and start it:</p>
+<pre><code>curl -fL https://talialabs.dev/download/linux | tar xz
+./talia-desktop-linux-x64/talia-desktop</code></pre>
+<p>Keep the folder together, in a place that is yours to write in. The README in it tells how to get an entry in the menu. After that the app says when there is a newer version, and a press restarts into it.</p>
+<p>For HTML files and browser tabs it can use WebKitGTK, in a sandbox. That takes three packages: <code>libwebkit2gtk-4.1-0</code> (on Fedora <code>webkit2gtk4.1</code>), <code>bubblewrap</code> and <code>xdg-dbus-proxy</code>. Ubuntu 24.04 does not allow the sandbox by itself; the app says so and shows the command that does. Without it, the app draws HTML files itself, and tabs run in the server’s browser.</p>
+</div>
+</section>
+<section class="part">
+<h2>Light on the machine</h2>
+<div>
+<p>The app draws itself. It is not a web page in a window, and its server is inside, both written in Rust.</p>
+<table>
+<caption>On Linux, app and server together</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th></tr></thead>
+<tbody>
+{{row linux: Memory after the start = Memory after the start}}
+{{row linux: Memory at most, four at once = Memory while four agents answer}}
+{{row linux: Processor, four at once = Processor, four agents at once}}
+{{row linux: Started again, until nothing changes any more = Start, until nothing changes any more}}
+{{row linux: From key to letter, middle = From key to letter}}
+{{row linux: Words found in the thread of 30,000 items = Words found in a thread of 30,000 items}}
+{{row linux: Thread with a video, first time, until its first picture stands = First picture of a video in a thread}}
+</tbody>
+</table>
+<p>A selection from {{bench.day}}, on virtual machines without a graphics chip, the middle of {{bench.linux.rounds}} rounds. Bold is what is clearly better. <a href="/benchmarks">Every number, and how it is taken</a></p>
+</div>
+</section>
+<section class="part" id="server">
+<h2>On a server, without a screen</h2>
+<div>
+<p>Agents can work on a machine that stays on, x64 or arm64, while you use the app on another one or a browser on your phone:</p>
+<pre><code>curl -fsSL https://app.talialabs.dev/get | sh
+~/.local/bin/talia service install</code></pre>
+<p>The second line has systemd start talia with the machine. At first only that machine can reach it. On a network you trust, add <code>--lan</code> to the second line; <code>~/.local/bin/talia pair</code> then prints a link and a QR code for the other device. The <a href="https://github.com/talialabs/talia/blob/main/docs/running.md">guide on GitHub</a> has the other ways, and the <a href="/docs">docs</a> say what the first line does.</p>
+</div>
+</section>
+<section class="part">
+<h2>What is missing</h2>
+<div>
+<ul>
+<li>There is no package yet: no .deb, no Flatpak, nothing in the AUR.</li>
+<li>The app is not signed. Each <a href="https://github.com/talialabs/talia/releases">release</a> has a file <code>SHA256SUMS</code>, which shows that a download is whole, not who made it.</li>
+<li>We opened it on clean Ubuntu 22.04, Ubuntu 24.04 and Debian 12, on virtual screens, not yet on a real desktop. If it does not start on yours, <a href="https://github.com/talialabs/talia/issues">tell us</a>.</li>
+</ul>
+</div>
+</section>
+<section class="get">
+  <h2>Free, and yours to read.</h2>
+  <div>
+    <p>talia is <a href="/open-source">open source</a> under the MIT license, with no telemetry. It is an alpha that changes every day, so expect rough edges.</p>
+    <div class="act"><a class="go" href="/download/linux">Download for Linux</a><a class="go second" href="/download/mac">Mac</a></div>
+    <p class="note">For 64-bit Intel and AMD PCs. talia is not made by Anthropic or OpenAI. Claude Code and Codex are their products, and you need your own account.</p>
+  </div>
+</section>
