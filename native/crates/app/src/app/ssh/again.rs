@@ -20,6 +20,7 @@ use talia_native_client::{Signs, Wake};
 
 use super::super::notices::Notice;
 use super::super::{App, Main};
+use super::revive::{Asked, Revival};
 use super::{Behind, Purpose, State};
 
 /// No wait is longer. One that is, is of a clock that was set back.
@@ -50,6 +51,12 @@ pub(super) struct Look {
     /// Nothing came back while the client was connected. That is kept until the client has another
     /// sign (the line is only slow) or falls silent as well (it is dead).
     silent: Option<u64>,
+}
+
+impl Look {
+    pub(super) fn is_of(&self, environment_id: &str) -> bool {
+        self.id == environment_id
+    }
 }
 
 /// What follows from a connection's silence.
@@ -119,6 +126,60 @@ impl Tries {
         }
     }
 
+    /// The first try is at that time.
+    pub(super) fn from(at: Millis) -> Self {
+        let reason = Failure::over_ssh("The server is not reached.", OverSsh::Gone);
+        Self {
+            state: Standing::Waiting {
+                failures: 0,
+                reason,
+            },
+            at: Some(at),
+            ..Self::new()
+        }
+    }
+
+    /// Another try at that time, which is no failure.
+    pub(super) fn again_at(&mut self, at: Millis) {
+        let failures = match self.state {
+            Standing::Connecting { failures }
+            | Standing::Connected { failures }
+            | Standing::Waiting { failures, .. } => failures,
+            Standing::Blocked { .. } => 0,
+        };
+        *self = Self::from(at);
+        if let Standing::Waiting { failures: now, .. } = &mut self.state {
+            *now = failures;
+        }
+    }
+
+    /// The time of the next try has come.
+    pub(super) fn goes_on(&mut self, now: Millis) {
+        self.follow(Event::Due, now, 0.0);
+        self.tried = Some(now);
+    }
+
+    pub(super) fn up(&self) -> Option<Millis> {
+        self.up
+    }
+
+    pub(super) fn at(&self) -> Option<Millis> {
+        self.at
+    }
+
+    /// As it stands, with this for the reason.
+    pub(super) fn told(&self, why: &Failure) -> Told {
+        let mut state = self.state.clone();
+        if let Standing::Waiting { reason, .. } = &mut state {
+            *reason = why.clone();
+        }
+        Told {
+            state,
+            why: Some(why.clone()),
+            at: self.at,
+        }
+    }
+
     /// From the beginning, for the same end of the connection.
     pub(super) fn after(before: Option<&Self>) -> Self {
         Self {
@@ -163,7 +224,7 @@ impl Tries {
     }
 
     /// The connection ended. How long it was there.
-    fn ended(&mut self, now: Millis, chance: f64) -> Duration {
+    pub(super) fn ended(&mut self, now: Millis, chance: f64) -> Duration {
         let held = now - self.up.take().unwrap_or(now);
         let held = Duration::from_millis(u64::try_from(held).unwrap_or(0));
         let reason = Failure::over_ssh("The SSH connection ended.", OverSsh::Ended);
@@ -179,7 +240,7 @@ impl Tries {
         held
     }
 
-    fn failed(&mut self, reason: Failure, now: Millis, chance: f64) {
+    pub(super) fn failed(&mut self, reason: Failure, now: Millis, chance: f64) {
         self.tried = Some(now);
         let is_later = matches!(self.state, Standing::Connecting { failures } if failures > 0);
         // Once, so that somebody who comes and goes does not take the waits away.
@@ -202,7 +263,7 @@ impl Tries {
         matches!(self.state, Standing::Waiting { .. })
     }
 
-    fn is_due(&self, now: Millis) -> bool {
+    pub(super) fn is_due(&self, now: Millis) -> bool {
         self.is_waiting() && { self.at }.is_some_and(|at| at <= now || at - now > LONGEST)
     }
 }
@@ -611,8 +672,22 @@ impl App {
     /// client alone tries again then), or an update needs it.
     fn ssh_lets_go_of_dead(&mut self, environment_id: &str) -> bool {
         let lost = { self.ssh.tries.get(environment_id) }.and_then(|tries| tries.lost);
-        let is_new = lost.is_none_or(|lost| (0..LOST).contains(&(self.time() - lost)));
-        if is_new || self.ssh_is_used(environment_id) {
+        let now = self.time();
+        let is_new = lost.is_none_or(|lost| (0..LOST).contains(&(now - lost)));
+        // Its machine is being asked, or has said that nothing runs there.
+        let known = self.ssh.revivals.get_mut(environment_id);
+        let asked = known.map(|one| one.is_pressed()).unwrap_or_default();
+        let waits = match asked {
+            Asked::Waits { first } => {
+                if first {
+                    self.ssh_says_it_is_asked(environment_id);
+                }
+                true
+            }
+            Asked::NothingRuns => false,
+            Asked::NotKnown => is_new,
+        };
+        if waits || self.ssh_is_used(environment_id) {
             return false;
         }
         if let Some(held) = self.ssh.held.get_mut(environment_id) {
@@ -650,8 +725,12 @@ impl App {
             }
             let is_only = { self.machines.ways.get(&id) }.is_none_or(|ways| ways.len() < 2);
             let tries = self.ssh.tries.get(&id);
+            let is_linked = self.ssh.linked(&id);
+            let of_server = { self.ssh.revivals.get(&id) }
+                .filter(|_| is_only && is_lost && !is_offline)
+                .and_then(Revival::told);
             let told = tries
-                .filter(|_| is_only && !self.ssh.linked(&id))
+                .filter(|_| is_only && !is_linked)
                 .map(|tries| {
                     let mut told = Told {
                         state: tries.state.clone(),
@@ -666,7 +745,8 @@ impl App {
                         told.at = None;
                     }
                     told
-                });
+                })
+                .or(of_server);
             if let Some(main) = self.screen_of_mut(&id) {
                 changed |= main.told_of_ssh(told);
             }

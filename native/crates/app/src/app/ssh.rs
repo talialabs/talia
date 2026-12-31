@@ -8,6 +8,7 @@
 
 pub(crate) mod again;
 mod replace;
+mod revive;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -223,6 +224,8 @@ pub struct State {
     tries: HashMap<String, again::Tries>,
     /// The machines whose last connection had no question for the person.
     unasked: HashSet<String>,
+    /// The machines that are connected and whose server is not reached.
+    revivals: HashMap<String, revive::Revival>,
     /// The connections that are asked whether they still are.
     looks: Vec<again::Look>,
     /// How long one of them has for its answer. A test's.
@@ -421,6 +424,7 @@ impl State {
         self.due.clear();
         self.tries.clear();
         self.looks.clear();
+        self.revivals.clear();
         self.replaced.clear();
         let held = std::mem::take(&mut self.held);
         if !held.is_empty() {
@@ -1025,6 +1029,9 @@ impl App {
         self.ssh.trouble.remove(environment_id);
         self.ssh.behind.remove(environment_id);
         self.ssh.tries.remove(environment_id);
+        if let Some(one) = self.ssh.revivals.remove(environment_id) {
+            one.is_let_go();
+        }
         if let Some(main) = self.screen_of_mut(environment_id) {
             main.told_of_ssh(None);
         }
@@ -1045,6 +1052,9 @@ impl App {
     /// A machine that was removed: the server this app started there is stopped, or the person
     /// is told that it still runs.
     pub(super) fn ssh_drop(&mut self, environment_id: &str) {
+        if let Some(one) = self.ssh.revivals.get(environment_id) {
+            one.is_removed();
+        }
         let Some((target, saved, link)) = self.ssh_end(environment_id) else {
             return;
         };
@@ -1335,7 +1345,9 @@ impl App {
             }
             changed = true;
         }
-        let due = [self.ssh_when_needed(), self.ssh_begins_due()];
+        let (revives, new) = self.ssh_revives();
+        changed |= new;
+        let due = [self.ssh_when_needed(), self.ssh_begins_due(), revives];
         if let Some(due) = due.into_iter().flatten().min() {
             tx.wake_at_unix_key(WAITS, due);
         }

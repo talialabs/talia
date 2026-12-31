@@ -37,15 +37,37 @@ serving() {
 # Whether the server that runs is one that this app started.
 own_one() { alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = "$(field pid)" ]; }
 
+# A start that may take longer than it is waited for: its process is named here until it is ready or
+# has ended.
+starting=$own/starting.pid
+begun() {
+  with=$(cat "$starting" 2>/dev/null)
+  [ -n "$with" ] && kill -0 "$with" 2>/dev/null && serving "$with"
+}
+if [ -f "$starting" ]; then
+  with=$(cat "$starting")
+  if [ -n "$with" ] && [ "$with" = "$(field pid)" ]; then
+    echo "$with" >"$own/server.pid"
+    rm -f "$starting"
+  elif ! kill -0 "$with" 2>/dev/null; then
+    rm -f "$starting"
+  fi
+fi
+
+# How the program with the number $1 was called. Nothing where that cannot be told.
+words_of() {
+  # Small machines have no `ps`, or one without these options.
+  words=$(ps -ww -p "$1" -o command= 2>/dev/null)
+  [ -n "$words" ] || words=$({ tr '\0' ' ' <"/proc/$1/cmdline"; } 2>/dev/null)
+  printf %s "$words"
+}
+
 # Whether the program that the file $1 names is there and is called with $2. One of which nothing
 # can be told counts.
 at_work() {
   with=$(cat "$1" 2>/dev/null)
   [ -n "$with" ] && kill -0 "$with" 2>/dev/null || return 1
-  # Small machines have no `ps`, or one without these options.
-  words=$(ps -ww -p "$with" -o command= 2>/dev/null)
-  [ -n "$words" ] || words=$({ tr '\0' ' ' <"/proc/$with/cmdline"; } 2>/dev/null)
-  case $words in
+  case $(words_of "$with") in
   "" | *" $2"*) return 0 ;;
   esac
   return 1
@@ -57,6 +79,10 @@ replacing() { at_work "$base/userdata/self-update.pid" "service "; }
 
 # Only a server that this app started is stopped.
 if [ "$mode" = stop ]; then
+  if begun; then
+    kill "$(cat "$starting")"
+    rm -f "$starting"
+  fi
   if own_one; then
     # Not to be told (a `ps` without -p): nothing is killed, and the record stays.
     if ! serving "$(field pid)"; then
@@ -175,10 +201,62 @@ machine, and start talia again."
   exit 0
 fi
 
+# The server is away and the connection is not. It is started again only when it surely crashed: it
+# takes its record away when it is stopped, and one that crashed or was killed cannot. "seen" starts
+# none from here on.
+if [ "$mode" = revive ]; then
+  if replacing || at_work "$own/update.pid" "update "; then
+    echo talia-updating
+    exit 0
+  fi
+  pid=$(field pid)
+  mode=seen
+  crashed=
+  if begun; then
+    # That one is waited for.
+    mode=fresh
+  elif [ ! -e "$record" ]; then
+    echo talia-was-stopped
+    exit 0
+  elif [ -z "$pid" ]; then
+    echo talia-unsure
+    exit 0
+  elif ! alive; then
+    crashed=yes
+  elif [ "$(cat "$own/server.pid" 2>/dev/null)" = "$pid" ]; then
+    # Its number may be another program's by now.
+    case $(words_of "$pid") in
+    *" serve "*) ;;
+    "")
+      # Not to be told, or it ended just now: the next look says.
+      echo talia-unsure
+      exit 0
+      ;;
+    *) crashed=yes ;;
+    esac
+  fi
+  if [ -n "$crashed" ]; then
+    if [ "$(cat "$own/server.pid" 2>/dev/null)" != "$pid" ]; then
+      echo talia-not-own
+      exit 0
+    fi
+    # Who asks it twice to stop, or kills it while it stops, wants it stopped: the record stays then.
+    # A start that failed before it was ready says "stopping" too, and wrote no record of its own.
+    if awk 'BEGIN{r=1} /listening on /{r=0;s=0} /ready on /{r=1} /stopping$/{s=r}
+      /asked to stop twice/{s=1} END{exit !s}' "$log" 2>/dev/null; then
+      echo talia-was-stopped
+      exit 0
+    fi
+    # The last it said, for the person. What a new one says comes after it.
+    tail -n 20 "$log" 2>/dev/null | sed 's/^/talia-before /'
+    mode=fresh
+  fi
+fi
+
 # The program that was putting another version in the server's place was killed on the way: the rest
 # is done first, so that a version that does not start still makes room for the one before. It does
 # nothing where a server was ready since. An older talia does not know how.
-if { [ "$mode" = fresh ] || ! alive; } && ! replacing && grep -Eq \
+if { [ "$mode" = fresh ] || { [ "$mode" != seen ] && ! alive; }; } && ! replacing && ! begun && grep -Eq \
   '"status":"(pending|begun|installed|going-back)"' "$base/userdata/self-update.json" 2>/dev/null; then
   nohup "$program" service finish-left "$base" >>"$log" 2>&1 </dev/null &
   rest=$!
@@ -204,7 +282,7 @@ done
 [ "$waited" -gt 0 ] && serving "$(field pid)" && mode=keep
 
 # "fresh" starts one although the record names a process that runs: it is no server.
-if [ "$mode" = fresh ] || ! alive; then
+if [ "$mode" = fresh ] || { [ "$mode" != seen ] && ! alive; }; then
   if replacing; then
     echo talia-updating
     exit 0
@@ -214,12 +292,19 @@ if [ "$mode" = fresh ] || ! alive; then
     umask 077
     mkdir -p "$own" && : >>"$log"
   )
-  nohup "$program" serve --base-dir "$base" --host 127.0.0.1 --no-browser >>"$log" 2>&1 </dev/null &
-  started=$!
+  if begun; then
+    started=$(cat "$starting")
+  else
+    nohup "$program" serve --base-dir "$base" --host 127.0.0.1 --no-browser >>"$log" 2>&1 </dev/null &
+    started=$!
+    echo "$started" >"$starting"
+  fi
   waited=0
   while [ "$waited" -lt 60 ]; do
     if alive && [ "$(field pid)" = "$started" ]; then
       echo "$started" >"$own/server.pid"
+      rm -f "$starting"
+      echo talia-started
       break
     fi
     # Ended: another server has the data, or it cannot start.

@@ -117,7 +117,27 @@ there), a refusal before everything:
   up to 20 seconds. "Retry now" replaces it at once.
 - What a last connection asked is forgotten with the app: after a start an unknown failure is final until a press, as without a network
   behind a `ProxyCommand`.
-- A server there that has ended while `ssh` still runs is started again by a press only; upstream does it with each try.
+- A server that is not reached for 5 seconds while its `ssh` runs: the machine is asked over that connection, with no new sign-in
+  (`remote.sh revive`, `app/ssh/revive.rs`), what became of it.
+  - It crashed, and this app had started it (`server.pid` names the process of the record): it is started again. A server takes
+    `server-runtime.json` away when it is stopped, by a signal too; one that crashed, was killed or lost its power cannot. A process
+    number that another program has by now counts as gone.
+  - There is no record, or its log has `stopping` or `asked to stop twice` after its last `listening on`: it ended in order, as when somebody
+    stops it (or when it lost its data to another one). That is said, and only a press starts it. `stopping` counts only after `ready on`:
+    a start that fails before says it too, and the record is still the one of the server that crashed. With a log level that leaves these lines out, a server that was killed while it stopped counts as crashed.
+    So does one that a person ended with `kill -9`.
+  - Another app started it, or nothing sure can be told: the same.
+  - All of these are said, and count, only with the second such answer in a row, 10 seconds later: a service or the other app may be starting it.
+    A press is kept until then, and also while a start runs, which it says. A service
+    that needs longer than that may still lose the data to the server that a press starts.
+  - A start is named in `starting.pid` until it is ready, also when that takes longer than the 60 seconds that it is waited for. Whoever asks
+    meanwhile waits for the same one. A server that is there again is followed to its port.
+  - An update is under way: it is waited for.
+  - The waits between two starts grow as those above, and begin anew once the server was reached for 30 seconds. The reason is shown.
+  - Two servers cannot run beside each other: a second one ends at the lock on the data.
+  - Not when the machine is switched off, removed, reached another way, or without a network.
+  - Upstream starts a server at each try of its client, also one that was stopped. So does talia still when `ssh` itself had ended, as after a
+    restart of the machine: then it is a new connection.
 - A program in the `ssh` settings that signs in itself (`ProxyCommand`, an agent that asks) may ask at each try: the app cannot see it.
 
 ### An update of the server there

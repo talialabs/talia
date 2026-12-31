@@ -181,7 +181,61 @@ impl Machines {
         assert!(ended.expect("kill").success());
     }
 
-    fn serving(&self) -> Option<u32> {
+    /// The server there is gone from one moment to the next, as one that crashed or that the system
+    /// ended for want of memory.
+    pub(crate) fn crash_server(&self) {
+        let pid = self.serving().expect("a server there").to_string();
+        let ended = std::process::Command::new("kill")
+            .args(["-9", &pid])
+            .status();
+        assert!(ended.expect("kill").success());
+    }
+
+    /// The program there does this instead, from its next start on.
+    pub(crate) fn breaks_program(&self, script: &str) {
+        let talia = self.there().join(".local/share/talia-app/talia");
+        std::fs::remove_file(&talia).expect("the link");
+        std::fs::write(&talia, script).expect("the program");
+        std::fs::set_permissions(&talia, std::fs::Permissions::from_mode(0o755))
+            .expect("a program");
+    }
+
+    /// The next server there starts only once the file `goes` is there. The number of its process is
+    /// in the file `begun` until then. It gives up after a minute.
+    pub(crate) fn holds_starts(&self) {
+        self.breaks_program(&format!(
+            "#!/bin/sh\ncd '{}' || exit 1\necho $$ >begun.part\nmv begun.part begun\nleft=600\n\
+             while [ ! -e goes ] && [ $left -gt 0 ]; do sleep 0.1; left=$((left - 1)); done\n\
+             [ -e goes ] && exec '{}' \"$@\"\n",
+            self.there().display(),
+            server_program().display(),
+        ));
+    }
+
+    /// The server is started there by somebody else, as by its service.
+    pub(crate) fn serves_again(&self) -> std::process::Child {
+        let there = self.there();
+        let mut server = std::process::Command::new(server_program());
+        server.args(["serve", "--host", "127.0.0.1", "--no-browser", "--base-dir"]);
+        server.arg(there.join(".talia")).current_dir(&there);
+        server.env_clear().env("HOME", &there);
+        server.env("PATH", "/usr/bin:/bin");
+        server.env("GIT_CONFIG_NOSYSTEM", "1");
+        server.env("GIT_ALLOW_PROTOCOL", "file:ssh");
+        server.env("TALIA_AGENT_SCOPES", "");
+        let null = std::process::Stdio::null;
+        server.stdin(null()).stdout(null()).stderr(null());
+        server.spawn().expect("a server")
+    }
+
+    /// The program there is talia again.
+    pub(crate) fn mends_program(&self) {
+        let talia = self.there().join(".local/share/talia-app/talia");
+        std::fs::remove_file(&talia).expect("the program");
+        std::os::unix::fs::symlink(server_program(), talia).expect("a link");
+    }
+
+    pub(crate) fn serving(&self) -> Option<u32> {
         self.serving_in("there")
     }
 

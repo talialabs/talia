@@ -53,6 +53,12 @@ pub enum OverSsh {
     HostKey,
     OtherServer,
     NoProgram,
+    /// The connection is there, and the server there crashed.
+    Crashed,
+    /// The same, and the server ended in order, as when somebody stops it.
+    Stopped,
+    /// The same, and it is not known why the server is gone, or not this app's to start it.
+    Gone,
     Unknown,
 }
 
@@ -158,6 +164,9 @@ impl Cause {
                 OverSsh::HostKey => "ssh_host_key",
                 OverSsh::OtherServer => "ssh_other_server",
                 OverSsh::NoProgram => "ssh_no_talia",
+                OverSsh::Crashed => "ssh_server_crashed",
+                OverSsh::Stopped => "ssh_server_stopped",
+                OverSsh::Gone => "ssh_server_gone",
                 OverSsh::Unknown => "ssh_unknown",
             },
         }
@@ -291,7 +300,12 @@ impl Failure {
     pub fn over_ssh(words: impl Into<String>, how: OverSsh) -> Self {
         let hop = match how {
             OverSsh::NoNetwork => Hop::Device,
-            OverSsh::Updating | OverSsh::OtherServer | OverSsh::NoProgram => Hop::Machine,
+            OverSsh::Updating
+            | OverSsh::OtherServer
+            | OverSsh::NoProgram
+            | OverSsh::Crashed
+            | OverSsh::Stopped
+            | OverSsh::Gone => Hop::Machine,
             _ => Hop::Ssh,
         };
         Self {

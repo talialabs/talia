@@ -349,6 +349,18 @@ fn entry(
             };
             let words = (!waits_for_ssh || why.is_none()).then(|| words.to_owned());
             (words, then)
+        })
+        .or_else(|| {
+            let is_away = !matches!(connection, Some(Connection::Connected { .. }));
+            let (words, again) =
+                { app.ssh.server_gone(id) }.filter(|_| is_away && !(waits_for_ssh && refused))?;
+            let then = if again {
+                "It is tried again by itself."
+            } else {
+                "It is not started by itself."
+            };
+            let words = (!waits_for_ssh || why.is_none()).then(|| words.to_owned());
+            Some((words, Some(then)))
         });
     let shut = app.own_way_words(machine, why.map(|(_, why)| why.words.as_str()));
     let begins = id.to_owned();
