@@ -2,7 +2,6 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
-use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
 use talia_native::pull_checks_scenes::{activity, detail};
@@ -168,7 +167,7 @@ fn stroke(runtime: &mut Runtime<App>, key: Key) {
 fn a_way_of_merging_is_chosen_with_the_keys_alone() {
     for press in [Key::Text(" ".to_owned()), Key::Enter] {
         let mut runtime = scene("pull-checks-rows");
-        // Opened and closed with the mouse, which leaves the keyboard on the button.
+        // Scrolled to with the mouse, and closed by a press beside the menu.
         reach(&mut runtime, "pull-methods");
         reach(&mut runtime, "pull-methods");
         for (down, method) in [(false, "Merge"), (true, "Squash and merge")] {
@@ -195,12 +194,22 @@ fn escape_closes_the_ways_of_merging_also_when_their_button_is_gone() {
     let mut runtime = scene("pull-checks-rows");
     reach(&mut runtime, "pull-methods");
     assert!(main_of(&runtime).pull_methods_open());
-    runtime.update(|app: &mut App, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.choose_pull_tab(Tab::Timeline);
-    });
+    // Somebody told the host to merge it by itself: words stand where the button was.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    let mut waits = detail();
+    waits["autoMergeEnabled"] = true.into();
+    waits["updatedAt"] = "2027-01-01T00:00:00Z".into();
+    for (method, answer) in [
+        ("pullRequests.invalidate", json!(null)),
+        ("pullRequests.detail", waits),
+        ("pullRequests.activity", activity()),
+    ] {
+        issues_scenes::answer(main, method, Ok(answer));
+    }
     settle(&mut runtime);
     assert!(runtime.find("pull-methods").is_none());
+    assert!(main_of(&runtime).pull_methods_open());
     stroke(&mut runtime, Key::Escape);
     assert!(!main_of(&runtime).pull_methods_open());
     let at = held(&runtime).unwrap_or_default();

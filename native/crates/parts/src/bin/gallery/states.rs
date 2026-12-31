@@ -10,6 +10,7 @@ use rune::{Align, El, Side, Tx, col, el, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
 use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::{self, At};
 use talia_native_parts::switch::{Size, Switch};
@@ -47,6 +48,11 @@ pub enum Piece {
     },
     Icon {
         variant: Variant,
+    },
+    Link {
+        tone: Tone,
+        words: &'static str,
+        disabled: bool,
     },
     /// The box of a row that is itself the checkbox.
     Mark {
@@ -236,6 +242,16 @@ pub fn view(page: &Gallery) -> El {
             .label(PIECE),
         Piece::Icon { variant } => IconButton::new(&super::CHEVRON, PIECE)
             .variant(variant)
+            .build(paint),
+        Piece::Link {
+            tone,
+            words,
+            disabled,
+        } => Link::new(words)
+            .tone(tone)
+            .icon(&super::CHEVRON)
+            .disabled(disabled)
+            .name(PIECE)
             .build(paint),
         Piece::Mark { on } => row()
             .role("button")
@@ -489,6 +505,43 @@ fn buttons(stories: &mut Vec<Story>) {
     ] {
         stories.push(story(name, BOX, piece(muted), moves(act, 50.0)));
     }
+}
+
+fn links(stories: &mut Vec<Story>) {
+    const BOX: (f32, f32) = (104.0, 44.0);
+    let of = |tone, words, disabled| Piece::Link {
+        tone,
+        words,
+        disabled,
+    };
+    for (name, tone) in [
+        ("default", Tone::Default),
+        ("muted", Tone::Muted),
+        ("destructive", Tone::Destructive),
+        ("picker", Tone::Picker),
+    ] {
+        for (look_name, look) in LOOKS {
+            stories.push(story(
+                format!("link-{name}-{look_name}"),
+                BOX,
+                piece(of(tone, "Send it", false)),
+                Then::Still(look),
+            ));
+        }
+        stories.push(story(
+            format!("link-{name}-disabled"),
+            BOX,
+            piece(of(tone, "Send it", true)),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let long = "What it does takes more words than there is room for";
+    stories.push(story(
+        "link-long-narrow-pointer",
+        (160.0, 44.0),
+        piece(of(Tone::Default, long, false)),
+        Then::Still(Look::Pointer),
+    ));
 }
 
 fn boxes(stories: &mut Vec<Story>) {
@@ -930,6 +983,7 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     let mut stories = Vec::new();
     switches(&mut stories);
     buttons(&mut stories);
+    links(&mut stories);
     boxes(&mut stories);
     lines(&mut stories);
     menus(&mut stories);

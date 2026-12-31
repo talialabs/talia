@@ -13,6 +13,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | --- | --- | --- |
 | a button with words | `button::Button`. `Default` for the one thing to do here, at most one in a card or dialog; `Secondary` for "Cancel" beside it; `Outline` in rows and settings; `Ghost` in toolbars; `Destructive` only where it deletes at once, as in the question before it | `ui/button.tsx` |
 | an icon alone | `button::IconButton`, with a name | `ui/button.tsx` |
+| words alone that are pressed | `link::Link`: a line under the pointer, no room around it | `ui/button.tsx`, `link` |
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
@@ -31,7 +32,7 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 | Part | In the web app |
 | --- | --- |
 | a dialog, and a question before something is done | `ui/dialog.tsx`, `ui/alert-dialog.tsx` |
-| the icon buttons of the sidebar, the thread and the composer; words alone that are pressed | `ui/button.tsx` |
+| the icon buttons of the thread and the composer | `ui/button.tsx` |
 | the icon of a project | `ProjectFavicon.tsx` |
 
 **Ordered, not there yet.** Take that part, it is coming. Copy no place that is there today: none of the
@@ -146,7 +147,7 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 | colours that are typed, also black and white seen through | 149 in 68 | `colour` |
 | dialogs | 71 in 65 | `dialog` |
 | radios and their groups, and buttons by hand that stay pressed | 85 in 47 | `choice` |
-| buttons | 453 in 180 | `buttons_by_hand.txt` |
+| buttons | 432 in 177 | `buttons_by_hand.txt` |
 | menus, lists to choose from and their rows | 83 in 31 | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an

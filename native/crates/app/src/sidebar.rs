@@ -24,6 +24,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::fold;
 use talia_native_parts::list::{self, Moves, Rows};
 use talia_native_parts::values::{USUAL, even};
@@ -52,7 +53,7 @@ use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
 use crate::logo;
-use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::{keycap, keys_of};
 use crate::project_setup_view::icon;
@@ -348,7 +349,6 @@ pub(crate) fn hide(look: &Look, main: &Main) -> El {
         "hide-sidebar",
         &icons::SIDEBAR,
         "Hide sidebar",
-        true,
         |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.sidebar_hidden = true;
@@ -379,7 +379,6 @@ fn rail(main: &Main, look: &Look) -> El {
             "show-sidebar",
             &icons::SIDEBAR,
             "Show sidebar",
-            true,
             |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = false;
@@ -413,32 +412,17 @@ pub(crate) fn tool(
     key: &str,
     sign: &'static Icon,
     name: &str,
-    usable: bool,
     press: fn(&mut App, &mut Tx),
     help: String,
 ) -> El {
-    let button = el()
-        .key(key)
+    IconButton::new(sign, name)
+        .variant(Variant::GhostMuted)
         .help(help)
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .label(name)
-        .child(icon(sign, 16.0).color(if usable {
-            look.muted
-        } else {
-            look.muted.alpha(0.4)
-        }));
-    if usable {
-        let button = button.hover_fill(look.hover).focusable(true);
-        button
-            .press_on_return()
-            .keyboard_focus_only()
-            .on_press(press)
-    } else {
-        button.aria_disabled(true)
-    }
+        .build(look.paint())
+        .key(key)
+        .press_on_return()
+        .keyboard_focus_only()
+        .on_press(press)
 }
 
 fn search(app: &App, look: &Look, main: &Main) -> El {
@@ -458,18 +442,14 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
     if !main.thread_query().is_empty() {
         // The kit's own cross is no stop of Tab: this one is, as the web app's button is.
         field = field.trailing(
-            row()
+            IconButton::new(&icons::CLOSE, "Clear thread search")
+                .size(Square::Micro)
+                .variant(Variant::GhostMuted)
+                .icon_size(12.0)
+                .build(look.paint())
                 .key(find_view::CLEAR)
-                .role("button")
-                .label("Clear thread search")
-                .focusable(true)
                 .press_on_return()
                 .preserve_focus_on_press(true)
-                .size(20.0, 20.0)
-                .center()
-                .radius(6.0)
-                .hover_fill(look.hover)
-                .child(icon(&icons::CLOSE, 14.0).color(look.muted))
                 .on_press(|app: &mut App, tx: &mut Tx| app.clear_search(tx)),
         );
     }
@@ -504,7 +484,6 @@ pub(crate) fn new_thread(look: &Look, main: &Main) -> El {
         "new-thread",
         &icons::SQUARE_PEN,
         "New thread",
-        true,
         |app, tx| app.new_thread_asked(tx.mods().shift, tx),
         hint(main, "New thread", new_thread_keys),
     )
@@ -1930,27 +1909,20 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
-/// A plain button of this app. Tab reaches it, and Return and Space press it.
+/// A plain button of this app, seen on every ground: a page, a card, the pill over the message
+/// field. Tab reaches it, and Return and Space press it.
 pub fn button(
     look: &Look,
     key: &str,
     words: &str,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
-    el().key(key)
-        .role("button")
-        .label(words)
-        .focusable(true)
+    Button::new(words)
+        .variant(Variant::Secondary)
+        .build(look.paint())
+        .key(key)
         .press_on_return()
         .keyboard_focus_only()
         .self_start()
-        .h(28.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .border(1.0, look.line)
-        .fill(look.panel)
-        .hover(look.hover)
         .on_press(press)
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
 }
