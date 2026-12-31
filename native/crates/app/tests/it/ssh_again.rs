@@ -390,6 +390,34 @@ fn a_connection_that_died_in_a_sleep_is_made_again_without_a_press() {
     assert!(machines.log().contains("nothing comes through it"));
 }
 
+/// A message that comes more than half a second after the wake counts as a sign of life, so the
+/// client still takes itself for connected when the question whether the server is there is answered.
+#[test]
+fn a_connection_that_died_after_one_more_message_is_made_again_too() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.ssh.silence = Some(Duration::from_secs(3));
+    until(&mut runtime, "the machine's first messages", |runtime| {
+        let shell = runtime.state.main().map(|main| &main.view.shell);
+        shell.is_some_and(|shell| shell.loaded && !shell.copied)
+    });
+    let tries = machines.sign_ins();
+    machines.goes_silent("late");
+    runtime.state.woke(Wake::Slept);
+    until(&mut runtime, "the look", |runtime| {
+        !runtime.state.ssh.is_looking()
+    });
+    assert!(connected(&runtime), "the message did not come");
+    assert!(runtime.state.ssh.linked(&id), "the client still hears it");
+    until(&mut runtime, "the end", |runtime| {
+        !runtime.state.ssh.linked(&id)
+    });
+    passes(250);
+    until(&mut runtime, "the connection", |runtime| {
+        connected(runtime) && runtime.state.ssh.linked(&id)
+    });
+    assert_eq!(machines.sign_ins(), tries + 1);
+}
+
 /// The question whether it is there gets no answer in time, and the client still hears its server.
 #[test]
 fn a_slow_line_keeps_its_connection() {

@@ -2,7 +2,7 @@
 # Stands in for `ssh`: no network. The other machine is a folder of the test's own, what is run
 # there is run here with that folder as home, and the questions are those of `scenario.json`
 # beside this file.
-import fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile
+import fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, time
 
 here = os.path.dirname(os.path.abspath(__file__))
 scenario = json.load(open(os.path.join(here, "scenario.json")))
@@ -168,14 +168,29 @@ def silent(which):
         return False
 
 
-mute = silent("new")
+mute = silent("new") or silent("late")
+# Since when something that the app sent is held up.
+held = None
+
+
+def holds(ready):
+    """`slow`: an answer takes over half a second, once for each connection. `late`: so does the one
+    message that still comes over what was open before, and it is the last."""
+    global held
+    if not silent("slow") and not silent("late"):
+        return False
+    if held is None and 0 in ready:
+        held = time.monotonic()
+    return held is None or time.monotonic() < held + 0.6
+
+
 while True:
     ready, _, _ = select.select(list(ends), [], [], 0.2)
     try:
         os.kill(through, 0)
     except ProcessLookupError:
         sys.exit(255)
-    if mute or silent("all"):
+    if mute or silent("all") or holds(ready):
         # What is there to read stays there.
         select.select([], [], [], 0.05)
         continue
@@ -185,3 +200,4 @@ while True:
             sys.exit(0)
         while piece:
             piece = piece[os.write(ends[end], piece) :]
+        mute = mute or (end != 0 and silent("late"))
