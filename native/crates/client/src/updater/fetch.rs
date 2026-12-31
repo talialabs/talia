@@ -24,6 +24,7 @@ use super::place::{Folder, failed};
 use super::unpack::{self, LIMITS, Limits, Sum};
 use super::{Failure, Package, Ready, versions};
 use crate::releases;
+use crate::proxy;
 use crate::transport::{self, Trust};
 
 /// A release's files are below this and its tag.
@@ -127,9 +128,11 @@ async fn get(source: &Source, mut url: Url) -> Result<Response<Incoming>, Failur
             return Err(Failure::Address);
         }
         let asked = async {
-            let socket = transport::open(&url, &source.trust)
-                .await
-                .map_err(unreachable)?;
+            let socket = transport::open(&url, &source.trust).await;
+            let socket = socket.map_err(|error| match proxy::Fault::of(&error) {
+                Some(_) => Failure::Proxy,
+                None => Failure::Unreachable,
+            })?;
             let made = hyper::client::conn::http1::handshake(TokioIo::new(socket)).await;
             let (mut sender, connection) = made.map_err(unreachable)?;
             tokio::spawn(connection);

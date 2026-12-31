@@ -1156,7 +1156,7 @@ impl Keys {
         let checking = async {
             let (socket, cut) = transport::open_to_cut(&url, &trust)
                 .await
-                .map_err(|error| failed(&error))?;
+                .map_err(|error| Unopened::Failed(HttpError::unopened(origin, &error).into()))?;
             let (mut sender, connection) =
                 hyper::client::conn::http1::handshake(TokioIo::new(socket))
                     .await

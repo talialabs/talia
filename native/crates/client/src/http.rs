@@ -33,6 +33,9 @@ pub(crate) const PROTOCOL: i64 = 2;
 pub enum HttpError {
     #[error("{0} cannot be reached: {1}")]
     Unreachable(String, String),
+    /// The proxy of this computer is away or does not lead there: the words say which.
+    #[error("{0}")]
+    Proxy(String),
     /// Nothing was sent: the words say why.
     #[error("{0}")]
     NotSent(String),
@@ -100,6 +103,16 @@ fn is_without_connect(refusal: &[u8]) -> bool {
     refusal.is_some_and(|refusal| refusal["_tag"] == "TaliaConnectOutageError")
 }
 
+impl HttpError {
+    /// There is no connection to `origin`.
+    pub(crate) fn unopened(origin: &str, error: &std::io::Error) -> Self {
+        match crate::proxy::Fault::of(error) {
+            Some(fault) => Self::Proxy(fault.to_string()),
+            None => Self::Unreachable(origin.to_owned(), error.to_string()),
+        }
+    }
+}
+
 /// The body of an answer that says yes.
 pub(crate) fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
     match status {
@@ -158,7 +171,7 @@ async fn send_whole(
     let answer = async {
         let socket = transport::open(url, trust)
             .await
-            .map_err(|error| failed(&error))?;
+            .map_err(|error| HttpError::unopened(origin, &error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
             .await
             .map_err(|error| failed(&error))?;
@@ -359,7 +372,7 @@ async fn web_answer(
         // A name and password in the address are not sent.
         let socket = transport::open(&url, trust)
             .await
-            .map_err(|error| failed(&error))?;
+            .map_err(|error| HttpError::unopened(&origin, &error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
             .await
             .map_err(|error| failed(&error))?;

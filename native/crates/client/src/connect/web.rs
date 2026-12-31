@@ -61,6 +61,8 @@ pub(super) enum NoAnswer {
     /// Why, as the system says it.
     Unreachable(String),
     Silent,
+    /// The proxy of this computer, in its own words.
+    Proxy(String),
 }
 
 impl NoAnswer {
@@ -69,6 +71,7 @@ impl NoAnswer {
         match self {
             Self::Unreachable(_) => Refusal::unreachable(),
             Self::Silent => Refusal::silent(),
+            Self::Proxy(why) => Refusal::by_a_proxy(why).out(),
         }
     }
 
@@ -90,6 +93,7 @@ impl NoAnswer {
                 Refusal::machine_away(&format!("The machine cannot be reached: {why}."))
             }
             Self::Silent => Refusal::machine_away("The machine did not answer in time."),
+            Self::Proxy(why) => Refusal::by_a_proxy(why),
         }
     }
 }
@@ -155,6 +159,7 @@ pub(super) async fn ask(
             body,
         }),
         Err(HttpError::Silent) => Err(NoAnswer::Silent),
+        Err(HttpError::Proxy(why)) => Err(NoAnswer::Proxy(why)),
         Err(HttpError::Unreachable(_, why)) => Err(NoAnswer::Unreachable(why)),
         Err(error) => Err(failed(&error)),
     }

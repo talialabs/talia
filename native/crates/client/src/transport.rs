@@ -27,7 +27,7 @@ use tokio_rustls::TlsConnector;
 use url::Url;
 
 use crate::internet::{Internet, Witness};
-use crate::proxy::{self, Way};
+use crate::proxy::{self, Proxies, Proxy, Way};
 
 /// An open connection, encrypted or not.
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -136,9 +136,7 @@ pub struct Trust {
     /// What hears of the connections instead of the program's own.
     #[cfg(test)]
     heard: Internet,
-    /// The proxies of this computer in a test.
-    #[cfg(test)]
-    proxies: Vec<Way>,
+    proxies: Proxies,
 }
 
 /// Over what a connection really goes, by the numbers of its ends and not by a name.
@@ -374,27 +372,43 @@ impl Trust {
 
     /// The proxies to try one after the other for an encrypted address; empty when none is to be used.
     /// Never for one that goes over something ([`Over`]): that is told by the numbers of its ends,
-    /// which a proxy hides.
-    async fn proxies(&self, host: &str, port: u16) -> Vec<Way> {
+    /// which a proxy hides. With where the name leads, if that is known by then: it is looked up
+    /// meanwhile, so that who has no proxy waits for nothing.
+    async fn ways(&self, host: &str, port: u16) -> (Vec<Way>, Option<There>) {
         if self.over.is_some() || proxy::is_near(host) {
-            return Vec::new();
+            return (Vec::new(), None);
         }
-        #[cfg(test)]
-        let ways = self.proxies.clone();
-        #[cfg(not(test))]
-        let ways = proxy::ways_to(host, port).await;
-        if ways.iter().all(Option::is_none) {
-            return Vec::new();
+        let network = self.internet().network();
+        let asks = self.proxies.ways_to(host, port, network);
+        // Behind a proxy names outside are often not known here at all.
+        if self.proxies.is_outside(host, network) {
+            return (asks.await, None);
         }
-        // A name can lead to a machine at home or in the tailnet. Behind a proxy names outside are
-        // often not known here at all.
-        let known = tokio::time::timeout(LOOKING, self.addresses(host, port)).await;
-        let known = known.ok().and_then(Result::ok).unwrap_or_default();
+        let (mut asks, mut looks) = (pin!(asks), pin!(self.addresses(host, port)));
+        let mut there = None;
+        let ways = loop {
+            tokio::select! {
+                ways = &mut asks => break ways,
+                found = &mut looks, if there.is_none() => there = Some(found),
+            }
+        };
+        if ways.is_empty() {
+            let there = match there {
+                Some(there) => there,
+                None => looks.await,
+            };
+            return (ways, Some(there));
+        }
+        if there.is_none() {
+            there = tokio::time::timeout(LOOKING, looks).await.ok();
+        }
+        // A name can lead to a machine at home or in the tailnet, and to a number outside as well.
         let is_near = |one: &SocketAddr| proxy::is_near_number(one.ip());
-        if !known.is_empty() && known.iter().all(is_near) {
-            return Vec::new();
+        if matches!(&there, Some(Ok(all)) if all.iter().any(is_near)) {
+            return (Vec::new(), there);
         }
-        ways
+        self.proxies.leads_outside(host, network);
+        (ways, None)
     }
 
     /// The system's certificates and this one (DER), which a test has made.
@@ -465,8 +479,16 @@ impl Trust {
 const IDLE: Duration = Duration::from_secs(30);
 const PROBE_EVERY: Duration = Duration::from_secs(10);
 const PROBES: u32 = 3;
-/// How long a name is looked up here before the proxy is told it.
+/// How long a name is still looked up here once it is known that there is a proxy, which is told it.
 const LOOKING: Duration = Duration::from_secs(1);
+/// A connection to a proxy is there after this, or it is away. Shorter than all who wait for a server,
+/// so that they hear what it is.
+const REACHES: Duration = Duration::from_secs(4);
+/// And it leads on after this. It may have to reach the other end first.
+const LEADS: Duration = Duration::from_secs(8);
+
+/// Where a name leads.
+type There = io::Result<Vec<SocketAddr>>;
 
 /// An IPv6 address has brackets in a URL and none anywhere else.
 fn host_of(url: &Url) -> String {
@@ -516,24 +538,34 @@ async fn open_there(
     let host = host_of(url);
     let cut = Cut::default();
     let port = port_of(url);
-    let tried = trust.internet().tries(url, trust.witness);
-    let ways = if encrypted {
-        trust.proxies(&host, port).await
+    let (ways, there) = if encrypted {
+        trust.ways(&host, port).await
     } else {
-        Vec::new()
+        (Vec::new(), None)
     };
-    let socket: Box<dyn Stream> = if ways.is_empty() {
-        let dialed = dial(&host, port, trust.over, trust).await;
+    // What the proxies were asked for is over by now: that wait says nothing of the internet.
+    let tried = trust.internet().tries(url, trust.witness);
+    let is_led = !ways.is_empty();
+    let socket: Box<dyn Stream> = if is_led {
+        // Nor does a proxy that is silent.
+        tried.ends(None);
+        let led = lead(&host, port, ways, trust, &cut).await?;
+        trust.internet().answered(url);
+        led
+    } else {
+        let dialed = async {
+            let there = match there {
+                Some(there) => there?,
+                None => trust.addresses(&host, port).await?,
+            };
+            dial_to(there, trust.over, trust).await
+        };
+        let dialed = dialed.await;
         tried.ends(answered(&dialed));
         Box::new(Line {
             socket: dialed?,
             cut: cut.clone(),
         })
-    } else {
-        let led = lead(&host, port, &ways, trust, &cut).await;
-        // One that says no, or is not there, says nothing of the internet.
-        tried.ends(led.is_ok().then_some(true));
-        led?
     };
     #[cfg(test)]
     let encrypted = encrypted && !trust.bare;
@@ -542,59 +574,97 @@ async fn open_there(
     }
     let name = ServerName::try_from(host).map_err(io::Error::other)?;
     let connector = TlsConnector::from(trust.config()?);
-    let secured = connector.connect(name, socket).await?;
-    Ok((Box::new(secured), cut))
+    let secured = connector.connect(name, socket).await;
+    let secured = secured.map_err(|error| if is_led { behind_a_proxy(error) } else { error });
+    Ok((Box::new(secured?), cut))
+}
+
+/// Another beginning of the address would not help there.
+fn behind_a_proxy(error: io::Error) -> io::Error {
+    let failure = error.get_ref().and_then(|inner| inner.downcast_ref());
+    if !matches!(failure, Some(rustls::Error::InvalidMessage(_))) {
+        return error;
+    }
+    let words = "What answered through the proxy that is set on this computer does not speak TLS.";
+    io::Error::new(error.kind(), words)
 }
 
 /// A connection by the first of these ways that leads there. The proxy was told the name and the port.
 async fn lead(
     host: &str,
     port: u16,
-    ways: &[Way],
+    ways: Vec<Way>,
     trust: &Trust,
     cut: &Cut,
 ) -> io::Result<Box<dyn Stream>> {
-    let line = |socket| Line {
-        socket,
-        cut: cut.clone(),
-    };
-    // Else it reads as if the machine were meant.
-    let of_the_proxy = |error: io::Error| {
-        let (kind, error) = (error.kind(), in_words(error));
-        let words = format!("The proxy that is set on this computer is not reached. {error}");
-        io::Error::new(kind, words)
-    };
-    let mut failed = io::ErrorKind::NotFound.into();
-    for way in ways {
-        let led = async {
-            let Some(proxy) = way else {
-                let socket = dial(host, port, None, trust).await?;
-                return Ok::<Box<dyn Stream>, io::Error>(Box::new(line(socket)));
-            };
-            let socket = dial(&proxy.host, proxy.port, None, trust).await;
-            let socket = socket.map_err(of_the_proxy)?;
-            let mut socket: Box<dyn Stream> = if proxy.is_encrypted() {
-                let name = ServerName::try_from(proxy.host.clone()).map_err(io::Error::other)?;
-                let connector = TlsConnector::from(trust.config()?);
-                let secured = connector.connect(name, line(socket)).await;
-                Box::new(secured.map_err(of_the_proxy)?)
-            } else {
-                Box::new(line(socket))
-            };
-            proxy.leads_to(&mut socket, host, port).await?;
-            Ok(socket)
+    let is_alone = ways.len() == 1;
+    // Of the first one that failed: what comes after it only stands in for it.
+    let mut failed = None;
+    for way in trust.proxies.in_turn(ways) {
+        let led: io::Result<Box<dyn Stream>> = match &way {
+            Way::Barred(why) => Err(proxy::barred(why)),
+            Way::Through(proxy) => through(proxy, host, port, trust, cut).await,
+            Way::Direct => dial(host, port, None, trust).await.map(|socket| {
+                let cut = cut.clone();
+                Box::new(Line { socket, cut }) as Box<dyn Stream>
+            }),
         };
-        match led.await {
+        let error = match led {
             Ok(led) => return Ok(led),
-            Err(error) => failed = error,
+            Err(error) => error,
+        };
+        if proxy::Fault::of(&error).is_some_and(proxy::Fault::says_no) {
+            return Err(error);
         }
+        if let Way::Through(proxy) = &way
+            && !is_alone
+        {
+            trust.proxies.is_bad(proxy);
+        }
+        failed = failed.or(Some(error));
     }
-    Err(failed)
+    Err(failed.unwrap_or_else(|| io::ErrorKind::NotFound.into()))
+}
+
+async fn through(
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+    trust: &Trust,
+    cut: &Cut,
+) -> io::Result<Box<dyn Stream>> {
+    let reaching = async {
+        let line = Line {
+            socket: dial(&proxy.host, proxy.port, None, trust).await?,
+            cut: cut.clone(),
+        };
+        if !proxy.is_encrypted() {
+            return Ok::<Box<dyn Stream>, io::Error>(Box::new(line));
+        }
+        let name = ServerName::try_from(proxy.host.clone()).map_err(io::Error::other)?;
+        let connector = TlsConnector::from(trust.config()?);
+        let secured: Box<dyn Stream> = Box::new(connector.connect(name, line).await?);
+        Ok(secured)
+    };
+    let reached = tokio::time::timeout(REACHES, reaching).await;
+    let reached = reached.map_err(|_| proxy::silent())?;
+    let mut socket = reached.map_err(|error| proxy::away(&in_words(error)))?;
+    let led = tokio::time::timeout(LEADS, proxy.leads_to(&mut socket, host, port)).await;
+    led.map_err(|_| proxy::silent())??;
+    Ok(socket)
 }
 
 /// A connection that goes `over` this alone. Nothing was sent on it.
 async fn dial(host: &str, port: u16, over: Option<Over>, trust: &Trust) -> io::Result<TcpStream> {
-    let mut addresses = trust.addresses(host, port).await?;
+    dial_to(trust.addresses(host, port).await?, over, trust).await
+}
+
+/// The same to the first of these that answers.
+async fn dial_to(
+    mut addresses: Vec<SocketAddr>,
+    over: Option<Over>,
+    trust: &Trust,
+) -> io::Result<TcpStream> {
     let refused = |words: &str| io::Error::new(io::ErrorKind::PermissionDenied, words);
     let not_over_it = || refused("It is not reached over Tailscale now.");
     // The numbers that are looked at here are the ones that are called.
@@ -842,10 +912,11 @@ mod tests {
             .await
             .expect("a port");
         let there = listener.local_addr().expect("an address");
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
         tokio::spawn(async move {
-            let (socket, _) = listener.accept().await.expect("a call");
-            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-            let _ = acceptor.accept(socket).await;
+            while let Ok((socket, _)) = listener.accept().await {
+                let _ = acceptor.accept(socket).await;
+            }
         });
         (there, made.to_vec())
     }
@@ -931,8 +1002,7 @@ mod tests {
                 });
             }
         });
-        let proxy = crate::proxy::Proxy::read(&at.to_string());
-        (Some(proxy.expect("one")), told)
+        (at.to_string(), told)
     }
 
     #[tokio::test]
@@ -941,7 +1011,7 @@ mod tests {
         let (proxy, mut told) = a_proxy(there).await;
         let trust = Trust {
             also: vec![made.into()],
-            proxies: vec![proxy],
+            proxies: Proxies::of_a_shell(&proxy),
             ..Trust::default()
         };
         let outside = SocketAddr::from(([192, 0, 2, 7], 443));
@@ -955,35 +1025,120 @@ mod tests {
             Some("CONNECT workshop.example.net:443 HTTP/1.1")
         );
 
-        // This one is at home, whatever its name.
-        let port = there.port();
-        trust.lead(
-            "workshop.example.net",
-            &[SocketAddr::from(([127, 0, 0, 1], port))],
-        );
-        let _ = open(&url, &trust).await;
+        // This one is at home, whatever its name, also when it has a number outside as well.
+        let at_home = SocketAddr::from(([127, 0, 0, 1], there.port()));
+        for leads in [&[at_home][..], &[at_home, outside]] {
+            trust.internet().new_network();
+            trust.lead("workshop.example.net", leads);
+            let _ = open(&url, &trust).await;
+        }
+        trust.internet().new_network();
         trust.lead("workshop.example.net", &[outside]);
         assert!(
             trust
                 .over(Over::Other)
-                .proxies("workshop.example.net", 443)
+                .ways("workshop.example.net", 443)
                 .await
+                .0
                 .is_empty()
         );
-        assert!(trust.proxies("192.168.1.20", 443).await.is_empty());
+        assert!(trust.ways("192.168.1.20", 443).await.0.is_empty());
         assert!(told.try_recv().is_err(), "the proxy heard of none of these");
 
-        // Nothing goes around a proxy that is not there.
+        // Nothing goes around a proxy that is not there, nor around one that cannot be used.
         let gone = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let at = gone.local_addr().expect("an address").to_string();
         drop(gone);
+        for (said, words) in [
+            (at.as_str(), "is not reached"),
+            ("socks4://127.0.0.1:1080", "cannot be used"),
+            ("http://somebody:12#ss@127.0.0.1:3128", "cannot be used"),
+        ] {
+            let trust = Trust {
+                proxies: Proxies::of_a_shell(said),
+                ..trust.clone()
+            };
+            // Where it would go otherwise somebody listens.
+            trust.lead("workshop.example.net", &[outside]);
+            trust.lead("somebody", &[]);
+            let why = open(&url, &trust).await.err().expect("no way");
+            assert!(proxy::Fault::of(&why).is_some(), "{why}");
+            assert!(why.to_string().contains(words), "{said}: {why}");
+        }
+    }
+
+    const WORKSHOP: &str = "https://workshop.example.net";
+
+    /// A computer whose desktop names these for each address outside.
+    fn with_proxies(said: &[String]) -> Trust {
         let trust = Trust {
-            proxies: vec![crate::proxy::Proxy::read(&at)],
-            ..trust
+            proxies: Proxies::of_a_desktop(said),
+            witness: Some(Witness::Connect),
+            ..Trust::default()
         };
+        let outside = SocketAddr::from(([192, 0, 2, 7], 443));
         trust.lead("workshop.example.net", &[outside]);
-        let why = open(&url, &trust).await.err().expect("not there");
-        assert!(why.to_string().contains("proxy"), "{why}");
+        trust
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_proxy_that_is_silent_is_told_from_the_server_and_from_the_internet() {
+        let trust = with_proxies(&["http://silent.example.org:3128".to_owned()]);
+        // Nobody says where it is.
+        trust.lead("silent.example.org", &[]);
+        let url = Url::parse(WORKSHOP).expect("an address");
+        let began = Instant::now();
+        let why = open(&url, &trust).await.err().expect("no way");
+        assert!(proxy::Fault::of(&why).is_some(), "{why}");
+        assert!(why.to_string().contains("did not answer in time"), "{why}");
+        let took = began.elapsed();
+        assert!(took >= REACHES && took < REACHES + LOOKING, "{took:?}");
+        // With the other witness silent as well it would be gone.
+        trust.internet().silent_releases();
+        assert!(trust.internet().gone_for().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_next_proxy_is_tried_after_one_that_is_away() {
+        let (there, made) = answers_with((2100, 1, 1)).await;
+        let (second, mut told) = a_proxy(there).await;
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let first = gone.local_addr().expect("an address");
+        drop(gone);
+        let mut trust = with_proxies(&[format!("http://{first}"), format!("http://{second}")]);
+        trust.also = vec![made.into()];
+        let url = Url::parse(WORKSHOP).expect("an address");
+        for _ in 0..2 {
+            assert!(open(&url, &trust).await.is_ok());
+            assert!(told.recv().await.is_some());
+        }
+        // The setting itself says that it may go direct then.
+        let trust = with_proxies(&[format!("http://{first}"), "direct://".to_owned()]);
+        trust.lead("workshop.example.net", &[there]);
+        let (ways, _) = trust.ways("workshop.example.net", 443).await;
+        assert!(ways.is_empty(), "that is this computer");
+        let ways = vec![Way::read(&first.to_string()), Way::Direct];
+        let cut = Cut::default();
+        assert!(lead("workshop.example.net", 443, ways, &trust, &cut).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn what_a_proxy_says_no_to_goes_no_other_way() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let at = listener.local_addr().expect("an address");
+        tokio::spawn(async move {
+            while let Ok((mut from, _)) = listener.accept().await {
+                let _ = from.write_all(b"HTTP/1.1 403 No\r\n\r\n").await;
+                let _ = from.read_u8().await;
+            }
+        });
+        let (there, _) = answers_with((2100, 1, 1)).await;
+        let (second, mut told) = a_proxy(there).await;
+        let trust = with_proxies(&[format!("http://{at}"), format!("http://{second}")]);
+        let url = Url::parse(WORKSHOP).expect("an address");
+        let why = open(&url, &trust).await.err().expect("a no");
+        assert!(why.to_string().contains("(403)"), "{why}");
+        assert!(told.try_recv().is_err());
     }
 
     /// Without a certificate in them there is an error.

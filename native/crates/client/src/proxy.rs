@@ -1,36 +1,59 @@
 //! The proxy of this computer: which one leads to an address outside, and the way through it. The web
 //! app has this from its browser, which follows the system's settings.
 //!
-//! On Linux the desktop is asked for the address (the portal `ProxyResolver`, which knows the settings
-//! of GNOME and KDE and runs their scripts), else the variables count that a shell has. A Mac is
-//! asked for its settings; the script of one that has only that (PAC) is not run, and such a computer
-//! goes direct as before.
+//! On Linux the desktop is asked for the address (the portal `ProxyResolver`, which also runs the
+//! scripts of GNOME's settings), and the variables count that a shell has where the desktop has no
+//! proxy set. A Mac is asked for its settings; the script of one that has only that (PAC) is not run,
+//! and such a computer goes direct as before.
 //!
 //! Only what is encrypted goes through a proxy ([`crate::transport`]): it is told a name and a port and
 //! sees nothing of what is said. This computer, those of its networks and Tailscale's are never
 //! behind one ([`is_near`]).
+//!
+//! Nothing goes around a proxy that is set: one that cannot be used, that is away or says no is a
+//! failure with a [`Fault`]. Only what the settings themselves name after it is tried.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::IpAddr;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
+use tokio::sync::watch;
 use tokio::time::Instant;
 use url::Url;
 
 use crate::outside::percent_decoded;
 use crate::transport::{is_at_home, is_tailscales};
 
-/// How long the desktop may take to say it. Usually some milliseconds.
-#[cfg(all(unix, not(target_os = "macos")))]
-const ASKING: Duration = Duration::from_secs(1);
-/// A system that did not say it is not asked again sooner.
-const NOT_AGAIN: Duration = Duration::from_secs(10);
+/// How long the system may take to say it. Usually some milliseconds, but a script (PAC) may have to
+/// be loaded first.
+#[cfg(all(not(test), unix, not(target_os = "macos")))]
+const SYSTEM: Duration = Duration::from_secs(8);
+/// After this it is looked whether a proxy is set at all. If not, nothing waits for the answer.
+const QUICK: Duration = Duration::from_millis(100);
+/// How long a program of the system's may take to print a setting.
+#[cfg(all(not(test), unix))]
+const PRINTS: Duration = Duration::from_secs(1);
+/// What was said of an address counts this long, in the same network.
+const HOLDS: Duration = Duration::from_secs(10);
+/// A system that has no proxy set and does not answer is not asked again sooner.
+const HANGS: Duration = Duration::from_mins(5);
+/// A name that did not lead to a machine at home is not looked up again sooner.
+const OUTSIDE: Duration = Duration::from_mins(1);
+/// A proxy that was not reached is tried after the others for this long, as Chromium does
+/// (`kDefaultRetryDelay` in `net/proxy_resolution/proxy_list.cc`).
+const BAD: Duration = Duration::from_mins(5);
 /// The head of a proxy's answer is not longer.
 const LONGEST_HEAD: usize = 16 * 1024;
+
+const UNUSABLE: &str = "The proxy that is set on this computer cannot be used: talia knows HTTP, \
+    HTTPS and SOCKS 5 proxies. In a password the signs #, / and ? have to be written as %23, %2F and \
+    %3F.";
+const LATE: &str = "This computer did not say in time which proxy it uses.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -50,12 +73,73 @@ pub(crate) struct Proxy {
     login: Option<(String, String)>,
 }
 
-/// One after the other is tried. None goes direct.
-pub(crate) type Way = Option<Proxy>;
+/// One after the other is tried.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// The settings name this themselves.
+    Direct,
+    Through(Proxy),
+    /// There is a proxy and it cannot be used, which these words say. Nothing goes around it.
+    Barred(&'static str),
+}
+
+impl Way {
+    pub(crate) fn read(said: &str) -> Self {
+        Proxy::read(said).map_or(Self::Barred(UNUSABLE), Self::Through)
+    }
+}
+
+/// What went wrong at the proxy, or on the way to it: whoever was meant has no part in it. It is what
+/// an [`io::Error`] holds.
+#[derive(Debug, thiserror::Error)]
+#[error("{words}")]
+pub(crate) struct Fault {
+    words: String,
+    says_no: bool,
+}
+
+impl Fault {
+    pub(crate) fn of(error: &io::Error) -> Option<&Self> {
+        error.get_ref()?.downcast_ref()
+    }
+
+    /// It was reached and does not lead there. That is its owner's word: no other way is tried, as in
+    /// browsers.
+    pub(crate) fn says_no(&self) -> bool {
+        self.says_no
+    }
+
+    fn error(kind: io::ErrorKind, words: String, says_no: bool) -> io::Error {
+        io::Error::new(kind, Self { words, says_no })
+    }
+}
+
+fn refused(why: &str) -> io::Error {
+    let words = format!("The proxy that is set on this computer {why}.");
+    Fault::error(io::ErrorKind::ConnectionRefused, words, true)
+}
+
+pub(crate) fn barred(words: &str) -> io::Error {
+    Fault::error(io::ErrorKind::Unsupported, words.to_owned(), false)
+}
+
+/// There is no connection to it, for this reason.
+pub(crate) fn away(error: &io::Error) -> io::Error {
+    let why = error.to_string();
+    let why = why.trim_end_matches('.');
+    let words = format!("The proxy that is set on this computer is not reached: {why}.");
+    Fault::error(error.kind(), words, false)
+}
+
+pub(crate) fn silent() -> io::Error {
+    let words = "The proxy that is set on this computer did not answer in time.";
+    Fault::error(io::ErrorKind::TimedOut, words.to_owned(), false)
+}
 
 impl Proxy {
     /// As it stands in a variable, or as the system says it. None for one of a kind that is not spoken
-    /// here.
+    /// here, and for one with more in it than belongs there: a `#` or `/` that a password has as it is
+    /// makes the name before it the host.
     pub(crate) fn read(said: &str) -> Option<Self> {
         let said = said.trim();
         let url = if said.contains("://") {
@@ -64,6 +148,10 @@ impl Proxy {
             Url::parse(&format!("http://{said}"))
         };
         let url = url.ok()?;
+        let is_bare = matches!(url.path(), "" | "/");
+        if !is_bare || url.query().is_some() || url.fragment().is_some() {
+            return None;
+        }
         let (kind, port) = match url.scheme() {
             "http" => (Kind::Http, 80),
             "https" => (Kind::Https, 443),
@@ -93,10 +181,18 @@ impl Proxy {
     where
         L: AsyncRead + AsyncWrite + Unpin,
     {
-        match self.kind {
+        let led = match self.kind {
             Kind::Http | Kind::Https => self.connects(line, host, port).await,
             Kind::Socks => self.relays(line, host, port).await,
-        }
+        };
+        led.map_err(|error| match error.kind() {
+            _ if Fault::of(&error).is_some() => error,
+            io::ErrorKind::UnexpectedEof => {
+                let words = "The proxy that is set on this computer hung up.";
+                Fault::error(error.kind(), words.to_owned(), false)
+            }
+            _ => away(&error),
+        })
     }
 
     async fn connects<L>(&self, line: &mut L, host: &str, port: u16) -> io::Result<()>
@@ -122,7 +218,7 @@ impl Proxy {
         // One by one: what comes after the head is the other end's.
         while !head.ends_with(b"\r\n\r\n") {
             if head.len() == LONGEST_HEAD {
-                return Err(refused("answers something else".to_owned()));
+                return Err(refused("answers something else"));
             }
             head.push(line.read_u8().await?);
         }
@@ -131,9 +227,9 @@ impl Proxy {
         let status = status.and_then(|rest| rest.split_whitespace().nth(1)?.parse::<u16>().ok());
         match status {
             Some(200..=299) => Ok(()),
-            Some(407) => Err(refused("wants a name and a password".to_owned())),
-            Some(status) => Err(refused(format!("does not lead there ({status})"))),
-            None => Err(refused("answers something else".to_owned())),
+            Some(407) => Err(refused("wants a name and a password")),
+            Some(status) => Err(refused(&format!("does not lead there ({status})"))),
+            None => Err(refused("answers something else")),
         }
     }
 
@@ -142,7 +238,7 @@ impl Proxy {
     where
         L: AsyncRead + AsyncWrite + Unpin,
     {
-        let too_long = |_| refused("cannot be told a name of this length".to_owned());
+        let too_long = |_| refused("cannot be told a name of this length");
         let methods: &[u8] = match self.login {
             Some(_) => &[5, 2, 0, 2],
             None => &[5, 1, 0],
@@ -164,13 +260,11 @@ impl Proxy {
                 let mut taken = [0; 2];
                 line.read_exact(&mut taken).await?;
                 if taken[1] != 0 {
-                    return Err(refused(
-                        "does not take the name and the password".to_owned(),
-                    ));
+                    return Err(refused("does not take the name and the password"));
                 }
             }
-            ([5, _], _) => return Err(refused("wants a name and a password".to_owned())),
-            _ => return Err(refused("answers something else".to_owned())),
+            ([5, _], _) => return Err(refused("wants a name and a password")),
+            _ => return Err(refused("answers something else")),
         }
         let mut asks = vec![5, 1, 0];
         match host.parse::<IpAddr>() {
@@ -193,26 +287,19 @@ impl Proxy {
         let mut answer = [0; 4];
         line.read_exact(&mut answer).await?;
         if answer[0] != 5 || answer[1] != 0 {
-            return Err(refused(format!("does not lead there ({})", answer[1])));
+            return Err(refused(&format!("does not lead there ({})", answer[1])));
         }
         // The address that it has for this, which is of no use.
         let rest = match answer[3] {
             1 => 4,
             4 => 16,
             3 => usize::from(line.read_u8().await?),
-            _ => return Err(refused("answers something else".to_owned())),
+            _ => return Err(refused("answers something else")),
         };
         let mut rest = vec![0; rest + 2];
         line.read_exact(&mut rest).await?;
         Ok(())
     }
-}
-
-fn refused(why: String) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::ConnectionRefused,
-        format!("The proxy that is set on this computer {why}."),
-    )
 }
 
 /// Whether the name or number is one of this computer or of the networks it is in. A name without a dot
@@ -230,20 +317,202 @@ pub(crate) fn is_near_number(ip: IpAddr) -> bool {
     ip.is_loopback() || ip.is_unspecified() || is_at_home(ip) || is_tailscales(ip)
 }
 
-/// The ways to this `https` or `wss` address that are set on this computer. None when nothing is.
-pub(crate) async fn ways_to(host: &str, port: u16) -> Vec<Way> {
-    if is_near(host) {
-        return Vec::new();
+/// What the settings of the system say of an address.
+enum Said {
+    /// One after the other; empty and [`Way::Direct`] alone are the same.
+    Ways(Vec<Way>),
+    /// There are none, or nobody who could tell.
+    Nobody,
+    /// There is somebody who did not answer in time.
+    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "a Mac runs no script for it"))]
+    Late,
+}
+
+/// How a computer says which proxies it has. May take a while: not for a thread that others need.
+trait Asks: Send + Sync {
+    fn system(&self, host: &str, port: u16) -> Said;
+    /// Whether the system's settings name a proxy at all, for whichever addresses.
+    fn is_set(&self) -> bool;
+    fn variable(&self, name: &str) -> Option<String>;
+}
+
+/// One address, and what was said of it. None until then.
+struct Question {
+    at: Instant,
+    answer: watch::Receiver<Option<Vec<Way>>>,
+}
+
+#[derive(Default)]
+struct Known {
+    /// Counts the networks, as [`crate::internet::Internet::network`]: the next one has its own proxy.
+    network: u64,
+    asked: HashMap<(String, u16), Question>,
+    outside: HashMap<String, Instant>,
+    bad: HashMap<(String, u16), Instant>,
+    hangs: Option<Instant>,
+}
+
+/// The proxies of this computer, with what is remembered of them. A clone is the same one.
+#[derive(Clone)]
+pub(crate) struct Proxies {
+    asks: Arc<dyn Asks>,
+    known: Arc<Mutex<Known>>,
+}
+
+impl Default for Proxies {
+    /// Those of this computer; in a test there are none.
+    #[cfg(not(test))]
+    fn default() -> Self {
+        static SHARED: std::sync::OnceLock<Proxies> = std::sync::OnceLock::new();
+        let shared = SHARED.get_or_init(|| Self::of(Arc::new(Computer)));
+        shared.clone()
     }
-    let host = host.to_owned();
-    let asked = tokio::task::spawn_blocking(move || {
-        let of_the_system = system(&host, port);
-        if of_the_system.iter().any(Option::is_some) {
-            return of_the_system;
+
+    #[cfg(test)]
+    fn default() -> Self {
+        Self::of(Arc::new(tests::Made::default()))
+    }
+}
+
+impl Proxies {
+    fn of(asks: Arc<dyn Asks>) -> Self {
+        Self {
+            asks,
+            known: Arc::default(),
         }
-        of_variables(|name| std::env::var(name).ok(), &host, port)
-    });
-    asked.await.unwrap_or_default()
+    }
+
+    /// A computer on which a shell has this `https_proxy`, or none.
+    #[cfg(test)]
+    pub(crate) fn of_a_shell(https_proxy: &str) -> Self {
+        Self::of(Arc::new(tests::Made::with(&[("https_proxy", https_proxy)])))
+    }
+
+    /// One whose desktop names these for each address, as the portal does.
+    #[cfg(test)]
+    pub(crate) fn of_a_desktop(said: &[String]) -> Self {
+        Self::of(Arc::new(tests::Made::says(of_the_portal(said))))
+    }
+
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn known_in(&self, network: u64) -> MutexGuard<'_, Known> {
+        let mut known = self.known();
+        if known.network != network {
+            *known = Known {
+                network,
+                ..Known::default()
+            };
+        }
+        known
+    }
+
+    /// The ways to this `https` or `wss` address that are set on this computer. None when nothing is.
+    /// It is asked once for all who want to know at the same time, and goes on when they give up.
+    pub(crate) async fn ways_to(&self, host: &str, port: u16, network: u64) -> Vec<Way> {
+        if is_near(host) {
+            return Vec::new();
+        }
+        let mut answer = {
+            let mut known = self.known_in(network);
+            known.asked.retain(|_, one| one.at.elapsed() < HOLDS);
+            let asked = known.asked.entry((host.to_owned(), port));
+            let asked = asked.or_insert_with(|| {
+                let (tells, answer) = watch::channel(None);
+                let this = self.clone();
+                let host = host.to_owned();
+                tokio::spawn(async move { this.finds_out(&host, port, &tells).await });
+                Question {
+                    at: Instant::now(),
+                    answer,
+                }
+            });
+            asked.answer.clone()
+        };
+        let said = answer.wait_for(Option::is_some).await;
+        said.ok().and_then(|said| said.clone()).unwrap_or_default()
+    }
+
+    async fn finds_out(&self, host: &str, port: u16, tells: &watch::Sender<Option<Vec<Way>>>) {
+        let hung = { self.known().hangs }.is_some_and(|at| at.elapsed() < HANGS);
+        let said = if hung && !self.is_set().await {
+            Said::Nobody
+        } else {
+            let (asks, name) = (Arc::clone(&self.asks), host.to_owned());
+            let mut system = tokio::task::spawn_blocking(move || asks.system(&name, port));
+            match tokio::time::timeout(QUICK, &mut system).await {
+                Ok(said) => said.unwrap_or(Said::Nobody),
+                Err(_) => {
+                    if !self.is_set().await {
+                        self.known().hangs = Some(Instant::now());
+                        tells.send_replace(Some(self.of_the_variables(host, port)));
+                    }
+                    let said = system.await.unwrap_or(Said::Nobody);
+                    if !matches!(said, Said::Late) {
+                        self.known().hangs = None;
+                    }
+                    said
+                }
+            }
+        };
+        let is_direct = |ways: &[Way]| ways.iter().all(|way| *way == Way::Direct);
+        let ways = match said {
+            Said::Ways(ways) if !is_direct(&ways) => ways,
+            // The desktop says the same for an address that is left out and where nothing is set.
+            Said::Ways(_) => {
+                let own = self.of_the_variables(host, port);
+                if own.is_empty() || self.is_set().await {
+                    Vec::new()
+                } else {
+                    own
+                }
+            }
+            Said::Late if self.is_set().await => vec![Way::Barred(LATE)],
+            Said::Nobody | Said::Late => self.of_the_variables(host, port),
+        };
+        tells.send_replace(Some(ways));
+    }
+
+    fn of_the_variables(&self, host: &str, port: u16) -> Vec<Way> {
+        of_variables(|name| self.asks.variable(name), host, port)
+    }
+
+    async fn is_set(&self) -> bool {
+        let asks = Arc::clone(&self.asks);
+        let is_set = tokio::task::spawn_blocking(move || asks.is_set());
+        is_set.await.unwrap_or_default()
+    }
+
+    /// Whether it was looked up lately that this name does not lead to a machine at home.
+    pub(crate) fn is_outside(&self, host: &str, network: u64) -> bool {
+        let known = self.known_in(network);
+        { known.outside.get(host) }.is_some_and(|at| at.elapsed() < OUTSIDE)
+    }
+
+    pub(crate) fn leads_outside(&self, host: &str, network: u64) {
+        let mut known = self.known_in(network);
+        known.outside.retain(|_, at| at.elapsed() < OUTSIDE);
+        known.outside.insert(host.to_owned(), Instant::now());
+    }
+
+    /// Those that were not reached lately come last.
+    pub(crate) fn in_turn(&self, mut ways: Vec<Way>) -> Vec<Way> {
+        let mut known = self.known();
+        known.bad.retain(|_, at| at.elapsed() < BAD);
+        ways.sort_by_key(|way| match way {
+            Way::Through(proxy) => known.bad.contains_key(&(proxy.host.clone(), proxy.port)),
+            Way::Direct | Way::Barred(_) => false,
+        });
+        ways
+    }
+
+    /// This one was not reached.
+    pub(crate) fn is_bad(&self, proxy: &Proxy) {
+        let at = (proxy.host.clone(), proxy.port);
+        self.known().bad.insert(at, Instant::now());
+    }
 }
 
 /// What the variables say that shells and their programs go by.
@@ -260,92 +529,184 @@ fn of_variables(variable: impl Fn(&str) -> Option<String>, host: &str, port: u16
     if but.any(|one| is_left_out(one, host, port)) {
         return Vec::new();
     }
-    Proxy::read(&said).map(Some).into_iter().collect()
+    vec![Way::read(&said)]
 }
 
-/// Whether an entry of `NO_PROXY` means this host: `example.org` and `.example.org` all under it too.
+/// Whether an entry of `NO_PROXY` means this host: `example.org` and `.example.org` all under it too,
+/// `203.0.113.0/24` all numbers of a network, `[2001:db8::7]` one with or without a port behind it.
 fn is_left_out(entry: &str, host: &str, port: u16) -> bool {
     if entry == "*" {
         return true;
     }
-    let entry = match entry.rsplit_once(':') {
-        Some((name, of)) if !name.contains(':') => {
-            if of.parse::<u16>() != Ok(port) {
-                return false;
-            }
-            name
-        }
-        _ => entry,
+    if let Some((network, bits)) = entry.split_once('/') {
+        let network = network.trim_matches(['[', ']']).parse();
+        return match (network, bits.parse(), host.parse()) {
+            (Ok(network), Ok(bits), Ok(ip)) => is_within(ip, network, bits),
+            _ => false,
+        };
+    }
+    let (entry, of) = match entry.rsplit_once(':') {
+        // The last part of a number without brackets is no port.
+        Some((name, of)) if !name.contains(':') || name.ends_with(']') => (name, Some(of)),
+        _ => (entry, None),
     };
+    if of.is_some_and(|of| of.parse::<u16>() != Ok(port)) {
+        return false;
+    }
+    let entry = entry.trim_matches(['[', ']']);
+    if let (Ok(entry), Ok(ip)) = (entry.parse::<IpAddr>(), host.parse::<IpAddr>()) {
+        return entry == ip;
+    }
     let name = entry.trim_start_matches('*').trim_start_matches('.');
     let (name, host) = (name.to_ascii_lowercase(), host.to_ascii_lowercase());
     let above = host.strip_suffix(name.as_str());
     !name.is_empty() && above.is_some_and(|above| above.is_empty() || above.ends_with('.'))
 }
 
-/// When the system was last asked in vain.
-static IN_VAIN: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// What the system says, one after the other to be tried.
-fn system(host: &str, port: u16) -> Vec<Way> {
-    let mut in_vain = IN_VAIN.lock().unwrap_or_else(PoisonError::into_inner);
-    if in_vain.is_some_and(|at| at.elapsed() < NOT_AGAIN) {
-        return Vec::new();
+/// Whether the first `bits` of both are the same.
+fn is_within(ip: IpAddr, network: IpAddr, bits: u32) -> bool {
+    match (ip, network) {
+        (IpAddr::V4(ip), IpAddr::V4(network)) if bits <= 32 => {
+            (ip.to_bits() ^ network.to_bits()).leading_zeros() >= bits
+        }
+        (IpAddr::V6(ip), IpAddr::V6(network)) if bits <= 128 => {
+            (ip.to_bits() ^ network.to_bits()).leading_zeros() >= bits
+        }
+        _ => false,
     }
-    let said = asks_the_system(host, port);
-    *in_vain = said.is_none().then(Instant::now);
-    said.unwrap_or_default()
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
-fn asks_the_system(host: &str, port: u16) -> Option<Vec<Way>> {
-    let at = if host.contains(':') {
-        format!("https://[{host}]:{port}/")
-    } else {
-        format!("https://{host}:{port}/")
+/// This one.
+#[cfg(not(test))]
+struct Computer;
+
+#[cfg(all(not(test), unix, not(target_os = "macos")))]
+impl Asks for Computer {
+    fn system(&self, host: &str, port: u16) -> Said {
+        let at = if host.contains(':') {
+            format!("https://[{host}]:{port}/")
+        } else {
+            format!("https://{host}:{port}/")
+        };
+        let asked = rune_dbus::Connection::session_timeout(SYSTEM).and_then(|bus| {
+            bus.call::<_, Vec<String>>(
+                Some("org.freedesktop.portal.Desktop"),
+                "/org/freedesktop/portal/desktop",
+                Some("org.freedesktop.portal.ProxyResolver"),
+                "Lookup",
+                &(at.as_str(),),
+                SYSTEM,
+            )
+        });
+        match asked {
+            Ok(said) => Said::Ways(of_the_portal(&said)),
+            Err(rune_dbus::Error::TimedOut) => Said::Late,
+            Err(_) => Said::Nobody,
+        }
+    }
+
+    fn is_set(&self) -> bool {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        if desktop.split(':').any(|one| one.eq_ignore_ascii_case("KDE")) {
+            let home = || Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".config"));
+            let folder = std::env::var_os("XDG_CONFIG_HOME").map(Into::into).or_else(home);
+            let said = folder.and_then(|folder| std::fs::read_to_string(folder.join("kioslaverc")).ok());
+            return said.is_some_and(|said| is_set_in_kde(&said));
+        }
+        // GNOME, and all that go by its settings.
+        let mode = printed("gsettings", &["get", "org.gnome.system.proxy", "mode"]);
+        mode.is_some_and(|mode| !matches!(mode.trim(), "" | "'none'"))
+    }
+
+    fn variable(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+}
+
+#[cfg(all(not(test), target_os = "macos"))]
+impl Asks for Computer {
+    fn system(&self, host: &str, _: u16) -> Said {
+        match printed("/usr/sbin/scutil", &["--proxy"]) {
+            Some(said) => of_scutil(&said, host),
+            None => Said::Nobody,
+        }
+    }
+
+    fn is_set(&self) -> bool {
+        // An address that nobody leaves out.
+        matches!(self.system("", 443), Said::Ways(_))
+    }
+
+    fn variable(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+}
+
+#[cfg(all(not(test), not(unix)))]
+impl Asks for Computer {
+    fn system(&self, _: &str, _: u16) -> Said {
+        Said::Nobody
+    }
+
+    fn is_set(&self) -> bool {
+        false
+    }
+
+    fn variable(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+}
+
+/// What a small program of the system's prints, if it does so in time.
+#[cfg(all(not(test), unix))]
+fn printed(program: &str, arguments: &[&str]) -> Option<String> {
+    use std::io::Read as _;
+    use std::process::Stdio;
+
+    let mut asks = std::process::Command::new(program);
+    asks.args(arguments).stdin(Stdio::null());
+    asks.stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut asked = asks.spawn().ok()?;
+    let began = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = asked.try_wait().ok()? {
+            break status;
+        }
+        if began.elapsed() >= PRINTS {
+            let _ = asked.kill();
+            let _ = asked.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(2));
     };
-    let bus = rune_dbus::Connection::session_timeout(ASKING).ok()?;
-    let said = bus.call::<_, Vec<String>>(
-        Some("org.freedesktop.portal.Desktop"),
-        "/org/freedesktop/portal/desktop",
-        Some("org.freedesktop.portal.ProxyResolver"),
-        "Lookup",
-        &(at.as_str(),),
-        ASKING,
-    );
-    Some(of_the_portal(&said.ok()?))
+    let mut said = String::new();
+    asked.stdout.take()?.read_to_string(&mut said).ok()?;
+    status.success().then_some(said)
+}
+
+/// Whether KDE's `kioslaverc` names a proxy: by hand (1), by a script (2) or one that it finds itself
+/// (3). 4 stands for the variables.
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+fn is_set_in_kde(said: &str) -> bool {
+    let kind = { said.lines() }.find_map(|line| line.trim().strip_prefix("ProxyType="));
+    kind.is_some_and(|kind| matches!(kind.trim(), "1" | "2" | "3"))
 }
 
 /// `direct://`, or a proxy's address.
 #[cfg(any(test, all(unix, not(target_os = "macos"))))]
 fn of_the_portal(said: &[String]) -> Vec<Way> {
-    let ways = said.iter().filter_map(|one| {
-        if one.starts_with("direct:") {
-            Some(None)
-        } else {
-            Proxy::read(one).map(Some)
-        }
+    let ways = said.iter().map(|one| match one.starts_with("direct:") {
+        true => Way::Direct,
+        false => Way::read(one),
     });
     ways.collect()
 }
 
-#[cfg(target_os = "macos")]
-fn asks_the_system(host: &str, _: u16) -> Option<Vec<Way>> {
-    let mut asks = std::process::Command::new("/usr/sbin/scutil");
-    let asked = asks.arg("--proxy").stdin(std::process::Stdio::null());
-    let said = asked.output().ok().filter(|said| said.status.success())?;
-    Some(of_scutil(&String::from_utf8_lossy(&said.stdout), host))
-}
-
-#[cfg(not(unix))]
-fn asks_the_system(_: &str, _: u16) -> Option<Vec<Way>> {
-    None
-}
-
 /// What `scutil --proxy` prints of a Mac's settings: `Key : value` on each line, and the exceptions
-/// numbered in a list of their own. What stands further in is of one network card alone.
+/// numbered in a list of their own. What stands further in is of one network card alone. Nobody: no proxy
+/// is on that is used here.
 #[cfg(any(test, target_os = "macos"))]
-fn of_scutil(printed: &str, host: &str) -> Vec<Way> {
+fn of_scutil(printed: &str, host: &str) -> Said {
     let value = |name: &str| {
         printed.lines().find_map(|line| {
             let own = line.strip_prefix("  ")?;
@@ -358,9 +719,6 @@ fn of_scutil(printed: &str, host: &str) -> Vec<Way> {
         let entry = line.split_once(" : ");
         entry.is_some_and(|(_, entry)| is_like(entry, host))
     };
-    if exceptions.any(is_left_out) {
-        return Vec::new();
-    }
     // As a browser takes them: the one for such addresses, then the one for all.
     let of = |name: &str, kind: Kind| {
         let is_on = value(&format!("{name}Enable")) == Some("1");
@@ -374,7 +732,11 @@ fn of_scutil(printed: &str, host: &str) -> Vec<Way> {
         })
     };
     let one = of("HTTPS", Kind::Http).or_else(|| of("SOCKS", Kind::Socks));
-    one.map(Some).into_iter().collect()
+    match one {
+        None => Said::Nobody,
+        Some(_) if exceptions.any(is_left_out) => Said::Ways(Vec::new()),
+        Some(one) => Said::Ways(vec![Way::Through(one)]),
+    }
 }
 
 /// Whether the host is what the entry of a Mac's exceptions says, where `*` stands for anything.
@@ -400,9 +762,178 @@ fn is_like(entry: &str, host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
     use tokio::io::duplex;
 
     use super::*;
+
+    /// A computer that was made up. The default has no proxy, and nobody who could tell of one.
+    #[derive(Default)]
+    pub(super) struct Made {
+        desktop: Option<Vec<Way>>,
+        is_set: AtomicBool,
+        variables: HashMap<String, String>,
+        /// The desktop answers when this is over.
+        waits: Mutex<Option<std::sync::mpsc::Receiver<Said>>>,
+        asked: AtomicUsize,
+    }
+
+    impl Made {
+        pub(super) fn with(variables: &[(&str, &str)]) -> Self {
+            let variables = variables.iter();
+            let variables = variables.map(|&(name, said)| (name.to_owned(), said.to_owned()));
+            Self {
+                variables: variables.collect(),
+                ..Self::default()
+            }
+        }
+
+        pub(super) fn says(ways: Vec<Way>) -> Self {
+            Self {
+                desktop: Some(ways),
+                is_set: true.into(),
+                ..Self::default()
+            }
+        }
+    }
+
+    impl Asks for Made {
+        fn system(&self, _: &str, _: u16) -> Said {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            let waits = self.waits.lock().expect("the wait").take();
+            if let Some(waits) = waits {
+                return waits.recv().unwrap_or(Said::Late);
+            }
+            self.desktop.clone().map_or(Said::Nobody, Said::Ways)
+        }
+
+        fn is_set(&self) -> bool {
+            self.is_set.load(Ordering::SeqCst)
+        }
+
+        fn variable(&self, name: &str) -> Option<String> {
+            self.variables.get(name).cloned()
+        }
+    }
+
+    #[test]
+    fn a_proxy_that_was_not_reached_comes_last_for_a_while() {
+        let proxies = Proxies::default();
+        let (one, two) = (read("a:1"), read("b:1"));
+        let ways = || vec![Way::Through(one.clone()), Way::Through(two.clone()), Way::Direct];
+        let first = || host_of(&proxies.in_turn(ways())).map(str::to_owned);
+        assert_eq!(first().as_deref(), Some("a"));
+        proxies.is_bad(&one);
+        assert_eq!(first().as_deref(), Some("b"));
+        proxies.is_bad(&two);
+        assert_eq!(first().as_deref(), Some("direct"));
+        // The next network is another one.
+        assert!(!proxies.is_outside(HOST, 1));
+        assert_eq!(first().as_deref(), Some("a"));
+    }
+
+    const HOST: &str = "relay.example.org";
+
+    fn host_of(ways: &[Way]) -> Option<&str> {
+        match ways {
+            [] => None,
+            [Way::Through(proxy), ..] => Some(&proxy.host),
+            [Way::Direct, ..] => Some("direct"),
+            [Way::Barred(why), ..] => Some(why),
+        }
+    }
+
+    /// Goes on until the desktop was asked so often.
+    async fn is_asked(made: &Made, times: usize) {
+        while made.asked.load(Ordering::SeqCst) < times {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn the_desktops_word_goes_before_the_variables_where_it_has_a_proxy() {
+        let direct = || Some(vec![Way::Direct]);
+        for (desktop, is_set, host) in [
+            (None, false, Some("a")),
+            (direct(), false, Some("a")),
+            // The address is left out there.
+            (direct(), true, None),
+            (Some(vec![Way::read("b:1")]), true, Some("b")),
+            (Some(vec![Way::read("socks4://b:1")]), true, Some(UNUSABLE)),
+        ] {
+            let mut made = Made::with(&[("https_proxy", "a:1")]);
+            (made.desktop, made.is_set) = (desktop, is_set.into());
+            let ways = Proxies::of(Arc::new(made)).ways_to(HOST, 443, 0).await;
+            assert_eq!(host_of(&ways), host);
+        }
+        let made = Proxies::of(Arc::new(Made::with(&[("https_proxy", "u:12#ss@a:1")])));
+        assert_eq!(host_of(&made.ways_to(HOST, 443, 0).await), Some(UNUSABLE));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_is_kept_for_a_moment_in_the_same_network() {
+        let made = Arc::new(Made::says(vec![Way::read("a:1")]));
+        let proxies = Proxies::of(made.clone());
+        for (network, passes, asked) in [
+            (0, Duration::ZERO, 1),
+            (0, Duration::ZERO, 1),
+            (1, Duration::ZERO, 2),
+            (1, HOLDS, 3),
+        ] {
+            tokio::time::advance(passes).await;
+            let both = tokio::join!(
+                proxies.ways_to(HOST, 443, network),
+                proxies.ways_to(HOST, 443, network)
+            );
+            assert!(host_of(&both.0) == Some("a") && host_of(&both.1) == Some("a"));
+            assert_eq!(made.asked.load(Ordering::SeqCst), asked);
+        }
+    }
+
+    /// A script that has to be loaded first. Whoever has no proxy does not wait for it.
+    #[tokio::test(start_paused = true)]
+    async fn a_desktop_that_takes_its_time_is_waited_for_only_where_a_proxy_is_set() {
+        for (is_set, says, host) in [
+            (true, Some("a:1"), Some("a")),
+            (true, None, Some(LATE)),
+            (false, Some("a:1"), None),
+        ] {
+            let (tells, waits) = std::sync::mpsc::channel();
+            let made = Arc::new(Made {
+                is_set: is_set.into(),
+                waits: Mutex::new(Some(waits)),
+                ..Made::default()
+            });
+            let proxies = Proxies::of(made.clone());
+            let asks = |host: &'static str| {
+                let proxies = proxies.clone();
+                tokio::spawn(async move { proxies.ways_to(host, 443, 0).await })
+            };
+            let first = asks(HOST);
+            is_asked(&made, 1).await;
+            tokio::time::advance(QUICK).await;
+            let answers = || {
+                let said = says.map_or(Said::Late, |said| Said::Ways(vec![Way::read(said)]));
+                tells.send(said).expect("it waits");
+            };
+            if is_set {
+                assert!(!first.is_finished());
+                answers();
+                assert_eq!(host_of(&first.await.expect("an answer")), host);
+                continue;
+            }
+            assert_eq!(host_of(&first.await.expect("an answer")), host);
+            // Nor is it asked for another address while it hangs.
+            assert!(asks("another.example.org").await.expect("an answer").is_empty());
+            assert_eq!(made.asked.load(Ordering::SeqCst), 1);
+            // It did have one: whoever asks now hears it.
+            answers();
+            while asks(HOST).await.expect("an answer").is_empty() {
+                tokio::task::yield_now().await;
+            }
+        }
+    }
 
     fn read(said: &str) -> Proxy {
         Proxy::read(said).unwrap_or_else(|| panic!("{said} is one"))
@@ -448,6 +979,11 @@ mod tests {
         let login = read("http://me:p%40ss@proxy.example.org:3128").login;
         assert_eq!(login, Some(("me".to_owned(), "p@ss".to_owned())));
         for said in [
+            "http://me:12#ss@proxy.example.org:3128",
+            "http://me:12/ss@proxy.example.org:3128",
+            "http://me:p?ss@proxy.example.org:3128",
+            "me:12#ss@proxy.example.org",
+            "http://proxy.example.org/proxy.pac",
             "socks4://192.0.2.7:1080",
             "ftp://proxy.example.org",
             "http://",
@@ -472,7 +1008,8 @@ mod tests {
             "fd7a:115c:a1e0::7",
         ] {
             assert!(is_near(host), "{host}");
-            assert!(ways_to(host, 443).await.is_empty(), "{host}");
+            let proxies = Proxies::of_a_shell("a:1");
+            assert!(proxies.ways_to(host, 443, 0).await.is_empty(), "{host}");
         }
         for host in [
             "example.org",
@@ -491,8 +1028,7 @@ mod tests {
                 let found = all.iter().find(|(own, _)| *own == name);
                 found.map(|(_, said)| (*said).to_owned())
             };
-            let ways = of_variables(variable, host, 443);
-            ways.first().cloned().flatten().map(|proxy| proxy.host)
+            host_of(&of_variables(variable, host, 443)).map(str::to_owned)
         };
         let host = "relay.example.org";
         assert_eq!(of(&[], host), None);
@@ -524,15 +1060,30 @@ mod tests {
             let all = [("https_proxy", "a:1"), ("no_proxy", but)];
             assert_eq!(of(&all, host).is_none(), is_out, "{but}");
         }
+        for (but, host, is_out) in [
+            ("203.0.113.0/24", "203.0.113.9", true),
+            ("203.0.113.0/24", "203.0.114.9", false),
+            ("0.0.0.0/0", "203.0.114.9", true),
+            ("203.0.113.0/33", "203.0.113.9", false),
+            ("2001:db8::/32", "2001:db8::7", true),
+            ("2001:db8::/32", "203.0.113.9", false),
+            ("[2001:db8::7]", "2001:db8::7", true),
+            ("[2001:db8:0::7]:443", "2001:db8::7", true),
+            ("[2001:db8::7]:444", "2001:db8::7", false),
+            ("2001:db8::7", "2001:db8::7", true),
+            ("203.0.113.9:443", "203.0.113.9", true),
+        ] {
+            let all = [("https_proxy", "a:1"), ("no_proxy", but)];
+            assert_eq!(of(&all, host).is_none(), is_out, "{but} {host}");
+        }
     }
 
     #[test]
     fn the_desktop_names_them_in_their_order() {
         let said = ["http://a.example.org:3128", "socks4://b:1", "direct://"].map(str::to_owned);
         let ways = of_the_portal(&said);
-        assert_eq!(ways.len(), 2);
-        assert_eq!(ways[0].as_ref().map(|one| one.port), Some(3128));
-        assert!(ways[1].is_none());
+        assert!(matches!(&ways[0], Way::Through(one) if one.port == 3128));
+        assert!(ways[1] == Way::Barred(UNUSABLE) && ways[2] == Way::Direct);
     }
 
     #[test]
@@ -553,10 +1104,20 @@ mod tests {
   SOCKSProxy : 192.0.2.7
 }
 ";
-        let of = |printed: &str, host: &str| of_scutil(printed, host).first().cloned().flatten();
+        let of = |printed: &str, host: &str| match of_scutil(printed, host) {
+            Said::Ways(ways) => match ways.as_slice() {
+                [Way::Through(one)] => Some(one.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
         let first = of(PRINTED, "relay.example.org").expect("one");
         assert_eq!(at(&first), (Kind::Http, "proxy.example.org", 3128));
         assert!(of(PRINTED, "git.corp.example").is_none());
+        // It is left out, which a variable does not change; without a proxy that one counts.
+        let left_out = of_scutil(PRINTED, "git.corp.example");
+        assert!(matches!(left_out, Said::Ways(_)));
+        assert!(matches!(of_scutil("<dictionary> {\n}\n", HOST), Said::Nobody));
         let off = PRINTED.replace("HTTPSEnable : 1", "HTTPSEnable : 0");
         let second = of(&off, "relay.example.org").expect("the other");
         assert_eq!(at(&second), (Kind::Socks, "192.0.2.7", 1080));
@@ -566,6 +1127,15 @@ mod tests {
         assert!(of(of_a_card, "relay.example.org").is_none());
         assert!(is_like("*", "a.b") && is_like("a.*.c", "a.b.c") && is_like("a.b", "A.b"));
         assert!(!is_like("a.*.c", "a.b.d") && !is_like("b", "a.b"));
+    }
+
+    #[test]
+    fn kdes_settings_say_whether_there_is_one() {
+        for (kind, is_set) in [("0", false), ("1", true), ("2", true), ("3", true), ("4", false)] {
+            let said = format!("[Proxy Settings]\nNoProxyFor=\nProxyType={kind}\n");
+            assert_eq!(is_set_in_kde(&said), is_set, "{kind}");
+        }
+        assert!(!is_set_in_kde("[Proxy Settings]\n"));
     }
 
     /// What is asked of a proxy that answers so, and what comes of it.
@@ -615,7 +1185,9 @@ mod tests {
             (b"<html>\r\n\r\n", "something else"),
         ] {
             let (_, led) = asked(&proxy, "2001:db8::7", &[says]).await;
-            let words = led.expect_err("refused").to_string();
+            let refused = led.expect_err("refused");
+            assert!(Fault::of(&refused).is_some_and(Fault::says_no));
+            let words = refused.to_string();
             assert!(words.contains(why) && !words.contains("secret"), "{words}");
         }
     }
