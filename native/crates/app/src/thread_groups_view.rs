@@ -12,6 +12,7 @@ use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::fold;
 
 use crate::app::one_list::Listed;
@@ -19,9 +20,9 @@ use crate::app::thread_group_actions::Place;
 use crate::app::thread_groups::Beside;
 use crate::app::thread_groups::{Asks, Grouping, Head};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sidebar::{ThreadDrag, draggable, faint, line_counts, takes_place};
-use crate::{composer, glance_view, group_icon_view, icons};
+use crate::{composer, glance_view, group_icon_view, icons, keys};
 
 /// The height of a group's heading in the list.
 pub(crate) const HEADING: f32 = 36.0;
@@ -452,26 +453,11 @@ fn close_menu(app: &mut App, server: &str) {
     }
 }
 
-fn button(
-    look: &Look,
-    key: &str,
-    label: &str,
-    variant: Variant,
-    usable: bool,
-    press: fn(&mut App),
-) -> El {
-    Button::new(label)
-        .variant(variant)
-        .size(Size::Xs)
-        .disabled(!usable)
-        .build(look.paint())
-        .on_press(press)
-        .key(key.to_owned())
-        .press_on_return()
-}
-
 /// What the window needs besides the list of icons for the whole dialog of a group to stand in it.
-const BESIDE_ICONS: f32 = 530.0;
+const BESIDE_ICONS: f32 = 470.0;
+/// `max-w-md`, and `w-[34rem]` where an icon is chosen, as on the web.
+const WIDE: f32 = 448.0;
+const WITH_ICONS: f32 = 544.0;
 
 /// The window, while one is open.
 pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<El>) {
@@ -568,84 +554,53 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
             .child(mark)
             .child(offer)
     });
-    let cancel = button(
-        look,
-        "thread-group-cancel",
-        "Cancel",
-        Variant::Secondary,
-        !busy,
-        App::close_group_dialog,
-    );
-    let confirm = button(
-        look,
-        "thread-group-confirm",
-        yes,
-        Variant::Default,
-        usable,
-        App::submit_group,
-    );
-    let close = IconButton::new(&icons::CLOSE, "Close")
-        .variant(Variant::GhostMuted)
-        .icon_size(14.0)
+    let offered: Vec<El> = groups.collect();
+    let cancel = Button::new("Cancel")
+        .variant(Variant::Secondary)
+        .disabled(busy)
         .build(look.paint())
-        .key("thread-group-close")
-        .on_press(App::close_group_dialog);
-    let card = col()
-        .key("thread-group-dialog")
-        .role("dialog")
-        .label(title)
-        .w(if dialog.icon.is_some() { 544.0 } else { 420.0 })
-        .max_w_full()
-        .padding(20.0)
-        .gap(10.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, App::close_group_dialog)
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::LIST_TREE, 16.0).color(look.text))
-                .child(text(title).font(TITLE).color(look.text)),
-        )
-        .children(said.map(|said| text(said).font(SMALL.lh(18.0)).color(look.muted).wrap()))
-        .children(field)
-        .children(editor)
-        .child(col().key("thread-group-offered").children(groups))
-        .child(
-            row()
-                .key("thread-group-buttons")
-                .gap(8.0)
-                .pt(6.0)
-                .child(el().grow(1.0))
-                // Without a field the keyboard starts on the button that says no.
-                .child(if writes { cancel } else { cancel.autofocus() })
-                .child(confirm),
-        )
-        // In the corner, and last for the keyboard.
-        .child(
-            row()
-                .key("thread-group-corner")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .justify_end()
-                .pt(8.0)
-                .pr(8.0)
-                .child(close),
-        );
-    layer.push(
-        col()
-            .key("thread-group-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    );
+        .on_press(App::close_group_dialog)
+        .key("thread-group-cancel")
+        .press_on_return();
+    // What was typed or chosen is not lost by a press beside it.
+    let changed = match &dialog.asks {
+        Asks::Add(_) => !dialog.name.text.trim().is_empty(),
+        Asks::Rename(of) => {
+            let icon = dialog.icon.as_ref().map(|edit| edit.chosen());
+            dialog.name.text != of.name || icon.is_some_and(|icon| icon.as_ref() != Some(&of.icon))
+        }
+        Asks::Dissolve(_) | Asks::Unpin(_) => false,
+    };
+    let (over, card) = ("thread-group-backdrop", "thread-group-dialog");
+    let window = Dialog::new(over, card, title, App::close_group_dialog)
+        .wide(if dialog.icon.is_some() {
+            WITH_ICONS
+        } else {
+            WIDE
+        })
+        .sign(icon(&icons::LIST_TREE, 16.0).color(look.text))
+        .cross("thread-group-close", &icons::CLOSE)
+        .closes_outside(!changed)
+        .body({ field.into_iter().chain(editor) }.chain(
+            (!offered.is_empty()).then(|| col().key("thread-group-offered").children(offered)),
+        ));
+    let window = match said {
+        Some(said) => window.words(said),
+        None => window,
+    };
+    let window = if writes {
+        let confirm = Button::new(yes)
+            .variant(Variant::Default)
+            .disabled(!usable)
+            .build(look.paint())
+            .on_press(App::submit_group)
+            .key("thread-group-confirm")
+            .press_on_return();
+        window.foot([cancel, confirm])
+    } else {
+        // Without a field the keyboard starts on the button that says no.
+        let take_apart = keys::act("thread-group-confirm", yes, |app, _| app.submit_group());
+        window.foot([cancel]).act(take_apart.disabled(!usable))
+    };
+    layer.push(window.build(look.paint()));
 }

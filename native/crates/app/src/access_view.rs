@@ -11,6 +11,7 @@ use rune_kit::{SegmentedControl, TextInput};
 use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
 use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::time::{self, Millis};
+use talia_native_parts::badge::{self, Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::values;
@@ -19,7 +20,7 @@ use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
 use crate::app::{App, Main, Screen};
 use crate::broadcast_view::{self, Mask};
 use crate::icons;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
@@ -625,11 +626,10 @@ fn sign(kind: DeviceKind) -> &'static Icon {
 fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
     let id = device.session_id.clone();
     let this = device.current.then(|| {
-        row()
-            .px(5.0)
-            .radius(values::BADGE)
-            .border(1.0, look.line)
-            .child(text("This device").font(TINY_MEDIUM).color(look.muted))
+        Badge::new("This device")
+            .tone(Tone::Outline)
+            .size(badge::Size::Small)
+            .build(look.paint())
     });
     // Two devices of one name are told apart here, before the press.
     let facts = device.details.iter().cloned();

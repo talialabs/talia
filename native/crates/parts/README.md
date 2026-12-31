@@ -108,6 +108,21 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
+## Badges and keys
+
+- A badge is not pressed, and its colour says nothing alone: the words name the state too.
+- Its muted words are a third of the way to the usual ones, since they stand on grey, as the web app does it.
+- A label from outside may have any colour. Its words are the usual ones with some of that colour, so that they
+  can be read on both grounds. In a dark window the web app's share leaves the darkest ones about 4 to 1 on the
+  page (black 4.0) and less on a raised ground, where usual words have more; it is kept as it is there.
+- Words that are short for more get `help` before `build`: the pointer shows it, and a screen reader says it
+  instead of them.
+- Only a label is cut, at 160 points or where there is less room, with or without a colour; the pointer then
+  shows its whole name.
+- `Keys::new` takes a cap for each key, as `shortcuts::page::caps` writes them, or a whole binding for one cap.
+  A screen reader hears one name for them all, with the signs of a Mac as words, and not the caps again.
+- Boxes and colours are measured: `tests/web/badges.json`, by `tools/parts-video/web-badges.mjs`.
+
 ## One of a few, several of a few
 
 `Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
@@ -185,7 +200,7 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. The first six files are moved, the rest follows by area.
+  lowers the numbers. 15 files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
@@ -203,23 +218,34 @@ these forms:
 - In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
   place (700 ms, or the system's double click where that is longer). So who pressed too early with a
   mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
-  early one. A place needs no clock of its own for that.
+  early one. A place needs no clock of its own for that; one that has it all the same gives it to
+  `keys::act_once`, so that a press it does not take is answered and counts for nothing.
 - **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
   700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
   long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
-  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
+  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?"
+  and a project's worktree commands.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
   leave it going on behind, or do nothing until it is over. An error comes into sight where the window
   is low. `Dialog::plain` is a body with its own room and scrolling,
-  `Dialog::untitled` says the title and does not draw it.
+  `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
+  heading, in the middle of its first line.
+- The body and the foot have keys of their own, so that words or an error that come while it is open
+  move nothing in the tree: a field keeps the caret, a button the press under way.
+- `Question::shows_bar` puts a bar beside what scrolls for as long as not all of it fits. For what one
+  yes agrees to unread otherwise, as several commands: they are counted over the first too.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
-  would be lost. A question never.
+  would be lost: `closes_outside(name.is_empty())`. Ask what the fields say now, no mark that something
+  was typed once: it never goes back, or comes too late. A question never.
+- `close` gives the keyboard back to what had it by itself. A "Cancel" that puts it elsewhere, as into
+  the message field, is the caller's own (`foot`, or `declines` of a question), and a cross that does
+  as "Cancel" says `cross_does`.
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
   `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as

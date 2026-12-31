@@ -173,6 +173,7 @@ mod tests {
             older: Older::None,
             loaded: true,
             behind: false,
+            copied: false,
             problem: None,
             put_away: false,
             queued: Arc::default(),
