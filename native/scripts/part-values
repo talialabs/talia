@@ -1,9 +1,22 @@
 #!/usr/bin/env python3
-"""Writes crates/parts/src/values.rs: the sizes and times of the app's shared parts, read out of
+"""Writes crates/parts/src/values/: the sizes and times of the app's shared parts, read out of
 the web app's own code at the commit the app follows, and out of refurnish, which lies on top.
 
-  native/scripts/part-values           reads both checkouts and writes the file
-  native/scripts/part-values --check   red when the file was changed by hand, or when a comparison
+Each file in native/scripts/part_values/ has the values of one part and makes one file of that name
+there. A new part is a new file: its docstring, which says what it is of, and
+
+  VALUES   the name, what it is, the layer and file it is in, what to look for there, what it means
+  CURVES   the same without the last, for the four numbers of a curve
+  own()    lines of Rust, for what is written another way, and OWN, the names in them
+
+It sees everything that is here (`ms`, `UI`, `find` ...). A name is there once in all of them.
+
+Under each value that is written stands a sign, made of its lines: `--check` sees by it what was changed
+by hand, also where the checkouts are not. There is none over a whole file, so that two changes of
+different values do not meet. Where they do, take either side and run this.
+
+  native/scripts/part-values           reads both checkouts and writes the files
+  native/scripts/part-values --check   red when a file was changed by hand, or when a comparison
                                        with the web app (`const WEB` in native/) is at another commit,
                                        or what was measured in a browser (parts/tests/web) is;
                                        and, where the checkouts are, when they say something else
@@ -16,7 +29,9 @@ import hashlib, json, math, os, re, subprocess, sys
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parent.parent
-FILE = NATIVE / "crates/parts/src/values.rs"
+LISTS = NATIVE / "scripts/part_values"
+ROOT = NATIVE / "crates/parts/src/values.rs"
+FOLDER = ROOT.with_suffix("")
 HOME = Path.home()
 WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e"
 CALM = "121103fdb09f1065995f0f7fc9e53e7369c20656"
@@ -33,23 +48,18 @@ DND = "10.0.0"
 CSS = "apps/web/src/index.css"
 UI = "apps/web/src/components/ui/"
 SIDE = "apps/web/src/components/"
-PILL = SIDE + "chat/ComposerActivityPill.css"
-# The classes of the web app's card that is one choice of a few.
-CHOICE = r'<RadioPrimitive\.Root\s+key=\{option\.driverKind\}\s+value=\{option\.driverKind\}\s+className="'
 
 ms = lambda one: float(one) / 1000
 rem = lambda one: float(one) * 16
 step = lambda one: float(one) * 4
 same = float
 part = lambda one: float(one) / 100
-less2 = lambda one: rem(one) - 2
-more8 = lambda one: rem(one) + 8
 hex2 = lambda one: int(one, 16) / 255
 
 
 def value(name):
     """What the value of that name in the list is."""
-    _, _, layer, file, pattern, means = next(one for one in VALUES if one[0] == name)
+    _, _, layer, file, pattern, means = next(one for one in every() if one[0] == name)
     return means(wanted(name, layer, file, pattern)[0][0][1])
 
 
@@ -62,244 +72,11 @@ def more(name):
     return lambda one: value(name) + float(one)
 
 
-# The name, what it is, the layer and file it is in, what to look for there, and what it means.
-VALUES = [
-    ("# Times, in seconds."),
-    ("SHIFT", "What moves in its place: a row of a list.", "web", SIDE + "Sidebar.motion.ts", r'duration: (\d+), easing: "ease-out"', ms),
-    ("WAY", "The rows of a list give way to the one on the pointer.", "dnd", "sortable.esm.js", r"defaultTransition = \{\n  duration: (\d+),\n  easing: 'ease'", ms),
-    ("USUAL", "A transition that names no time of its own.", "tailwind", "theme.css", r"--default-transition-duration: (\d+)ms", ms),
-    ("KNOB", "The knob of a switch.", "calm", UI + "switch.tsx", r"\[transition:translate_(\.\d+)s", same),
-    ("UNFOLD", "What folds open and shut.", "web", UI + "collapsible.tsx", r"transition-\[height\] duration-(\d+)", ms),
-    ("SLIDE", "A message over the window comes and goes.", "web", UI + "toast.tsx", r"transform_(\.\d+)s_cubic-bezier", same),
-    ("OFFER", "The offer to undo fades in and out.", "web", SIDE + "sidebar/SidebarThreadUndoNotice.tsx", r"transition-opacity duration-(\d+) ease-out", ms),
-    ("HOVER", "A control under the pointer.", "calm", CSS, r"--duration-hover: (\d+)ms", ms),
-    ("OPEN", "Something that opens beside what opened it.", "calm", CSS, r"--duration-open: (\d+)ms", ms),
-    ("# A list whose rows come and go."),
-    ("GONE", "The part of the time in which a row that leaves is still seen.", "web", SIDE + "Sidebar.motion.ts", r"EXIT_FADE_END = ([\d.]+)", same),
-    ("HERE", "The part of the time after which a row that comes is seen.", "web", SIDE + "Sidebar.motion.ts", r"ENTRY_FADE_START = ([\d.]+)", same),
-    ("DROP", "How far, at most, a row comes down or goes down that has none above it to go with.", "web", SIDE + "Sidebar.motion.ts", r"rowTravel = \(height: number\) => Math.min\(height, (\d+)\)", same),
-    ("FAR", "A row that would slide further than this many rows fades out and in instead.", "web", SIDE + "Sidebar.motion.ts", r"MAX_SLIDE_ROWS = ([\d.]+)", same),
-    ("MOST", "So many rows come and go with a movement at once.", "web", SIDE + "Sidebar.motion.ts", r"MAX_FADED_ROWS_PER_UPDATE = (\d+)", int),
-    ("# How much of the words' colour is mixed into a fill: in a light window, in a dark one."),
-    ("FILL_HOVER", "Under the pointer.", "calm", CSS, r"--fill-hover: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
-    ("FILL_ACTIVE", "Held down.", "calm", CSS, r"--fill-active: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
-    ("FILL_HOVER_DARK", "Under the pointer, in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--fill-hover: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
-    ("FILL_ACTIVE_DARK", "Held down, in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--fill-active: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
-    ("# How much is seen of a filled button under the pointer, and of the red behind what destroys."),
-    ("FILLED_HOVER", "A filled button under the pointer.", "calm", UI + "button.tsx", r"bg-action/(\d+)", part),
-    ("RED_HOVER", "The red behind what destroys, under the pointer.", "calm", UI + "button.tsx", r"hover:bg-destructive/(\d+) ", part),
-    ("RED_ACTIVE", "The same, held down.", "calm", UI + "button.tsx", r":active,\[data-pressed\]\]:bg-destructive/(\d+)", part),
-    ("WARNING_REST", "The amber behind a warning's button.", "calm", CSS, r"--warning-surface: color-mix\(in srgb, var\(--warning\) (\d+)%", part),
-    ("WARNING_REST_DARK", "The same, in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--warning-surface: color-mix\(in srgb, var\(--warning\) (\d+)%", part),
-    ("WARNING_HOVER", "The same amber, under the pointer and held down.", "calm", UI + "button.tsx", r"data-pressed\]\]:bg-warning/(\d+) dark:", part),
-    ("WARNING_HOVER_DARK", "The same, in a dark window.", "calm", UI + "button.tsx", r"dark:\[:hover,\[data-pressed\]\]:bg-warning/(\d+)\"", part),
-    ("# Corners, by what has them."),
-    ("KBD", "A key in a control or in what floats, and a checkbox.", "web", CSS, r"--radius-kbd: (\d+)px", same),
-    ("BADGE", "A badge, and a key that stands by itself.", "web", CSS, r"--radius-badge: (\d+)px", same),
-    ("CHIP", "A row in a panel, and a chip.", "web", CSS, r"--radius-row: (\d+)px", same),
-    ("ITEM", "One of several beside each other, and a tooltip.", "web", CSS, r"--radius-item: (\d+)px", same),
-    ("CONTROL", "A button, a field, a well with an address or a text in it, and a row of a menu.", "web", CSS, r"--control-radius: ([\d.]+)rem", rem),
-    ("CARD", "A card, a menu, and what else floats.", "web", CSS, r"--radius-card: (\d+)px", same),
-    ("PANE", "A dialog, and a pane.", "web", CSS, r"--radius-pane: (\d+)px", same),
-    ("MODEL_TAG", "The word \"new\" at a model.", "web", CSS, r"--radius-model-tag: (\d+)px", same),
-    ("JOINED", "The corner of a message that touches the next one.", "web", CSS, r"--radius-joined: (\d+)px", same),
-    ("ROW_CARD", "A small card: a row that is a card itself, a card in a card, a notice.", "web", CSS, r"--radius-row-card: (\d+)px", same),
-    ("CARD_INNER", "What fills a card inside its line.", "web", CSS, r"--radius-card-inner: calc\(var\(--radius-card\) - (\d+)px", less("CARD")),
-    ("CARD_ROW", "A row in a list inside a card.", "web", CSS, r"--radius-card-list-row: calc\(var\(--radius-card\) - (\d+)px", less("CARD")),
-    ("CARD_PICTURE", "A small picture inside a card.", "web", CSS, r"--radius-card-thumbnail: calc\(var\(--radius-card\) - (\d+)px", less("CARD")),
-    ("PROJECT_ICON", "The icon of a project, where it is large.", "web", CSS, r"--radius-project-icon: (\d+)px", same),
-    ("DETAILS", "The card with a thread's details.", "web", CSS, r"--radius-thread-details: (\d+)px", same),
-    ("BASE", "What Tailwind's sizes go by. By itself it is `rounded-lg`.", "web", CSS, r"--radius: ([\d.]+)rem;", rem),
-    ("TRAY", "The tray around the message field, `rounded-2xl`.", "web", CSS, r"--radius-2xl: calc\(var\(--radius\) \+ (\d+)px", more("BASE")),
-    ("COMPOSER", "The message field in its tray.", "web", CSS, r"--radius-composer: calc\(var\(--radius-2xl\) - (\d+)px", less("TRAY")),
-    ("COMPOSER_PILL", "What sends, in the message field.", "web", CSS, r"--radius-composer-pill: calc\(var\(--radius-composer\) - (\d+)px", less("COMPOSER")),
-    ("# The size of words by what they are for, at a desktop's width. `look.rs` makes its styles of them."),
-    ("TEXT_TITLE", "The title of a page that stands alone.", "web", CSS, r"@variant sm \{[^}]*--type-title: ([\d.]+)rem", rem),
-    ("TEXT_HEADING", "The title of a card that stands alone, as the one to sign in.", "web", UI + "standalone-page.tsx", r"\[font-size:([\d.]+)rem\]", rem),
-    ("TEXT_DIALOG", "The title of a dialog.", "web", UI + "dialog.tsx", r"\[font-size:([\d.]+)rem\]", rem),
-    ("TEXT_LABEL", "The name of a thing: a setting, a card, a row.", "web", CSS, r"@variant sm \{[^}]*--type-label: ([\d.]+)rem", rem),
-    ("TEXT_BODY", "What is read.", "web", CSS, r"@variant sm \{[^}]*--type-body: ([\d.]+)rem", rem),
-    ("TEXT_CONTROL", "What is pressed or chosen, and what explains a setting.", "web", CSS, r"--text-control: ([\d.]+)rem", rem),
-    ("TEXT_META", "What stands beside: a time, a branch, a count.", "web", CSS, r"@variant sm \{[^}]*--type-meta: ([\d.]+)rem", rem),
-    ("TEXT_CAPTION", "A badge, and the smallest words that are read.", "web", CSS, r"@variant sm \{[^}]*--type-caption: ([\d.]+)rem", rem),
-    ("TEXT_MICRO", "A small badge.", "web", CSS, r"@variant sm \{[^}]*--type-micro: ([\d.]+)rem", rem),
-    ("TEXT_LETTER", "A letter or a number on an icon.", "web", CSS, r"--text-4xs: ([\d.]+)rem", rem),
-    ("NORMAL", "The weight of words that are read.", "tailwind", "theme.css", r"--font-weight-normal: (\d+)", same),
-    ("MEDIUM", "Of a name and of what is pressed.", "tailwind", "theme.css", r"--font-weight-medium: (\d+)", same),
-    ("STRONG", "Of a title.", "tailwind", "theme.css", r"--font-weight-semibold: (\d+)", same),
-    ("BOLD", "Of a letter on an icon.", "tailwind", "theme.css", r"--font-weight-bold: (\d+)", same),
-    ("# Heights and sizes, in points."),
-    ("CONTROL_HIGH", "A button, a field, and a row of a menu.", "calm", CSS, r"--control-height: ([\d.]+)rem", rem),
-    ("ROW_HIGH", "A row of a list.", "calm", CSS, r"--row-height: ([\d.]+)rem", rem),
-    ("BADGE_HIGH", "A badge.", "web", UI + "badge.tsx", r"default: \"[^\"]*sm:h-([\d.]+)", step),
-    ("BADGE_LOW", "A badge in a row of small words.", "web", UI + "badge.tsx", r"sm: \"[^\"]*sm:h-([\d.]+)", step),
-    ("BADGE_TALL", "A badge beside a title.", "web", UI + "badge.tsx", r"lg: \"[^\"]*sm:h-([\d.]+)", step),
-    ("BADGE_PAD", "Beside what a badge says, its line counted in.", "web", UI + "badge.tsx", r"default: \"[^\"]*px-\[calc\(--spacing\(([\d.]+)\)", step),
-    ("BADGE_PAD_TALL", "The same of the one beside a title.", "web", UI + "badge.tsx", r"lg: \"[^\"]*px-\[calc\(--spacing\(([\d.]+)\)", step),
-    ("BADGE_GAP", "Between its icon and its words.", "web", UI + "badge.tsx", r"items-center justify-center gap-([\d.]+)", step),
-    ("BADGE_WIDE", "The widest a label from outside grows before it is cut.", "web", SIDE + "pullRequest/pullRequestPresentation.tsx", r"min-w-0 max-w-([\d.]+) shrink", step),
-    ("STEP", "One step of room between and around things. The usual ones are 1, 1.5, 2, 3 and 4 of it.", "tailwind", "theme.css", r"--spacing: ([\d.]+)rem", rem),
-    ("SIGN_SMALL", "An icon in a badge and beside small words.", "web", UI + "badge.tsx", r"sm:\[&_svg:not\(\[class\*='size-'\]\)\]:size-(\d+)", step),
-    ("SIGN", "The usual icon, as the arrow of a select.", "web", UI + "select.tsx", r'<ChevronDownIcon className="size-([\d.]+) ', step),
-    ("SIGN_LARGE", "An icon by itself, as the one of a menu's search field.", "web", UI + "menu.tsx", r"left-0 size-([\d.]+) shrink-0", step),
-    ("THUMB", "A switch is this and 2 high; its knob is 2 smaller.", "calm", UI + "switch.tsx", r'sm:\[--thumb-size:--spacing\((\d+)\)\]",\n', step),
-    ("THUMB_SMALL", "The same of a small switch.", "calm", UI + "switch.tsx", r'size === "sm"[^:]*\? "[^"]*sm:\[--thumb-size:--spacing\(([\d.]+)\)\]"', step),
-    ("GAP", "How far a popover stands from what opened it.", "web", UI + "popover.tsx", r"sideOffset = (\d+),", same),
-    ("THUMB_TINY", "The same of the small one in the head of the diff.", "calm", SIDE + "DiffPanel.tsx", r"\[--thumb-size:--spacing\(([\d.]+)\)\]", step),
-    ("SWITCH_EDGE", "The room around the knob of a switch.", "calm", UI + "switch.tsx", r" p-\[(\d+)px\]", same),
-    ("CHECKBOX", "The side of a checkbox.", "calm", UI + "checkbox.tsx", r"sm:size-([\d.]+)", step),
-    ("RING", "The ring around what the keyboard is at: how wide.", "calm", UI + "switch.tsx", r"focus-visible:ring-(\d+) ", same),
-    ("FOCUS_INK", "How much of the words' colour that ring has.", "calm", CSS, r"--focus-ring: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
-    ("CHECK_ICON", "The mark in a checkbox.", "calm", UI + "checkbox.tsx", r"text-current sm:size-([\d.]+)", step),
-    ("CHECK_DARK", "How much of the input colour an unticked box is filled with in a dark window.", "calm", UI + "checkbox.tsx", r"dark:not-data-checked:bg-input/(\d+)", part),
-    ("INPUT_DARK", "How much white the track of a switch that is off has in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--input: --alpha\(var\(--color-white\) / (\d+)%\)", part),
-    ("# How much colour a badge has: its ground, and its words where they are mixed."),
-    ("BADGE_GROUND", "The black over the ground, of a badge that says nothing by its colour.", "web", CSS, r"--badge-neutral: #000000([0-9a-f]{2})", hex2),
-    ("BADGE_GROUND_DARK", "The white over it, in a dark window.", "web", CSS, r"--badge-neutral: #ffffff([0-9a-f]{2})", hex2),
-    ("BADGE_LIFT", "Of the usual words in the muted ones of a badge, which stand on grey.", "web", CSS, r"@utility surface-badge \{\s*--muted-lift: (\d+)%", part),
-    ("BADGE_TINT", "Of the colour of its words, behind them.", "web", UI + "badge.tsx", r"tone: \"bg-\[color-mix\(in_srgb,var\(--badge-tone\)_([\d.]+)%", part),
-    ("BADGE_TINT_DARK", "The same, in a dark window.", "web", UI + "badge.tsx", r"dark:bg-\[color-mix\(in_srgb,var\(--badge-tone\)_([\d.]+)%", part),
-    ("LABEL_TINT", "Of the colour somebody gave a label, behind its words.", "web", UI + "badge.tsx", r"\"bg-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
-    ("LABEL_TINT_DARK", "The same, in a dark window.", "web", UI + "badge.tsx", r"dark:bg-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
-    ("LABEL_INK", "Of that colour in the label's words, which are else the usual ones.", "web", UI + "badge.tsx", r" text-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
-    ("LABEL_INK_DARK", "The same, in a dark window.", "web", UI + "badge.tsx", r"dark:text-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
-    ("BADGE_SIGN", "How much is seen of a badge's icon.", "web", UI + "badge.tsx", r"class\*='opacity-'\]\)\]:opacity-(\d+)", part),
-    ("# How much of a thing is seen."),
-    ("SCRIM", "The black over the window behind a dialog.", "web", CSS, r"--scrim: #000000([0-9a-f]{2})", hex2),
-    ("SCRIM_DARK", "The same, in a dark window.", "web", CSS, r"(?s)--scrim: #000000[0-9a-f]{2}.*?--scrim: #000000([0-9a-f]{2})", hex2),
-    ("DIMMED", "A control that is switched off.", "calm", UI + "switch.tsx", r"data-disabled:opacity-(\d+)", part),
-    ("MIXED", "The knob of a switch that is on for some.", "calm", UI + "switch.tsx", r"translate-x-\[calc\(\(var\(--thumb-size\)-4px\)/2\)\] opacity-(\d+)", part),
-    ("# A surface that changes its size: the pill above the composer."),
-    ("GROW_WIDE", "Its width glides; so does the way it comes from.", "calm", PILL, r"--pill-move: (\d+)ms", ms),
-    ("GROW_HIGH", "Its height glides.", "calm", PILL, r"height ([\d.]+)s cubic-bezier", same),
-    ("GROW_CORNER", "Its corner turns.", "calm", PILL, r"border-radius ([\d.]+)s ease", same),
-    ("SURFACE_SEEN", "It fades in.", "calm", PILL, r"opacity (\d+)ms ease,", ms),
-    ("SURFACE_GONE", "It goes.", "calm", PILL, r"transition-duration: (\d+)ms;", ms),
-    ("SURFACE_LOWER", "How far below its place it comes from and goes to.", "calm", PILL, r"translateY\((\d+)px\) scale", same),
-    ("SURFACE_SMALLER", "How small it is there.", "calm", PILL, r"translateY\(\d+px\) scale\(([\d.]+)\)", same),
-    ("NEW", "What is new in it fades in.", "calm", PILL, r"activity-reveal (\d+)ms ease-out", ms),
-    ("NEW_LOWER", "How far below its place what is new comes from.", "calm", PILL, r"@keyframes activity-reveal \{\s+from \{\s+opacity: 0;\s+transform: translateY\((\d+)px\)", same),
-    ("# A tooltip."),
-    ("TIP_WAIT", "How long the pointer rests before it opens.", "base", "tooltip/utils/constants.mjs", r"OPEN_DELAY = (\d+)", ms),
-    ("TIP_AGAIN", "For this long after one closed, the next opens at once.", "base", "tooltip/provider/TooltipProvider.mjs", r"timeout = (\d+)", ms),
-    ("TIP_GAP", "Between it and what it names.", "calm", UI + "tooltip.tsx", r"sideOffset = (\d+),", same),
-    ("TIP_MARGIN", "How far it keeps inside the window.", "calm", UI + "tooltip.tsx", r"COLLISION_PADDING = (\d+);", same),
-    ("TIP_WIDE", "The widest it grows before its words wrap.", "calm", UI + "tooltip.tsx", r"max-w-(\d+) wrap-anywhere", step),
-    ("TIP_PAD_WIDE", "Beside its words.", "calm", UI + "tooltip.tsx", r"min-w-0 px-(\d+) py-", step),
-    ("TIP_PAD_HIGH", "Over and under its words.", "calm", UI + "tooltip.tsx", r"min-w-0 px-\d+ py-(\d+)", step),
-    ("TIP_ROUND", "Its corner: `rounded-md`, which is `--radius` less 2.", "calm", CSS, r"--radius: ([\d.]+)rem;", less2),
-    ("TIP_TEXT", "The size of its words, `text-meta`.", "calm", CSS, r"--text-meta: ([\d.]+)rem;", rem),
-    ("TIP_LEADING", "Its lines are this much of the size apart, `leading-snug`.", "tailwind", "theme.css", r"--leading-snug: ([\d.]+);", same),
-    ("KEY_HIGH", "A keycap, and its least width.", "calm", UI + "kbd.tsx", r"inline-flex h-(\d+) min-w-", step),
-    ("KEY_PAD", "Beside what a keycap says.", "calm", UI + "kbd.tsx", r"rounded px-(\d+)", step),
-    ("KEY_GAP", "Between two keycaps.", "calm", UI + "kbd.tsx", r"justify-center gap-(\d+)", step),
-    ("KEY_GROUND", "How much of the words' colour a keycap's ground is.", "calm", UI + "kbd.tsx", r"bg-foreground/\[([\d.]+)\]", same),
-    ("# A menu, and the list of a select."),
-    ("MENU_PAD", "Between the edge of the panel and its rows.", "calm", UI + "menu.tsx", r"overflow-y-auto p-(\d+)\"", step),
-    ("MENU_WIDE", "The least width of a menu.", "calm", UI + "menu.tsx", r"min-w-\[min\((\d+)rem,", rem),
-    ("MENU_ROW_PAD", "Left and right in a row.", "calm", UI + "menu.tsx", r"rounded-\(--control-radius\) px-(\d+) py-1 text-body", step),
-    ("MENU_ROW_HIGH", "Over and under the words of a row, which grows with them.", "calm", UI + "menu.tsx", r"rounded-\(--control-radius\) px-\d+ py-(\d+) text-body", step),
-    ("MENU_GAP", "Between the icon, the words and what is at the end of a row.", "calm", UI + "menu.tsx", r"select-none items-center gap-(\d+) text-foreground", step),
-    ("MENU_ICON", "The icon of a row, and the column of its tick.", "calm", UI + "menu.tsx", r"sm:\[&>svg:not\(\[class\*='size-'\]\)\]:size-(\d+)", step),
-    ("MENU_ICON_SEEN", "How much is seen of that icon.", "calm", UI + "menu.tsx", r"\[&>svg:not\(\[class\*='opacity-'\]\)\]:opacity-(\d+)", part),
-    ("MENU_TEXT", "The size of a row's words, `text-body`.", "calm", CSS, r"--text-body: ([\d.]+)rem;", rem),
-    ("MENU_HEAD_TEXT", "The size of a heading and of the keys at the end, `text-meta`.", "calm", CSS, r"--text-meta: ([\d.]+)rem;", rem),
-    ("MENU_KEYS_APART", "How far the keys at the end stand apart, as a part of their size.", "tailwind", "theme.css", r"--tracking-widest: ([\d.]+)em;", same),
-    ("MENU_RULE_SIDE", "Beside the line between two groups.", "calm", UI + "menu.tsx", r"mx-(\d+) my-\d+ h-px bg-line", step),
-    ("MENU_RULE_HIGH", "Over and under that line.", "calm", UI + "menu.tsx", r"mx-\d+ my-(\d+) h-px bg-line", step),
-    ("SELECT_PAD", "Left and right in the button of a select.", "calm", UI + "select.tsx", r"default: \"min-h-\(--control-height\) px-\[calc\(--spacing\(([\d.]+)\)", step),
-    ("SELECT_GAP", "Between its words and its arrow.", "calm", UI + "select.tsx", r"justify-between gap-(\d+) border", step),
-    ("SELECT_ARROW", "Its arrow.", "calm", UI + "select.tsx", r"-me-1 size-([\d.]+) opacity-", step),
-    ("SELECT_ARROW_SEEN", "How much is seen of the arrow.", "calm", UI + "select.tsx", r"-me-1 size-[\d.]+ opacity-(\d+)", part),
-    ("SELECT_PULL", "The arrow is this much nearer to the edge.", "calm", UI + "select.tsx", r"-me-(\d+) size-[\d.]+ opacity-", step),
-    ("SELECT_WIDE", "The least width of that button.", "calm", UI + "select.tsx", r"w-full min-w-(\d+) border-transparent", step),
-    ("# A button."),
-    ("ICON_PULL", "An icon in a button is drawn this much nearer to what is on its two sides.", "calm", UI + "button.tsx", r"\[&_svg\]:-mx-([\d.]+)", step),
-    ("# A few choices side by side: one of them in a track, or several as chips."),
-    ("SEGMENTS", "The corner of the track.", "web", UI + "toggle-group.tsx", r"\"surface-well gap-0\.5 rounded-\[(\d+)px\] p-px\"", same),
-    ("SEGMENT_GAP", "Between two of them, and around them with the track's line.", "web", UI + "toggle-group.tsx", r"surface-well gap-([\d.]+) rounded-\[9px\]", step),
-    ("SEGMENT_HIGH", "One of them, in a track as high as a button.", "web", UI + "toggle.tsx", r'\bsegmented:\n\s+"h-([\d.]+) ', step),
-    ("SEGMENT_PAD", "Beside its words, without its line.", "web", UI + "toggle.tsx", r'\bsegmented:\n\s+"[^"]* px-([\d.]+) ', step),
-    ("SEGMENT_TRACK", "How much of the input colour the track has.", "calm", UI + "toggle-group.tsx", r"rounded-lg bg-input/(\d+) p-0\.5", part),
-    ("SEGMENT_OVER", "How much of the chosen one's ground another has under the pointer.", "calm", UI + "toggle.tsx", r"hover:bg-background/(\d+)", part),
-    ("SEGMENT_OVER_DARK", "In a dark window: how much of the input colour.", "calm", UI + "toggle.tsx", r"dark:hover:bg-input/(\d+) dark:data-pressed", part),
-    ("SEGMENT_ON_DARK", "The same of the chosen one.", "calm", UI + "toggle.tsx", r"dark:hover:bg-input/\d+ dark:data-pressed:bg-input/(\d+)", part),
-    ("SEGMENT_DOWN", "The shadow of the chosen one, `shadow-xs`: how far down.", "tailwind", "theme.css", r"--shadow-xs: 0 (\d+)px", same),
-    ("SEGMENT_SOFT", "How soft.", "tailwind", "theme.css", r"--shadow-xs: 0 \d+px (\d+)px", same),
-    ("SEGMENT_INK", "And how dark.", "calm", UI + "toggle.tsx", r"data-pressed:shadow-xs/(\d+)", part),
-    ("CHIP_GAP", "Between two chips.", "web", UI + "toggle-group.tsx", r'detached\s+\? cn\("gap-([\d.]+)"', step),
-    ("CHIP_PAD", "Beside the words of a chip, with its line.", "web", UI + "toggle.tsx", r'\bsm: "[^"]*px-\[calc\(--spacing\(([\d.]+)\)-1px\)\]', step),
-    ("# A card that is one choice."),
-    ("CHOICE_HIGH", "How high it is at least.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]*min-h-([\d.]+) ", step),
-    ("CHOICE_GAP", "Between its sign, its words and its tick.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* gap-([\d.]+) ", step),
-    ("CHOICE_PAD_WIDE", "Beside what is in it.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* px-([\d.]+) ", step),
-    ("CHOICE_PAD_HIGH", "Over and under it.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* py-([\d.]+) ", step),
-    ("# A dialog, and a question."),
-    ("DIALOG", "It comes and goes, with the ground behind it.", "calm", UI + "dialog-styles.ts", r"transition-\[scale,opacity,translate\] duration-(\d+)", ms),
-    ("DIALOG_SMALLER", "How small it is before it comes, and after it went.", "calm", UI + "dialog-styles.ts", r"data-ending-style:scale-(\d+)", part),
-    ("DIALOG_WIDE", "How wide a dialog is, unless its place says otherwise.", "calm", UI + "dialog.tsx", r"max-h-full max-w-(\d+)", step),
-    ("QUESTION_WIDE", "How wide a question is.", "calm", UI + "alert-dialog.tsx", r"max-h-full max-w-(\d+)", step),
-    ("DIALOG_ROUND", "Its corner: `rounded-2xl`, which is `--radius` and 8.", "calm", CSS, r"--radius: ([\d.]+)rem;", more8),
-    ("DIALOG_MARGIN", "How far it keeps inside the window.", "calm", UI + "dialog.tsx", r"justify-items-center p-(\d+)", step),
-    ("DIALOG_PAD", "The room around what is in it.", "calm", UI + "dialog.tsx", r"flex flex-col gap-[\d.]+ p-(\d+)", step),
-    ("DIALOG_GAP", "Between its heading and the words under it.", "calm", UI + "dialog.tsx", r"flex flex-col gap-([\d.]+) p-", step),
-    ("DIALOG_UNDER", "Under the heading, where a body comes.", "calm", UI + "dialog.tsx", r"dialog-panel\]\)\]:pb-(\d+)", step),
-    ("DIALOG_OVER", "Over a body under a heading.", "calm", UI + "dialog.tsx", r"dialog-header\]\)\]:pt-(\d+)", step),
-    ("DIALOG_APART", "Between the pieces of a body.", "calm", UI + "dialog.tsx", r"space-y-(\d+) p-", step),
-    ("DIALOG_FADE", "A body that goes on fades out over this much of its edge.", "calm", UI + "scroll-area.tsx", r"\[--fade-size:([\d.]+)rem\]\",\n +scrollFade && scrollFadePadding", rem),
-    ("DIALOG_FOOT", "Over and under the buttons in its foot.", "calm", UI + "dialog.tsx", r"border-t border-line py-(\d+)", step),
-    ("DIALOG_FOOT_GAP", "Between those buttons.", "calm", UI + "dialog.tsx", r"flex-col-reverse gap-(\d+)", step),
-    ("DIALOG_CROSS", "The cross, from the top and from the side.", "calm", UI + "dialog.tsx", r"absolute end-(\d+) top-", step),
-    ("DIALOG_TITLE", "The size of its heading, `text-title`.", "calm", CSS, r"--text-title: ([\d.]+)rem;", rem),
-    ("DIALOG_TITLE_LINE", "How high a line of the heading is.", "calm", CSS, r"--text-title--line-height: ([\d.]+)rem;", rem),
-    ("DIALOG_WORDS", "The size of the words under it, `text-body`.", "calm", CSS, r"--text-body: ([\d.]+)rem;", rem),
-    ("DIALOG_WORDS_LINE", "How high a line of those words is.", "calm", CSS, r"--text-body--line-height: ([\d.]+)rem;", rem),
-    ("QUESTION_HIGH", "The words of a question scroll when they are higher than this.", "calm", UI + "alert-dialog.tsx", r"max-h-\[min\((\d+)rem,", rem),
-    ("# Words alone that are pressed."),
-    ("LINK_GAP", "Between the icon and the words.", "calm", UI + "button.tsx", r"cursor-pointer items-center gap-([\d.]+) font-medium underline-offset", step),
-    ("LINK_UNDER", "The line under the words, from what the letters stand on.", "calm", UI + "button.tsx", r"items-center gap-[\d.]+ font-medium underline-offset-(\d+)", float),
-    ("LINK_RED", "The red words of one that destroys, until the pointer is there.", "calm", UI + "button.tsx", r"\"text-destructive/(\d+) hover:text-destructive\"", part),
-    ("LINK_PICKER_GAP", "Between the words and the icon of one that opens a list to choose from.", "calm", UI + "button.tsx", r"picker:\s+\"gap-(\d+)", step),
-    ("LINK_PICKER_UNDER", "The line under its words.", "calm", UI + "button.tsx", r"decoration-from-font underline-offset-(\d+)", float),
-    ("# How small something is before it comes, and after it went."),
-    ("SMALLER", "A popover and a tooltip.", "web", UI + "popover.tsx", r"data-starting-style:scale-(\d+)", part),
-]
-CURVES = [
-    ("out", "The browser's `ease-out`, which movement written in code has.", "web", SIDE + "Sidebar.motion.ts", r'easing: "(ease-out)"'),
-    ("ease", "The browser's `ease`, which a transition written by hand without a curve has.", "calm", UI + "switch.tsx", r"\[transition:(translate)_\.15s\]"),
-    ("quick", "The class `ease-out`, which is another curve than the browser's.", "tailwind", "theme.css", r"--ease-out: cubic-bezier\(([^)]+)\)"),
-    ("even", "The class `ease-in-out`, and a transition that names no curve.", "tailwind", "theme.css", r"--default-transition-timing-function: cubic-bezier\(([^)]+)\)"),
-    ("drawer", "What is drawn in from an edge.", "web", CSS, r"--ease-drawer: cubic-bezier\(([^)]+)\)"),
-    ("slide", "A message over the window.", "web", UI + "toast.tsx", r"transform_\.5s_cubic-bezier\(([^)]+)\)"),
-    ("glide", "A surface that changes its size.", "calm", PILL, r"--pill-move: \d+ms cubic-bezier\(([^)]+)\)"),
-]
+BY = "Written by native/scripts/part-values. Not to be changed by hand."
+NAME = re.compile(r"^pub (?:const|fn|struct) (\w+)", re.M)
+PARTS = {}
 # The curves CSS itself names (css-easing-1).
 NAMED = {"ease-out": "0, 0, 0.58, 1", "translate": "0.25, 0.1, 0.25, 1"}
-# The sizes of a button: the const, the name of the size, and what it is. Each is read out of the
-# classes of that size and those that every button has.
-BUTTONS = [
-    ("MICRO", "micro", "A few words in a row of text."),
-    ("XS", "xs", "A small button."),
-    ("COMPACT", "compact", "In a narrow place."),
-    ("SM", "sm", "The usual height, with the icon nearer to its words."),
-    ("DEFAULT", "default", "The usual button."),
-    ("LG", "lg", "A large one."),
-    ("XL", "xl", "The largest."),
-    ("ICON_TINY", "icon-tiny", "An icon alone, the smallest."),
-    ("ICON_MICRO", "icon-micro", "An icon alone in a row of text."),
-    ("ICON_XS", "icon-xs", "An icon alone, small."),
-    ("ICON_SM", "icon-sm", "An icon alone, as high as the usual button."),
-    ("ICON", "icon", "An icon alone, as high as a large button."),
-    ("ICON_LG", "icon-lg", "The largest icon alone."),
-]
-BUTTON = UI + "button.tsx"
-# A part of a movement: the web app sets when it is over, or when it begins, by how far the whole has
-# come and not by the clock. The name, what it is, and from where to where.
-PIECES = [
-    ("leaving", "What is seen of a row that leaves: the first part of the list's movement.", None, "EXIT_FADE_END"),
-    ("coming", "What is seen of a row that comes: the last part of the list's movement.", "ENTRY_FADE_START", None),
-]
-SHADOW = r"--float-shadow: 0 (\d+)px (\d+)px -(\d+)px rgb\(0 0 0 / (\d+)%\)"
 
 
 def git(where, commit, file):
@@ -357,100 +134,76 @@ def wanted(name, layer, file, pattern):
     return got
 
 
-def written():
-    out = [
-        "// Written by native/scripts/part-values. Not to be changed by hand.",
-        "//! The named values the parts are built from, read out of the web app's code; refurnish",
-        "//! (MIT) lies on top. Behind each stands where it is from. The colours are the app's own.",
-        "",
-        "use rune::{Curve, Easing};",
-        "",
-        "/// The web app's commit they were read at.",
-        f'pub const WEB: &str = "{WEB}";',
-    ]
-    for one in VALUES:
-        if isinstance(one, str):
-            out += ["", "//" + one[1:]]
-            continue
-        name, what, layer, file, pattern, means = one
+def lists():
+    """What each part's file has, by the name of the part."""
+    if not PARTS:
+        for file in sorted(LISTS.glob("*.py")):
+            PARTS[file.stem] = has = dict(globals())
+            exec(compile(file.read_text(), file, "exec"), has)
+    return PARTS
+
+
+def every():
+    return [one for has in lists().values() for one in has.get("VALUES", [])]
+
+
+def names(has):
+    """What a part's list says there is."""
+    return [one[0] for kind in ("VALUES", "CURVES") for one in has.get(kind, [])] + list(has.get("OWN", []))
+
+
+def items(part, has):
+    """Each value of a part as it is written, read out of the checkouts."""
+    out = []
+    for name, what, layer, file, pattern, means in has.get("VALUES", []):
         found, place = wanted(name, layer, file, pattern)
         kind, value = number(means(found[0][1]))
         out += ["", f"/// {what}", "///", f"/// `{place}`", f"pub const {name}: {kind} = {value};"]
-    found, place = wanted("FLOAT", "calm", CSS, SHADOW)
-    for name, what, one in zip(("FLOAT", "FLOAT_DARK"), ("light", "dark"), found):
-        down, blur, less, ink = one.groups()
-        out += ["", f"/// The shadow under what floats, in a {what} window: how far down, how soft, how much",
-                "/// smaller than what throws it, and how dark.", "///", f"/// `{place}`",
-                f"pub const {name}: [f32; 4] = [{down}.0, {blur}.0, -{less}.0, {number(int(ink) / 100)[1]}];"]
-    for name, what, layer, file, pattern in CURVES:
+    for name, what, layer, file, pattern in has.get("CURVES", []):
         found, place = wanted(name, layer, file, pattern)
         points = NAMED.get(found[0][1], found[0][1])
         points = ", ".join(number(float(one))[1] for one in points.split(","))
         out += ["", f"/// {what}", "///", f"/// `{place}`", "#[must_use]", f"pub fn {name}(time: f32) -> Curve {{",
                 f"    Curve::tween(time, Easing::cubic({points}))", "}"]
-    out += marks()
-    out += reds()
-    out += buttons()
-    out += pieces()
-    text = "\n".join(out) + "\n"
-    return text + f"// {digest(text)}\n"
+    if "own" in has:
+        out += has["own"]()
+    out = "\n".join(out[1:]).split("\n\n")
+    if sorted(NAME.search(one)[1] for one in out) != sorted(names(has)):
+        sys.exit(f"{LISTS.name}/{part}.py: OWN is not what own() writes")
+    return [f"{one}\n{sign(one)}" for one in out]
 
 
-def piece(points, low, high):
-    """The part of the curve where it goes from `low` to `high`: when it begins and ends, and the
-    points of a curve that goes from 0 to 1 there."""
-    ends = [(0.0, 0.0), points[:2], points[2:], (1.0, 1.0)]
-
-    def split(curve, at):
-        rows = [curve]
-        while len(rows[-1]) > 1:
-            rows.append([tuple(a + (b - a) * at for a, b in zip(*pair)) for pair in zip(rows[-1], rows[-1][1:])])
-        return [row[0] for row in rows], [row[-1] for row in reversed(rows)]
-
-    def reaches(curve, height):
-        near, far = 0.0, 1.0
-        for _ in range(60):
-            middle = (near + far) / 2
-            if split(curve, middle)[0][-1][1] < height:
-                near = middle
-            else:
-                far = middle
-        return near
-
-    curve = split(ends, reaches(ends, high))[0] if high < 1 else ends
-    if low > 0:
-        curve = split(curve, reaches(curve, low))[1]
-    (left, down), (right, up) = curve[0], curve[-1]
-    inside = [((x - left) / (right - left), (y - down) / (up - down)) for x, y in curve[1:3]]
-    return left, right, [one for point in inside for one in point]
+def sign(item):
+    return f"// {hashlib.sha256(item.encode()).hexdigest()[:12]}"
 
 
-def marks():
-    """The checkbox's two marks, and the input colour of a light window."""
-    box, said = source("calm", UI + "checkbox.tsx")
-    out = []
-    width = re.search(r'strokeWidth="(\d+)"', box)
-    paths = re.findall(r'<path d="([^"]+)" />', box)
-    if not width or len(paths) < 2:
-        sys.exit(f"{said} draws its marks another way")
-    drawn = {"DASH": next(one for one in paths if "h" in one), "TICK": next(one for one in paths if "h" not in one)}
-    for name, path in drawn.items():
-        line = box.count("\n", 0, box.index(path)) + 1
-        body = (f'<path d="{path}" fill="none" stroke="currentColor" stroke-width="{width[1]}" '
-                'stroke-linecap="round" stroke-linejoin="round"/>')
-        out += ["", f"/// The {name.lower()} of a checkbox, on a square of 24.", "///", f"/// `{said}:{line}`",
-                f'pub const {name}: &str = r#"{body}"#;']
-    css, _ = source("calm", CSS)
-    named = re.search(r"--input: var\(--color-([\w-]+)\);", css)
-    theme, at = source("tailwind", "theme.css")
-    found = named and re.search(rf"--color-{named[1]}: oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)", theme)
-    if not found:
-        sys.exit("the input colour of a light window is not a colour of Tailwind's any more")
-    line = theme.count("\n", 0, found.start()) + 1
-    out += ["", "/// The track of a switch that is off, and the edge of a box, in a light window.", "///",
-            f"/// `{at}:{line}` ({named[1]})",
-            f'pub const INPUT: &str = "{srgb(float(found[1]) / 100, float(found[2]), float(found[3]))}";']
-    return out
+def whole(part, has, items):
+    """The file of a part with these in it."""
+    about = [f"// {BY} Its list: {LISTS.name}/{part}.py.", *(f"//! {line}" for line in has["__doc__"].split("\n"))]
+    uses = ["use rune::{Curve, Easing};"] if any("-> Curve" in one for one in items) else []
+    return "\n\n".join(["\n".join(about), *uses, *items]) + "\n"
+
+
+def root():
+    """The file that names them all. A part is two lines of it."""
+    return "\n".join([
+        f"// {BY}",
+        "//! The named values the parts are built from, read out of the web app's code; refurnish",
+        "//! (MIT) lies on top. Behind each stands where it is from. The colours are the app's own.",
+        "//! Each part has its file; all are named from here.",
+        "",
+        *(f"mod {part};" for part in lists()),
+        "",
+        *(f"pub use {part}::*;" for part in lists()),
+        "",
+        "/// The web app's commit they were read at.",
+        f'pub const WEB: &str = "{WEB}";',
+    ]) + "\n"
+
+
+def written():
+    """Every file that is written, and what is in it."""
+    return {ROOT: root()} | {FOLDER / f"{part}.rs": whole(part, has, items(part, has)) for part, has in lists().items()}
 
 
 def srgb(light, chroma, hue):
@@ -465,116 +218,28 @@ def srgb(light, chroma, hue):
     return "#" + "".join(f"{round(255 * min(1.0, max(0.0, curve(one)))):02x}" for one in linear)
 
 
-def reds():
-    """The red that a button which destroys is filled with; another in a dark window."""
-    css, said = source("calm", CSS)
-    theme, _ = source("tailwind", "theme.css")
-    light = re.search(r"--error: var\(--color-([\w-]+)\);", css)
-    dark = re.search(r"--error: color-mix\(in srgb, var\(--color-([\w-]+)\) (\d+)%, var\(--color-white\)\);", css)
-    if not light or not dark or "--destructive: var(--error);" not in css:
-        sys.exit(f"{said} mixes the red of what destroys another way")
-    out = []
-    for name, what, found in (("RED", "a light", light), ("RED_DARK", "a dark", dark)):
-        said_so = re.search(rf"--color-{found[1]}: oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)", theme)
-        red = srgb(float(said_so[1]) / 100, float(said_so[2]), float(said_so[3]))
-        if found is dark:
-            share = int(dark[2]) / 100
-            parts = [int(red[at:at + 2], 16) * share + 255 * (1 - share) for at in (1, 3, 5)]
-            red = "#" + "".join(f"{round(one):02x}" for one in parts)
-        line = css.count("\n", 0, found.start()) + 1
-        out += ["", f"/// The ground of a button that destroys, in {what} window.", "///", f"/// `{said}:{line}` ({found[1]})",
-                f'pub const {name}: &str = "{red}";']
-    return out
-
-
-def last(pattern, classes):
-    """What the last class of that kind says. On a desktop those with `sm:` win over those without,
-    whichever comes later: that is the order of the web app's sheet."""
-    found = [re.fullmatch(r"(sm:)?" + pattern, one) for one in classes.split()]
-    wide = [one[2] for one in found if one and one[1]]
-    plain = [one[2] for one in found if one and not one[1]]
-    return (wide or plain or [None])[-1]
-
-
-def buttons():
-    """The box of each size of a button."""
-    text, said = source("calm", BUTTON)
-    css, _ = source("calm", CSS)
-    base = re.search(r'const buttonVariants = cva\(\s*"([^"]*)"', text)
-    if not base:
-        sys.exit(f"button: {said} has no classes for every button")
-    named = lambda name, unit: float(wanted("a button", "calm", CSS, rf"--{name}: ([\d.]+){unit}")[0][0][1])
-    radius = named("radius", "rem;") * 16
-    less = {name: float(one) for name, one in re.findall(r"--radius-(sm|md): calc\(var\(--radius\) - (\d+)px\)", css)}
-    out = ["", "/// The box of a button of one size, in points.", "#[derive(Clone, Copy, Debug, PartialEq)]",
-           "pub struct ButtonBox {", "    pub high: f32,", "    /// Left and right of the words.",
-           "    pub pad: f32,", "    pub gap: f32,", "    pub corner: f32,", "    pub icon: f32,",
-           "    pub words: f32,", "}", "",
-           "/// The box of an icon alone.", "#[derive(Clone, Copy, Debug, PartialEq)]", "pub struct ButtonSquare {",
-           "    pub high: f32,", "    pub corner: f32,", "    pub icon: f32,", "}"]
-    for const, name, what in BUTTONS:
-        own = re.search(rf'\n        (?:"{name}"|{name}):\s*"([^"]*)"', text)
-        if not own:
-            sys.exit(f"button: {said} has no size {name}")
-        # An icon beside a field is another size; here none is.
-        classes = f"{base[1]} {own[1]}".replace("not-in-data-[slot=input-group]:", "")
-        square = name.startswith("icon")
-        side = last(r"size-([\d.]+)" if square else r"h-([\d.]+)", classes)
-        if side is None and "h-(--control-height)" not in own[1].split():
-            sys.exit(f"button: {name} says its height another way")
-        corner = last(r"rounded-(sm|md)", classes)
-        pad = None if square else last(r"px-\[calc\(--spacing\(([\d.]+)\)-1px\)\]", classes)
-        if not square and pad is None:
-            sys.exit(f"button: {name} says the room beside its words another way")
-        box = {
-            "high": step(side) if side else named("control-height", "rem") * 16,
-            # A border of 1, which is not seen, makes up for the 1 that is taken off.
-            "pad": step(pad) if pad else 0.0,
-            "gap": step(last(r"gap-([\d.]+)", classes)),
-            "corner": radius - less[corner] if corner else named("control-radius", "rem") * 16,
-            "icon": step(last(r"\[&_svg:not\(\[class\*='size-'\]\)\]:size-([\d.]+)", classes)),
-            "words": named(f"text-{last(r'text-(body|meta|title)', classes)}", "rem;") * 16,
-        }
-        if square:
-            box = {field: box[field] for field in ("high", "corner", "icon")}
-        kind = "ButtonSquare" if square else "ButtonBox"
-        line = text.count("\n", 0, own.start(1)) + 1
-        out += ["", f"/// {what}", "///", f"/// `{said}:{line}`",
-                f"pub const BUTTON_{const}: {kind} = {kind} {{",
-                *(f"    {field}: {number(value)[1]}," for field, value in box.items()), "};"]
-    return out
-
-
-def pieces():
-    file = SIDE + "Sidebar.motion.ts"
-    long = float(wanted("SHIFT", "web", file, r'duration: (\d+), easing: "ease-out"')[0][0][1]) / 1000
-    points = [float(one) for one in NAMED["ease-out"].split(",")]
-    out = []
-    for name, what, begins, ends in PIECES:
-        ways = [wanted(name, "web", file, one + r" = ([\d.]+)") if one else None for one in (begins, ends)]
-        low, high = (float(one[0][0][1]) if one else other for one, other in zip(ways, (0, 1)))
-        place = next(one[1] for one in ways if one)
-        start, end, inside = piece(points, low, high)
-        if start > 0:
-            out += ["", f"/// How long a row that comes is not seen yet, in seconds.", "///", f"/// `{place}`",
-                    f"pub const UNSEEN: f32 = {number(start * long)[1]};"]
-        inside = ", ".join(number(one)[1] for one in inside)
-        out += ["", f"/// {what}", "///", f"/// `{place}`", "#[must_use]", f"pub fn {name}() -> Curve {{",
-                f"    Curve::tween({number((end - start) * long)[1]}, Easing::cubic({inside}))", "}"]
-    return out
-
-
-def digest(text):
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
 def check():
-    text = FILE.read_text()
-    body, _, last = text.rstrip("\n").rpartition("\n")
-    if last != f"// {digest(body + chr(10))}":
-        sys.exit(f"{FILE.name} was changed by hand: change native/scripts/part-values and run it")
-    if f'"{WEB}"' not in body:
-        sys.exit("native/scripts/part-values names another commit of the web app than the values: run it")
+    there = {file: file.read_text() for file in [ROOT, *FOLDER.glob("*.rs")]}
+    by_hand = "{} was changed by hand: change its list in native/scripts/part_values, and run native/scripts/part-values"
+    every_name = [name for has in lists().values() for name in names(has)]
+    for name in every_name:
+        if every_name.count(name) > 1:
+            sys.exit(f"native/scripts/part_values names {name} twice")
+    if set(there) != {ROOT, *(FOLDER / f"{part}.rs" for part in lists())}:
+        sys.exit("a part's list or its values are missing: run native/scripts/part-values")
+    if there[ROOT] != root():
+        sys.exit(by_hand.format("parts/src/values.rs"))
+    for part, has in lists().items():
+        text = there[FOLDER / f"{part}.rs"]
+        found = [one for one in text.removesuffix("\n").split("\n\n") if NAME.search(one)]
+        for one in found:
+            item, _, last = one.rpartition("\n")
+            if last != sign(item):
+                sys.exit(by_hand.format(f"{NAME.search(one)[1]} in parts/src/values/{part}.rs"))
+        if sorted(name for one in found for name in NAME.findall(one)) != sorted(names(has)):
+            sys.exit(f"parts/src/values/{part}.rs has not the values of its list: run native/scripts/part-values")
+        if text != whole(part, has, found):
+            sys.exit(by_hand.format(f"parts/src/values/{part}.rs"))
     for file in sorted(NATIVE.glob("crates/*/tests/upstream/*.mjs")):
         at = re.search(r'const WEB = "(\w+)"', file.read_text())
         if at and at[1] != WEB:
@@ -586,7 +251,7 @@ def check():
             sys.exit(f"{file.relative_to(NATIVE)} was measured on refurnish at {at[:10]}, the values are of {CALM[:10]}: "
                      f"run native/tools/parts-video/web-{file.stem}.mjs with --ref, and look at what changed")
     if UPSTREAM.is_dir() and REFURNISH.is_dir():
-        if written() != text:
+        if written() != there:
             sys.exit("the web app's code says something else: run native/scripts/part-values")
         print("the parts' values are those of the web app's code")
     else:
@@ -595,7 +260,7 @@ def check():
 
 def table():
     print("| Value | web app at", WEB[:10], "| at the pin", PIN[:10], "| refurnish | the parts take |\n|---|---|---|---|---|")
-    for name, _, layer, file, pattern, means in (one for one in VALUES if not isinstance(one, str)):
+    for name, _, layer, file, pattern, means in every():
         def of(layer, web=WEB):
             try:
                 got = find(layer, file, pattern, web)
@@ -614,6 +279,11 @@ if sys.argv[1:] == ["--check"]:
 elif sys.argv[1:] == ["--table"]:
     table()
 elif not sys.argv[1:]:
-    FILE.write_text(written())
+    files = written()
+    FOLDER.mkdir(exist_ok=True)
+    for file in set(FOLDER.glob("*.rs")) - set(files):
+        file.unlink()
+    for file, text in files.items():
+        file.write_text(text)
 else:
     sys.exit(__doc__)
