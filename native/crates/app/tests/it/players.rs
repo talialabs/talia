@@ -324,6 +324,7 @@ fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() 
 fn a_video_that_has_something_new_to_draw_is_drawn_once() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     let formulas = rune_kit::math::Client::default();
+    formulas.changed();
     woken(&mut runtime);
     // One's player steps in for its picture: nothing that is told of it is another.
     let draws = |runtime: &mut Runtime<App>| {
@@ -333,6 +334,7 @@ fn a_video_that_has_something_new_to_draw_is_drawn_once() {
     };
     assert!(rests(&mut runtime, &formulas), "it rests");
     made.clip("run.mp4").brings.set(true);
+    formulas.changed();
     assert!(draws(&mut runtime));
     assert!(rests(&mut runtime, &formulas), "it rests again");
 }

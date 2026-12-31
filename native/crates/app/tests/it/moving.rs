@@ -158,6 +158,7 @@ fn a_files_picture_moves_by_itself_and_not_under_the_settings() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_surface(Surface::File("shots/buoy.gif".to_owned()));
     drawn(&mut runtime);
+    formulas.changed();
     drawn(&mut runtime);
     assert!(rests(&mut runtime, &formulas), "something else is new");
     let main = runtime.state.main_mut().expect("the main screen");

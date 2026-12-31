@@ -387,8 +387,9 @@ fn goes_on() -> i64 {
 /// Whether a poll says that there is nothing new to draw.
 ///
 /// It also says so of each formula that is finished anywhere in this process, where another test
-/// may draw one: Rune counts them in one number. `formulas` hears of the same ones, and was made or
-/// asked before the poll that comes before this. Where one was finished since, the next poll tells.
+/// may draw one: Rune counts them in one number. `formulas` hears of the same ones, and is
+/// asked just before the poll that comes before this. Where one was finished since, the next poll
+/// tells.
 fn rests(runtime: &mut Runtime<App>, formulas: &rune_kit::math::Client) -> bool {
     loop {
         let mut news = false;

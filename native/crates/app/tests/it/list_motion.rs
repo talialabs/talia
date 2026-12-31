@@ -479,6 +479,7 @@ fn a_list_that_is_searched_does_not_move() {
     frames(&mut runtime, 1);
     let formulas = rune_kit::math::Client::default();
     for _ in 0..2 {
+        formulas.changed();
         runtime.update(|app, tx| {
             app::poll(app, 0.0, tx);
         });

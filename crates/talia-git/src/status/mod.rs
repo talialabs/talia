@@ -480,7 +480,7 @@ impl GitDriver {
                 ))
             };
             // Status succeeds while locked, running LFS filters over and over.
-            match self.index_refreshes.is_locked(&lock).await {
+            match crate::worktrees::is_locked(&lock).await {
                 Ok(false) => {}
                 Ok(true) => {
                     return Err(error(
