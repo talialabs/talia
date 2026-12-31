@@ -110,6 +110,10 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - It is there at once and gone at once, as in the web app.
 - The place says what a press does, what closes the menu and where the keyboard goes then: in the app
   `Left::closes_to`, which gives it back to what opened the menu.
+- A press beside an open list, or a second one on its button, lands on the layer under the list.
+  `popover::scrim_back` closes and leaves the keyboard on the button; the app's `floats::scrim` is that,
+  for the lists not yet moved here too. `popover::scrim` only closes: for the lists of the message
+  field, which has the keyboard after them.
 - The chosen row is in sight as the menu opens, and the keys begin at it; without one they begin at the
   first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
   that its reason is heard, and does nothing.

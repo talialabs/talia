@@ -9,7 +9,7 @@
 //! closes, and grows from 96% on the kit's spring, none of which can be set from outside. The app's
 //! open lists keep their own rules for the keyboard.
 
-use rune::{Align, El, IntoPressHandler, Side, Transition, Vec2, col, el};
+use rune::{Align, El, ElementInfo, IntoPressHandler, Side, Transition, TxHandler, Vec2, col, el};
 
 use crate::Paint;
 use crate::values::{CARD, GAP, SMALLER, USUAL, even};
@@ -114,6 +114,47 @@ pub fn scrim<M>(
         .size(FAR, FAR)
         .anchored_backdrop(anchor)
         .on_press(close)
+}
+
+/// A [`scrim`] that also gives the keyboard back to the button under it: a second press on the
+/// button lands on the scrim, and leaves what was there before the first. As in the web app, whose
+/// menus do so after a press anywhere beside them (Base UI's `returnFocus`), without the ring.
+///
+/// The button is `anchor` itself, or what `anchor` is a box round, or what holds it as its child.
+/// Not for a list whose `close` moves the keyboard elsewhere.
+#[must_use]
+pub fn scrim_back<M>(
+    key: impl Into<String>,
+    anchor: impl Into<String>,
+    close: impl IntoPressHandler<M>,
+) -> El {
+    let anchor = anchor.into();
+    scrim(key, anchor.clone(), close).chain_on_press(TxHandler::any(move |tx| {
+        let ring = tx.by_keys();
+        let anchor = anchor.clone();
+        tx.read_elements_erased(move |_, shown, tx| {
+            if let Some((place, button)) = button_of(shown, &anchor) {
+                tx.focus_in_path(place, button, ring);
+            }
+        });
+    }))
+}
+
+/// The path of what holds the button of `anchor`, and the button's key. Another pane of the window
+/// can have a button of that key, so the key alone does not say which.
+fn button_of(shown: &[ElementInfo], anchor: &str) -> Option<(String, String)> {
+    let find = |is_it: &dyn Fn(&ElementInfo) -> bool| shown.iter().find(|one| is_it(one));
+    let mark = find(&|one| one.key.as_deref() == Some(anchor) && !one.exiting)?;
+    let inside = format!("{}/", mark.path);
+    let holder = mark.path.rsplit_once('/').map(|(holder, _)| holder);
+    let button = if mark.focusable {
+        mark
+    } else {
+        find(&|one| one.focusable && one.path.starts_with(&inside))
+            .or_else(|| find(&|one| one.focusable && Some(one.path.as_str()) == holder))?
+    };
+    let (place, _) = button.path.rsplit_once('/')?;
+    Some((place.to_owned(), button.key.clone()?))
 }
 
 /// The same for the window around `room`, the box that cuts the [`scrim`]: four pieces, one on

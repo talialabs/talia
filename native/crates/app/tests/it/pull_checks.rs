@@ -167,7 +167,7 @@ fn stroke(runtime: &mut Runtime<App>, key: Key) {
 fn a_way_of_merging_is_chosen_with_the_keys_alone() {
     for press in [Key::Text(" ".to_owned()), Key::Enter] {
         let mut runtime = scene("pull-checks-rows");
-        // Scrolled to with the mouse, and closed by a press beside the menu.
+        // Opened and closed with the mouse, which leaves the keyboard on the button.
         reach(&mut runtime, "pull-methods");
         reach(&mut runtime, "pull-methods");
         for (down, method) in [(false, "Merge"), (true, "Squash and merge")] {

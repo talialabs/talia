@@ -255,11 +255,6 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
     (
-        "floats.rs",
-        1,
-        "the shared closing layer: its callers are counted here",
-    ),
-    (
         "comment_help_view.rs",
         1,
         "the key was made with the pane when the field took the caret",
@@ -608,6 +603,24 @@ fn escape_gives_the_keyboard_back_to_the_button_of_its_own_pane() {
         key(&mut runtime, Key::Escape);
         assert!(runtime.find("views-menu").is_none(), "{pane:?}");
         let at = held(&runtime);
+        let place = main_of(&runtime).pane_ref(pane).expect("a pane").place();
+        let own = at.contains(&format!("pane:{place}/")) && at.ends_with("/saved-views");
+        assert!(own, "{pane:?}: the keyboard is at {at}");
+    }
+}
+
+/// So does a second press on it, and one beside the menu.
+#[test]
+fn a_second_press_gives_the_keyboard_back_to_the_button_of_its_own_pane() {
+    let mut runtime = scene("tools");
+    let (left, right) = two_pages(&mut runtime);
+    for pane in [right, left] {
+        press(&mut runtime, pane, "saved-views");
+        assert!(runtime.find("views-menu").is_some(), "{pane:?}");
+        press(&mut runtime, pane, "saved-views");
+        assert!(runtime.find("views-menu").is_none(), "{pane:?}");
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        let at = held.map(|one| one.path.to_string()).unwrap_or_default();
         let place = main_of(&runtime).pane_ref(pane).expect("a pane").place();
         let own = at.contains(&format!("pane:{place}/")) && at.ends_with("/saved-views");
         assert!(own, "{pane:?}: the keyboard is at {at}");

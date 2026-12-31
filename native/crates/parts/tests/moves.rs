@@ -1,6 +1,8 @@
 //! What a person sees of each part's movement, on Rune's own clock.
 
-use rune::{Align, App as Host, AppSpec, Color, Cx, Easing, El, Env, Runtime, Side, col};
+use rune::{
+    Align, App as Host, AppSpec, Color, Cx, Easing, El, Env, Key, KeyEvent, Runtime, Side, col,
+};
 use rune_kit::{Kit, PaletteSeed};
 use talia_native_parts::list::{self, Line, Moves, Rows};
 use talia_native_parts::news::News;
@@ -734,7 +736,7 @@ fn with_reduced_motion_a_popover_does_not_grow() {
     still_rest(&mut runtime);
 }
 
-fn press(runtime: &mut Runtime<Floats>, x: f32, y: f32) {
+fn press<A: 'static>(runtime: &mut Runtime<A>, x: f32, y: f32) {
     runtime.pointer_move(x, y);
     runtime.frame(FRAME);
     runtime.pointer_down(x, y);
@@ -885,4 +887,77 @@ fn in_dark_a_mixed_switch_has_the_knob_of_one_that_is_off() {
     rest(&mut runtime);
     assert_eq!(knob_of(&runtime).fill, off);
     assert_ne!(off, Color::WHITE);
+}
+
+/// Two buttons of one key, each in a place of its own, and the box with the name of its place: the
+/// button's child in the first, round the button in the second, and none in the third.
+fn twins(page: &Twins, _: &mut Cx<Twins>) -> El {
+    let places = [("a", "opens:a"), ("b", "opens:b"), ("c", "opens-c")];
+    let rows = places.into_iter().enumerate().map(|(at, (place, name))| {
+        let key = if at == 2 { name } else { "opens" };
+        let button = col()
+            .key(key)
+            .size(80.0, 28.0)
+            .on_press(move |page: &mut Twins| page.open = Some(at));
+        let mark = col().key(name);
+        let button = match at {
+            0 => button.child(mark.absolute(0.0, 0.0).w_full().h_full()),
+            1 => mark.child(button),
+            _ => button,
+        };
+        let open = page.open == Some(at);
+        let layer = open.then(|| {
+            popover::scrim_back("scrim", name, |page: &mut Twins| {
+                page.open = None;
+                page.closed += 1;
+            })
+        });
+        col().key(place).child(button).children(layer)
+    });
+    col().w_full().h_full().gap(40.0).children(rows)
+}
+
+#[derive(Default)]
+struct Twins {
+    open: Option<usize>,
+    closed: u32,
+}
+
+#[test]
+fn a_second_press_on_the_button_closes_and_leaves_the_keyboard_on_that_button() {
+    let spec = AppSpec::new("twins", (400.0, 600.0), || unreachable!(), twins);
+    let host = Host::new_with(spec, Twins::default);
+    let mut runtime = host.headless_runtime((400.0, 600.0), Env::new(false, 1.0));
+    while runtime.frame(FRAME) {}
+    for (at, button) in ["a/opens", "b/opens:b/opens", "c/opens-c"]
+        .into_iter()
+        .enumerate()
+    {
+        let (x, y) = runtime.find(button).expect("the button");
+        press(&mut runtime, x, y);
+        assert_eq!(runtime.state.open, Some(at));
+        press(&mut runtime, x, y);
+        assert_eq!(runtime.state.open, None);
+        assert_eq!(runtime.state.closed, at as u32 + 1);
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        let held = held.expect("the keyboard is somewhere");
+        assert!(
+            held.path.ends_with(button),
+            "{} and not {button}",
+            held.path
+        );
+        assert!(!held.focus_visible, "{button}: the mouse shows no ring");
+        runtime.key(KeyEvent::from(Key::Text(" ".to_owned())));
+        while runtime.frame(FRAME) {}
+        assert_eq!(runtime.state.open, Some(at), "{button}");
+        // Beside it: the same.
+        press(&mut runtime, 300.0, 500.0);
+        assert_eq!(runtime.state.open, None);
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        assert!(
+            held.is_some_and(|one| one.path.ends_with(button)),
+            "{button}"
+        );
+        runtime.state.closed -= 1;
+    }
 }

@@ -176,6 +176,73 @@ fn tab_out_of_a_list_or_a_card_closes_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The layer that closes an open list lies over its button too: the second press lands there.
+#[test]
+fn a_second_press_on_its_button_closes_a_list_and_leaves_the_keyboard_on_the_button() {
+    let more: [Case; 6] = [
+        ("pull-code", SIZE, &[], "pull-code-scope", "pull-code-menu"),
+        ("pull-code", SIZE, &[], "pull-code-more", "pull-code-menu"),
+        (
+            "pull-checks-rows",
+            SIZE,
+            &[],
+            "pull-methods",
+            "pull-methods-menu",
+        ),
+        ("voice-settings", SIZE, &[], "voice-language", "voice-pick"),
+        ("issues", SIZE, &[], "issue-sort", "issue-menu"),
+        ("diff-base", SIZE, &["diff-base"], "diff-base", "diff-menu"),
+    ];
+    // Those of the message field give it the keyboard, and the card has rules of its own.
+    let other = ["menu", "details", "draft-menu", "git-menu", "actions-list"];
+    let mut wrong = Vec::new();
+    for (scene, size, first, opener, list) in CASES.into_iter().chain(more) {
+        if other.contains(&list) {
+            continue;
+        }
+        let mut runtime = at(scene, size);
+        for key in first {
+            click(&mut runtime, key);
+        }
+        let case = format!("{scene}: {opener}");
+        let Some((x, y)) = runtime.find(opener) else {
+            wrong.push(format!("{case}: no {opener}"));
+            continue;
+        };
+        if scene == "links" && !(100.0..750.0).contains(&y) {
+            runtime.wheel(x, 450.0, 450.0 - y);
+            settle(&mut runtime);
+        }
+        click(&mut runtime, opener);
+        if open(&runtime, list).is_none() {
+            wrong.push(format!("{case}: no {list}"));
+            continue;
+        }
+        click(&mut runtime, opener);
+        if open(&runtime, list).is_some() {
+            wrong.push(format!("{case}: {list} is still there"));
+            continue;
+        }
+        let elements = runtime.elements();
+        let held = elements.iter().find(|one| one.focused);
+        if held.and_then(|one| one.key.as_deref()) != Some(opener) {
+            let at = held.map(|one| &one.path);
+            wrong.push(format!("{case}: the keyboard is at {at:?}"));
+            continue;
+        }
+        if held.is_some_and(|one| one.focus_visible) {
+            wrong.push(format!("{case}: the mouse shows the ring"));
+        }
+        // So the next key does what the first press did.
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        if open(&runtime, list).is_none() {
+            wrong.push(format!("{case}: Return does not open it again"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Row 404: in a split window the card lies over the panes, and what it opens is in none.
 #[test]
 fn a_field_that_opens_on_the_floating_card_of_a_split_window_takes_the_keyboard() {
