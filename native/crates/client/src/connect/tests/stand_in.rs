@@ -323,6 +323,16 @@ impl StandIn {
         self.good.lock().expect("good").end_own(None);
     }
 
+    /// Takes nothing any more that it gave over SSH, though none of it was ended.
+    pub fn refuses_given(&self) {
+        let mut good = self.good.lock().expect("good");
+        let its: Vec<String> = good.own.keys().cloned().collect();
+        for token in its {
+            good.sessions.remove(&token);
+            good.direct.remove(&token);
+        }
+    }
+
     /// Takes back what it gave at this address (`host`), and nothing else.
     pub fn end_direct_at(&self, host: &str) {
         let signed = self.signed.lock().expect("signed").clone();

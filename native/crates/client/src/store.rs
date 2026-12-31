@@ -49,7 +49,7 @@ mod ways;
 
 pub(crate) use direct::{Direct, DirectWays};
 pub use dropped::Dropped;
-pub(crate) use learned::{GivenBy, Learned, PutAway};
+pub(crate) use learned::{AfterEnd, GivenBy, Learned, PutAway};
 pub use of_account::{Adopted, Left};
 pub use ways::Added;
 use ways::Entry;

@@ -30,7 +30,7 @@ pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;
 use crate::shell::ShellFold;
-use crate::store::{DirectWays, Learned, PutAway, Session, Store};
+use crate::store::{AfterEnd, DirectWays, Learned, PutAway, Session, Store};
 use crate::thread::ThreadFold;
 use crate::time::Millis;
 use config::ConfigCopy;
@@ -280,6 +280,18 @@ impl Keeper {
         said: impl FnOnce(std::io::Result<()>) + Send + 'static,
     ) {
         self.writer.send(Job::PutAway(origin, away, Box::new(said)));
+    }
+
+    /// A person ended this one at the machine ([`Store::put_ended_away`]). Not on the worker's thread, and
+    /// in the same row.
+    pub(crate) fn put_ended_away(
+        &self,
+    ) -> impl FnOnce(&Learned) -> std::io::Result<AfterEnd> + Send + 'static + use<> {
+        let (place, row) = (self.place.clone(), self.writer.row());
+        move |ended| {
+            row();
+            place.put_ended_away(ended)
+        }
     }
 
     pub(crate) fn has_ended_learned(&self, session: String) {

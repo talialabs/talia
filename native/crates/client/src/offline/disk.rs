@@ -17,7 +17,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 use super::list::Whole;
-use crate::store::{DirectWays, Learned, PutAway, Session, Store};
+use crate::store::{AfterEnd, DirectWays, Learned, PutAway, Session, Store};
 use crate::time::Millis;
 
 pub(super) const VERSION: u32 = 1;
@@ -170,6 +170,10 @@ impl Place {
 
     pub(super) fn put_learned_away(&self, origin: &str, away: bool) -> io::Result<()> {
         self.store.put_learned_away(&self.server_id, origin, away)
+    }
+
+    pub(super) fn put_ended_away(&self, ended: &Learned) -> io::Result<AfterEnd> {
+        self.store.put_ended_away(&self.server_id, ended)
     }
 
     pub(super) fn has_ended_learned(&self, session: &str) -> io::Result<()> {

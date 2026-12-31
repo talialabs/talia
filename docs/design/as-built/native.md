@@ -6549,14 +6549,19 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
         device and end all that this one has.
       - One that the machine does not take any more is not had again at once: it is asked over SSH whether it was over
         (`Job::Ask`). None ends before the one inside of SSH unless a person ended it, so then it counts as removed. Else
-        something in between said so, and another one is had.
+        something in between said so, and another one is had, also where an earlier question had no answer: that one may
+        have ended it. Where another running app has dealt with the address since, it is as that one left it
+        (`Store::put_ended_away`).
+      - `ends` and that question wait while the server is an older one (`Learning::gives`), run on the same data again: it
+        would take the session for the whole device, and end Talia Connect's approval and all that this one has.
       - What is written about it goes behind what waits to be written (`Writer::row`): "Use again" may still be there.
       - With the way over SSH, or the machine, all of it goes: one of the given sessions ends the one inside of SSH, and
         the server ends the others with it (`GivenOver`, over a door of its own, else at the address). Where none was given,
         one is had for that alone. Where nobody is reached, or the app is closed before, they end by themselves, no later
         than thirty days after SSH was set up.
-      - Left until then as well: a second session where two running apps each had one for the same address, and one that was
-        being made when the account took over.
+      - Left until then as well: a second session where two running apps each had one for the same address; one that was
+        being made when the account took over or the app was closed, or whose answer was lost; one that had to make room;
+        and that of a removed address that was not ended before SSH was paired anew.
       - The session inside of SSH lives thirty days and what it gave no longer. Then the person presses "Pair again", as
         before; upstream signs in anew by itself.
       - An app from before drops `given`, `ends`, `removed` and `sure` when it writes that file. The addresses go on, held as in

@@ -7,11 +7,12 @@ use super::*;
 use crate::connect::DeviceKey;
 use crate::connect::tests::stand_in::FIRST;
 use crate::offline::Keeper;
-use crate::store::Learned;
+use crate::store::{Learned, PutAway};
 
 const SSH: &str = "http://0123456789abcdef.ssh.invalid";
 const TAILNET: &str = "https://desk.tail1234.ts.net";
 const FOR_A_CODE: &str = "machine/api/auth/pairing-token";
+const ENDED: &str = "machine/api/auth/clients/revoke";
 
 struct Tunnelled {
     stage: Stage,
@@ -280,6 +281,95 @@ async fn one_that_a_person_ended_at_the_machine_does_not_come_back_by_itself() {
     one.uses(true);
     one.over(TAILNET).await;
     assert_eq!(one.stage.times(FOR_A_CODE), 2);
+}
+
+/// Its answer is lost, so that it was over the second time says nothing of a person.
+#[tokio::test]
+async fn one_whose_end_was_not_answered_is_not_taken_for_one_that_a_person_ended() {
+    let mut one = Tunnelled::over_tailscale().await;
+    one.stage.there.refuses_given();
+    { one.stage.there.cut.lock().expect("the cuts") }.insert(ENDED.to_owned());
+    one.stage.there.ends_sockets();
+    one.comes("the question", |one| one.stage.times(ENDED) == 1)
+        .await;
+    { one.stage.there.cut.lock().expect("the cuts") }.clear();
+    one.hears();
+    one.comes("another one", |one| {
+        one.client.act(Action::RetryNow);
+        one.stage.times(FOR_A_CODE) == 2
+    })
+    .await;
+    one.over(TAILNET).await;
+    assert!(one.stage.times(ENDED) >= 2);
+    assert_eq!(one.stage.store().put_away(MACHINE), PutAway::default());
+}
+
+/// One app takes the address away and has it back. The other one still has the session of before.
+#[tokio::test]
+async fn what_another_running_app_has_back_is_not_taken_away_again() {
+    let mut one = Tunnelled::over_tailscale().await;
+    let mut other = launch(&one.stage, way(&one.stage, &one.ssh, &one.key));
+    std::mem::swap(&mut one.client, &mut other);
+    one.over(TAILNET).await;
+    std::mem::swap(&mut one.client, &mut other);
+    one.uses(false);
+    one.over(SSH).await;
+    one.comes("its end", |one| one.stage.times(ENDED) == 1)
+        .await;
+    one.uses(true);
+    one.over(TAILNET).await;
+    let new = one.learned();
+    assert_eq!(new.len(), 1);
+
+    std::mem::swap(&mut one.client, &mut other);
+    one.stage.there.ends_sockets();
+    one.comes("the question", |one| one.stage.times(ENDED) == 2)
+        .await;
+    one.over(TAILNET).await;
+    assert_eq!(one.learned(), new);
+    one.comes("nothing is taken away", |one| {
+        one.stage.store().put_away(MACHINE) == PutAway::default()
+    })
+    .await;
+    assert_eq!(one.stage.times(FOR_A_CODE), 2);
+    one.nothing_left_the_tunnel();
+}
+
+/// It would take the session for the whole device, and end all that this one has, Talia Connect's too.
+#[tokio::test]
+async fn an_older_server_on_the_same_data_is_told_of_no_end() {
+    for by_hand in [true, false] {
+        let mut one = Tunnelled::over_tailscale().await;
+        one.stage
+            .there
+            .gives_over_ssh
+            .store(false, Ordering::SeqCst);
+        one.client = launch(&one.stage, way(&one.stage, &one.ssh, &one.key));
+        one.over(TAILNET).await;
+        if by_hand {
+            one.stage.there.end_given();
+            one.stage.there.ends_sockets();
+        } else {
+            one.uses(false);
+        }
+        one.over(SSH).await;
+        one.hears();
+        one.until("it is said", |view| view.found.older).await;
+        one.client.act(Action::RetryNow);
+        one.hears();
+        one.over(SSH).await;
+        assert_eq!(one.stage.times(ENDED), 0);
+
+        one.stage.there.gives_over_ssh.store(true, Ordering::SeqCst);
+        one.stage.there.ends_sockets();
+        one.comes("the word of it", |one| one.stage.times(ENDED) == 1)
+            .await;
+        one.comes("it is written", |one| {
+            let kept = one.stage.store().put_away(MACHINE);
+            kept.removed == [TAILNET] && kept.ends.is_empty()
+        })
+        .await;
+    }
 }
 
 /// Nothing was given with it, so nothing is there to end it. An older server ends it by itself later.

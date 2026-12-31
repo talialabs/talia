@@ -93,6 +93,18 @@ impl Learned {
     }
 }
 
+/// What there is of an address after a person ended its session at the server
+/// ([`Store::put_ended_away`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AfterEnd {
+    /// It is taken away.
+    Removed,
+    /// Another running app has this one for it since.
+    Another(Box<Learned>),
+    /// Another running app took it away and has it back, with no session so far.
+    Nothing,
+}
+
 type All = BTreeMap<String, Of>;
 
 fn is_with(all: &Sessions, environment_id: &str, own: &str) -> bool {
@@ -174,6 +186,32 @@ impl Store {
             of.put_away.ends.extend(gone);
         }
         self.write_learned(&mut all)
+    }
+
+    /// A person ended this session at the server, so its address counts as taken away. Unless another
+    /// running app has dealt with it since: then it is as that one left it.
+    pub(crate) fn put_ended_away(
+        &self,
+        environment_id: &str,
+        ended: &Learned,
+    ) -> io::Result<AfterEnd> {
+        let _lock = self.lock()?;
+        let mut all = self.all_learned()?;
+        let of = all.entry(environment_id.to_owned()).or_default();
+        let origin = &ended.found.origin;
+        let Some(at) = { of.ways.iter() }.position(|one| one.found.origin == *origin) else {
+            return Ok(match of.put_away.removed.contains(origin) {
+                true => AfterEnd::Removed,
+                false => AfterEnd::Nothing,
+            });
+        };
+        if of.ways[at].token != ended.token {
+            return Ok(AfterEnd::Another(Box::new(of.ways[at].clone())));
+        }
+        of.ways.remove(at);
+        of.put_away.removed.push(origin.clone());
+        self.write_learned(&mut all)?;
+        Ok(AfterEnd::Removed)
     }
 
     /// The server knows that this session is over.
@@ -582,6 +620,30 @@ mod tests {
         store.put_learned_away("a", near, true).expect("read");
         assert_eq!(store.put_away("a"), PutAway::default(), "there is none");
         assert!(store.given_over_ssh("a").is_none());
+    }
+
+    /// Another running app may have taken it away and had it back meanwhile.
+    #[test]
+    fn one_that_a_person_ended_is_taken_away_unless_another_app_has_dealt_with_it() {
+        const SSH: &str = "http://0123456789abcdef.ssh.invalid";
+        let (_folder, store) = begin();
+        store.add_way(&session("a", SSH)).expect("added");
+        let near = "https://desk.tail1234.ts.net";
+        let (old, new) = (way(near, SSH, "made-up 1"), way(near, SSH, "made-up 2"));
+        let ends = || store.put_ended_away("a", &old).expect("written");
+        assert!(store.keep_learned("a", &old).expect("written"));
+        assert_eq!(ends(), AfterEnd::Removed);
+        assert_eq!(store.put_away("a").removed, [near]);
+        assert_eq!(store.learned_ways("a"), []);
+        assert_eq!(ends(), AfterEnd::Removed);
+        assert_eq!(store.put_away("a").removed, [near], "once");
+
+        store.put_learned_away("a", near, false).expect("written");
+        assert_eq!(ends(), AfterEnd::Nothing);
+        assert!(store.keep_learned("a", &new).expect("written"));
+        assert_eq!(ends(), AfterEnd::Another(Box::new(new.clone())));
+        assert_eq!(store.learned_ways("a"), [new]);
+        assert_eq!(store.put_away("a"), PutAway::default());
     }
 
     #[test]
