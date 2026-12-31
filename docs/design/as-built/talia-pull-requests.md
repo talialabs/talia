@@ -171,6 +171,11 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
   while checks are unfinished (core and the two run lists, those with their `etag`). The list
   beside it asks 3 searches every 5 minutes.
+- A list costs one search, and one more for each repository it has no row for: GitHub's search
+  says nothing of a repository it does not index, so the list asks whether it knows this one.
+  Four are asked at a time, beside the question about mergeability; lists read at once share the
+  question; the answer holds for an hour and for one login, also after a write, a push or
+  "Refresh". So a repository renamed on GitHub can look empty for up to an hour, as in upstream.
 
 Proof: `tests/upstream/record.sh` runs upstream's service on invented replies and records what
 it asked GitHub and answered; `cargo test` replays that against a fake GitHub. The walk has
