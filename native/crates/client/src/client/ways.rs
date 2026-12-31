@@ -73,6 +73,8 @@ pub(super) struct Ways {
     refused: Vec<String>,
     look_at: Option<Instant>,
     looking: Option<Looking>,
+    /// It was to be looked while that was under way: what is new by then is looked at after it.
+    look_again: bool,
     /// A connection over a better way, and since when it is open.
     ready: Option<(Landed, Instant)>,
     /// The connection took the place of one over another way.
@@ -103,11 +105,15 @@ pub(super) struct Ways {
 }
 
 /// Given up when dropped.
-struct Looking(JoinHandle<(Looked, There)>);
+struct Looking {
+    /// The addresses that are tried.
+    at: Vec<String>,
+    task: JoinHandle<(Looked, There)>,
+}
 
 impl Drop for Looking {
     fn drop(&mut self) {
-        self.0.abort();
+        self.task.abort();
     }
 }
 
@@ -165,10 +171,12 @@ impl Ways {
         self.silent.clear();
         self.learning.hurry();
         self.looking = None;
+        self.look_again = false;
         self.ready = None;
     }
 
-    /// Nothing is held against a way that is not there any more, should it come back.
+    /// Nothing is held against a way that is not there any more, should it come back. Nor what a look
+    /// that is under way would say of it later: that is given up, and whoever calls this looks anew.
     pub(super) fn forget_gone(&mut self, gate: &Gate) {
         let there = |saved: &str| {
             place_of(gate, saved).is_some() || self.told.all().any(|one| one.origin == saved)
@@ -176,6 +184,8 @@ impl Ways {
         self.cooled.retain(|saved, _| there(saved));
         self.silent.retain(|saved, _| there(saved));
         self.refused.retain(|saved| there(saved));
+        let is_gone = |one: &mut Looking| !one.at.iter().all(|saved| there(saved));
+        self.looking.take_if(is_gone);
     }
 
     pub(super) fn when(&self) -> Option<Instant> {
@@ -203,7 +213,7 @@ async fn looked(looking: &mut Option<Looking>) -> (Looked, There) {
     let Some(under_way) = looking else {
         return std::future::pending().await;
     };
-    let looked = (&mut under_way.0).await;
+    let looked = (&mut under_way.task).await;
     *looking = None;
     looked.unwrap_or_default()
 }
@@ -333,7 +343,8 @@ impl Worker {
         self.look_later();
         self.publish_way();
         // It came before better ones, which may be there again.
-        if self.ways.hint.take().is_some() {
+        let again = std::mem::take(&mut self.ways.look_again);
+        if self.ways.hint.take().is_some() || again {
             self.look(false);
         }
         self.begin_to_learn();
@@ -391,9 +402,14 @@ impl Worker {
     /// tried wherever it stands: over it the machine tells which are its own.
     pub(super) fn look(&mut self, all: bool) {
         self.look_later();
-        if self.ways.looking.is_some() || self.waits_for_list() {
+        if self.waits_for_list() {
             return;
         }
+        if self.ways.looking.is_some() {
+            self.ways.look_again = true;
+            return;
+        }
+        self.ways.look_again = false;
         let at = self.places_before();
         let now = Instant::now();
         let ways = &self.ways;
@@ -409,14 +425,10 @@ impl Worker {
             })
             .map(|(at, route)| {
                 let all = all || asks_account(at, route);
-                let (saved, trying) = (route.saved().to_owned(), self.gate.preflight(at, all));
-                async move { (saved, trying.await) }
+                (route.saved().to_owned(), self.gate.preflight(at, all))
             })
             .collect();
-        let ask = |route: Route| {
-            let (saved, there) = (route.saved().to_owned(), self.gate.is_there(&route));
-            async move { (saved, there.await) }
-        };
+        let ask = |route: Route| (route.saved().to_owned(), self.gate.is_there(&route));
         let asked: Vec<_> = { self.waiting().into_iter() }
             .filter(|route| {
                 let silent = ways.silent.get(route.saved());
@@ -424,14 +436,25 @@ impl Worker {
             })
             .map(ask)
             .collect();
-        if !tries.is_empty() || !asked.is_empty() {
-            let both = async move { tokio::join!(join_all(tries), join_all(asked)) };
-            self.ways.looking = Some(Looking(tokio::spawn(both)));
+        let at: Vec<String> = { tries.iter().map(|(saved, _)| saved) }
+            .chain(asked.iter().map(|(saved, _)| saved))
+            .cloned()
+            .collect();
+        if !at.is_empty() {
+            let tries = tries
+                .into_iter()
+                .map(|(saved, trying)| async move { (saved, trying.await) });
+            let asked = asked
+                .into_iter()
+                .map(|(saved, there)| async move { (saved, there.await) });
+            let (tries, asked) = (join_all(tries), join_all(asked));
+            let task = tokio::spawn(async move { tokio::join!(tries, asked) });
+            self.ways.looking = Some(Looking { at, task });
         }
     }
 
     /// What came of asking the addresses that wait for the person's yes who is there.
-    pub(super) fn take_there(&mut self, there: There) {
+    fn take_there(&mut self, there: There) {
         let waiting = self.waiting();
         for (saved, there) in there {
             if !there {
@@ -462,8 +485,17 @@ impl Worker {
         }
     }
 
+    /// A look is over. One that was to be made meanwhile is made now, unless a better way is there.
+    pub(super) fn looked(&mut self, looked: Looked, there: There) {
+        self.take_looked(looked);
+        self.take_there(there);
+        if self.ways.look_again && self.ways.ready.is_none() {
+            self.look(false);
+        }
+    }
+
     /// What came of [`Worker::look`].
-    pub(super) fn take_looked(&mut self, looked: Looked) {
+    fn take_looked(&mut self, looked: Looked) {
         let now = Instant::now();
         for (saved, came) in looked {
             if let Some(Ok(landed)) = came {

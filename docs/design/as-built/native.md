@@ -5748,6 +5748,8 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
   Not while a long message still moves, not before the server has said something, and after a request only every 30 s.
 - A dead socket is closed with linger 0 (`transport::Cut`), or the system would send what it holds when the line is back: a "Stop" that was
   told as lost would end a later turn. What ssh, a tunnel or the network already has cannot be called back.
+- Small writes go out at once (`TCP_NODELAY` in `transport.rs`, as a browser's and the server's do). Held back, each waits until the
+  server has got the one before, so a terminal's `Ack`s let one piece of output through for each round trip.
 - For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
   of it may be on its way.
 - A server that tells of a freeze (`lastEventLoopStall`, five seconds or more) is warned of once (`client/src/freeze.rs`).

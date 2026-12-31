@@ -444,6 +444,10 @@ async fn dial(host: &str, port: u16, over: Option<Over>, trust: &Trust) -> io::R
         .with_retries(PROBES);
     // Without it the connection works; only a dead one is noticed later.
     let _ = SockRef::from(&socket).set_tcp_keepalive(&alive);
+    // A browser sends small writes at once too. Held back, each waits until the server has got the
+    // one before: a key, or the `Ack` that lets a terminal's output go on. A socket that refuses
+    // is used as it is.
+    let _ = socket.set_nodelay(true);
     Ok(socket)
 }
 
@@ -652,6 +656,20 @@ mod tests {
         }
         let socket = dial("desk", there.port(), None, &trust).await;
         assert!(hold_to("no-such-one", &socket.expect("a connection")).is_err());
+    }
+
+    /// Else a terminal on a distant machine gets one piece of its output for each round trip.
+    #[tokio::test]
+    async fn small_writes_are_not_held_back() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("a port");
+        let there = listener.local_addr().expect("an address");
+        let trust = Trust::leading(&["desk"], there, &[there.ip()]);
+        for over in [None, Some(Over::Tailscale)] {
+            let socket = dial("desk", there.port(), over, &trust).await;
+            let socket = socket.expect("a connection");
+            assert!(socket.nodelay().expect("its options"), "{over:?}");
+        }
     }
 
     /// The other end does not read, so that most of what is written waits in the system.
