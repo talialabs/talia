@@ -329,6 +329,8 @@ async fn it_ends_with_the_24th_hour_however_often_it_is_used() {
         let socket = socket.await;
         let mut passed = 0;
         while passed + 9 < DAY {
+            // Not while the socket's task reads: nine minutes do not pass in that.
+            watched(&stage.server).await;
             stage.minutes(9).await;
             passed += 9;
             let (next, lasts, most) = stage.went_on(&token).await;
