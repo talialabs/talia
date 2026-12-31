@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use rune::{
     Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
-    WakeKey, WheelEvent, col, el, icon, row, text,
+    WakeKey, WheelEvent, col, el, row, text,
 };
 use rune_kit::{Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
@@ -94,16 +94,12 @@ fn find_button(
     glyph: &'static rune::Icon,
     on: bool,
 ) -> El {
-    el().key(name)
-        .size(22.0, 22.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .label(label)
-        .aria_disabled(!on)
-        .focusable(on)
-        .hover_fill(look.hover)
-        .child(icon(glyph, 14.0).color(if on { look.muted } else { look.faint }))
+    IconButton::new(glyph, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
+        .key(name)
 }
 
 /// Where the field's words are.

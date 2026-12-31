@@ -575,6 +575,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page-here-dark", |app| {
         html_scenes::drawn_here(app, true)
     }),
+    ("html-page-against", |app| {
+        html_scenes::drawn_against(app, false);
+    }),
+    ("html-page-against-dark", |app| {
+        html_scenes::drawn_against(app, true);
+    }),
     ("html-page-here-large", |app| {
         html_scenes::drawn_large(app, false);
     }),

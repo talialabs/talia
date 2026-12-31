@@ -11,14 +11,14 @@ use talia_native_client::browser::history::{self, Visit};
 use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, host_setup};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 use talia_native_client::places::actions::address;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed, VIEW};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::rows::copy_button;
 use crate::{
     browser_extras, browser_extras_more, browser_float_view, browser_here_view, icons, pane_view,
@@ -94,46 +94,30 @@ fn sends(input: Input) -> impl Fn(&mut App) + 'static {
 }
 
 fn button(look: &Look, sign: &'static Icon, name: &'static str, input: Input, on: bool) -> El {
-    let button = el()
-        .key(format!("browser:{name}"))
-        .role("button")
-        .label(name)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .child(icon(sign, 15.0).color(if on { look.muted } else { look.faint }));
-    if !on {
-        return button.aria_disabled(true);
+    let button = IconButton::new(sign, name)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
+        .key(format!("browser:{name}"));
+    if on {
+        button.on_press(sends(input))
+    } else {
+        button
     }
-    button
-        .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(sends(input))
 }
 
-/// The web app's small `secondary` button: raised, with a sign before its words or none.
+/// The web app's small `secondary` button, with a sign before its words or none.
 fn pill(look: &Look, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
-    let pill = row()
-        .role("button")
-        .label(words.to_owned())
-        .h(24.0)
-        .px(8.0)
-        .gap(5.0)
-        .items_center()
-        .radius(7.0)
-        .border(1.0, look.edge)
-        .fill(look.raised)
-        .box_shadow(look.raised_shadow)
-        .children(sign.map(|sign| icon(sign, 12.0).color(look.muted)))
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(if on {
-            look.text
-        } else {
-            look.faint
-        }));
-    if !on {
-        return pill.aria_disabled(true);
+    let pill = Button::new(words)
+        .size(Size::Xs)
+        .variant(Variant::Secondary)
+        .disabled(!on);
+    match sign {
+        Some(sign) => pill.icon(sign).icon_size(12.0),
+        None => pill,
     }
-    pill.focusable(true).hover_fill(look.hover)
+    .build(look.paint())
 }
 
 fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
@@ -151,18 +135,13 @@ const NARROW: f32 = 440.0;
 /// does not fade, as the words take its place when it goes.
 fn outside(look: &Look, url: &str, at_once: bool) -> El {
     let url = url.to_owned();
-    let button = el()
+    let button = IconButton::new(&icons::EXTERNAL, "Open in system browser")
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .build(look.paint())
         .key("browser-outside")
-        .role("button")
-        .label("Open in system browser")
-        .focusable(true)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
-        .child(icon(&icons::EXTERNAL, 13.0).color(look.muted));
+        .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url));
     let button = if at_once {
         talia_native_parts::list::at_once(button)
     } else {
@@ -344,31 +323,22 @@ fn record_button(
     if time.is_none() && !(can_save && seen) {
         return None;
     }
-    let name = if time.is_some() {
-        "Stop recording"
-    } else {
-        "Record page"
-    };
     let id = tab.id.clone();
-    let button = row()
-        .key("browser-record")
-        .role("button")
-        .label(name)
-        .focusable(true)
-        .h(26.0)
-        .min_w(26.0)
-        .gap(4.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_page_recording(&id));
-    Some(match time {
-        Some(time) => button
-            .px(6.0)
-            .child(icon(&icons::STOP, 13.0).color(look.failed))
-            .child(text(time).font(TINY).color(look.failed)),
-        None => button.child(icon(&icons::CIRCLE, 15.0).color(look.muted)),
-    })
+    let button = match time {
+        Some(time) => Button::new(time)
+            .size(Size::Xs)
+            .variant(Variant::DestructiveOutline)
+            .icon(&icons::STOP)
+            .icon_size(12.0)
+            .build(look.paint())
+            .label("Stop recording"),
+        None => IconButton::new(&icons::CIRCLE, "Record page")
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .build(look.paint()),
+    };
+    let button = button.key("browser-record");
+    Some(button.on_press(move |app: &mut App| app.toggle_page_recording(&id)))
 }
 
 /// Who moves the page, and the button that changes it. Without a word from the server the page is
@@ -922,22 +892,17 @@ fn visited(look: &Look, page: Visit) -> El {
         .child(icon(&icons::HISTORY, 13.0).color(look.faint))
         .children(title)
         .child(address.truncate());
-    let forget = el()
+    let forget = IconButton::new(&icons::CLOSE, format!("Remove {label} from history"))
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .build(look.paint())
         .key(format!("browser-forget:{label}"))
-        .role("button")
-        .label(format!("Remove {label} from history"))
-        .focusable(true)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.forget_page(&forget);
             }
-        })
-        .child(icon(&icons::CLOSE, 13.0).color(look.muted));
+        });
     row()
         .w_full()
         .gap(4.0)

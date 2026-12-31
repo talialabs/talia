@@ -642,8 +642,8 @@ fn the_terminal_button_of_the_corner_says_terminal_wherever_the_terminal_is() {
     let says_terminal = |runtime: &Runtime<App>| {
         let elements = runtime.elements();
         elements.iter().any(|one| {
-            one.path.split('/').any(|part| part == "terminal-toggle")
-                && one.key.as_deref() == Some(icons::TERMINAL.name)
+            one.key.as_deref() == Some("terminal-toggle")
+                && one.test_id.as_deref() == Some(icons::TERMINAL.name)
         })
     };
     let mut runtime = scene("tools");

@@ -324,8 +324,7 @@ impl Look {
 macro_rules! shared {
     () => {
         /// The words of its tooltip. What reads the screen aloud says them after the name, unless
-        /// they are the name. Not `help` of what is built: that is shown and never read, for the
-        /// kit says of every button that it has no description.
+        /// they are the name.
         #[must_use]
         pub fn help(mut self, words: impl Into<String>) -> Self {
             self.help = Some(words.into());
@@ -505,7 +504,8 @@ impl Button {
         let pulled = |sign: El| sign.mx(-values::ICON_PULL);
         let spinner = || look.spinner(paint, bounds.icon, &dress);
         let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
-        let twice = self.help.as_ref() == Some(&self.words);
+        let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.words);
+        let keyed = self.keys.is_some();
         let mut button = rune_kit::Button::new(self.words)
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
@@ -540,13 +540,27 @@ impl Button {
             .px(bounds.pad)
             .gap(bounds.gap)
             .radius(bounds.corner);
-        look.finish(once(built, twice), paint, &dress)
+        // The kit puts the keys into the tooltip, and they are read as keys.
+        let built = if says_more {
+            built
+        } else if keyed {
+            built.description("")
+        } else {
+            said_by_help(built)
+        };
+        look.finish(built, paint, &dress)
     }
 }
 
-/// Without a description where it would only say the name again.
-fn once(built: El, twice: bool) -> El {
-    if twice { built.description("") } else { built }
+/// The kit gives each button a description, an empty one where it has no help, and that takes the
+/// place of every `help` which is set on what is built: it is shown then and never read aloud.
+/// Without one Rune reads the help itself, and not where it begins with the name or is a part of
+/// it. So only for a button that was given no help of its own to say.
+fn said_by_help(mut built: El) -> El {
+    if let Some(more) = &mut built.cold.a11y.more {
+        more.description = None;
+    }
+    built
 }
 
 /// An icon alone, without what a press does.
@@ -584,7 +598,7 @@ impl IconButton {
         let (bounds, look) = (self.size.bounds(), self.look);
         let dress = look.dress(paint);
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
-        let twice = self.help.as_ref() == Some(&self.name);
+        let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.name);
         let button = rune_kit::IconButton::from_el(sign).label(self.name);
         let button = match self.help {
             Some(help) => button.help(help),
@@ -597,6 +611,11 @@ impl IconButton {
             .side(bounds.high)
             .build(paint.kit)
             .radius(bounds.corner);
-        look.finish(once(built, twice), paint, &dress)
+        let built = if says_more {
+            built
+        } else {
+            said_by_help(built)
+        };
+        look.finish(built, paint, &dress)
     }
 }

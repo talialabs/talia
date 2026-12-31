@@ -6,7 +6,7 @@ use rune_kit::TextArea;
 use rune_kit::diff::Annotation;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::comments::{self, Held};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
@@ -73,19 +73,14 @@ pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
 pub(crate) fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
     let page = main.pull_key().unwrap_or_default();
     let id = one.id.clone();
-    let delete = row()
+    let delete = IconButton::new(&icons::TRASH, "Remove pending comment")
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
         .key(format!("pull-held-delete:{id}"))
-        .role("button")
-        .focusable(true)
-        .label("Remove pending comment")
-        .size(22.0, 22.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             act(app, |main| main.discard_pull_held(&page, Some(&id)));
-        })
-        .child(icon(&icons::TRASH, 13.0).color(look.muted));
+        });
     let mut words = if placed {
         format!("Pending · {}", one.place())
     } else {
