@@ -5,6 +5,7 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::usage::{Breakdown, ChartOf, Metric};
@@ -188,42 +189,6 @@ fn tool(look: &Look, key: &str, sign: &'static Icon, name: &str) -> El {
         .child(icon(sign, 14.0).color(look.muted))
 }
 
-/// A choice of a few, side by side.
-fn segments(look: &Look, name: &str, choices: Vec<El>) -> El {
-    row()
-        .key(name)
-        .role("group")
-        .label(name)
-        .padding(2.0)
-        .gap(2.0)
-        .radius(9.0)
-        .fill(look.hover)
-        .children(choices)
-}
-
-fn segment(look: &Look, key: String, words: &str, on: bool) -> El {
-    let one = row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .checked(on)
-        .h(24.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .child(
-            text(words)
-                .font(TINY_MEDIUM)
-                .color(if on { look.text } else { look.muted }),
-        );
-    if on {
-        one.fill(look.raised).box_shadow(look.raised_shadow)
-    } else {
-        one.hover_fill(look.hover)
-    }
-}
-
 /// "All providers", and the list that says which of them the page counts.
 fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let hidden = main.usage.hidden().to_vec();
@@ -397,35 +362,25 @@ fn show_metric(metric: Metric) -> impl Fn(&mut App) + 'static {
 }
 
 fn period_segments(look: &Look, main: &Main) -> El {
-    let periods = PERIODS
-        .iter()
-        .map(|&(days, words)| {
-            segment(
-                look,
+    Segmented::new("usage-periods", "Usage period")
+        .choices(PERIODS.iter().map(|&(days, words)| {
+            Choice::new(
                 format!("usage-days-{days}"),
                 words,
                 main.usage.days() == days,
             )
             .on_press(show_days(days))
-        })
-        .collect();
-    segments(look, "Usage period", periods)
+        }))
+        .build(look.paint())
 }
 
 fn metric_segments(look: &Look, main: &Main) -> El {
-    let metrics = METRICS
-        .into_iter()
-        .map(|(metric, words)| {
-            segment(
-                look,
-                format!("usage-{}", words.to_lowercase()),
-                words,
-                main.usage.metric == metric,
-            )
-            .on_press(show_metric(metric))
-        })
-        .collect();
-    segments(look, "Usage metric", metrics)
+    Segmented::new("usage-metrics", "Usage metric")
+        .choices(METRICS.into_iter().map(|(metric, words)| {
+            let key = format!("usage-{}", words.to_lowercase());
+            Choice::new(key, words, main.usage.metric == metric).on_press(show_metric(metric))
+        }))
+        .build(look.paint())
 }
 
 fn period_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -1460,15 +1415,12 @@ fn breakdown(look: &Look, main: &Main, shown: &Totals, providers: &[Provider]) -
                 Breakdown::Model => "usage-by-model",
                 Breakdown::Time => "usage-by-time",
             };
-            segment(look, key.to_owned(), words, main.usage.breakdown == which).on_press(
-                move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.usage.breakdown = which;
-                    }
-                },
-            )
-        })
-        .collect();
+            Choice::new(key, words, main.usage.breakdown == which).on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.usage.breakdown = which;
+                }
+            })
+        });
     let table = match main.usage.breakdown {
         Breakdown::Model => by_model(look, &shown.usage, main.usage.metric),
         Breakdown::Time => by_time(look, shown, providers),
@@ -1486,7 +1438,11 @@ fn breakdown(look: &Look, main: &Main, shown: &Totals, providers: &[Provider]) -
                         .font(SMALL_MEDIUM)
                         .color(look.text),
                 )
-                .child(segments(look, "Usage breakdown", choices)),
+                .child(
+                    Segmented::new("usage-breakdowns", "Usage breakdown")
+                        .choices(choices)
+                        .build(look.paint()),
+                ),
         )
         .child(table)
 }

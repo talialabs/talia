@@ -92,6 +92,7 @@ impl App {
     }
 
     fn tell_closed(&mut self, closed: bool) {
+        self.tell_hidden();
         for id in self.all_servers() {
             if let Some(main) = self.server_mut(&id) {
                 main.threads.closed = closed;

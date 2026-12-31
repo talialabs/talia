@@ -238,7 +238,7 @@ impl App {
         let costs = self
             .network
             .is_some_and(|it| !it.online || it.expensive || it.constrained);
-        let held = busy || self.unseen || costs;
+        let held = busy || self.is_hidden() || costs;
         if let Some(((server, thread), state, until)) = &likely.now {
             let screen = screens.iter().find(|(id, _)| **id == **server);
             let course = screen.map_or(Course::GivesWay, |(_, screen)| {

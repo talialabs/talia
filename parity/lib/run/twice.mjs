@@ -7,7 +7,7 @@
 // and the events after it are counted without it.
 import { isDeepStrictEqual } from "node:util";
 
-const payloadOf = (event) => (typeof event.payload_json === "string" ? JSON.parse(event.payload_json) : event.payload_json);
+import { payloadOf, withoutEvents } from "./without.mjs";
 
 // What the release copies: the open thing, with only its end filled in.
 const beyondTheEnd = ({ status: _status, completedAt: _completedAt, updatedAt: _updatedAt, ...rest }) => rest;
@@ -41,36 +41,4 @@ function copies(records, types) {
 }
 
 /** A side as if the release had written no copy. */
-export function withoutSecondEnds(side, endedTwice) {
-  const found = copies(side.records, new Set(Object.keys(endedTwice)));
-  if (found.length === 0) return side;
-  const order = side.records.find((record) => record.label === "event order").value.map((line) => line.split(" "));
-  const gone = new Set(found.map(([type, index]) => Number(order.filter((line) => line[1] === type)[index][0])));
-  const at = (sequence) => sequence - [...gone].filter((one) => one <= sequence).length;
-  const counted = (value, key) => (typeof value?.[key] === "number" ? { ...value, [key]: at(value[key]) } : value);
-
-  const records = side.records.map((record) => {
-    const { kind, label, value } = record;
-    if (label === "event order") {
-      const kept = order.filter(([sequence]) => !gone.has(Number(sequence)));
-      return { ...record, value: kept.map(([sequence, type]) => `${at(Number(sequence))} ${type}`) };
-    }
-    if (kind === "event") {
-      const type = label.replace(/^event /, "");
-      const out = new Set(found.filter(([of]) => of === type).map(([, index]) => index));
-      return out.size === 0 ? record : { ...record, value: value.filter((_, index) => !out.has(index)) };
-    }
-    if (kind === "stream" && Array.isArray(value.items)) {
-      const items = value.items.filter((item) => !(item?.kind === "event" && gone.has(item.sequence)));
-      return { ...record, value: { ...value, items: items.map((item) => counted(counted(item, "sequence"), "snapshotSequence")) } };
-    }
-    if (kind === "rpc" && value?.exit?.value) {
-      return { ...record, value: { ...value, exit: { ...value.exit, value: counted(value.exit.value, "sequence") } } };
-    }
-    if (kind === "db" && Array.isArray(value)) {
-      return { ...record, value: value.map((row) => counted(counted(row, "last_sequence"), "result_sequence")) };
-    }
-    return record;
-  });
-  return { ...side, records };
-}
+export const withoutSecondEnds = (side, endedTwice) => withoutEvents(side, copies(side.records, new Set(Object.keys(endedTwice))));
