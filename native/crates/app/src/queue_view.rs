@@ -147,10 +147,10 @@ fn full(look: &Look, message: &str, words: &str, open: bool) -> Option<El> {
         false => (&icons::CHEVRON_DOWN, "Show more"),
     };
     let message = message.to_owned();
-    let button = sign(look, drawn, true)
-        .key("show-queued")
-        .label(name)
+    let button = sign(drawn, name)
         .help(name)
+        .build(look.paint())
+        .key("show-queued")
         .help_above()
         .expanded(open)
         .on_press(move |app: &mut App| {
