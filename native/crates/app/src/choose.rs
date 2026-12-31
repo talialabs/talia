@@ -748,7 +748,7 @@ pub fn menu(
         _ => anchor(main, main.menu_of(), menu),
     };
     let at = popover::At {
-        anchor,
+        anchor: anchor.into(),
         side: Side::Top,
         align: Align::Start,
     };

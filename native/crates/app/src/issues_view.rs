@@ -811,14 +811,10 @@ fn assignee_rows(look: &Look, main: &Main) -> Vec<El> {
 /// The button that opens the picker of an issue's labels or assignees; with words where there is
 /// none yet.
 fn change(look: &Look, main: &Main, id: &str, part: Part, empty: bool) -> El {
-    let (key, sign, label, words) = match part {
-        Part::Labels => ("issue-labels", &icons::TAG, "Change labels", "Add labels"),
-        Part::Assignees => (
-            "issue-assignees",
-            &icons::USER_PLUS,
-            "Change assignees",
-            "Add assignees",
-        ),
+    let key = picker_button(part);
+    let (sign, label, words) = match part {
+        Part::Labels => (&icons::TAG, "Change labels", "Add labels"),
+        Part::Assignees => (&icons::USER_PLUS, "Change assignees", "Add assignees"),
     };
     let element = if empty {
         row()
@@ -838,11 +834,20 @@ fn change(look: &Look, main: &Main, id: &str, part: Part, empty: bool) -> El {
         tool(look, key, sign, label).size(22.0, 22.0)
     };
     let id = id.to_owned();
-    element
+    let element = element
         .expanded(main.issues.menu() == Some(Dropdown::Picker(part)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             focus_after(app, tx, PICK, |main| main.toggle_issue_picker(&id, part));
-        })
+        });
+    pane_view::opens(main, key, element)
+}
+
+/// The key of that button.
+const fn picker_button(part: Part) -> &'static str {
+    match part {
+        Part::Labels => "issue-labels",
+        Part::Assignees => "issue-assignees",
+    }
 }
 
 /// The list of an issue's picker: what is ticked is written when it closes.
@@ -923,8 +928,9 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
     if choices.all.truncated {
         rows.push(head(look, truncated));
     }
-    // Under the whole line of facts: under its button the panel would cut the list.
-    let [scrim, _] = dropdown(look, main, FACTS, label, Vec::new());
+    // Under the whole line of facts: under its button the panel would cut the list. A press beside
+    // it gives the keyboard back to the button all the same.
+    let [scrim, _] = dropdown(look, main, picker_button(part), label, Vec::new());
     let shown = list(look, "issue-menu", label, rows);
     [
         scrim,

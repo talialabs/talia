@@ -15,7 +15,7 @@ use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
-use crate::left::{Left as _, Opener};
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::menu_opened;
 use crate::{icons, pane_view};
@@ -426,23 +426,19 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
         .size(Square::Xs)
         .disabled(merging)
         .build(look.paint())
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let Some(main) = app.main_mut() else {
-                return;
-            };
-            main.toggle_pull_methods(&page);
-            // The keys go to the one that is chosen.
-            if main.pull_methods_open()
-                && let Some(chosen) = main.merge_method()
-            {
-                menu_opened(None, tx, &method_key(&chosen));
-            }
-        })
         .key(WAYS)
-        .opens_list(
+        .opens_menu(
             main.pull_methods_open(),
             "pull-methods-menu",
-            |app: &mut App| {
+            move |app, tx| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_pull_methods(&page);
+                    if main.pull_methods_open() {
+                        menu_opened(tx, "pull-methods-menu", false);
+                    }
+                }
+            },
+            |app| {
                 if let Some(main) = app.main_mut() {
                     main.close_pull_methods();
                 }
@@ -467,12 +463,12 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         Row::choice(words, on)
             .build(look.paint())
             .key(method_key(&method))
-            .on_press(move |app: &mut App| {
+            .on_press(and_back(Opener::pane(WAYS), move |app| {
                 if let Some(main) = app.main_mut() {
                     main.choose_merge_method(&method);
                     main.close_pull_methods();
                 }
-            })
+            }))
     });
     let scrim = crate::floats::scrim(
         "pull-methods-scrim",
@@ -484,7 +480,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         },
     );
     let at = At {
-        anchor: pane_view::way_back(main, WAYS),
+        anchor: pane_view::way_back(main, WAYS).into(),
         side: Side::Bottom,
         align: Align::Start,
     };
@@ -497,6 +493,6 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         .key("pull-methods-menu")
         .label("Merge method")
         .w(220.0)
-        .closes_to(close, Opener::Pane(WAYS));
+        .closes_to(close, Opener::pane(WAYS));
     Some([scrim, list])
 }
