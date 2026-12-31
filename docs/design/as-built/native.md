@@ -4247,7 +4247,10 @@ The account's own address (the tunnel) is left out on purpose.
   this device there or the app starts again. Another computer can have the address by now, and the id that
   it says is no secret. The machine itself says no at each of its addresses.
 - "Pair directly" is greyed then and says why; so does the refusal of a new link or an approval
-  (`http::WITHOUT_CONNECT`).
+  (`http::WITHOUT_CONNECT`), and the dialog of a scheduled task with a webhook, whose "Save task" and "Rotate" are
+  greyed (`webhook::WITHOUT_CONNECT`). A task that is turned on is refused by the machine, and the refusal is
+  shown. All of it is lifted by the first yes of the service, which the app asks for when the session is
+  renewed: up to about ten minutes after the service is back.
 - It is said without opening anything: in the machine's row under Environments and in the account's list
   ("This machine lets this device in without it until …"), and at the machine in its list of clients.
 

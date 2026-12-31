@@ -335,6 +335,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-webhook", |app| {
         scheduled_scenes::webhook(app, false)
     }),
+    ("scheduled-webhook-out", |app| {
+        scheduled_scenes::webhook_out(app, false)
+    }),
+    ("scheduled-webhook-out-dark", |app| {
+        scheduled_scenes::webhook_out(app, true)
+    }),
     ("scheduled-webhook-live", |app| {
         scheduled_scenes::webhook_public(app, false, false)
     }),

@@ -194,6 +194,16 @@ pub fn webhook_public(app: &mut App, dark: bool, held: bool) {
     }
 }
 
+/// The same while the machine lets this device in although Talia Connect is out.
+pub fn webhook_out(app: &mut App, dark: bool) {
+    webhook(app, dark);
+    let (machine, until) = (
+        app.shown_server().to_owned(),
+        app.time() + 20 * 60 * 60 * 1000,
+    );
+    app.connect.shows_without(&machine, until);
+}
+
 fn hooked(app: &mut App, dark: bool, mut list: Value, permissions: &[&str]) {
     list["tasks"][3]["schedule"] = json!({"type": "webhook",
         "signature": {"header": "x-hub-signature-256", "encoding": "hex", "prefix": "sha256="},

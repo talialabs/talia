@@ -20,7 +20,15 @@ const PLACEHOLDERS: &str = "Each request runs the prompt. Use {{body.path}}, {{h
                             {{query.name}}, {{body}} or {{request}} in the prompt; only what it \
                             names reaches the agent.";
 
-pub fn fields(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>, now: Millis) -> El {
+/// `is_out` when the machine lets this device in without Talia Connect: no address is made then, which
+/// the dialog says.
+pub fn fields(
+    look: &Look,
+    main: &Main,
+    editor: &Editor,
+    layer: &mut Vec<El>,
+    (now, is_out): (Millis, bool),
+) -> El {
     let field = |which: Hook, label: &str, placeholder: &str| {
         input(look, editor, Field::Hook(which), label, placeholder)
     };
@@ -34,7 +42,7 @@ pub fn fields(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>, no
     let mut all = col()
         .key("webhook-fields")
         .gap(14.0)
-        .child(address(look, main, editor, now))
+        .child(address(look, main, editor, (now, is_out)))
         .child(hint(look, PLACEHOLDERS))
         .child(labelled(
             look,
@@ -123,7 +131,7 @@ pub fn fields(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>, no
 }
 
 /// The address, its copy button and "Rotate".
-fn address(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
+fn address(look: &Look, main: &Main, editor: &Editor, (now, is_out): (Millis, bool)) -> El {
     let Some(address) = main.webhook_address() else {
         return words(look, "The URL appears after you save.");
     };
@@ -163,7 +171,7 @@ fn address(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
             "webhook-rotate",
             "Rotate",
             Variant::Secondary,
-            editor.hook.rotating() || !main.may_operate(),
+            editor.hook.rotating() || is_out || !main.may_operate(),
             Main::ask_rotate_webhook,
         ));
     let shown = col()
