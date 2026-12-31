@@ -66,16 +66,22 @@ pub(super) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
 
 /// A section with what can be done beside its name.
 fn headed(look: &Look, key: &str, name: &str, actions: Vec<El>, body: Vec<El>) -> El {
+    under(key, head(look, name, actions), body)
+}
+
+fn head(look: &Look, name: &str, actions: Vec<El>) -> El {
+    row()
+        .gap(8.0)
+        .items_center()
+        .child(col().grow(1.0).child(heading(look, name)))
+        .children(actions)
+}
+
+fn under(key: &str, head: El, body: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .gap(10.0)
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(col().grow(1.0).child(heading(look, name)))
-                .children(actions),
-        )
+        .child(head)
         .children(body)
 }
 
@@ -1566,7 +1572,7 @@ fn older(look: &Look, main: &Main, now: Millis) -> El {
     let data = query.data.as_ref();
     let unmeasured = data.map_or(query.error.is_some(), figures::OldHistory::unmeasured);
     let checked = figures::checked(data.map(|one| one.read_at.as_str()), now);
-    let actions = vec![
+    let actions = [
         windows(
             look,
             "older-window",
@@ -1704,7 +1710,10 @@ fn older(look: &Look, main: &Main, now: Millis) -> El {
         };
         body.push(table(look, "older-table", &columns, rows, empty));
     }
-    headed(look, "resource-history", "Resource history", actions, body)
+    // In a narrow window they go under the name together, so that the periods stay in one line.
+    let actions = row().gap(8.0).items_center().children(actions);
+    let head = head(look, "Resource history", vec![actions]).flex_wrap();
+    under("resource-history", head, body)
 }
 
 fn older_chart(look: &Look, history: &figures::OldHistory) -> El {

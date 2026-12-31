@@ -231,7 +231,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             Choice::new(format!("pull-mode:{one}"), words(one), Some(one) == mode)
                 .on_press(move |app: &mut App| act(app, |main| main.set_pull_mode(one)))
         });
-        row().child(
+        row().key("pull-modes-row").child(
             Segmented::new("pull-modes", "Composer mode")
                 .choices(choices)
                 .build(look.paint()),

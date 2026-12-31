@@ -269,7 +269,7 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
             .on_press(move |app: &mut App| act(app, |main| main.choose_merge_method(&one)))
         });
         // In a row, so that it is only as wide as its words.
-        row().child(
+        row().key("pull-stack-methods-row").child(
             Segmented::new("pull-stack-methods", "Stack merge method")
                 .choices(choices)
                 .disabled(running.is_some())
