@@ -19,6 +19,7 @@ use crate::process::terminate;
 use crate::pty::{self, Events, PtyEvent, PtyProcess};
 use crate::sanitize::{Pending, sanitize, unfinished_replay};
 use crate::shell::{self, Environment, EnvironmentInput, Shell};
+use crate::subprocess::OwnWork;
 
 /// Sessions without a process that are still remembered.
 const MAX_INACTIVE: usize = 128;
@@ -233,6 +234,7 @@ impl Inner {
                     running_command: None,
                     last_command_exit_code: None,
                     quiet: None,
+                    own_work: OwnWork::default(),
                     written: None,
                     runtime_env: request.env,
                     unset_env: request.unset_env,
@@ -315,6 +317,7 @@ impl Inner {
             session.running_command = None;
             session.last_command_exit_code = None;
             session.quiet = None;
+            session.own_work = OwnWork::default();
             session.updated_at = now;
             ShellStart {
                 base: self.config.base_env.clone(),

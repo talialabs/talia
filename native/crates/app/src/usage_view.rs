@@ -32,10 +32,8 @@ const WIDE: f32 = 860.0;
 pub(crate) const LIMITS: &str = "usage-limits";
 pub(crate) const SPEND: &str = "usage-spend";
 
-/// Below this width of the page the periods are a select, and below the second they have a line of
-/// their own with the button beside them.
+/// Below this width of the page the periods are a select.
 const SEGMENTED: f32 = 760.0;
-const ONE_LINE: f32 = 500.0;
 
 /// The page, by which it is told whether the keyboard is in it, and what it opens over the window.
 const PANE: &str = "usage";
@@ -303,42 +301,48 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
                 main.leave_usage();
             }
         });
-    let crumbs = row()
-        .key("usage-crumbs")
-        .gap(8.0)
-        .items_center()
-        .flex_wrap()
-        .min_w(0.0)
-        .child(text("Usage").role("heading").font(TITLE).color(look.text))
-        .child(text("/").font(SMALL).color(look.faint))
-        .child(crate::usage_many_view::filter(look, main, together, layer))
-        .child(text("/").font(SMALL).color(look.faint))
-        .child(filter(look, main, layer));
+    let part = |shown: El| {
+        row()
+            .min_w(0.0)
+            .gap(8.0)
+            .items_center()
+            .child(text("/").font(SMALL).color(look.faint))
+            .child(shown)
+    };
     let tools = row()
         .key("usage-tools")
-        .flex_wrap()
+        .grow(1.0)
         .justify_end()
         .items_center()
         .gap(8.0)
         .child(period)
         .child(refresh);
-    // The same tree at both widths: a control keeps its place when the window is dragged.
-    let left = col().key("usage-left").min_w(0.0).child(crumbs);
-    let said = if width >= ONE_LINE {
-        row().items_center().child(left.grow(1.0)).child(tools)
-    } else {
-        col().child(left).child(tools)
-    };
+    // The same tree at every width: a control keeps its place when the window is dragged. What has
+    // no room in the first line goes to the next, and the button that closes stays in the first.
+    let head = row()
+        .key("usage-head")
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .flex_wrap()
+        .gap(8.0)
+        .items_center()
+        .child(text("Usage").role("heading").font(TITLE).color(look.text))
+        .child(part(crate::usage_many_view::filter(
+            look, main, together, layer,
+        )))
+        .child(part(filter(look, main, layer)))
+        .child(tools);
     row()
         .key("usage-bar")
         .min_h(52.0)
         .w_full()
         .pr(12.0)
-        .py(8.0)
+        .py(12.0)
         .gap(8.0)
-        .items_center()
+        .items_start()
         .window_drag()
-        .child(said.key("usage-head").grow(1.0).min_w(0.0).gap(8.0))
+        .child(head)
         .child(close)
 }
 

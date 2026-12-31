@@ -1,9 +1,14 @@
 //! The feed of terminals and what is said about running commands.
 
+use std::io::Write as _;
+use std::sync::Arc;
+use std::time::Duration;
+
 use serde_json::{Value, json};
+use talia_prims::ManualClock;
 use talia_terminal::{AttachRequest, CloseRequest, MetadataStream};
 
-use crate::support::{Follow, PATIENCE, Server, server};
+use crate::support::{Follow, PATIENCE, Server, config, server, terminals_at};
 
 /// Reads the feed until an event matches, and gives it.
 async fn until(
@@ -114,4 +119,72 @@ async fn a_reader_that_falls_behind_gets_the_whole_list_again() -> anyhow::Resul
     assert_eq!(event["terminals"].as_array().map(Vec::len), Some(1));
     server.terminals.shutdown().await;
     Ok(())
+}
+
+/// Lets this much time pass, until the only thing that goes on is the wait for the next look.
+async fn passes(clock: &ManualClock, time: Duration) -> anyhow::Result<()> {
+    clock.advance(time).await;
+    let looked = async {
+        while clock.sleepers() != 1 {
+            tokio::task::yield_now().await;
+            clock.advance(Duration::ZERO).await;
+        }
+    };
+    let looked = tokio::time::timeout(PATIENCE, looked).await;
+    looked.map_err(|_| anyhow::anyhow!("{} sleeps", clock.sleepers()))
+}
+
+/// Whether the only terminal is told as busy.
+async fn is_busy(server: &Server) -> anyhow::Result<Value> {
+    let first = until(&mut server.terminals.watch_metadata(), |_| true).await?;
+    Ok(first["terminals"][0]["hasRunningSubprocess"].clone())
+}
+
+/// The programs of a shell's startup files: each is there for one look, and the last one stays.
+#[tokio::test]
+async fn a_shell_that_starts_is_not_busy_with_its_short_programs() -> anyhow::Result<()> {
+    const LOOK: Duration = Duration::from_secs(10);
+    let home = tempfile::tempdir()?;
+    let clock = ManualClock::at(0);
+    let mut config = config(home.path());
+    config.subprocess_poll = LOOK;
+    let terminals = terminals_at(Arc::new(clock.clone()), config, None);
+    let server = Server { terminals, home };
+    let pipe = |name: &str| server.home.path().join(name);
+    let made = std::process::Command::new("mkfifo")
+        .args(["start", "one", "two"].map(pipe))
+        .status()?;
+    anyhow::ensure!(made.success(), "no pipes");
+    // Who opens a pipe to write waits until the program there has opened it to read.
+    let opened = |name: &str| std::fs::OpenOptions::new().write(true).open(pipe(name));
+
+    let script = "read x < start; cat one; cat two";
+    server
+        .terminals
+        .open(server.open_script("t1", script)?)
+        .await?;
+    passes(&clock, Duration::from_secs(1)).await?;
+    assert_eq!(is_busy(&server).await?, false);
+
+    opened("start")?.write_all(b"\n")?;
+    let one = opened("one")?;
+    passes(&clock, LOOK).await?;
+    assert_eq!(is_busy(&server).await?, false, "the first program");
+    drop(one);
+    let two = opened("two")?;
+    passes(&clock, LOOK).await?;
+    assert_eq!(is_busy(&server).await?, false, "the second one");
+    passes(&clock, LOOK).await?;
+    assert_eq!(is_busy(&server).await?, true, "it stays");
+
+    drop(two);
+    let ends = async {
+        loop {
+            clock.advance(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        () = server.terminals.shutdown() => Ok(()),
+        () = ends => Ok(()),
+    }
 }

@@ -670,7 +670,15 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
     // The list at the side stays in reach, as beside the web app's popover: what is pressed in it
     // acts, and the card closes.
     let side = crate::sidebar::width(main, window.0);
-    let beside = move |x: f32, y: f32| x < side && (x < window.0 - WIDTH - 4.0 || y < 46.0);
+    // The button that shows a hidden list in a narrow window counts as the list.
+    let low = if crate::sidebar::is_low(main, window.0) {
+        crate::sidebar::low_end(main)
+    } else {
+        0.0
+    };
+    let beside = move |x: f32, y: f32| {
+        x < side && (x < window.0 - WIDTH - 4.0 || y < 46.0) || x < low && y < 44.0
+    };
     let behind = el()
         .key("details-behind")
         .absolute(side, 0.0)
