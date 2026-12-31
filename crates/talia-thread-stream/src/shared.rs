@@ -159,6 +159,7 @@ impl SharedThreads {
         let input = Input {
             thread_id: thread_id.clone(),
             after_sequence: None,
+            event_log_id: None,
             request_completion_marker: false,
             accept_bounded_snapshot: true,
             accept_compact_turn_items: options.compact_turn_items,

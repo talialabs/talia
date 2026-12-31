@@ -3640,6 +3640,11 @@ thread and the width of the list stay.
   the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
+- A server whose data was put back from a backup gives the same numbers again, for other events. So each number is kept
+  with the name of the run of the server that gave it (`eventLogId`, `ShellFold::log`, `ThreadFold::log`), in memory and in
+  the copies, and sent beside `afterSequence`; the server sends all where its log does not have that place (`talia-log`).
+  A list says the name with each whole list, `synchronized` says it where the app sent another or none. Until that word the
+  old name stays beside new numbers, which costs one whole answer at most. Not noticed with a server that says no name.
 - What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
   those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
   pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
@@ -3649,8 +3654,6 @@ thread and the width of the list stay.
     One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes.
   - The limits: 40 threads and 10 MB in an hour of each machine, and 1 MB a thread, over Talia Connect too. The client counts the bytes as they were on the line, packed (`View::brought`), and with them what the
     pointer loaded ahead. A server sends a thread in one go, so what is left of one that was too large still arrives. It is counted, and nothing more is asked for until there is room for a whole thread again.
-- Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
-  app does not notice it either, and neither does a connection that comes back.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
   cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
   (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:

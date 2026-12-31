@@ -1063,6 +1063,9 @@ fn model_name(model: &str) -> String {
 #[derive(Default)]
 pub struct ShellFold {
     sequence: Option<i64>,
+    /// The run of the server that `sequence` is of, by which it knows its log after a backup was put
+    /// back. An older server does not say it.
+    log: Option<String>,
     /// The sequence before the first item that could not be read, since the last snapshot.
     unread: Option<i64>,
     /// What is here came from the copy on this computer, and the server has not said yet what is
@@ -1088,6 +1091,11 @@ impl ShellFold {
         self.sequence
     }
 
+    /// The run of the server that [`ShellFold::sequence`] is of (`eventLogId`).
+    pub(crate) fn log(&self) -> Option<&str> {
+        self.log.as_deref()
+    }
+
     /// Whether the view changed.
     pub fn apply(&mut self, item: ShellItem) -> bool {
         match item {
@@ -1096,7 +1104,10 @@ impl ShellFold {
                 snapshot,
                 resolved_roots: Some(roots),
             } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
-            ShellItem::Synchronized => self.caught_up(),
+            ShellItem::Synchronized { event_log_id } => {
+                self.log = event_log_id.or(self.log.take());
+                self.caught_up()
+            }
             ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
@@ -1249,6 +1260,7 @@ impl ShellFold {
         self.settled = Arc::default();
         self.gone.clear();
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.log = snapshot.event_log_id.or(self.log.take());
         self.unread = None;
         let known = std::mem::take(&mut self.projects);
         let projects = snapshot.projects.into_iter().map(|mut project| {

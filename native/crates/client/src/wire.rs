@@ -131,8 +131,12 @@ pub enum ShellItem {
     },
     #[serde(rename = "thread.removed", rename_all = "camelCase")]
     ThreadRemoved { sequence: i64, thread_id: String },
-    #[serde(rename = "synchronized")]
-    Synchronized,
+    /// With the run of the server that the places are of now, where the client named another one.
+    #[serde(rename = "synchronized", rename_all = "camelCase")]
+    Synchronized {
+        #[serde(default)]
+        event_log_id: Option<String>,
+    },
     #[serde(other)]
     Other,
 }
@@ -148,6 +152,9 @@ pub enum Location {
 #[serde(rename_all = "camelCase")]
 pub struct ShellSnapshot {
     pub snapshot_sequence: i64,
+    /// The run of the server that this place in its log is of. Older ones do not say it.
+    #[serde(default)]
+    pub event_log_id: Option<String>,
     #[serde(deserialize_with = "rows")]
     pub threads: Vec<Thread>,
     #[serde(deserialize_with = "rows")]
@@ -390,8 +397,12 @@ pub enum ThreadItem {
     Event { sequence: i64, event: DomainEvent },
     #[serde(rename = "text-delta")]
     TextDelta(TextDelta),
-    #[serde(rename = "synchronized")]
-    Synchronized,
+    /// With the run of the server that the places are of now, where the client named another one.
+    #[serde(rename = "synchronized", rename_all = "camelCase")]
+    Synchronized {
+        #[serde(default)]
+        event_log_id: Option<String>,
+    },
     #[serde(other)]
     Other,
 }
@@ -400,6 +411,8 @@ pub enum ThreadItem {
 #[serde(rename_all = "camelCase")]
 pub struct ThreadSnapshot {
     pub snapshot_sequence: i64,
+    #[serde(default)]
+    pub event_log_id: Option<String>,
     pub projection: Projection,
     #[serde(default)]
     pub history_cursor: Option<String>,

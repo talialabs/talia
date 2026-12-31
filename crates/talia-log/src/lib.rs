@@ -7,6 +7,7 @@ mod error;
 mod events;
 mod fold;
 mod guards;
+mod log_runs;
 mod maintain;
 mod outbox;
 mod prune;
@@ -23,7 +24,7 @@ use std::sync::Arc;
 
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
-    DeletedContent, Env, EventSink, OrchestrationRegistry as _, Outbox, SettingsReader,
+    DeletedContent, Env, EventSink, LogRuns, OrchestrationRegistry as _, Outbox, SettingsReader,
 };
 use talia_model::Timestamp;
 use talia_store::Store;
@@ -121,7 +122,7 @@ impl Log {
     }
 }
 
-/// Provides the log as [`EventSink`] and [`Outbox`]. Needs the [`Store`] and
+/// Provides the log as [`EventSink`] and [`Outbox`], and its [`LogRuns`]. Needs the [`Store`] and
 /// the [`Env`].
 pub struct LogFeature;
 
@@ -143,6 +144,19 @@ impl Feature for LogFeature {
         app.provides::<dyn DeletedContent>(Arc::new(log.clone()));
         // The log alone removes what it wrote.
         app.effect("thread-content.purge", Arc::new(purge::Purge(log.clone())));
+        let runs = Arc::new(LogRuns::default());
+        app.provides::<LogRuns>(Arc::clone(&runs));
+        let begins = log.clone();
+        app.on_start(Phase::Configure, move |_| {
+            let (log, runs) = (begins.clone(), Arc::clone(&runs));
+            async move {
+                // Without it a client goes by its number alone, as before.
+                if let Err(error) = log_runs::begin(&log, &runs).await {
+                    tracing::warn!(%error, "this run of the server could not be written down");
+                }
+                Ok(())
+            }
+        });
         app.on_start(Phase::Background, move |stop| {
             let log = log.clone();
             tokio::spawn(async move { log.maintain(stop).await });

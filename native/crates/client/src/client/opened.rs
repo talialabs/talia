@@ -332,6 +332,9 @@ impl Worker {
             let mut payload = subscription(one.fold.id());
             if let Some(sequence) = one.fold.sequence() {
                 payload["afterSequence"] = sequence.into();
+                if let Some(log) = one.fold.log() {
+                    payload["eventLogId"] = log.into();
+                }
             }
             let method = "orchestration.subscribeThread";
             one.request = Some(link.request(method, &payload).await?);
