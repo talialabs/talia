@@ -211,12 +211,13 @@ fn the_menus_of_the_code_tab_are_used_with_the_keys_alone() {
     at(&mut runtime, "pull-code-scope");
     for (key, row) in [
         (Key::Down, "pull-scope:all"),
-        (Key::Up, "pull-scope:2222222bbbb"),
+        // Round to the last, which is the oldest commit.
+        (Key::Up, "pull-scope:1111111aaaa"),
         (Key::Enter, "pull-code-scope"),
         // The commit that is chosen now, from either end.
-        (Key::Up, "pull-scope:2222222bbbb"),
+        (Key::Up, "pull-scope:1111111aaaa"),
         (Key::Escape, "pull-code-scope"),
-        (Key::Down, "pull-scope:2222222bbbb"),
+        (Key::Down, "pull-scope:1111111aaaa"),
     ] {
         stroke(&mut runtime, key);
         assert_eq!(held(&runtime), row);
