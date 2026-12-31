@@ -2,9 +2,10 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::Checks;
 use talia_native_client::usage::{self, Provider, SUMMARY, iso, pools};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::app::usage::{Breakdown, Metric, Pointer};
 use crate::app::usage_segment::part_of;
@@ -70,8 +71,31 @@ pub fn summary() -> Value {
         "scanDurationMs": 12, "accessRequests": []})
 }
 
+/// The same as the server saved it: a day less, and marked as being read again.
+#[must_use]
+pub fn saved_summary() -> Value {
+    let mut saved = summary();
+    if let Some(buckets) = saved["buckets"].as_array_mut() {
+        buckets.retain(|bucket| bucket["day"] != "2026-12-21");
+    }
+    for source in saved["sources"].as_array_mut().into_iter().flatten() {
+        source["refreshing"] = json!(true);
+    }
+    saved
+}
+
 /// Answers what the page last asked for.
 pub fn answer(main: &mut Main, summary: Value) {
+    hear(main, Ok(summary));
+}
+
+/// Refuses it.
+pub fn refuse(main: &mut Main, tag: &str, text: &str) {
+    let (tag, text) = (tag.to_owned(), text.to_owned());
+    hear(main, Err(Refusal { tag, text }));
+}
+
+fn hear(main: &mut Main, answer: Result<Value, Refusal>) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -80,10 +104,7 @@ pub fn answer(main: &mut Main, summary: Value) {
         _ => None,
     });
     if let Some(number) = asked {
-        main.heard(Event::Answered {
-            number,
-            answer: Ok(summary),
-        });
+        main.heard(Event::Answered { number, answer });
     }
 }
 
@@ -138,6 +159,19 @@ pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
         main.usage.breakdown = breakdown;
         main.open_usage(NOW);
         answer(main, summary());
+    }
+}
+
+/// The page with what the server saved, while it reads anew, and once that has failed.
+pub fn older(app: &mut App, dark: bool, failed: bool) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.view.connection = Connection::Connected { failures: 0 };
+        main.open_usage(NOW);
+        answer(main, saved_summary());
+        if failed {
+            refuse(main, "UsageReadError", "The disk is full.");
+        }
     }
 }
 

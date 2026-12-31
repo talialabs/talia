@@ -2396,6 +2396,13 @@ counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
+- A read of a period has up to three steps, one after another (`app/usage.rs`, `Step`): what the server saved
+  (`provisional`), what it reads now, and the sources it was still busy with (`awaitRefresh`). It ends with the first
+  answer in which no source is `refreshing`, so an older server is asked once. The first step is left out when the
+  page has figures of that period, and after "Refresh". Figures that are to be replaced are faded as in the web app
+  and "Refreshing…" stands beside "Spend", where it moves nothing; after a failed read they stay, faded, with the
+  reason above them, but not when the session may not read them. Unlike the web app the page does not say
+  `maxStaleMs`: it would show a minute's old figures without a mark.
 - It stands in the place of the panes as the settings do (`usage_view::view`, `Main::panes_covered` is true for both),
   and only one of the two is open: opening one leaves the other. Escape, Back, the cross and the key that opened it leave
   it, and so does what is opened from the list of the threads (`App::leave_settings_for`). The keyboard goes to the page

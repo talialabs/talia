@@ -13,7 +13,7 @@ use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::button;
 use crate::usage_chart::chart;
-use crate::usage_view::{mark, share_bar};
+use crate::usage_view::{mark, older, share_bar};
 
 /// Over the page, while a model is picked that the shown figures still have.
 pub fn dialog(app: &App, look: &Look, main: &Main, shown: &Totals) -> Option<El> {
@@ -224,16 +224,17 @@ fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -
                 .pt(20.0)
                 .pb(20.0)
                 .gap(28.0)
-                .child(stats.key("usage-model-stats"))
-                .child(trend)
-                .child(
+                .child(older(stats.key("usage-model-stats"), shown))
+                .child(older(trend, shown))
+                .child(older(
                     row()
                         .key("usage-model-shares")
                         .flex_wrap()
                         .gap(32.0)
                         .items_start()
                         .children(bars),
-                )
+                    shown,
+                ))
                 .child(price),
         )
 }

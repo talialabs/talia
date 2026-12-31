@@ -549,7 +549,14 @@ fn body(
             look,
             SPEND,
             "Spend",
-            Some(metric_segments(look, main)),
+            Some(
+                row()
+                    .key("usage-spend-aside")
+                    .gap(12.0)
+                    .items_center()
+                    .children(refreshing(look, together.totals.as_ref()))
+                    .child(metric_segments(look, main)),
+            ),
             spend(look, main, together, wide),
         ),
     ]
@@ -573,6 +580,27 @@ fn part(look: &Look, key: &str, name: &str, aside: Option<El>, shown: Vec<El>) -
         .children(shown)
 }
 
+/// Says that the figures are older while new ones are read, where it moves nothing.
+fn refreshing(look: &Look, totals: Option<&Totals>) -> Option<El> {
+    let shown = totals.is_some_and(|totals| totals.stale && totals.reading);
+    shown.then(|| {
+        text("Refreshing…")
+            .key("usage-refreshing")
+            .role("status")
+            .font(SMALL)
+            .color(look.muted)
+    })
+}
+
+/// Older figures, as the web app marks them (`figureClass`).
+pub(crate) fn older(part: El, totals: &Totals) -> El {
+    if totals.stale {
+        part.opacity(0.4)
+    } else {
+        part
+    }
+}
+
 /// What the sessions of the chosen period came to.
 fn spend(look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
     let retry = || {
@@ -583,7 +611,8 @@ fn spend(look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
             }
         })
     };
-    let failed = !together.missing.is_empty()
+    let failed = together.totals.is_none()
+        && !together.missing.is_empty()
         && (together.machines.iter())
             .filter(|one| one.2)
             .all(|one| one.3 == Status::Unavailable);
@@ -636,11 +665,10 @@ fn spend(look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
         let words = "Sessions from your providers show up here once they run. Pick a longer period to look further back.";
         return with_lines(vec![notice(look, &title, words, None)]);
     }
-    let faded = totals.stale || main.usage.loading();
     with_lines(
         overview(look, main, totals, wide)
             .into_iter()
-            .map(|part| if faded { part.opacity(0.4) } else { part })
+            .map(|part| older(part, totals))
             .collect(),
     )
 }

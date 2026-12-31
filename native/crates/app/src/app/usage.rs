@@ -39,6 +39,18 @@ pub enum Breakdown {
     Time,
 }
 
+/// How far a read of the figures is (`usageSummary` of the web app's `server.ts`): what the server
+/// saved, then what it reads now, then the sources it was still busy with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Saved,
+    Read,
+    Settle,
+}
+
+/// The tag of a refusal because this session may not read the figures.
+const NOT_ALLOWED: &str = "EnvironmentAuthorizationError";
+
 /// Where an answer about usage access was given.
 #[derive(Debug)]
 enum Saving {
@@ -68,7 +80,7 @@ pub struct Shown {
     pub window: Window,
     pub usage: Usage,
     summary: Value,
-    /// Which read this answers.
+    /// Which answer this is.
     pub number: u64,
 }
 
@@ -110,6 +122,8 @@ pub struct State {
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
     asked: u64,
+    /// Counts the answers, of which one read may have three.
+    answers: u64,
     /// The end of the period that was last asked for.
     asked_at: Millis,
     /// New prices are read before the period is.
@@ -182,6 +196,7 @@ impl Default for State {
             stood: false,
             shown: None,
             asked: 0,
+            answers: 0,
             asked_at: 0,
             rates_pending: false,
             rates_round: 0,
@@ -632,40 +647,81 @@ impl Main {
         self.load_usage(now);
     }
 
-    /// The window that ends now, read again.
+    /// The window that ends now, read again. Without figures of it, what the server saved comes
+    /// first.
     pub fn load_usage(&mut self, now: Millis) {
+        self.begin_usage(now, false);
+    }
+
+    /// `anew`: nothing saved will do.
+    fn begin_usage(&mut self, now: Millis, anew: bool) {
         self.usage.read_owed = None;
         self.usage.asked_at = now;
         self.usage.rates_pending = false;
         let window = Window::local(self.usage.days, now);
-        let filter = self.server_config().settings().get("usageModelFilter");
-        let call = Call::read(usage::SUMMARY, window.payload(filter)).within(SCAN);
         self.usage.asked += 1;
-        let number = self.usage.asked;
         self.usage.loading = true;
         self.usage.problem = None;
+        let held = { self.usage.shown.as_ref() }.is_some_and(|shown| shown.window == window);
+        let step = if anew || held {
+            Step::Read
+        } else {
+            Step::Saved
+        };
+        self.ask_usage(window, step);
+    }
+
+    fn ask_usage(&mut self, window: Window, step: Step) {
+        let filter = self.server_config().settings().get("usageModelFilter");
+        let mut payload = window.payload(filter);
+        match step {
+            Step::Saved => payload["provisional"] = true.into(),
+            Step::Read => {}
+            Step::Settle => payload["awaitRefresh"] = true.into(),
+        }
+        let call = Call::read(usage::SUMMARY, payload).within(SCAN);
         let asked = self.usage.asked;
         self.call(call, move |main, answer| {
             if main.usage.asked != asked {
                 return;
             }
-            main.usage.loading = false;
-            main.check_session();
+            let next = match (&answer, step) {
+                // An older server reads at once, and that is the end of it.
+                (Ok(summary), Step::Saved) if usage::refreshing(summary) => Some(Step::Read),
+                (Ok(summary), Step::Read) if usage::refreshing(summary) => Some(Step::Settle),
+                (Err(_), Step::Saved) => Some(Step::Read),
+                _ => None,
+            };
             match answer {
                 Ok(summary) => {
                     let usage = usage::read(&summary, &main.usage.hidden);
-                    main.usage.shown = Some(Shown {
-                        window,
-                        usage,
-                        summary,
-                        number,
-                    });
+                    // Nothing yet is not "no usage".
+                    if next.is_none() || usage.sessions > 0.0 || usage.mismatch.is_some() {
+                        main.usage.answers += 1;
+                        main.usage.shown = Some(Shown {
+                            window: window.clone(),
+                            usage,
+                            summary,
+                            number: main.usage.answers,
+                        });
+                    }
                 }
+                Err(_) if next.is_some() => {}
                 Err(refusal) => {
-                    main.usage.shown = None;
+                    // Figures of the same period stay, marked as older with the reason.
+                    let same = |shown: &Shown| shown.window.days == window.days;
+                    if refusal.tag == NOT_ALLOWED || !main.usage.shown.as_ref().is_some_and(same) {
+                        main.usage.shown = None;
+                    }
                     main.usage.problem = Some(refusal.text);
                 }
             }
+            if let Some(step) = next {
+                main.ask_usage(window, step);
+                return;
+            }
+            main.usage.loading = false;
+            main.check_session();
         });
     }
 
@@ -683,7 +739,7 @@ impl Main {
                 main.say_denied("Model prices were not refreshed", refusal);
             }
             main.usage.rates_round = main.usage.asked + 1;
-            main.load_usage(now);
+            main.begin_usage(now, true);
         });
     }
 

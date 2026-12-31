@@ -107,6 +107,14 @@ pub const PERIODS: [(u16, &str); 4] = [
     (90, "90 days"),
 ];
 
+/// Whether the server has figures of some source from its last scan alone, and will have newer ones.
+#[must_use]
+pub fn refreshing(summary: &Value) -> bool {
+    list(&summary["sources"])
+        .iter()
+        .any(|source| source["refreshing"] == true)
+}
+
 /// The span that is asked about (`makeWindow`). One day is counted by the hour, the past 24 of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Window {
