@@ -115,7 +115,7 @@ pub mod links;
 mod lists_watch;
 pub mod live_html;
 pub mod local_env;
-mod low_limits;
+pub(crate) mod low_limits;
 pub mod machine_menu;
 pub mod machines;
 pub mod machines_map;
@@ -547,6 +547,7 @@ pub struct App {
     pub(crate) spread: spread::State,
     /// The low limits the thread list no longer warns of.
     hidden_limits: Vec<Hidden>,
+    pub(crate) low_limit_room: low_limits::Room,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -1003,6 +1004,7 @@ impl App {
             short: short_list::State::default(),
             spread: spread::State::default(),
             hidden_limits: store.hidden_limits(),
+            low_limit_room: low_limits::Room::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             connect: connect::State::default(),

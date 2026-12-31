@@ -140,6 +140,7 @@ fn one(
         issues: None,
         agent: el(),
         buttons: Some(buttons),
+        pointed: None,
     };
     let (lines, height) = row_layout_view::draft_card(look, &layout, pieces, cornered);
     let ((of_open, open), (of_tab, tab), (of_menu, menu)) = (own(), own(), own());

@@ -5,6 +5,7 @@ use rune::{El, Key, KeyEvent, Mods, PayloadHover, PointerEvent, Tx, col, el, ico
 use talia_native_client::row_layout::{Form, Item, Layout, Line, Token};
 use talia_native_client::shell::ThreadRow;
 use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::list::{self, Pointed};
 
 use crate::app::glance::Marks;
 use crate::app::row_layout::{Edit, NEW_SPACER, RowItem, line_name};
@@ -42,6 +43,8 @@ pub(crate) struct Pieces<'a> {
     pub agent: El,
     /// What stands over the first line while the row has the pointer or the keyboard.
     pub buttons: Option<El>,
+    /// The buttons that end the first line then, instead of how the thread is doing.
+    pub pointed: Option<(El, Pointed)>,
 }
 
 /// Whether a thread has something for an item.
@@ -189,8 +192,7 @@ fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_
         .items_center()
         .children(first)
         // Keeps the corner at the end where nothing else stretches.
-        .child(el().grow(0.001))
-        .children(slot);
+        .child(el().grow(0.001));
     let middle = second.map(|drawn| {
         let one = row().mt(4.0).gap(6.0).items_center().children(drawn);
         taller(Line::Middle, one)
@@ -203,8 +205,16 @@ fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_
             one.min_h(16.0)
         }
     });
-    let top = taller(Line::Top, top);
-    let top = el().child(top.w_full()).children(it.buttons.take());
+    let top = match it.pointed.take() {
+        Some((buttons, when)) => {
+            let pointed = taller(Line::Top, top.clone().child(buttons));
+            list::either(taller(Line::Top, top.children(slot)), pointed, when)
+        }
+        None => {
+            let top = taller(Line::Top, top.children(slot));
+            el().child(top.w_full()).children(it.buttons.take())
+        }
+    };
     // A middle line that comes or goes leaves the buttons of the last one their place in the tree.
     let middle = middle.unwrap_or_else(el);
     let lines = col().child(top).child(middle).children(bottom);

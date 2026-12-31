@@ -25,7 +25,7 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 use talia_native_parts::fold;
-use talia_native_parts::list::{self, Moves, Rows};
+use talia_native_parts::list::{self, Moves, Pointed, Rows};
 use talia_native_parts::values::{USUAL, even};
 
 use crate::agent_sign;
@@ -101,6 +101,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
         app.rows.away();
+        app.low_limit_room.away();
         return rail(main, look);
     }
     let all = app.one_list(main);
@@ -259,6 +260,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     col()
         .key("sidebar")
         .on_key(crate::left::into_card)
+        .on_hover_change(crate::app::low_limits::pointed)
         .w(wide)
         .h_full()
         .role("navigation")
@@ -1466,7 +1468,8 @@ fn card(
         swept,
         lit,
     } = it;
-    let whole = chosen || carried || field.is_some();
+    let renames = field.is_some();
+    let whole = chosen || carried || renames;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -1510,28 +1513,20 @@ fn card(
         let ends = layout.time_in_corner() || layout.hides(Item::Time);
         match hint {
             Some(keys) if ends => jump_hint(look, corner, keys),
-            _ if held && ends => corner.opacity(0.0),
-            _ if carried => corner,
-            _ if ends => list::at_once(list::under(corner)),
             _ => corner,
         }
     };
-    // Over the first line, and as much of it as they need, under the pointer and while the
-    // keyboard is in the row, which a press of the pointer alone does not count as.
-    let buttons = (when != DELETING && !carried).then(|| {
-        let buttons = row()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h(20.0)
-            .justify_end()
-            .child(actions(look, server, thread, snoozable, draft));
-        if hint.is_some() || swept.is_some() {
-            buttons.opacity(0.0)
+    // At the end of the first line under the pointer and while the keyboard is in the row, which a
+    // press of the pointer alone does not count as. A title that is being written has none.
+    let pointed = (when != DELETING && !carried && !renames).then(|| {
+        let when = if hint.is_some() || swept.is_some() {
+            Pointed::Never
         } else if held {
-            buttons
+            Pointed::Always
         } else {
-            list::at_once(list::over(buttons))
-        }
+            Pointed::Pointer
+        };
+        (actions(look, server, thread, snoozable, draft), when)
     });
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
     let pieces = Pieces {
@@ -1548,7 +1543,8 @@ fn card(
         pull: signs.pull,
         issues: signs.issues,
         agent,
-        buttons,
+        buttons: None,
+        pointed,
     };
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
     let lines = at_work(lines, whole, shown);
@@ -1608,6 +1604,7 @@ pub(crate) fn folder_lines(
         issues: signs.issues,
         agent: agent_sign::row_signs(look, main, thread),
         buttons: None,
+        pointed: None,
     };
     row_layout_view::folder_lines(look, layout, marks, outline, pieces)
 }

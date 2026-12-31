@@ -111,7 +111,8 @@ fn title(app: &App, look: &Look, head: &Arc<Head>, threads: &[Listed]) -> El {
         .press_on_return()
         .label(said)
         .expanded(!head.closed)
-        .hover_fill(look.hover)
+        // The line's, so that the count makes way also while the pointer is on the menu's button.
+        .group_fill(look.hover)
         .on_press(move |app: &mut App| app.turn_group(&turned))
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, group.clone())));

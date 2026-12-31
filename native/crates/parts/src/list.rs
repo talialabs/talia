@@ -672,10 +672,42 @@ pub fn over(part: El) -> El {
 }
 
 /// What stands where the buttons come, and makes way for them.
+///
+/// It follows the nearest element above it that knows the pointer, and one with a `hover_fill` of
+/// its own is such an element: there this stays, under the button, as soon as the pointer is on a
+/// button beside it. The ground of what holds it is therefore a `group_fill`.
 #[must_use]
 pub fn under(part: El) -> El {
     part.group_opacity(1.0, 0.0)
         .group_motion(even(USUAL), even(USUAL))
+}
+
+/// When a line is seen as it is under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointed {
+    /// With the pointer on its row, or the keyboard in it.
+    Pointer,
+    /// Also without: its menu is open.
+    Always,
+    Never,
+}
+
+/// A line whose buttons need more room than what they take the place of: `rest`, and in its place
+/// `pointed`, the same line with the buttons in it, where a long name ends before them. Nothing
+/// lies over a word, and the height stays.
+#[must_use]
+pub fn either(rest: El, pointed: El, when: Pointed) -> El {
+    let (rest, pointed) = (rest.w_full(), pointed.absolute(0.0, 0.0).w_full());
+    let (rest, pointed) = match when {
+        // What is pressed is the line that has the buttons: it lies on top, seen or not.
+        Pointed::Pointer => (
+            at_once(under(rest)).inert().a11y_hidden(),
+            at_once(over(pointed)),
+        ),
+        Pointed::Always => (rest.opacity(0.0).inert().a11y_hidden(), pointed),
+        Pointed::Never => (rest, pointed.opacity(0.0).inert().a11y_hidden()),
+    };
+    el().w_full().child(rest).child(pointed)
 }
 
 /// `part`, which changes with the pointer on its row at once instead of fading.

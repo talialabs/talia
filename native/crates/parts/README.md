@@ -28,7 +28,8 @@ each value stands the file and the line it is from. The colours are the app's (`
   and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
-- A menu floats. It never pushes what is under it.
+- A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
+  gives it back, only while the pointer is not on that list (`app/low_limits.rs::Room`).
 - What approves, sends, stops or deletes takes no press while it moves, and never comes under the
   pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
 - A row that would cross the others fades out where it was and in where it lands.
@@ -37,6 +38,18 @@ each value stands the file and the line it is from. The colours are the app's (`
   covered or hidden draws nothing.
 - What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
   row, the list or the window it is in.
+
+## What comes with the pointer
+
+- It never lies over words. It has a place of its own that is free without the pointer (the cross of
+  a limit's warning), or it takes the place of something small that is then gone (`list::over` in the
+  place of `list::under`: a thread's age, a count), or the line is drawn a second time with the
+  buttons in it, so that a long name ends before them (`list::either`).
+- What is `under` needs to hear of the pointer from the row. An element with a `hover_fill` hears for
+  itself only: in a row with a button beside it, its ground is a `group_fill`.
+- Over a picture or a page it may lie: there is no place beside it.
+- `crates/app/tests/it/over_words.rs` brings up everything of this sort in every scene and is red
+  when its box meets one of words. What takes a place or lies over a picture is named there.
 
 ## Buttons
 

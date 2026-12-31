@@ -244,7 +244,8 @@ pub(super) fn group(
     let toggle = if alone {
         toggle
     } else {
-        toggle.hover_fill(look.hover)
+        // The line's, so that the count makes way also while the pointer is on the menu's button.
+        toggle.group_fill(look.hover)
     };
     let trigger = thread_groups_view::menu(app, look, part, &head.group).build_trigger(&look.kit);
     let button = row()
