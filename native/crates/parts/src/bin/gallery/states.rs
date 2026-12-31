@@ -173,7 +173,7 @@ pub fn view(page: &Gallery) -> El {
             return col().w_full().h_full().children(question);
         }
         Piece::Dialog { long } => {
-            let line = |at| {
+            let line = |at: usize| {
                 let line = text(format!("Line {at} of what it is about")).font(SMALL);
                 line.color(paint.words)
             };
