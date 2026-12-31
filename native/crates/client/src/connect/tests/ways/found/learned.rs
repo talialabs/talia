@@ -845,6 +845,16 @@ impl Learns {
         self.hears(1).await;
         self.comes("all of them", |one| one.learned().len() == origins.len())
             .await;
+        // Each is renewed once after that. If the clock moved while one of them is, that one would be
+        // let go, or left alone for longer than a test waits.
+        let is_renewed = |one: &Self, origin: &String| {
+            let all = one.stage.there.redeemed.lock().expect("redeemed");
+            all.iter().filter(|(at, _)| at == host(origin)).count() > 1
+        };
+        self.comes("their first renewals", |one| {
+            origins.iter().all(|origin| is_renewed(one, origin))
+        })
+        .await;
         doors
     }
 
