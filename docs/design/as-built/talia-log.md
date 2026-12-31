@@ -34,7 +34,8 @@ and needs the `Store` and the `Env`.
   start writes a row `event-log-run:<16 hex>` into `orchestration_v2_projection_metadata` with the head of the log, before
   anything is appended, and keeps the last 1,000. A place counts if the database knows the run that told it and it is not
   after the start of the next one. A client without a name is believed, as before; if the row cannot be written, no name is
-  given and only such clients go on.
+  given and every client is believed, until the next start. Not noticed: a server from before these rows that ran on the
+  restored database past the client's place (the run before it seems to have written that much), as in T3 Code.
 - What the log deletes of threads that stay (`prune.rs`, all its deleting
   statements; `maintain.rs` says when). The conditions are upstream's:
 

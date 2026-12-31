@@ -150,7 +150,7 @@ impl Feature for LogFeature {
         app.on_start(Phase::Configure, move |_| {
             let (log, runs) = (begins.clone(), Arc::clone(&runs));
             async move {
-                // Without it a client goes by its number alone, as before.
+                // Without it each client goes by its number alone, as before (`LogRuns::holds`).
                 if let Err(error) = log_runs::begin(&log, &runs).await {
                     tracing::warn!(%error, "this run of the server could not be written down");
                 }

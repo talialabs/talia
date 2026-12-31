@@ -10,7 +10,8 @@ use std::sync::OnceLock;
 /// the number. The database has the names, and how long the log was when each run began: a run that it
 /// does not know, or a number that came after what it has of one, is of a log that is gone.
 ///
-/// `talia-log` fills it at the start. Until then no client gets a name.
+/// `talia-log` fills it at the start. If that fails there is no name to give or to compare with: then
+/// each client goes by its number alone, as with a server that knows no names.
 #[derive(Debug, Default)]
 pub struct LogRuns(OnceLock<Runs>);
 
@@ -42,14 +43,13 @@ impl LogRuns {
     }
 
     /// Whether this log has what a client saw that is at `sequence`, which `run` told it. One that names
-    /// no run is an older client's and is believed.
+    /// no run is an older client's and is believed, as is each while this run has no name.
     #[must_use]
     pub fn holds(&self, sequence: i64, run: Option<&str>) -> bool {
-        let Some(run) = run else {
+        let (Some(runs), Some(run)) = (self.0.get(), run) else {
             return true;
         };
-        let end = self.0.get().and_then(|runs| runs.ends.get(run));
-        end.is_some_and(|end| sequence <= *end)
+        runs.ends.get(run).is_some_and(|end| sequence <= *end)
     }
 }
 
@@ -61,7 +61,7 @@ mod tests {
     fn a_place_counts_up_to_where_the_next_run_began() {
         let runs = LogRuns::default();
         assert_eq!(runs.name(), None);
-        assert!(runs.holds(7, None) && !runs.holds(7, Some("one")));
+        assert!(runs.holds(7, None) && runs.holds(7, Some("one")));
         let earlier = vec![("one".to_owned(), 0), ("two".to_owned(), 5)];
         runs.begin(earlier, ("three".to_owned(), 9));
         assert_eq!(runs.name(), Some("three"));
