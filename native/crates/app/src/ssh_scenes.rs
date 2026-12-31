@@ -30,6 +30,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("ssh-gave-up-dark", |app| banner(app, true, cancelled())),
     ("ssh-refused", |app| banner(app, false, refused())),
     ("ssh-refused-details", |app| in_full(app, refused())),
+    ("ssh-server-crashed", |app| banner(app, false, crashed())),
+    ("ssh-server-crashed-details", |app| in_full(app, crashed())),
+    ("ssh-server-stopped", |app| banner(app, false, stopped())),
+    ("ssh-server-stopped-dark", |app| {
+        banner(app, true, stopped())
+    }),
     ("ssh-row-away", |app| in_row(app, no_route())),
     ("ssh-row-gave-up", |app| in_row(app, cancelled())),
 ];
@@ -70,6 +76,16 @@ fn over(words: &str, how: OverSsh) -> Told {
 
 fn cancelled() -> Told {
     over("The sign-in was cancelled.", OverSsh::Cancelled)
+}
+
+fn crashed() -> Told {
+    let words = "talia's server did not start on workshop.\nERROR: No space left on device";
+    waits(words, OverSsh::Crashed, Some(32_000))
+}
+
+fn stopped() -> Told {
+    let words = "Somebody stopped it there, so it is not started by itself.";
+    over(words, OverSsh::Stopped)
 }
 
 fn refused() -> Told {

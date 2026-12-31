@@ -18,7 +18,7 @@ use std::io::{self, Write as _};
 use serde::{Deserialize, Serialize};
 
 pub use hosts::{Found, From, discover, parse_known_hosts};
-pub use link::{Door, Kind, Link, Opening, Options, Question, Step, Updating, is_silent};
+pub use link::{Door, Kind, Link, Opening, Options, Question, Revived, Step, Updating, is_silent};
 pub use log::note;
 pub use many::{Host, hosts};
 pub use why::{Again, known_reason};

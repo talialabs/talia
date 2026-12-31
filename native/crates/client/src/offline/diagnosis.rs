@@ -67,6 +67,9 @@ fn over_ssh(host: &str, how: OverSsh) -> String {
         OverSsh::HostKey => format!("SSH could not verify the host key of {host}"),
         OverSsh::OtherServer => format!("Another talia server runs on {host} now"),
         OverSsh::NoProgram => format!("talia is not installed on {host}"),
+        OverSsh::Crashed => format!("talia on {host} crashed"),
+        OverSsh::Stopped => format!("talia on {host} was stopped"),
+        OverSsh::Gone => format!("talia on {host} does not run"),
         OverSsh::Unknown => format!("The SSH connection to {host} failed"),
     }
 }
@@ -122,6 +125,9 @@ pub fn in_short(host: &str, failure: &Failure, way_out: WayOut) -> String {
                 OverSsh::HostKey => "SSH host key not verified.",
                 OverSsh::OtherServer => "Another talia server runs there.",
                 OverSsh::NoProgram => "talia is not installed there.",
+                OverSsh::Crashed => "talia crashed there.",
+                OverSsh::Stopped => "talia was stopped there.",
+                OverSsh::Gone => "talia does not run there.",
                 OverSsh::NoNetwork => "This device has no network.",
                 _ => "SSH did not connect.",
             }

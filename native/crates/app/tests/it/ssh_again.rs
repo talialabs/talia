@@ -377,6 +377,96 @@ fn a_server_that_crashed_is_started_again_without_a_press() {
     assert_eq!(machines.sign_ins(), tries);
 }
 
+/// The client has noticed the end. When the machine is asked what became of its server.
+fn until_noticed(runtime: &mut Runtime<App>, id: &str) -> Option<i64> {
+    until(runtime, "the client to notice", |runtime| {
+        !connected(runtime) && runtime.state.ssh.next_revival(id).is_some()
+    });
+    runtime.state.ssh.next_revival(id)
+}
+
+/// Until the machine has said what became of its server, and the next question waits.
+fn until_heard(runtime: &mut Runtime<App>, id: &str, before: Option<i64>) -> i64 {
+    until(runtime, "the machine's answer", |runtime| {
+        let next = runtime.state.ssh.next_revival(id);
+        next.is_some_and(|at| at > clock()) && next != before
+    });
+    runtime.state.ssh.next_revival(id).expect("a wait") - clock()
+}
+
+#[test]
+fn a_server_that_was_stopped_is_left_so_until_a_press() {
+    let (machines, mut runtime, id) = unasked();
+    let tries = machines.sign_ins();
+    machines.stop_server();
+    let asks = until_noticed(&mut runtime, &id);
+    until(&mut runtime, "its last word", |_| {
+        machines.serving().is_none()
+    });
+    passes(5_000);
+    until_heard(&mut runtime, &id, asks);
+    let (title, more) = banner(&runtime);
+    assert!(title.ends_with("is offline"), "{title}");
+    assert!(more.contains("was stopped"), "{more}");
+    for _ in 0..3 {
+        let asks = runtime.state.ssh.next_revival(&id);
+        passes(HOUR);
+        until_heard(&mut runtime, &id, asks);
+    }
+    assert_eq!(machines.serving(), None, "it was started");
+    assert_eq!(machines.sign_ins(), tries);
+    assert!(machines.log().contains("its server was stopped: left so"));
+
+    runtime.state.retry_connection();
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+#[test]
+fn a_server_that_crashed_stays_so_on_a_machine_that_is_switched_off() {
+    let (machines, mut runtime, id) = unasked();
+    machines.crash_server();
+    let crashed = machines.serving();
+    until_noticed(&mut runtime, &id);
+    runtime.update(|app, tx| app.press_switch(&id, tx));
+    until(&mut runtime, "it is off", |runtime| {
+        runtime.state.is_switched_off(&id) && !runtime.state.ssh.linked(&id)
+    });
+    passes(HOUR);
+    some_frames(&mut runtime);
+    assert_eq!(runtime.state.ssh.next_revival(&id), None);
+    assert_eq!(machines.serving(), crashed, "it was started");
+}
+
+#[test]
+fn a_server_that_cannot_start_any_more_is_started_less_and_less() {
+    let (machines, mut runtime, id) = unasked();
+    // It was well for long, so the waits are from the beginning.
+    passes(HOUR);
+    some_frames(&mut runtime);
+    machines.breaks_program("#!/bin/sh\necho 'No space left on device' >&2\nexit 1\n");
+    machines.crash_server();
+    let mut asks = until_noticed(&mut runtime, &id);
+    passes(5_000);
+    let mut waits = Vec::new();
+    for _ in 0..4 {
+        let wait = until_heard(&mut runtime, &id, asks);
+        waits.push(wait);
+        asks = runtime.state.ssh.next_revival(&id);
+        passes(wait);
+    }
+    assert_eq!(waits, [2_000, 4_000, 8_000, 16_000]);
+    let wait = until_heard(&mut runtime, &id, asks);
+    let (title, more) = banner(&runtime);
+    assert!(title.ends_with("is reconnecting"), "{title}");
+    assert!(more.contains("crashed"), "{more}");
+
+    machines.mends_program();
+    passes(wait);
+    until(&mut runtime, "the connection", connected);
+    assert!(runtime.state.ssh.linked(&id));
+}
+
 /// `ssh` would notice it only after 45 seconds.
 #[test]
 fn a_connection_that_died_in_a_sleep_is_made_again_without_a_press() {

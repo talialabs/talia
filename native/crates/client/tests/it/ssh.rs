@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::ssh::{
-    From, Kind, Link, Opening, Options, Saved, SshError, Step, Target, discover, over_ssh,
+    From, Kind, Link, Opening, Options, Revived, Saved, SshError, Step, Target, discover, over_ssh,
 };
 use talia_native_client::{Store, http};
 use talia_native_testing::{PATIENCE, server_program};
@@ -476,6 +476,128 @@ fn a_wrong_password_a_key_that_changed_and_a_machine_without_talia_are_said() {
         link.server("ab", false),
         Err(SshError::NoProgram("devbox".to_owned()))
     );
+}
+
+/// The number of the server there. None once it has taken its record away.
+fn recorded(scripted: &Scripted) -> Option<u32> {
+    talia_native_client::first_run::record(&scripted.there().join(".talia")).map(|it| it.pid)
+}
+
+fn ends(pid: u32, how: &str) {
+    let pid = pid.to_string();
+    let done = std::process::Command::new("kill")
+        .args([how, &pid])
+        .status();
+    assert!(done.expect("kill").success());
+    // Nobody may have asked for its end yet, and then it is still in the list.
+    let started = Instant::now();
+    loop {
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid])
+            .output()
+            .expect("ps");
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        if state.is_empty() || state.starts_with('Z') {
+            return;
+        }
+        assert!(started.elapsed() < PATIENCE, "the server did not end");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The server's process number there becomes another one.
+fn renumber(scripted: &Scripted, launcher: &str, from: u32, to: u32) {
+    let base = scripted.there().join(".talia");
+    let file = base.join("userdata/server-runtime.json");
+    let record = std::fs::read_to_string(&file).expect("the record");
+    let new = record.replace(&format!("\"pid\":{from}"), &format!("\"pid\":{to}"));
+    assert_ne!(record, new);
+    std::fs::write(file, new).expect("the record");
+    let own = base.join("ssh-launch").join(launcher).join("server.pid");
+    std::fs::write(own, format!("{to}\n")).expect("its number");
+}
+
+#[test]
+fn only_a_server_that_surely_crashed_is_started_again() {
+    let scripted = Scripted::new(json!({})).installed();
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let link = connect(&scripted.options(), &target, |_, _| String::new()).expect("connected");
+    let port = link.server("ab", false).expect("a server");
+    assert_eq!(link.revive("ab"), Ok(Revived::Runs(port)));
+
+    let first = recorded(&scripted).expect("a server");
+    ends(first, "-9");
+    assert_eq!(
+        recorded(&scripted),
+        Some(first),
+        "a crash leaves the record"
+    );
+    // To another app it is not its own.
+    assert_eq!(link.revive("cd"), Ok(Revived::NotOwn));
+    assert_eq!(recorded(&scripted), Some(first), "it was started");
+    let Ok(Revived::Started { port, .. }) = link.revive("ab") else {
+        panic!("not started");
+    };
+    let second = recorded(&scripted).expect("a server");
+    assert_ne!(first, second);
+    assert!(link.owns());
+    // The other one follows.
+    assert_eq!(link.revive("cd"), Ok(Revived::Runs(port)));
+
+    // Its number is another program's: this test's.
+    ends(second, "-9");
+    renumber(&scripted, "ab", second, std::process::id());
+    assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
+
+    // Killed while it stopped.
+    let third = recorded(&scripted).expect("a server");
+    ends(third, "-9");
+    let log = scripted.there().join(".talia/ssh-launch/ab/server.log");
+    let was = std::fs::read_to_string(&log).expect("the log");
+    assert!(was.contains("listening on "), "{was}");
+    std::fs::write(&log, format!("{was}INFO talia_server::run: stopping\n")).expect("the log");
+    assert_eq!(link.revive("ab"), Ok(Revived::Stopped));
+    std::fs::write(&log, was).expect("the log");
+
+    // An update is under way.
+    let base = scripted.there().join(".talia");
+    let updates = Updates::begin();
+    std::fs::write(
+        base.join("ssh-launch/ab/update.pid"),
+        updates.0.id().to_string(),
+    )
+    .expect("its number");
+    assert_eq!(
+        link.revive("ab"),
+        Err(SshError::Updating("devbox".to_owned()))
+    );
+    drop(updates);
+    assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
+
+    // Stopped as one stops it.
+    ends(recorded(&scripted).expect("a server"), "-TERM");
+    assert_eq!(recorded(&scripted), None, "a stop takes the record away");
+    assert_eq!(link.revive("ab"), Ok(Revived::Stopped));
+    assert_eq!(recorded(&scripted), None, "it was started");
+}
+
+/// A program that is called as the one that updates a server.
+struct Updates(std::process::Child);
+
+impl Updates {
+    fn begin() -> Self {
+        let mut sh = std::process::Command::new("sh");
+        let sh = sh.args(["-c", "read end; :", "talia update 1"]);
+        let child = sh.stdin(std::process::Stdio::piped()).spawn();
+        Self(child.expect("a program"))
+    }
+}
+
+impl Drop for Updates {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 /// Nobody was there to answer, and nobody is asked again; a machine that says nothing is.

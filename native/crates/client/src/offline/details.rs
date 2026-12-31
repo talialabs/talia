@@ -233,6 +233,11 @@ fn over_ssh(host: &str, how: OverSsh) -> Vec<String> {
         }
         OverSsh::OtherServer => &["Remove {host} from this device and add it again."],
         OverSsh::NoProgram => &["Install talia on {host}, then press Reconnect."],
+        OverSsh::Crashed => &[
+            "Wait a moment. talia is started there again by itself.",
+            "If it keeps crashing, run `talia triage` on {host}.",
+        ],
+        OverSsh::Stopped | OverSsh::Gone => &["Press Reconnect to start it again."],
         OverSsh::Unknown => &[
             "Connect to {host} with `ssh` in a terminal, to see whether that works.",
             "Then try again here.",

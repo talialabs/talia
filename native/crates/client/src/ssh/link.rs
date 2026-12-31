@@ -95,6 +95,21 @@ pub enum Updating {
     Lost,
 }
 
+/// What became of a server that is not reached though the connection to its machine is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Revived {
+    /// It runs, at this port.
+    Runs(u16),
+    /// It had crashed and was started again. `before`: the last it had said.
+    Started { port: u16, before: String },
+    /// Somebody stopped it, so it stays stopped.
+    Stopped,
+    /// It crashed, and this app did not start it.
+    NotOwn,
+    /// It cannot be told whether it crashed.
+    Unsure,
+}
+
 /// Where a connection that is being made stands.
 pub enum Step {
     Waiting,
@@ -698,6 +713,39 @@ impl Link {
     /// When talia is not installed there or its server does not start.
     pub fn server(&self, launcher: &str, fresh: bool) -> Result<u16, SshError> {
         let printed = self.run(launcher, if fresh { "fresh" } else { "keep" })?;
+        self.port_in(&printed)
+    }
+
+    /// What became of the server there, which is not reached any more. One that this app started and
+    /// that surely crashed is started again.
+    ///
+    /// # Errors
+    /// When the other side cannot be asked, or its server does not start.
+    pub fn revive(&self, launcher: &str) -> Result<Revived, SshError> {
+        let printed = self.run(launcher, "revive")?;
+        let says = |word: &str| printed.lines().any(|line| line == word);
+        if says("talia-was-stopped") {
+            return Ok(Revived::Stopped);
+        }
+        if says("talia-not-own") {
+            return Ok(Revived::NotOwn);
+        }
+        if says("talia-unsure") {
+            return Ok(Revived::Unsure);
+        }
+        let port = self.port_in(&printed)?;
+        if !says("talia-started") {
+            return Ok(Revived::Runs(port));
+        }
+        let before = printed
+            .lines()
+            .filter_map(|line| line.strip_prefix("talia-before "));
+        let before = shown(&crate::first_run::shown_lines(before).join("\n"));
+        Ok(Revived::Started { port, before })
+    }
+
+    /// The port in what the script said.
+    fn port_in(&self, printed: &str) -> Result<u16, SshError> {
         let says = |word: &str| printed.lines().any(|line| line == word);
         if says("talia-updating") {
             return Err(SshError::Updating(self.target.destination()));
@@ -947,6 +995,13 @@ impl Door {
     #[must_use]
     pub fn origin(&self) -> String {
         format!("http://{}", self.address)
+    }
+
+    /// The port there that it leads to.
+    #[must_use]
+    pub fn leads_to(&self) -> Option<u16> {
+        let way = self.way.lock().unwrap_or_else(PoisonError::into_inner);
+        way.as_ref().map(|way| way.port)
     }
 }
 

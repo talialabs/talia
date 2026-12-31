@@ -191,7 +191,23 @@ impl Machines {
         assert!(ended.expect("kill").success());
     }
 
-    fn serving(&self) -> Option<u32> {
+    /// The program there does this instead, from its next start on.
+    pub(crate) fn breaks_program(&self, script: &str) {
+        let talia = self.there().join(".local/share/talia-app/talia");
+        std::fs::remove_file(&talia).expect("the link");
+        std::fs::write(&talia, script).expect("the program");
+        std::fs::set_permissions(&talia, std::fs::Permissions::from_mode(0o755))
+            .expect("a program");
+    }
+
+    /// The program there is talia again.
+    pub(crate) fn mends_program(&self) {
+        let talia = self.there().join(".local/share/talia-app/talia");
+        std::fs::remove_file(&talia).expect("the program");
+        std::os::unix::fs::symlink(server_program(), talia).expect("a link");
+    }
+
+    pub(crate) fn serving(&self) -> Option<u32> {
         self.serving_in("there")
     }
 
