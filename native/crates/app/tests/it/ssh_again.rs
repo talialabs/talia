@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rune::{NetworkKind, NetworkStatus, Runtime};
 use talia_native::app::App;
-use talia_native_client::Wake;
+use talia_native_client::{Store, Wake};
 
 use crate::FRAME;
 use crate::connect::some_frames;
@@ -404,10 +404,17 @@ fn a_server_that_was_stopped_is_left_so_until_a_press() {
         machines.serving().is_none()
     });
     passes(5_000);
+    // It may be on its way back.
+    assert_eq!(until_heard(&mut runtime, &id, asks), 10_000);
+    let (title, more) = banner(&runtime);
+    assert!(title.ends_with("is reconnecting"), "{title}");
+    assert!(!more.contains("has ended"), "{more}");
+    let asks = runtime.state.ssh.next_revival(&id);
+    passes(10_000);
     until_heard(&mut runtime, &id, asks);
     let (title, more) = banner(&runtime);
     assert!(title.ends_with("is offline"), "{title}");
-    assert!(more.contains("was stopped"), "{more}");
+    assert!(more.contains("has ended"), "{more}");
     for _ in 0..3 {
         let asks = runtime.state.ssh.next_revival(&id);
         passes(HOUR);
@@ -415,11 +422,142 @@ fn a_server_that_was_stopped_is_left_so_until_a_press() {
     }
     assert_eq!(machines.serving(), None, "it was started");
     assert_eq!(machines.sign_ins(), tries);
-    assert!(machines.log().contains("its server was stopped: left so"));
+    assert!(
+        machines
+            .log()
+            .contains("its server ended in order: left so")
+    );
 
     runtime.state.retry_connection();
     until(&mut runtime, "the connection", connected);
     assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+/// As with a service that starts its server again.
+#[test]
+fn a_server_that_is_back_only_after_the_first_question_is_followed() {
+    let (machines, mut runtime, id) = unasked();
+    let tries = machines.sign_ins();
+    machines.stop_server();
+    let asks = until_noticed(&mut runtime, &id);
+    until(&mut runtime, "its last word", |_| {
+        machines.serving().is_none()
+    });
+    passes(5_000);
+    until_heard(&mut runtime, &id, asks);
+    let mut server = machines.serves_again();
+    until(&mut runtime, "the new server", |_| {
+        machines.serving() == Some(server.id())
+    });
+    passes(10_000);
+    until(&mut runtime, "the connection", connected);
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+    assert_eq!(machines.serving(), Some(server.id()));
+    server.kill().expect("its end");
+    server.wait().expect("its end");
+}
+
+#[test]
+fn a_press_before_the_machine_has_surely_answered_is_kept() {
+    let (machines, mut runtime, id) = unasked();
+    let tries = machines.sign_ins();
+    machines.stop_server();
+    let asks = until_noticed(&mut runtime, &id);
+    until(&mut runtime, "its last word", |_| {
+        machines.serving().is_none()
+    });
+    passes(5_000);
+    until(&mut runtime, "the question", |runtime| {
+        runtime.state.ssh.next_revival(&id) != asks
+    });
+    runtime.state.retry_connection();
+    until_heard(&mut runtime, &id, asks);
+    assert_eq!(machines.sign_ins(), tries, "it may be on its way back");
+    passes(10_000);
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+/// Until the start that is held there runs. The number of its process.
+fn until_begun(machines: &Machines, runtime: &mut Runtime<App>) -> String {
+    let file = machines.there().join("begun");
+    until(runtime, "the start", |_| file.exists());
+    let pid = std::fs::read_to_string(file).expect("its number");
+    pid.trim().to_owned()
+}
+
+#[test]
+fn a_press_during_a_long_start_waits_for_that_start() {
+    let (machines, mut runtime, id) = unasked();
+    let tries = machines.sign_ins();
+    machines.holds_starts();
+    machines.crash_server();
+    until_noticed(&mut runtime, &id);
+    passes(5_000);
+    let pid = until_begun(&machines, &mut runtime);
+    passes(40_000);
+    for _ in 0..2 {
+        runtime.state.retry_connection();
+        some_frames(&mut runtime);
+    }
+    assert!(runtime.state.ssh.linked(&id));
+    let main = runtime.state.main().expect("a server is shown");
+    let said = main.notices_said().into_iter();
+    let said = said.filter(|(_, title, _)| title.starts_with("Looking after talia"));
+    assert_eq!(said.count(), 1, "nobody was told why nothing begins");
+    std::fs::write(machines.there().join("goes"), "").expect("a file");
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries);
+    assert_eq!(machines.serving().map(|it| it.to_string()), Some(pid));
+}
+
+#[test]
+fn a_machine_that_is_removed_during_a_start_has_no_server_after_it() {
+    let (machines, mut runtime, id) = unasked();
+    machines.holds_starts();
+    machines.crash_server();
+    until_noticed(&mut runtime, &id);
+    passes(5_000);
+    let pid = until_begun(&machines, &mut runtime);
+    runtime.update(|app, tx| app.remove_machine(&id, tx));
+    until(&mut runtime, "the end of the start", |_| {
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid])
+            .output()
+            .expect("ps");
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        state.is_empty() || state.starts_with('Z')
+    });
+}
+
+/// The one that had started the server starts it again, and the other one finds it.
+#[test]
+fn of_two_apps_one_starts_the_server_and_both_are_back() {
+    let (machines, mut first, id) = unasked();
+    let store = Store::new(machines.there().with_file_name("store2"));
+    let mut second = machines.open_at(&store, clock);
+    second.state.ssh.chance.0 = || 1.0;
+    second.click("ssh-open");
+    second.frame(FRAME);
+    second.click("ssh-host:devbox");
+    until(&mut second, "the machine's screen", connected);
+    let tries = machines.sign_ins();
+    let crashed = machines.serving();
+    machines.crash_server();
+    until_noticed(&mut first, &id);
+    let asks = until_noticed(&mut second, &id);
+    passes(5_000);
+    // The other one asks first, when nothing runs yet.
+    until_heard(&mut second, &id, asks);
+    assert_eq!(machines.serving(), crashed, "the wrong one started it");
+    until(&mut first, "the connection", connected);
+    let started = machines.serving();
+    assert_ne!(started, crashed);
+    passes(10_000);
+    until(&mut second, "the connection of the other", connected);
+    assert_eq!(machines.serving(), started);
+    assert_eq!(machines.sign_ins(), tries);
 }
 
 #[test]

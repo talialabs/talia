@@ -55,7 +55,7 @@ pub enum OverSsh {
     NoProgram,
     /// The connection is there, and the server there crashed.
     Crashed,
-    /// The same, and somebody stopped the server.
+    /// The same, and the server ended in order, as when somebody stops it.
     Stopped,
     /// The same, and it is not known why the server is gone, or not this app's to start it.
     Gone,

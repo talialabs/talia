@@ -676,9 +676,14 @@ impl App {
         let is_new = lost.is_none_or(|lost| (0..LOST).contains(&(now - lost)));
         // Its machine is being asked, or has said that nothing runs there.
         let known = self.ssh.revivals.get_mut(environment_id);
-        let asked = known.map(|one| one.is_pressed(now)).unwrap_or_default();
+        let asked = known.map(|one| one.is_pressed()).unwrap_or_default();
         let waits = match asked {
-            Asked::Waits => true,
+            Asked::Waits { first } => {
+                if first {
+                    self.ssh_says_it_is_asked(environment_id);
+                }
+                true
+            }
             Asked::NothingRuns => false,
             Asked::NotKnown => is_new,
         };

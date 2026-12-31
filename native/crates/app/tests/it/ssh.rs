@@ -200,6 +200,34 @@ impl Machines {
             .expect("a program");
     }
 
+    /// The next server there starts only once the file `goes` is there. The number of its process is
+    /// in the file `begun` until then. It gives up after a minute.
+    pub(crate) fn holds_starts(&self) {
+        self.breaks_program(&format!(
+            "#!/bin/sh\ncd '{}' || exit 1\necho $$ >begun.part\nmv begun.part begun\nleft=600\n\
+             while [ ! -e goes ] && [ $left -gt 0 ]; do sleep 0.1; left=$((left - 1)); done\n\
+             [ -e goes ] && exec '{}' \"$@\"\n",
+            self.there().display(),
+            server_program().display(),
+        ));
+    }
+
+    /// The server is started there by somebody else, as by its service.
+    pub(crate) fn serves_again(&self) -> std::process::Child {
+        let there = self.there();
+        let mut server = std::process::Command::new(server_program());
+        server.args(["serve", "--host", "127.0.0.1", "--no-browser", "--base-dir"]);
+        server.arg(there.join(".talia")).current_dir(&there);
+        server.env_clear().env("HOME", &there);
+        server.env("PATH", "/usr/bin:/bin");
+        server.env("GIT_CONFIG_NOSYSTEM", "1");
+        server.env("GIT_ALLOW_PROTOCOL", "file:ssh");
+        server.env("TALIA_AGENT_SCOPES", "");
+        let null = std::process::Stdio::null;
+        server.stdin(null()).stdout(null()).stderr(null());
+        server.spawn().expect("a server")
+    }
+
     /// The program there is talia again.
     pub(crate) fn mends_program(&self) {
         let talia = self.there().join(".local/share/talia-app/talia");

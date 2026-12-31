@@ -555,9 +555,24 @@ fn only_a_server_that_surely_crashed_is_started_again() {
     let log = scripted.there().join(".talia/ssh-launch/ab/server.log");
     let was = std::fs::read_to_string(&log).expect("the log");
     assert!(was.contains("listening on "), "{was}");
+    assert!(was.contains("ready on "), "{was}");
     std::fs::write(&log, format!("{was}INFO talia_server::run: stopping\n")).expect("the log");
     assert_eq!(link.revive("ab"), Ok(Revived::Stopped));
-    std::fs::write(&log, was).expect("the log");
+    std::fs::write(&log, &was).expect("the log");
+
+    // A start that failed before it was ready says so too, and nobody stopped anything.
+    let failed = "INFO talia_server::run: listening on http://127.0.0.1:1\n\
+                  INFO talia_server::run: stopping\nINFO talia_server::run: stopped\n";
+    std::fs::write(&log, format!("{was}{failed}")).expect("the log");
+    assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
+
+    // It was ready only after this app had stopped waiting for it, and is this app's all the same.
+    let own = scripted.there().join(".talia/ssh-launch/ab");
+    std::fs::rename(own.join("server.pid"), own.join("starting.pid")).expect("its number");
+    ends(recorded(&scripted).expect("a server"), "-9");
+    assert!(matches!(link.revive("ab"), Ok(Revived::Started { .. })));
+    assert!(!own.join("starting.pid").exists());
+    ends(recorded(&scripted).expect("a server"), "-9");
 
     // An update is under way.
     let base = scripted.there().join(".talia");
@@ -579,6 +594,54 @@ fn only_a_server_that_surely_crashed_is_started_again() {
     assert_eq!(recorded(&scripted), None, "a stop takes the record away");
     assert_eq!(link.revive("ab"), Ok(Revived::Stopped));
     assert_eq!(recorded(&scripted), None, "it was started");
+}
+
+/// Also when each comes over a connection of its own.
+#[test]
+fn a_start_that_runs_is_joined_and_no_second_one_is_begun() {
+    let scripted = Scripted::new(json!({}));
+    let there = scripted.there();
+    let program = there.join(".local/share/talia-app/talia");
+    let script = format!(
+        "#!/bin/sh\ncd '{}' || exit 1\necho $$ >>starts\nleft=200\n\
+         while [ ! -e goes ] && [ $left -gt 0 ]; do sleep 0.1; left=$((left - 1)); done\n\
+         [ -e goes ] && exec '{}' \"$@\"\n",
+        there.display(),
+        server_program().display(),
+    );
+    std::fs::write(&program, script).expect("the program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("a program");
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let connects = || connect(&scripted.options(), &target, |_, _| String::new());
+    let links = [
+        connects().expect("connected"),
+        connects().expect("connected"),
+    ];
+    let [one, other] = &links;
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| one.server("ab", false));
+        let started = Instant::now();
+        while !there.join(".talia/ssh-launch/ab/starting.pid").exists()
+            || !there.join("starts").exists()
+        {
+            assert!(started.elapsed() < PATIENCE, "no start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let second = scope.spawn(|| other.revive("ab"));
+        // Time for a second start, if there were one.
+        std::thread::sleep(Duration::from_secs(1));
+        std::fs::write(there.join("goes"), "").expect("a file");
+        let port = first.join().expect("an answer").expect("a server");
+        let revived = second.join().expect("an answer").expect("a server");
+        let same = match revived {
+            Revived::Started { port, .. } | Revived::Runs(port) => port,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(same, port);
+    });
+    let starts = std::fs::read_to_string(there.join("starts")).expect("the starts");
+    assert_eq!(starts.lines().count(), 1, "{starts}");
+    assert!(one.owns());
 }
 
 /// A program that is called as the one that updates a server.

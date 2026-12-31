@@ -102,7 +102,7 @@ pub enum Revived {
     Runs(u16),
     /// It had crashed and was started again. `before`: the last it had said.
     Started { port: u16, before: String },
-    /// Somebody stopped it, so it stays stopped.
+    /// It ended in order, as when somebody stops it, so it stays so.
     Stopped,
     /// It crashed, and this app did not start it.
     NotOwn,

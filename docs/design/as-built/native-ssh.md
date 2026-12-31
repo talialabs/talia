@@ -122,11 +122,16 @@ there), a refusal before everything:
   - It crashed, and this app had started it (`server.pid` names the process of the record): it is started again. A server takes
     `server-runtime.json` away when it is stopped, by a signal too; one that crashed, was killed or lost its power cannot. A process
     number that another program has by now counts as gone.
-  - There is no record, or its log has `stopping` or `asked to stop twice` after its last `listening on`: somebody stopped it. That is
-    said, and only a press starts it. With a log level that leaves these lines out, a server that was killed while it stopped counts as crashed.
+  - There is no record, or its log has `stopping` or `asked to stop twice` after its last `listening on`: it ended in order, as when somebody
+    stops it (or when it lost its data to another one). That is said, and only a press starts it. `stopping` counts only after `ready on`:
+    a start that fails before says it too, and the record is still the one of the server that crashed. With a log level that leaves these lines out, a server that was killed while it stopped counts as crashed.
     So does one that a person ended with `kill -9`.
-  - Another app started it, or nothing sure can be told: the same, and said only with the second such answer in a row, as the other app
-    may be starting it. A server that is there again is followed to its port.
+  - Another app started it, or nothing sure can be told: the same.
+  - All of these are said, and count, only with the second such answer in a row, 10 seconds later: a service or the other app may be starting it.
+    A press is kept until then, and also while a start runs, which it says. A service
+    that needs longer than that may still lose the data to the server that a press starts.
+  - A start is named in `starting.pid` until it is ready, also when that takes longer than the 60 seconds that it is waited for. Whoever asks
+    meanwhile waits for the same one. A server that is there again is followed to its port.
   - An update is under way: it is waited for.
   - The waits between two starts grow as those above, and begin anew once the server was reached for 30 seconds. The reason is shown.
   - Two servers cannot run beside each other: a second one ends at the lock on the data.

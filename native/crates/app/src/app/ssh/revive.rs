@@ -1,6 +1,6 @@
 //! A server that went while the connection to its machine is there. The machine is asked over that
 //! connection, without a new sign-in, what became of it (`remote.sh revive`): one that crashed and that
-//! this app had started is started again there, one that somebody stopped stays stopped, and the person
+//! this app had started is started again there, one that ended in order stays so, and the person
 //! is told. T3 Code starts it in both cases, at each try of its client.
 //!
 //! The waits are those of [`super::again`], so a server that crashes at each start is started less and
@@ -27,8 +27,9 @@ const AWAY: Millis = 5_000;
 const COMES: Millis = 10_000;
 /// One that was reached for so long is well.
 const WELL: Millis = 30_000;
-/// A press waits so long for an answer that is on its way, and not longer: the line may be dead.
-const ANSWERS: Millis = 20_000;
+/// After an answer by which nothing is started: a service that starts its server again, or another
+/// app, has this long until the machine is asked once more.
+const PASSES: Millis = 10_000;
 
 type Answer = Result<Revived, SshError>;
 
@@ -37,8 +38,10 @@ type Answer = Result<Revived, SshError>;
 pub(super) enum Asked {
     #[default]
     NotKnown,
-    /// The answer is on its way.
-    Waits,
+    /// The answer is on its way, or is asked for once more. `first`: nobody had pressed since.
+    Waits {
+        first: bool,
+    },
     NothingRuns,
 }
 
@@ -54,9 +57,7 @@ struct Fate {
 pub(super) struct Revival {
     waits: Tries,
     asks: Option<Receiver<Answer>>,
-    /// When it was asked last.
-    asked: Millis,
-    /// Somebody pressed "Retry now" meanwhile.
+    /// Somebody pressed "Retry now", and the machine has yet to say whether anything runs.
     pressed: bool,
     fate: Arc<Fate>,
     why: Option<Failure>,
@@ -73,7 +74,6 @@ impl Revival {
         Self {
             waits: Tries::from(now + AWAY),
             asks: None,
-            asked: now,
             pressed: false,
             fate: Arc::default(),
             why: None,
@@ -91,11 +91,14 @@ impl Revival {
         self.fate.removed.store(true, Ordering::SeqCst);
     }
 
-    /// A press on "Retry now". One that comes while the machine is asked counts once it has answered.
-    pub(super) fn is_pressed(&mut self, now: Millis) -> Asked {
-        if self.asks.is_some() && (0..ANSWERS).contains(&(now - self.asked)) {
-            self.pressed = true;
-            Asked::Waits
+    /// A press on "Retry now". One that comes while the machine is asked counts once it has answered:
+    /// it may be starting the server at that moment, and another connection would only wait for the
+    /// same. The question has an end of its own (`Options::patience`), and with a line that is dead
+    /// `ssh` ends.
+    pub(super) fn is_pressed(&mut self) -> Asked {
+        if self.asks.is_some() || (self.doubted && !self.rests) {
+            let first = !std::mem::replace(&mut self.pressed, true);
+            Asked::Waits { first }
         } else if self.rests {
             Asked::NothingRuns
         } else {
@@ -134,13 +137,18 @@ impl Revival {
     /// Takes the answer in. The port to go to, and whether that is a new server.
     fn takes(&mut self, answer: Answer, now: Millis, chance: f64) -> Option<(u16, bool)> {
         self.rests = false;
-        // Another app may be starting its own server, and one that ends is not gone at once.
-        let may_pass = matches!(answer, Ok(Revived::NotOwn | Revived::Unsure));
+        // Another app or a service may be starting its server, and one that ends is not gone at once.
+        let may_pass = matches!(
+            answer,
+            Ok(Revived::Stopped | Revived::NotOwn | Revived::Unsure)
+        );
         let is_first = !std::mem::replace(&mut self.doubted, may_pass);
         if may_pass && is_first {
             self.why = None;
             let reason = Failure::over_ssh("The server is not reached.", OverSsh::Gone);
             self.waits.failed(reason, now, chance);
+            let at = self.waits.at().unwrap_or(now);
+            self.waits.again_at(at.max(now + PASSES));
             return None;
         }
         let why = match answer {
@@ -164,7 +172,7 @@ impl Revival {
             }
             Ok(Revived::Stopped) => {
                 self.rests = true;
-                let words = "Somebody stopped it there, so it is not started by itself.";
+                let words = "It did not crash: it was stopped, or ended by itself. So it is not started again without a press.";
                 Failure::over_ssh(words, OverSsh::Stopped)
             }
             Ok(Revived::NotOwn) => {
@@ -243,15 +251,19 @@ impl App {
             if let Some(answer) = one.heard() {
                 changed = true;
                 self.ssh_hears_of_server(&id, &mut one, answer);
-                if std::mem::take(&mut one.pressed) && one.rests && !is_connected {
-                    pressed.push(id.clone());
+                // Kept while the machine is to be asked once more.
+                if one.rests || !one.doubted {
+                    let is_pressed = std::mem::take(&mut one.pressed);
+                    if is_pressed && one.rests && !is_connected {
+                        pressed.push(id.clone());
+                    }
                 }
             }
             if is_connected {
                 if one.waits.up().is_none() {
                     one.waits.opened(now);
                 }
-                one.rests = false;
+                (one.rests, one.doubted, one.pressed) = (false, false, false);
                 let is_well = one.waits.up().is_some_and(|up| now - up >= WELL);
                 if !is_well || one.asks.is_some() {
                     self.ssh.revivals.insert(id, one);
@@ -273,7 +285,6 @@ impl App {
             if may_ask && one.asks.is_none() {
                 if one.waits.is_due(now) {
                     one.waits.goes_on(now);
-                    one.asked = now;
                     one.asks = self.ssh_asks_of_server(&id, &one.fate);
                     if one.asks.is_none() {
                         one.waits.again_at(now + COMES);
@@ -314,11 +325,24 @@ impl App {
         Some(asks)
     }
 
+    /// A press that begins nothing new.
+    pub(super) fn ssh_says_it_is_asked(&mut self, id: &str) {
+        let Some(main) = self.screen_of(id) else {
+            return;
+        };
+        let title = format!("Looking after talia on {}", main.environment);
+        let words = "Its machine is asked over SSH what became of the server, and starts it where \
+                     that is needed. This can take a minute.";
+        if let Some(main) = self.main_mut() {
+            main.notify(Notice::info(title).text(words));
+        }
+    }
+
     fn ssh_hears_of_server(&mut self, id: &str, one: &mut Revival, answer: Answer) {
         let what = match &answer {
             Ok(Revived::Runs(_)) => "its server runs, and is not reached",
             Ok(Revived::Started { .. }) => "its server had crashed: started again",
-            Ok(Revived::Stopped) => "its server was stopped: left so",
+            Ok(Revived::Stopped) => "its server ended in order: left so",
             Ok(Revived::NotOwn) => "its server crashed, and is not of this app: left so",
             Ok(Revived::Unsure) => "its server is gone, not known why: left so",
             Err(SshError::Updating(_)) => "its server is being updated",
@@ -441,7 +465,10 @@ mod tests {
         one.waits.goes_on(AWAY);
         assert_eq!(one.takes(Ok(Revived::NotOwn), AWAY, 1.0), None);
         assert!(one.told().is_none());
-        assert_eq!(one.is_pressed(AWAY), Asked::NotKnown);
+        assert_eq!(one.waits.at(), Some(AWAY + PASSES));
+        // A press is kept until then.
+        assert_eq!(one.is_pressed(), Asked::Waits { first: true });
+        assert_eq!(one.is_pressed(), Asked::Waits { first: false });
         let now = one.waits.at().unwrap();
         one.waits.goes_on(now);
         assert_eq!(one.takes(Ok(Revived::Runs(2)), now, 1.0), Some((2, false)));
@@ -452,12 +479,12 @@ mod tests {
     fn what_was_stopped_rests_and_a_press_starts_it() {
         for answer in [Revived::Stopped, Revived::NotOwn, Revived::Unsure] {
             let mut one = Revival::new(0);
-            assert_eq!(one.is_pressed(0), Asked::NotKnown);
+            assert_eq!(one.is_pressed(), Asked::NotKnown);
             one.takes(Ok(answer.clone()), AWAY, 1.0);
             assert_eq!(one.takes(Ok(answer), AWAY, 1.0), None);
             let told = one.told().unwrap();
             assert!(matches!(told.state, Standing::Blocked { .. }));
-            assert_eq!(one.is_pressed(AWAY), Asked::NothingRuns);
+            assert_eq!(one.is_pressed(), Asked::NothingRuns);
         }
     }
 }

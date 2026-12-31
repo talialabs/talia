@@ -84,7 +84,7 @@ fn crashed() -> Told {
 }
 
 fn stopped() -> Told {
-    let words = "Somebody stopped it there, so it is not started by itself.";
+    let words = "It did not crash: it was stopped, or ended by itself. So it is not started again without a press.";
     over(words, OverSsh::Stopped)
 }
 
