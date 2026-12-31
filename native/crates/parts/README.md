@@ -37,7 +37,7 @@ each value stands the file and the line it is from. The colours are the app's (`
   that are streamed; anything while the person drags.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
   gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
-  or still for 5 s without a wheel (30 s after a press, which may still be held), or a key was pressed since, or
+  or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or
   the window is left. The list
   takes no press of the pointer right after it (`shift_guard::Guard::foot`). Two at the foot of the thread list do
   not follow this yet and still move it: the news of an update (`updates_view::sidebar`) and a machine that is
