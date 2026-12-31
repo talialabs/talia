@@ -249,6 +249,9 @@ fn requests(runtime: &Runtime<App>) -> Vec<u64> {
     actions(runtime).iter().filter_map(of_shot).collect()
 }
 
+/// What the server says of an attachment it does not have.
+const NOT_THERE: &str = "AssetAttachmentNotFoundError";
+
 /// The server says `no` to each of `numbers`, and the app looks again.
 fn refused(runtime: &mut Runtime<App>, numbers: &[u64], tag: &str) {
     let numbers = numbers.to_vec();
@@ -392,10 +395,17 @@ fn what_waits_for_room_is_got_where_a_scroll_ends() {
 #[test]
 fn while_one_in_sight_is_on_its_way_a_scroll_gets_nothing_ahead() {
     let (mut runtime, seen) = left_alone(FAR);
-    // The next one up comes into sight, and the server says nothing.
+    let top = seen[0];
+    let new = |runtime: &Runtime<App>| asked(runtime).split_off(seen.len());
+    // The next one up comes into sight, fast enough for two. The list tells of the move before
+    // that picture says that it is in sight, so the one beyond it starts with it.
     wheel(&mut runtime, 500.0);
-    let new = asked(&runtime).split_off(seen.len());
-    assert_eq!(new, [seen[0] - 1]);
+    assert_eq!(new(&runtime), [top - 1, top - 2]);
+    // The one ahead is over, the one in sight is still on its way, and the scroll goes on.
+    let ahead = *requests(&runtime).last().expect("a request");
+    refused(&mut runtime, &[ahead], NOT_THERE);
+    wheel(&mut runtime, 100.0);
+    assert_eq!(new(&runtime), [top - 1, top - 2]);
 }
 
 #[test]
@@ -403,7 +413,7 @@ fn a_picture_that_cannot_be_had_gives_its_place_back() {
     let mut runtime = opened_in(FAR, FOUR);
     assert_eq!(asked(&runtime).len(), 3);
     let first = requests(&runtime)[0];
-    refused(&mut runtime, &[first], "Refused");
+    refused(&mut runtime, &[first], NOT_THERE);
     assert_eq!(sorted(&runtime), [20, 21, 22, 23]);
 }
 
