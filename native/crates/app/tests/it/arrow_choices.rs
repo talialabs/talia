@@ -5,13 +5,13 @@ use rune::{ElementInfo, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::App;
 use talia_native::app::schedule_form::Field;
 use talia_native::app::workflows::Scope;
-use talia_native::scenes;
+use talia_native::{SIZE, scenes};
 use talia_native_client::Action;
 use talia_native_client::schedule_form::Mode;
 use talia_native_client::usage::SUMMARY;
 
 use crate::window::{actions, main_of};
-use crate::{scene, scene_in, settle};
+use crate::{scene, scene_in, scene_with, settle};
 
 /// The keyboard is on what has this key, as after Tab.
 fn stand(runtime: &mut Runtime<App>, key: &'static str) {
@@ -202,4 +202,113 @@ fn providers_stand_three_to_a_line_and_the_arrow_chooses() {
     stand(&mut runtime, "add-driver-codex");
     go(&mut runtime, Key::Right, "add-driver-claudeAgent");
     assert_eq!(chosen(&runtime), "claudeAgent");
+}
+
+/// The scene with files of its own: some of the choices are kept.
+fn alone(name: &str) -> (tempfile::TempDir, Runtime<App>) {
+    let home = tempfile::tempdir().expect("a folder");
+    let runtime = scene_with(home.path().to_path_buf(), name, SIZE, || scenes::NOW);
+    (home, runtime)
+}
+
+/// Whether it is the chosen one, as it is seen: no pointer is on it.
+fn is_on(runtime: &Runtime<App>, key: &str) -> bool {
+    let ground = found(runtime, key).effective_fill;
+    ground.is_some_and(|ground| ground.a > 0.0)
+}
+
+/// From the chosen one of these an arrow goes to the next, which only Space chooses.
+fn goes_then_chooses(scene_of: &str, choices: &[&'static str]) {
+    let (_folder, mut runtime) = alone(scene_of);
+    let chosen = |runtime: &Runtime<App>| -> Vec<usize> {
+        let all = choices.iter().enumerate();
+        all.filter(|(_, key)| is_on(runtime, key))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let before = chosen(&runtime);
+    assert_eq!(before.len(), 1, "{scene_of}: {before:?}");
+    let next = (before[0] + 1) % choices.len();
+    let asked = actions(&runtime).len();
+    stand(&mut runtime, choices[before[0]]);
+    go(&mut runtime, Key::Right, choices[next]);
+    assert_eq!(chosen(&runtime), before, "{scene_of}");
+    assert_eq!(actions(&runtime).len(), asked, "{scene_of}");
+    space(&mut runtime);
+    assert_eq!(chosen(&runtime), [next], "{scene_of}");
+}
+
+#[test]
+fn a_dialog_and_a_page_choose_with_space() {
+    goes_then_chooses("settings-tools-add", &["mcp-kind-command", "mcp-kind-url"]);
+    goes_then_chooses(
+        "thread-group-icon",
+        &[
+            "group-icon-kind-icons",
+            "group-icon-kind-emoji",
+            "group-icon-kind-monogram",
+        ],
+    );
+    goes_then_chooses(
+        "settings-diagnostics",
+        &[
+            "history-window-300000",
+            "history-window-900000",
+            "history-window-1800000",
+            "history-window-3600000",
+        ],
+    );
+}
+
+#[test]
+fn how_a_review_and_a_merge_go_out_is_chosen_with_space() {
+    goes_then_chooses(
+        "pull-talk",
+        &[
+            "pull-mode:comment",
+            "pull-mode:approve",
+            "pull-mode:request-changes",
+        ],
+    );
+    goes_then_chooses(
+        "pull-stack",
+        &["pull-stack-method:merge", "pull-stack-method:squash"],
+    );
+}
+
+/// The device is told once, and the keyboard waits where it is until the device has answered.
+#[test]
+fn a_device_is_not_changed_on_the_way() {
+    let mut runtime = scene("device-tools");
+    let told = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|one| matches!(one, Action::Call { call, .. } if call.method == "device.action"))
+            .count()
+    };
+    stand(&mut runtime, "device-appearance:Light");
+    go(&mut runtime, Key::Right, "device-appearance:Dark");
+    assert_eq!(told(&runtime), 0);
+    space(&mut runtime);
+    assert_eq!(told(&runtime), 1);
+    assert!(found(&runtime, "device-appearance:Light").disabled);
+    assert_eq!(at(&runtime).as_deref(), Some("device-appearance:Dark"));
+    space(&mut runtime);
+    assert_eq!(told(&runtime), 1);
+}
+
+#[test]
+fn how_far_a_pane_reaches_is_chosen_with_space() {
+    let (_folder, mut runtime) = alone("settings-layout");
+    // The span is of the lowest pane under the chat, once there is another column.
+    click(&mut runtime, "layout-chip-diff");
+    click(&mut runtime, "layout-pane-0-1");
+    let span = |runtime: &Runtime<App>| {
+        ["layout-span-column", "layout-span-full"].map(|key| is_on(runtime, key))
+    };
+    assert_eq!(span(&runtime), [true, false]);
+    stand(&mut runtime, "layout-span-column");
+    go(&mut runtime, Key::Right, "layout-span-full");
+    assert_eq!(span(&runtime), [true, false]);
+    space(&mut runtime);
+    assert_eq!(span(&runtime), [false, true]);
 }

@@ -11,6 +11,7 @@ use talia_native_client::upkeep::telemetry::{
 };
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use super::note;
@@ -798,7 +799,7 @@ fn trace_id(look: &Look, key: &str, id: &str) -> El {
         ))
 }
 
-/// One choice of a period.
+/// The periods to choose from.
 fn windows(
     look: &Look,
     key: &'static str,
@@ -806,40 +807,19 @@ fn windows(
     chosen: u64,
     choose: fn(&mut Main, u64),
 ) -> El {
-    let choices = choices.iter().map(|(window, _)| {
-        let window = *window;
-        let on = window == chosen;
-        let held = el()
-            .key(format!("{key}-{window}"))
-            .role("radio")
-            .focusable(true)
-            .checked(on)
-            .label(figures::window_label(window))
-            .px(8.0)
-            .py(3.0)
-            .radius(6.0)
-            .child(text(figures::window_label(window)).font(TINY).color(if on {
-                look.text
-            } else {
-                look.muted
-            }))
-            .on_press(move |app: &mut App| {
+    let choices = choices.iter().map(|&(window, _)| {
+        let words = figures::window_label(window);
+        Choice::new(format!("{key}-{window}"), words, window == chosen).on_press(
+            move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     choose(main, window);
                 }
-            });
-        if on {
-            held.fill(look.hover)
-        } else {
-            held.hover_fill(look.hover)
-        }
+            },
+        )
     });
-    row()
-        .key(key)
-        .role("radiogroup")
-        .label("Process history period")
-        .gap(2.0)
-        .children(choices)
+    Segmented::new(key, "Process history period")
+        .choices(choices)
+        .build(look.paint())
 }
 
 /// Bars of a history. Each is `(what it says, heights of 100 and their colours)`.
