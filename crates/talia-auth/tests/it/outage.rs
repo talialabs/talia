@@ -14,7 +14,9 @@ use talia_auth::{ConnectDevice, ConnectOutage};
 use talia_prims::DateTimeUtc;
 use tokio::sync::mpsc::unbounded_channel;
 
-use crate::devices::{all_watched, changed, ends, gets_in_with, minutes, revoke, watched};
+use crate::devices::{
+    all_watched, changed, ends, gets_in_with, minutes, revoke, runs_out, watched,
+};
 use crate::proofs::{Phone, renewing};
 use crate::replay::{Chan, next_events};
 use crate::support::{Answer, START, Server, SignedIn, get_with, post};
@@ -335,10 +337,32 @@ async fn it_ends_with_the_24th_hour_however_often_it_is_used() {
     watched(&stage.server).await;
     stage.minutes(1).await;
     assert!(!stage.is_in(&token).await);
-    ends(&socket).await;
+    runs_out(&stage.server, &socket).await;
     let asked = stage.asked();
     stage.is_turned_away(&token, "a day").await;
     assert_eq!(stage.asked(), asked, "nobody is asked for nothing");
+}
+
+/// A machine that slept is past the end while its sockets still wait. Here the end comes nearer.
+#[tokio::test]
+async fn a_socket_looks_at_the_time_every_half_minute() {
+    for goes_on in [false, true] {
+        let stage = Stage::new().await;
+        let (session, token) = stage.gets_in().await;
+        if goes_on {
+            stage.minutes(55).await;
+            stage.went_on(&token).await;
+        }
+        let parts = Server::session(&session);
+        let socket = stage.server.sessions.connected(&parts).await;
+        watched(&stage.server).await;
+        let over = "expires_at = '2000-01-01T00:00:00.000Z'";
+        changed(&stage.server, &session, over).await;
+        stage.server.settled().await;
+        assert!(!socket.ended.is_cancelled(), "nobody told it");
+        stage.server.clock.advance(Duration::from_secs(30)).await;
+        ends(&socket).await;
+    }
 }
 
 #[tokio::test]
@@ -587,7 +611,7 @@ async fn what_goes_on_is_over_for_the_tunnel() {
     assert_eq!(stage.upgrades(&token, false).await, 200);
     assert_eq!(stage.upgrades(&token, true).await, 401);
     stage.minutes(6).await;
-    ends(&tunnelled).await;
+    runs_out(&stage.server, &tunnelled).await;
     assert!(!direct.ended.is_cancelled());
 }
 
@@ -607,7 +631,7 @@ async fn a_socket_over_the_tunnel_does_not_move_on_to_what_goes_on() {
     stage.minutes(54).await;
     stage.went_on(&second).await;
     stage.minutes(2).await;
-    ends(&tunnelled).await;
+    runs_out(&stage.server, &tunnelled).await;
     assert!(!direct.ended.is_cancelled());
 }
 
@@ -619,7 +643,7 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
     let (session, token) = stage.gets_in().await;
     // A socket that was opened before the service was out goes by the first session's name.
     let mut socket = Server::session(&session);
-    let scopes = "access:read access:write orchestration:read settings:write";
+    let scopes = "access:read access:write orchestration:read orchestration:operate settings:write";
     socket.scopes = scopes.split(' ').map(str::to_owned).collect();
     let access = json!({ "access": "read-only" });
     let calls = [
@@ -631,6 +655,16 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
         (
             "server.updateSettings",
             json!({ "patch": { "requireConnectDeviceApproval": false } }),
+        ),
+        (
+            "scheduledTasks.upsert",
+            json!({ "id": "one", "schedule": { "type": "webhook" } }),
+        ),
+        ("scheduledTasks.rotateWebhookToken", json!({ "id": "one" })),
+        // It can be a webhook's.
+        (
+            "scheduledTasks.setEnabled",
+            json!({ "id": "one", "enabled": true }),
         ),
     ];
     let may = |method: &str, payload: &Value| {
@@ -674,6 +708,20 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
         ("server.updateSettings", json!({ "patch": {} })),
         ("peerLinks.unlink", json!({})),
         ("peerLinks.list", json!({})),
+        (
+            "scheduledTasks.upsert",
+            json!({ "schedule": { "type": "interval", "everyMs": 3_600_000 } }),
+        ),
+        (
+            "scheduledTasks.upsert",
+            json!({ "schedule": { "type": "fixed_time", "timeOfDay": "02:30" } }),
+        ),
+        (
+            "scheduledTasks.setEnabled",
+            json!({ "id": "one", "enabled": false }),
+        ),
+        ("scheduledTasks.runNow", json!({ "id": "one" })),
+        ("scheduledTasks.delete", json!({ "id": "one" })),
     ];
     for (method, payload) in &others {
         assert_eq!(may(method, payload), Ok(()), "{method}");
@@ -691,6 +739,55 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
     for (method, payload) in &calls {
         assert_eq!(may(method, payload), Ok(()), "{method}");
     }
+}
+
+/// An agent that is let in stays for thirty days, and with `relay:configure` the machine can be put
+/// into another account.
+#[tokio::test]
+async fn it_approves_no_agent_and_moves_the_machine_nowhere() {
+    let stage = Stage::new().await;
+    let (session, token) = stage.gets_in().await;
+    let rights = "scopes = json_array('access:write', 'orchestration:read', 'relay:configure')";
+    changed(&stage.server, &session, rights).await;
+    let asks = |token: &str| {
+        let path = "/api/auth/session";
+        let shown = stage.shows(("GET", path), token);
+        let mut shown = headers(&shown);
+        shown.push(("host", "127.0.0.1:3773"));
+        get_with(path, &shown).into_parts().0
+    };
+    let approver = stage.server.links.approver(&asks(&token)).await;
+    assert_eq!(approver.expect("it may").session_id, session);
+    let me = stage.server.sessions.authenticate(&asks(&token)).await;
+    assert!(me.expect("it is in").has_scope("relay:configure"));
+
+    stage.minutes(55).await;
+    let (token, ..) = stage.went_on(&token).await;
+    assert!(stage.server.links.approver(&asks(&token)).await.is_none());
+    let me = stage.server.sessions.authenticate(&asks(&token)).await;
+    let me = me.expect("it is in");
+    assert!(me.has_scope("access:write") && !me.has_scope("relay:configure"));
+}
+
+/// What this server knows of the sessions that go on is gone then, and read again.
+#[tokio::test]
+async fn it_gives_nobody_access_after_a_restart_either() {
+    let stage = Stage::new().await;
+    let (session, token) = stage.gets_in().await;
+    stage.minutes(55).await;
+    let (token, ..) = stage.went_on(&token).await;
+    let stage = stage.restarted().await;
+    assert_eq!(stage.upgrades(&token, false).await, 200);
+    let mut socket = Server::session(&session);
+    socket.scopes = ["access:write", "orchestration:read"]
+        .map(str::to_owned)
+        .into();
+    let call = |method: &str| stage.server.sessions.authorize(&socket, method, &json!({}));
+    let refused = format!("{:?}", call("guestShare.create").unwrap_err());
+    assert!(
+        refused.contains("Talia Connect cannot be reached"),
+        "{refused}"
+    );
 }
 
 #[tokio::test]

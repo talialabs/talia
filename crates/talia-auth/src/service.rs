@@ -269,7 +269,9 @@ impl Auth {
     }
 }
 
-/// How often a socket that goes on without the account service looks at the time.
+/// How often a socket looks at the time whose session can go on without the account service, also
+/// before it does: one that waited for the whole hour would sleep on past the end of the day after
+/// the machine slept.
 const LOOKS_AGAIN: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// What an open socket goes by.
@@ -299,19 +301,20 @@ fn going_by(
     let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
         return Ok(None);
     };
-    // Whether it goes on without the account service, if it is not over.
+    // Nothing when it is over.
     let goes_on = |session: &Session| match core.is_without_service(conn, session) {
         Ok(without) if Core::is_over(without, via_tunnel) => Ok(None),
         Err(AuthError::Ended(_)) => Ok(None),
-        found => found.map(Some),
+        found => found.map(|_| Some(())),
     };
     let left = u64::try_from(last.expires_at.millis() - now.millis()).unwrap_or_default();
-    if left > 0
-        && let Some(without) = goes_on(last)?
-    {
+    if left > 0 && goes_on(last)?.is_some() {
         let left = std::time::Duration::from_millis(left);
         // A machine that sleeps stops the wait and not the time.
-        let left = if without { left.min(LOOKS_AGAIN) } else { left };
+        let left = match core.can_go_on(conn, last)? {
+            true => left.min(LOOKS_AGAIN),
+            false => left,
+        };
         return Ok(Some(GoingBy::For(left)));
     }
     let next = rows::newest_session_of_key(conn, &first.id)?.filter(|next| {

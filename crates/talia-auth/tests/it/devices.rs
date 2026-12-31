@@ -97,6 +97,20 @@ pub async fn ends(socket: &Connection) {
         .expect("the socket stayed open");
 }
 
+/// The same of a socket that ends by the time. It may have looked just before the time was moved, and
+/// looks again half a minute later.
+pub async fn runs_out(server: &Server, socket: &Connection) {
+    let ends = async {
+        while !socket.ended.is_cancelled() {
+            server.clock.advance(Duration::from_secs(5)).await;
+            server.settled().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), ends)
+        .await
+        .expect("the socket stayed open");
+}
+
 pub async fn revoke(server: &Server, by: &SignedIn, session: &str) {
     let body = json!({ "sessionId": session });
     let request = post("/api/auth/clients/revoke", &body, &[("cookie", &by.cookie)]);
@@ -120,7 +134,7 @@ async fn a_device_that_signs_in_again_keeps_its_socket() {
 
     // Nobody signed in again this time.
     minutes(&server, 50).await;
-    ends(&socket).await;
+    runs_out(&server, &socket).await;
 }
 
 #[tokio::test]
@@ -153,7 +167,7 @@ async fn a_socket_does_not_go_on_with_somebody_else_or_with_fewer_rights() {
         changed(&server, &second, change).await;
         assert!(!socket.ended.is_cancelled(), "{change}");
         minutes(&server, 10).await;
-        ends(&socket).await;
+        runs_out(&server, &socket).await;
     }
 }
 

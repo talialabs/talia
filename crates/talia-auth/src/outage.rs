@@ -17,11 +17,16 @@
 //!
 //! **What it does not give access to.** A session that goes on so
 //!
-//! - is over for whatever comes through the public tunnel ([`Core::is_over`]);
+//! - is over for whatever comes through the public tunnel ([`Core::is_over`]). The signed addresses
+//!   of files and uploads ask for no session and go on until their own time is over;
 //! - makes no code, approves nobody and is given no more rights ([`Core::may_let_in`],
 //!   [`GoingOn`]): what it would leave behind would last longer than it. It can still take access
-//!   away. A terminal on the machine is a terminal: with one, as with any session's, a person can
-//!   leave behind whatever they like.
+//!   away;
+//! - makes or changes no webhook and turns no scheduled task on (`scopes::lets_in`).
+//!
+//! **What is not held back.** With a terminal, an agent or a scheduled task a person can leave behind
+//! on the machine whatever they like, as with any session, and the list of the tasks shows the
+//! addresses of the webhooks that are there.
 //!
 //! The time of the yes is never moved: only the service gives another one, with another session.
 //!
@@ -347,6 +352,11 @@ impl Core {
             return Err(AuthError::Ended(Ended::Expired));
         }
         Ok(yes_of(conn, &session.id)?.is_some_and(|yes| yes.ends_at.is_some()))
+    }
+
+    /// Whether the service vouched for `session`, which can go on without it then.
+    pub(crate) fn can_go_on(&self, conn: &Connection, session: &Session) -> Result<bool> {
+        Ok(session.subject == CONNECT_SUBJECT && yes_of(conn, &session.id)?.is_some())
     }
 
     /// The one place that keeps the public tunnel out of this: whether a session is over for what
