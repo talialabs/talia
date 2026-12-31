@@ -3617,15 +3617,20 @@ thread and the width of the list stay.
   row has them too.
 - This computer's own network can be why (`app/internet.rs`, `client/src/internet.rs`). No request is made to find
   out; `transport::open_to_cut` notes what came of each connection that the app makes anyway:
-  - **No network:** the system says so, and this computer has no number in any. The system goes by the way to the
-    internet: with a number, or with a machine at home connected, it counts as "no internet".
-  - **No internet:** two places on the internet that have nothing to do with each other (two domains, over https) did
-    not answer within ten minutes, and none answered in the 30 seconds before. It says "seems": two places can be out at
-    once. The first answer or another network ends it, and the machines are tried at once.
-  - One silent place is that place's fault. A machine that is connected over more than the home network proves that there
-    is internet. A certificate out of its time counts for nothing: the clock may be wrong.
+  - **No network:** the system says so, and this computer has no number in any (`transport::leads_out`). The system goes
+    by the way to the internet: with a number, or with a machine at home connected, it counts as "no internet". Numbers
+    of bridges without a card beneath (Docker, libvirt) and Tailscale's do not count; those of another VPN do.
+  - **No internet:** Talia Connect and the list of releases both did not answer within five minutes, and nothing on the
+    internet answered since. It says "seems". A person's own machines never show it, however many are silent: they may
+    be off. So it is seldom said: only with a sign-in at Talia's own Talia Connect and where releases are looked for.
+  - An answer counts from anywhere, also a refusal or a certificate that is not taken. A silence counts only where
+    the caller names itself as a `Witness` (`Trust::asking`): pictures and icons in a thread do not.
+  - The first answer ends it, and so do another network, a sleep and the time. Only an answer has machines tried, at
+    most once in a minute: those that the internet was blamed for, and none that was given up.
+  - A machine that is connected over more than the home network proves that there is internet, but not in the first
+    16 seconds after the network went. SSH is no proof and is not blamed on the internet: nobody knows where it leads.
   - It takes the place of a failure that is a silence (`Failure::of_the_network`), never of an answer. This computer's
-    own server is left out, and a machine with nothing but addresses at home as far as "no internet" goes.
+    own server is left out, and as far as "no internet" goes a machine with neither a public address nor Talia Connect.
   - It is said once for all machines: in the sidebar's line and over the map or the list. A row has its headline alone.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
   in no `Debug`, and in nothing that is copied.

@@ -1,38 +1,64 @@
 //! Whether the internet answers this computer, as far as the app's own connections show it. Nothing
 //! is asked for this: [`crate::transport`] tells what came of the connections that the app makes
-//! anyway, to the machines, Talia Connect and the list of releases.
+//! anyway.
 //!
-//! It is gone when two places at least that have nothing to do with each other do not answer, and
-//! none did for a while. One that is silent may be at fault itself: that says nothing of the rest.
+//! A machine of the person that is silent may be off, and two of them may be too: they never show
+//! that there is no internet. Only a `Witness` does, and one alone may be out itself. So it is
+//! gone when every witness is silent, and nothing on the internet answered since. An answer counts
+//! from anywhere.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use tokio::time::Instant;
-use url::{Host, Url};
+use url::Url;
 
-/// Where a place answered this lately, others that do not are at fault themselves.
+/// Where something answered this lately, others that do not are at fault themselves.
 const ANSWERED: Duration = Duration::from_secs(30);
-/// What did not answer longer ago says nothing of now.
-const COUNTS: Duration = Duration::from_secs(10 * 60);
+/// What did not answer longer ago says nothing of now. The list of releases is asked again two
+/// minutes after a failure.
+const COUNTS: Duration = Duration::from_secs(5 * 60);
 /// A connection that was given up sooner says nothing: it may have been needed no longer.
 const PATIENT: Duration = Duration::from_secs(5);
 
-/// How many places have to be silent.
-const PLACES: usize = 2;
+/// A service on the internet that is not the person's own, and that has nothing to do with the
+/// other one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Witness {
+    /// Talia's own Talia Connect, with its sign-in.
+    Connect,
+    /// The list of releases.
+    Releases,
+}
+
+/// All of them have to be silent.
+const WITNESSES: [Witness; 2] = [Witness::Connect, Witness::Releases];
 
 type Tells = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Default)]
 struct Known {
-    /// The places that did not answer, and when they were last tried.
-    silent: HashMap<String, Instant>,
+    /// Who did not answer, and when that was last seen. Empty after an answer.
+    silent: HashMap<Witness, Instant>,
     answered: Option<Instant>,
-    gone: bool,
+    /// How often an answer came while it was gone.
+    returns: u64,
     /// Counts the networks: what began on one says nothing of the next.
     network: u64,
     tells: Option<Tells>,
+}
+
+impl Known {
+    /// For how long it still counts as gone.
+    fn gone_for(&self, now: Instant) -> Option<Duration> {
+        let mut left = COUNTS;
+        for witness in &WITNESSES {
+            let ago = now.saturating_duration_since(*self.silent.get(witness)?);
+            left = left.min(COUNTS.checked_sub(ago)?);
+        }
+        (!left.is_zero()).then_some(left)
+    }
 }
 
 /// What is known of it. A clone is the same one.
@@ -51,77 +77,78 @@ impl Internet {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Nothing on it answers.
+    /// Nothing on it answers. For how long that is said, if nothing more is heard.
     #[must_use]
-    pub fn is_gone(&self) -> bool {
-        self.known().gone
+    pub fn gone_for(&self) -> Option<Duration> {
+        self.known().gone_for(Instant::now())
     }
 
-    /// `tells` is called when [`Internet::is_gone`] has changed by itself.
+    /// How often it came back: something answered while it was gone.
+    #[must_use]
+    pub fn returns(&self) -> u64 {
+        self.known().returns
+    }
+
+    /// `tells` is called when an answer or a silence changes whether it is gone.
     pub fn on_change(&self, tells: Tells) {
         self.known().tells = Some(tells);
     }
 
-    /// This computer is on another network, or on none.
+    /// This computer is on another network, or on none, or it slept.
     pub fn new_network(&self) {
         let mut known = self.known();
         known.silent.clear();
         known.answered = None;
-        known.gone = false;
         known.network += 1;
     }
 
     /// Something at `address` answered.
-    pub fn answered(&self, address: &Url, now: Instant) {
-        if place(address).is_some() {
-            self.hears(None, now, None);
+    pub fn answered(&self, address: &Url) {
+        if crate::network::public(address.as_str()) {
+            self.hears(None, Instant::now(), None);
         }
     }
 
-    /// Nothing at `address` did.
-    pub fn silent(&self, address: &Url, now: Instant) {
-        if let Some(place) = place(address) {
-            self.hears(Some(place), now, None);
-        }
-    }
-
-    /// For a scene: two invented places did not answer.
+    /// For a scene: nobody answers.
     #[doc(hidden)]
     pub fn lose(&self) {
-        for place in ["example.com", "example.net"] {
-            self.hears(Some(place.to_owned()), Instant::now(), None);
+        for witness in WITNESSES {
+            self.hears(Some(witness), Instant::now(), None);
         }
     }
 
-    fn hears(&self, silent: Option<String>, now: Instant, network: Option<u64>) {
+    /// Something answered, or this witness did not.
+    fn hears(&self, silent: Option<Witness>, now: Instant, network: Option<u64>) {
         let tells = {
             let mut known = self.known();
             if network.is_some_and(|network| network != known.network) {
                 return;
             }
-            let was = known.gone;
-            if let Some(place) = silent {
-                known.silent.insert(place, now);
-                known.silent.retain(|_, at| now - *at < COUNTS);
-                let lately = { known.answered }.is_some_and(|at| now - at < ANSWERED);
-                known.gone |= !lately && known.silent.len() >= PLACES;
+            let was = known.gone_for(now).is_some();
+            if let Some(witness) = silent {
+                let since = known.answered.map(|at| now.saturating_duration_since(at));
+                if since.is_none_or(|since| since >= ANSWERED) {
+                    known.silent.insert(witness, now);
+                }
             } else {
                 known.silent.clear();
                 known.answered = Some(now);
-                known.gone = false;
+                known.returns += u64::from(was);
             }
-            { known.tells.clone() }.filter(|_| known.gone != was)
+            let is = known.gone_for(now).is_some();
+            { known.tells.clone() }.filter(|_| is != was)
         };
         if let Some(tells) = tells {
             tells();
         }
     }
 
-    /// A connection to `address` begins.
-    pub(crate) fn tries(&self, address: &Url) -> Try {
+    /// A connection to `address` begins. Without a `witness` only an answer says something.
+    pub(crate) fn tries(&self, address: &Url, witness: Option<Witness>) -> Try {
         Try {
             internet: self.clone(),
-            place: place(address),
+            waits: crate::network::public(address.as_str()),
+            witness,
             network: self.known().network,
             began: Instant::now(),
         }
@@ -131,18 +158,27 @@ impl Internet {
 /// A connection that is being made.
 pub(crate) struct Try {
     internet: Internet,
-    /// None: it says nothing, or has been told.
-    place: Option<String>,
+    /// Not told yet. Never for an address of this computer, a network at home or a VPN, nor for one
+    /// without encryption, where the page of a hotel's network answers in the server's name.
+    waits: bool,
+    witness: Option<Witness>,
     network: u64,
     began: Instant,
 }
 
 impl Try {
-    /// Whether it `answered`. None: what came of it says nothing of the internet.
+    /// Whether anything `answered`, with a no as well. None: what came of it says nothing of the
+    /// internet.
     pub(crate) fn ends(mut self, answered: Option<bool>) {
-        let place = self.place.take();
-        if let Some((place, answered)) = place.zip(answered) {
-            let silent = (!answered).then_some(place);
+        if let Some(answered) = answered {
+            self.tells(answered);
+        }
+        self.waits = false;
+    }
+
+    fn tells(&self, answered: bool) {
+        let silent = self.witness.filter(|_| !answered);
+        if self.waits && (answered || silent.is_some()) {
             self.internet
                 .hears(silent, Instant::now(), Some(self.network));
         }
@@ -152,36 +188,15 @@ impl Try {
 /// Whoever waited for it gave up.
 impl Drop for Try {
     fn drop(&mut self) {
-        let now = Instant::now();
-        if let Some(place) = { self.place.take() }.filter(|_| now - self.began >= PATIENT) {
-            self.internet.hears(Some(place), now, Some(self.network));
+        if self.began.elapsed() >= PATIENT {
+            self.tells(false);
         }
-    }
-}
-
-/// Whose server it is, for an address on the internet. Two names of one domain are one place: they
-/// mostly fail together. None for an address of this computer, a network at home or a VPN, and for
-/// one without encryption, where the page of a hotel's network answers in the server's name.
-fn place(address: &Url) -> Option<String> {
-    if !crate::network::public(address.as_str()) {
-        return None;
-    }
-    match address.host()? {
-        Host::Domain(name) => {
-            let name = name.trim_end_matches('.');
-            let mut dots = name.rmatch_indices('.').skip(1);
-            Some(
-                dots.next()
-                    .map_or(name, |(at, _)| &name[at + 1..])
-                    .to_owned(),
-            )
-        }
-        number => Some(number.to_string()),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::Witness::{Connect, Releases};
     use super::*;
 
     fn url(address: &str) -> Url {
@@ -189,64 +204,97 @@ mod tests {
     }
 
     const SERVICE: &str = "https://service.example.com";
-    const MACHINE: &str = "https://workshop.example.net";
+    const LIST: &str = "https://list.example.org";
+    const MACHINES: [&str; 2] = ["https://workshop.example.net", "https://tower.example.de"];
 
-    #[test]
-    fn it_is_gone_when_two_places_are_silent_and_back_with_the_first_answer() {
-        let (internet, now) = (Internet::default(), Instant::now());
-        internet.silent(&url(SERVICE), now);
-        internet.silent(&url("https://other.example.com"), now);
-        assert!(!internet.is_gone(), "one place");
-        internet.silent(&url(MACHINE), now);
+    impl Internet {
+        fn is_gone(&self) -> bool {
+            self.gone_for().is_some()
+        }
+
+        fn silent(&self, address: &str, witness: Option<Witness>) {
+            self.tries(&url(address), witness).ends(Some(false));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn it_is_gone_when_both_witnesses_are_silent_and_back_with_the_first_answer() {
+        let internet = Internet::default();
+        internet.silent(SERVICE, Some(Connect));
+        internet.silent(SERVICE, Some(Connect));
+        assert!(!internet.is_gone(), "it may be out itself");
+        internet.silent(LIST, Some(Releases));
         assert!(internet.is_gone());
-        // Another failure changes nothing, an answer does.
-        internet.silent(&url(SERVICE), now + ANSWERED);
-        assert!(internet.is_gone());
-        internet.answered(&url(MACHINE), now + ANSWERED);
+        assert_eq!(internet.returns(), 0);
+        // From a machine as well.
+        internet.tries(&url(MACHINES[0]), None).ends(Some(true));
         assert!(!internet.is_gone());
+        internet.answered(&url(SERVICE));
+        assert_eq!(internet.returns(), 1);
+        // The internet answered just now.
+        tokio::time::advance(ANSWERED / 2).await;
+        internet.lose();
+        assert!(!internet.is_gone());
+        tokio::time::advance(ANSWERED / 2).await;
+        internet.lose();
+        assert!(internet.is_gone());
     }
 
     #[test]
-    fn an_answer_a_moment_ago_and_a_silence_long_ago_count() {
-        let (internet, now) = (Internet::default(), Instant::now());
-        internet.answered(&url("https://releases.example.org"), now);
-        for place in [SERVICE, MACHINE] {
-            internet.silent(&url(place), now + ANSWERED / 2);
-        }
-        assert!(!internet.is_gone(), "the internet answered just now");
-        internet.silent(&url(SERVICE), now + ANSWERED);
-        assert!(internet.is_gone());
-
+    fn machines_that_are_off_never_show_that_there_is_no_internet() {
         let internet = Internet::default();
-        internet.silent(&url(SERVICE), now);
-        internet.silent(&url(MACHINE), now + COUNTS);
+        for machine in MACHINES {
+            internet.silent(machine, None);
+        }
+        assert!(!internet.is_gone(), "both are off");
+        internet.silent(SERVICE, Some(Connect));
+        assert!(!internet.is_gone(), "and Talia Connect is out");
+        // A picture in a thread whose server is dead.
+        internet.silent("https://pictures.example.info", None);
+        assert!(!internet.is_gone());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn it_runs_out_by_itself_and_that_is_no_return() {
+        let internet = Internet::default();
+        internet.silent(LIST, Some(Releases));
+        tokio::time::advance(COUNTS / 2).await;
+        internet.silent(SERVICE, Some(Connect));
+        assert_eq!(internet.gone_for(), Some(COUNTS / 2));
+        tokio::time::advance(COUNTS / 2).await;
         assert!(!internet.is_gone(), "the first may be back since");
+        internet.answered(&url(SERVICE));
+        assert_eq!(internet.returns(), 0);
     }
 
     #[test]
     fn what_is_near_says_nothing_of_the_internet() {
-        let (internet, now) = (Internet::default(), Instant::now());
+        let internet = Internet::default();
+        internet.lose();
         for near in [
             "https://192.168.1.20:3773",
             "https://workshop.local",
+            "https://workshop.lan",
+            "https://workshop.home.arpa",
             "http://127.0.0.1:3773",
             "https://box.tail1.ts.net",
             "http://plain.example.net",
         ] {
-            internet.silent(&url(near), now);
+            internet.answered(&url(near));
+            internet.tries(&url(near), None).ends(Some(true));
+            assert!(internet.is_gone(), "{near} needs no internet");
         }
-        assert!(!internet.is_gone());
-        for place in [SERVICE, MACHINE] {
-            internet.silent(&url(place), now);
+        let internet = Internet::default();
+        for witness in WITNESSES {
+            internet.silent("https://127.0.0.1:1", Some(witness));
         }
-        internet.answered(&url("https://192.168.1.20:3773"), now);
-        assert!(internet.is_gone(), "a machine at home needs no internet");
+        assert!(!internet.is_gone(), "a test's own service");
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_connection_that_hangs_is_a_silence_and_one_of_another_network_is_none() {
         let internet = Internet::default();
-        let begin = || [SERVICE, MACHINE].map(|place| internet.tries(&url(place)));
+        let begin = || WITNESSES.map(|one| internet.tries(&url(SERVICE), Some(one)));
         let tries = begin();
         tokio::time::advance(PATIENT / 2).await;
         drop(tries);
@@ -262,32 +310,29 @@ mod tests {
         assert!(internet.is_gone());
         internet.new_network();
         assert!(!internet.is_gone());
-        // A refusal of this app's own says nothing.
-        for one in begin() {
+        // A refusal of this app's own says nothing, however long it took.
+        let tries = begin();
+        tokio::time::advance(PATIENT).await;
+        for one in tries {
             one.ends(None);
         }
         assert!(!internet.is_gone());
-        for one in begin() {
-            one.ends(Some(false));
-        }
-        assert!(internet.is_gone());
     }
 
     #[test]
     fn whoever_shows_it_is_told_of_each_change_once() {
         use std::sync::atomic::{AtomicU32, Ordering};
-        let (internet, now) = (Internet::default(), Instant::now());
+        let internet = Internet::default();
         let told = Arc::new(AtomicU32::new(0));
         let count = Arc::clone(&told);
         internet.on_change(Arc::new(move || {
             count.fetch_add(1, Ordering::Relaxed);
         }));
-        for place in [SERVICE, MACHINE, SERVICE] {
-            internet.silent(&url(place), now);
-        }
+        internet.lose();
+        internet.lose();
         assert_eq!(told.load(Ordering::Relaxed), 1);
-        internet.answered(&url(SERVICE), now);
-        internet.answered(&url(SERVICE), now);
+        internet.answered(&url(SERVICE));
+        internet.answered(&url(SERVICE));
         assert_eq!(told.load(Ordering::Relaxed), 2);
     }
 }

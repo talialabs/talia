@@ -1910,6 +1910,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.ssh_tick(tx);
     // After every connection was heard, and before their notices look at the time.
     changed |= app.tend_internet();
+    if let Some(due) = app.internet_due() {
+        tx.wake_at_unix_key(internet::WAKE, due);
+    }
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {
         app.follow_pull_media();

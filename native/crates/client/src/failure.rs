@@ -330,11 +330,14 @@ impl Failure {
 
     /// The same failure where this computer's own network explains it: `cause` is
     /// [`Cause::NoNetwork`] or [`Cause::NoInternet`]. None where something answered, or it says more
-    /// itself. The words stay those of what failed.
+    /// itself. Where SSH leads to is not known: it may need no internet. The words stay those of what
+    /// failed.
     #[must_use]
     pub fn of_the_network(&self, cause: Cause) -> Option<Self> {
         let is_silence = match (self.stop.cause, self.stop.class) {
-            (Some(Cause::Ssh(how)), _) => matches!(how, OverSsh::Away | OverSsh::Ended),
+            (Some(Cause::Ssh(how)), _) => {
+                cause == Cause::NoNetwork && matches!(how, OverSsh::Away | OverSsh::Ended)
+            }
             (None, Class::Unreachable) => true,
             // A connection that broke says only that.
             (None, Class::Other) => self.stop.hop.is_none() && self.stop.status.is_none(),

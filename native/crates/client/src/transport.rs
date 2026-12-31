@@ -6,6 +6,7 @@
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
 use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -25,7 +26,7 @@ use tokio::net::{TcpStream, lookup_host};
 use tokio_rustls::TlsConnector;
 use url::Url;
 
-use crate::internet::Internet;
+use crate::internet::{Internet, Witness};
 
 /// An open connection, encrypted or not.
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -118,6 +119,8 @@ pub struct Trust {
     fixed: bool,
     /// It goes over this, or nowhere.
     over: Option<Over>,
+    /// Whose silence says something of the internet, where it is called with this.
+    witness: Option<Witness>,
     /// Made once: reading the system's certificates takes a moment.
     made: Arc<OnceLock<Arc<ClientConfig>>>,
     /// Where these names and numbers lead in a test.
@@ -129,6 +132,9 @@ pub struct Trust {
     /// Encrypted addresses are called as if they were not: the tests have no certificate.
     #[cfg(test)]
     pub(crate) bare: bool,
+    /// What hears of the connections instead of the program's own.
+    #[cfg(test)]
+    heard: Internet,
 }
 
 /// Over what a connection really goes, by the numbers of its ends and not by a name.
@@ -201,18 +207,54 @@ fn held() -> Vec<Held> {
     Vec::new()
 }
 
+/// Where Linux tells of its interfaces.
+const INTERFACES: &str = "/sys/class/net";
+
 /// Whether this computer has a number in some network. The system can say that there is none, which
 /// goes by the way to the internet, while a network without one still leads to machines at home.
 #[must_use]
 pub fn is_in_a_network() -> bool {
-    held().iter().any(|one| {
-        let ip = one.ip.to_canonical();
-        let is_own = match ip {
-            IpAddr::V4(ip) => ip.is_link_local(),
-            IpAddr::V6(ip) => ip.is_unicast_link_local(),
-        };
-        !(ip.is_loopback() || is_own || one.is_point_to_point)
-    })
+    let interfaces = Path::new(INTERFACES);
+    let held = held();
+    held.iter().any(|one| leads_out(one, &held, interfaces))
+}
+
+/// Whether there is a network at the other end of this number. Not of one that machines inside this
+/// computer have among themselves, nor of Tailscale's, which stays when all else is gone. Another
+/// VPN, or a modem, counts: where that is the only number, nobody can say that there is no network.
+fn leads_out(one: &Held, held: &[Held], interfaces: &Path) -> bool {
+    let ip = one.ip.to_canonical();
+    let is_own = match ip {
+        IpAddr::V4(ip) => ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_unicast_link_local(),
+    };
+    if ip.is_loopback() || is_own || tailscales_interface(ip, held).is_some() {
+        return false;
+    }
+    let name = one.interface.as_str();
+    if !interfaces.join(name).exists() {
+        // A Mac makes these for its virtual machines; `bridge0` is a real one.
+        let bridge = name.strip_prefix("bridge");
+        return !bridge.is_some_and(|number| number.parse::<u32>().is_ok_and(|it| it >= 100));
+    }
+    one.is_point_to_point
+        || interfaces.join(name).join("tun_flags").exists()
+        || has_a_card(name, interfaces, 0)
+}
+
+/// Whether the interface is a card, or lies over one as a bond, a bridge and a VLAN do.
+fn has_a_card(name: &str, interfaces: &Path, depth: u8) -> bool {
+    let own = interfaces.join(name);
+    if own.join("device").exists() {
+        return true;
+    }
+    let mut below = std::fs::read_dir(own).into_iter().flatten().flatten();
+    depth < 4
+        && below.any(|entry| {
+            let entry = entry.file_name();
+            let lower = entry.to_str().and_then(|name| name.strip_prefix("lower_"));
+            lower.is_some_and(|name| has_a_card(name, interfaces, depth + 1))
+        })
 }
 
 /// Tailscale's interface, when this number of this computer is the one that Tailscale gave it. Any
@@ -268,6 +310,23 @@ impl Trust {
             over: Some(over),
             ..self.clone()
         }
+    }
+
+    /// The same for what goes to this witness alone.
+    pub(crate) fn asking(&self, witness: Option<Witness>) -> Self {
+        Self {
+            witness,
+            ..self.clone()
+        }
+    }
+
+    fn internet(&self) -> Internet {
+        #[cfg(test)]
+        {
+            self.heard.clone()
+        }
+        #[cfg(not(test))]
+        Internet::of_this_program()
     }
 
     fn is_tailscales(&self, ip: IpAddr) -> bool {
@@ -403,30 +462,18 @@ pub(crate) async fn open_to_cut(url: &Url, trust: &Trust) -> io::Result<(Box<dyn
         "http" | "ws" => false,
         _ => return Err(io::ErrorKind::Unsupported.into()),
     };
-    let tried = Internet::of_this_program().tries(url);
-    let opened = open_there(url, trust, encrypted).await;
-    tried.ends(match &opened {
-        Ok(_) => Some(true),
-        Err(error) if is_of_this_computer(error) => None,
-        Err(_) => Some(false),
-    });
-    opened.map_err(in_words)
+    open_there(url, trust, encrypted).await.map_err(in_words)
 }
 
-/// Whether a connection failed for a reason of this computer's own: it may not go there, or the time of a
-/// certificate is not right, as with a clock that is wrong.
-fn is_of_this_computer(error: &io::Error) -> bool {
-    let inner = { error.get_ref() }.and_then(|inner| inner.downcast_ref::<rustls::Error>());
-    match inner {
-        Some(rustls::Error::InvalidCertificate(certificate)) => match certificate {
-            CertificateError::Expired
-            | CertificateError::ExpiredContext { .. }
-            | CertificateError::NotValidYet
-            | CertificateError::NotValidYetContext { .. } => true,
-            CertificateError::Other(said) => said.to_string().contains(EXPIRED_ON_MACOS),
-            _ => false,
-        },
-        _ => error.kind() == io::ErrorKind::PermissionDenied,
+/// Whether anything answered a call. Who takes it has answered, whatever becomes of the certificate
+/// after that, and so has who refuses it. None: this computer did not let it out.
+fn answered(dialed: &io::Result<TcpStream>) -> Option<bool> {
+    match dialed.as_ref().map_err(io::Error::kind) {
+        Err(io::ErrorKind::PermissionDenied) => None,
+        Ok(_) | Err(io::ErrorKind::ConnectionRefused | io::ErrorKind::ConnectionReset) => {
+            Some(true)
+        }
+        Err(_) => Some(false),
     }
 }
 
@@ -437,8 +484,11 @@ async fn open_there(
 ) -> io::Result<(Box<dyn Stream>, Cut)> {
     let host = host_of(url);
     let cut = Cut::default();
+    let tried = trust.internet().tries(url, trust.witness);
+    let dialed = dial(&host, port_of(url), trust.over, trust).await;
+    tried.ends(answered(&dialed));
     let socket = Line {
-        socket: dial(&host, port_of(url), trust.over, trust).await?,
+        socket: dialed?,
         cut: cut.clone(),
     };
     #[cfg(test)]
@@ -611,6 +661,161 @@ mod tests {
             (std::net::Ipv6Addr::LOCALHOST, 1).into(),
             (std::net::Ipv4Addr::LOCALHOST, 1).into(),
         ]
+    }
+
+    /// Which of these interfaces lead out, each with this number and as a card or not.
+    #[cfg(unix)]
+    #[test]
+    fn a_network_inside_this_computer_is_none() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let make = |path: &str| std::fs::create_dir_all(folder.path().join(path)).expect("made");
+        for path in [
+            "eth0/device",
+            "docker0/bridge",
+            "docker0/lower_veth1",
+            "veth1",
+            "virbr0/bridge",
+            "virbr0/lower_vnet0",
+            "vnet0/tun_flags",
+            "br0/bridge",
+            "br0/lower_bond0",
+            "bond0/bonding",
+            "bond0/lower_eth0",
+            "eth0.10/lower_eth0",
+            "tap0/tun_flags",
+            "wg0",
+            "tailscale0/tun_flags",
+            "lo",
+        ] {
+            make(path);
+        }
+        let leads = |interface: &str, ip: &str, is_point_to_point| {
+            let one = Held {
+                interface: interface.to_owned(),
+                is_point_to_point,
+                ip: ip.parse().expect("a number"),
+            };
+            leads_out(&one, std::slice::from_ref(&one), folder.path())
+        };
+        for card in ["eth0", "br0", "bond0", "eth0.10", "tap0"] {
+            assert!(leads(card, "192.168.1.5", false), "{card}");
+        }
+        assert!(leads("wg0", "10.8.0.2", true), "a VPN alone");
+        assert!(leads("ppp0", "100.72.3.4", true), "a modem");
+        for inside in ["docker0", "virbr0", "veth1"] {
+            assert!(!leads(inside, "172.17.0.1", false), "{inside}");
+        }
+        assert!(!leads("tailscale0", "100.101.1.2", true));
+        assert!(!leads("lo", "127.0.0.1", false));
+        assert!(!leads("eth0", "169.254.3.4", false), "nobody gave it one");
+        // A Mac has no such folder.
+        assert!(leads("en0", "192.168.1.5", false) && leads("bridge0", "10.0.0.1", false));
+        assert!(!leads("bridge100", "192.168.64.1", false));
+    }
+
+    /// Whether the internet still counts as gone after a call to a name that leads to `there`, by one
+    /// of the machines, and whether it was opened.
+    async fn after_a_call(trust: &Trust, there: SocketAddr) -> (bool, bool) {
+        trust.lead("workshop.example.net", &[there]);
+        trust.heard.new_network();
+        trust.heard.lose();
+        assert!(trust.heard.gone_for().is_some());
+        let url = Url::parse("https://workshop.example.net").expect("an address");
+        let opened = open_to_cut(&url, trust).await.is_ok();
+        (trust.heard.gone_for().is_some(), opened)
+    }
+
+    /// Answers one call with a certificate that is good until then, for the name of [`after_a_call`].
+    #[expect(deprecated, reason = "ring has no post-quantum algorithms")]
+    async fn answers_with(until: (i32, u8, u8)) -> (SocketAddr, Vec<u8>) {
+        let mut params =
+            rcgen::CertificateParams::new(["workshop.example.net".to_owned()]).expect("a name");
+        params.not_before = rcgen::date_time_ymd(2020, 1, 1);
+        params.not_after = rcgen::date_time_ymd(until.0, until.1, until.2);
+        let key = rcgen::KeyPair::generate().expect("a key");
+        let made = params
+            .self_signed(&key)
+            .expect("a certificate")
+            .der()
+            .clone();
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .expect("versions")
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![made.clone()],
+                rustls::pki_types::PrivateKeyDer::Pkcs8(key.serialize_der().into()),
+            )
+            .expect("a server");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
+        let there = listener.local_addr().expect("an address");
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.expect("a call");
+            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+            let _ = acceptor.accept(socket).await;
+        });
+        (there, made.to_vec())
+    }
+
+    #[tokio::test]
+    async fn a_refusal_and_a_certificate_that_is_not_taken_are_answers() {
+        let trust = Trust::default();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let closed = listener.local_addr().expect("an address");
+        drop(listener);
+        assert_eq!(after_a_call(&trust, closed).await, (false, false));
+        // Signed by nobody who is trusted.
+        let (there, _) = answers_with((2100, 1, 1)).await;
+        assert_eq!(after_a_call(&trust, there).await, (false, false));
+        let (there, made) = answers_with((2021, 1, 1)).await;
+        let trust = Trust {
+            also: vec![made.into()],
+            ..Trust::default()
+        };
+        assert_eq!(after_a_call(&trust, there).await, (false, false));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_the_silence_of_a_witness_says_something() {
+        let machine = Trust::default();
+        let heard = machine.heard.clone();
+        let call = async |trust: &Trust, name: &str| {
+            // The system goes on looking for it.
+            trust.lead(name, &[]);
+            let url = Url::parse(&format!("https://{name}")).expect("an address");
+            let called = timeout(Duration::from_secs(20), open_to_cut(&url, trust)).await;
+            assert!(called.is_err());
+        };
+        let service = machine.asking(Some(Witness::Connect));
+        let releases = machine.asking(Some(Witness::Releases));
+        call(&machine, "workshop.example.net").await;
+        call(&machine, "tower.example.de").await;
+        call(&machine, "pictures.example.info").await;
+        assert!(
+            heard.gone_for().is_none(),
+            "two are off, the internet is fine"
+        );
+        call(&service, "service.example.com").await;
+        assert!(heard.gone_for().is_none(), "and Talia Connect is out");
+        call(&releases, "list.example.org").await;
+        assert!(heard.gone_for().is_some());
+    }
+
+    #[test]
+    fn what_this_computer_does_not_let_out_says_nothing() {
+        let of = |kind: io::ErrorKind| answered(&Err(kind.into()));
+        assert_eq!(of(io::ErrorKind::PermissionDenied), None);
+        for silent in [
+            io::ErrorKind::TimedOut,
+            io::ErrorKind::HostUnreachable,
+            io::ErrorKind::NetworkUnreachable,
+            io::ErrorKind::NotFound,
+        ] {
+            assert_eq!(of(silent), Some(false), "{silent:?}");
+        }
     }
 
     /// Without a certificate in them there is an error.

@@ -385,6 +385,11 @@ mod tests {
         ] {
             assert!(of(answered).is_none(), "{answered:?}");
         }
+        // Its host may be in the same room, but without any network it is not reached.
+        let away = Stop::at(Hop::Ssh).cause(Cause::Ssh(OverSsh::Away));
+        assert!(of(away).is_none());
+        let failure = Failure::new("The words of it.", away);
+        assert!(failure.of_the_network(Cause::NoNetwork).is_some());
     }
 
     #[test]

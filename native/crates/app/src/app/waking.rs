@@ -8,6 +8,9 @@ use super::{App, Screen};
 
 impl App {
     pub fn woke(&mut self, wake: Wake) {
+        if wake == Wake::Slept {
+            self.forget_internet();
+        }
         if let Screen::Main(main) = &mut self.screen {
             main.act(Action::Wake(wake));
         }
@@ -27,9 +30,7 @@ impl App {
             old != status && (old.online, old.kind) == (status.online, status.kind)
         });
         if !estimates {
-            self.forget_internet();
-            // At once: a machine is not blamed for what is over, or has just begun.
-            self.tend_internet();
+            self.on_new_network();
             self.woke(Wake::Network);
             self.limits_on_new_network(status.online);
         }

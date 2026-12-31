@@ -2,12 +2,14 @@
 //! says whether there is one, and the app's own connections whether the internet answers over it
 //! ([`talia_native_client::internet`]). Nothing is asked for this.
 
+use rune::WakeKey;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::failure::{Cause, Failure};
 use talia_native_client::internet::Internet;
 use talia_native_client::offline::details::to_try;
 use talia_native_client::offline::headline;
 use talia_native_client::routes::Kind;
+use talia_native_client::time::Millis;
 use talia_native_client::{Action, Wake};
 
 use super::{App, Main, Screen};
@@ -18,16 +20,31 @@ pub struct State {
     /// Whether this computer has a number in a network, also where the system says that there is
     /// none: that goes by the way to the internet.
     pub in_a_network: fn() -> bool,
-    /// It was gone at the last look.
-    was_gone: bool,
+    /// How often it had come back at the last look.
+    returns: u64,
+    /// When the machines were last tried for that.
+    tried: Option<Millis>,
+    /// When the system said that the network went.
+    went: Option<Millis>,
 }
+
+pub(super) const WAKE: WakeKey = WakeKey::new(300);
+
+/// After the network went a connection still looks as it did, until the question whether it is one
+/// got no answer (`SILENT_AFTER` in the client).
+const DOUBTED: Millis = 16_000;
+/// An internet that comes and goes has the machines tried no more often than this. Between, each
+/// goes by its own waits.
+const AGAIN: Millis = 60_000;
 
 impl Default for State {
     fn default() -> Self {
         Self {
             heard: Internet::default(),
             in_a_network: || false,
-            was_gone: false,
+            returns: 0,
+            tried: None,
+            went: None,
         }
     }
 }
@@ -38,7 +55,8 @@ pub(crate) struct Said {
     pub advice: Option<String>,
 }
 
-/// Over what the machines are reached that are connected now.
+/// Over what the machines are reached that are connected now. SSH is neither: its host may be
+/// anywhere, this computer too.
 #[derive(Clone, Copy, Default)]
 struct Reached {
     at_home: bool,
@@ -89,14 +107,31 @@ impl App {
         }
     }
 
+    /// For how long a connection says nothing yet, as the network has just gone.
+    fn doubted_for(&self) -> Option<Millis> {
+        let went = self.internet.went.filter(|_| self.is_offline())?;
+        Some(went + DOUBTED - self.time()).filter(|left| (1..=DOUBTED).contains(left))
+    }
+
+    /// When what is said of the network may be over by itself.
+    pub(super) fn internet_due(&self) -> Option<Millis> {
+        let gone = { self.internet.heard.gone_for() }
+            .map(|left| Millis::try_from(left.as_millis()).unwrap_or(Millis::MAX / 2) + 1);
+        let left = gone.into_iter().chain(self.doubted_for()).min()?;
+        Some(self.time() + left)
+    }
+
     fn reached(&self) -> Reached {
         let mut reached = Reached::default();
+        if self.doubted_for().is_some() {
+            return reached;
+        }
         for (id, main) in self.screens_by_id() {
             if !matches!(main.standing(), Connection::Connected { .. }) {
                 continue;
             }
             match self.kind_in_use(id, main) {
-                Some(Kind::Loopback) => {}
+                Some(Kind::Loopback | Kind::Ssh) => {}
                 Some(Kind::Lan) => reached.at_home = true,
                 _ => reached.farther = true,
             }
@@ -119,17 +154,17 @@ impl App {
                 Cause::NoNetwork
             });
         }
-        { self.internet.heard.is_gone() }.then_some(Cause::NoInternet)
+        { self.internet.heard.gone_for() }.map(|_| Cause::NoInternet)
     }
 
-    /// Each machine hears what is wrong here, where it is reached over that. True when that changes
-    /// what is said.
+    /// Each machine hears what is wrong here, where it is reached over that, and is tried when it is
+    /// over. True when that changes what is said.
     pub(crate) fn tend_internet(&mut self) -> bool {
         let trouble = self.network_trouble();
         let explains = |kinds: &[Kind]| match trouble {
-            // A machine at home needs no internet.
+            // One at home, on a VPN or over SSH may need no internet.
             Some(Cause::NoInternet) => {
-                { kinds.iter() }.any(|kind| !matches!(kind, Kind::Loopback | Kind::Lan))
+                { kinds.iter() }.any(|kind| matches!(kind, Kind::Public | Kind::Connect))
             }
             Some(_) => !kinds.iter().all(|kind| *kind == Kind::Loopback) || kinds.is_empty(),
             None => false,
@@ -137,31 +172,50 @@ impl App {
         let all: Vec<bool> = { self.screens_by_id() }
             .map(|(id, main)| explains(&self.kinds_of(id, main)))
             .collect();
-        let mut changed = false;
-        for (main, explained) in self.every_screen_mut().zip(all) {
-            changed |= main.network_explains(trouble.filter(|_| explained));
-        }
-        let is_gone = self.internet.heard.is_gone();
+        let returns = self.internet.heard.returns();
+        let is_back = std::mem::replace(&mut self.internet.returns, returns) != returns;
+        let now = self.time();
         // The first answer is the news that there is an internet again: the system has none to tell
         // where only the router lost it.
-        if std::mem::replace(&mut self.internet.was_gone, is_gone) && !is_gone {
-            for main in self.every_screen_mut() {
-                if !matches!(main.view.connection, Connection::Connected { .. }) {
-                    main.act(Action::Wake(Wake::Network));
-                }
+        let again = is_back && self.internet.tried.is_none_or(|at| now - at >= AGAIN);
+        if again {
+            self.internet.tried = Some(now);
+        }
+        let mut changed = false;
+        for (main, explained) in self.every_screen_mut().zip(all) {
+            let was_it = main.lacks_network();
+            changed |= main.network_explains(trouble.filter(|_| explained));
+            // Never one that the internet was not blamed for, nor one that was given up.
+            if again && was_it && !main.lacks_network() {
+                main.tries_anew();
+                main.act(Action::Wake(Wake::Network));
             }
-            self.ssh_woke(Wake::Network);
         }
         changed
     }
 
-    /// What the connections showed on the network of before.
-    pub(super) fn forget_internet(&mut self) {
-        self.internet.heard.new_network();
-        self.internet.was_gone = false;
+    /// Every machine is about to be tried on another network, or on none.
+    pub(super) fn on_new_network(&mut self) {
+        self.forget_internet();
+        self.internet.went = self.is_offline().then(|| self.time());
+        let blamed: Vec<bool> = { self.screens_by_id() }
+            .map(|(_, main)| main.lacks_network())
+            .collect();
+        // At once: a machine is not blamed for what is over, or has just begun.
+        self.tend_internet();
+        for (main, was_it) in self.every_screen_mut().zip(blamed) {
+            if was_it && !main.lacks_network() {
+                main.tries_anew();
+            }
+        }
     }
 
-    /// For a scene: two places on the internet did not answer.
+    /// What the connections showed on the network of before, or before the computer slept.
+    pub(super) fn forget_internet(&self) {
+        self.internet.heard.new_network();
+    }
+
+    /// For a scene: nothing on the internet answers.
     pub(crate) fn lose_internet(&mut self) {
         self.internet.heard.lose();
         self.tend_internet();

@@ -211,9 +211,9 @@ fn steps(host: &str, failure: &Failure) -> Vec<String> {
         Cause::Ssh(how) => over_ssh(host, how),
         Cause::NoNetwork => over_ssh(host, OverSsh::NoNetwork),
         Cause::NoInternet => vec![
-            "Check the Wi-Fi or the router: this device is on a network, but gets no answer from the internet over it.".to_owned(),
-            "Open a page in the browser. Some networks want a sign-in there first.".to_owned(),
-            "A VPN, firewall or DNS filter on this device can be the reason too.".to_owned(),
+            "See whether a page opens in the browser. If none does, look at the Wi-Fi or the router.".to_owned(),
+            "Some networks want a sign-in in the browser first.".to_owned(),
+            "A VPN, a firewall or a DNS filter can be the reason too.".to_owned(),
         ],
     }
 }

@@ -327,13 +327,14 @@ impl Main {
             }
             None => None,
         });
-        if cause.is_none() && self.offline.here.is_some() {
-            // Why the last attempt failed is over with it.
-            self.offline.reason = None;
-        }
         let is_new = self.offline.here != here;
         self.offline.here = here;
         is_new
+    }
+
+    /// This computer's network was why the last attempt failed. That is over, and the next one begins.
+    pub(super) fn tries_anew(&mut self) {
+        self.offline.reason = None;
     }
 
     /// Why it is not reached, for a line that has the machine's name already.

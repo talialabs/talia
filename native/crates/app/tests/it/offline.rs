@@ -10,6 +10,7 @@ use talia_native::app::offline::Banner;
 use talia_native::app::{App, Main, Server as Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::routes::Kind as RouteKind;
 use talia_native_client::thread::Kind;
 use talia_native_client::unsent::file_name;
 use talia_native_client::{Action, Store, Wake};
@@ -17,7 +18,7 @@ use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
 use crate::turns::reached;
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, LATER, enter, goes_on, later, scene, scene_timed, settle};
 
 fn start(store: &Store) -> Runtime<App> {
     let host = host_with(store.clone(), now);
@@ -500,19 +501,89 @@ fn without_a_network_the_machine_is_not_blamed_and_it_goes_when_the_network_is_b
     assert_ne!(reason(&runtime).as_deref(), Some(NO_NETWORK));
 }
 
+/// Something on the internet answers.
+fn answers(runtime: &mut Runtime<App>) {
+    let place = url::Url::parse("https://service.example.com").expect("an address");
+    runtime.state.internet.heard.answered(&place);
+    settle(runtime);
+}
+
+/// It is gone, also right after an answer.
+fn goes_again(runtime: &mut Runtime<App>) {
+    let heard = runtime.state.internet.heard.clone();
+    heard.new_network();
+    heard.lose();
+    settle(runtime);
+}
+
 #[test]
 fn without_internet_it_says_so_and_the_first_answer_ends_it_and_has_it_tried() {
-    let mut runtime = scene("offline-no-internet");
+    LATER.set(0.0);
+    let mut runtime = scene_timed("offline-no-internet", goes_on);
     assert_eq!(reason(&runtime).as_deref(), Some(NO_INTERNET));
     let before = wakes(&runtime).len();
-    let place = url::Url::parse("https://service.example.com").expect("an address");
-    let heard = runtime.state.internet.heard.clone();
-    heard.answered(&place, tokio::time::Instant::now());
-    settle(&mut runtime);
+    answers(&mut runtime);
     assert_ne!(reason(&runtime).as_deref(), Some(NO_INTERNET));
     assert_eq!(wakes(&runtime)[before..], [Wake::Network]);
-    // One place alone may be at fault itself.
-    heard.silent(&place, tokio::time::Instant::now());
+    // One that comes and goes does not have it tried each time: that would end its waits.
+    for _ in 0..3 {
+        goes_again(&mut runtime);
+        assert_eq!(reason(&runtime).as_deref(), Some(NO_INTERNET));
+        answers(&mut runtime);
+    }
+    assert_eq!(wakes(&runtime).len(), before + 1);
+    // It has its own reason again, and not none.
+    let service = Some("Talia Connect does not answer.");
+    assert_eq!(reason(&runtime).as_deref(), service);
+    later(61.0);
+    goes_again(&mut runtime);
+    answers(&mut runtime);
+    assert_eq!(wakes(&runtime).len(), before + 2);
+}
+
+/// Nobody blamed the internet for it, and another attempt would only be refused again.
+#[test]
+fn an_internet_that_is_back_revives_nothing_that_was_given_up() {
+    let mut runtime = scene("offline-refused");
+    let before = wakes(&runtime).len();
+    goes_again(&mut runtime);
+    let refused = Some("Sign-in refused. Pair again.");
+    assert_eq!(reason(&runtime).as_deref(), refused);
+    answers(&mut runtime);
+    assert_eq!(wakes(&runtime).len(), before);
+    assert_eq!(reason(&runtime).as_deref(), refused);
+}
+
+/// Its host may be in the same room.
+#[test]
+fn a_machine_over_ssh_alone_is_not_told_that_the_internet_is_why() {
+    let mut runtime = scene("offline-no-internet-list");
+    let saved = "http://0123456789abcdef.ssh.invalid";
+    assert_eq!(RouteKind::of(saved), RouteKind::Ssh);
+    runtime.state.machines.known[1].origin = saved.to_owned();
+    settle(&mut runtime);
+    assert!(runtime.find("network-trouble").is_none());
+}
+
+/// A connection looks as it did for a moment after the network went.
+#[test]
+fn a_connected_machine_is_no_proof_right_after_the_network_went() {
+    LATER.set(0.0);
+    let mut runtime = scene_timed("offline-no-internet-list", goes_on);
+    runtime.state.machines.known[0].origin = "https://desk.example.net".to_owned();
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    settle(&mut runtime);
+    assert!(is_drawn(&runtime, "This device has no network"));
+    // It answered the question whether it is still there.
+    later(20.0);
+    settle(&mut runtime);
+    assert!(runtime.find("network-trouble").is_none());
+}
+
+#[test]
+fn a_sleep_ends_what_was_known_before() {
+    let mut runtime = scene("offline-no-internet");
+    runtime.state.woke(Wake::Slept);
     settle(&mut runtime);
     assert_ne!(reason(&runtime).as_deref(), Some(NO_INTERNET));
 }
