@@ -417,6 +417,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn this_computers_proxy_is_not_the_server_nor_the_internet() {
+        let from = |error| Failure::from(HttpError::unopened("https://workshop.example", &error));
+        let failure = from(crate::proxy::silent());
+        assert_eq!(failure.stop, Stop::by_a_proxy());
+        assert!(failure.of_the_network(Cause::NoInternet).is_none());
+        assert!(failure.words.contains("proxy"), "{}", failure.words);
+        let failure = from(std::io::ErrorKind::TimedOut.into());
+        assert_eq!(failure.stop, Stop::UNREACHABLE);
+    }
+
+    #[test]
     fn a_failure_in_a_log_says_neither_its_code_nor_its_words() {
         let mut failure = Failure::new(
             "Approve this device on Workshop.",

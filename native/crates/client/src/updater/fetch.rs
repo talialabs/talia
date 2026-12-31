@@ -23,8 +23,8 @@ use url::Url;
 use super::place::{Folder, failed};
 use super::unpack::{self, LIMITS, Limits, Sum};
 use super::{Failure, Package, Ready, versions};
-use crate::releases;
 use crate::proxy;
+use crate::releases;
 use crate::transport::{self, Trust};
 
 /// A release's files are below this and its tag.

@@ -1119,7 +1119,11 @@ mod tests {
         assert!(ways.is_empty(), "that is this computer");
         let ways = vec![Way::read(&first.to_string()), Way::Direct];
         let cut = Cut::default();
-        assert!(lead("workshop.example.net", 443, ways, &trust, &cut).await.is_ok());
+        assert!(
+            lead("workshop.example.net", 443, ways, &trust, &cut)
+                .await
+                .is_ok()
+        );
     }
 
     #[tokio::test]

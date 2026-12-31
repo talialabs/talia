@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::IpAddr;
+use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -324,7 +325,10 @@ enum Said {
     /// There are none, or nobody who could tell.
     Nobody,
     /// There is somebody who did not answer in time.
-    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "a Mac runs no script for it"))]
+    #[cfg_attr(
+        target_os = "macos",
+        allow(dead_code, reason = "a Mac runs no script for it")
+    )]
     Late,
 }
 
@@ -340,6 +344,24 @@ trait Asks: Send + Sync {
 struct Question {
     at: Instant,
     answer: watch::Receiver<Option<Vec<Way>>>,
+}
+
+impl Question {
+    /// Whoever asked is gone with the answer, as where a runtime was made for one request.
+    fn is_left(&self) -> bool {
+        self.answer.has_changed().is_err() && self.answer.borrow().is_none()
+    }
+}
+
+/// On a thread of its own: a runtime that ends does not wait for it.
+async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tells, told) = tokio::sync::oneshot::channel();
+    let thread = std::thread::Builder::new().name("proxies".to_owned());
+    let begun = thread.spawn(move || {
+        let _ = tells.send(work());
+    });
+    begun.ok()?;
+    told.await.ok()
 }
 
 #[derive(Default)]
@@ -415,24 +437,30 @@ impl Proxies {
         if is_near(host) {
             return Vec::new();
         }
-        let mut answer = {
-            let mut known = self.known_in(network);
-            known.asked.retain(|_, one| one.at.elapsed() < HOLDS);
-            let asked = known.asked.entry((host.to_owned(), port));
-            let asked = asked.or_insert_with(|| {
-                let (tells, answer) = watch::channel(None);
-                let this = self.clone();
-                let host = host.to_owned();
-                tokio::spawn(async move { this.finds_out(&host, port, &tells).await });
-                Question {
-                    at: Instant::now(),
-                    answer,
-                }
-            });
-            asked.answer.clone()
-        };
-        let said = answer.wait_for(Option::is_some).await;
-        said.ok().and_then(|said| said.clone()).unwrap_or_default()
+        loop {
+            let mut answer = self.asked(host, port, network);
+            if let Ok(said) = answer.wait_for(Option::is_some).await {
+                return said.clone().unwrap_or_default();
+            }
+        }
+    }
+
+    /// The question that there is, or a new one.
+    fn asked(&self, host: &str, port: u16, network: u64) -> watch::Receiver<Option<Vec<Way>>> {
+        let mut known = self.known_in(network);
+        let counts = |one: &Question| one.at.elapsed() < HOLDS && !one.is_left();
+        known.asked.retain(|_, one| counts(one));
+        let asked = known.asked.entry((host.to_owned(), port));
+        let asked = asked.or_insert_with(|| {
+            let (tells, answer) = watch::channel(None);
+            let (this, host) = (self.clone(), host.to_owned());
+            tokio::spawn(async move { this.finds_out(&host, port, &tells).await });
+            Question {
+                at: Instant::now(),
+                answer,
+            }
+        });
+        asked.answer.clone()
     }
 
     async fn finds_out(&self, host: &str, port: u16, tells: &watch::Sender<Option<Vec<Way>>>) {
@@ -441,7 +469,7 @@ impl Proxies {
             Said::Nobody
         } else {
             let (asks, name) = (Arc::clone(&self.asks), host.to_owned());
-            let mut system = tokio::task::spawn_blocking(move || asks.system(&name, port));
+            let mut system = pin!(aside(move || asks.system(&name, port)));
             match tokio::time::timeout(QUICK, &mut system).await {
                 Ok(said) => said.unwrap_or(Said::Nobody),
                 Err(_) => {
@@ -469,8 +497,14 @@ impl Proxies {
                     own
                 }
             }
-            Said::Late if self.is_set().await => vec![Way::Barred(LATE)],
-            Said::Nobody | Said::Late => self.of_the_variables(host, port),
+            Said::Late => {
+                if self.is_set().await {
+                    vec![Way::Barred(LATE)]
+                } else {
+                    self.of_the_variables(host, port)
+                }
+            }
+            Said::Nobody => self.of_the_variables(host, port),
         };
         tells.send_replace(Some(ways));
     }
@@ -481,8 +515,7 @@ impl Proxies {
 
     async fn is_set(&self) -> bool {
         let asks = Arc::clone(&self.asks);
-        let is_set = tokio::task::spawn_blocking(move || asks.is_set());
-        is_set.await.unwrap_or_default()
+        aside(move || asks.is_set()).await.unwrap_or_default()
     }
 
     /// Whether it was looked up lately that this name does not lead to a machine at home.
@@ -539,8 +572,8 @@ fn is_left_out(entry: &str, host: &str, port: u16) -> bool {
         return true;
     }
     if let Some((network, bits)) = entry.split_once('/') {
-        let network = network.trim_matches(['[', ']']).parse();
-        return match (network, bits.parse(), host.parse()) {
+        let network = network.trim_matches(['[', ']']).parse::<IpAddr>();
+        return match (network, bits.parse::<u32>(), host.parse::<IpAddr>()) {
             (Ok(network), Ok(bits), Ok(ip)) => is_within(ip, network, bits),
             _ => false,
         };
@@ -607,10 +640,16 @@ impl Asks for Computer {
 
     fn is_set(&self) -> bool {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-        if desktop.split(':').any(|one| one.eq_ignore_ascii_case("KDE")) {
+        if desktop
+            .split(':')
+            .any(|one| one.eq_ignore_ascii_case("KDE"))
+        {
             let home = || Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".config"));
-            let folder = std::env::var_os("XDG_CONFIG_HOME").map(Into::into).or_else(home);
-            let said = folder.and_then(|folder| std::fs::read_to_string(folder.join("kioslaverc")).ok());
+            let folder = std::env::var_os("XDG_CONFIG_HOME")
+                .map(Into::into)
+                .or_else(home);
+            let said =
+                folder.and_then(|folder| std::fs::read_to_string(folder.join("kioslaverc")).ok());
             return said.is_some_and(|said| is_set_in_kde(&said));
         }
         // GNOME, and all that go by its settings.
@@ -821,7 +860,13 @@ mod tests {
     fn a_proxy_that_was_not_reached_comes_last_for_a_while() {
         let proxies = Proxies::default();
         let (one, two) = (read("a:1"), read("b:1"));
-        let ways = || vec![Way::Through(one.clone()), Way::Through(two.clone()), Way::Direct];
+        let ways = || {
+            vec![
+                Way::Through(one.clone()),
+                Way::Through(two.clone()),
+                Way::Direct,
+            ]
+        };
         let first = || host_of(&proxies.in_turn(ways())).map(str::to_owned);
         assert_eq!(first().as_deref(), Some("a"));
         proxies.is_bad(&one);
@@ -831,6 +876,30 @@ mod tests {
         // The next network is another one.
         assert!(!proxies.is_outside(HOST, 1));
         assert_eq!(first().as_deref(), Some("a"));
+    }
+
+    /// A request that has a runtime for itself gives up, and the next one asks anew.
+    #[test]
+    fn a_question_that_ended_with_its_runtime_is_no_answer() {
+        let (_tells, waits) = std::sync::mpsc::channel();
+        let made = Arc::new(Made {
+            waits: Mutex::new(Some(waits)),
+            ..Made::says(vec![Way::read("a:1")])
+        });
+        let proxies = Proxies::of(made.clone());
+        let one = || {
+            let runtime = tokio::runtime::Builder::new_current_thread();
+            { runtime }.enable_all().build().expect("a runtime")
+        };
+        one().block_on(async {
+            let asks = proxies.ways_to(HOST, 443, 0);
+            tokio::select! {
+                _ = asks => panic!("nobody answers"),
+                () = is_asked(&made, 1) => {}
+            }
+        });
+        let ways = one().block_on(proxies.ways_to(HOST, 443, 0));
+        assert_eq!(host_of(&ways), Some("a"));
     }
 
     const HOST: &str = "relay.example.org";
@@ -925,7 +994,12 @@ mod tests {
             }
             assert_eq!(host_of(&first.await.expect("an answer")), host);
             // Nor is it asked for another address while it hangs.
-            assert!(asks("another.example.org").await.expect("an answer").is_empty());
+            assert!(
+                asks("another.example.org")
+                    .await
+                    .expect("an answer")
+                    .is_empty()
+            );
             assert_eq!(made.asked.load(Ordering::SeqCst), 1);
             // It did have one: whoever asks now hears it.
             answers();
@@ -1117,7 +1191,10 @@ mod tests {
         // It is left out, which a variable does not change; without a proxy that one counts.
         let left_out = of_scutil(PRINTED, "git.corp.example");
         assert!(matches!(left_out, Said::Ways(_)));
-        assert!(matches!(of_scutil("<dictionary> {\n}\n", HOST), Said::Nobody));
+        assert!(matches!(
+            of_scutil("<dictionary> {\n}\n", HOST),
+            Said::Nobody
+        ));
         let off = PRINTED.replace("HTTPSEnable : 1", "HTTPSEnable : 0");
         let second = of(&off, "relay.example.org").expect("the other");
         assert_eq!(at(&second), (Kind::Socks, "192.0.2.7", 1080));
@@ -1131,7 +1208,13 @@ mod tests {
 
     #[test]
     fn kdes_settings_say_whether_there_is_one() {
-        for (kind, is_set) in [("0", false), ("1", true), ("2", true), ("3", true), ("4", false)] {
+        for (kind, is_set) in [
+            ("0", false),
+            ("1", true),
+            ("2", true),
+            ("3", true),
+            ("4", false),
+        ] {
             let said = format!("[Proxy Settings]\nNoProxyFor=\nProxyType={kind}\n");
             assert_eq!(is_set_in_kde(&said), is_set, "{kind}");
         }
