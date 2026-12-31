@@ -154,7 +154,7 @@ pub fn says_over(main: &mut Main, state: &Value, is_sure: bool) {
     let state = state.heard(is_sure);
     let asks = asked(main).into_iter().rev();
     if let Some((number, _)) = asks.into_iter().find(|(_, switch)| switch.is_none()) {
-        let heard = Heard::State(Known::Read(state));
+        let heard = Heard::State(Known::Read(Box::new(state)));
         main.heard(Event::Connect { number, heard });
     }
 }

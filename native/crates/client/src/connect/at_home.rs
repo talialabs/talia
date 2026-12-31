@@ -117,7 +117,7 @@ mod tests {
         change: impl FnOnce(&mut Facts<'_>),
     ) -> Option<AtHome> {
         let link: LinkState = serde_json::from_value(state.clone()).expect("a state");
-        let known = Known::Read(link);
+        let known = Known::Read(Box::new(link));
         let mut facts = Facts {
             known: &known,
             service: Some("https://relay.example.org"),

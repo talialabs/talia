@@ -877,7 +877,7 @@ async fn where_the_tunnel_leads_counts_only_over_a_sure_way_or_from_the_account(
         let Ok(Some(link::Heard::Held(Ok(held)))) = held else {
             panic!("it is held");
         };
-        for link in [read, held] {
+        for link in [*read, held] {
             assert_eq!(link.address(None).is_some(), is_sure);
             assert_eq!(link.withholds_address(None), !is_sure);
             assert_eq!(link.address(Some(there)).as_deref(), Some(there));

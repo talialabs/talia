@@ -336,7 +336,7 @@ pub(crate) async fn state(keys: &Keys) -> Known {
         // An older server has no such route, or answers with its page.
         Err(Not::Said(StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _)) => Known::Old,
         Ok(body) => match serde_json::from_slice(&body) {
-            Ok(state) => Known::Read(LinkState::heard(state, !keys.is_plain())),
+            Ok(state) => Known::Read(Box::new(LinkState::heard(state, !keys.is_plain()))),
             Err(_) if body.trim_ascii_start().starts_with(b"<") => Known::Old,
             Err(_) => unreadable(&Not::Heard("The answer cannot be read.".to_owned())),
         },

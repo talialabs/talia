@@ -269,7 +269,7 @@ impl Main {
         self.act(Action::Connect { number, ask });
     }
 
-    fn kept(&mut self, number: u64, held: Result<LinkState, Failure>) {
+    fn link_kept(&mut self, number: u64, held: Result<LinkState, Failure>) {
         let state = &mut self.connect_switch;
         let Some(holding) = state.holding.as_mut().filter(|one| one.number == number) else {
             return;
@@ -279,7 +279,7 @@ impl Main {
             Ok(link) => {
                 state.holding = None;
                 state.tunnel = link.tunnel().or(state.tunnel.take());
-                state.known = Known::Read(link);
+                state.known = Known::Read(Box::new(link));
                 if which == Kept::AtHome {
                     // Where it is open now: the port opens right after the answer.
                     state.due = None;
@@ -441,7 +441,7 @@ impl Main {
         let service = state.service.as_deref();
         let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
         let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
-        holds.then_some(link)
+        holds.then_some(link.as_ref())
     }
 
     /// Whether the machine was reached at that address when it last looked.
@@ -565,7 +565,7 @@ impl Main {
                 }
                 state.known = known;
             }
-            Heard::Held(held) => self.kept(number, held),
+            Heard::Held(held) => self.link_kept(number, held),
             Heard::Told(told) => {
                 let switching = self.connect_switch.switching.as_mut();
                 let Some(switching) = switching.filter(|one| one.number == number) else {

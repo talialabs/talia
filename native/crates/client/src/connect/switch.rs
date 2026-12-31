@@ -272,7 +272,7 @@ pub enum Known {
     Old,
     /// Why it cannot be read.
     Failed(String),
-    Read(LinkState),
+    Read(Box<LinkState>),
 }
 
 /// What the session at the machine may do. None until the server has said it.
@@ -773,7 +773,7 @@ pub(super) mod tests {
 
     fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
         let mut case = Case {
-            known: Known::Read(read(state.clone())),
+            known: Known::Read(Box::new(read(state.clone()))),
             may: ALL,
             sign_in: signed_in(),
             waits: false,
@@ -1059,7 +1059,7 @@ pub(super) mod tests {
     #[test]
     fn webhooks_are_held_only_for_a_machine_with_a_tunnel() {
         let hold = |state: &Value, wanted: Option<bool>, change: fn(&mut Facts<'_>)| {
-            let (known, sign_in) = (Known::Read(read(state.clone())), signed_in());
+            let (known, sign_in) = (Known::Read(Box::new(read(state.clone()))), signed_in());
             let mut facts = Facts {
                 known: &known,
                 service: Some("https://relay.example.org"),
