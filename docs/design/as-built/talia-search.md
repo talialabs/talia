@@ -21,6 +21,10 @@ one (`ThreadFind.ts`).
 - A search takes turns for two of the store's four readers and stops when its
   caller gives up. Find renders off the runtime and keeps the last thread
   rendered (8192 entries, 2 MiB) until one of the threads it shows changes.
+- Find reads the rows' columns first (`talia_timeline::read::history_projection`),
+  as upstream reads an index, and in full only messages, plans, cards and
+  compactions, and the tools of a run with an empty reply. The rest, most of a
+  long thread's bytes, is neither read nor decoded.
 - The older settled threads a letter scored are kept for the next one, as
   upstream keeps them: nothing is read while nothing is written
   (`talia_store::Store::commits`), and after a write the rows are read again
@@ -57,8 +61,7 @@ and two typed letters 105 to 150 ms.
   CJK text, a plan's mentions of skills.
 - A legacy message whose composer context is still in its text is searched as
   written (`upgradeLegacyContextMessage` is not ported).
-- Find reads the whole thread's projection; upstream reads an index of it first.
-  It also sends the first match again for a query it has just counted.
+- Find sends the first match again for a query it has just counted.
 - Upstream drops the kept rendering after a minute without a search.
 - An agent's search reads and decodes every thread each time; upstream reuses
   the unchanged ones there too.

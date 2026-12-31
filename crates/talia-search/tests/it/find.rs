@@ -107,3 +107,37 @@ async fn a_changed_thread_is_read_again() -> Result<()> {
     );
     Ok(())
 }
+
+/// The steps that no search shows are most of a long thread: they are not
+/// read, neither the thread's own nor those of the thread it was forked from.
+/// Here reading one would fail.
+#[tokio::test]
+async fn what_is_not_searched_is_not_read() -> Result<()> {
+    let recorded = recorded()?;
+    let whole = Server::new(&recorded["tables"], 0).await?;
+    let unreadable = Server::new(&recorded["tables"], 0).await?;
+    unreadable
+        .write(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = '{}' WHERE type = 'reasoning';
+             INSERT INTO orchestration_v2_projection_turn_items (turn_item_id, thread_id,
+               run_id, ordinal, type, status, updated_at, payload_json)
+             SELECT 'item:unread:' || type.value || ':' || message.turn_item_id,
+               message.thread_id, message.run_id, message.ordinal, type.value, 'completed',
+               message.updated_at, '{}'
+             FROM orchestration_v2_projection_turn_items AS message,
+               json_each('[\"command_execution\",\"file_change\"]') AS type
+             WHERE message.type = 'user_message';",
+        )
+        .await?;
+    for thread in ["thread:auth", "thread:fork"] {
+        let request = json!({ "threadId": thread, "query": "auth", "skills": [] });
+        let found = frames(&whole, &request).await?;
+        assert_ne!(
+            found.last().map(|last| &last["totalMatches"]),
+            Some(&json!(0))
+        );
+        assert_eq!(texts(&frames(&unreadable, &request).await?), texts(&found));
+    }
+    Ok(())
+}
