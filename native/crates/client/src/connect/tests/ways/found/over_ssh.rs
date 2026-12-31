@@ -78,8 +78,13 @@ impl Tunnelled {
 
     async fn until(&mut self, what: &str, done: impl FnMut(&View) -> bool) -> View {
         let view = tokio::time::timeout(PATIENCE, self.client.until(done)).await;
-        view.unwrap_or_else(|_| panic!("not in time: {what}"))
-            .expect(what)
+        let Ok(view) = view else {
+            let kept = self.stage.store().put_away(MACHINE);
+            let (learned, codes) = (self.learned().len(), self.stage.times(FOR_A_CODE));
+            let ended = self.ended();
+            panic!("not in time: {what}. {kept:?}, {learned} learned, {codes} codes, {ended:?}");
+        };
+        view.expect(what)
     }
 
     async fn over(&mut self, saved: &str) {
@@ -233,6 +238,64 @@ async fn one_that_was_taken_away_is_ended_and_stays_away_until_the_person_has_it
     assert_eq!(beside(&view.await), [TAILNET]);
     assert_eq!(one.stage.times(FOR_A_CODE), 2);
     one.nothing_left_the_tunnel();
+}
+
+/// While its session is being made, which is not left behind.
+#[tokio::test]
+async fn one_that_is_taken_away_while_it_is_made_is_ended_too() {
+    let mut one = Tunnelled::new(true).await;
+    one.stage.there.holds(FOR_A_CODE);
+    one.hears();
+    one.comes("the question", |one| one.stage.times(FOR_A_CODE) == 1)
+        .await;
+    one.uses(false);
+    one.until("it is said", |view| view.found.removed.len() == 1)
+        .await;
+    one.stage.there.lets_go(FOR_A_CODE);
+    one.comes("its end", |one| one.ended().len() == 1).await;
+    one.comes("it is written", |one| {
+        let kept = one.stage.store().put_away(MACHINE);
+        kept.removed == [TAILNET] && kept.ends.is_empty()
+    })
+    .await;
+    assert_eq!(one.learned(), []);
+    one.over(SSH).await;
+}
+
+/// Somebody ended it in the list of devices, and left the one inside of SSH.
+#[tokio::test]
+async fn one_that_a_person_ended_at_the_machine_does_not_come_back_by_itself() {
+    let mut one = Tunnelled::over_tailscale().await;
+    one.stage.there.end_given();
+    one.stage.there.ends_sockets();
+    one.over(SSH).await;
+    one.hears();
+    one.until("it is said", |view| view.found.removed.len() == 1)
+        .await;
+    one.comes("it is written", |one| {
+        one.stage.store().put_away(MACHINE).removed == [TAILNET]
+    })
+    .await;
+    assert_eq!(one.stage.times(FOR_A_CODE), 1);
+    one.uses(true);
+    one.over(TAILNET).await;
+    assert_eq!(one.stage.times(FOR_A_CODE), 2);
+}
+
+/// Nothing was given with it, so nothing is there to end it. An older server ends it by itself later.
+#[tokio::test]
+async fn the_session_over_ssh_ends_with_the_machine_also_alone() {
+    for gives in [true, false] {
+        let one = Tunnelled::new(gives).await;
+        let store = one.stage.store();
+        let given = store.given_over_ssh(MACHINE).expect("SSH");
+        assert_eq!(given.ways, []);
+        store.remove(MACHINE).expect("removed");
+        let door = Some(one.ssh.origin.as_str());
+        given.end(&one.key, door, &one.stage.trust).await;
+        assert_eq!(one.ended(), if gives { &[FIRST][..] } else { &[] });
+        one.nothing_left_the_tunnel();
+    }
 }
 
 /// The way over SSH goes, or the machine: with SSH there, and without it.

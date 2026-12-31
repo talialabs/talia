@@ -999,9 +999,17 @@ impl Core {
         if caller == target && !is_given {
             return Err(AuthError::OwnSession);
         }
-        // Its own device lets go of one address.
-        if is_given && given::first(tx, caller)? == first {
-            return self.end_session(tx, target);
+        if is_given {
+            // Its own device lets go of one address, also after it was let in anew.
+            let is_own = given::first(tx, caller)? == first
+                || match rows::proof_key_of_session(tx, target)? {
+                    Some(key) => given::has_key(tx, caller, &key)?,
+                    None => false,
+                };
+            // One that nobody sees any more is not meant as the device.
+            if is_own || self.listed(tx, target)?.is_none() {
+                return self.end_session(tx, target);
+            }
         }
         // Anybody else means the device, which would get another one from the first.
         let ended = is_given && self.end_client(tx, caller, &first)?;
@@ -1015,7 +1023,7 @@ impl Core {
         target: &str,
     ) -> Result<bool> {
         if let Some(key) = rows::proof_key_of_session(tx, target)?
-            && rows::proof_key_of_session(tx, caller)?.as_ref() != Some(&key)
+            && !given::has_key(tx, caller, &key)?
         {
             return self.revoke_device(tx, &key);
         }
@@ -1054,8 +1062,8 @@ impl Core {
         if rows::remove_devices_except(tx, key.as_deref())? {
             changes.push(Change::DevicesChanged);
         }
-        // The one that the caller's ends with is of the same device.
-        let keep = given::line(tx, caller)?;
+        // Those that end with the caller's, or it with them, are of the same device.
+        let keep = given::all_with(tx, caller)?;
         let sessions = rows::revoke_sessions_except(tx, &keep, now)?;
         let count = sessions.len();
         changes.extend(sessions.into_iter().map(Change::SessionRemoved));

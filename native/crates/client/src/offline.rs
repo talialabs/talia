@@ -115,6 +115,15 @@ pub(crate) struct KeptFound {
     pub(crate) put_away: PutAway,
 }
 
+/// What came of [`Keeper::keep_learned`].
+pub(crate) enum KeptLearned {
+    Written,
+    /// The person took the address away, maybe in another running app.
+    Removed,
+    /// The way that it came over is another one by now, or none.
+    Gone,
+}
+
 impl Keeper {
     pub(crate) fn new(store: Store, session: &Session) -> Self {
         let place = Place::new(store, session);
@@ -214,9 +223,19 @@ impl Keeper {
     /// is not saved any more. Not on the worker's thread, as [`Keeper::forget_direct`].
     pub(crate) fn keep_learned(
         &self,
-    ) -> impl FnOnce(&Learned) -> std::io::Result<bool> + Send + 'static + use<> {
-        let place = self.place.clone();
-        move |way| place.keep_learned(way)
+    ) -> impl FnOnce(&Learned) -> std::io::Result<KeptLearned> + Send + 'static + use<> {
+        let (place, row) = (self.place.clone(), self.writer.row());
+        move |way| {
+            // Before it may stand that the person takes the address away, or has it back.
+            row();
+            let kept = place.keep_learned(way)?;
+            let is_removed = || place.put_away().removed.contains(&way.found.origin);
+            Ok(match kept {
+                true => KeptLearned::Written,
+                false if is_removed() => KeptLearned::Removed,
+                false => KeptLearned::Gone,
+            })
+        }
     }
 
     /// Whether a session may be asked for over this `pairing` at the way `own`

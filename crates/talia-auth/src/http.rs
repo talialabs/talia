@@ -709,7 +709,8 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
             .collect(),
     });
     let repeated = (1..scopes.len()).any(|index| scopes[..index].contains(&scopes[index]));
-    if scopes.is_empty() || repeated {
+    let links = own_key.is_some() && scopes.contains(&Scope::RelayConfigure);
+    if scopes.is_empty() || repeated || links {
         let random = service.random.as_ref();
         return Err(answer::invalid_request(random, "invalid_scope"));
     }

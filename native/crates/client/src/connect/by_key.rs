@@ -273,11 +273,6 @@ impl ByKey {
         self.found().is_some_and(Found::is_doubted)
     }
 
-    /// See [`Found::sure`].
-    pub(crate) fn is_sure(&self) -> bool {
-        self.found().is_some_and(|found| found.sure)
-    }
-
     pub(crate) fn now(&self) -> Millis {
         self.0.device.world().now()
     }

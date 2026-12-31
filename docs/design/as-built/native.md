@@ -6517,18 +6517,28 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
         key (`ownKeyThumbprint`, only where the server says `ownKeyPairing`; `talia-auth.md`), and it is used inside of the
         door too: only the finished session, which is worth nothing without the key, goes to the address.
       - What is told there is sure. An address of Tailscale's is `held` to Tailscale's interface all the same, and has
-        `sure` beside that: it does not count as plain for what the app offers to others, or going over to Tailscale would
-        take away what was offered over SSH. A plain address at home still needs the person's yes.
-      - Over what an address given this way tells, the same holds: it stands for the way over SSH.
+        `sure` beside that. That is said of the address alone. What the machine says **at** it counts by whether it is encrypted:
+        at a plain one somebody else may have the number since, so offers and addresses are withheld there as at one that was
+        paired by hand, and are back over SSH or HTTPS. A plain address at home still needs the person's yes.
       - Such a way can be removed in the list, as nothing else would keep it away: the address is kept as removed
         (`PutAway` in `learned.json`), no session is asked for it, and "Use again" below the list takes that back. The
-        session is ended at the machine when it is next reached over SSH or at another address that was given so. An app
-        from before does not know `removed` and drops it when it writes that file; it learns nothing over SSH itself.
+        session is ended at the machine when it is next reached over SSH or at another address that was given so (`ends`),
+        with the pairing it came of alone: after SSH was paired anew the machine would take the new session for another
+        device and end all that this one has.
+      - One that the machine does not take any more is not had again at once: it is asked over SSH whether it was over
+        (`Job::Ask`). None ends before the one inside of SSH unless a person ended it, so then it counts as removed. Else
+        something in between said so, and another one is had.
+      - What is written about it goes behind what waits to be written (`Writer::row`): "Use again" may still be there.
       - With the way over SSH, or the machine, all of it goes: one of the given sessions ends the one inside of SSH, and
-        the server ends the others with it (`GivenOver`, over a door of its own, else at the address). Where nobody is
-        reached they end by themselves, no later than thirty days after SSH was set up.
-      - The session inside of SSH lives thirty days and what it gave no longer. Then SSH signs in anew, as before, and the
-        addresses are had once more.
+        the server ends the others with it (`GivenOver`, over a door of its own, else at the address). Where none was given,
+        one is had for that alone. Where nobody is reached, or the app is closed before, they end by themselves, no later
+        than thirty days after SSH was set up.
+      - Left until then as well: a second session where two running apps each had one for the same address, and one that was
+        being made when the account took over.
+      - The session inside of SSH lives thirty days and what it gave no longer. Then the person presses "Pair again", as
+        before; upstream signs in anew by itself.
+      - An app from before drops `given`, `ends`, `removed` and `sure` when it writes that file. The addresses go on, held as in
+        doubt, and are not ended from here but with the one inside of SSH.
       - While SSH cannot be begun, `Route::shut_over_ssh` keeps what is needed to use them.
       - An older server is asked for nothing; the row of SSH says to update it, where it tells an address on Tailscale.
     - With an account that has the machine too, nothing is learned this way, as the account opens the addresses. What there is

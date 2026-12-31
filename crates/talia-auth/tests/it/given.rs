@@ -7,7 +7,8 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 
-use crate::proofs::{Phone, exchange};
+use crate::desktop::app;
+use crate::proofs::{Phone, exchange, renewing};
 use crate::support::{Answer, Server, SignedIn, get_with, post};
 
 const DAY: Duration = Duration::from_hours(24);
@@ -152,6 +153,7 @@ async fn what_makes_no_sense_with_it_is_refused() {
         json!({ "ownKeyThumbprint": key, "bindToSessionKey": true }),
         json!({ "ownKeyThumbprint": key, "access": "auto" }),
         json!({ "ownKeyThumbprint": key, "scopes": [] }),
+        json!({ "ownKeyThumbprint": key, "scopes": ["orchestration:read", "relay:configure"] }),
     ] {
         let answer = code(&server, &first, body.clone()).await;
         assert_eq!(answer.status, 400, "{body}");
@@ -296,4 +298,130 @@ async fn revoking_all_others_leaves_the_first_one_of_the_device_that_asks() {
     assert!(!is_signed_in(&server, &person).await);
     assert!(is_signed_in(&server, &first).await);
     assert!(is_in(&server, &phone, &one.token, "still").await);
+
+    // And the other way round.
+    let person = server.sign_in().await;
+    let shown = [("cookie", first.cookie.as_str())];
+    let asked = server.send(post(path, &json!({}), &shown)).await;
+    assert_eq!(read(&asked)["revokedCount"], 1);
+    assert!(!is_signed_in(&server, &person).await);
+    assert!(is_in(&server, &phone, &one.token, "still in").await);
+}
+
+/// Changes the row of a session as `change` says.
+async fn changed(server: &Server, id: &str, change: &str) {
+    let sql = format!("UPDATE auth_sessions SET {change} WHERE session_id = ?1");
+    let id = id.to_owned();
+    let changed = server
+        .store
+        .write(move |tx| -> Result<_, talia_store::Error> { Ok(tx.execute(&sql, [id])?) })
+        .await;
+    assert_eq!(changed.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn it_may_do_what_it_was_asked_for_as_far_as_the_first_one_still_may() {
+    let server = Server::unscripted().await;
+    let (first, phone) = (server.sign_in().await, Phone::new());
+    let asked = async |scopes: Value| {
+        let body = json!({ "ownKeyThumbprint": phone.thumbprint(), "scopes": scopes });
+        let made = read(&code(&server, &first, body).await);
+        made["credential"].as_str().unwrap().to_owned()
+    };
+    let code = asked(json!(["orchestration:read"])).await;
+    let proof = phone.proof(&server, "one", TOKEN, None);
+    let one = given(&exchange(&server, &code, Some(proof)).await);
+    assert_eq!(one.scope, "orchestration:read");
+
+    let code = asked(json!(["orchestration:read", "access:write"])).await;
+    let only = r#"scopes = '["orchestration:read"]'"#;
+    changed(&server, &first.id, only).await;
+    let proof = phone.proof(&server, "less", TOKEN, None);
+    let less = given(&exchange(&server, &code, Some(proof)).await);
+    assert_eq!(less.scope, "orchestration:read");
+}
+
+/// The device was let in anew since. That one of before is over says nothing of the device.
+#[tokio::test]
+async fn who_ends_one_that_is_over_does_not_end_the_device() {
+    let server = Server::unscripted().await;
+    let (person, before, now) = (
+        server.sign_in().await,
+        server.sign_in().await,
+        server.sign_in().await,
+    );
+    let phone = Phone::new();
+    let old = gets(&server, &before, &phone, "old").await;
+    assert_eq!(ends(&server, &person, &before.id).await.status, 200);
+    let paired = renewing(&server, &phone).await;
+    assert!(is_in(&server, &phone, &paired, "paired").await);
+    for by in [&now, &person] {
+        let asked = ends(&server, by, &old.id).await;
+        assert_eq!(asked.body, "{\"revoked\":false}");
+        assert!(is_in(&server, &phone, &paired, &format!("after {}", by.id)).await);
+    }
+}
+
+/// Also while the one of before is still good, once the new one has shown that it has the key.
+#[tokio::test]
+async fn a_device_that_was_let_in_anew_ends_one_of_before_alone() {
+    let server = Server::unscripted().await;
+    let (before, now) = (server.sign_in().await, server.sign_in().await);
+    let phone = Phone::new();
+    let old = gets(&server, &before, &phone, "old").await;
+    let new = gets(&server, &now, &phone, "new").await;
+    let paired = renewing(&server, &phone).await;
+    let asked = ends(&server, &now, &old.id).await;
+    assert_eq!(asked.body, "{\"revoked\":true}");
+    assert!(!is_in(&server, &phone, &old.token, "old one").await);
+    assert!(is_in(&server, &phone, &new.token, "new one").await);
+    assert!(is_in(&server, &phone, &paired, "paired").await);
+    assert!(is_signed_in(&server, &before).await);
+}
+
+#[tokio::test]
+async fn it_ends_however_the_first_one_does() {
+    // Another sign-in in the same browser takes its place.
+    let server = Server::unscripted().await;
+    let (first, phone) = (server.sign_in().await, Phone::new());
+    let one = gets(&server, &first, &phone, "one").await;
+    let body = json!({ "credential": server.code().await });
+    let shown = [("cookie", first.cookie.as_str())];
+    let again = post("/api/auth/browser-session", &body, &shown);
+    assert_eq!(server.send(again).await.status, 200);
+    assert!(!is_in(&server, &phone, &one.token, "replaced").await);
+
+    // The desktop app signs in once more.
+    let server = Server::start_with(None, &app()).await;
+    let sign_in = async || {
+        let said = read(&exchange(&server, "what-the-app-made-up", None).await);
+        let token = said["access_token"].as_str().unwrap().to_owned();
+        let bearer = format!("Bearer {token}");
+        let shown = [("authorization", bearer.as_str())];
+        let own = json!({ "ownKeyThumbprint": phone.thumbprint() });
+        let made = server.send(post("/api/auth/pairing-token", &own, &shown));
+        read(&made.await)["credential"].as_str().unwrap().to_owned()
+    };
+    let code = sign_in().await;
+    let proof = phone.proof(&server, "of the app", TOKEN, None);
+    let one = given(&exchange(&server, &code, Some(proof)).await);
+    assert!(is_in(&server, &phone, &one.token, "before").await);
+    sign_in().await;
+    assert!(!is_in(&server, &phone, &one.token, "after").await);
+
+    // The key of the first one is not trusted any more: what it gave to another key ends too.
+    let server = Server::unscripted().await;
+    let (person, other) = (server.sign_in().await, Phone::called("another key"));
+    let first = renewing(&server, &phone).await;
+    let own = json!({ "ownKeyThumbprint": other.thumbprint() });
+    let path = "/api/auth/pairing-token";
+    let made = read(&asks(&server, &phone, &first, "for it", path, Some(own)).await);
+    let code = made["credential"].as_str().unwrap();
+    let proof = other.proof(&server, "of the other", TOKEN, None);
+    let one = given(&exchange(&server, code, Some(proof)).await);
+    let body = json!({ "proofKeyThumbprint": phone.thumbprint() });
+    let shown = [("cookie", person.cookie.as_str())];
+    let revoked = post("/api/auth/connect-devices/revoke", &body, &shown);
+    assert_eq!(read(&server.send(revoked).await)["revoked"], true);
+    assert!(!is_in(&server, &other, &one.token, "with the key").await);
 }

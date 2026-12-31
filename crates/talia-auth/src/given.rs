@@ -17,7 +17,8 @@
 //!
 //! **Ending it.** The first one and all that came of it are of one device, so each may end each
 //! other alone, and itself. Whoever else ends one of them ends them all: the device would have
-//! another one in a moment.
+//! another one in a moment. One that is over already is only over: who names it, as an app that
+//! comes late does, does not mean the device.
 
 use rusqlite::{Connection, params};
 use talia_prims::DateTimeUtc;
@@ -82,8 +83,8 @@ pub(crate) fn giver(conn: &Connection, id: &str) -> Result<Option<String>> {
     Ok(row.map(|Id(by)| by))
 }
 
-/// This session, the one that gave it, the one that gave that, and so on.
-pub(crate) fn line(conn: &Connection, id: &str) -> Result<Vec<String>> {
+/// The session with which this one ends in the end: itself where it ends by itself.
+pub(crate) fn first(conn: &Connection, id: &str) -> Result<String> {
     let mut line = vec![id.to_owned()];
     while let Some(last) = line.last()
         && let Some(by) = giver(conn, last)?
@@ -91,20 +92,11 @@ pub(crate) fn line(conn: &Connection, id: &str) -> Result<Vec<String>> {
     {
         line.push(by);
     }
-    Ok(line)
+    Ok(line.pop().unwrap_or_default())
 }
 
-/// The session with which all of these end.
-pub(crate) fn first(conn: &Connection, id: &str) -> Result<String> {
-    Ok(line(conn, id)?.pop().unwrap_or_default())
-}
-
-/// Ends all that these sessions gave, and says which that was.
-pub(crate) fn end_given_by(
-    conn: &Connection,
-    sessions: &[String],
-    now: DateTimeUtc,
-) -> Result<Vec<String>> {
+/// All that ends with these sessions, over or not. The codes that nobody has used are among them.
+fn given_by(conn: &Connection, sessions: &[String]) -> Result<Vec<String>> {
     if sessions.is_empty() || !is_prepared(conn)? {
         return Ok(Vec::new());
     }
@@ -115,8 +107,34 @@ pub(crate) fn end_given_by(
          JOIN given ON next.given_by = given.id) SELECT id FROM given",
         params![Json(sessions)],
     )?;
+    Ok(given.into_iter().map(|Id(id)| id).collect())
+}
+
+/// Every session of the device that has this one, as far as they end with each other.
+pub(crate) fn all_with(conn: &Connection, id: &str) -> Result<Vec<String>> {
+    let mut all = vec![first(conn, id)?];
+    all.extend(given_by(conn, &all)?);
+    Ok(all)
+}
+
+/// Whether one of those is bound to this key. A session was only ever given to who has the key.
+pub(crate) fn has_key(conn: &Connection, id: &str, key: &str) -> Result<bool> {
+    for one in all_with(conn, id)? {
+        if rows::proof_key_of_session(conn, &one)?.as_deref() == Some(key) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Ends all that these sessions gave, and says which that was.
+pub(crate) fn end_given_by(
+    conn: &Connection,
+    sessions: &[String],
+    now: DateTimeUtc,
+) -> Result<Vec<String>> {
     let mut ended = Vec::new();
-    for Id(id) in given {
+    for id in given_by(conn, sessions)? {
         if rows::revoke_session(conn, &id, now)? {
             ended.push(id);
         }

@@ -659,7 +659,7 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
         (
             "Tailscale, learned over SSH",
             inside_ssh("http://100.80.1.2:4773"),
-            true,
+            false,
         ),
         (
             "Tailscale's HTTPS, learned over SSH",

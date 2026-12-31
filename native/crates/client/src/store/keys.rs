@@ -203,7 +203,6 @@ impl Route {
             Way::Connect(machine) => machine.is_sure(),
             // One that was itself told where somebody could change it may be of another machine.
             Way::ByKey(by_key) if by_key.is_doubted() => false,
-            Way::ByKey(by_key) if by_key.is_sure() => true,
             _ => { self.session() }.is_some_and(|session| session.origin.starts_with("https:")),
         }
     }
@@ -811,8 +810,8 @@ impl Way {
     fn is_plain(&self) -> bool {
         match self {
             Self::Paired(session) => is_plain(&session.origin),
-            // See [`Route::is_sure`].
-            Self::ByKey(by_key) if by_key.is_sure() => false,
+            // See [`Route::is_sure`]. That an address was told over SSH says who had it then. What is
+            // said there without encryption may come from whoever has it since.
             Self::ByKey(by_key) => by_key.is_doubted() || is_plain(&by_key.session().origin),
             Self::Connect(machine) => !machine.is_sure(),
             Self::Shut(..) => false,

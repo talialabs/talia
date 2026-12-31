@@ -35,8 +35,8 @@ pub struct Found {
     /// anybody's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    /// With `held`: nobody in between could change it all the same, as it came over SSH. It is held so
-    /// that it is never used past Tailscale, and there nobody reads it.
+    /// With `held`: nobody in between could change it all the same, as it came over SSH. That is said of
+    /// the address alone: what is heard there counts by whether it is encrypted, as anywhere.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sure: bool,
 }

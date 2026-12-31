@@ -67,9 +67,30 @@ pub(crate) struct PutAway {
     /// The addresses, for which no session is asked again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) removed: Vec<String>,
-    /// The sessions that the server is still to be told of that they are over, by its names for them.
+    /// The sessions that the server is still to be told of that they are over.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) ends: Vec<String>,
+    pub(crate) ends: Vec<ToEnd>,
+}
+
+/// Only with the pairing that it came of: after another one it is over, or another device's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ToEnd {
+    /// What the server calls it.
+    pub(crate) session: String,
+    pub(crate) own: String,
+    pub(crate) pairing: String,
+}
+
+impl Learned {
+    /// None for one that was not given over SSH, which is not ended from here.
+    pub(crate) fn to_end(&self) -> Option<ToEnd> {
+        let given = self.given.as_ref()?;
+        Some(ToEnd {
+            session: given.session.clone(),
+            own: self.own.clone(),
+            pairing: self.pairing.clone(),
+        })
+    }
 }
 
 type All = BTreeMap<String, Of>;
@@ -149,7 +170,7 @@ impl Store {
         if away {
             of.put_away.removed.push(origin.to_owned());
             let gone = of.ways.extract_if(.., |one| one.found.origin == origin);
-            let gone = gone.filter_map(|one| Some(one.given?.session));
+            let gone = gone.filter_map(|one| one.to_end());
             of.put_away.ends.extend(gone);
         }
         self.write_learned(&mut all)
@@ -160,20 +181,26 @@ impl Store {
         let _lock = self.lock()?;
         let mut all = self.all_learned()?;
         if let Some(of) = all.get_mut(environment_id) {
-            of.put_away.ends.retain(|one| one != session);
+            of.put_away.ends.retain(|one| one.session != session);
         }
         self.write_learned(&mut all)
     }
 
-    /// What the server gave over SSH for its other addresses, before the way over SSH or the whole
-    /// server goes: then none of it is here any more, and the server is told so
-    /// ([`GivenOver::end_blocking`]). None: there is nothing. Read before that, as it goes with it.
+    /// The session over SSH and what the server gave with it for its other addresses, before that way or
+    /// the whole server goes: then none of it is here any more, and the server is told so
+    /// ([`GivenOver::end_blocking`]). None: it is not reached over SSH. Read before that, as it goes
+    /// with it.
     #[must_use]
     pub fn given_over_ssh(&self, environment_id: &str) -> Option<GivenOver> {
+        let all = self.read().ok()?;
+        let origins = all.of(environment_id)?.origins();
+        let own = origins.iter().find(|way| over_ssh(way))?;
         let mut ways = self.learned_ways(environment_id);
         ways.retain(|one| one.given.is_some());
-        (!ways.is_empty()).then(|| GivenOver {
+        Some(GivenOver {
             environment_id: environment_id.to_owned(),
+            // Without it the others are still ended.
+            session: self.open_way(environment_id, own),
             ways,
         })
     }
@@ -232,8 +259,7 @@ impl Store {
         let mut all = self.all_learned()?;
         let of = all.entry(environment_id.to_owned()).or_default();
         if of.put_away.removed.contains(&way.found.origin) {
-            let given = way.given.as_ref().map(|given| given.session.clone());
-            of.put_away.ends.extend(given);
+            of.put_away.ends.extend(way.to_end());
             self.write_learned(&mut all)?;
             return Ok(false);
         }
@@ -296,9 +322,12 @@ impl Store {
         let Some(of) = all.get_mut(&session.environment_id) else {
             return Ok(());
         };
-        let (before, now) = (of.ways.len(), session.token.digest());
+        let count = |of: &Of| of.ways.len() + of.put_away.ends.len();
+        let (before, now) = (count(of), session.token.digest());
         { &mut of.ways }.retain(|one| one.own != session.origin || one.pairing == now);
-        if of.ways.len() == before {
+        // The server would take the new one for another device, which ends all that this one has.
+        { &mut of.put_away.ends }.retain(|one| one.own != session.origin || one.pairing == now);
+        if count(of) == before {
             return Ok(());
         }
         self.write_learned(&mut all)
@@ -311,15 +340,15 @@ impl Store {
         let mut known = BTreeMap::new();
         let mut left = false;
         for (id, of) in &mut all {
-            of.ways.retain(|one| {
-                let way = (id.clone(), one.own.clone());
-                let now = known
-                    .entry(way)
-                    .or_insert_with(|| self.pairing(id, &one.own));
-                let is_its = now.as_ref().is_none_or(|now| *now == one.pairing);
+            let mut is_its = |own: &String, pairing: &String| {
+                let way = (id.clone(), own.clone());
+                let now = known.entry(way).or_insert_with(|| self.pairing(id, own));
+                let is_its = now.as_ref().is_none_or(|now| now == pairing);
                 left |= !is_its;
                 is_its
-            });
+            };
+            of.ways.retain(|one| is_its(&one.own, &one.pairing));
+            { &mut of.put_away.ends }.retain(|one| is_its(&one.own, &one.pairing));
         }
         if left {
             self.write_learned(&mut all)?;
@@ -524,7 +553,7 @@ mod tests {
             }),
             ..way(near, SSH, "made-up 1")
         };
-        assert!(store.given_over_ssh("a").is_none());
+        assert_eq!(store.given_over_ssh("a").expect("SSH").ways, []);
         assert!(store.keep_learned("a", &one).expect("written"));
         assert_eq!(store.learned_ways("a"), std::slice::from_ref(&one));
         let given = store.given_over_ssh("a").expect("one");
@@ -534,7 +563,7 @@ mod tests {
         assert_eq!(store.learned_ways("a"), []);
         let mut now = PutAway {
             removed: vec![near.to_owned()],
-            ends: vec!["given".to_owned()],
+            ends: vec![one.to_end().expect("over SSH")],
         };
         assert_eq!(store.put_away("a"), now);
         // It was on its way.
@@ -552,6 +581,44 @@ mod tests {
         assert_eq!(store.put_away("a"), PutAway::default());
         store.put_learned_away("a", near, true).expect("read");
         assert_eq!(store.put_away("a"), PutAway::default(), "there is none");
+        assert!(store.given_over_ssh("a").is_none());
+    }
+
+    #[test]
+    fn what_waits_for_its_end_goes_when_the_way_over_ssh_is_paired_anew() {
+        const SSH: &str = "http://0123456789abcdef.ssh.invalid";
+        let near = "https://desk.tail1234.ts.net";
+        // By this app, and by one from before, which is seen at the next start.
+        for by_this in [true, false] {
+            let (_folder, store) = begin();
+            store.add_way(&session("a", SSH)).expect("added");
+            let one = Learned {
+                given: Some(GivenBy {
+                    session: "given".to_owned(),
+                    by: "first".to_owned(),
+                }),
+                ..way(near, SSH, "made-up 1")
+            };
+            assert!(store.keep_learned("a", &one).expect("written"));
+            store.put_learned_away("a", near, true).expect("written");
+            // The same one, saved once more.
+            store.renew(&session("a", SSH)).expect("written");
+            store.settle().expect("settled");
+            assert_eq!(store.put_away("a").ends.len(), 1);
+            let anew = Session {
+                token: "made-up anew".into(),
+                ..session("a", SSH)
+            };
+            if by_this {
+                store.renew(&anew).expect("written");
+            } else {
+                store.renew_held(&anew).expect("written");
+                store.settle().expect("settled");
+            }
+            let now = store.put_away("a");
+            assert_eq!(now.ends, []);
+            assert_eq!(now.removed, [near], "the person said so");
+        }
     }
 
     #[test]

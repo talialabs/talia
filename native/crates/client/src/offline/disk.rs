@@ -573,4 +573,14 @@ impl Writer {
     pub(super) fn send(&self, job: Job) {
         let _ = self.jobs.send(job);
     }
+
+    /// Waits until all that was sent before the call is done.
+    pub(super) fn row(&self) -> impl FnOnce() + Send + 'static + use<> {
+        let jobs = self.jobs.clone();
+        move || {
+            let (done, written) = mpsc::channel();
+            let _ = jobs.send(Job::Written(done));
+            let _ = written.recv();
+        }
+    }
 }

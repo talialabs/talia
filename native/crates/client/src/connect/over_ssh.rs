@@ -137,15 +137,28 @@ impl OverSsh {
         ByKey::beside(&self.0.session, &self.0.device, found, yes, token)
     }
 
-    /// Has the session for `found`. All of it goes over `keys`, the connection inside of SSH.
+    /// Has the session for `found`.
     pub(super) async fn learns(&self, found: Found, keys: &Keys) -> Result<Learned, Unlearned> {
-        let device = &self.0.device;
-        // Made now if this device has none so far.
-        let key = device.key().await.map_err(|_| Unlearned::Later)?;
         let label = match found.kind() {
             Kind::Tailnet => "talia over SSH, for Tailscale",
             _ => "talia over SSH, for another address",
         };
+        let (token, given) = self.has_one(label, keys).await?;
+        Ok(Learned {
+            found,
+            own: self.0.saved.clone(),
+            pairing: self.0.session.token.digest(),
+            last: self.0.device.world().now(),
+            token,
+            given: Some(given),
+        })
+    }
+
+    /// A session for this device's key. All of it goes over `keys`, the connection inside of SSH.
+    async fn has_one(&self, label: &str, keys: &Keys) -> Result<(Token, GivenBy), Unlearned> {
+        let device = &self.0.device;
+        // Made now if this device has none so far.
+        let key = device.key().await.map_err(|_| Unlearned::Later)?;
         let wanted = json!({"ownKeyThumbprint": key.thumbprint(), "label": label});
         let code = asks_for_code(keys, wanted).await?;
         // One that does not say so would outlast the first.
@@ -156,14 +169,7 @@ impl OverSsh {
         let Ok(Some((token, session))) = redeemed else {
             return Err(gives_back(keys, &code).await);
         };
-        Ok(Learned {
-            found,
-            own: self.0.saved.clone(),
-            pairing: self.0.session.token.digest(),
-            last: device.world().now(),
-            token,
-            given: Some(GivenBy { session, by }),
-        })
+        Ok((token, GivenBy { session, by }))
     }
 
     /// The session, and what the server calls it.
@@ -183,18 +189,22 @@ impl OverSsh {
 /// How long the server is waited for at one address when these are ended.
 const TO_END: Duration = Duration::from_secs(10);
 
-/// What a server gave over SSH for its other addresses, taken from the store before that way or the
-/// whole server goes ([`crate::store::Store::given_over_ssh`]): the server is told that it is over.
+/// The session inside of SSH and what the server gave with it for its other addresses, taken from the
+/// store before that way or the whole server goes ([`crate::store::Store::given_over_ssh`]): the server
+/// is told that it is over.
 pub struct GivenOver {
     pub(crate) environment_id: String,
+    /// None: it could not be read.
+    pub(crate) session: Option<Session>,
     pub(crate) ways: Vec<Learned>,
 }
 
 impl GivenOver {
     /// Ends the session inside of SSH, and with it all that the server gave with it. It cannot end
     /// itself, so one of those does it: at the `door` that leads there over SSH, while there is one, or
-    /// at its own address. Where nobody is reached they end by themselves, thirty days after the
-    /// session over SSH was made at the latest. Waits: not for the thread that draws.
+    /// at its own address. Where there is none of them, one is had at the door for that alone. Where
+    /// nobody is reached they end by themselves, thirty days after the session over SSH was made at the
+    /// latest. Waits: not for the thread that draws.
     pub fn end_blocking(self, device: &DeviceKey, door: Option<&str>) {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -227,6 +237,17 @@ impl GivenOver {
                 ended.push(&given.by);
             }
         }
+        let (Some(session), Some(door)) = (&self.session, door) else {
+            return;
+        };
+        let its = session.token.digest();
+        let is_its = |one: &Learned| {
+            let given = one.given.as_ref();
+            one.pairing == its && given.is_some_and(|given| ended.contains(&&*given.by))
+        };
+        if !self.ways.iter().any(is_its) {
+            let _ = tokio::time::timeout(TO_END, end_alone(session, door, device, trust)).await;
+        }
     }
 
     fn route(&self, one: &Learned, door: Option<&str>, device: &DeviceKey) -> Option<Route> {
@@ -252,4 +273,53 @@ impl GivenOver {
         );
         Some(Route::learned(&one.found, at))
     }
+}
+
+/// Ends the `session` inside of SSH where nothing was given with it: with one that is made for that
+/// and ends with it. An older server gives none, and there it ends by itself.
+async fn end_alone(session: &Session, door: &str, device: &DeviceKey, trust: &Trust) -> Option<()> {
+    let at_door = |token: Token| Session {
+        origin: door.to_owned(),
+        token,
+        ..session.clone()
+    };
+    let inside = at_door(session.token.clone());
+    let own = OverSsh::of(&session.origin, &inside, Some(device))?;
+    let route = Route::paired_with(&session.origin, inside, Some(device));
+    let keys = Keys::alone(route, trust.clone());
+    let who = keys.who_is_there().await.ok()?;
+    if !who.capabilities.gives_over_ssh() {
+        return None;
+    }
+    let label = "talia over SSH, to end it";
+    let (token, given) = own.has_one(label, &keys).await.ok()?;
+    let one = at_door(Token::bound(&token, Ends::Unused));
+    let keys = Keys::alone(Route::paired_with(door, one, Some(device)), trust.clone());
+    let what = json!({"sessionId": given.by});
+    let asked = http::own_json(&keys, "/api/auth/clients/revoke", Some(what)).await;
+    asked.ok().map(|_| ())
+}
+
+/// What the server that gave this `session` gives for another of its addresses, as over SSH. For tests
+/// with a real server. `saved` is the address that the way over SSH is saved under.
+#[cfg(feature = "testing")]
+pub async fn given_by(
+    session: &Session,
+    saved: &str,
+    device: &DeviceKey,
+    origin: &str,
+) -> Option<Session> {
+    let route = Route::paired_with(saved, session.clone(), Some(device));
+    let keys = Keys::alone(route.clone(), Trust::default());
+    let giver = route.giver()?;
+    let found = Found {
+        origin: origin.to_owned(),
+        tailscale: false,
+        held: false,
+        sure: false,
+    };
+    let teaching = giver.asks_there(keys.trust(), &found, &Yes::new(true));
+    let learned = teaching.await.ok()?.learns(&keys).await.ok()?;
+    let opened = giver.learned(&learned, &Yes::default());
+    Some(opened.session().clone())
 }

@@ -2,7 +2,7 @@
 //! server's own rules for codes, for what they give and for its end.
 
 use serde_json::{Value, json};
-use talia_native_client::connect::{DeviceKey, learned_by, pair_by_address_blocking};
+use talia_native_client::connect::{DeviceKey, given_by, learned_by, pair_by_address_blocking};
 use talia_native_client::connection::WayOut;
 use talia_native_client::failure::Cause;
 use talia_native_client::time::millis;
@@ -309,4 +309,53 @@ async fn a_session_for_another_address_may_do_no_more_and_ends_with_the_device()
     for client in [&mut paired, &mut at_other, &mut again] {
         is_refused(client).await;
     }
+}
+
+/// The same with the plain session that this app has over SSH. When the machine is removed, it ends that
+/// one, and the server the other with it.
+#[tokio::test]
+async fn what_a_plain_session_gets_for_this_devices_key_ends_with_it() {
+    const SSH: &str = "http://0123456789abcdef.ssh.invalid";
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let first = server.pair().await;
+    // With an ordinary code, which the first one may make. That one stays.
+    let link = Pairing::parse(&server.new_pairing_url(&first).await).expect("a link");
+    let bystander = http::pair(&link).await.expect("a session");
+    assert!(!token_of(&first).starts_with("DPoP "));
+    let (_there, account) = signed_out(&home).await;
+    let key = account.device_key();
+    let other = server.origin.replace("127.0.0.1", "0.0.0.0");
+    let given = given_by(&first, SSH, &key, &other).await;
+    let given = given.expect("a session");
+    assert_eq!(given.origin, other);
+    assert!(token_of(&given).starts_with("DPoP "));
+    let mut client = opens(&given, &key);
+    is_connected(&mut client).await;
+    let its = own(&mut client).await;
+    let may = its["permissions"].as_array().or(its["scopes"].as_array());
+    let mut may: Vec<_> = { may.expect("its rights").iter() }
+        .map(|one| one.as_str().expect("a name").to_owned())
+        .collect();
+    let (_, mut before) = http::own_session(&first).await.expect("the first one");
+    before.retain(|one| one != "relay:configure");
+    before.sort();
+    may.sort();
+    assert_eq!(may, before);
+
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path());
+    let saved = Session {
+        origin: SSH.to_owned(),
+        ..first.clone()
+    };
+    store.save(&saved).expect("saved");
+    let ending = store.given_over_ssh(&first.environment_id).expect("SSH");
+    let door = server.origin.clone();
+    let ended = tokio::task::spawn_blocking(move || ending.end_blocking(&key, Some(&door)));
+    ended.await.expect("it ran");
+    is_refused(&mut client).await;
+    assert!(http::own_session(&first).await.is_err());
+    http::own_session(&bystander).await.expect("another one's");
 }

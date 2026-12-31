@@ -314,6 +314,11 @@ impl StandIn {
         }
     }
 
+    /// Takes back what it gave over SSH, and not what gave that.
+    pub fn end_given(&self) {
+        self.good.lock().expect("good").end_own(None);
+    }
+
     /// Takes back what it gave at this address (`host`), and nothing else.
     pub fn end_direct_at(&self, host: &str) {
         let signed = self.signed.lock().expect("signed").clone();

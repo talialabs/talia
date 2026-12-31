@@ -572,14 +572,20 @@ fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
 /// What the machine gave over SSH for its other addresses ends with that way, and with the machine.
 #[test]
 fn what_was_given_over_ssh_ends_with_it() {
-    for whole in [true, false] {
+    for (whole, tells) in [(true, true), (true, false), (false, true)] {
         let (mut stage, ssh, origin) = ssh_stage(|_| ());
         stage.there.gives_over_ssh.store(true, Ordering::SeqCst);
-        let (_near, _) = super::list::also_tells(&stage);
+        let _near = tells.then(|| super::list::also_tells(&stage));
+        // It is away, so SSH is used.
         let second = Door::to(&stage.there.machine);
         if !whole {
-            second.opens();
-            super::list::also_at(&stage, &second, TOKEN);
+            let way = Session {
+                origin: second.origin.clone(),
+                environment_id: MACHINE.to_owned(),
+                label: "Workshop".to_owned(),
+                token: TOKEN.into(),
+            };
+            stage.store().add_way(&way).expect("saved");
         }
         stage.ssh = Some((ssh.options(true), false));
         let mut runtime = stage.app();
@@ -587,9 +593,10 @@ fn what_was_given_over_ssh_ends_with_it() {
             over(runtime).as_ref() == Some(&origin)
         });
         runtime.state.use_unencrypted(MACHINE, true);
-        let store = stage.store();
+        let learned = stage.folder.path().join("app/learned.json");
         until(&mut runtime, "a session for the other address", |_| {
-            store.given_over_ssh(MACHINE).is_some()
+            let kept = std::fs::read_to_string(&learned).unwrap_or_default();
+            !tells || kept.contains("\"given\"")
         });
         if whole {
             runtime.update(|app, tx| app.remove_machine(MACHINE, tx));
@@ -601,7 +608,7 @@ fn what_was_given_over_ssh_ends_with_it() {
             let ended = stage.there.ended_ones.lock().expect("the ended ones");
             *ended == [super::super::stand_in::FIRST]
         });
-        assert!(store.given_over_ssh(MACHINE).is_none());
+        until(&mut runtime, "nothing is kept", |_| !learned.exists());
     }
 }
 
