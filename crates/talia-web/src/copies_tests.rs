@@ -48,7 +48,11 @@ fn a_copy_is_kept_for_one_state_of_its_file() {
     assert!(second.kept().is_none(), "of the file as it was");
     // It takes the place of the other one.
     second.keep(b"").expect("kept");
-    assert_eq!(second.kept().as_deref(), Some(&b""[..]), "that there is none");
+    assert_eq!(
+        second.kept().as_deref(),
+        Some(&b""[..]),
+        "that there is none"
+    );
     assert_eq!(names(&folder), ["one.png"]);
 }
 
@@ -72,7 +76,8 @@ fn copies_go_with_their_files_and_with_time() {
         fs::write(&path, name).expect("a file");
         path
     };
-    let (gone, changed, unseen, seen) = (file("gone"), file("changed"), file("unseen"), file("seen"));
+    let (gone, changed, unseen, seen) =
+        (file("gone"), file("changed"), file("unseen"), file("seen"));
     for (path, now) in [(&gone, NOW), (&changed, NOW), (&unseen, NOW), (&seen, NOW)] {
         job(&folder, path, now).keep(b"small").expect("kept");
     }

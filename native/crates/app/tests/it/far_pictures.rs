@@ -20,8 +20,8 @@ use crate::window::{actions, main_of};
 use crate::{goes_on, later, scene_in, settle};
 
 /// Another computer in the home network, and a server on this one.
-const FAR: &str = "http://192.168.1.20:3773";
-const NEAR: &str = "http://127.0.0.1:3773";
+pub(crate) const FAR: &str = "http://192.168.1.20:3773";
+pub(crate) const NEAR: &str = "http://127.0.0.1:3773";
 
 /// So many messages with a picture each, `shot-0` the oldest.
 const PICTURES: usize = 24;
@@ -40,7 +40,7 @@ fn place(id: &str) -> usize {
 }
 
 /// A thread of [`PICTURES`] pictures from a server at `origin`, opened at its end.
-fn opened(origin: &str) -> Runtime<App> {
+pub(crate) fn opened(origin: &str) -> Runtime<App> {
     opened_in(origin, TALL)
 }
 

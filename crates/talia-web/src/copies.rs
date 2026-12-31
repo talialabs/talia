@@ -74,9 +74,8 @@ pub(crate) async fn small(web: &Web, path: &Path, info: &Metadata, fit: Fit) -> 
         path.as_os_str().as_bytes(),
     ]
     .join(&0);
-    let name: String = { Sha256::digest(&named).iter() }
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = Sha256::digest(&named);
+    let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     let env = web.env.get();
     let job = Job {
         path: path.to_owned(),
@@ -143,7 +142,10 @@ impl Job {
     /// Makes it and keeps it, also that there is none.
     fn make(&self) -> Vec<u8> {
         // The file that was looked at, and not another that has its name by now.
-        let is_same = |file: &File| file.metadata().is_ok_and(|now| revision(&now) == self.revision);
+        let is_same = |file: &File| {
+            file.metadata()
+                .is_ok_and(|now| revision(&now) == self.revision)
+        };
         let Some(file) = File::open(&self.path).ok().filter(is_same) else {
             return Vec::new();
         };

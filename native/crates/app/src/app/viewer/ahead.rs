@@ -315,7 +315,7 @@ impl Main {
     /// Whether the server is this computer's: what is got early takes nobody's line. An address of
     /// a home network is not taken for that: a VPN gives the same ones, over any line. There is a
     /// way in use from the first connection on; before it nothing is got ahead anyway.
-    fn is_on_this_computer(&self) -> bool {
+    pub(in crate::app) fn is_on_this_computer(&self) -> bool {
         let way = self.view.way.as_ref();
         way.is_none_or(|way| routes::Kind::of(&way.saved) == routes::Kind::Loopback)
     }

@@ -55,11 +55,12 @@ pub(crate) fn lined(
         if gone(&one.source, seen, beside, cwd) {
             return Some((stand(), told(&one.alt, most)));
         }
-        let image = seen.picture(&viewer::kept(beside, &one.source));
+        let key = viewer::kept(beside, &one.source);
+        let image = seen.picture(&key);
         let here = image.filter(|image| image.is_ready());
         let (image, (width, height)) = if let Some(image) = here {
             let [width, height] = image.size()?;
-            (image.clone(), sides((width, height)))
+            (image.clone(), sides(main.own_size(&key, (width, height))))
         } else {
             if !viewer::pictured(&one.source, cwd) {
                 return None;

@@ -313,6 +313,129 @@ async fn a_part_of_a_video_says_of_which_state_it_is() {
     assert_ne!(now, first);
 }
 
+/// The room that the app on another machine has for a picture; talia's own.
+#[tokio::test]
+async fn a_picture_is_sent_as_large_as_it_is_asked_for() {
+    const SENT: &str = "root-00000000-0000-4000-8000-000000000001";
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = fs::canonicalize(dir.path()).expect("its real path");
+    let root = root.to_str().expect("a UTF-8 path");
+    for folder in ["proj", "tree", "home", "base/userdata/attachments"] {
+        fs::create_dir_all(Path::new(root).join(folder)).expect("a folder");
+    }
+    let files = FilesUnder {
+        store: known(root).await,
+        home: format!("{root}/home"),
+    };
+    let server = Server::start_at(&Path::new(root).join("base"), None, &[&files]).await;
+    let named = Path::new(root).join("proj/shot.png");
+    let sent = Path::new(root).join(format!("base/userdata/attachments/{SENT}.png"));
+    fs::write(&named, noise(600, 1)).expect("a picture");
+    fs::write(&sent, noise(600, 2)).expect("a picture");
+    let whole = |path: &Path| fs::read(path).expect("the picture");
+
+    let ask = async |resource: &Value, fit: Value| {
+        let mut payload = json!({ "resource": resource });
+        if !fit.is_null() {
+            payload["fit"] = fit;
+        }
+        let request = RpcRequest::local("assets.createUrl", payload);
+        let answer = server.app.rpc.call(request).await.expect("a URL");
+        let size = &answer["imageDimensions"];
+        assert_eq!(
+            *size,
+            json!({ "width": 600, "height": 600 }),
+            "its own size"
+        );
+        answer["relativeUrl"].as_str().expect("a URL").to_owned()
+    };
+    let width = |body: &[u8]| u32::from_be_bytes(body[16..20].try_into().expect("a header"));
+    let room = json!({ "width": 300, "height": 400 });
+    let of_named = json!({ "_tag": "media-file", "threadId": "root", "path": named });
+    let of_sent = json!({ "_tag": "attachment", "attachmentId": SENT });
+    for (resource, path) in [(&of_named, &named), (&of_sent, &sent)] {
+        // As before for who does not ask, or asks for what is no room.
+        for fit in [
+            Value::Null,
+            json!("small"),
+            json!({ "width": 0, "height": 9 }),
+        ] {
+            let url = ask(resource, fit).await;
+            assert_eq!(server.get(&url).await.body, whole(path));
+        }
+        let url = ask(resource, room.clone()).await;
+        let small = server.get(&url).await;
+        assert_eq!((small.status, width(&small.body)), (200, 300));
+        assert!(small.body.len() < whole(path).len() / 2);
+        assert_eq!(small.headers["content-type"], "image/png");
+        assert_eq!(small.headers["cache-control"], "private, max-age=3600");
+        assert_eq!(small.headers["x-content-type-options"], "nosniff");
+        // Again, from what is kept, and by its tag.
+        assert_eq!(server.get(&url).await.body, small.body);
+        let tag = [("if-none-match".to_owned(), small.headers["etag"].clone())];
+        let same = server.send("GET", &url, &tag, Vec::new(), false).await;
+        assert_eq!((same.status, same.body.len()), (304, 0));
+        // A part is one of the whole file.
+        let part = [("range".to_owned(), "bytes=0-9".to_owned())];
+        let part = server.send("GET", &url, &part, Vec::new(), false).await;
+        assert_eq!((part.status, part.body), (206, whole(path)[..10].to_vec()));
+    }
+    let kept = Path::new(root).join("base/caches/small-pictures");
+    let count = || fs::read_dir(&kept).expect("the copies").count();
+    assert_eq!(count(), 2);
+
+    // A download is never a copy.
+    let mut saved = of_named.clone();
+    saved["disposition"] = "attachment".into();
+    let request = json!({ "resource": saved, "fit": room });
+    let request = RpcRequest::local("assets.createUrl", request);
+    let answer = server.app.rpc.call(request).await.expect("a URL");
+    let url = answer["relativeUrl"].as_str().expect("a URL");
+    assert_eq!(server.get(url).await.body, whole(&named));
+
+    // The room is part of what is signed.
+    let url = ask(&of_named, room.clone()).await;
+    let (claims, rest) = url
+        .strip_prefix("/api/assets/")
+        .and_then(|rest| rest.split_once('.'))
+        .expect("a token");
+    let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let read = engine.decode(claims).expect("base64");
+    let larger = String::from_utf8(read).expect("JSON").replace("300", "299");
+    let forged = format!("/api/assets/{}.{rest}", engine.encode(larger));
+    assert_eq!(server.get(&forged).await.status, 404);
+
+    // The copy that is here is not handed out once the file may not be read, nor of an older state.
+    fs::write(&sent, noise(600, 3)).expect("another one");
+    let of_sent = ask(&of_sent, room).await;
+    let small = server.get(&of_sent).await.body;
+    assert_eq!(width(&small), 300);
+    assert_eq!(count(), 2, "it took the place of the old one");
+    fs::rename(&named, Path::new(root).join("proj/other.png")).expect("moved");
+    assert_eq!(server.get(&url).await.status, 404);
+    fs::write(&named, noise(600, 1)).expect("one with its name");
+    assert_eq!(server.get(&url).await.status, 404, "but not that file");
+}
+
+/// A grey picture that hardly gets smaller by packing.
+fn noise(side: u32, seed: u32) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, side, side);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut last = seed;
+    let pixels: Vec<u8> = (0..side * side)
+        .map(|_| {
+            last = last.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff;
+            last.to_be_bytes()[1]
+        })
+        .collect();
+    let mut writer = encoder.write_header().expect("a header");
+    writer.write_image_data(&pixels).expect("its pixels");
+    writer.finish().expect("its end");
+    file
+}
+
 /// The steps of files-cases.json: what is changed after a URL was issued is
 /// checked again when it is fetched, and a page's revision follows its files.
 async fn changes(server: &Server, root: &str, here: &dyn Fn(&Value) -> Value) -> Vec<String> {

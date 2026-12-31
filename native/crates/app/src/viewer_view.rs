@@ -37,7 +37,9 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let entry = open.entry();
     let room = Room::of(window);
     let drawn = open.drawn(room);
-    let frame = drawn.map_or(STATE.0.min(room.wide), |drawn| drawn.frame[0]);
+    let coming = || main.viewed_meanwhile().filter(|_| !open.tile().failed());
+    let frame = { drawn.or_else(|| coming().map(|(_, own)| Drawn::fitted(own, room))) }
+        .map_or(STATE.0.min(room.wide), |drawn| drawn.frame[0]);
     let wide = frame.max(BAR.min(room.wide));
     let copied = match &entry.origin {
         Origin::Diagram { source, .. } => code_blocks_view::diagram(look, source, 1.0),
@@ -525,7 +527,19 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
             room,
         )
         .role("alert"),
-        _ => said("Loading image\u{2026}", room).role("status"),
+        _ => match main.viewed_meanwhile() {
+            // As large as the file will be, which takes its place.
+            Some((pixels, own)) => {
+                let [width, height] = Drawn::fitted(own, room).size;
+                el().key("picture-coming")
+                    .role("status")
+                    .label("Loading image\u{2026}")
+                    .size(width, height)
+                    .radius(12.0)
+                    .pixels_fit(pixels, SurfaceFit::Fill)
+            }
+            None => said("Loading image\u{2026}", room).role("status"),
+        },
     }
 }
 

@@ -4568,15 +4568,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 `app/src/app/picture_shelf.rs`.
 
 - A picture of a message, an answer or a step is asked for when its row comes onto the screen (`media::in_sight`), as a
-  browser does with `loading="lazy"`; the web app's server makes no smaller copies either. One that nobody comes near is
+  browser does with `loading="lazy"`; what is got is the file, or a smaller copy of it (below). One that nobody comes near is
   never got, and side chats look only at what is on the screen. An answer with several gets them together, where a
   browser goes by each picture.
 - A row says that it is on the screen only once it was drawn: 0.1 s after the thread is here, 0.2 to 0.6 s on a computer
   that is busy. So a thread that opens at its end asks for the pictures of its last rows as it comes
   (`get_pictures_at_end`, three at most), as far up as the guessed heights of the rows (`thread::estimate`) say that they
   are sure to show. Not above a page or a card whose height nobody knows, not where it opens somewhere else (where it was
-  left, at the last message, at a search's find), and not in a pane that has shown no conversation yet. `assets.createUrl`
-  itself never waits behind the thread's data: its answer takes one way there and back.
+  left, at the last message, at a search's find), and not in a pane that has shown no conversation yet. The answer to
+  `assets.createUrl` seldom waits behind the thread's data: at 62 ms there and back it took 0.07 to 0.08 s in nearly all
+  runs, and 0.31 s once, with four apps on one core.
 - What is got ahead goes by whose line it is (`viewer/ahead.rs`), by the rows of the thread, because the list makes its
   rows half a window ahead only. The web app's list makes them 250 to 375 points ahead, and its pictures with them.
 - From a server on this computer (the way in use is `Kind::Loopback`): the eight nearest above and below, two at a
@@ -4598,6 +4599,22 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - The files stay in memory for all panes of a server, 96 MB of them; the pixels go with the thread. So a thread that is
   opened again asks for none of its attachments. A file of the host is shown as it was last, and got again only when
   `fileRevision` is another one. Nothing of this is on the disk: after a start of the app all are got once.
+
+### Smaller copies
+
+`app/src/app/viewer/sized.rs`; the server's side is `crates/talia-web/src/copies.rs`.
+
+- From a server on another computer the pictures of sent messages, of answers and of files that a step looked at are asked
+  for with `fit`, talia's own field beside `resource` in `assets.createUrl`: 1200 by 768 pixels for a sent one (what the
+  app made of the file anyway), and for the others 480 points times the pixels to a point, 960 at least. An older server
+  and T3 Code's drop the field and send the file, and all is as before.
+- Whether a copy came shows in its size: the answer to `assets.createUrl` says how large the file's picture is. Everything
+  that goes by a picture's size (its shape in the conversation, a picture among words) goes by that one.
+- The viewer, "Save image", "Copy image" and "Add to chat" get the file. Until it is there the viewer shows the small one,
+  as large as the file will be. "Copy image" of a copy is therefore a row of the app's own menu, and tells when it is done.
+- A window that goes to a screen with more pixels, or is enlarged, gets the pictures of answers again that are too coarse
+  for it; the coarse ones stay until then. Never for fewer pixels.
+- Not so: a server on this computer (its files take nobody's line), the pictures in the output of a tool, videos.
 
 ## Pictures that move, and formats
 

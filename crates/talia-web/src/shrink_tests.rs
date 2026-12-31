@@ -153,7 +153,11 @@ fn colours_of_a_list_become_colours() {
 fn what_it_says_of_its_colours_and_its_way_up_goes_along() {
     let exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
     let gamma = png::ScaledFloat::new(0.5);
-    let mut file = png((64, 32), |encoder| encoder.set_source_gamma(gamma), |_, _| [7]);
+    let mut file = png(
+        (64, 32),
+        |encoder| encoder.set_source_gamma(gamma),
+        |_, _| [7],
+    );
     // Before the pixels: after the signature, the header and the gamma.
     let mut chunk = Vec::new();
     chunk.extend(u32::try_from(exif.len()).expect("short").to_be_bytes());
@@ -178,10 +182,19 @@ fn what_cannot_be_shrunk_is_sent_as_it_is() {
     assert!(small(&file, 200, 200).is_none(), "it is no larger");
     assert!(small(b"\xff\xd8\xff\xe0 no PNG", 100, 100).is_none());
     assert!(small(b"", 100, 100).is_none());
-    assert!(small(&file[..file.len() / 2], 100, 100).is_none(), "half of one");
-    assert!(small(&file[..file.len() - 12], 100, 100).is_none(), "no end");
-    let moving = |encoder: &mut Encoder<'_, _>| encoder.set_animated(1, 0).expect("frames");
-    let moving = png((200, 200), moving, |_, _| [1]);
+    assert!(
+        small(&file[..file.len() / 2], 100, 100).is_none(),
+        "half of one"
+    );
+    assert!(
+        small(&file[..file.len() - 12], 100, 100).is_none(),
+        "no end"
+    );
+    let moving = png(
+        (200, 200),
+        |encoder| encoder.set_animated(1, 0).expect("frames"),
+        |_, _| [1],
+    );
     assert!(small(&moving, 100, 100).is_none(), "it moves");
     // Its header alone says that it comes in passes.
     let mut passes = file.clone();

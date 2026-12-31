@@ -151,6 +151,27 @@ pub fn ask(attachment: &str) -> Call {
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 
+/// The same question for a picture that is shown with at most so many pixels: a server that can make
+/// one sends a copy with no more of them, every other one the file.
+#[must_use]
+pub fn in_room(mut call: Call, (width, height): (u32, u32)) -> Call {
+    call.payload["fit"] = json!({ "width": width, "height": height });
+    call
+}
+
+/// How large the picture of the file is that the server speaks of, as it is seen upright.
+#[must_use]
+pub fn own_size(answer: &Value) -> Option<(u32, u32)> {
+    let side = |name| u32::try_from(answer["imageDimensions"][name].as_u64()?).ok();
+    side("width").zip(side("height"))
+}
+
+/// Whether a picture of this size is a copy with fewer pixels of one of its `own`.
+#[must_use]
+pub fn is_copy(size: (u32, u32), own: (u32, u32)) -> bool {
+    size != own && size.0 <= own.0 && size.1 <= own.1
+}
+
 /// Asks where the document of an MCP app can be got, for the one frame `document` (a UUID): the
 /// server puts into it what it runs on, and its answer has a [`proof`] of that.
 #[must_use]
@@ -223,5 +244,19 @@ mod tests {
             [true, false]
         );
         assert_eq!(ask("a").payload["resource"]["attachmentId"], "a");
+    }
+
+    #[test]
+    fn a_copy_is_told_from_the_file_by_its_size() {
+        let asked = in_room(ask("a"), (960, 480));
+        assert_eq!(asked.payload["fit"], json!({"width": 960, "height": 480}));
+        assert_eq!(asked.payload["resource"], ask("a").payload["resource"]);
+        let answer = json!({"imageDimensions": {"width": 1600, "height": 1000}});
+        let own = own_size(&answer).expect("its size");
+        assert!(is_copy((960, 600), own));
+        assert!(!is_copy(own, own), "an older server sends the file");
+        assert!(!is_copy((1000, 1600), own), "another one by now");
+        assert!(is_copy((960, 1), (3000, 1)));
+        assert_eq!(own_size(&json!({"relativeUrl": "/a"})), None);
     }
 }

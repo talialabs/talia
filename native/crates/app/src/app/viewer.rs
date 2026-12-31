@@ -4,6 +4,7 @@
 
 mod ahead;
 mod closer;
+mod sized;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -189,6 +190,8 @@ pub struct Seen {
     coming: Vec<(String, Image)>,
     /// A video's or sound's address that is to be opened now.
     opening: Option<String>,
+    /// A picture that is to go to the clipboard once it is read.
+    copying: Option<Image>,
     /// How wide the row of a message with pictures is, by [`kept`] and the message's id.
     rooms: HashMap<String, f32>,
     /// What is on the screen of what names or brings pictures (`media::in_sight`).
@@ -206,6 +209,8 @@ pub struct Seen {
     held: HashSet<String>,
     /// What is near the screen with pictures that may not have been asked for.
     near: ahead::Near,
+    /// How many pixels a point has on its screen, the zoom counted in; 0 before that is known.
+    sharp: u32,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -224,6 +229,8 @@ struct Written {
     mark: Option<Mark>,
     /// The server's word for the file's state, of the one that is shown.
     revision: Option<String>,
+    /// How large the file's picture is, as the server says: what is here can be a copy.
+    own: Option<(u32, u32)>,
 }
 
 /// The pictures of a tool call: the file it looked at and those it answered with. `fetched` is
@@ -1017,7 +1024,7 @@ impl Main {
         if let Some((path, relative)) = self.host_path(beside, &origin)
             && let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned)
         {
-            let of = Key::File(thread.clone(), path.clone());
+            let of = self.answer_key(&thread, &path);
             let (file, revision) = self.shelf.get(&of).unzip();
             let written = Written {
                 beside: beside.map(str::to_owned),
@@ -1026,6 +1033,7 @@ impl Main {
                 relative,
                 mark: self.view_of(beside).and_then(pictures::written_mark),
                 revision: revision.flatten(),
+                own: None,
             };
             self.seen.files.insert(key.clone(), written);
             // Shown as it was last, until the server says that it is another now.
@@ -1069,7 +1077,8 @@ impl Main {
             return;
         };
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
-        let of = Key::File(written.thread.clone(), written.path.clone());
+        let call = self.in_answer(call);
+        let of = self.answer_key(&written.thread, &written.path);
         // Not the open thread: that one can be a draft, and this one is opened again after it.
         let kept = self.shelf_of();
         self.call(call, move |main, answer| {
@@ -1113,6 +1122,7 @@ impl Main {
         let revision = answer["fileRevision"].as_str().map(str::to_owned);
         let shown = matches!(self.seen.answers.get(key), Some(Answer::Ready(_)));
         let written = self.seen.files.get_mut(key)?;
+        written.own = attached::own_size(answer);
         if shown && revision.is_some() && written.revision == revision {
             return None;
         }

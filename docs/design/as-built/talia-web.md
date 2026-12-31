@@ -40,6 +40,15 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   ranges, validators, the scroll script of previewed pages and the escape
   script of fullscreen HTML. `github-media` is for pictures of a
   private pull request (below).
+- Smaller copies of pictures (`copies.rs`, `shrink.rs`), only for a client that asks `assets.createUrl` for one with
+  `fit: {width, height}` beside `resource`; T3 Code's web app never does. The room is signed into the address. The right
+  to the file is checked at each request, before a kept copy is looked for. Only from PNG, and lossless again: no other
+  format is made smaller without being made worse. The rest is sent whole: other formats, animated and interlaced PNG,
+  files under 100 KB or over 64 MB, more than 40 million pixels, and a copy that came out no smaller than its file.
+  A picture is read row by row, so its size costs no memory; the limits are looked at before anything is unpacked.
+  Two are made at a time; who waits longer than a second gets the file. Copies are kept in `caches/small-pictures`
+  of the state folder, 64 MB of them, a week after they were last sent, and only as long as the file is the same: a copy
+  begins with the revision and the path of what it was made from. The sweep of uploads clears the rest.
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the

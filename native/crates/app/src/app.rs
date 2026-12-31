@@ -2151,6 +2151,17 @@ impl Main {
         });
         // A file's page and a pull request's have pictures too.
         self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        let scale = tx.scale();
+        self.every_pane(|main| {
+            main.see_scale(scale);
+            if let Some(image) = main.take_copied() {
+                tx.copy_image_then(&image, |app: &mut App, copied, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        crate::viewer_view::tell_copied(main, copied);
+                    }
+                });
+            }
+        });
         self.get_pictures_ahead(now);
         if !tx.window_visible() {
             self.pause_players(true);

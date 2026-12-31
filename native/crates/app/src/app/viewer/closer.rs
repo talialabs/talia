@@ -97,6 +97,12 @@ impl Drawn {
         }
     }
 
+    /// Of a picture that is not enlarged.
+    #[must_use]
+    pub fn fitted((wide, high): (f32, f32), room: Room) -> Self {
+        Self::of([wide, high], false, 1.0, room)
+    }
+
     #[must_use]
     pub fn can_zoom_in(&self) -> bool {
         self.zoom < MOST

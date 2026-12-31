@@ -255,7 +255,11 @@ fn encode<const N: usize>(
     info.srgb = of.srgb.filter(|_| of.icc_profile.is_none());
     info.exif_metadata.clone_from(&of.exif_metadata);
     let kept = info.color_type.samples();
-    let data: Vec<u8> = pixels.iter().flat_map(|one| &one[..kept]).copied().collect();
+    let data: Vec<u8> = pixels
+        .iter()
+        .flat_map(|one| &one[..kept])
+        .copied()
+        .collect();
     let mut file = Vec::new();
     let mut encoder = Encoder::with_info(&mut file, info).ok()?;
     encoder.set_deflate_compression(DeflateCompression::Level(6));
