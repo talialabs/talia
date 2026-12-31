@@ -79,8 +79,8 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, and of the composer are done,
-  385 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, of the composer, of pull requests and of the side panels are done,
+  337 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -108,7 +108,11 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
   the round button that sends, which each style draws its own way, and "Resume thread" in its place;
   "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
-  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected.
+  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected; what lies
+  on a dark ground over a picture or a page; switches of words (`Aa`, `.*`, the drawing tools), which
+  are a choice; the reviewers' button of a pull request, whose words wrap.
+- A `help` that is set after `build` is read aloud too, but not where it begins with the name or is a
+  part of it. Give the button its own (`.help()` before `build`) where that must be said.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## Badges and keys

@@ -13,6 +13,7 @@ use talia_native_client::pull_need::Need;
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::Layer;
 use talia_native_client::time::Millis;
+use talia_native_parts::link;
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
@@ -175,17 +176,15 @@ pub(crate) fn chip(look: &Look, main: &Main, one: &Entry) -> Option<El> {
     let key = format!("pull-stack:{}", one.key());
     let (anchor, about) = (key.clone(), one.clone());
     let (number, position, size) = (stack.number, stack.position, stack.size);
-    let button = row()
-        .key(key.clone())
-        .role("button")
-        .focusable(true)
-        .label(format!("Stack {number}, layer {position} of {size}"))
+    let button = link::Link::new(format!("{position}/{size}"))
+        .name(format!("Stack {number}, layer {position} of {size}"))
+        .tone(link::Tone::Muted)
+        .font(TINY)
+        .icon(&icons::LAYERS)
+        .icon_size(12.0)
         .help(format!("View stack #{number}, layer {position} of {size}"))
-        .gap(4.0)
-        .px(4.0)
-        .radius(5.0)
-        .items_center()
-        .hover_fill(look.hover)
+        .build(look.paint())
+        .key(key.clone())
         .opens_list(
             is_open(main, Dropdown::Stack, &key),
             "pull-menu",
@@ -195,9 +194,7 @@ pub(crate) fn chip(look: &Look, main: &Main, one: &Entry) -> Option<El> {
             act(app, |main| {
                 main.toggle_pull_row_menu(Dropdown::Stack, &anchor, &about);
             });
-        })
-        .child(icon(&icons::LAYERS, 12.0).color(look.muted))
-        .child(small(format!("{position}/{size}"), look.muted));
+        });
     Some(pane_view::opens(main, &key, button))
 }
 
