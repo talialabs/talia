@@ -214,16 +214,17 @@ pub struct Machine {
     pub port: u16,
     /// Keeps the port for this machine. Else the system gives it to another test that runs beside
     /// this one, and an update finds it taken.
-    _held: tokio::net::TcpSocket,
+    _held: Option<tokio::net::TcpSocket>,
 }
 
 /// A port that the system gives to nobody else while the socket is there. Who names it can listen
-/// on it (Linux), as the socket itself never does.
-fn held_port() -> (u16, tokio::net::TcpSocket) {
+/// on it, as the socket itself never does. Only Linux allows that: elsewhere the port is let go of.
+fn held_port() -> (u16, Option<tokio::net::TcpSocket>) {
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.set_reuseaddr(true).unwrap();
     socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
-    (socket.local_addr().unwrap().port(), socket)
+    let port = socket.local_addr().unwrap().port();
+    (port, cfg!(target_os = "linux").then_some(socket))
 }
 
 /// An account that does what it is asked, and notes it.
