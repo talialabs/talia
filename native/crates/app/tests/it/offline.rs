@@ -752,3 +752,15 @@ fn the_window_seen_again_and_another_network_wake_the_connection() {
     runtime.state.network_changed(wifi);
     assert_eq!(wakes(&runtime).len(), 5);
 }
+
+/// The kit gives a button an empty description, which would take the place of its help.
+#[test]
+fn what_switching_a_server_off_does_is_read_aloud_at_its_button() {
+    let mut runtime = scene("offline-long");
+    crate::stands(&mut runtime);
+    let nodes = runtime.accessibility_tree().nodes;
+    let found = { nodes.iter() }.find(|(_, node)| node.label() == Some("Disconnect server"));
+    let (_, node) = found.expect("the button");
+    let said = node.description().unwrap_or_default();
+    assert!(said.starts_with("Hide this server's threads."), "{said}");
+}

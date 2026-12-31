@@ -51,13 +51,13 @@ Those made by hand come down to five forms:
 | an icon alone, a square of 16 to 32 | 174 | `IconButton`, `Ghost` |
 | words, often with an icon or an arrow; a ground under the pointer | 98 | `Button`, `Ghost` or `GhostMuted` |
 | words with a line around them, or on a ground | 34 | `Button`, `Outline` or `Secondary` |
-| words alone, without room around them | 39 | none yet |
+| words alone, without room around them | 39 | `Link` |
 | a whole row, a card, a heading or a picture that is pressed | 139 | no button: a later part |
 
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings are done, 452 by hand are left in all.
+- They are moved area by area; the small ones of the settings and of the sidebar and its lists are done, 434 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -74,6 +74,15 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
   ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
+- `Link` is the web app's `InlineButton`: no room, no ground, a line under the words while the pointer
+  is there, all at once. It takes the font of the words around it. `ink` and `icon_color` are for a sign
+  whose colours are a state, as a pull request's number in a row of the list.
+- A button on a row that has the tab's or the row's own stop of the keyboard says `.focusable(false)`
+  after `build`: the part is one otherwise.
+- Still by hand on purpose, beside whole rows and cards: what a thread's row shows under the pointer
+  (Snooze, Settle, Unpin, Discard draft), which on the web is a kind of its own without a ground; signs
+  that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
+  the project filter, which shows the projects' own icons.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## A new part

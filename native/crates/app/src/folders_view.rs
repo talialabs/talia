@@ -11,6 +11,7 @@ use talia_native_client::glance::Shown;
 use talia_native_client::row_layout::Layout;
 use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::{fold, list};
 
 use crate::app::drag::DISTANCE;
@@ -173,16 +174,12 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         ));
     let new = {
         let folder = Arc::clone(folder);
-        el().key("folder-new")
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .role("button")
-            .focusable(true)
+        IconButton::new(&icons::PLUS, format!("New thread in {name}"))
+            .size(Square::Xs)
+            .variant(Variant::GhostMuted)
+            .build(look.paint())
+            .key("folder-new")
             .press_on_return()
-            .label(format!("New thread in {name}"))
-            .hover_fill(look.hover)
-            .child(icon(&icons::PLUS, 14.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| app.new_in_folder(&folder, tx))
     };
     // Over the count, left of the chevron.
