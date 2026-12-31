@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::SIZE;
-use talia_native::app::App;
+use talia_native::app::{App, Main, Server};
 use talia_native::viewer_scenes::serve;
 use talia_native_client::client::InUse;
 use talia_native_client::connection::State;
@@ -69,23 +69,61 @@ fn opened_with(
     let mut runtime = scene_in("sent-pictures", size, goes_on);
     let sent: Item = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
     runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.view.way = Some(InUse {
-            saved: origin.to_owned(),
-            origin: origin.to_owned(),
-            refused: Vec::new(),
-            pairs: false,
-        });
-        main.open_thread("t3");
-        let mut view = main.view.clone();
-        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
-        thread.id = "t3".to_owned();
-        thread.items = items(&sent).into();
-        view.thread = Some(Arc::new(thread));
-        main.show_at_once(view);
+        arrives(
+            app.main_mut().expect("the main screen"),
+            origin,
+            items(&sent),
+        );
     });
     settle(&mut runtime);
     runtime
+}
+
+/// The thread is opened, and the server at `origin` sends it.
+fn arrives(main: &mut Main, origin: &str, items: Vec<Arc<Item>>) {
+    main.view.way = Some(InUse {
+        saved: origin.to_owned(),
+        origin: origin.to_owned(),
+        refused: Vec::new(),
+        pairs: false,
+    });
+    main.open_thread("t3");
+    let mut view = main.view.clone();
+    let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+    thread.id = "t3".to_owned();
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+/// Which of twelve pictures are asked for as the thread comes, before anything of it is drawn, in
+/// their order. `turn` is done to the app and the messages before.
+fn asked_undrawn(
+    origin: &str,
+    size: (f32, f32),
+    turn: impl FnOnce(&mut Main, &mut Vec<Arc<Item>>),
+) -> Vec<usize> {
+    let mut runtime = scene_in("sent-pictures", size, goes_on);
+    let sent = sent_in(main_of(&runtime).view.thread.as_ref().expect("a thread"));
+    let mut asked = Vec::new();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut items = twelve_pictures(&sent, "shot");
+        turn(main, &mut items);
+        arrives(main, origin, items);
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scene has no server");
+        };
+        let id = |action: &Action| match action {
+            Action::Call { call, .. } if call.method == "assets.createUrl" => {
+                let id = call.payload["resource"]["attachmentId"].as_str()?;
+                id.starts_with("shot-").then(|| place(id))
+            }
+            _ => None,
+        };
+        asked = actions.iter().filter_map(id).collect();
+    });
+    asked
 }
 
 /// The places of the pictures that were asked for so far, in their order.
@@ -467,4 +505,48 @@ fn two_panes_with_the_same_pictures_both_get_them() {
     // Also those that waited for room, which the second pane finds by its own rows.
     let empty = empty_on_screen(&runtime, TALL.1);
     assert!(empty.is_empty(), "{empty:?}");
+}
+
+#[test]
+fn what_an_opened_thread_ends_with_is_asked_for_before_it_is_drawn() {
+    let nothing = |_: &mut Main, _: &mut Vec<Arc<Item>>| ();
+    // Those that show, as in `from_another_computer_only_what_is_just_beyond_the_screen_is_got_ahead`.
+    assert_eq!(asked_undrawn(FAR, TALL, nothing), [11, 10, 9]);
+    assert_eq!(asked_undrawn(NEAR, TALL, nothing), [11, 10, 9]);
+    // No more than may be on their way at a time, though four show.
+    assert_eq!(asked_undrawn(FAR, FOUR, nothing), [11, 10, 9]);
+    // In a low window fewer are sure to show.
+    let low = asked_undrawn(FAR, (SIZE.0, 700.0), nothing);
+    assert_eq!(low, [11, 10]);
+}
+
+#[test]
+fn a_picture_above_a_long_end_is_asked_for_only_once_it_is_seen() {
+    let long = |_: &mut Main, items: &mut Vec<Arc<Item>>| {
+        let mut last = (**items.last().expect("a message")).clone();
+        last.id = "long".to_owned();
+        last.message = Some(last.id.clone());
+        last.kind = Kind::Assistant {
+            text: "One more line of a long answer.\n\n".repeat(60),
+            streaming: false,
+        };
+        items.push(Arc::new(last));
+    };
+    assert!(asked_undrawn(FAR, TALL, long).is_empty());
+}
+
+#[test]
+fn a_thread_that_opens_at_its_last_message_asks_for_what_is_seen_there() {
+    let turned = |main: &mut Main, items: &mut Vec<Arc<Item>>| {
+        main.keep_preference("openThreadsAtLastUserMessage", json!(true));
+        let mut last = (**items.last().expect("a message")).clone();
+        last.id = "answer".to_owned();
+        last.message = Some(last.id.clone());
+        last.kind = Kind::Assistant {
+            text: "Seen.".to_owned(),
+            streaming: false,
+        };
+        items.push(Arc::new(last));
+    };
+    assert!(asked_undrawn(FAR, TALL, turned).is_empty());
 }

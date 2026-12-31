@@ -8,6 +8,10 @@
 //! so that a first move from rest shows no empty box, and nothing further while the thread is only
 //! looked at. A scroll gets one or two on the side it goes to, and no more than [`AT_ONCE`] that
 //! came onto the conversation's screen are on their way at a time.
+//!
+//! What is on the screen is known once its row was drawn, and a frame can be slow. A thread that
+//! opens at its end shows its last rows for certain, so their pictures are asked for as soon as it
+//! is here ([`Main::get_pictures_at_end`]).
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -25,7 +29,7 @@ use crate::app::conversation::Loaded;
 use crate::app::{App, Entry, Main};
 use crate::pane_view;
 use crate::rows::heads;
-use crate::thread::SCROLL;
+use crate::thread::{SCROLL, estimate};
 
 /// So many pictures each way.
 const AHEAD: usize = 8;
@@ -41,6 +45,13 @@ const STOPPED: Millis = 250;
 /// How far above and below the screen a picture of another computer is got too, in points: T3
 /// Code's list draws rows so far beyond it (`drawDistance`).
 const MARGIN: f32 = 250.0;
+/// What stands under the last row of a conversation at most, such as the pill over the field.
+const UNDER: f32 = 60.0;
+/// How tall the pictures of a sent message are, as [`estimate`] has it.
+const SENT: f32 = 200.0;
+/// How tall a picture of an answer is: a screenshot of 16 to 10. A taller one brings the next one up
+/// further off than is thought, by less than [`MARGIN`].
+const NAMED: f32 = 300.0;
 
 /// What has pictures within [`MARGIN`] that were not asked for from there, each by a name of its
 /// own and with what asks for them; the first to come so near stands first.
@@ -247,6 +258,46 @@ impl Main {
         });
     }
 
+    /// The thread that opens is here, and it opens at its end: asks for the pictures that will be
+    /// on the screen there, before anything of it was drawn. By how tall the rows are at a guess,
+    /// so what stands higher than that is asked for once it is seen, as every other.
+    pub(in crate::app) fn get_pictures_at_end(&mut self) {
+        if self.aside || !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
+        let room = AT_ONCE.saturating_sub(self.pictures_under_way().len());
+        for next in self.pictures_at_end().into_iter().take(room) {
+            if self.is_unasked(&next) {
+                self.begin_picture(next);
+            }
+        }
+    }
+
+    /// The last ones first. None while it is not known how tall the conversation is.
+    fn pictures_at_end(&self) -> Vec<Next> {
+        let tall = self.navigate.size.1;
+        let cwd = self.folder_of(None);
+        let mut found = Vec::new();
+        let mut under = UNDER;
+        for Entry { row, .. } in self.rows.iter().rev() {
+            let Some((words, picture)) = heights(row) else {
+                break;
+            };
+            under += words;
+            for next in pictures_of(row, cwd.as_deref()).into_iter().rev() {
+                if under >= tall {
+                    return found;
+                }
+                found.push(next);
+                under += picture;
+            }
+            if under >= tall {
+                break;
+            }
+        }
+        found
+    }
+
     fn begin_picture(&mut self, next: Next) {
         match next {
             Next::Sent(id) => self.load_picture(id),
@@ -416,6 +467,31 @@ impl Main {
                 Next::Sent(id) => matches!(self.sent_pictures().get(id), Some(Loaded::Waiting)),
                 Next::Named(key, _) => !self.seen.answers.contains_key(key),
             }
+    }
+}
+
+/// How tall a row is without its pictures, and each of those. None where only drawing it tells.
+fn heights(row: &Row) -> Option<(f32, f32)> {
+    let whole = estimate(row);
+    match row {
+        Row::Viewed { .. } => Some((0.0, whole)),
+        Row::Item(item) => match &item.kind {
+            Kind::User { attachments, .. } if !attachments.is_empty() => Some((whole - SENT, SENT)),
+            Kind::User { .. }
+            | Kind::Assistant { .. }
+            | Kind::Plan { .. }
+            | Kind::SentMessage(_)
+            | Kind::Tool(_) => Some((whole, NAMED)),
+            _ => None,
+        },
+        Row::Answer(_)
+        | Row::Meta { .. }
+        | Row::Group { .. }
+        | Row::Member(_)
+        | Row::Fold { .. }
+        | Row::Thinking { .. }
+        | Row::Working { .. } => Some((whole, NAMED)),
+        _ => None,
     }
 }
 
