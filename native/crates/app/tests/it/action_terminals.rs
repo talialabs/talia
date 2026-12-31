@@ -227,7 +227,7 @@ fn without_a_list_each_press_has_a_terminal_of_its_own() {
     press(&mut runtime, "run-action");
     let (one, _) = last(&runtime);
     let refused = Refusal {
-        tag: "Forbidden".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: "no".to_owned(),
     };
     list_says(&mut runtime, News::Ended(Some(refused)));
