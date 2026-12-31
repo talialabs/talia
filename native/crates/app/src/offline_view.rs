@@ -74,8 +74,11 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
             true => Box::new(once_still(off)),
             false => Box::new(off),
         };
+        let help = "Hide this server's threads. Switch it on again in Environments.";
         sidebar::button(look, "disconnect-server", "Disconnect server", press)
-            .help("Hide this server's threads. Switch it on again in Environments.")
+            .help(help)
+            // The kit says of every button that it has none, and then the help is not read aloud.
+            .description(help)
             .h(24.0)
     });
     let pair = said.pair.then(|| {

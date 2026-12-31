@@ -87,20 +87,23 @@ fn field(app: &App, look: &Look, main: &Main) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         });
     if !main.thread_query().is_empty() {
-        let clear = in_field(look, find_view::CLEAR, "Clear thread search", &icons::CLOSE);
+        let clear = "Clear thread search";
+        let clear = in_field(look, find_view::CLEAR, clear, &icons::CLOSE, false);
         field = field.trailing(clear.on_press(|app: &mut App, tx: &mut Tx| {
             app.clear_search(tx);
             // It may have stood here for its words alone, with the keyboard elsewhere.
             app.open_search(tx);
         }));
     } else if !app.searches.words().is_empty() {
+        let open = app.searches.menu_is_open();
         let recent = in_field(
             look,
             &format!("{MENU}-trigger"),
             "Recent searches",
             &crate::icons::HISTORY,
+            open,
         );
-        let recent = recent.expanded(app.searches.menu_is_open());
+        let recent = recent.expanded(open);
         field = field.trailing(recent.on_press(|app: &mut App| {
             app.show_search_menu(true);
         }));
@@ -121,12 +124,13 @@ fn field(app: &App, look: &Look, main: &Main) -> El {
         .child(field)
 }
 
-fn in_field(look: &Look, key: &str, words: &str, sign: &'static rune::Icon) -> El {
+fn in_field(look: &Look, key: &str, words: &str, sign: &'static rune::Icon, on: bool) -> El {
     IconButton::new(sign, words)
         .size(Square::Micro)
         .variant(Variant::GhostMuted)
         .icon_size(FIELD_SIGN)
         .help(words)
+        .on(on)
         .build(look.paint())
         .key(key.to_owned())
         .press_on_return()

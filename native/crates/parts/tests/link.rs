@@ -2,8 +2,9 @@
 //! `InlineButton` as a browser draws it: `tests/web/buttons.json`, written by
 //! `tools/parts-video/web-buttons.mjs`.
 
+use rune::text::measure_line_metrics;
 use rune::tok::TextStyle;
-use rune::{App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Runtime, col};
+use rune::{App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, PaintCommand, Runtime, col};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
 use talia_native_parts::link::{Link, Tone};
@@ -29,6 +30,8 @@ struct Page {
     /// The ground, the words, the muted ones and the red.
     inks: [Color; 4],
     words: &'static str,
+    name: Option<&'static str>,
+    ink: Option<Color>,
     room: f32,
     tone: Tone,
     icon_color: Option<Color>,
@@ -50,9 +53,9 @@ fn color(value: &Value) -> Color {
     Color::srgb_u8(r, g, b).alpha(number(&value[3]))
 }
 
-fn view(page: &Page, _: &mut Cx<Page>) -> El {
+fn paint(page: &Page) -> Paint<'_> {
     let [ground, words, muted, red] = page.inks;
-    let paint = Paint {
+    Paint {
         kit: &page.kit,
         ground,
         raised: ground,
@@ -63,7 +66,10 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         input: muted,
         red,
         styled: false,
-    };
+    }
+}
+
+fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let mut link = Link::new(page.words)
         .font(FONT)
         .tone(page.tone)
@@ -72,10 +78,16 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     if let Some(color) = page.icon_color {
         link = link.icon_color(color);
     }
+    if let Some(ink) = page.ink {
+        link = link.ink(ink);
+    }
+    if let Some(name) = page.name {
+        link = link.name(name);
+    }
     if let Some(help) = page.help {
         link = link.help(help);
     }
-    let link = link.build(paint).key("link");
+    let link = link.build(paint(page)).key("link");
     let link = link.on_press(|page: &mut Page| page.presses += 1);
     let room = col().w(page.room).items_start().child(link);
     col().w_full().h_full().items_start().child(room)
@@ -103,6 +115,8 @@ fn window(theme: &str) -> Runtime<Page> {
             kit,
             inks,
             words: "Send it",
+            name: None,
+            ink: None,
             room: 400.0,
             tone: Tone::Default,
             icon_color: None,
@@ -201,9 +215,11 @@ fn it_has_the_box_of_the_web_apps_and_its_line() {
         let line = line(&runtime).expect("the line under the words");
         near(line.rect[3], &should["thick"], name);
         assert_eq!([line.rect[0], line.rect[2]], [words.rect[0], words.rect[2]]);
-        // A browser and Rune may round what the letters stand on to another whole point.
-        let at = line.rect[1] - link.rect[1];
-        assert!((at - number(&should["line"])).abs() <= 1.0, "{name}: {at}");
+        // A browser and Rune round what the letters stand on to another whole point. The line is
+        // exactly as far below that.
+        let foot = measure_line_metrics("Send it", FONT, None)[0].baseline.round();
+        let below = number(&should["line"]) - number(&should["foot"]);
+        assert_eq!(line.rect[1] - words.rect[1] - foot, below, "{name}");
     }
 }
 
@@ -285,6 +301,68 @@ fn an_icon_with_a_colour_of_its_own_keeps_it_under_the_pointer() {
     point_at(&mut runtime);
     rest(&mut runtime);
     assert_eq!(icon(&runtime).text_color, Some(green));
+}
+
+#[test]
+fn words_with_a_colour_of_their_own_keep_it_and_give_it_to_the_line() {
+    let green = Color::srgb_u8(0, 130, 60);
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        (page.tone, page.ink) = (Tone::Muted, Some(green));
+    });
+    assert_eq!(words(&runtime).text_color, Some(green));
+    point_at(&mut runtime);
+    rest(&mut runtime);
+    assert_eq!(words(&runtime).text_color, Some(green));
+    let line = line(&runtime).expect("the line");
+    assert_eq!((line.fill, line.opacity), (green, 1.0));
+}
+
+#[test]
+fn it_is_read_aloud_with_its_words_or_the_name_it_was_given() {
+    let mut runtime = window("light");
+    let named = |runtime: &Runtime<Page>, name: &str| {
+        let nodes = runtime.accessibility_tree().nodes;
+        nodes
+            .iter()
+            .filter(|(_, node)| node.label() == Some(name))
+            .count()
+    };
+    assert_eq!(named(&runtime, "Send it"), 1);
+    change(&mut runtime, |page| page.name = Some("Send the letter"));
+    assert_eq!(named(&runtime, "Send the letter"), 1);
+    // The words themselves are not read a second time.
+    assert_eq!(named(&runtime, "Send it"), 0);
+    assert_eq!(words(&runtime).text.as_deref(), Some("Send it"));
+}
+
+/// The ring that is drawn round it: its width, how far out, its colour.
+fn ring(runtime: &mut Runtime<Page>) -> Option<(f32, f32, Color)> {
+    let drawn = runtime.frame_snapshot(0.0);
+    let all = runtime.elements();
+    let at = all.iter().position(|one| one.key.as_deref() == Some("link"));
+    { drawn.snapshot.commands.iter() }.find_map(|one| match one {
+        PaintCommand::Outline {
+            element_index,
+            width,
+            offset,
+            color,
+            ..
+        } if *element_index == at => Some((*width, *offset, *color)),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_keyboard_is_shown_by_a_ring_beside_its_box() {
+    for theme in ["light", "dark"] {
+        let mut runtime = window(theme);
+        let should = Some((values::RING, 0.0, paint(&runtime.state).ring()));
+        assert_eq!(ring(&mut runtime), None, "{theme}");
+        runtime.key(rune::KeyEvent::from(rune::Key::Tab));
+        rest(&mut runtime);
+        assert_eq!(ring(&mut runtime), should, "{theme}");
+    }
 }
 
 #[test]
