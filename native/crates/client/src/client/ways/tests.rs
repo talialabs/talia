@@ -249,7 +249,7 @@ async fn an_address_that_waits_for_a_yes_keeps_its_long_waits() {
     worker.gate = Gate::by(account.clone(), Vec::new(), Trust::default());
     worker.gate.open(account);
     worker.went_over(Some(&Tried::default()), false);
-    let waiting: Vec<_> = { worker.waiting().iter() }
+    let waiting: Vec<_> = { worker.waiting().into_iter() }
         .map(|way| way.saved().to_owned())
         .collect();
     assert_eq!(waiting, [NAMED]);
@@ -353,7 +353,7 @@ async fn tailscale_that_is_back_has_the_better_way_looked_at_but_not_one_that_di
     assert!(worker.switch_or_look(&link).is_ok());
     assert!(worker.ways.looking.take().is_some());
 
-    let until = Instant::now() + COOL_DTAILNET;
+    let until = Instant::now() + COOL_DOWN;
     worker.ways.cooled.insert(TAILNET.to_owned(), until);
     worker.ways.hide(false);
     set(false);
