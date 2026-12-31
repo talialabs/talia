@@ -111,9 +111,8 @@ impl Badge {
             .center();
         if matches!(self.tone, Tone::Label(_)) {
             words = words.min_w(0.0).truncate();
-            badge = badge.max_w(BADGE_WIDE);
-        } else {
-            badge = badge.shrink_by(0.0);
+            // Nothing gives way by itself.
+            badge = badge.max_w(BADGE_WIDE).shrink_by(1.0);
         }
         badge = match ground {
             Some(ground) => badge.fill(ground),

@@ -57,7 +57,6 @@ impl Keys {
             .label(all.join(" "))
             .gap(KEY_GAP)
             .items_center()
-            .shrink_by(0.0)
             .children(self.caps.into_iter().map(|cap| {
                 row()
                     .h(KEY_HIGH)
