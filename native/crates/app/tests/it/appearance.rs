@@ -1,7 +1,7 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Env, Key, KeyEvent, Mods, Runtime, hex};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime, hex};
 use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
@@ -344,10 +344,10 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     };
     click(&mut runtime, "theme-remove-sea");
     assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no"));
-    let titled = { runtime.elements().iter() }.any(|one| {
+    let titled = |one: &ElementInfo| {
         one.role == "alertdialog" && one.accessible_name.as_deref() == Some("Remove “Sea”?")
-    });
-    assert!(titled);
+    };
+    assert!(runtime.elements().iter().any(titled));
     click(&mut runtime, "theme-remove-no");
     assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-sea"));
     click(&mut runtime, "theme-remove-sea");
