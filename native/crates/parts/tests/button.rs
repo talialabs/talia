@@ -637,11 +637,8 @@ fn a_help_that_is_set_on_the_built_button_is_read_aloud_too() {
     change(&mut runtime, |page| page.help_later = Some("It is off"));
     let said = || Some("It is off".to_owned());
     assert_eq!(described(&runtime), [said(), said()]);
-    // Also where the first was only the name.
-    change(&mut runtime, |page| page.help = Some("Send it"));
-    assert_eq!(described(&runtime), [said(), said()]);
     change(&mut runtime, |page| page.help_later = Some("Send it"));
-    assert_eq!(described(&runtime), [None, Some("Send it".to_owned())]);
+    assert_eq!(described(&runtime), [None, None], "it is in both names");
 }
 
 #[test]

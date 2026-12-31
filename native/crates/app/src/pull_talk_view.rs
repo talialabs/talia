@@ -1,6 +1,6 @@
 //! The conversation of a pull request's page and the composer under it.
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::TextArea;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark};
