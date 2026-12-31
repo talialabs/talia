@@ -491,8 +491,28 @@ async fn after_a_restored_backup_the_turns_that_are_gone_go_and_the_place_is_of_
     .await;
 }
 
-/// What the app asks of the list at a start after one in which the server said this.
-async fn list_asked_after(news: &[Value]) -> Value {
+/// T3 Code's own server of the pin, and a talia from before the names.
+#[tokio::test]
+async fn a_server_that_told_no_name_is_sent_none() {
+    opened_again(Some("one"), async |server, request, payload, mut view| {
+        assert_eq!(payload["afterSequence"], 12);
+        assert!(payload.get("eventLogId").is_none(), "{payload}");
+        chunk(server, &request, json!([{"kind": "synchronized"}])).await;
+        let behind = |view: &View| view.thread.as_ref().is_some_and(|thread| thread.behind);
+        view.wait_for(|view| !behind(view)).await.unwrap();
+        fail(server, &request, "OrchestrationV2Error", FULL).await;
+        let (_, payload) = asked(server, THREAD).await;
+        assert_eq!(payload["afterSequence"], 12);
+        assert!(payload.get("eventLogId").is_none(), "{payload}");
+    })
+    .await;
+    let payload = list_asked_after(None, &[]).await;
+    assert_eq!(payload["afterSequence"], 9);
+    assert!(payload.get("eventLogId").is_none(), "{payload}");
+}
+
+/// What the app asks of the list at a start after one in which the server, in this run, said this.
+async fn list_asked_after(run: Option<&str>, news: &[Value]) -> Value {
     const LIST: &str = "orchestration.subscribeShell";
     let row = |id: &str| {
         json!({"id": id, "projectId": "p", "title": "A thread", "status": "idle",
@@ -532,8 +552,12 @@ async fn list_asked_after(news: &[Value]) -> Value {
         written.recv().unwrap();
         payload
     };
-    let mut says = vec![json!({"kind": "snapshot", "snapshot":
-        {"snapshotSequence": 7, "eventLogId": "a-run", "projects": [], "threads": [row("one")]}})];
+    let mut whole = json!({"kind": "snapshot", "snapshot":
+        {"snapshotSequence": 7, "projects": [], "threads": [row("one")]}});
+    if let Some(run) = run {
+        whole["snapshot"]["eventLogId"] = run.into();
+    }
+    let mut says = vec![whole];
     says.extend_from_slice(news);
     says.push(
         json!({"kind": "thread.updated", "sequence": 9, "location": "active",
@@ -545,12 +569,12 @@ async fn list_asked_after(news: &[Value]) -> Value {
 
 #[tokio::test]
 async fn a_start_asks_for_the_whole_list_after_a_row_that_could_not_be_read() {
-    let payload = list_asked_after(&[]).await;
+    let payload = list_asked_after(Some("a-run"), &[]).await;
     assert_eq!(payload["afterSequence"], 9);
     assert_eq!(payload["eventLogId"], "a-run");
     let unread = json!({"kind": "thread.updated", "sequence": 8, "location": "active",
         "thread": {"id": "one", "title": 7}});
-    let payload = list_asked_after(&[unread]).await;
+    let payload = list_asked_after(Some("a-run"), &[unread]).await;
     assert!(payload.get("afterSequence").is_none(), "{payload}");
     assert!(payload.get("eventLogId").is_none(), "{payload}");
 }

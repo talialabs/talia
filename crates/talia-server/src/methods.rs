@@ -168,6 +168,8 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "assets.createUrl" => &["fit"],
         // "Done" of a message (`talia-web`, `user_action.rs`).
         "orchestration.dispatchCommand" => &["doneTaskIds"],
+        // Which log a client's place is of (`talia_kernel::LogRuns`), newer than the pin.
+        "orchestration.subscribeShell" | "orchestration.subscribeThread" => &["eventLogId"],
         // A tab of the server's own browser (`talia-preview`).
         "preview.open" => &["headless"],
         _ => &[],
