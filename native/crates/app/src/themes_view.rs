@@ -238,6 +238,8 @@ fn entry(
         .child(
             row()
                 .key("actions")
+                // On a narrow card the last one goes to a next line.
+                .flex_wrap()
                 .px(8.0)
                 .pb(8.0)
                 .gap(4.0)

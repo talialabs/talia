@@ -358,6 +358,27 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
 }
 
 #[test]
+fn the_buttons_of_an_added_theme_stay_on_its_card_in_a_narrow_window() {
+    let runtime = crate::scene_in("appearance-theme-remove", (400.0, SIZE.1), || scenes::NOW);
+    let elements = runtime.elements();
+    let button = |one: &&ElementInfo| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("theme-remove-") && !key.starts_with("theme-remove-no")
+            && !key.starts_with("theme-remove-yes")
+    };
+    let button = elements.iter().find(button).expect("the button that asks");
+    let id = button.key.as_deref().unwrap_or_default();
+    let entry = id.replace("theme-remove-", "theme-entry-");
+    let card = { elements.iter() }.find(|one| one.key.as_deref() == Some(&entry));
+    let card = card.expect("its card").rect;
+    assert!(
+        button.rect[0] + button.rect[2] <= card[0] + card[2],
+        "{:?} {card:?}",
+        button.rect
+    );
+}
+
+#[test]
 fn theme_files_are_checked_before_they_are_taken() {
     let mut runtime = scene("appearance");
     let folder = tempfile::tempdir().expect("a folder");
