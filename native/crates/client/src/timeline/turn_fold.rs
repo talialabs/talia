@@ -12,6 +12,7 @@ mod attempts;
 use super::times::{Phase, Report, Stamps, stamp};
 use super::{Calls, Folds, Row, agents_in_sight, edited, shown_state};
 use crate::changes;
+use crate::question_words;
 use crate::requests::{Approval, Reply};
 use crate::thread::agent::State;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
@@ -82,7 +83,7 @@ pub struct History {
 pub enum Trouble {
     /// An approval waits, in the row of this item.
     Approval { row: String, words: String },
-    /// A question waits.
+    /// A question waits, in words without the signs of Markdown.
     Question(String),
     /// The provider is trying a dropped connection again.
     Reconnecting,
@@ -152,7 +153,7 @@ pub(super) fn waits(thread: &ThreadView, asks: bool) -> Option<Trouble> {
         let asked = questions.min_by_key(|asked| asked.waiting.since)?;
         let blocks = asks || asked.waiting.reply != Reply::Message;
         let question = asked.questions.first().filter(|_| blocks)?;
-        Some(Trouble::Question(question.question.clone()))
+        Some(Trouble::Question(question_words::line(&question.question)))
     })
 }
 

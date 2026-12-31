@@ -16,6 +16,7 @@ use talia_native_client::pictures::{self, Media, Named};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::{Looked, Row};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
@@ -144,18 +145,12 @@ pub fn above(
             format!("Show {hidden} more")
         };
         let key = files_key(item);
-        row()
+        Button::new(words)
+            .size(Size::Xs)
+            .variant(Variant::GhostMuted)
+            .build(look.paint())
             .key("more-files")
-            .role("button")
-            .focusable(true)
-            .label(words.as_str())
             .expanded(all)
-            .h(24.0)
-            .px(8.0)
-            .radius(6.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(text(words).font(TINY).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key))
     });
     shown
@@ -924,30 +919,23 @@ fn face(look: &Look, file: &Attached) -> El {
 }
 
 fn card(look: &Look, file: &Attached, face: El) -> El {
-    let label = file.label();
+    let name = if file.sending {
+        "Sending attachment".to_owned()
+    } else {
+        format!("Download {}", file.label())
+    };
+    let save = IconButton::new(&icons::DOWNLOAD, name)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .disabled(file.sending)
+        .build(look.paint())
+        .key("download");
     // Nothing of a message on its way is got from the server yet.
-    if file.sending {
-        let wait = el()
-            .key("download")
-            .role("button")
-            .label("Sending attachment")
-            .size(26.0, 26.0)
-            .center()
-            .disabled(true)
-            .child(icon(&icons::DOWNLOAD, 14.0).color(look.faint));
-        return framed(look, file, face, wait);
-    }
-    let save = el()
-        .key("download")
-        .role("button")
-        .focusable(true)
-        .label(format!("Download {label}"))
-        .size(26.0, 26.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .on_press(saves(file))
-        .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));
+    let save = if file.sending {
+        save
+    } else {
+        save.on_press(saves(file))
+    };
     framed(look, file, face, save)
 }
 
