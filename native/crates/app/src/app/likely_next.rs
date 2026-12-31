@@ -88,7 +88,7 @@ fn likeliest<'a>(shell: &'a ShellView, shown: &HashSet<&str>) -> Vec<&'a ThreadR
 }
 
 fn is_there(thread: &ThreadView) -> bool {
-    thread.loaded && !thread.behind
+    thread.loaded && !thread.behind && !thread.copied
 }
 
 impl LikelyNext {
@@ -164,11 +164,14 @@ impl App {
             if machine.looked.as_ptr() == Arc::as_ptr(shell) || machine.not_before > now {
                 continue;
             }
+            let beside = screen.view.beside.values().map(|one| &one.thread);
+            let shown: Vec<_> = screen.view.thread.iter().chain(beside).collect();
             // Those are followed: what is kept of them is new when they are left.
-            let shown: HashSet<&str> = { screen.view.thread.iter().map(|one| &*one.id) }
-                .chain(screen.view.beside.keys().map(String::as_str))
+            let whole: HashSet<&str> = { shown.iter().filter(|one| is_there(one)) }
+                .map(|one| &*one.id)
                 .collect();
-            for row in shell.threads.iter().filter(|row| shown.contains(&*row.id)) {
+            let shown: HashSet<&str> = shown.iter().map(|one| &*one.id).collect();
+            for row in shell.threads.iter().filter(|row| whole.contains(&*row.id)) {
                 machine.had.insert(row.id.clone(), state_of(row));
             }
             let next = { likeliest(shell, &shown).into_iter() }

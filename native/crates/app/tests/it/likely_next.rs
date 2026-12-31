@@ -37,11 +37,15 @@ fn asked(runtime: &Runtime<App>) -> Vec<Vec<&str>> {
 
 /// The server has sent all of this thread.
 fn comes(runtime: &mut Runtime<App>, id: &str) {
+    is_beside(runtime, id, false);
+}
+
+fn is_beside(runtime: &mut Runtime<App>, id: &str, copied: bool) {
     let main = runtime.state.main_mut().expect("the main screen");
     let mut view = main.view.clone();
     let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
     id.clone_into(&mut thread.id);
-    (thread.loaded, thread.behind) = (true, false);
+    (thread.loaded, thread.behind, thread.copied) = (true, false, copied);
     let one = Beside {
         thread: Arc::new(thread),
         changes: None,
@@ -82,6 +86,17 @@ fn those_that_ask_and_those_that_are_over_come_one_by_one_and_only_once() {
     });
     passes(&mut runtime, 1.0);
     assert_eq!(asked(&runtime).last(), Some(&vec!["t4"]));
+}
+
+/// The copy is read and shown before the server is asked for what is new since.
+#[test]
+fn the_old_copy_is_not_taken_for_the_whole_thread() {
+    let mut runtime = app();
+    passes(&mut runtime, 1.0);
+    is_beside(&mut runtime, "t3", true);
+    assert_eq!(asked(&runtime), [["t3"]], "it was let go too early");
+    comes(&mut runtime, "t3");
+    assert_eq!(asked(&runtime), [["t3"], ["t4"]]);
 }
 
 #[test]
