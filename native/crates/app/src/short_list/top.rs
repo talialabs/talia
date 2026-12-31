@@ -4,6 +4,7 @@
 
 use rune::{El, TextStyle, Tx, el, icon, row};
 use rune_kit::{Menu, MenuItem, Placement, TextInput};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use super::values::{AFTER_WAYS, FIELD, FIELD_GAP, FIELD_ICON, FIELD_SIGN, TOOL};
 use super::{CORNER, icons};
@@ -23,8 +24,6 @@ const NAME: f32 = 66.0;
 /// Where "Hide sidebar" leaves the field less than this, it takes its place too. The fork's page leaves
 /// it as narrow as it comes.
 const FIELD_LEAST: f32 = 140.0;
-/// A button in the field.
-const IN_FIELD: f32 = 20.0;
 const WORDS: TextStyle = TextStyle::new(14.0, 500.0);
 
 const MENU: &str = "recent-menu";
@@ -62,7 +61,6 @@ pub(crate) fn line(app: &App, look: &Look, main: &Main, wide: f32, working: bool
             "open-search",
             &crate::icons::SEARCH,
             "Search threads",
-            true,
             |app, tx| app.open_search(tx),
             "Search".to_owned(),
         ))
@@ -124,19 +122,15 @@ fn field(app: &App, look: &Look, main: &Main) -> El {
 }
 
 fn in_field(look: &Look, key: &str, words: &str, sign: &'static rune::Icon) -> El {
-    row()
+    IconButton::new(sign, words)
+        .size(Square::Micro)
+        .variant(Variant::GhostMuted)
+        .icon_size(FIELD_SIGN)
+        .help(words)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .label(words)
-        .help(words.to_owned())
-        .focusable(true)
         .press_on_return()
         .preserve_focus_on_press(true)
-        .size(IN_FIELD, IN_FIELD)
-        .center()
-        .radius(CORNER - super::values::CORNER_LESS)
-        .hover_fill(look.hover)
-        .child(icon(sign, FIELD_SIGN).color(look.muted))
 }
 
 /// The last searches, under the clock in the field.

@@ -4,6 +4,7 @@
 
 use rune::{El, Icon, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use talia_native_client::browser_settings::profiles::{self, Profile};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -225,18 +226,16 @@ pub(crate) fn opens(
     } else {
         (&icons::PANEL_RIGHT, "Open in the side panel (Shift)")
     };
-    let button = el()
-        .key("other-place")
-        .role("button")
-        .label(words)
+    let button = IconButton::new(sign, words)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
         .help(words)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
+        .build(look.paint())
+        .key("other-place")
+        // The row is the stop of the keyboard, where Shift does the same.
+        .focusable(false)
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.card)
-        .on_press(move |app: &mut App, tx: &mut Tx| button(app, true, tx))
-        .child(icon(sign, 14.0).color(look.muted));
+        .on_press(move |app: &mut App, tx: &mut Tx| button(app, true, tx));
     row.hover_group().child(button).children(keys)
 }
 
