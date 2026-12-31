@@ -413,6 +413,9 @@ struct AccessToken {
     /// In seconds, when the session goes on without the account service: when that ends for good.
     #[serde(skip_serializing_if = "Option::is_none")]
     connect_outage_ends_in: Option<i64>,
+    /// Not upstream's: the name of a session that ends with another one, by which its device ends it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_id: Option<String>,
 }
 
 /// Exchanges a pairing code for a token, or a token that renews for its next
@@ -445,7 +448,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
     let is_outage = request.connect_outage.as_deref() == Some("1");
     let answered = async {
         let auth = service.opened(FAILED)?;
-        let mut ends_in = None;
+        let (mut ends_in, mut session_id) = (None, None);
         let renewal = request.subject_token_type == ACCESS_TOKEN;
         let issued = if renewal {
             // Only a token bound to a key can be renewed.
@@ -486,9 +489,15 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                     let code = request.subject_token.as_str();
                     let requested = requested.as_deref();
                     let issued = core.pair_token(tx, code, client, requested, proof.as_ref())?;
-                    Ok((issued, core.now()))
+                    let token = issued.as_ref().map(|issued| issued.token.as_str());
+                    let id = token.map(|token| core.given_id(tx, token)).transpose()?;
+                    Ok((issued, core.now(), id.flatten()))
                 })
-                .await;
+                .await
+                .map(|(issued, now, id)| {
+                    session_id = id;
+                    (issued, now)
+                });
             // Of its own: what was refused has written nothing.
             if let Err(AuthError::Waiting(link)) = &issued {
                 let link = link.clone();
@@ -524,6 +533,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             expires_in: (issued.expires_at.millis() - now.millis()).max(0) / 1000,
             scope: scope.join(" "),
             connect_outage_ends_in: ends_in,
+            session_id,
         }))
     };
     match answered.await {
@@ -613,13 +623,24 @@ struct PairingCodeRequest {
     /// Only `true` has a meaning, and only without a purpose.
     #[serde(default, deserialize_with = "present")]
     bind_to_session_key: Option<Value>,
+    /// Not upstream's: the key of the caller's own device, whose session is not bound to it. What
+    /// comes of the code ends with that session (`given.rs`).
+    #[serde(default, deserialize_with = "present")]
+    own_key_thumbprint: Option<String>,
 }
 
 impl PairingCodeRequest {
     fn is_valid(&self) -> bool {
         let scopes = self.scopes.iter().flatten().copied();
         let known = scopes.into_iter().all(scopes::can_be_granted);
+        let own = self.own_key_thumbprint.as_ref().is_none_or(|key| {
+            let alone = self.access.is_none()
+                && self.purpose.is_none()
+                && self.bind_to_session_key.is_none();
+            alone && is_thumbprint(key)
+        });
         known
+            && own
             && match self.purpose.as_deref() {
                 None => self
                     .bind_to_session_key
@@ -631,6 +652,11 @@ impl PairingCodeRequest {
     }
 }
 
+/// Of a key (RFC 7638): SHA-256 in base64url.
+fn is_thumbprint(text: &str) -> bool {
+    text.len() == 43 && { text.bytes() }.all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PairingCode {
@@ -639,6 +665,9 @@ struct PairingCode {
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<String>,
     expires_at: DateTimeUtc,
+    /// The session with which ends what comes of it, where that was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ends_with: Option<String>,
 }
 
 /// Makes a code for another device, with no more scopes than the caller has.
@@ -671,7 +700,14 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
             .map_err(|error| service.refuse(&error, FAILED))?;
         return Ok(links::code_answer(code, access, purpose));
     }
-    let scopes = request.scopes.unwrap_or_else(scopes::standard);
+    let own_key = request.own_key_thumbprint;
+    let scopes = request.scopes.unwrap_or_else(|| match own_key {
+        None => scopes::standard(),
+        // All that the caller may, but for the right to link this server, which is for one session.
+        Some(_) => { session.scopes.iter().copied() }
+            .filter(|scope| scopes::can_be_granted(*scope) && *scope != Scope::RelayConfigure)
+            .collect(),
+    });
     let repeated = (1..scopes.len()).any(|index| scopes[..index].contains(&scopes[index]));
     if scopes.is_empty() || repeated {
         let random = service.random.as_ref();
@@ -682,9 +718,13 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
     }
     let key = service.binding(&session, request.bind_to_session_key.as_ref())?;
     let label = request.label.map(String::from);
+    let ends_with = own_key.is_some().then(|| session.id.clone());
     let code = service
         .opened(FAILED)?
-        .write(move |core, tx| core.create_pairing_code(tx, &session.id, scopes, label, key))
+        .write(move |core, tx| match own_key {
+            Some(own) => core.create_own_code(tx, &session.id, scopes, label, own),
+            None => core.create_pairing_code(tx, &session.id, scopes, label, key),
+        })
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
     Ok(answer::ok(&PairingCode {
@@ -692,6 +732,7 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         credential: code.credential,
         label: code.link.label,
         expires_at: code.link.expires_at,
+        ends_with,
     }))
 }
 

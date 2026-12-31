@@ -20,7 +20,7 @@ use crate::owners::SessionOwners;
 use crate::request::{CookieNames, is_remote_reachable};
 use crate::service::{Auth, Service, StartupPairing};
 use crate::token::Signer;
-use crate::{access, files, http};
+use crate::{access, files, given, http};
 
 /// What only some servers have.
 #[derive(Clone, Debug, Default)]
@@ -87,6 +87,9 @@ impl Feature for AuthFeature {
         // A client pairs with a key of its own, and renews, only when told it can.
         app.slot::<EnvironmentCapabilities>()
             .announce(&["accessTokenRenewal", "sessionKeyPairing"]);
+        // Not upstream's: a session without a key gets one for the key of its own device.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["ownKeyPairing"]);
         let outage = app.wants::<dyn ConnectOutage>();
 
         let store = app.needs::<Store>();
@@ -110,7 +113,12 @@ impl Feature for AuthFeature {
                 let core = tokio::task::spawn_blocking(move || open(env, random, &options, setup))
                     .await??;
                 let core = Arc::new(core);
-                store.write(|tx| outage::prepare(tx)).await?;
+                store
+                    .write(|tx| {
+                        outage::prepare(tx)?;
+                        given::prepare(tx)
+                    })
+                    .await?;
                 if let Some(outage) = outage {
                     let _ = service.outage.set(outage);
                 }

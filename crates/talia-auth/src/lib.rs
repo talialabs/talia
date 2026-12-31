@@ -18,6 +18,7 @@ mod dpop;
 mod error;
 mod feature;
 mod files;
+mod given;
 mod http;
 mod links;
 mod outage;
