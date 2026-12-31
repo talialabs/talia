@@ -280,7 +280,9 @@ fn stands(main: &Main, draft: &Draft, menu: Menu) -> Stands {
         Menu::Base if draft.chooses_base() => (Align::End, WIDE, "base-branch"),
         Menu::Base => (Align::End, WIDE, "branch"),
         Menu::Repositories => (Align::Start, WIDE, "repositories"),
-        Menu::Machine | Menu::Project => (Align::Start, 260.0, "run-on"),
+        // Room for "Auto balance unavailable" beside what "Auto balance" does.
+        Menu::Machine => (Align::Start, LONG, "run-on"),
+        Menu::Project => (Align::Start, 260.0, "run-on"),
     };
     let stands = Stands {
         side: Side::Top,

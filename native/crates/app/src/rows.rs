@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use std::collections::HashMap;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::html;
@@ -19,6 +19,7 @@ use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::link_request;
+use talia_native_client::question_words;
 use talia_native_client::quotes;
 use talia_native_client::requests::Asked;
 use talia_native_client::store::Machine;
@@ -333,18 +334,12 @@ fn earlier(look: &Look, older: Older) -> El {
         Older::Loading => "Loading earlier messages…",
         Older::More | Older::None => "Load earlier messages",
     };
-    let button = row()
+    let button = Button::new(words)
+        .size(Size::Sm)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
         .key("earlier")
-        .role("button")
-        .focusable(true)
         .press_on_return()
-        .label(words)
-        .h(28.0)
-        .px(10.0)
-        .radius(8.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL).color(look.muted))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.load_older();
@@ -516,7 +511,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         // It is answered in the pill, which this opens.
         Kind::Question(asked) if asked.waiting.pending => {
             let first = asked.questions.first();
-            let words = first.map_or("", |one| one.question.trim().lines().next().unwrap_or(""));
+            let words = first.map_or_else(String::new, |one| question_words::line(&one.question));
             let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
             let line = work_line(&icons::QUESTION, look.working)
                 .key("question-waits")
@@ -539,7 +534,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                     (!shown.links.has_pill())
                         .then(|| said("answered in the thread above", look.muted).shrink_by(0.0)),
                 )
-                .child(said(words, look.muted).min_w(0.0).truncate());
+                .child(said(&words, look.muted).min_w(0.0).truncate());
             apart(line, false)
         }
         Kind::Question(asked) => {
@@ -710,10 +705,8 @@ fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
             press,
         )
     });
-    let copy = (!words.trim().is_empty()).then(|| {
-        let (ink, hover) = (look.muted, look.hover);
-        copy_button(ink, hover, "copy-message", "Copy message", words)
-    });
+    let copy =
+        (!words.trim().is_empty()).then(|| copies(look, "copy-message", "Copy message", words));
     let link = crate::app::palette_rest::links(words).then(|| {
         let words = words.to_owned();
         let press = move |main: &mut Main, tx: &mut Tx| main.copy_prompt_link_of(&words, tx);
@@ -738,31 +731,19 @@ pub fn action_button(
     off: bool,
     press: impl Fn(&mut Main, &mut Tx) + 'static,
 ) -> El {
-    let button = el()
-        .key(key)
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    let button = small(label, sign)
         .help(label)
-        .aria_disabled(off)
-        .child(icon(sign, 12.0).color(if off {
-            look.muted.alpha(0.45)
-        } else {
-            look.muted
-        }));
+        .unavailable(off)
+        .build(look.paint())
+        .key(key);
     if off {
         return button;
     }
-    button
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                press(main, tx);
-            }
-        })
+    button.on_press(move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            press(main, tx);
+        }
+    })
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
@@ -1016,9 +997,8 @@ fn meta(item: &Item, words: &str, ended: bool, shown: &Shown) -> El {
                 .reading
                 .map(|state| read_aloud_view::button(look, &item.id, words, state)),
         )
-        .child(copy_button(
-            look.muted,
-            look.hover,
+        .child(copies(
+            look,
             "copy-answer",
             "Copy answer",
             &talia_native_client::directives::shown(words),
@@ -1033,6 +1013,24 @@ fn meta(item: &Item, words: &str, ended: bool, shown: &Shown) -> El {
         }))
 }
 
+/// One of the small buttons under a message.
+pub(crate) fn small(label: &str, sign: &'static Icon) -> IconButton {
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(12.0)
+}
+
+/// The one of them that copies.
+pub(crate) fn copies(look: &Look, key: &str, label: &str, words: &str) -> El {
+    let words: Rc<str> = words.into();
+    small(label, &icons::COPY)
+        .build(look.paint())
+        .key(key)
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(words.to_string()))
+}
+
+/// The same where only the colours are at hand, and not the whole look.
 pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &str) -> El {
     let copies: Rc<str> = copies.into();
     el().key(key)

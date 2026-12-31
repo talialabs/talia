@@ -9,6 +9,7 @@ use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
+use talia_native_parts::link::Link;
 
 use crate::app::guest_share::MISSING;
 use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
@@ -526,14 +527,12 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
     };
     let look = app.look(dark);
     let (pane, id) = (main.pane(), thread.id.clone());
-    let button = row()
+    let button = Link::new(action)
+        .font(TINY)
+        .ink(look.link)
+        .unavailable(busy.is_some())
+        .build(look.paint())
         .key("put-away-back")
-        .role("button")
-        .focusable(true)
-        .label(action)
-        .px(4.0)
-        .radius(4.0)
-        .aria_disabled(busy.is_some())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_with_mut(pane) {
                 match does {
@@ -542,12 +541,6 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
                 }
             }
         });
-    let button = if busy.is_some() {
-        button.child(text(action).font(TINY).color(look.muted))
-    } else {
-        let words = text(action).font(TINY).color(look.link);
-        button.hover_fill(look.hover).child(words)
-    };
     let line = row()
         .key("put-away")
         .role("status")
