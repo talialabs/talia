@@ -117,7 +117,9 @@ fn file(look: &Look, form: &Form, one: &Ignored) -> El {
     let off = large || !on && form.selected.len() >= FILES_MAX_COUNT;
     let path = one.path.clone();
     let check = Checkbox::new(on)
+        // It is written beside it, in the letters of a path.
         .label(&one.path)
+        .hide_label()
         .aria_disabled(off)
         .on_toggle(move |app: &mut App| {
             if !off {

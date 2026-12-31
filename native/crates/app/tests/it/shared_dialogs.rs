@@ -137,7 +137,12 @@ fn an_answer_on_its_way_dims_not_now() {
 /// So the second Return on a model's row closes them, and opens no prices.
 #[test]
 fn the_details_of_a_model_open_with_the_keyboard_at_their_cross() {
-    let mut runtime = scene("usage-model");
+    let mut runtime = scene("usage");
+    let row = "usage-model-row-claude-claude-opus-5-5";
+    runtime.update(move |_, tx| tx.scroll_into_view(row));
+    settle(&mut runtime);
+    runtime.click(row);
+    settle(&mut runtime);
     assert!(has_the_keyboard(&runtime, "usage-model-close"));
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
@@ -256,4 +261,14 @@ fn both_choices_of_a_new_repository_can_be_read_in_the_smallest_window() {
         let apart = x <= a && a + long <= b && b + last <= x + wide;
         assert!(apart, "{left} and {right} in {wide}");
     }
+}
+
+#[test]
+fn a_file_to_copy_is_named_once() {
+    let runtime = scene("add-elsewhere");
+    let drawn = runtime.elements().into_iter();
+    let names = drawn.filter(|one| one.text.as_deref() == Some("notes/local.md"));
+    assert_eq!(names.count(), 1);
+    let tick = seen(&runtime, "add-file").expect("the first tick");
+    assert_eq!(tick.accessible_name.as_deref(), Some(".env"));
 }
