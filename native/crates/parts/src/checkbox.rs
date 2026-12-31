@@ -17,7 +17,7 @@ use crate::values::{self, CHECK_DARK, CHECK_ICON, CHECKBOX, DIMMED, KBD, RING};
 const GAP: f32 = 12.0;
 const LINE: f32 = 24.0;
 
-static TICK: Icon = Icon {
+pub(crate) static TICK: Icon = Icon {
     name: "parts-tick",
     view: 24.0,
     body: values::TICK,

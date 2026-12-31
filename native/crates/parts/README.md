@@ -69,8 +69,6 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
-- Choices of which one is on (the schedule form's days and kinds) are no buttons on the web but a
-  toggle group. They wait for a part of their own.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.
@@ -91,6 +89,23 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
+
+## One of a few, several of a few
+
+`Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
+
+- What each is to who hears the screen, and what the keys do, is `rune-headless`'s: radios in their group
+  or checkboxes, one stop for Tab, then the arrows, Home and End. As in the web app the arrows choose
+  among cards (`no_focus_follows()` stops that), and among segments and chips they only go, and Space
+  and Enter choose. `arrows_choose()` is for segments whose choice only shows something: an arrow
+  passes over all that lie between.
+- Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
+  box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
+- Without room they go on to a next line, and longer words wrap; nothing is cut.
+- One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
+  segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
+- The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
+  `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
 
