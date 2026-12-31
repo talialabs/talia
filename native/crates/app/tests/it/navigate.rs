@@ -701,6 +701,10 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
             .and_then(|main| main.navigate.find.as_ref());
         loaded(runtime) && find.is_some_and(|find| find.row.is_some())
     });
+    // The server sends the first hit ahead of the count.
+    until(&mut runtime, "the count", |runtime| {
+        count(runtime) != "Counting…"
+    });
     // The message and its echo.
     let label = count(&runtime);
     assert!(label.ends_with("/2"), "{label}");
