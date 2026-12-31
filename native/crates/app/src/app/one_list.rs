@@ -42,6 +42,15 @@ impl RowHints {
     }
 }
 
+/// A project the list is narrowed to, or with several servers those of one repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scoped {
+    /// What the list of projects calls it.
+    pub name: String,
+    /// The server and the id of the project whose icon stands for it: a chosen one.
+    pub stands: (Arc<str>, String),
+}
+
 /// A row of the sidebar's list.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Listed {
@@ -293,11 +302,18 @@ impl App {
         found
     }
 
-    /// What the list is narrowed to, as the list of projects calls it.
-    pub(crate) fn scoped_titles(&self, main: &Main) -> Vec<String> {
+    /// What the list is narrowed to.
+    #[must_use]
+    pub fn scoped(&self, main: &Main) -> Vec<Scoped> {
         if !self.several_servers() {
-            let scoped = main.scoped_projects();
-            return scoped.iter().map(|one| one.title.clone()).collect();
+            let server: Arc<str> = Arc::from(self.shown_server());
+            let scoped = main.scoped_projects().into_iter();
+            return scoped
+                .map(|one| Scoped {
+                    name: one.title.clone(),
+                    stands: (Arc::clone(&server), one.id.clone()),
+                })
+                .collect();
         }
         let scoped: HashSet<(&str, &str)> = self
             .every_screen(main)
@@ -306,11 +322,19 @@ impl App {
                 projects.map(move |one| (server, one.id.as_str()))
             })
             .collect();
-        let chosen = self.project_groups(main).into_iter().filter(|group| {
-            let mut members = group.members.iter();
-            members.any(|one| scoped.contains(&(one.server, one.project.id.as_str())))
-        });
-        chosen.map(|group| group.label).collect()
+        let groups = self.project_groups(main).into_iter();
+        groups
+            .filter_map(|group| {
+                // The one its line in the list of projects has, if that one is chosen.
+                let mut members = std::iter::once(&group.representative).chain(&group.members);
+                let one =
+                    members.find(|one| scoped.contains(&(one.server, one.project.id.as_str())))?;
+                Some(Scoped {
+                    stands: (Arc::from(one.server), one.project.id.clone()),
+                    name: group.label,
+                })
+            })
+            .collect()
     }
 
     /// Whether the list, narrowed as it is, has a row for a thread of a server.

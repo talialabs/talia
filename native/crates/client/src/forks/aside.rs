@@ -80,6 +80,13 @@ pub fn link(title: &str, thread: &str) -> String {
     format!("[{}{HREF}{})", label(title), context_id(thread))
 }
 
+/// The [`context_id`] in a chip's link, if it is a thread's.
+#[must_use]
+pub fn linked(link: &str) -> Option<&str> {
+    let (_, id) = link.split_once(HREF)?;
+    id.strip_suffix(')')
+}
+
 /// A machine as a chip (`environmentContextRecord`): the link, and the record that goes with it.
 #[must_use]
 pub fn machine(environment: &str, name: &str) -> (String, Value) {
@@ -141,6 +148,7 @@ mod tests {
             assert_eq!(context_id(thread), said("contextId"), "{thread}");
             assert_eq!(label(title), said("label"), "{title}");
             assert_eq!(link(title, thread), said("link"), "{title}");
+            assert_eq!(linked(said("link")), Some(said("contextId")), "{title}");
             let words = format!("See {} now", said("link"));
             let found = context(&words, "environment-1", std::iter::once(thread));
             assert_eq!(found.expect("a record")["records"][0], case["record"]);

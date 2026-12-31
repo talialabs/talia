@@ -1,5 +1,5 @@
 //! One icon for all copies of a project, with two machines: "Desk" is shown, "Tower" beside it. With
-//! three there is "Quay" too.
+//! three there is "Quay" too. And that every place that shows a project shows that icon.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -588,4 +588,168 @@ fn a_chosen_picture_is_lent_until_its_server_says_that_there_is_none() {
     let missing = json!({"relativeUrl": "/api/assets/a/project-favicon-missing"});
     answered(&mut runtime, TOWER, Ok(missing));
     assert_eq!(three(&mut runtime), ["letters"; 3]);
+}
+
+/// The words in the element whose path ends with this key: of an icon the emoji or the letters.
+pub(crate) fn words_in(runtime: &Runtime<App>, key: &str) -> Vec<String> {
+    let all = runtime.elements();
+    let end = format!("/{key}");
+    let of = all
+        .iter()
+        .find(|one| one.path == key || one.path.ends_with(&end))
+        .unwrap_or_else(|| panic!("no {key}"));
+    let [left, top, wide, high] = of.rect;
+    let within = |[x, y, w, h]: [f32; 4]| {
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        x >= left && x <= left + wide && y >= top && y <= top + high
+    };
+    { all.iter() }
+        .filter(|one| !one.exiting && within(one.rect))
+        .filter_map(|one| one.text.clone())
+        .collect()
+}
+
+const FISH: &str = "🐟";
+
+fn has_fish(runtime: &Runtime<App>, key: &str) -> bool {
+    words_in(runtime, key).iter().any(|one| one == FISH)
+}
+
+/// The button beside the search that narrows the list.
+const BUTTON: &str = "project-list";
+
+/// What the projects on the button are drawn with, by the server and the project it goes by.
+fn on_the_button(runtime: &mut Runtime<App>) -> Vec<(String, String)> {
+    let main = runtime.state.main().expect("the screen");
+    let scoped = runtime.state.scoped(main);
+    let stands: Vec<(String, String)> = { scoped.iter() }
+        .map(|one| (one.stands.0.to_string(), one.stands.1.clone()))
+        .collect();
+    let icons = stands.iter().map(|(server, id)| {
+        let icon = on(runtime, server, |main| {
+            let mut projects = main.view.shell.projects.iter();
+            let project = projects.find(|one| one.id == *id).expect("the project");
+            match main.drawn_icon(project) {
+                Some(Ok(pixels)) => format!("picture {:?}", pixels.signature()),
+                Some(Err(chosen)) => chosen.to_string(),
+                None => "letters".to_owned(),
+            }
+        });
+        (id.clone(), icon)
+    });
+    icons.collect()
+}
+
+#[test]
+fn the_button_that_narrows_the_list_has_the_icon_of_the_threads_card() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open_scene(folder.path(), "icons-one-chosen");
+    // The list calls it by its repository, which is the title of no project.
+    let main = runtime.state.main().expect("the screen");
+    assert_eq!(runtime.state.scoped(main)[0].name, "keeper/Lighthouse");
+    let shown = on_the_button(&mut runtime);
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].1.starts_with("picture"), "{shown:?}");
+    assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    for (icon, words) in [
+        (json!({"kind": "emoji", "emoji": FISH}), FISH),
+        (
+            json!({"kind": "monogram", "text": "QX", "color": "teal"}),
+            "QX",
+        ),
+    ] {
+        for server in [DESK, TOWER] {
+            let icon = Some(icon.clone());
+            change(&mut runtime, server, |one| one.project_icon = icon);
+        }
+        assert_eq!(words_in(&runtime, BUTTON), [words]);
+        for card in ["desk-t1/card", "tower-t1/card"] {
+            let on_card = words_in(&runtime, card);
+            assert!(on_card.iter().any(|one| one == words), "{on_card:?}");
+        }
+    }
+    let anchor = json!({"kind": "lucide", "name": "anchor", "color": "teal"});
+    change(&mut runtime, DESK, |one| one.project_icon = Some(anchor));
+    assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    assert!(on_the_button(&mut runtime)[0].1.contains("anchor"));
+}
+
+#[test]
+fn the_button_has_the_icons_of_two_projects() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open_scene(folder.path(), "icons-two-chosen-dark");
+    let shown = on_the_button(&mut runtime);
+    assert_eq!(shown.len(), 2);
+    assert!({ shown.iter() }.all(|one| one.1.starts_with("picture")));
+    assert_ne!(shown[0].1, shown[1].1);
+    assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+}
+
+/// Also while that machine is away: this device keeps its list and its icons.
+#[test]
+fn the_button_has_the_icon_of_a_project_that_only_another_machine_has() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open_scene(folder.path(), "icons-elsewhere-chosen");
+    let shown = on_the_button(&mut runtime);
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].0, "tower-tide");
+    assert!(shown[0].1.starts_with("picture"), "{shown:?}");
+    assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+    on(&mut runtime, TOWER, |main| {
+        main.view.connection = Connection::Connecting { failures: 3 };
+    });
+    tick(&mut runtime);
+    assert_eq!(on_the_button(&mut runtime), shown);
+    assert_eq!(words_in(&runtime, BUTTON), Vec::<String>::new());
+}
+
+/// All projects of the shown server have the fish.
+pub(crate) fn give_fish(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the screen");
+    for one in &mut Arc::make_mut(&mut main.view.shell).projects {
+        Arc::make_mut(one).project_icon = Some(json!({"kind": "emoji", "emoji": FISH}));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn every_list_that_names_a_project_has_its_icon() {
+    for (name, press, places) in [
+        ("archive", None, vec!["archived-project-p1"]),
+        ("move-thread", None, vec!["move-list"]),
+        (
+            "issues-filter-labels",
+            Some("filter-projects"),
+            vec!["project:p1", "project:p2"],
+        ),
+        (
+            "pulls-filter-labels",
+            Some("pulls-project"),
+            vec!["pull-project:p1", "pull-project:p2"],
+        ),
+        ("project-filter", None, vec!["scope:p1", BUTTON]),
+        ("palette-search", None, vec!["palette-list"]),
+    ] {
+        let mut runtime = crate::scene(name);
+        give_fish(&mut runtime);
+        if let Some(press) = press {
+            runtime.click(press);
+            settle(&mut runtime);
+        }
+        for place in places {
+            assert!(has_fish(&runtime, place), "{name}: {place}");
+        }
+    }
+}
+
+/// The archive's answer may name a project that the list no longer has: its letters say which.
+#[test]
+fn an_archived_project_that_is_gone_from_the_list_has_its_letters() {
+    let mut runtime = crate::scene("archive");
+    let main = runtime.state.main_mut().expect("the screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    shell.projects.retain(|one| one.id != "p2");
+    settle(&mut runtime);
+    let words = words_in(&runtime, "archived-project-p2");
+    assert!(words.iter().any(|one| one == "HM"), "{words:?}");
 }

@@ -23,6 +23,15 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("icons-two-machines-older-dark", |app| {
         drawn(app, true, false)
     }),
+    // The list is narrowed, by the button beside the search.
+    ("icons-one-chosen", |app| narrowed(app, false, &["light"])),
+    ("icons-one-chosen-dark", |app| {
+        narrowed(app, true, &["light"])
+    }),
+    ("icons-two-chosen-dark", |app| {
+        narrowed(app, true, &["light", "harbour"])
+    }),
+    ("icons-elsewhere-chosen", elsewhere),
     ("icons-letters", |app| letters(app, false)),
     ("icons-letters-dark", |app| letters(app, true)),
     ("icons-three-machines", |app| three(app, false)),
@@ -191,6 +200,49 @@ fn drawn(app: &mut App, dark: bool, timed: bool) {
             ("tide", logo("#059669", gauge), 9),
         ];
         find(main, &icons, timed);
+    }
+    app.share_project_icons();
+}
+
+/// The repositories have a name of their owner, which the list says instead of the projects' titles.
+fn owned(main: &mut Main) {
+    for one in &mut Arc::make_mut(&mut main.view.shell).projects {
+        let one = Arc::make_mut(one);
+        let title = one.title.clone();
+        if let Some(identity) = &mut one.repository_identity {
+            identity.display_name = Some(format!("keeper/{title}"));
+            identity.name = Some(title);
+        }
+    }
+}
+
+/// The list shows only these projects, on both machines.
+fn narrowed(app: &mut App, dark: bool, projects: &[&str]) {
+    drawn(app, dark, true);
+    if let Some(main) = app.main_mut() {
+        owned(main);
+    }
+    if let Some(main) = app.scripted_aside(TOWER) {
+        owned(main);
+    }
+    app.share_project_icons();
+    let only: Vec<(Arc<str>, String)> = [(DESK, "desk"), (TOWER, "tower")]
+        .into_iter()
+        .flat_map(|(server, name)| {
+            let ids = projects.iter().map(move |id| format!("{name}-{id}"));
+            ids.map(move |id| (Arc::from(server), id))
+        })
+        .collect();
+    app.set_scope_everywhere(&only);
+}
+
+/// The list shows only a project that the shown machine does not have.
+fn elsewhere(app: &mut App) {
+    narrowed(app, false, &["tide"]);
+    if let Some(main) = app.main_mut() {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        shell.projects.retain(|one| one.id != "desk-tide");
+        shell.threads.retain(|one| one.project_id != "desk-tide");
     }
     app.share_project_icons();
 }

@@ -332,10 +332,7 @@ fn sign(look: &Look, app: &App, sign: &Sign) -> Option<El> {
     match sign {
         Sign::None => None,
         Sign::Drawn(drawn) => Some(icon(drawn, 14.0).color(look.muted)),
-        Sign::Project(of) => Some(match app.server_screen(&of.server) {
-            Some(screen) => project_icon::of(look, screen, &of.project, 14.0),
-            None => el().size(14.0, 14.0),
-        }),
+        Sign::Project(of) => Some(project_icon::on(app, look, &of.server, &of.project, 14.0)),
     }
 }
 

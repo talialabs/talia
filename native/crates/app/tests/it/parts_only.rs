@@ -182,3 +182,53 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// The one place that draws a project's icon. It goes by the server and the project's id.
+const ICON: &str = "project_setup_view/icon.rs";
+
+/// What draws a sign out of a name, and the files that may: a name is not a project, for a list may
+/// call it otherwise and another server may have one of that name.
+const BY_NAME: &[(&str, &[&str])] = &[
+    (
+        "::monogram(",
+        &[
+            ICON,
+            // What the form for an icon begins with, and the letters of a group of threads.
+            "project_setup_view/picker.rs",
+            "app/project_setup/picker.rs",
+            "app/thread_groups.rs",
+        ],
+    ),
+    ("project_mark::", &[ICON]),
+    (
+        "of_archived(",
+        // The archive's answer names projects that the list may not have.
+        &[ICON, "archive_view.rs"],
+    ),
+];
+
+#[test]
+fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&folder, &mut files);
+    let mut wrong = Vec::new();
+    for file in files {
+        let text = squeezed(&fs::read_to_string(&file).expect("a source file"));
+        let name = file.strip_prefix(&folder).expect("a file of the app");
+        let name = name.to_string_lossy().replace('\\', "/");
+        for (call, may) in BY_NAME {
+            let listed = may.contains(&name.as_str());
+            if text.contains(call) && !listed {
+                wrong.push(format!(
+                    "{name}: `{call}` makes a project's sign out of its name, take \
+                     project_setup_view::icon::on (server and project) or ::of (its screen)"
+                ));
+            }
+        }
+        if name == ICON && text.contains(".title==") {
+            wrong.push(format!("{name}: a project is looked for by its title"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

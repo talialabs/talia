@@ -2166,13 +2166,8 @@ fn nested_offers(stem: &str, prefix: &str, typed: &str, mut offers: Vec<Offer>) 
         offer.entry.title = format!("{prefix}{}", offer.entry.name());
         offer.entry.strong.clear();
         offer.terms.clear();
-        if let Shape::Project { .. } = offer.entry.shape {
-            offer.entry.shape = Shape::Action {
-                under: String::new(),
-                current: false,
-                keys: None,
-                more: false,
-            };
+        if let Shape::Project { root } = &mut offer.entry.shape {
+            root.clear();
         }
     }
     offers

@@ -358,6 +358,15 @@ impl Main {
         projects.find(|one| one.id == project).map(|one| &**one)
     }
 
+    /// The project of a thread of the list.
+    pub(crate) fn project_of_thread(&self, thread: &str) -> Option<&wire::Project> {
+        let row = self.view.shell.thread(thread)?;
+        let mut projects = self.view.shell.projects.iter();
+        projects
+            .find(|one| one.id == row.project_id)
+            .map(|one| &**one)
+    }
+
     /// The words of an answer with each thread link saying what the web app's chip says.
     #[must_use]
     pub fn relabelled<'a>(&self, words: &'a str) -> Cow<'a, str> {

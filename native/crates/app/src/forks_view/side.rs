@@ -612,7 +612,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         true => "Subagent message",
         false => "Side chat message",
     };
-    let signs = Rc::new(main.attached_signs(look, thread));
+    let signs = Rc::new(main.attached_signs(look, thread, &chat.field));
     let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label(label)

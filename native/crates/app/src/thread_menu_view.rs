@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
@@ -15,6 +15,7 @@ use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::project_setup_view::icon as project_icon;
 use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
 
@@ -476,7 +477,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .autofocus();
     let chosen = main.move_chosen();
     let (projects, none) = main.move_destinations();
-    let choice = |key: String, choice: Choice, name: &str, folder: Option<&str>| {
+    let choice = |key: String, choice: Choice, sign: El, name: &str, folder: Option<&str>| {
         let on = chosen.as_ref() == Some(&choice);
         let of = Arc::clone(&server);
         col()
@@ -491,7 +492,15 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .radius(8.0)
             .fill(if on { look.card } else { look.panel })
             .border(1.0, if on { look.muted } else { look.line })
-            .child(text(name).font(SMALL_MEDIUM).color(look.text).truncate())
+            .child(
+                row().gap(6.0).items_center().child(sign).child(
+                    text(name)
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .min_w(0.0)
+                        .truncate(),
+                ),
+            )
             .children(folder.map(|folder| text(folder).font(TINY).color(look.muted).truncate()))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.server_mut(&of) {
@@ -513,13 +522,21 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             choice(
                 format!("move-{}", project.id),
                 Choice::Project(project.id.clone()),
+                project_icon::of(look, main, &project.id, 16.0),
                 &project.title,
                 Some(&project.workspace_root),
             )
         }))
-        .children(
-            none.then(|| choice("move-none".to_owned(), Choice::Scratch, "No project", None)),
-        );
+        .children(none.then(|| {
+            let sign = icon(&icons::SQUARE_DASHED, 16.0).color(look.muted);
+            choice(
+                "move-none".to_owned(),
+                Choice::Scratch,
+                sign,
+                "No project",
+                None,
+            )
+        }));
     let source = (!thread.cwd.is_empty()).then(|| {
         col()
             .key("move-source")
