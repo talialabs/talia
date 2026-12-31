@@ -1292,8 +1292,8 @@ task).
   thread too. A read that failed is not tried again before the next list.
 - A worktree is removed only after its own question, and only if
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
-  after the thread is gone, and without force. No button of a question answers
-  until a double click would be over.
+  after the thread is gone, and without force. The second press of a double
+  click answers no question.
   Known difference: a worktree with a submodule that is checked out stays, and
   the server's reason is shown. The web app's question and the storage cleanup
   remove it when nothing in the submodule would be lost. The web app asks with
@@ -6220,7 +6220,14 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   signed out leaves the machines of one that is signed in alone.
 - Other machines are offered the address that the account has (`App::link_urls`), never the one that
   leads nowhere; over SSH there is none to offer.
-- Deregister takes a machine out of the account; the saved server stays, as upstream's does.
+- A machine that is taken out of the account, here by Deregister or on another device, goes from the saved servers
+  (`dropUnlisted` of upstream's `registry.ts`, newer than the pin, where it stays). Two lists in a row have to be without it, and one
+  that failed is none. Its drafts stay, and it comes by itself when it is linked again; a person who removed it has to add
+  it. It is told, unless this app took it out. What is on its screen alone keeps it there, as at the end of a sign-in.
+  One that is listed with an address that is not used here is listed. What its pages kept, its tabs and that it was switched
+  off stay too, noted in `dropped-servers.json` until the sign-in ends (upstream's `dropUnlisted` keeps its cache). That such
+  a machine does not link itself again at its next start, which upstream repaired with this, was never so here: the
+  keeper holds the link as taken out until somebody asks for another one.
 - The first screen (no server yet) offers the sign-in beside pairing.
 
 ### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
@@ -6315,7 +6322,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   made-up addresses (`.invalid`) are never shown (`ssh_view::name_of_way`).
 - It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
   the sign-in (`Store::remove_left`), and when the account does not list the machine any more
-  (`Store::leave_account`), which a second list has to say, asked for after the first: another running
+  (`Store::leave_account`, which takes a machine without another way with it), which a second list has to say, asked for after the first: another running
   app may have linked it in between. "Remove…" takes the machine with all its ways.
 - An own way that cannot be begun here (the Keychain does not give its token, or no port can be listened on
   for SSH's door) keeps its place among the ways as one that only says why (`Route::shut`, upstream's

@@ -23,7 +23,7 @@ pub(super) const PICTURE: &str = "sending:";
 /// shown it by then, and they would only flash.
 const DOTS: Millis = 300;
 
-pub(super) const WAKE: WakeKey = WakeKey::new(300);
+pub(super) const WAKE: WakeKey = WakeKey::new(301);
 
 /// What the server calls the row of a message (`userTurnItem` in `IdAllocator.ts`). Ours has the
 /// same name from the start, so that the server's is the same row and nothing on the screen is

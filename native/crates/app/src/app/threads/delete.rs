@@ -19,10 +19,6 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use crate::app::Main;
 
-/// Seconds after a question came up in which no button of it answers: the second press of a double
-/// click must not.
-const DOUBLE_CLICK: f64 = 0.5;
-
 /// How long a question before a removal waits for its answer.
 const ASKED_WITHIN: Duration = Duration::from_secs(15);
 
@@ -31,8 +27,6 @@ pub struct Asking {
     /// The thread as it was when the deletion was asked for.
     pub row: Arc<ThreadRow>,
     pub step: Step,
-    /// When its card came up, by the window's clock.
-    shown: Option<f64>,
 }
 
 pub enum Step {
@@ -54,11 +48,7 @@ pub enum Step {
 
 impl Asking {
     fn new(row: Arc<ThreadRow>, step: Step) -> Self {
-        Self {
-            row,
-            step,
-            shown: None,
-        }
+        Self { row, step }
     }
 }
 
@@ -129,20 +119,6 @@ impl Main {
 
     pub(in crate::app) fn is_archiving(&self, thread: &str) -> bool {
         self.threads.archiving.contains(thread)
-    }
-
-    /// The question's card came up.
-    pub fn question_shown(&mut self, clock: f64) {
-        if let Some(asking) = &mut self.threads.asking {
-            asking.shown = Some(clock);
-        }
-    }
-
-    /// Whether a button of the question answers: not until a double click would be over.
-    #[must_use]
-    pub fn takes_an_answer(&self, clock: f64, double_click: f64) -> bool {
-        let shown = self.threads.asking.as_ref().and_then(|asking| asking.shown);
-        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
     }
 
     /// The first question was answered with no, or left: nothing happens.
