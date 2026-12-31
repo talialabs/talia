@@ -498,16 +498,16 @@ async fn another_key_or_another_device_gets_nothing() {
         stage.minutes(30).await;
         let other = Phone::called("another phone");
         let proof = stage.proof(&other);
-        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        let answer = stage.sends(asks(&token, &proof, true)).await;
         assert_eq!(answer.status, 401, "{}", answer.body);
 
         // One that was paired here directly goes on as it always did, and not by this.
         let paired = renewing(&stage.server, &other).await;
         let proof = stage.proof(&other);
-        let answer = stage.server.send(asks(&paired, &proof, true)).await;
+        let answer = stage.sends(asks(&paired, &proof, true)).await;
         assert_eq!(answer.status, 401, "{}", answer.body);
         let proof = stage.proof(&other);
-        let answer = stage.server.send(asks(&paired, &proof, false)).await;
+        let answer = stage.sends(asks(&paired, &proof, false)).await;
         assert_eq!(answer.status, 200, "{}", answer.body);
         assert!(!answer.body.contains("connect_outage"), "{}", answer.body);
         assert_eq!(stage.asked(), 0, "a stranger has nobody asked");
@@ -694,7 +694,7 @@ async fn false_requests_ask_nobody_and_lock_nobody_out() {
     let stage = Stage::by(true).await;
     let (session, token) = stage.gets_in().await;
     stage.minutes(55).await;
-    let stranger = Phone::new();
+    let stranger = Phone::called("a stranger");
     let (head, tail) = token.split_at(token.len() / 2);
     let looked = stage.service.looked.load(Ordering::SeqCst);
     for _ in 0..20 {
