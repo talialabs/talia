@@ -44,6 +44,9 @@ use crate::serving::{self, Capacity};
 /// How soon it is seen that this machine is in another network.
 const LOOK: Duration = Duration::from_secs(5);
 
+/// The switch may have been pressed on a device that came over this port: it still gets its answer.
+const LAST_WORD: Duration = Duration::from_millis(500);
+
 /// A handful of devices: strangers get few places at each address.
 const DESCRIPTORS: u64 = 192;
 
@@ -138,6 +141,13 @@ impl Keeper {
             let is_wanted = *wanted.borrow_and_update();
             if !is_wanted {
                 if !doors.is_empty() {
+                    tokio::select! {
+                        () = stop.cancelled() => break,
+                        () = self.clock.sleep(LAST_WORD) => {}
+                    }
+                    if *wanted.borrow() {
+                        continue;
+                    }
                     tracing::info!("the port for the account's devices at home is shut");
                 }
                 doors.clear();
@@ -427,8 +437,15 @@ mod tests {
             "accountOnly": true,
         }]);
         assert_eq!(json!(*stage.home.endpoints().borrow()), told);
-        let clients = stage.connected().await;
+        let mut clients = stage.connected().await;
         stage.wanted.send_replace(false);
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        // Whoever shut it from there still hears so.
+        let ask = b"GET / HTTP/1.1\r\nHost: x\r\n\r\n";
+        clients[0].write_all(ask).await.unwrap();
+        assert!(heard(&mut clients[0], "at home").await.contains("200 OK"));
         stage.is_open(false).await;
         all_end(clients).await;
         assert!(TcpStream::connect(stage.at).await.is_err());

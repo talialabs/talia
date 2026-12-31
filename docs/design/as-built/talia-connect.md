@@ -407,6 +407,12 @@ Decided on the way, and not in the task:
   so it is not out. A service whose `/health` answers while its sign-in is broken is not out either:
   then all of it stops within the hour, as it did before.
   `talia connect status` names the devices and the time (`letInWithoutConnect` in JSON).
+- **Devices of the account at home without the tunnel** (`home.rs`): `accountDevicesAtHome` of the preferences, off at first, in
+  `devices-at-home.json` with the account's user. It ends with the link (also `talia connect unlink`), when the machine is
+  taken out of the account, and with another account, and does not come back by itself. It stays in an outage.
+  Turning it on needs `relay:write` and `access:write`, and not a session that goes on without the service; turning it off only
+  `relay:write`. The state has `accountDevicesAtHome` and `homeAddresses` only where the server can open it. The commands
+  have no switch for it. The port is `talia-server`'s, who gets in is `talia-auth`'s.
 - Upstream gives a tunnel that the command line made back at each shutdown,
   because Cloudflare bills by the tunnel. Here it stays, and the name of the
   machine with it. The service removes tunnels of machines that are long away;
