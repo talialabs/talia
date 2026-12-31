@@ -5,6 +5,7 @@
 use rune::{ClipboardContent, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::attached;
+use talia_native_client::navigate;
 use talia_native_client::preferences::Return;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
@@ -813,6 +814,15 @@ pub fn title(asked: &Asked) -> &'static str {
     }
 }
 
+/// A question on one line: the words that its Markdown shows, without the signs.
+pub(crate) fn plain(question: &str) -> String {
+    match navigate::plain_text(question) {
+        // Nothing but signs: better those than an empty line.
+        words if words.is_empty() => question.split_whitespace().collect::<Vec<_>>().join(" "),
+        words => words,
+    }
+}
+
 /// What a question's line says: what was asked, and what was answered, once it was
 /// (`getQuestionTextPreview`, `getQuestionAnswerHistory`). An answer without words is its files.
 pub fn told(asked: &Asked) -> (String, String) {
@@ -823,10 +833,14 @@ pub fn told(asked: &Asked) -> (String, String) {
             .collect::<Vec<_>>()
             .join(" · ")
     }
-    let question = match asked.questions.is_empty() {
-        true => on_a_line(asked.given.iter().map(|(question, _)| question.as_str())),
-        false => on_a_line(asked.questions.iter().map(|one| one.question.as_str())),
+    let question: Vec<String> = if asked.questions.is_empty() {
+        let given = asked.given.iter();
+        given.map(|(question, _)| plain(question)).collect()
+    } else {
+        let asked = asked.questions.iter();
+        asked.map(|one| plain(&one.question)).collect()
     };
+    let question = on_a_line(question.iter().map(String::as_str));
     let question = match question.is_empty() {
         true => title(asked).to_owned(),
         false => question,

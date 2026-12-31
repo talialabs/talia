@@ -44,7 +44,14 @@ pub(crate) fn reach(runtime: &mut Runtime<App>, key: &str) {
         reach(runtime, "pull-conflicts");
     }
     // What does not come next is in the menu of more actions.
-    let in_menu = ["pull-auto", "pull-auto-off", "pull-merge"].contains(&key);
+    let in_menu = [
+        "pull-auto",
+        "pull-auto-off",
+        "pull-merge",
+        "pull-copy-number",
+        "pull-copy-checkout",
+    ];
+    let in_menu = in_menu.contains(&key);
     if in_menu && runtime.find(key).is_none() {
         more(runtime);
         return press(runtime, key);
@@ -649,6 +656,12 @@ fn the_checkout_command_is_copied() {
     let mut runtime = timed("pull-branch");
     reach(&mut runtime, "pull-copy-checkout");
     assert_eq!(newest(&runtime).0, "Checkout command copied");
+    assert!(
+        runtime.find("pull-copy-checkout").is_none(),
+        "the menu goes"
+    );
+    reach(&mut runtime, "pull-copy-number");
+    assert_eq!(newest(&runtime).0, "Number copied");
 }
 
 /// A server of the two on the window.

@@ -101,6 +101,7 @@ fn listed(look: &Look, main: &Main, one: &Provider, editable: bool) -> El {
                 .child(text(one.label.clone()).font(TITLE).color(look.text).wrap())
                 .child(under),
         );
+    // Plain, as in the web app: neither is the one thing to do here. Removing asks first.
     let controls = editable.then(|| {
         let edit = known.then(|| {
             let id = one.id.clone();
@@ -108,7 +109,7 @@ fn listed(look: &Look, main: &Main, one: &Provider, editable: bool) -> El {
                 look,
                 &format!("secret-edit-{}", one.id),
                 "Edit",
-                ButtonVariant::Contrast,
+                ButtonVariant::Ghost,
                 false,
                 move |main| main.open_secret_provider(Some(&id)),
             )
@@ -123,7 +124,7 @@ fn listed(look: &Look, main: &Main, one: &Provider, editable: bool) -> El {
                 look,
                 &format!("secret-remove-{}", one.id),
                 "Remove",
-                ButtonVariant::Contrast,
+                ButtonVariant::Ghost,
                 false,
                 move |main| main.ask_remove_secret_provider(&id),
             ))

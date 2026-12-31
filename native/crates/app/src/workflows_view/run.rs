@@ -143,26 +143,25 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
                         })
                         .color(look.text)
                         .truncate()
-                        // The name stays whole; what came of the step gives way to it.
-                        // `truncate` lets a text shrink, so that is taken back after it.
-                        .max_w(200.0)
-                        .shrink_by(0.0),
+                        .max_w(200.0),
                 )
                 .children(line.note.map(|note| {
                     text(note)
                         .font(TINY)
                         .color(line.note_color)
                         .truncate()
-                        .shrink()
-                        .min_w(0.0)
+                        // What came of the step gives way first, and only then its name.
+                        .shrink_by(1_000.0)
                 })),
         )
         .children(
             line.verb
                 .map(|(verb, color)| text(verb).font(TINY).color(color).truncate()),
         )
+        // At least this wide, so that short times stand under each other; a long one takes its room
+        // from the name.
         .child(
-            row().w(52.0).justify_end().children(
+            row().min_w(52.0).justify_end().children(
                 line.time
                     .map(|time| text(time).font(TINY).color(look.muted)),
             ),

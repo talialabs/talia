@@ -346,40 +346,36 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
         head: page.seen_head().map(str::to_owned),
     };
     let term = pull_review::term(&detail.provider);
-    let checkout = pull_branch::checkout_command(detail, number).map(|command| {
-        (
-            "pull-copy-checkout",
-            "Copy checkout command",
-            command,
-            "Checkout command copied",
-        )
-    });
     let running = main.pull_branch_running();
     let busy = running.is_some() || page.merging || !page.fresh || main.pull_stack_held();
-    let copy = |key: &'static str, words: &'static str, what: String, said: &'static str| {
-        Button::new(words)
-            .variant(Variant::Ghost)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                tx.copy(what.clone());
-                act(app, |main| {
-                    main.notify(Notice::success(said));
-                });
-            })
-            .key(key)
-    };
+    let address = detail.url.clone();
+    let copy = Button::new("Copy link")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            tx.copy(address.clone());
+            act(app, |main| {
+                main.notify(Notice::success("Link copied"));
+            });
+        })
+        .key("pull-copy-link");
     let offered = [
-        ("draft", "Convert to draft", ""),
-        ("close", "Close", "Confirm close?"),
-        ("reopen", "Reopen", ""),
-        ("revert", "Revert changes", "Confirm revert?"),
-        ("delete-branch", "Delete branch", "Confirm delete branch?"),
+        ("draft", "Convert to draft", "", 0.0),
+        ("close", "Close", "Confirm close?", 132.0),
+        ("reopen", "Reopen", "", 0.0),
+        ("revert", "Revert changes", "Confirm revert?", 140.0),
+        (
+            "delete-branch",
+            "Delete branch",
+            "Confirm delete branch?",
+            188.0,
+        ),
     ];
     let mut question = None;
     let buttons: Vec<El> = { offered.into_iter() }
         .filter(|(action, ..)| main.pull_may_write() && pull_review::can_perform(detail, action))
-        .map(|(action, words, again)| {
+        .map(|(action, words, again, room)| {
             let armed = !again.is_empty() && main.pull_branch_asks(action);
             if armed && question.is_none() {
                 let head = &detail.head_branch;
@@ -426,30 +422,31 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
                         act(app, |main| main.press_pull_action(&drawn, action, now));
                     },
                 ))
-                // As wide either way, so that the confirming press lands on it.
-                .min_w(if again.is_empty() { 0.0 } else { 180.0 })
+                // As wide either way, so that the confirming press lands on it. The words begin
+                // where they do in the question, not in the middle of the room for it.
+                .min_w(room)
+                .justify_start()
                 .key(format!("pull-do:{action}"));
             ends_question(button, main, action)
         })
         .collect();
+    // What changes it stays together where the line is too short for all.
+    let changes = (!buttons.is_empty()).then(|| {
+        row()
+            .key("pull-changes")
+            .gap(4.0)
+            .flex_wrap()
+            .max_w_full()
+            .children(buttons)
+    });
     let row = row()
         .key("pull-more-row")
+        // The words begin where the cards do.
+        .ml(-Size::Xs.bounds().pad)
         .gap(4.0)
         .flex_wrap()
-        .child(copy(
-            "pull-copy-link",
-            "Copy link",
-            detail.url.clone(),
-            "Link copied",
-        ))
-        .child(copy(
-            "pull-copy-number",
-            "Copy number",
-            format!("#{number}"),
-            "Number copied",
-        ))
-        .children(checkout.map(|(key, words, what, said)| copy(key, words, what, said)))
-        .children(buttons);
+        .child(copy)
+        .children(changes);
     let question = question.map(|words| said_beside(look, "pull-more-question", words));
     Some(
         col()
