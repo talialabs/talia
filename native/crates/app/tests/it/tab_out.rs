@@ -426,3 +426,78 @@ fn tab_goes_into_the_floating_card_from_a_button_and_from_nowhere() {
         assert!(in_the_card(&runtime), "{}", held(&runtime));
     }
 }
+
+/// A menu that the keys open has the keyboard at once, and Escape gives it back to the button. So does
+/// a choice where `chooses`. Down and Up open it too, but for the plan's, whose button does not
+/// know whether its menu is open.
+#[test]
+fn the_keys_open_a_menu_and_go_back_to_its_button() {
+    let cases: [(&str, &[&str], &str, &str, bool, bool); 4] = [
+        ("queue", &["changes"], "diff-scope", "diff-menu", true, true),
+        ("git", &[], "git-options", "git-menu", true, false),
+        (
+            "details-editors",
+            &[],
+            "environment-editors",
+            "editors",
+            true,
+            false,
+        ),
+        (
+            "plan",
+            &[],
+            "plan-menu:proposed",
+            "plan-actions",
+            false,
+            true,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (scene, first, opener, list, arrows, chooses) in cases {
+        let mut runtime = at(scene, SIZE);
+        for key in first {
+            click(&mut runtime, key);
+        }
+        // One scene has its list open.
+        if open(&runtime, list).is_some() {
+            runtime.key(KeyEvent::from(Key::Escape));
+            settle(&mut runtime);
+        }
+        runtime.update(|_, tx| tx.focus(opener, true));
+        settle(&mut runtime);
+        let keys = [Key::Down, Key::Up, Key::Enter];
+        for key in keys.into_iter().skip(if arrows { 0 } else { 2 }) {
+            for end in [Key::Escape, Key::Enter] {
+                if end == Key::Enter && !chooses {
+                    continue;
+                }
+                let case = format!("{scene}: {opener}, {key:?}, {end:?}");
+                runtime.key(KeyEvent::from(key.clone()));
+                settle(&mut runtime);
+                let Some(at) = open(&runtime, list) else {
+                    wrong.push(format!("{case}: it does not open"));
+                    continue;
+                };
+                let row = { runtime.elements().into_iter() }.find(|one| one.focused);
+                if !row.is_some_and(|one| {
+                    one.path.starts_with(&format!("{at}/")) && one.role.starts_with("menuitem")
+                }) {
+                    wrong.push(format!("{case}: the keyboard is at {:?}", held(&runtime)));
+                }
+                // Up began at the last row, which may lead to another list.
+                if end == Key::Enter {
+                    runtime.key(KeyEvent::from(Key::Home));
+                }
+                runtime.key(KeyEvent::from(end));
+                settle(&mut runtime);
+                if open(&runtime, list).is_some() {
+                    wrong.push(format!("{case}: it does not close"));
+                }
+                if !held(&runtime).ends_with(opener) {
+                    wrong.push(format!("{case}: afterwards at {:?}", held(&runtime)));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

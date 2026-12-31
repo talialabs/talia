@@ -17,8 +17,8 @@ use crate::Paint;
 use crate::popover::{At, EDGE, still};
 use crate::values::{
     CONTROL, CONTROL_HIGH, DIMMED, MENU_GAP, MENU_HEAD_TEXT, MENU_ICON, MENU_ICON_SEEN,
-    MENU_KEYS_APART, MENU_PAD, MENU_ROW_HIGH, MENU_ROW_PAD, MENU_RULE_HIGH, MENU_RULE_SIDE,
-    MENU_TEXT, MENU_WIDE,
+    MENU_KEYS_APART, MENU_LEADS_PULL, MENU_PAD, MENU_ROW_HIGH, MENU_ROW_PAD, MENU_RULE_HIGH,
+    MENU_RULE_SIDE, MENU_TEXT, MENU_WIDE,
 };
 
 /// The box round the row at which the keys begin when Up opens the menu: the chosen one, or else the
@@ -30,19 +30,14 @@ const ROWS: &str = "menu-rows";
 
 /// The panel with its rows. It has the keyboard's group, and no key, name or width yet: the least
 /// one is there. `high` is the most it takes of the window, which may have less. `A` is the app's
-/// state. The rows have their keys.
+/// state. The rows have their keys; one may stand in a box with something beside it, as a link.
 #[must_use]
 pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator<Item = El>) -> El {
-    let mut rows: Vec<El> = rows.into_iter().collect();
-    let chosen = rows.iter().position(|row| row.cold.focus.selected);
-    let usable = |row: &El| row.cold.focus.enabled && !row.cold.a11y.disabled;
-    let first = chosen.or_else(|| rows.iter().position(usable));
-    let first = first.and_then(|at| rows[at].key_ref().map(str::to_owned));
-    let last = chosen.or_else(|| rows.iter().rposition(usable));
-    if let Some(at) = last.or_else(|| rows.iter().rposition(|row| row.cold.focus.enabled)) {
-        let up = std::mem::replace(&mut rows[at], el());
-        rows[at] = col().key(UP).child(up);
-    }
+    // By the row and not by what scrolls: a list that takes the place of another one in the same
+    // menu, or whose rows come later, has its chosen row in sight too.
+    let in_sight =
+        |row: El| row.on_mount(|_: &mut A, tx: &mut Tx| tx.scroll_into_view_in(ROWS, UP));
+    let (rows, first) = begun(rows, in_sight);
     let rows = col()
         .key(ROWS)
         .shrink()
@@ -52,19 +47,56 @@ pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator
         })
         .padding(MENU_PAD)
         .children(rows);
-    let rows = if chosen.is_some() {
-        rows.on_mount(|_: &mut A, tx: &mut Tx| tx.scroll_into_view_in(ROWS, UP))
-    } else {
-        rows
-    };
     still::<A>(paint, at, "menu")
         .focus_group()
-        .focus_group_active(first.unwrap_or_default())
+        .focus_group_active(first)
         .min_w(MENU_WIDE)
         .max_h(high)
         // In the web app the line takes room of its own.
         .padding(EDGE)
         .child(rows)
+}
+
+/// The same rows where they do not float but lie in a card, under what opened them. There is no
+/// panel, and the keyboard's group is the same. The place sets its key, its name and its room.
+#[must_use]
+pub fn inside(rows: impl IntoIterator<Item = El>) -> El {
+    let (rows, first) = begun(rows, |row| row);
+    col()
+        .role("menu")
+        .focus_group()
+        .focus_group_active(first)
+        .children(rows)
+}
+
+/// The rows, of which one is in the box [`UP`], and the key of the one that Down and Return begin
+/// at, which is empty where there is none. The chosen one goes through `chosen`.
+fn begun(rows: impl IntoIterator<Item = El>, chosen: impl FnOnce(El) -> El) -> (Vec<El>, String) {
+    let mut rows: Vec<El> = rows.into_iter().collect();
+    let on = rows.iter().position(|one| row_in(one).cold.focus.selected);
+    let reached = |one: &El| row_in(one).cold.focus.enabled;
+    let usable = |one: &El| reached(one) && !row_in(one).cold.a11y.disabled;
+    let first = on.or_else(|| rows.iter().position(usable));
+    let first = first.and_then(|at| row_in(&rows[at]).key_ref().map(str::to_owned));
+    let last = on.or_else(|| rows.iter().rposition(usable));
+    if let Some(at) = last.or_else(|| rows.iter().rposition(reached)) {
+        let up = std::mem::replace(&mut rows[at], el());
+        let up = if on.is_some() { chosen(up) } else { up };
+        rows[at] = col().key(UP).child(up);
+    }
+    (rows, first.unwrap_or_default())
+}
+
+/// The row itself, or the first in a box that holds one with something beside it.
+fn row_in(one: &El) -> &El {
+    let is_row = |one: &El| one.cold.focus.enabled;
+    if is_row(one) {
+        return one;
+    }
+    one.children
+        .iter()
+        .find(|inner| is_row(inner))
+        .unwrap_or(one)
 }
 
 /// What a row is, beside its words.
@@ -95,6 +127,7 @@ pub struct Row {
     second: Option<String>,
     detail: Option<String>,
     keys: Option<String>,
+    leads: bool,
     destroys: bool,
     off: Option<String>,
 }
@@ -110,6 +143,7 @@ impl Row {
             second: None,
             detail: None,
             keys: None,
+            leads: false,
             destroys: false,
             off: None,
         }
@@ -181,6 +215,14 @@ impl Row {
     #[must_use]
     pub fn keys(mut self, keys: impl Into<String>) -> Self {
         self.keys = Some(keys.into());
+        self
+    }
+
+    /// It opens another list: an arrow at its end (`MenuSubTrigger`). The place puts that list where
+    /// this one is, or beside it.
+    #[must_use]
+    pub fn leads(mut self) -> Self {
+        self.leads = true;
         self
     }
 
@@ -280,6 +322,12 @@ impl Row {
                     ..font
                 });
                 keys.color(paint.muted).nowrap()
+            }))
+            .children(self.leads.then(|| {
+                icon(&LEADS, MENU_ICON)
+                    .color(quiet)
+                    .opacity(MENU_ICON_SEEN)
+                    .mr(-MENU_LEADS_PULL)
             }));
         // Words that are cut stand whole under the pointer.
         let cut = if two {
@@ -343,6 +391,23 @@ pub fn heading(paint: Paint, words: impl Into<String>) -> El {
         .child(words.color(paint.muted).truncate().min_w(0.0))
 }
 
+/// A line that only says something, as while the rows are on their way or why there are none. It
+/// takes as many lines as it needs, and neither a press nor the keyboard.
+#[must_use]
+pub fn note(paint: Paint, words: impl Into<String>) -> El {
+    let words = words.into();
+    let said = text(words.clone()).font(font(paint, MENU_TEXT, 400.0));
+    row()
+        .role("menuitem")
+        .aria_disabled(true)
+        .label(words)
+        .min_h(CONTROL_HIGH)
+        .px(MENU_ROW_PAD)
+        .py(MENU_ROW_HIGH)
+        .items_center()
+        .child(said.color(paint.muted).wrap().grow(1.0).min_w(0.0))
+}
+
 /// The line between two groups (`MenuSeparator`).
 #[must_use]
 pub fn separator(paint: Paint) -> El {
@@ -366,4 +431,11 @@ static TICK: Icon = Icon {
     name: "parts-menu-tick",
     view: 24.0,
     body: r#"<path d="M5.252 12.7 10.2 18.63 18.748 5.37" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// The arrow of a row that opens another list.
+static LEADS: Icon = Icon {
+    name: "parts-menu-leads",
+    view: 16.0,
+    body: r#"<path d="M6.25 4.25L10 8l-3.75 3.75" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };

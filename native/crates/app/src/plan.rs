@@ -1,21 +1,26 @@
 //! A proposed plan: its card among the rows, the list of what can be done with it, and the question
 //! where in the workspace to save it (the web app's `ProposedPlanCard.tsx`).
 
-use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Dialog, TextInput};
 use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::{App, Main, Screen};
-use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::Left as _;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::left::{Left as _, Opener, and_back};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::opened::menu_opened;
 use crate::rows::{self, Shown};
 
 /// The key of the path's field.
 pub const PATH: &str = "plan-path";
+
+/// The key of the list of what can be done with a plan.
+const ACTIONS: &str = "plan-actions";
 
 /// The height of a long plan that is not opened.
 const CUT: f32 = 416.0;
@@ -45,7 +50,7 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
             if let Some(main) = app.main_mut() {
                 main.open_plan_menu(&id);
                 if main.turns.plan_menu.is_some() {
-                    tx.focus_when_shown("plan-copy", false);
+                    menu_opened(tx, ACTIONS, false);
                 }
             }
         })
@@ -209,37 +214,29 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
 
 fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
     let anchor = menu_key(id);
-    let scrim = crate::floats::scrim("plan-scrim", anchor.clone(), |app: &mut App| {
+    let opener = Opener::pane(anchor.clone());
+    let close = |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.turns.plan_menu = None;
         }
-    });
-    let entry = |key: &str, words: &str| {
-        row()
-            .key(key.to_owned())
-            .h(28.0)
-            .px(8.0)
-            .radius(7.0)
-            .items_center()
-            .role("menuitem")
-            .focusable(true)
-            .label(words.to_owned())
-            .hover_fill(look.hover)
-            .child(text(words.to_owned()).font(SMALL).color(look.text))
     };
-    let copy = entry("plan-copy", "Copy to clipboard").on_press(|app: &mut App, tx: &mut Tx| {
-        let words = app.main_mut().and_then(Main::take_plan_to_copy);
-        if let Some(words) = words {
-            tx.copy(words);
-        }
-    });
+    let entry = |key: &str, words: &str| Row::new(words).build(look.paint()).key(key.to_owned());
+    let back = opener.clone();
+    let copy =
+        entry("plan-copy", "Copy to clipboard").on_press(move |app: &mut App, tx: &mut Tx| {
+            let words = app.main_mut().and_then(Main::take_plan_to_copy);
+            if let Some(words) = words {
+                tx.copy(words);
+            }
+            back.after_keys(app, tx);
+        });
     let download = downloads.then(|| {
-        entry("plan-download", "Download as markdown").on_press(|app: &mut App| {
+        entry("plan-download", "Download as markdown").on_press(and_back(opener.clone(), |app| {
             let folder = app.downloads.clone();
             if let (Some(folder), Some(main)) = (folder, app.main_mut()) {
                 main.download_plan(&folder);
             }
-        })
+        }))
     });
     let save = main.can_save_plan().then(|| {
         entry("plan-save-entry", "Save to workspace").on_press(|app: &mut App, tx: &mut Tx| {
@@ -249,29 +246,17 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
             }
         })
     });
-    let list = col()
-        .key("plan-actions")
-        .surface("menu")
-        .focus_group()
+    let scrim = crate::floats::scrim("plan-scrim", anchor.clone(), close);
+    let at = At {
+        anchor: anchor.into(),
+        side: Side::Bottom,
+        align: Align::End,
+    };
+    let rows = [Some(copy), download, save].into_iter().flatten();
+    let list = menu::menu::<App>(look.paint(), at, 200.0, rows)
+        .key(ACTIONS)
         .label("Plan actions")
-        .anchored(anchor, Side::Bottom, Align::End, 4.0)
         .w(210.0)
-        .max_h(200.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.turns.plan_menu = None;
-            }
-        })
-        .child(copy)
-        .children(download)
-        .children(save);
+        .closes_to(close, opener);
     vec![scrim, list]
 }

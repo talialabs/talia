@@ -145,11 +145,15 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
+- A list that does not float but lies in a card, as the Git actions, is `inside`: the same rows and keys
+  without the panel. `note` is a line that only says something, as while the rows are on their way.
+  `leads` puts an arrow at the end of a row whose list takes this one's place. A row may stand in a
+  `row()` with something beside it, as a link: the keys go to both.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
-  a list, and a row that opens a second menu, have no part yet.
+  a list, and a second menu beside the first, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
   `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.

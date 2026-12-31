@@ -26,8 +26,19 @@ impl Opener {
         Self::Pane(key.into())
     }
 
+    pub(crate) fn card(key: impl Into<String>) -> Self {
+        Self::Card(key.into())
+    }
+
     pub(crate) fn window(key: impl Into<String>) -> Self {
         Self::Window(key.into())
+    }
+
+    /// Gives it the keyboard after a choice by the keys, as in the web app.
+    pub(crate) fn after_keys(&self, app: &App, tx: &mut Tx) {
+        if tx.by_keys() {
+            self.back(app, tx);
+        }
     }
 
     /// Gives it the keyboard.
@@ -57,9 +68,7 @@ pub(crate) fn and_back(
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app, tx| {
         act(app);
-        if tx.by_keys() {
-            opener.back(app, tx);
-        }
+        opener.after_keys(app, tx);
     }
 }
 

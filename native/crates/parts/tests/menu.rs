@@ -4,7 +4,7 @@
 
 use rune::{
     Align, App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Runtime,
-    Side, Tx, col, el,
+    Side, Tx, col, el, row,
 };
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
@@ -77,6 +77,8 @@ struct Page {
     all_off: bool,
     /// A menu of its own width with the rarer rows alone.
     rare: bool,
+    /// The rows lie in the page, under what opened them.
+    lies: bool,
     /// Where a right press opened it.
     point: Option<[f32; 2]>,
     pressed: Vec<&'static str>,
@@ -164,6 +166,18 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             off(LONG, "long.off"),
         ];
     }
+    if page.lies {
+        // As the list of a branch's commits: a row with what leads elsewhere beside it.
+        let beside = el().size(40.0, 28.0).focusable(true).role("menuitem");
+        let boxed = press(choice("The lamp turns", page.chosen), "boxed").grow(1.0);
+        rows = vec![
+            menu::note(paint, LONG).key("note"),
+            press(Row::new("Turns").leads(), "leads"),
+            row().child(boxed).child(beside.key("beside")),
+        ];
+        let list = menu::inside(rows).key("panel").label("What to do");
+        return around.child(list.w(200.0)).child(popover::layer());
+    }
     if page.all_off {
         rows = vec![off("First", "off.first"), off("Last", "off.last")];
     }
@@ -220,6 +234,7 @@ fn window_of(theme: &str, size: (f32, f32)) -> Runtime<Page> {
             ends_off: false,
             all_off: false,
             rare: false,
+            lies: false,
             point: None,
             pressed: Vec::new(),
             behind: 0,
@@ -670,4 +685,50 @@ fn it_stays_inside_a_narrow_window() {
             assert!(right <= left + across, "{key}: {:?}", end.text);
         }
     }
+}
+
+#[test]
+fn a_list_that_lies_in_a_card_has_the_keys_of_a_menu() {
+    for (chosen, down) in [(true, "boxed"), (false, "leads")] {
+        let mut runtime = window("light");
+        change(&mut runtime, |page| {
+            (page.chosen, page.lies) = (chosen, true);
+        });
+        let list = found(&runtime, "panel");
+        assert_eq!(list.role, "menu");
+        // It stands under what is there, and over nothing.
+        let below = found(&runtime, "below").rect;
+        assert!((list.rect[1] - below[1] - below[3]).abs() < 0.02);
+        runtime.update(|_, tx| tx.focus_next_in("panel", true));
+        rest(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some(down), "chosen: {chosen}");
+        runtime.update(|_, tx| tx.focus_in("panel", menu::UP, true));
+        rest(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some("boxed"));
+        // What stands beside a row is reached too, and what only says something is not.
+        for key in ["beside", "leads", "boxed"] {
+            stroke(&mut runtime, Key::Down);
+            assert_eq!(held(&runtime).as_deref(), Some(key));
+        }
+        stroke(&mut runtime, Key::Enter);
+        assert_eq!(runtime.state.pressed, ["boxed"]);
+    }
+}
+
+#[test]
+fn a_line_that_only_says_something_wraps_and_a_row_that_leads_on_has_an_arrow() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.lies = true);
+    let note = found(&runtime, "note");
+    assert_eq!(note.accessible_name.as_deref(), Some(LONG));
+    assert!(note.rect[3] > 1.5 * values::CONTROL_HIGH, "{:?}", note.rect);
+    let leads = found(&runtime, "leads");
+    assert_eq!(leads.accessible_name.as_deref(), Some("Turns"));
+    let (_, signs) = inside(&runtime, "leads");
+    let [arrow] = signs.as_slice() else {
+        panic!("{signs:?}");
+    };
+    let end = leads.rect[0] + leads.rect[2] - values::MENU_ROW_PAD + values::MENU_LEADS_PULL;
+    let at = arrow.rect[0] + arrow.rect[2];
+    assert!((at - end).abs() < 0.02, "{at} instead of {end}");
 }
