@@ -65,6 +65,7 @@ impl Feature for IntakeFeature {
         let cleanup = AttachmentCleanup {
             reads: app.needs::<dyn Reads>(),
             options: app.needs::<ServerOptions>(),
+            env: app.needs::<Env>(),
         };
         app.effect("attachment.cleanup", Arc::new(cleanup));
     }

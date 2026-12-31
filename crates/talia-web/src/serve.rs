@@ -15,10 +15,12 @@ use tokio::sync::Semaphore;
 
 use crate::Web;
 use crate::assets::{self, Claims, Signed, content_disposition};
+use crate::copies;
 use crate::host_media;
 use crate::mcp_app;
 use crate::mime;
 use crate::reply::{Body, Reply};
+use crate::shrink::Fit;
 use crate::static_files::{http_date, matches_etag, weak_etag};
 use crate::store;
 
@@ -212,7 +214,7 @@ fn hex32(bytes: &[u8]) -> String {
 
 /// Another one as soon as the file is written or replaced, also with as many bytes in the same second:
 /// what `fileRevision` of `assets.createUrl` is made of.
-fn revision(info: &Metadata) -> String {
+pub(crate) fn revision(info: &Metadata) -> String {
     let of = [
         i128::from(info.dev()),
         i128::from(info.ino()),
@@ -504,8 +506,11 @@ pub(crate) async fn serve(
     else {
         return Reply::not_found();
     };
-    let asset = match assets::signed(web, token).await {
-        Some(Signed::Attachment(claims)) => {
+    let Some((signed, fit)) = assets::signed(web, token).await else {
+        return Reply::not_found();
+    };
+    let asset = match signed {
+        Signed::Attachment(claims) => {
             let attachments = web.attachments_dir();
             let Some(path) = store::path_by_id(&attachments, &claims.attachment_id).await else {
                 return Reply::not_found();
@@ -520,7 +525,7 @@ pub(crate) async fn serve(
             }
             asset
         }
-        Some(Signed::Favicon(source)) => match favicon(web, &source).await {
+        Signed::Favicon(source) => match favicon(web, &source).await {
             Some(path) if path.to_string_lossy().to_lowercase().ends_with(".icns") => {
                 return serve_icns(&path, request).await;
             }
@@ -528,7 +533,7 @@ pub(crate) async fn serve(
             Some(path) => Asset::plain(path),
             None => return Reply::not_found(),
         },
-        Some(Signed::File(source)) => {
+        Signed::File(source) => {
             let found = match web.files.get() {
                 Some(files) => files.open(&source, name).await,
                 None => None,
@@ -553,7 +558,7 @@ pub(crate) async fn serve(
                 app: None,
             }
         }
-        Some(Signed::ThemeBackground(theme_id)) => {
+        Signed::ThemeBackground(theme_id) => {
             let folder = web.options.get().state_dir.join("themes");
             let found = tokio::task::spawn_blocking(move || {
                 talia_themes::background_image(&folder, &theme_id)
@@ -566,25 +571,53 @@ pub(crate) async fn serve(
                 ..Asset::plain(path)
             }
         }
-        Some(Signed::AppIcon(app)) => match web.app_icons().file(&app).await {
+        Signed::AppIcon(app) => match web.app_icons().file(&app).await {
             Some(path) => Asset::plain(path),
             None => return Reply::not_found(),
         },
-        Some(Signed::ToolImage(wanted)) => {
+        Signed::ToolImage(wanted) => {
             return match assets::tool_image(web, &wanted).await {
                 Ok(Some((mime_type, bytes))) => bytes_response(bytes, &mime_type, request),
                 _ => Reply::not_found(),
             };
         }
-        Some(Signed::HostMedia(wanted)) => {
+        Signed::HostMedia(wanted) => {
             let host = web.host_media.get();
             let clock = web.env.get().clock.clone();
             let host = host.map(|host| &**host);
             return host_media::respond(host, wanted, request, clock.as_ref()).await;
         }
-        None => return Reply::not_found(),
     };
+    if let Some(fit) = fit
+        && let Some(copy) = small_copy(web, &asset, fit, method, request).await
+    {
+        return bytes_response(copy, "image/png", request);
+    }
     file_response(asset, method, request, escape).await
+}
+
+/// The picture with as many pixels as the client has room for. By now it was looked whether the file
+/// may be read, as for the whole one. `None` when that one is to be sent.
+async fn small_copy(
+    web: &Web,
+    asset: &Asset,
+    fit: Fit,
+    method: &Method,
+    request: &HeaderMap,
+) -> Option<Vec<u8>> {
+    let whole = asset.download || asset.preview || asset.app.is_some();
+    if whole || method != Method::GET || request.contains_key(header::RANGE) {
+        return None;
+    }
+    if asset_headers(&mut Reply::empty(StatusCode::OK), asset) != "image/png" {
+        return None;
+    }
+    let info = match &asset.file {
+        Some(file) => file.metadata(),
+        None => tokio::fs::metadata(&asset.path).await,
+    };
+    let info = info.ok().filter(Metadata::is_file)?;
+    copies::small(web, &asset.path, &info, fit).await
 }
 
 async fn favicon(web: &Web, source: &FaviconSource) -> Option<PathBuf> {

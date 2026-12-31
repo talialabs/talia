@@ -12,6 +12,7 @@ mod assets;
 pub mod claims;
 mod cleanup;
 mod compress;
+mod copies;
 mod dev;
 mod environment;
 pub mod guests;
@@ -27,6 +28,7 @@ mod persist;
 mod reply;
 mod room;
 mod serve;
+mod shrink;
 mod signer;
 mod static_files;
 mod store;
@@ -168,6 +170,7 @@ struct Web {
     dev: Want<DevWeb>,
     documents: std::sync::OnceLock<DocumentText>,
     app_icons: std::sync::OnceLock<AppIcons>,
+    copies: copies::Making,
     reader: Reader,
     /// What large uploads in progress hold of the disk.
     room: room::Room,
@@ -215,6 +218,7 @@ impl Web {
         if deleted > 0 {
             tracing::info!(deleted, "removed expired attachment uploads");
         }
+        copies::sweep(self.options.get(), now).await;
     }
 
     async fn immutable(&self) -> &HashSet<String> {
@@ -444,6 +448,7 @@ impl Feature for WebFeature {
             dev,
             documents: std::sync::OnceLock::new(),
             app_icons: std::sync::OnceLock::new(),
+            copies: copies::Making::default(),
             reader: self.reader.clone(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),
@@ -486,6 +491,8 @@ impl Feature for WebFeature {
             let web = ready.clone();
             async move {
                 web.immutable().await;
+                let now = web.env.get().clock.now_millis();
+                copies::sweep(web.options.get(), now).await;
                 Ok(web.descriptor.prepare().await?)
             }
         });
