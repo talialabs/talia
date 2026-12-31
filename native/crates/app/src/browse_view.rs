@@ -1099,7 +1099,7 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .items_center()
                 .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
                 .child(col().grow(1.0).min_w(0.0).child(field))
-                .child(keycap(look, "esc")),
+                .child(keycap(look, "Esc")),
         )
         .child(
             col()

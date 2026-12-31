@@ -7,9 +7,9 @@ use rune_kit::{Menu, MenuItem};
 use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_branch, pull_head, pull_review, pullwork};
+use talia_native_parts::badge::{self, Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::link::{Link, Tone};
-use talia_native_parts::values;
+use talia_native_parts::link;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -115,17 +115,12 @@ fn number(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
 }
 
 fn private(look: &Look) -> El {
-    row()
+    Badge::new("Private")
+        .tone(Tone::Outline)
+        .size(badge::Size::Large)
+        .icon(&icons::LOCK)
+        .build(look.paint())
         .key("pull-private")
-        .label("Private")
-        .h(18.0)
-        .px(6.0)
-        .gap(4.0)
-        .radius(values::BADGE)
-        .border(1.0, look.line)
-        .items_center()
-        .child(icon(&icons::LOCK, 11.0).color(look.muted))
-        .child(text("Private").font(TINY).color(look.muted))
 }
 
 /// What the first line of the header says beside the number.
@@ -878,12 +873,12 @@ fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
             .truncate()
             .min_w(0.0),
         text("←").font(TINY).color(look.faint),
-        Link::new(head.clone())
+        link::Link::new(head.clone())
             .name(format!(
                 "Copy {} branch: {head}",
                 pull_review::term(&detail.provider)
             ))
-            .tone(Tone::Muted)
+            .tone(link::Tone::Muted)
             .font(TINY)
             .build(look.paint())
             .key(key.to_owned())

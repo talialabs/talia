@@ -6,7 +6,6 @@ use std::sync::Arc;
 use rune::{Color, El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::values;
 
 use crate::app::adding::{Machine, Then};
 use crate::app::places::{Adding, Step};
@@ -14,6 +13,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::keys::MOD;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::palette_view::hint;
 
 const FIELD: &str = "add-input";
 const WIDTH: f32 = 560.0;
@@ -363,25 +363,10 @@ fn body(look: &Look, main: &Main, adding: &Adding) -> El {
 }
 
 fn foot(look: &Look, adding: &Adding) -> El {
-    let hint = |keys: String, words: &'static str| {
-        row()
-            .gap(5.0)
-            .items_center()
-            .child(
-                row()
-                    .px(4.0)
-                    .h(16.0)
-                    .items_center()
-                    .radius(values::KBD)
-                    .fill(look.code)
-                    .child(text(keys).font(TINY).color(look.muted)),
-            )
-            .child(text(words).font(TINY).color(look.muted))
-    };
     let go = match adding.step {
-        Step::Machine(_) | Step::Source => hint("↵".to_owned(), "Select"),
-        _ if adding.highlighted().is_some() => hint(format!("{MOD} ↵"), adding.action()),
-        _ => hint("↵".to_owned(), adding.action()),
+        Step::Machine(_) | Step::Source => hint(look, &["Enter"], "Select"),
+        _ if adding.highlighted().is_some() => hint(look, &[MOD, "Enter"], adding.action()),
+        _ => hint(look, &["Enter"], adding.action()),
     };
     row()
         .px(16.0)
@@ -389,5 +374,5 @@ fn foot(look: &Look, adding: &Adding) -> El {
         .gap(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(go)
-        .child(hint("esc".to_owned(), "Close"))
+        .child(hint(look, &["Esc"], "Close"))
 }

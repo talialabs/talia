@@ -1,0 +1,37 @@
+{
+"refurnish": "121103fdb09f1065995f0f7fc9e53e7369c20656",
+"web": "6deba9acf37ba113e87354f4cf8d6aadf0370c1e",
+"tone": "#2060c0",
+"label": "#c02060",
+"badges": {
+  "sm": {"high":16,"left":4,"icon":12,"between":4,"right":4,"least":16,"seen":0.8,"corner":5,"words":10,"weight":500},
+  "default": {"high":18,"left":4,"icon":12,"between":4,"right":4,"least":18,"seen":0.8,"corner":5,"words":11,"weight":500},
+  "lg": {"high":22,"left":6,"icon":12,"between":4,"right":6,"least":22,"seen":0.8,"corner":5,"words":12,"weight":500}
+},
+"keys": {
+  "high": 20,
+  "least": 20,
+  "left": 4,
+  "between": 4,
+  "words": 11,
+  "weight": 500,
+  "alone": 5,
+  "floats": 4
+},
+"light": {
+  "paint": {"background":[245,245,245,1],"foreground":[37,37,37,1],"muted":[99,99,99,1]},
+  "plain": {"fill":[0,0,0,0.04],"words":[76,76,76,1]},
+  "tone": {"fill":[29,98,196,0.1],"words":[32,96,192,1]},
+  "label": {"fill":[191,38,102,0.08],"words":[84,36,55,1]},
+  "key-paint": {"background":[252,252,252,1],"foreground":[24,24,27,1],"muted":[113,113,123,1]},
+  "key": {"fill":[28,28,28,0.07],"words":[113,113,123,1]}
+},
+"dark": {
+  "paint": {"background":[21,21,21,1],"foreground":[212,212,212,1],"muted":[138,138,138,1]},
+  "plain": {"fill":[255,255,255,0.07],"words":[163,163,163,1]},
+  "tone": {"fill":[33,99,189,0.12],"words":[32,96,192,1]},
+  "label": {"fill":[189,33,99,0.12],"words":[203,131,160,1]},
+  "key-paint": {"background":[0,0,0,1],"foreground":[245,245,245,1],"muted":[161,161,161,1]},
+  "key": {"fill":[241,241,241,0.07],"words":[161,161,161,1]}
+}
+}
