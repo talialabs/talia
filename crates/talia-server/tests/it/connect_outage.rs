@@ -72,8 +72,8 @@ async fn asks(tunnel: &Tunnel, token: &str, id: &str) -> Answer {
     tunnel.ask("POST /oauth/token", &sent, &form).await
 }
 
-/// The status that the phone's session is answered with.
-async fn gets_in(tunnel: &Tunnel, token: &str, id: &str) -> u16 {
+/// What the phone's session is answered with.
+async fn gets_in(tunnel: &Tunnel, token: &str, id: &str) -> Answer {
     let authorization = format!("DPoP {token}");
     let proof = proof("GET", &public(SHELL), id, Some(token));
     let sent = [
@@ -81,11 +81,27 @@ async fn gets_in(tunnel: &Tunnel, token: &str, id: &str) -> u16 {
         ("DPoP", proof.as_str()),
         ("X-T3-Orchestration-Protocol", "2"),
     ];
-    tunnel.ask(&format!("GET {SHELL}"), &sent, "").await.status
+    tunnel.ask(&format!("GET {SHELL}"), &sent, "").await
+}
+
+/// What ends it here.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    ADayLater,
+    Unlinked,
 }
 
 #[tokio::test]
 async fn a_device_goes_on_through_the_tunnel_only_while_the_service_is_out_and_for_a_day() {
+    goes_on_until(End::ADayLater).await;
+}
+
+#[tokio::test]
+async fn a_device_that_goes_on_without_the_service_is_out_once_the_machine_is_unlinked() {
+    goes_on_until(End::Unlinked).await;
+}
+
+async fn goes_on_until(end: End) {
     let bench = Bench::new().await;
     let state = bench.home.state_dir();
     let service = Service::open(&state.join("environment-id")).await;
@@ -108,7 +124,7 @@ async fn a_device_goes_on_through_the_tunnel_only_while_the_service_is_out_and_f
     }
     let code = vouched(&service, &tunnel, environment_id.trim()).await;
     let token = paired(&tunnel, &code).await;
-    assert_eq!(gets_in(&tunnel, &token, "at first").await, 200);
+    assert_eq!(gets_in(&tunnel, &token, "at first").await.status, 200);
 
     // The service is there, also when it says no.
     *service.health.lock().unwrap() = StatusCode::UNAUTHORIZED;
@@ -118,7 +134,7 @@ async fn a_device_goes_on_through_the_tunnel_only_while_the_service_is_out_and_f
 
     *service.health.lock().unwrap() = StatusCode::BAD_GATEWAY;
     // Its last answer counts for a few seconds.
-    let end = tokio::time::Instant::now() + PATIENCE;
+    let patience = tokio::time::Instant::now() + PATIENCE;
     let mut number = 0;
     let answer = loop {
         number += 1;
@@ -127,27 +143,64 @@ async fn a_device_goes_on_through_the_tunnel_only_while_the_service_is_out_and_f
             break answer;
         }
         assert_eq!(answer.status, 409, "{}", answer.body);
-        assert!(tokio::time::Instant::now() < end, "{}", server.log.text());
+        assert!(
+            tokio::time::Instant::now() < patience,
+            "{}",
+            server.log.text()
+        );
         tokio::time::sleep(Duration::from_millis(200)).await;
     };
     let answer = talia_json::parse(&answer.body).unwrap();
     let left = answer["connect_outage_ends_in"].as_i64().unwrap();
     assert!((DAY - 600..=DAY).contains(&left), "{answer}");
     let next = answer["access_token"].as_str().unwrap();
-    assert_eq!(gets_in(&tunnel, next, "without the service").await, 200);
+    assert_eq!(
+        gets_in(&tunnel, next, "without the service").await.status,
+        200
+    );
 
-    // A day later. The service's yes is as old as that then.
-    let data = Connection::open(state.join("state.sqlite")).unwrap();
-    data.busy_timeout(PATIENCE).unwrap();
-    let change = "UPDATE talia_connect_yes SET said_at = said_at - ?1, ends_at = ends_at - ?1";
-    assert_eq!(data.execute(change, [DAY * 1000]).unwrap(), 1);
-    drop(data);
+    let why = match end {
+        End::ADayLater => {
+            // The service's yes is as old as that then.
+            let data = Connection::open(state.join("statev2.sqlite")).unwrap();
+            data.busy_timeout(PATIENCE).unwrap();
+            let change =
+                "UPDATE talia_connect_yes SET said_at = said_at - ?1, ends_at = ends_at - ?1";
+            assert_eq!(data.execute(change, [DAY * 1000]).unwrap(), 1);
+            ["session_expired"; 2]
+        }
+        End::Unlinked => {
+            let (well, said) = bench.talia(&["connect", "unlink"], &variables).await;
+            assert!(well, "{said}");
+            // The server that runs hears of it by itself.
+            let patience = tokio::time::Instant::now() + PATIENCE;
+            let mut number = 0;
+            while gets_in(&tunnel, next, &format!("unlinked {number}"))
+                .await
+                .status
+                == 200
+            {
+                assert!(
+                    tokio::time::Instant::now() < patience,
+                    "{}",
+                    server.log.text()
+                );
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                number += 1;
+            }
+            // The machine has no link to go by, and its session was ended.
+            ["invalid_credential", "session_revoked"]
+        }
+    };
     for (which, token) in [("first", &*token), ("next", next)] {
-        let answer = asks(&tunnel, token, &format!("a day later, {which}")).await;
-        assert_eq!(answer.status, 401, "{}", answer.body);
-        assert!(answer.body.contains("session_expired"), "{}", answer.body);
-        let status = gets_in(&tunnel, token, &format!("in a day later, {which}")).await;
-        assert_eq!(status, 401, "{which}");
+        let asked = asks(&tunnel, token, &format!("over, {which}")).await;
+        let got = gets_in(&tunnel, token, &format!("in, over, {which}")).await;
+        for (answer, why) in [asked, got].iter().zip(why) {
+            assert_eq!(answer.status, 401, "{which}: {}", answer.body);
+            assert!(answer.body.contains(why), "{which}: {}", answer.body);
+            // Not for its proof, which would be the test's fault.
+            assert!(!answer.body.contains("dpop"), "{which}: {}", answer.body);
+        }
     }
     server.stop().await;
 }

@@ -9,6 +9,7 @@ use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, USER_AGENT};
 use hyper::{HeaderMap, Method, Request, Response, StatusCode};
+use rustix::io::Errno;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use talia_prims::{Clock, DateTimeUtc, timeout};
@@ -36,6 +37,9 @@ pub enum NoAnswer {
     Late,
     #[error("this machine has no network")]
     NoNetwork,
+    /// It has no file, memory or port left to ask with, so nothing was asked.
+    #[error("this machine could not ask ({0})")]
+    Exhausted(String),
 }
 
 pub(crate) enum Sent<'a> {
@@ -96,6 +100,18 @@ fn unresolved(error: &std::io::Error) -> Option<NoAnswer> {
     })
 }
 
+/// Whether this machine lacks what it takes to ask anybody, for a name or for a connection.
+fn is_exhausted(error: &std::io::Error) -> bool {
+    const LACKS: [Errno; 4] = [
+        Errno::MFILE,
+        Errno::NFILE,
+        Errno::NOMEM,
+        // No port is left, or no address of this machine is of the kind that was asked.
+        Errno::ADDRNOTAVAIL,
+    ];
+    Errno::from_io_error(error).is_some_and(|errno| LACKS.contains(&errno))
+}
+
 fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
     if error.is_refused_by_proxy() {
         return NoAnswer::Stranger(error.to_string());
@@ -103,6 +119,9 @@ fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(one) = cause {
         if let Some(io) = one.downcast_ref::<std::io::Error>() {
+            if is_exhausted(io) {
+                return NoAnswer::Exhausted(io.to_string());
+            }
             if io.kind() == ErrorKind::NetworkUnreachable {
                 return NoAnswer::NoNetwork;
             }
@@ -296,6 +315,29 @@ mod tests {
         assert!(matches!(unresolved(&away), Some(NoAnswer::NoLookup)));
         let refused = said(|| ErrorKind::ConnectionRefused.into());
         assert!(matches!(refused.await, NoAnswer::Unreachable(_)));
+    }
+
+    /// It must not look as if the service were gone: devices are let in without it then.
+    #[tokio::test]
+    async fn what_this_machine_lacks_is_no_silence_of_the_service() {
+        fn of(errno: Errno) -> std::io::Error {
+            std::io::Error::from_raw_os_error(errno.raw_os_error())
+        }
+        for error in [
+            || of(Errno::MFILE),
+            || of(Errno::NFILE),
+            || of(Errno::NOMEM),
+            || of(Errno::ADDRNOTAVAIL),
+        ] {
+            let why = said(error).await;
+            assert!(matches!(why, NoAnswer::Exhausted(_)), "{why:?}");
+        }
+        let away = said(|| of(Errno::NETUNREACH)).await;
+        assert!(matches!(away, NoAnswer::NoNetwork), "{away:?}");
+        for error in [|| of(Errno::CONNREFUSED), || of(Errno::CONNRESET)] {
+            let why = said(error).await;
+            assert!(matches!(why, NoAnswer::Unreachable(_)), "{why:?}");
+        }
     }
 
     /// What `server` does with the one connection it gets.

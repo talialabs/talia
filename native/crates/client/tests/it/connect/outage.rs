@@ -169,7 +169,7 @@ impl Linked {
 
     /// Lets a day pass, for the server: the service's yes is as old as that then.
     fn a_day_later(&self) {
-        let data = self.home.path().join("base/userdata/state.sqlite");
+        let data = self.home.path().join("base/userdata/statev2.sqlite");
         let data = rusqlite::Connection::open(data).expect("the data");
         data.busy_timeout(PATIENCE).expect("a wait");
         let change = "UPDATE talia_connect_yes SET said_at = said_at - ?1, ends_at = ends_at - ?1";
@@ -211,7 +211,11 @@ async fn a_real_server_lets_this_device_go_on_while_the_service_is_out_and_for_a
         assert_eq!(linked.there.count(HEALTH), 1, "the server asks itself");
 
         linked.is_out(!by_tunnel);
-        is_connected(&mut client).await;
+        // A try can come too early, while the last answer counts, and the next one takes seven
+        // seconds of silence.
+        let goes_on = client.until(|view| matches!(view.connection, State::Connected { .. }));
+        let goes_on = tokio::time::timeout(PATIENCE * 2, goes_on).await;
+        assert!(goes_on.is_ok_and(|view| view.is_some()), "it goes on");
         let until = account.let_in_until(&linked.id).expect("without it");
         let end = vouched + DAY;
         assert!((until - end).abs() < 60_000, "{until}, not {end}");

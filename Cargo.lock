@@ -5257,6 +5257,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ring",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

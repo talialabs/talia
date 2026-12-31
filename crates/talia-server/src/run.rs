@@ -793,8 +793,32 @@ mod tests {
 
     /// Whoever tells the capabilities goes through the contract's type, which drops a name that it does
     /// not know without a word: then the feature works in its own tests and no client uses it.
+    ///
+    /// Two are announced only where the app is that talia imports from. So this runs once more by
+    /// itself, with a home that has one: no test may change its own variables.
     #[test]
     fn every_capability_that_a_feature_announces_is_told() {
+        const ALONE: &str = "TALIA_TEST_WITH_ANOTHER_APP";
+        if std::env::var_os(ALONE).is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let state = home.path().join(".t3/userdata");
+            std::fs::create_dir_all(&state).unwrap();
+            std::fs::write(state.join("statev2.sqlite"), "").unwrap();
+            let name = "run::tests::every_capability_that_a_feature_announces_is_told";
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([name, "--exact", "--nocapture"])
+                .env(ALONE, "1")
+                .env("HOME", home.path())
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout);
+            let complained = String::from_utf8_lossy(&ran.stderr);
+            assert!(
+                ran.status.success() && said.contains("1 passed"),
+                "{said}\n{complained}"
+            );
+            return;
+        }
         let mut registry = Registry::new();
         for feature in features(false, Serves::Nobody) {
             registry.add(&*feature);

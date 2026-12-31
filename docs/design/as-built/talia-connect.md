@@ -404,7 +404,7 @@ Decided on the way, and not in the task:
   still while the machine sleeps. A proxy that refuses the
   way (`CONNECT`) is not out, whatever its reason: which status it said is not known here, so also one
   that says it cannot reach the service. A SOCKS proxy that refuses cannot be told from silence, and
-  counts as out. A 4xx, a redirect, another kind of page, and one with a
+  counts as out. What this machine lacks itself (no file, memory or port left) is not out. A 4xx, a redirect, another kind of page, and one with a
   foreign certificate (a hotel's sign-in) are not. A service that was closed for good answers there,
   so it is not out. A service whose `/health` answers while its sign-in is broken is not out either:
   then all of it stops within the hour, as it did before.
