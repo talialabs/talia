@@ -250,7 +250,12 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
             // Under each other where both have no room in one line.
             .flex_wrap()
             .gap(12.0)
-            .child(choice(labelled(look, "publish-who", "Visibility", visibility)))
+            .child(choice(labelled(
+                look,
+                "publish-who",
+                "Visibility",
+                visibility,
+            )))
             .child(choice(labelled(look, "publish-how", "Remote", protocol))),
     );
     parts.push(
