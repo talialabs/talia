@@ -1526,6 +1526,20 @@ fn what_goes_on_when_the_worktree_question_comes_does_not_answer_it() {
         press_at(&mut runtime, x, y);
         assert_eq!(commands(&runtime).len(), 1, "{button}");
     }
+    // A press that is not heard leaves the keyboard at "Keep worktree": what is typed on later does
+    // not press "Delete worktree".
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    let (x, y) = middle(&runtime, "delete-confirm");
+    crate::double_press::wait(&mut runtime, 0.3);
+    press_at(&mut runtime, x, y);
+    assert!(commands(&runtime).is_empty(), "it is early");
+    wait_out_a_double_click(&mut runtime);
+    for key in ["o", "k", " "] {
+        runtime.key(KeyEvent::from(Key::Text(key.into())));
+        settle(&mut runtime);
+    }
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    assert!(asked(&runtime, "vcs.removeWorktree").is_none());
     for key in [Key::Text(" ".into()), Key::Enter, Key::Escape] {
         let mut runtime = deleting_in_a_worktree(&["t3"]);
         runtime.key(KeyEvent::from(key.clone()));

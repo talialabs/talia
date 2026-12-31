@@ -553,6 +553,19 @@ fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
         assert!(!says(&runtime, second));
         assert_eq!(runtime.take_shell_request(), None);
 
+        // A press that is too early to be heard does not give the keyboard to what loses them.
+        leave(&mut runtime);
+        press(&mut runtime, "parting-yes");
+        press(&mut runtime, "quit-lose");
+        assert!(says(&runtime, second));
+        runtime.frame(1.0);
+        for key in ["o", "k", " "] {
+            runtime.key(KeyEvent::from(Key::Text(key.into())));
+            settle(&mut runtime);
+        }
+        assert!(!says(&runtime, second), "the space says no");
+        assert_eq!(runtime.take_shell_request(), None);
+
         // Yes to both.
         leave(&mut runtime);
         press(&mut runtime, "parting-yes");

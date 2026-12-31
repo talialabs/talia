@@ -13,16 +13,17 @@
 //! was meant for what was there before: one while the card opens, and, where the button came to a
 //! pointer that rests, one within the time of a double click. A hand that goes to the button is heard
 //! as soon as the card is open, and the keyboard and what reads the screen aloud at once: they have
-//! to go to it on purpose. A press that is not heard is answered: the button dims for a moment.
+//! to go to it on purpose. A press that is not heard is answered: the button dims for a moment. No
+//! press of the pointer gives an act the keyboard, heard or not, so that the next space somebody
+//! types does not press it.
 //!
 //! That is for a card that a press opened. One that comes by itself, as after the answer of a server,
 //! finds a hand and a keyboard that are busy with something else: [`Question::by_itself`]. The web has
-//! neither guard.
+//! none of these guards.
 //!
 //! Other than on the web, a narrow window keeps the card in the middle and the buttons in a row: the
 //! web makes it a sheet at the bottom there, with what deletes as wide as the window and over
-//! "Cancel". And the ground is dark without a blur: the web blurs the whole window, which would be
-//! drawn anew with each frame that changes behind it.
+//! "Cancel". The ground is the kit's `scrim`, flat and without a blur as there.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -41,7 +42,7 @@ use crate::values::{
     DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
     DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
     DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS, DIALOG_WORDS_LINE, DIMMED, HOVER,
-    QUESTION_HIGH, QUESTION_WIDE, SCRIM, SCRIM_DARK, USUAL, even,
+    QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
 };
 
 /// An act that came to a pointer at rest waits for as long as the system's double click takes,
@@ -134,8 +135,16 @@ impl Card {
             if asks { words.selectable(true) } else { words }
         });
         let error = { self.error.as_deref() }.map(|error| {
+            let key = format!("{}-error", self.key);
+            let (card, line) = (self.key.clone(), key.clone());
+            // Another one comes anew, and where the window is low it comes into sight.
+            let place = col().key(format!("{key}:{}", error.replace('/', " ")));
+            let place = place.on_mount_any(move |tx: &mut Tx| {
+                tx.scroll_into_view_in(card.clone(), line.clone());
+                tx.live_only();
+            });
             let error = Self::line(paint, error, paint.red).role("alert");
-            error.key(format!("{}-error", self.key))
+            place.child(error.key(key))
         });
         let least = DIALOG_PAD + paint.kit.text_size(DIALOG_TITLE_LINE);
         let pad = |piece: El| piece.px(DIALOG_PAD).pt(DIALOG_PAD);
@@ -192,6 +201,7 @@ impl Card {
             .key(self.inside())
             .scroll(PLAIN)
             .scroll_fade(ScrollFade::feather(DIALOG_FADE))
+            .scroll_margin(DIALOG_PAD)
             .shrink()
             .min_h(0.0)
             .child(all)
@@ -224,6 +234,7 @@ impl Card {
     fn cross(&mut self, paint: Paint) -> Option<El> {
         let (key, glyph) = self.cross.take()?;
         let edge = Some(DIALOG_CROSS);
+        let first = !self.asks() && !self.acts.is_empty() && self.foot.is_empty();
         let cross = IconButton::new(glyph, "Close")
             .size(Square::Lg)
             .build(paint)
@@ -231,18 +242,42 @@ impl Card {
             .pin(None, edge, edge, None)
             .on_press(self.close.clone())
             .press_on_return();
-        Some(cross)
+        Some(if first {
+            cross.focusable(true).autofocus()
+        } else {
+            cross
+        })
+    }
+
+    /// Where a dialog has an act, the keyboard begins at what says no: Rune would give it to the
+    /// first stop of Tab, which can be the act. What the body gives it to itself comes before. Gives
+    /// back what takes it where nothing says no.
+    fn begins_at_no(&mut self) -> Option<El> {
+        if self.asks() || self.acts.is_empty() {
+            return None;
+        }
+        let mut foot = std::mem::take(&mut self.foot).into_iter();
+        let no = foot.next().map(|no| no.focusable(true).autofocus());
+        let none = no.is_none() && self.cross.is_none();
+        self.foot = no.into_iter().chain(foot).collect();
+        none.then(|| {
+            let key = format!("{}-start", self.key);
+            let start = el().key(key).label(self.title.as_str());
+            let start = start.absolute(0.0, 0.0).size(1.0, 1.0);
+            start.focusable(true).tab_index(-1).autofocus()
+        })
     }
 
     fn build(mut self, paint: Paint) -> El {
+        let start = self.begins_at_no();
         let scrolls = match &self.plain {
             Some((_, inside)) => inside.clone(),
             None => self.inside(),
         };
         let described = (self.asks() && self.words.is_some()).then(|| self.said());
         let inner = self.inner(paint).into_iter().flatten();
-        let foot = self.foot(paint);
         let cross = self.cross(paint);
+        let foot = self.foot(paint);
         let waits = std::mem::take(&mut self.waits);
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let mut card = col()
@@ -277,13 +312,13 @@ impl Card {
                 tx.live_only();
                 true
             })
+            .children(start)
             .children(inner)
             .children(foot)
             .children(cross);
         if let Some(said) = described {
             card = card.described_by(said);
         }
-        let ground = if paint.kit.dark { SCRIM_DARK } else { SCRIM };
         col()
             .key(self.over)
             .absolute(0.0, 0.0)
@@ -292,7 +327,7 @@ impl Card {
             .padding(DIALOG_MARGIN)
             .items_center()
             .justify_center()
-            .fill(Color::BLACK.alpha(ground))
+            .fill(paint.kit.c.scrim)
             .transition(Transition::opacity())
             .transition_motion(even(DIALOG), even(DIALOG))
             .hit()
@@ -385,7 +420,8 @@ impl Dialog {
     }
 
     /// A button that deletes or approves, with the guards of a question. It stands after those of
-    /// [`Self::foot`].
+    /// [`Self::foot`], and the first of those is what says no: it has the keyboard when the dialog
+    /// opens, else the cross. A field of the body that is to have it says `autofocus` itself.
     #[must_use]
     pub fn act(mut self, act: Act) -> Self {
         self.0.acts.push(act);
@@ -634,7 +670,8 @@ impl Act {
     }
 
     /// What it does goes on: something turns in it, it keeps the keyboard, and neither it nor another
-    /// act of the card is pressed.
+    /// act of the card is pressed. What says no and Escape are still heard: the caller says whether
+    /// they stop the work, leave it going on, or do nothing until it is over.
     #[must_use]
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
@@ -651,6 +688,8 @@ impl Act {
             .build(paint)
             // As a button of a web page: Return presses the one that has the keyboard.
             .press_on_return()
+            // Not as there: a press leaves the keyboard where it is, mostly at what says no.
+            .preserve_focus_on_press(true)
             .key(self.key);
         if !on {
             return built;
@@ -697,8 +736,9 @@ impl Question {
     }
 
     /// It was not opened by a press just now: it came when a server had answered or a time was over.
-    /// For 0.7 seconds, and as long as somebody writes on, no button hears a press and Escape does
-    /// nothing, whatever the hand does.
+    /// For 0.7 seconds, and as long as somebody writes on, neither what says no nor an act hears a
+    /// press and Escape does nothing, whatever the hand does. Buttons in [`Self::body`] and
+    /// [`Self::left`] are the caller's and are not held: such a question has none that matters there.
     #[must_use]
     pub fn by_itself(mut self, alone: bool) -> Self {
         self.alone = alone;

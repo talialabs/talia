@@ -34,6 +34,8 @@ struct Page {
     may: bool,
     /// The question comes by itself.
     alone: bool,
+    /// The key of the ground: another one is another question.
+    over: &'static str,
     title: &'static str,
     /// The act is at work, and what went wrong.
     busy: bool,
@@ -93,7 +95,7 @@ fn asked(page: &Page) -> El {
         |page: &Page, _: &Tx| page.may,
         |page: &mut Page, _: &mut Tx| page.done.push("yes"),
     );
-    Question::new("over", "card", page.title, close, ("no", "Cancel"))
+    Question::new(page.over, "card", page.title, close, ("no", "Cancel"))
         .declines(no)
         .by_itself(page.alone)
         .words(words)
@@ -116,6 +118,22 @@ fn shown(page: &Page) -> El {
             .foot([button(page, "no", "Cancel", Variant::Secondary)])
             .act(act.variant(Variant::Destructive))
             .build(paint(&page.kit));
+    }
+    if page.story.starts_with("dialog-act") {
+        let act = Act::new("yes", "Delete", |page: &mut Page, _: &mut Tx| {
+            page.done.push("yes");
+        });
+        let inside = el().key("inside").h(40.0);
+        let (inside, dialog) = match page.story {
+            "dialog-act-cross" => (inside, dialog.cross("cross", &DOT)),
+            "dialog-act-field" => {
+                let no = button(page, "no", "Cancel", Variant::Secondary);
+                (inside.focusable(true).autofocus(), dialog.foot([no]))
+            }
+            _ => (inside, dialog),
+        };
+        let dialog = dialog.body([inside]).act(act);
+        return dialog.build(paint(&page.kit));
     }
     if page.story == "dialog-words" {
         return dialog
@@ -188,6 +206,7 @@ fn window(story: &'static str, size: [f32; 2]) -> Runtime<Page> {
         under: None,
         may: true,
         alone: false,
+        over: "over",
         title: "Delete it?",
         busy: false,
         error: None,
@@ -536,6 +555,87 @@ fn a_question_that_comes_by_itself_is_not_answered_by_what_goes_on() {
     }
     press(&mut runtime, Key::Text(" ".into()));
     assert!(runtime.state.done.is_empty(), "a word answers");
+}
+
+/// A press that came too early was not one, and does not turn the next word into one either.
+#[test]
+fn a_press_that_is_not_heard_leaves_the_keyboard_at_no() {
+    for (story, alone) in [
+        ("question", true),
+        ("question", false),
+        ("dialog-own", false),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        runtime.update(|page, _| (page.alone, page.open) = (alone, true));
+        runtime.frame(FRAME);
+        pass(&mut runtime, 0.3);
+        let at = middle(rect(&runtime, "yes"));
+        tap(&mut runtime, at);
+        assert!(runtime.state.done.is_empty(), "{story}: it is early");
+        assert_eq!(focused(&runtime).as_deref(), Some("no"), "{story}");
+        pass(&mut runtime, 0.6);
+        for key in ["o", "k", " "] {
+            press(&mut runtime, Key::Text(key.into()));
+        }
+        press(&mut runtime, Key::Enter);
+        assert!(!runtime.state.done.contains(&"yes"), "{story}: {alone}");
+    }
+}
+
+#[test]
+fn a_dialog_that_deletes_opens_with_the_keyboard_at_no() {
+    for (story, at) in [
+        ("dialog-own", "no"),
+        ("dialog-act-cross", "cross"),
+        ("dialog-act-field", "inside"),
+        ("dialog-act", "card-start"),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        assert_eq!(focused(&runtime).as_deref(), Some(at), "{story}");
+        press(&mut runtime, Key::Text(" ".into()));
+        press(&mut runtime, Key::Enter);
+        assert!(!runtime.state.done.contains(&"yes"), "{story}");
+    }
+}
+
+/// As the next thread's question comes in the frame in which the one before is answered.
+#[test]
+fn another_question_in_the_same_frame_begins_anew() {
+    let mut runtime = window("question", [800.0, 600.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let at = middle(rect(&runtime, "yes"));
+    go_to(&mut runtime, at);
+    runtime.update(|page, _| page.over = "over:next");
+    pass(&mut runtime, 0.1);
+    tap(&mut runtime, at);
+    assert!(runtime.state.done.is_empty(), "it was meant for the first");
+    pass(&mut runtime, 1.0);
+    tap(&mut runtime, at);
+    assert_eq!(runtime.state.done, ["yes"]);
+}
+
+#[test]
+fn what_went_wrong_comes_into_sight_in_a_low_window() {
+    let mut runtime = window("question-more", [400.0, 200.0]);
+    runtime.update(|page, _| page.times = 12);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    for error in ["It is in use.", "It is still in use."] {
+        runtime.update(|page, _| page.error = Some(error));
+        runtime.frame(FRAME);
+        pass(&mut runtime, 1.0);
+        let [_, top, _, high] = rect(&runtime, "card-body");
+        let [_, y, _, line] = rect(&runtime, "card-error");
+        assert!(y >= top && y + line <= top + high + 0.5, "{error}: {y}");
+        for _ in 0..20 {
+            press(&mut runtime, Key::PageUp);
+        }
+        pass(&mut runtime, 1.0);
+        assert!(rect(&runtime, "card-error")[1] > top + high, "{error}");
+    }
 }
 
 #[test]

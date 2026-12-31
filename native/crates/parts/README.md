@@ -91,8 +91,10 @@ these forms:
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
   lowers the numbers. The first six files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
-- What says no has the keyboard first. What deletes or approves is an `Act`, in a `Dialog` too. What
-  it hears, from the press that opened the card, moved the button, made it another one, or was heard:
+- What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
+  cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
+  keyboard, heard or not: the next space somebody types would press it.
+- What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
 
   | | heard after |
   |---|---|
@@ -103,15 +105,20 @@ these forms:
   The web hears all at once. A press that is not heard dims the button for a moment and is never done
   later. `tests/dialog.rs` measures it.
 - In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
-  place (700 ms). So who pressed too early with a mouse on the move is heard on the next press, and a
-  mouse at rest or a finger 700 ms after the early one. A place needs no clock of its own for that.
+  place (700 ms, or the system's double click where that is longer). So who pressed too early with a
+  mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
+  early one. A place needs no clock of its own for that.
 - **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
-  700 ms neither button, no key and no Escape is heard, whatever the hand does, and as long as
-  somebody writes on. Today: "Delete the worktree too?" and "Quit and lose changes?".
+  700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
+  long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
+  only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
+  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
-  act and holds the others. `Dialog::plain` is a body with its own room and scrolling,
+  act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
+  leave it going on behind, or do nothing until it is over. An error comes into sight where the window
+  is low. `Dialog::plain` is a body with its own room and scrolling,
   `Dialog::untitled` says the title and does not draw it.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
@@ -120,7 +127,8 @@ these forms:
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
   `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
-  the window), and the ground is dark (`SCRIM`, `SCRIM_DARK`) without a blur.
+  the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
+  dark window and under black chrome.
 
 ## A new part
 

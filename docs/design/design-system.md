@@ -110,7 +110,7 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
   `ui/badge.tsx:16-19`); a control 28 (`CONTROL_HIGH`) and a row of a list 32 (`ROW_HIGH`), both
   refurnish's; buttons 20, 24, 28, 32, 36 (`button::Size`).
 - **Behind a dialog:** black, 30 % in a light window (`SCRIM`, :3121), 60 % in a dark one (`SCRIM_DARK`,
-  :3263).
+  :3263) and under black chrome (:5785), without a blur. The kit has it as `c.scrim`.
 - **Colours** are those of `Look`, which follows light, dark, contrast and themes. A view names none.
 
 ## Where talia differs on purpose

@@ -152,12 +152,9 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(asking) = main.asking_delete() else {
         return;
     };
-    // Drawn anew for another server: a press meant for the one before is none on this one.
-    let name = if server.as_ref() == app.shown_server() {
-        "delete-question".to_owned()
-    } else {
-        format!("delete-question:{server}")
-    };
+    // Drawn anew for another thread or server: a press meant for the one before is none on this one,
+    // also when it comes in the same frame.
+    let name = format!("delete-question:{server}:{}", asking.row.id);
     let left = Arc::clone(&server);
     let question = question(main, asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
