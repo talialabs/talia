@@ -32,8 +32,8 @@ pub(crate) fn lost(app: &App, look: &Look) -> Option<El> {
             let others = names(|main| !main.lacks_network());
             let whole = format!("{}. {whole}", said.headline);
             let words = match others {
-                Some(others) => format!("{}. {others}", said.headline),
-                None => said.headline,
+                Some(others) => format!("{}. {others}", said.brief),
+                None => said.brief,
             };
             (words, whole)
         }

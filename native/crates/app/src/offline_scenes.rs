@@ -161,6 +161,12 @@ fn long(app: &mut App, dark: bool, connection: Connection) {
     }
 }
 
+/// Whatever the computer has that draws the picture.
+fn no_network(app: &mut App) {
+    app.internet.in_a_network = || false;
+    app.network_changed(NetworkStatus::OFFLINE);
+}
+
 /// The machines where this computer's own network is at fault: "Desk" is in the same house and
 /// connected, "Tower" is farther away and not.
 fn cut_off(app: &mut App, map: bool, page: bool) {
@@ -181,11 +187,11 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("offline-banner-dark", |app| away(app, true, waiting())),
     ("offline-no-network", |app| {
         long(app, false, waiting());
-        app.network_changed(NetworkStatus::OFFLINE);
+        no_network(app);
     }),
     ("offline-no-network-dark", |app| {
         long(app, true, waiting());
-        app.network_changed(NetworkStatus::OFFLINE);
+        no_network(app);
     }),
     ("offline-no-internet", |app| {
         long(app, false, no_service());

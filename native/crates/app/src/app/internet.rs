@@ -7,7 +7,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::failure::{Cause, Failure};
 use talia_native_client::internet::Internet;
 use talia_native_client::offline::details::to_try;
-use talia_native_client::offline::headline;
+use talia_native_client::offline::{headline, meanwhile};
 use talia_native_client::routes::Kind;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Wake};
@@ -58,6 +58,8 @@ impl Default for State {
 /// What is said once for all machines.
 pub(crate) struct Said {
     pub headline: String,
+    /// The same where a line is narrow.
+    pub brief: String,
     pub advice: Option<String>,
 }
 
@@ -248,6 +250,7 @@ impl App {
         // Neither names a machine.
         Some(Said {
             headline: headline("", why),
+            brief: meanwhile("", why).trim_end_matches('.').to_owned(),
             advice,
         })
     }
