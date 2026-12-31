@@ -2754,7 +2754,7 @@ impl Main {
             main.load_pictures();
             main.reask_written(!was);
             if !was && main.viewer().is_some_and(|open| open.pane == main.pane()) {
-                main.view_again();
+                main.viewed_reconnected();
             }
             main.tend_own_pages();
             if !was {

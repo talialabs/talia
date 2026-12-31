@@ -40,10 +40,15 @@ impl Main {
         !quick && !self.is_on_this_computer()
     }
 
+    /// How many pixels a side of an answer's picture is drawn with at most.
+    fn side_drawn(&self) -> u32 {
+        SIDE * self.seen.sharp.max(LEAST)
+    }
+
     /// How many pixels a side of an answer's picture is asked for with. None for the whole file.
     pub(super) fn side_wanted(&self) -> Option<u32> {
-        let sharp = self.seen.sharp.max(LEAST);
-        (self.wants_copies() && sharp <= LARGEST).then_some(SIDE * sharp)
+        let side = self.side_drawn();
+        (self.wants_copies() && side <= SIDE * LARGEST).then_some(side)
     }
 
     /// `call`, which asks where a picture is, for one of at most `room` pixels.
@@ -72,7 +77,7 @@ impl Main {
     /// The window is drawn with so many pixels to a point now, the zoom counted in. The pictures of
     /// answers that are too coarse for it are got again; until then they stay.
     pub fn see_scale(&mut self, scale: f32) {
-        let before = self.side_wanted();
+        let before = self.side_drawn();
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -80,8 +85,9 @@ impl Main {
         )]
         let sharp = scale.ceil().clamp(1.0, 64.0) as u32;
         self.seen.sharp = sharp;
-        let after = self.side_wanted();
-        if !finer(after, before) {
+        // Not by what is asked for: over a line that turned out to be quick that is the file, and what
+        // came before is a copy.
+        if self.side_drawn() <= before {
             return;
         }
         let coarse: Vec<String> = { self.seen.answers.iter() }
@@ -107,7 +113,7 @@ impl Main {
         let is_copy = attached::png_size(file)
             .zip(own)
             .is_some_and(|(size, own)| attached::is_copy(size, own));
-        if is_copy && self.wants_copies() && finer(self.side_wanted(), side) {
+        if is_copy && side.is_some_and(|side| self.side_drawn() > side) {
             self.ask_finer(key.to_owned());
         }
     }
@@ -226,11 +232,6 @@ fn shown_key(beside: Option<&str>, origin: &Origin) -> String {
         Origin::Named { source, .. } => kept(beside, source),
         other => kept(beside, &tool_key(other)),
     }
-}
-
-/// More pixels, where none stands for the whole file.
-fn finer(one: Option<u32>, other: Option<u32>) -> bool {
-    one.unwrap_or(u32::MAX) > other.unwrap_or(u32::MAX)
 }
 
 /// Takes it to the clipboard and says what came of it.

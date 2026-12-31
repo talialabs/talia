@@ -353,6 +353,11 @@ fn one_answer_that_is_here_at_once_says_that_the_line_is_quick() {
         worker.answered_after(Duration::from_millis(took));
         assert_eq!(worker.ways.quick, quick, "{took} ms");
     }
+    // The computer went elsewhere, and the socket lives on.
+    for _ in 0..20 {
+        worker.answered_after(Duration::from_millis(62));
+    }
+    assert!(!worker.ways.quick);
 }
 
 #[test]

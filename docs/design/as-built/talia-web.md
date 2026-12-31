@@ -52,7 +52,8 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   in time again, so a slow machine costs the first pictures 0.4 s once. Copies are kept in `caches/small-pictures`
   of the state folder, 64 MB of them, a week after they were last sent, and only as long as the file is the same: a copy
   begins with the revision and the path of what it was made from. The sweep of uploads clears the rest, on a
-  thread nobody waits for: an original can be on a disk that does not answer.
+  thread nobody waits for: an original can be on a disk that does not answer. The 64 MB hold also then, because they are
+  counted before any original is looked at.
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the

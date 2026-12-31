@@ -8,6 +8,7 @@ use rune::{
     col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::drawing::Drawing;
 use crate::app::notices::Notice;
@@ -96,7 +97,7 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         None => bar(main, open).w(wide),
                     })
                     .children(snap_shot(look, main, open).map(|said| said.w(wide)))
-                    .children(unreached(main, open).map(|said| said.w(wide)))
+                    .children(unreached(look, main, open).map(|said| said.w(wide)))
                     .child(match (&open.drawing, drawn) {
                         (Some(drawing), Some(drawn)) => col()
                             .key("drawing-stage")
@@ -161,7 +162,7 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
 }
 
 /// Said over what is here of a picture whose file could not be got now.
-fn unreached(main: &Main, open: &Open) -> Option<El> {
+fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
     if !open.tile().unreached() {
         return None;
     }
@@ -169,23 +170,16 @@ fn unreached(main: &Main, open: &Open) -> Option<El> {
         "{} is not reached, so the original is not here yet.",
         main.machine_name()
     );
-    let again = el()
-        .key("look-again")
-        .role("button")
-        .focusable(true)
-        .label("Try again")
-        .px(10.0)
-        .h(28.0)
-        .radius(8.0)
-        .center()
-        .border(1.0, Color::WHITE.alpha(0.2))
-        .hover_fill(Color::WHITE.alpha(0.1))
-        .child(text("Try again").font(SMALL_MEDIUM).color(Color::WHITE))
+    let again = Button::new("Try again")
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.view_again();
             }
-        });
+        })
+        .key("look-again");
     let said = text(words).font(SMALL).color(Color::WHITE).wrap();
     Some(
         row()
@@ -580,10 +574,12 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
                 } else {
                     coming.role("status").label("Loading image\u{2026}")
                 };
-                coming
+                let coming = coming
                     .size(width, height)
                     .radius(12.0)
-                    .pixels_fit(pixels, SurfaceFit::Fill)
+                    .pixels_fit(pixels, SurfaceFit::Fill);
+                // The stage gets a key of its own.
+                col().child(coming)
             }
             None if tile.unreached() => said("The image is not loaded.", room),
             None => said("Loading image\u{2026}", room).role("status"),

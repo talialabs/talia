@@ -4611,10 +4611,13 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - Whether a copy came shows in its size: the answer to `assets.createUrl` says how large the file's picture is. Everything
   that goes by a picture's size (its shape in the conversation, a picture among words) goes by that one.
 - Not over a line that answers within 10 ms (`InUse::quick`, from any answer of the connection: none is here sooner than the
-  line lets it): there a file of 1 MB is here before a copy of it is made.
+  line lets it): there a file of 1 MB is here before a copy of it is made. Twenty slower answers one after the other take
+  that back, because a socket can live on while the computer goes elsewhere. A file that was got so is shown over a slower
+  line too.
 - The viewer, "Save image", "Copy image" and "Add to chat" get the file. Until it is there the viewer shows the small one,
   as large as the file will be. If the machine is not reached it stays, with words that say so and "Try again"; when the
-  connection is back it is got by itself. "Moved or deleted" is said only when the server said no. The pictures beside
+  connection is back it is got by itself, also when the refusal comes only then (a line that died silently is given up after
+  15 s): it is asked for once more. "Moved or deleted" is said only when the server said no. The pictures beside
   the opened one are got once that is there.
 - "Copy image" of a copy is a row of the app's own menu. A file that is here within two seconds goes to the clipboard; one
   that takes longer is offered with a button, because by then the person may have copied something else. What is

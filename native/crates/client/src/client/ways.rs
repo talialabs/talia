@@ -38,6 +38,9 @@ const KEPT_READY: Duration = Duration::from_secs(10);
 
 /// There and back in the same house, or the same data centre.
 const QUICK: Duration = Duration::from_millis(10);
+/// After so many answers one after the other of which none was within [`QUICK`] the line is another now:
+/// a socket can live on while the computer goes elsewhere.
+const NOT_QUICK: u8 = 20;
 
 /// Over which way a server is reached, or was last.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +108,8 @@ pub(super) struct Ways {
     pub(super) pairs: bool,
     /// [`InUse::quick`]
     pub(super) quick: bool,
+    /// How many answers have come since the last one within [`QUICK`].
+    slower: u8,
     /// The addresses that a machine told which was paired by its address.
     pub(super) learning: Learning,
 }
@@ -367,8 +372,15 @@ impl Worker {
     /// An answer took so long. None is here sooner than the line lets it, however busy both ends are,
     /// so one is enough to know a quick line.
     pub(super) fn answered_after(&mut self, took: Duration) {
-        if took < QUICK && !self.ways.quick {
-            self.ways.quick = true;
+        let ways = &mut self.ways;
+        ways.slower = if took < QUICK {
+            0
+        } else {
+            ways.slower.saturating_add(1)
+        };
+        let quick = took < QUICK || (ways.quick && ways.slower < NOT_QUICK);
+        if quick != ways.quick {
+            ways.quick = quick;
             self.publish_way();
         }
     }

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use rune::Image;
 use serde_json::Value;
 use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::pictures::{self, Mark, Media, Named};
 use talia_native_client::requests::Asked;
 use talia_native_client::send::Picture;
@@ -91,6 +92,8 @@ pub struct Tile {
     failed: bool,
     /// It was not got because its server was not reached.
     unreached: bool,
+    /// It was asked for once more by itself since the server was last there again.
+    again: bool,
     pub file: Option<Arc<[u8]>>,
     pub full: Option<Full>,
     making: bool,
@@ -766,10 +769,15 @@ impl Main {
             .filter(|(_, origin)| !matches!(origin, Origin::Diagram { .. }))
             .collect();
         for (index, origin) in wanted {
-            if let Some(tile) = self.tile(number, index) {
-                tile.asked = true;
-                tile.unreached = false;
+            let Some(tile) = self.tile(number, index) else {
+                return;
+            };
+            // The opened one was on the shelf, and has asked for those beside it.
+            if tile.asked {
+                continue;
             }
+            tile.asked = true;
+            tile.unreached = false;
             self.picture_file(of.as_deref(), origin, move |main, file| {
                 main.keep_tile(number, index, file)
             });
@@ -785,6 +793,7 @@ impl Main {
     }
 
     fn keep_tile(&mut self, number: u64, index: usize, file: Result<Arc<[u8]>, Refusal>) {
+        let is_there = matches!(self.view.connection, Connection::Connected { .. });
         let Some(tile) = self.tile(number, index) else {
             return;
         };
@@ -802,6 +811,18 @@ impl Main {
             Err(refusal) if refusal.tag == NOT_REACHED => {
                 tile.asked = false;
                 tile.unreached = true;
+                // A line that died silently is given up long after the server is there again, or
+                // after another took its place.
+                let once_more = is_there && !tile.again;
+                if once_more
+                    && let Some(open) = &self.viewer.open
+                    && open.at == index
+                {
+                    if let Some(tile) = self.tile(number, index) {
+                        tile.again = true;
+                    }
+                    self.look_at(index);
+                }
                 return;
             }
             Err(_) => tile.failed = true,
@@ -812,6 +833,16 @@ impl Main {
         {
             self.look_at(index);
         }
+    }
+
+    /// The server is there again.
+    pub(super) fn viewed_reconnected(&mut self) {
+        if let Some(open) = &mut self.viewer.open {
+            for tile in &mut open.tiles {
+                tile.again = false;
+            }
+        }
+        self.view_again();
     }
 
     /// Gets the shown picture again whose server was not reached.
@@ -1064,8 +1095,11 @@ impl Main {
         if let Some((path, relative)) = self.host_path(beside, &origin)
             && let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned)
         {
+            // The file itself, got over a quicker line, serves as well as a copy.
+            let whole = Key::File(thread.clone(), path.clone(), 0);
             let of = self.answer_key(&thread, &path);
-            let (file, revision) = self.shelf.get(&of).unzip();
+            let kept = self.shelf.get(&of).or_else(|| self.shelf.get(&whole));
+            let (file, revision) = kept.unzip();
             let written = Written {
                 beside: beside.map(str::to_owned),
                 thread,
@@ -1119,6 +1153,7 @@ impl Main {
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
         let call = self.in_answer(call);
         let of = self.answer_key(&written.thread, &written.path);
+        let whole = Key::File(written.thread.clone(), written.path.clone(), 0);
         let side = self.side_wanted();
         // Not the open thread: that one can be a draft, and this one is opened again after it.
         let kept = self.shelf_of();
@@ -1130,6 +1165,7 @@ impl Main {
                 Err(refusal) => {
                     if refusal.tag != NOT_REACHED {
                         main.shelf.forget(&of);
+                        main.shelf.forget(&whole);
                     }
                     main.keep_answer(key.clone(), Err(refusal));
                     None

@@ -75,6 +75,7 @@ fn a_file_that_is_another_by_now_is_not_read() {
 fn copies_go_with_their_files_and_with_time() {
     let home = tempfile::tempdir().expect("a folder");
     let folder = home.path().join("kept");
+    let making = Making::default();
     let file = |name: &str| {
         let path = home.path().join(name);
         fs::write(&path, name).expect("a file");
@@ -88,10 +89,10 @@ fn copies_go_with_their_files_and_with_time() {
     fs::write(folder.join("broken"), "no copy").expect("a file");
     fs::remove_file(&gone).expect("removed");
     fs::write(&changed, "something else").expect("written");
-    tidy(&folder, at(NOW), true);
+    tidy(&making.0, &folder, at(NOW), true);
     assert_eq!(names(&folder), ["seen", "unseen"]);
     assert!(job(&folder, &seen, NOW + 5 * DAY).kept().is_some());
-    tidy(&folder, at(NOW + 8 * DAY), true);
+    tidy(&making.0, &folder, at(NOW + 8 * DAY), true);
     assert_eq!(names(&folder), ["seen"]);
 }
 
@@ -99,6 +100,7 @@ fn copies_go_with_their_files_and_with_time() {
 fn the_ones_seen_longest_ago_go_first() {
     let home = tempfile::tempdir().expect("a folder");
     let folder = home.path().join("kept");
+    let making = Making::default();
     let file = |name: &str, now: i64| {
         let path = home.path().join(name);
         fs::write(&path, name).expect("a file");
@@ -112,8 +114,14 @@ fn the_ones_seen_longest_ago_go_first() {
     file("a", NOW + 2);
     file("b", NOW + 1);
     file("c", NOW + 3);
-    tidy(&folder, at(NOW + 4), false);
+    tidy(&making.0, &folder, at(NOW + 4), false);
     assert_eq!(names(&folder), ["a", "c"]);
+    // Also while a file of one of them has not answered since it was looked what became of it.
+    let looks = making.0.looking.lock().expect("nobody looks");
+    file("d", NOW + 5);
+    tidy(&making.0, &folder, at(NOW + 6), true);
+    assert_eq!(names(&folder), ["c", "d"]);
+    drop(looks);
 }
 
 /// A picture that is worth a copy: 300 pixels a side, of no colour.
@@ -138,6 +146,12 @@ fn it_is_made_of_the_file_that_was_opened_from_its_start() {
     let mut asked = job(&folder, &path, NOW);
     // Where the whole file is being read from is another matter.
     asked.file.seek(SeekFrom::Start(50)).expect("moved");
+    // And its name has another file by now, which is no picture.
+    let other = home.path().join("other");
+    fs::write(&other, "no picture").expect("a file");
+    fs::rename(&other, &path).expect("in its place");
+    // Its name was all that changed of it.
+    asked.revision = revision(&asked.file.metadata().expect("the file"));
     assert!(!asked.make().is_empty());
     assert_eq!(asked.file.stream_position().expect("a place"), 50);
 }

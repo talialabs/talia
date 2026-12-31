@@ -15,6 +15,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::far_pictures::{FAR, NEAR, connection, opened};
 use crate::small_menus::{entries, right};
+use crate::viewer::go_and_come_back;
 use crate::window::{actions, main_of};
 use crate::{later, scene, settle};
 
@@ -48,7 +49,8 @@ impl Host {
         }
     }
 
-    /// Every question of where a picture is, with the room it is wanted for.
+    /// Every question of where a picture is, with the room it is wanted for. A project's sign is
+    /// none.
     fn answer(&mut self, runtime: &mut Runtime<App>) -> Vec<Value> {
         let new = actions(runtime)[self.done..].to_vec();
         self.done += new.len();
@@ -64,7 +66,9 @@ impl Host {
                         "imageDimensions": { "width": WHOLE.0, "height": WHOLE.1 },
                         "fileRevision": "first",
                     });
-                    asked.push(call.payload);
+                    if call.payload["resource"]["_tag"] != "project-favicon" {
+                        asked.push(call.payload);
+                    }
                     main.heard(Event::Answered {
                         number,
                         answer: Ok(answer),
@@ -92,7 +96,8 @@ impl Host {
                         Source::Path(path) if path.contains("/small/") => png(SMALL).into(),
                         Source::Path(_) => png(WHOLE).into(),
                         Source::File(bytes) => bytes,
-                        other => panic!("{other:?}"),
+                        // Nor about what else a connection that is back asks for.
+                        _ => continue,
                     };
                     let decoded = decode(&bytes);
                     let file = Ok(File { bytes, decoded });
@@ -231,15 +236,23 @@ fn an_older_server_sends_its_file_once() {
     assert!(whole_is_viewed(&runtime));
 }
 
+/// The scene's own pictures are here: while they are on their way, others wait for them.
+fn answered() -> (Runtime<App>, Host) {
+    let mut runtime = scene("gone-pictures");
+    let mut host = Host::new(true);
+    host.answer_all(&mut runtime);
+    (runtime, host)
+}
+
 /// An answer that names a picture comes from a server on another computer.
-fn says_it(runtime: &mut Runtime<App>) {
+fn says_it(runtime: &mut Runtime<App>, quick: bool) {
     let main = main_mut(runtime);
     main.view.way = Some(InUse {
         saved: FAR.to_owned(),
         origin: FAR.to_owned(),
         refused: Vec::new(),
         pairs: false,
-        quick: false,
+        quick,
     });
     let mut view = main.view.clone();
     let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
@@ -247,7 +260,7 @@ fn says_it(runtime: &mut Runtime<App>) {
     let said = items.iter_mut().find(|item| item.id == "said");
     let said = Arc::make_mut(said.expect("the answer"));
     said.kind = Kind::Assistant {
-        text: format!("![The curves]({NAMED})").into(),
+        text: format!("![The curves]({NAMED})"),
         streaming: false,
     };
     thread.items = items.into();
@@ -259,10 +272,8 @@ fn says_it(runtime: &mut Runtime<App>) {
 
 #[test]
 fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
-    let mut runtime = scene("gone-pictures");
-    let mut host = Host::new(true);
-    host.done = actions(&runtime).len();
-    says_it(&mut runtime);
+    let (mut runtime, mut host) = answered();
+    says_it(&mut runtime, false);
     let asked = host.answer_all(&mut runtime);
     let sides = |asked: &[Value]| -> Vec<Option<Value>> {
         asked.iter().map(|one| one.get("fit").cloned()).collect()
@@ -278,6 +289,8 @@ fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
     };
 
     // Its menu copies the file.
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
     right(&mut runtime, "picture");
     runtime.click_by_role("menuitem", "Copy image");
     settle(&mut runtime);
@@ -305,14 +318,20 @@ fn a_picture_of_an_answer_is_small_and_gets_sharper_with_the_window() {
 
 #[test]
 fn over_a_line_that_answers_at_once_the_files_come() {
-    let mut runtime = scene("gone-pictures");
-    let mut host = Host::new(true);
-    host.done = actions(&runtime).len();
-    says_it(&mut runtime);
+    let (mut runtime, mut host) = answered();
+    says_it(&mut runtime, false);
     let way = &mut main_mut(&mut runtime).view.way;
     way.as_mut().expect("a way").quick = true;
     // The one that was asked for before that stays as it is.
     assert_eq!(host.answer_all(&mut runtime).len(), 1);
+    // Until the screen gets sharper.
+    until(&mut runtime, "picture", |runtime| {
+        runtime.find("picture").is_some()
+    });
+    main_mut(&mut runtime).see_scale(3.0);
+    let asked = host.answer_all(&mut runtime);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].get("fit").is_none());
     main_mut(&mut runtime).open_picture(&Origin::Named {
         item: "said".to_owned(),
         source: NAMED.to_owned(),
@@ -328,12 +347,15 @@ fn over_a_line_that_answers_at_once_the_files_come() {
 
 #[test]
 fn a_picture_on_its_way_when_the_screen_gets_sharper_is_got_again() {
-    let mut runtime = scene("gone-pictures");
-    let mut host = Host::new(true);
-    host.done = actions(&runtime).len();
-    says_it(&mut runtime);
-    main_mut(&mut runtime).see_scale(3.0);
-    let asked = host.answer_all(&mut runtime);
+    let (mut runtime, mut host) = answered();
+    says_it(&mut runtime, false);
+    let mut asked = Vec::new();
+    // Where it is, and the picture. The window tells its own scale with each frame between them.
+    for _ in 0..2 {
+        main_mut(&mut runtime).see_scale(3.0);
+        asked.extend(host.answer(&mut runtime));
+    }
+    asked.extend(host.answer_all(&mut runtime));
     let sides: Vec<_> = asked.iter().map(|one| &one["fit"]["width"]).collect();
     assert_eq!(sides, [960, 1440]);
 }
@@ -393,6 +415,60 @@ fn an_original_that_is_not_reached_is_no_deleted_file() {
     host.answer_all(&mut runtime);
     assert!(whole_is_viewed(&runtime));
     assert!(!says(&runtime, "is not reached"));
+}
+
+#[test]
+fn a_refusal_that_comes_after_the_server_is_back_is_asked_about_once_more() {
+    let mut runtime = opened(FAR);
+    let mut host = Host::new(true);
+    host.answer_all(&mut runtime);
+    main_mut(&mut runtime).open_picture(&Origin::Attachment("shot-23".to_owned()));
+    settle(&mut runtime);
+    // Its address is here, and the file is on its way when the line goes silent.
+    assert_eq!(host.answer(&mut runtime).len(), 1);
+    let lost = State::Waiting {
+        failures: 1,
+        reason: "Connection refused".into(),
+    };
+    connection(&mut runtime, lost);
+    connection(&mut runtime, State::Connected { failures: 0 });
+    assert!(!whole_is_viewed(&runtime));
+    host.away = true;
+    host.answer(&mut runtime);
+    assert!(!says(&runtime, "is not reached"), "it is asked for again");
+    host.away = false;
+    assert!(!host.answer_all(&mut runtime).is_empty());
+    assert!(whole_is_viewed(&runtime));
+}
+
+#[test]
+fn a_file_that_was_got_at_home_is_shown_far_from_it() {
+    let (mut runtime, mut host) = answered();
+    says_it(&mut runtime, true);
+    let of = |asked: Vec<Value>| -> Vec<bool> {
+        let ours = { asked.into_iter() }.filter(|one| {
+            let path = one["resource"]["path"].as_str();
+            path.is_some_and(|path| path.ends_with(NAMED))
+        });
+        ours.map(|one| one.get("fit").is_some()).collect()
+    };
+    assert_eq!(of(host.answer_all(&mut runtime)), [false]);
+    let got = |runtime: &Runtime<App>| {
+        let actions = actions(runtime).iter();
+        actions
+            .filter(|action| {
+                matches!(action, Action::Fetch { source: Source::Path(path), .. }
+                    if path.ends_with("/shot.png"))
+            })
+            .count()
+    };
+    let before = got(&runtime);
+    let way = &mut main_mut(&mut runtime).view.way;
+    way.as_mut().expect("a way").quick = false;
+    go_and_come_back(&mut runtime);
+    // It is asked whether the file is the same, and nothing is got.
+    assert_eq!(of(host.answer_all(&mut runtime)), [true]);
+    assert_eq!(got(&runtime), before);
 }
 
 #[test]

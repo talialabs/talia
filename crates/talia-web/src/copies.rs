@@ -57,8 +57,8 @@ struct State {
     slow: AtomicBool,
     /// How many bytes were kept since it was looked whether that is too much.
     added: AtomicU64,
-    /// Held by who clears: one is enough.
-    clearing: Mutex<()>,
+    /// Held by who looks at the files the copies are of: one is enough, and it can take for ever.
+    looking: Mutex<()>,
 }
 
 impl Default for Making {
@@ -67,7 +67,7 @@ impl Default for Making {
             places: Arc::new(Semaphore::new(AT_ONCE)),
             slow: AtomicBool::new(false),
             added: AtomicU64::new(0),
-            clearing: Mutex::new(()),
+            looking: Mutex::new(()),
         }))
     }
 }
@@ -121,11 +121,7 @@ impl Making {
 fn clear(state: &Arc<State>, folder: PathBuf, now: SystemTime, files_too: bool) {
     let state = Arc::clone(state);
     let clears = std::thread::Builder::new().name("small-pictures".to_owned());
-    let begun = clears.spawn(move || {
-        if let Ok(_alone) = state.clearing.try_lock() {
-            tidy(&folder, now, files_too);
-        }
-    });
+    let begun = clears.spawn(move || tidy(&state, &folder, now, files_too));
     if let Err(error) = begun {
         tracing::warn!(%error, "could not look through the small pictures");
     }
@@ -332,8 +328,16 @@ fn read(file: &mut File, with_copy: bool) -> io::Result<Kept> {
     })
 }
 
-/// [`Making::sweep`]. With `files_too` it is looked what became of the files.
-fn tidy(folder: &Path, now: SystemTime, files_too: bool) {
+/// [`Making::sweep`]. With `files_too` it is looked what became of the files. That comes last and holds
+/// nothing else up: the copies stay under [`MOST`] also while one of the files does not answer.
+fn tidy(state: &State, folder: &Path, now: SystemTime, files_too: bool) {
+    trim(folder, now);
+    if files_too && let Ok(_alone) = state.looking.try_lock() {
+        forget_changed(folder);
+    }
+}
+
+fn trim(folder: &Path, now: SystemTime) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -345,23 +349,10 @@ fn tidy(folder: &Path, now: SystemTime, files_too: bool) {
         };
         let seen = info.modified().unwrap_or(UNIX_EPOCH);
         let unseen = now.duration_since(seen).is_ok_and(|long| long > UNSEEN);
-        // One that is being written.
-        if entry.file_name().as_bytes().starts_with(b".") {
-            if unseen {
-                let _ = fs::remove_file(&path);
-            }
-            continue;
-        }
-        let holds = || {
-            let of = File::open(&path).and_then(|mut file| read(&mut file, false));
-            of.is_ok_and(|kept| {
-                fs::metadata(&kept.of).is_ok_and(|info| revision(&info) == kept.revision)
-            })
-        };
-        if !unseen && (!files_too || holds()) {
-            kept.push((seen, info.len(), path));
-        } else {
+        if unseen {
             let _ = fs::remove_file(&path);
+        } else if !is_half(&entry) {
+            kept.push((seen, info.len(), path));
         }
     }
     kept.sort_unstable();
@@ -373,6 +364,29 @@ fn tidy(folder: &Path, now: SystemTime, files_too: bool) {
         bytes -= len;
         let _ = fs::remove_file(&path);
     }
+}
+
+/// Lets go of the copies whose files are others now, or gone.
+fn forget_changed(folder: &Path) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten().filter(|entry| !is_half(entry)) {
+        let path = entry.path();
+        let of = File::open(&path).and_then(|mut file| read(&mut file, false));
+        // Another may be written under the name while its file is looked at. That one is made again.
+        let holds = of.is_ok_and(|kept| {
+            fs::metadata(&kept.of).is_ok_and(|info| revision(&info) == kept.revision)
+        });
+        if !holds {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
+/// One that is being written.
+fn is_half(entry: &fs::DirEntry) -> bool {
+    entry.file_name().as_bytes().starts_with(b".")
 }
 
 #[cfg(test)]
