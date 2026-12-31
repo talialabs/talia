@@ -1909,7 +1909,8 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
-/// A plain button of this app. Tab reaches it, and Return and Space press it.
+/// A plain button of this app, seen on every ground: a page, a card, the pill over the message
+/// field. Tab reaches it, and Return and Space press it.
 pub fn button(
     look: &Look,
     key: &str,
@@ -1917,7 +1918,7 @@ pub fn button(
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     Button::new(words)
-        .variant(Variant::Outline)
+        .variant(Variant::Secondary)
         .build(look.paint())
         .key(key)
         .press_on_return()
