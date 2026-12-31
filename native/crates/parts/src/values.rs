@@ -651,6 +651,33 @@ pub const SELECT_WIDE: f32 = 144.0;
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
 
+// Words alone that are pressed.
+
+/// Between the icon and the words.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:113`
+pub const LINK_GAP: f32 = 2.0;
+
+/// The line under the words, from what the letters stand on.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:113`
+pub const LINK_UNDER: f32 = 2.0;
+
+/// The red words of one that destroys, until the pointer is there.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:123`
+pub const LINK_RED: f32 = 0.8;
+
+/// Between the words and the icon of one that opens a list to choose from.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:125`
+pub const LINK_PICKER_GAP: f32 = 4.0;
+
+/// The line under its words.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:125`
+pub const LINK_PICKER_UNDER: f32 = 4.0;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -929,4 +956,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 6d3b7f371d2c517ad34a0640d3769738236beabdce7aa12ceb6d63c581ffcbaf
+// 0f09be5563613454a527ae94be929869b97bc988f518472377ab80d9fccb7644

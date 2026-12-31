@@ -6,6 +6,7 @@ use rune::{
 };
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::tabs::{Content, Direction, Tab, Where};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::companions::Held;
 use crate::app::pages::Page;
@@ -78,22 +79,17 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         };
         drag_view::tab(look, main, &one.id, drawn)
     });
-    let add = el()
-        .key("new-tab")
-        .role("button")
-        .focusable(true)
-        .label("New tab")
+    let add = IconButton::new(&icons::PLUS, "New tab")
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
         .help("New tab")
-        .size(24.0, 24.0)
+        .build(look.paint())
+        .key("new-tab")
         .mb(6.0)
         .ml(8.0)
-        .radius(8.0)
-        .center()
-        .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
             act_there(app, tx, Main::add_tab);
-        })
-        .child(icon(&icons::PLUS, 14.0).color(look.muted));
+        });
     let actions = match main.surface() {
         Some(Surface::Side(thread))
             if main.side_chat(thread).is_some() && !main.side_is_agent(thread) =>
@@ -122,42 +118,38 @@ fn out_of_panel(look: &Look, main: &Main) -> Option<El> {
     let tab = main.tab_pane()?.active.clone()?;
     let words = "Move to tab";
     Some(
-        el().key("to-tab")
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .label(words)
+        IconButton::new(&icons::APP_WINDOW, words)
+            .size(Square::Xs)
+            .variant(Variant::GhostMuted)
             .help(words)
-            .size(24.0, 24.0)
+            .build(look.paint())
+            .key("to-tab")
+            .press_on_return()
             .mb(6.0)
             .ml(4.0)
-            .radius(8.0)
-            .center()
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let tab = tab.clone();
                 act_there(app, tx, |main| main.move_windows(&[tab], Where::Tabs));
-            })
-            .child(icon(&icons::APP_WINDOW, 14.0).color(look.muted)),
+            }),
     )
 }
 
 /// On the shown tab of a window of a thread: it goes to the side panel.
 fn into_panel(look: &Look, tab: &str) -> El {
     let (id, words) = (tab.to_owned(), "Move to side panel");
-    el().key("to-panel")
-        .role("button")
-        .label(words)
+    IconButton::new(&icons::PANEL_RIGHT, words)
+        .size(Square::Micro)
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
         .help(words)
-        .size(18.0, 18.0)
-        .radius(4.0)
-        .center()
-        .hover_fill(look.hover)
+        .build(look.paint())
+        .key("to-panel")
+        // The tab is the stop of the keyboard, and its menu has the same.
+        .focusable(false)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let id = id.clone();
             act_there(app, tx, |main| main.move_windows(&[id], Where::Panel));
         })
-        .child(icon(&icons::PANEL_RIGHT, 13.0).color(look.muted))
 }
 
 /// What a tab shows before its title.
@@ -225,20 +217,19 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
     let hides = if closes { 0.0 } else { 1.0 };
     let id = tab.id.clone();
     let cross = closes.then(|| {
-        el().key("close")
-            .role("button")
-            .focusable(true)
-            .label(format!("Close {}", name.title))
-            .absolute(0.0, 0.0)
-            .size(16.0, 16.0)
+        IconButton::new(&icons::CLOSE, format!("Close {}", name.title))
+            .size(Square::Tiny)
+            .variant(Variant::GhostMuted)
+            .icon_size(12.0)
+            .build(look.paint())
+            .key("close")
+            // The web app's own cross of a tab has this corner.
             .radius(4.0)
-            .center()
+            .absolute(0.0, 0.0)
             .group_opacity(0.0, 1.0)
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.close_tab_or_picked(&id));
             })
-            .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
     // Of several panes only the one with the keyboard has strong tabs.
     let ink = match (main.is_front() && !main.beside.behind, shown) {

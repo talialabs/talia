@@ -8,6 +8,7 @@ use talia_native_client::glance::{Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
 use talia_native_client::time::{Millis, working};
+use talia_native_parts::link::Link;
 
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part;
@@ -177,13 +178,14 @@ pub(crate) fn marks(
         let picture = if badge.stack { &icons::LAYERS } else { picture };
         let url = badge.target.url.clone();
         let own = (Arc::clone(server), thread.to_owned());
-        pressed(
+        counted(
             look,
-            "row-pull",
+            &badge.text,
             badge.label.clone(),
-            (server, thread),
-            Main::open_row_pull,
+            picture,
+            (color, ink),
         )
+        .key("row-pull")
         // With "Open pull requests in talia" off, the badge leads to the host.
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if app.main().is_none_or(Main::opens_pulls_here) {
@@ -195,8 +197,6 @@ pub(crate) fn marks(
                 main.notify(Notice::error("Unable to open link").text(url.clone()));
             }
         })
-        .child(icon(picture, 12.0).color(color))
-        .child(text(badge.text.clone()).font(TINY).color(ink))
     });
     let pull = pull.map(|el| pointed(el, server, thread, Part::Pulls));
     let issues = marks.issues.as_ref().map(|badge| {
@@ -206,15 +206,10 @@ pub(crate) fn marks(
             IssueTone::Dropped => (&icons::CIRCLE_SLASH, look.faint),
             IssueTone::Done => (&icons::CIRCLE_CHECK, merged(look)),
         };
-        pressed(
-            look,
-            "row-issue",
-            badge.label.clone(),
-            (server, thread),
-            Main::open_row_issue,
-        )
-        .child(icon(picture, 12.0).color(color))
-        .child(text(badge.text.clone()).font(TINY).color(look.muted))
+        let inks = (color, look.muted);
+        counted(look, &badge.text, badge.label.clone(), picture, inks)
+            .key("row-issue")
+            .on_press(opens(server, thread, Main::open_row_issue))
     });
     let issues = issues.map(|el| pointed(el, server, thread, Part::Issues));
     Signs {
@@ -249,6 +244,39 @@ pub(crate) fn merged(look: &Look) -> Color {
     hex(tone).unwrap_or(look.done)
 }
 
+/// The sign and the number of a pull request or an issue, in the colours of its state.
+fn counted(
+    look: &Look,
+    words: &str,
+    name: String,
+    picture: &'static Icon,
+    (color, ink): (Color, Color),
+) -> El {
+    Link::new(words)
+        .name(name)
+        .font(TINY)
+        .ink(ink)
+        .icon(picture)
+        .icon_size(12.0)
+        .icon_color(color)
+        .build(look.paint())
+        .press_on_return()
+        .h(16.0)
+}
+
+/// What a press of a mark does: its thread is shown, and what the mark stands for.
+fn opens(
+    server: &Arc<str>,
+    thread: &str,
+    press: fn(&mut Main, &str),
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let (server, thread) = (Arc::clone(server), thread.to_owned());
+    move |app: &mut App, tx: &mut Tx| {
+        app.open_there(&server, tx, |main| press(main, &thread));
+        composer::focus_shown(app, tx);
+    }
+}
+
 /// A mark that is a button of its own on the row.
 fn pressed(
     look: &Look,
@@ -257,7 +285,6 @@ fn pressed(
     (server, thread): (&Arc<str>, &str),
     press: fn(&mut Main, &str),
 ) -> El {
-    let (server, thread) = (Arc::clone(server), thread.to_owned());
     row()
         .key(key.to_owned())
         .role("button")
@@ -270,8 +297,5 @@ fn pressed(
         .items_center()
         .radius(4.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            app.open_there(&server, tx, |main| press(main, &thread));
-            composer::focus_shown(app, tx);
-        })
+        .on_press(opens(server, thread, press))
 }
