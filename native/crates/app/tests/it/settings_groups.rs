@@ -60,7 +60,8 @@ fn every_heading_of_a_group_looks_the_same_and_begins_where_its_card_does() {
 fn the_keys_of_the_voice_page_are_a_group_like_the_one_over_them() {
     let runtime = scene("voice-settings");
     let page = on_the_page(&runtime);
-    let names: Vec<_> = { headings(&page).iter() }
+    let headings = headings(&page);
+    let names: Vec<_> = { headings.iter() }
         .filter_map(|one| one.text.as_deref())
         .collect();
     assert!(names.contains(&"Transcription"), "{names:?}");

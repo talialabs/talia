@@ -151,7 +151,11 @@ fn what_is_done_with_it_is_at_its_right_and_goes_under_it_without_room() {
     let runtime = window(260.0, LONG, false, 2);
     let (heading, card) = (heading(&runtime), found(&runtime, "card"));
     assert!(!heading.text_cut);
-    assert!(heading.rect[3] > 2.0 * values::GROUP_TITLE, "it wraps");
+    let (rect, room) = (heading.rect, card.rect);
+    assert!(
+        rect[3] > 2.0 * values::GROUP_TITLE,
+        "in one line: {rect:?} in {room:?}"
+    );
     for key in ["act-0", "act-1"] {
         let act = found(&runtime, key);
         assert!(act.rect[1] >= foot(heading.rect), "{key} is on it");

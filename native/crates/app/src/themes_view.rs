@@ -20,7 +20,7 @@ use crate::dialogs;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::opened::opened;
-use crate::settings_page::{card, group, switch};
+use crate::settings_page::{group, switch};
 use crate::theme_collections;
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;

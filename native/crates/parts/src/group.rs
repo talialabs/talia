@@ -32,8 +32,9 @@ pub fn heading(paint: Paint, words: impl Into<String>) -> El {
         .font(font)
         .color(paint.muted)
         .min_w(0.0)
+        .shrink()
         .wrap();
-    row().min_w(0.0).items_center().child(words)
+    row().min_w(0.0).shrink().items_center().child(words)
 }
 
 /// The card: rows with a line between two. An app that dresses its cards does so on what this gives.
@@ -111,8 +112,10 @@ impl Group {
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
+        // Rune narrows nothing that does not say so.
         let title = row()
             .min_w(0.0)
+            .shrink()
             .gap(SIGN_APART)
             .items_center()
             .children(self.sign)
@@ -121,6 +124,8 @@ impl Group {
             row()
                 .key("group-actions")
                 .flex_wrap()
+                .max_w_full()
+                .shrink()
                 .gap(SIGN_APART)
                 .items_center()
                 .children(self.actions)
