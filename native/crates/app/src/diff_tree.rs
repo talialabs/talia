@@ -7,6 +7,7 @@ use rune::{
     Cursor, Drag, El, GrowthSpec, KeyEvent, Phase, ScrollSpec, Tx, col, el, icon, row, text,
 };
 use talia_native_client::changes::tree::Line;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::{App, Main};
 use crate::broadcast_view;
@@ -97,20 +98,16 @@ fn head(look: &Look, main: &Main, of: &'static Of, count: usize, lines: &[Line])
         } else {
             ("Collapse all folders", &icons::CHEVRONS_IN)
         };
-        el().key("diff-tree-all")
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
+        IconButton::new(sign, words)
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .build(look.paint())
+            .key("diff-tree-all")
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     (of.toggle_all)(main);
                 }
             })
-            .child(icon(sign, 14.0).color(look.muted))
     });
     row()
         .h(36.0)

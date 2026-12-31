@@ -3,6 +3,7 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, text};
 use talia_native_client::html::Page;
+use talia_native_parts::button::{Button, IconButton, Variant};
 use talia_native_parts::values;
 
 use crate::app::App;
@@ -34,22 +35,16 @@ fn failed(look: &Look, page: &Page, why: Failed) -> El {
         Failed::Undrawn => format!("{title} could not be drawn."),
     };
     let attachment = page.attachment.clone();
-    let again = el()
+    let again = Button::new("Try again")
+        .variant(Variant::Outline)
+        .build(look.paint())
         .key("retry")
-        .role("button")
-        .focusable(true)
         .label(format!("Try loading {title} again"))
-        .px(10.0)
-        .h(28.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .center()
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.retry_page(&attachment);
             }
-        })
-        .child(text("Try again").font(SMALL).color(look.text));
+        });
     col()
         .key("page-failed")
         .w_full()
@@ -95,24 +90,18 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
 fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
     let large = page.clone();
     let pane = spot.pane;
-    let open = el()
-        .key("enlarge")
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .role("button")
-        .focusable(true)
-        .label(format!("Open {} full screen", page.title))
+    let open = IconButton::new(&icons::MAXIMIZE, format!("Open {} full screen", page.title))
+        .variant(Variant::Secondary)
+        .icon_size(14.0)
         .help("Open full screen")
+        .build(look.paint())
+        .key("enlarge")
         .group_opacity(0.0, 1.0)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.enlarge_page(pane, large.clone());
             }
-        })
-        .child(icon(&icons::MAXIMIZE, 14.0).color(look.muted));
+        });
     rune::row()
         .key("corner")
         .absolute(0.0, 8.0)

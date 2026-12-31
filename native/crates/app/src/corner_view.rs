@@ -3,7 +3,8 @@
 //! window. The window places them and not a pane, so each stays where it is when a pane comes or
 //! goes, and the one that comes with the side pane joins on the free side.
 
-use rune::{El, Icon, Tx, el, icon, row};
+use rune::{El, Icon, Tx, row};
+use talia_native_parts::button::IconButton;
 
 use crate::app::{App, Main};
 use crate::look::Look;
@@ -95,7 +96,13 @@ pub(crate) fn buttons(look: &Look, main: &Main, width: f32, details: bool) -> Op
         (main.terminal_place().is_some(), main.drawer_shown())
     })?;
     let name = "Toggle terminal drawer";
-    let terminal = button(look, "terminal-toggle", &icons::TERMINAL, name, open);
+    let terminal = of(
+        look,
+        "terminal-toggle",
+        &icons::TERMINAL,
+        name,
+        (open, place),
+    );
     let terminal = if place {
         terminal
             .help(words(name, "terminal.toggle"))
@@ -104,10 +111,7 @@ pub(crate) fn buttons(look: &Look, main: &Main, width: f32, details: bool) -> Op
                 app.there(&server, |main| surfaces::toggle_terminal(main, tx));
             })
     } else {
-        terminal
-            .aria_disabled(true)
-            .opacity(0.5)
-            .help("Terminal drawer is unavailable")
+        terminal.help("Terminal drawer is unavailable")
     };
     let name = "Toggle right panel";
     let panel = button(look, "panel-toggle", &PANEL, name, main.side_pane_shown())
@@ -131,19 +135,24 @@ pub(crate) fn buttons(look: &Look, main: &Main, width: f32, details: bool) -> Op
 }
 
 fn button(look: &Look, key: &'static str, sign: &'static Icon, name: &'static str, on: bool) -> El {
-    let ink = if on { look.text } else { look.muted };
-    let button = el()
+    of(look, key, sign, name, (on, true))
+}
+
+/// `there`: it does something here; if not, it says why.
+fn of(
+    look: &Look,
+    key: &'static str,
+    sign: &'static Icon,
+    name: &'static str,
+    (on, there): (bool, bool),
+) -> El {
+    IconButton::new(sign, name)
+        .icon_size(16.0)
+        .on(on)
+        .unavailable(!there)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .focusable(true)
         .preserve_focus_on_press(true)
         .press_on_return()
-        .label(name)
-        .size(SIZE, SIZE)
-        .radius(8.0)
-        .center()
         .expanded(on)
-        .hover_fill(look.hover)
-        .child(icon(sign, 16.0).color(ink).key(sign.name));
-    if on { button.fill(look.hover) } else { button }
 }

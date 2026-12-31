@@ -4,14 +4,14 @@
 //! and so are the pages of a Word document (`office/WordDocument.tsx`).
 
 use rune::{
-    Color, El, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon, row,
-    text,
+    Color, El, Icon, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon,
+    row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::approval_text;
 use talia_native_client::pdf;
 use talia_native_office::slides::Slide;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::pdf::{Find, Kind, Open, Spot, Status, WAKE, Words};
 use crate::app::{App, Main, PaneId};
@@ -204,22 +204,19 @@ fn act(app: &mut App, tx: &mut Tx, what: impl FnOnce(&mut Main) -> Option<f32>) 
     }
 }
 
-fn button(look: &Look, key: &'static str, label: &'static str, sign: El, on: bool) -> El {
-    let one = el()
+fn button(
+    look: &Look,
+    key: &'static str,
+    label: &'static str,
+    sign: &'static Icon,
+    on: bool,
+) -> El {
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .label(label)
-        .h(24.0)
-        .min_w(24.0)
-        .px(4.0)
-        .radius(6.0)
-        .center()
-        .child(sign);
-    if on {
-        one.focusable(true).hover_fill(look.hover)
-    } else {
-        one.aria_disabled(true).opacity(0.4)
-    }
 }
 
 /// "1 / 3 pages", previous and next, zoom out, "Fit width" and zoom in.
@@ -229,12 +226,11 @@ fn bar(look: &Look, open: &Open, words: &Words) -> El {
     let total = open.total;
     let noun = words.parts[usize::from(total != 1)];
     let counted = format!("{} / {total} {noun}", current + 1);
-    let sign = |of| icon(of, 14.0).color(look.muted);
     let previous = button(
         look,
         "pdf-previous",
         words.previous,
-        sign(&icons::CHEVRON_UP),
+        &icons::CHEVRON_UP,
         current > 0,
     )
     .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -244,7 +240,7 @@ fn bar(look: &Look, open: &Open, words: &Words) -> El {
         look,
         "pdf-next",
         words.next,
-        sign(&icons::CHEVRON_DOWN),
+        &icons::CHEVRON_DOWN,
         current + 1 < open.sizes.len(),
     )
     .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -254,7 +250,7 @@ fn bar(look: &Look, open: &Open, words: &Words) -> El {
         look,
         "pdf-zoom-out",
         "Zoom out",
-        sign(&icons::MINUS),
+        &icons::MINUS,
         scale > pdf::MIN_ZOOM,
     )
     .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main| main.pdf_zoom(Some(false))));
@@ -269,20 +265,19 @@ fn bar(look: &Look, open: &Open, words: &Words) -> El {
     } else {
         format!("{percent}%")
     };
-    let fit = button(
-        look,
-        "pdf-fit",
-        "Fit width",
-        text(shown).font(TINY).color(look.muted),
-        true,
-    )
-    .checked(open.zoom.is_none())
-    .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main| main.pdf_zoom(None)));
+    let fit = Button::new(shown)
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
+        .key("pdf-fit")
+        .label("Fit width")
+        .checked(open.zoom.is_none())
+        .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main| main.pdf_zoom(None)));
     let larger = button(
         look,
         "pdf-zoom-in",
         "Zoom in",
-        sign(&icons::PLUS),
+        &icons::PLUS,
         scale < pdf::MAX_ZOOM,
     )
     .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main| main.pdf_zoom(Some(true))));
