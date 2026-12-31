@@ -12,6 +12,9 @@ use crate::client::Call;
 use crate::quotes;
 
 pub const FIND: &str = "orchestration.searchThread";
+/// [`FIND`] with the first hit ahead of the count, from a server whose config says
+/// `threadFindProgressive`.
+pub const FIND_STREAM: &str = "orchestration.searchThreadStream";
 /// How long the find field rests before the server is asked (`useDebouncedValue`).
 pub const FIND_DEBOUNCE_MS: i64 = 100;
 /// How long the thread changes before a shown find is asked again (`useThreadFind`).
@@ -95,6 +98,9 @@ pub struct Found {
     pub hit: Option<Hit>,
     #[serde(default)]
     pub navigation: Vec<Listed>,
+    /// `false` when only the hit is known yet: the numbers then say nothing.
+    #[serde(default)]
+    pub complete: Option<bool>,
 }
 
 /// The server's answer; none when it is not one.

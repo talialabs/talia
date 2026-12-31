@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::scenes::NOW;
 use talia_native::{SIZE, host_with};
-use talia_native_client::navigate::FIND;
+use talia_native_client::navigate::{FIND, FIND_STREAM};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_client::{Action, Call, Event, Follow, News, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -254,6 +254,11 @@ fn find_asks_once_the_field_rests_and_steps_through_the_hits() {
     rest(&mut runtime);
     let asked = finds(&runtime);
     assert_eq!(asked.len(), 1);
+    assert_eq!(
+        follows(&runtime).len(),
+        0,
+        "an older server has no such stream"
+    );
     let payload = &asked[0].1.payload;
     assert_eq!(payload["threadId"], "t1");
     assert_eq!(payload["query"], "lamp");
@@ -300,6 +305,215 @@ fn find_loads_older_turns_until_the_hit_is_there() {
         .count();
     assert!(loads >= 1, "the older turns are asked for");
     assert_eq!(count(&runtime), "1/1");
+}
+
+/// The scene with a server that sends the first hit ahead of the count.
+fn counts_later(name: &'static str) -> Runtime<App> {
+    let mut runtime = scene(name);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(
+            &json!({"threadFind": true, "threadFindProgressive": true, "settings": {}}),
+        );
+    });
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "lamp");
+    rest(&mut runtime);
+    runtime
+}
+
+fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
+    let asked = actions(runtime).iter().filter_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == FIND_STREAM => {
+            Some((*number, follow.clone()))
+        }
+        _ => None,
+    });
+    asked.collect()
+}
+
+fn given_up(runtime: &Runtime<App>, number: u64) -> bool {
+    (actions(runtime).iter())
+        .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number))
+}
+
+fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Streamed { number, news });
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+/// What the server says of the first hit before it has counted.
+fn first(entry: &str) -> News {
+    News::Values(vec![
+        json!({"complete": false, "snapshotSequence": 1, "totalMatches": 1,
+        "activeIndex": 0, "match": {"entryId": entry, "runId": null, "occurrence": 0}}),
+    ])
+}
+
+/// The reader goes to another turn.
+fn leave_for(runtime: &mut Runtime<App>, turn: usize) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(turn);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(runtime);
+}
+
+fn shown_row(runtime: &Runtime<App>) -> Option<String> {
+    let find = main_of(runtime).navigate.find.as_ref();
+    find.and_then(|find| find.row.clone())
+}
+
+#[test]
+fn the_first_hit_is_gone_to_before_the_count_and_only_once() {
+    let mut runtime = counts_later("turns");
+    assert_eq!(finds(&runtime).len(), 0, "asked once, as a stream");
+    let asked = follows(&runtime);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1.payload["query"], "lamp");
+    let number = asked[0].0;
+    hear(&mut runtime, number, first("answer-1"));
+    assert!(there(&runtime, "answer-1"), "the hit is in sight");
+    assert!(there(&runtime, "thread-find-hit"), "its words are marked");
+    assert_eq!(
+        count(&runtime),
+        "Counting…",
+        "no number before there is one"
+    );
+    // The reader goes on while the server counts.
+    leave_for(&mut runtime, 30);
+    assert!(!there(&runtime, "answer-1"));
+    // The connection broke, and the server is asked anew.
+    hear(&mut runtime, number, News::Again);
+    hear(&mut runtime, number, first("answer-1"));
+    assert!(!there(&runtime, "answer-1"), "not back to the same hit");
+    let listed = [("answer-0", 0, 1), ("answer-1", 1, 1), ("answer-39", 2, 1)];
+    let whole = News::Values(vec![found(3, 1, "answer-1", &listed)]);
+    hear(&mut runtime, number, whole);
+    hear(&mut runtime, number, News::Ended(None));
+    assert_eq!(count(&runtime), "2/3");
+    assert!(!there(&runtime, "answer-1"), "the count moves nothing");
+    // The keyboard is still in the field.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(count(&runtime), "3/3");
+    assert!(there(&runtime, "answer-39"));
+    assert_eq!(follows(&runtime).len(), 1);
+}
+
+#[test]
+fn steps_before_the_count_are_gone_once_it_is_there() {
+    let mut runtime = counts_later("turns");
+    let number = follows(&runtime)[0].0;
+    hear(&mut runtime, number, first("answer-1"));
+    press(&mut runtime, "thread-find-next");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    press(&mut runtime, "thread-find-previous");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(shown_row(&runtime).as_deref(), Some("answer-1"));
+    assert_eq!(follows(&runtime).len(), 1, "a step does not ask anew");
+    let listed = [("answer-1", 0, 1), ("answer-3", 1, 1), ("answer-39", 2, 1)];
+    let whole = News::Values(vec![found(3, 0, "answer-1", &listed)]);
+    hear(&mut runtime, number, whole);
+    assert_eq!(count(&runtime), "3/3");
+    assert_eq!(shown_row(&runtime).as_deref(), Some("answer-39"));
+}
+
+#[test]
+fn a_step_to_a_hit_that_the_count_does_not_list_is_asked_for() {
+    let mut runtime = counts_later("turns");
+    let number = follows(&runtime)[0].0;
+    hear(&mut runtime, number, first("answer-1"));
+    press(&mut runtime, "thread-find-previous");
+    let whole = News::Values(vec![found(90, 0, "answer-1", &[("answer-1", 0, 1)])]);
+    hear(&mut runtime, number, whole);
+    let asked = follows(&runtime);
+    assert_eq!(asked.len(), 2);
+    let payload = &asked[1].1.payload;
+    assert_eq!(payload["start"]["entryId"], "answer-1");
+    assert_eq!(payload["offset"], -1);
+    let there = News::Values(vec![found(90, 89, "answer-39", &[("answer-39", 89, 1)])]);
+    hear(&mut runtime, asked[1].0, there);
+    assert_eq!(count(&runtime), "90/90");
+    assert_eq!(shown_row(&runtime).as_deref(), Some("answer-39"));
+}
+
+#[test]
+fn typing_on_gives_the_old_search_up_and_nothing_of_it_is_shown() {
+    let mut runtime = counts_later("turns");
+    let number = follows(&runtime)[0].0;
+    typed(&mut runtime, "s");
+    assert!(given_up(&runtime, number), "the server may stop");
+    hear(&mut runtime, number, first("answer-1"));
+    assert_eq!(shown_row(&runtime), None);
+    assert_eq!(count(&runtime), "Searching…");
+    rest(&mut runtime);
+    let asked = follows(&runtime);
+    assert_eq!(asked[1].1.payload["query"], "lamps");
+    // Between the hit and the count too.
+    hear(&mut runtime, asked[1].0, first("answer-1"));
+    typed(&mut runtime, "x");
+    assert!(given_up(&runtime, asked[1].0));
+    assert_eq!(count(&runtime), "Searching…");
+    // And with the bar closed.
+    rest(&mut runtime);
+    let last = follows(&runtime)[2].0;
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(given_up(&runtime, last));
+}
+
+#[test]
+fn a_search_that_ends_without_its_count_has_failed() {
+    let mut runtime = counts_later("turns");
+    let number = follows(&runtime)[0].0;
+    hear(&mut runtime, number, first("answer-1"));
+    let why = Refusal {
+        tag: "OrchestrationV2SearchThreadError".to_owned(),
+        text: "no".to_owned(),
+    };
+    hear(&mut runtime, number, News::Ended(Some(why)));
+    assert_eq!(count(&runtime), "Search failed");
+    press(&mut runtime, "thread-find-retry");
+    assert_eq!(follows(&runtime).len(), 2);
+}
+
+#[test]
+fn a_thread_that_grows_is_counted_anew_without_a_move_or_a_number_that_goes() {
+    let mut runtime = counts_later("turns-older");
+    let number = follows(&runtime)[0].0;
+    hear(&mut runtime, number, first("answer-1"));
+    // More comes while the server counts: that count is waited for.
+    older_page(&mut runtime, &["earlier"]);
+    assert_eq!(follows(&runtime).len(), 1);
+    let whole = |total| News::Values(vec![found(total, 0, "answer-1", &[("answer-1", 0, 1)])]);
+    hear(&mut runtime, number, whole(1));
+    hear(&mut runtime, number, News::Ended(None));
+    leave_for(&mut runtime, 30);
+    for after in [500, 1_000] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.find_tick(NOW + after);
+        });
+        settle(&mut runtime);
+    }
+    let asked = follows(&runtime);
+    assert_eq!(asked.len(), 2);
+    hear(&mut runtime, asked[1].0, first("answer-1"));
+    assert_eq!(
+        count(&runtime),
+        "1/1",
+        "the old number stays until the new one"
+    );
+    hear(&mut runtime, asked[1].0, whole(2));
+    assert_eq!(count(&runtime), "1/2");
+    assert!(!there(&runtime, "answer-1"), "nothing has moved");
 }
 
 /// A page of older turns arrives: more messages before those that were there.

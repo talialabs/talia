@@ -5683,6 +5683,11 @@ are picked in the page's header. Details are in
   `navigate_view.rs` over `app/navigate.rs`, one state for each pane. What the web
   app computes for them is `client/src/navigate.rs`, compared with its code under
   Node (`client/tests/upstream/navigate.mjs`).
+- Where the server says `threadFindProgressive`, find is a stream: the first hit is gone to at once, and
+  "Counting…" stands where the numbers will. "Next" and "previous" pressed meanwhile are gone when the count
+  is there; the web app greys them, and shows "1/…". A count that finds the thread grown ignores its first hit.
+  Words that are typed on, a closed bar and another thread end the stream, so the server stops searching. An
+  older server, and one without a connection, is asked the one question as before.
 - The conversation and its field keep 48 points on each side in a pane of 360 and more, 24 in a narrower one
   (`Main::lane_pad`, set as the pane is drawn), so the overview's marks are seen beside a side pane too.
 - An overlay finds its anchor by one exact key, which must be the pane's own:
