@@ -501,6 +501,14 @@ The head pipeline is one check a job, named `stage / job` (GraphQL); where the s
 
 `watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Between sweeps, running checks are looked at every 30 s on Forgejo and GitLab (on GitLab the fingerprint first, the checks alone only where it says nothing), and under the app's sign-in on github.com each watched pull request's change stream is followed (`github/events.rs`, upstream's `gitHubPullRequestEvents.ts`). A conversation longer than ten pages is read on by cursor, pass after pass. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
 
+Unlike upstream, a check the base branch requires and the head does not list counts as running
+(GitHub lists a check only once its job exists). The names come from `required.rs`: rulesets and
+branch protection, by name (a rule's app is not looked at), asked only where the detail's read
+shows a rule to ask about, held ten minutes a login and branch. Where they cannot be read, and on
+every other host, the listed checks decide as upstream. One that has not come 15 minutes after
+nothing else runs is named once a head; `checksAwaitedSince` then holds the millisecond before
+1970, which no clock gives and which needs no new field on the wire. An older talia would read that as a clock only on a head with no checks.
+
 Not as upstream:
 
 - `glab`'s rate limit is not told from another failure, so it pauses nothing; upstream stops a GitLab's reads until it lifts.

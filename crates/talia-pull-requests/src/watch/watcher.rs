@@ -29,7 +29,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::message;
-use super::rules::{Check, Detail, NO_CHECKS_MS, Remark, evaluate};
+use super::rules::{Check, Detail, MISSING_TOLD, NO_CHECKS_MS, Remark, evaluate};
 use crate::summary::{ReadFailure, Reason};
 
 /// Full sweeps spend the account's shared host quota on reviews as well as CI.
@@ -330,6 +330,7 @@ fn plan(
     let checks_due = group.targets.iter().any(|t| {
         t.watch.checks_pending.is_none()
             || set(&t.watch.checks_awaited_since)
+                .filter(|since| *since != MISSING_TOLD)
                 .and_then(|since| millis(since))
                 .is_some_and(|since| now - since >= NO_CHECKS_MS)
     });

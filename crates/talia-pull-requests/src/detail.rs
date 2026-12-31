@@ -26,7 +26,7 @@ const REFUSALS: usize = 512;
 /// How many pull requests are remembered to be shown at once
 /// (`DETAIL_CACHE_CAPACITY`).
 const SEEN_CAPACITY: usize = 128;
-const CHECK_PAGES: usize = 10;
+pub(crate) const CHECK_PAGES: usize = 10;
 const UNREADABLE: &str = "GitHub returned an unreadable getPullRequestDetail response.";
 
 /// What GitHub refused a login, so that it is not asked for twice every time.
@@ -567,7 +567,7 @@ impl Listing {
 
     /// The detail as the host has it now, for the watch: never an earlier
     /// answer, and from the background's share of the quota.
-    pub(crate) async fn fresh_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
+    pub async fn fresh_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
         let detail = self.read_detail(input).await?;
         self.notices.detail(input, &detail);
         Ok(detail)
@@ -637,13 +637,21 @@ impl Listing {
         .await;
         let core = core?;
         let viewer = viewer.ok();
-        let detail = self
+        let mut detail = self
             .shape(&repository, number, &core, viewer, observed_at)
             .await?;
+        let missing = match detail["state"] == "open" {
+            true => self.missing_required(&repository, &core).await,
+            false => Vec::new(),
+        };
         self.see(&key, about.clone(), mark, &detail, || {
             self.hold_about(key.clone(), about, detail.clone());
             self.seed_checks(&repository, number, &detail);
         });
+        // For the watch alone: what a page is shown does not have it.
+        if !missing.is_empty() {
+            detail["missingRequiredChecks"] = json!(missing);
+        }
         Ok(detail)
     }
 
@@ -978,7 +986,7 @@ impl Listing {
         }))
     }
 
-    async fn detail_page(
+    pub(crate) async fn detail_page(
         &self,
         repository: &Repository,
         operation_name: &str,
