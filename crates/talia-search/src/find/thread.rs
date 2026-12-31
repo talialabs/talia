@@ -328,7 +328,9 @@ fn rows(visible: &[VisibleItem], none_selected: Option<&str>) -> Vec<Row> {
             let (entry_id, run_id, body) = match &*row.item {
                 TurnItem::UserMessage(message) => {
                     let id = message.message_id.as_str();
-                    if answered.get(id) == Some(&message.run_id.as_ref()) {
+                    // What a retry sent again is shown once, where it was first said.
+                    let retried = matches!(message.retry_of_run_id, Some(Some(_)));
+                    if retried || answered.get(id) == Some(&message.run_id.as_ref()) {
                         return None;
                     }
                     (id, &message.run_id, item())

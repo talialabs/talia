@@ -77,8 +77,10 @@ the thread's model.
 Different from upstream without a refusal:
 
 - `retryOfRunId` is written on a retried message and its card when a client sends it, as the
-  redesign's upstream does (6deba9acf3); the pinned one drops it. Its search and thread find, which
-  leave such a message out, are not copied.
+  redesign's upstream does (6deba9acf3); the pinned one drops it. It reaches the command only
+  because `keep_added` (`talia-server`, `methods.rs`) names it. A client that knows it shows the
+  message once, so search and thread find leave the second one out (`talia-search`). A message
+  retried before the server kept the field has none, and stands twice as it did.
 - Deleting a wake with the result of a task on another machine does not hand that result to another
   task that shares it (`emitRemoteTaskCompletion`).
 - An edit with an `outputSchema` problem is refused only for commands.

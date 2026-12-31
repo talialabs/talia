@@ -108,6 +108,40 @@ async fn a_changed_thread_is_read_again() -> Result<()> {
     Ok(())
 }
 
+/// A client that knows what a retry sent again does not show it, so nothing leads there. This is
+/// what upstream's redesign does (`ThreadFind.ts`); the pinned one does not store it.
+#[tokio::test]
+async fn what_a_retry_sent_again_is_not_found() -> Result<()> {
+    let recorded = recorded()?;
+    let server = Server::new(&recorded["tables"], 0).await?;
+    let request = json!({ "threadId": "thread:auth", "query": "pineapple", "skills": [] });
+    server
+        .write(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = json_set(payload_json, '$.text', 'a pineapple')
+             WHERE turn_item_id = 'item:1';",
+        )
+        .await?;
+    let first = frames(&server, &request).await?;
+    let total = |frames: &[Value]| frames.last().map(|last| last["totalMatches"].clone());
+    assert_eq!(total(&first), Some(json!(1)));
+    server
+        .write(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = json_set(payload_json, '$.retryOfRunId', 'run:before')
+             WHERE turn_item_id = 'item:1';
+             INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+               stream_version, event_type, occurred_at, actor_kind, payload_json,
+               metadata_json, application_event_version)
+             VALUES ('event:later', 'thread', 'thread:auth', 1000, 'turn-item.updated',
+               '2026-09-28T00:00:00.000Z', 'server', '{}', '{}', 2);",
+        )
+        .await?;
+    let again = frames(&server, &request).await?;
+    assert_eq!(total(&again), Some(json!(0)));
+    Ok(())
+}
+
 /// The steps that no search shows are most of a long thread: they are not
 /// read, neither the thread's own nor those of the thread it was forked from.
 /// Here reading one would fail.
