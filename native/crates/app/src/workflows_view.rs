@@ -30,14 +30,22 @@ use crate::sign_in_view::{button, over_window, strong, words};
 use crate::tables;
 use crate::tabs_view;
 
-/// The list beside the picked run: at least this, and a share of a wide page.
+/// The list beside the picked run: this, a little less where the run would have under 300, and a
+/// share of a wide page.
 const LIST: f32 = 440.0;
+const LIST_LEAST: f32 = 420.0;
+const RUN: f32 = 300.0;
 const LIST_SHARE: f32 = 0.42;
 const LIST_MOST: f32 = 620.0;
 /// A list narrower than this has no track of steps: the names need the room.
 const TRACKED: f32 = 480.0;
 /// The most that a row's state takes from its name.
 const STATE: f32 = 112.0;
+/// A column of names: the most it takes, and what it keeps beside what is said of them.
+pub(crate) const NAME_MOST: f32 = 200.0;
+const NAME_LEAST: f32 = 96.0;
+/// What is said of a name keeps this, while the name has more than its least.
+const SAID: f32 = 180.0;
 /// Dots of a row's track of steps.
 const SLOTS: usize = 8;
 
@@ -363,7 +371,7 @@ fn content(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> El {
             column.grow(1.0).min_w(0.0)
         } else {
             column
-                .w((main.workflows_width() * LIST_SHARE).clamp(LIST, LIST_MOST))
+                .w(list_width(main.workflows_width()))
                 .min_w(300.0)
                 .shrink()
                 .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
@@ -378,6 +386,11 @@ fn content(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> El {
             .children(list)
             .children(detail),
     )
+}
+
+fn list_width(page: f32) -> f32 {
+    let most = (page - RUN).clamp(LIST_LEAST, LIST_MOST);
+    (page * LIST_SHARE).max(LIST).min(most)
 }
 
 fn list_column(
@@ -478,7 +491,8 @@ fn list_column(
         // The columns are as wide as what this list says in them. The names have the rest.
         let columns = Columns {
             track: !main.workflows_narrow() || main.workflows_width() >= TRACKED,
-            state: widest(stands.iter().map(|(_, one)| &*one.words), TINY).min(STATE),
+            state: main
+                .state_column(widest(stands.iter().map(|(_, one)| &*one.words), TINY).min(STATE)),
             age: widest(stands.iter().map(|(_, one)| &*one.age), TINY),
         };
         let lines = rows.iter().zip(stands).map(|(row, (node, stands))| {
@@ -645,14 +659,16 @@ fn widest<'a>(words: impl Iterator<Item = &'a str>, font: rune::tok::TextStyle) 
     most.ceil() + 1.0
 }
 
-/// The column of the names before what is said of them, which keeps room of its own.
-fn names<'a>(main: &Main, words: impl Iterator<Item = &'a str>, font: rune::tok::TextStyle) -> f32 {
-    let most = if main.workflows_narrow() {
-        112.0
-    } else {
-        200.0
-    };
-    widest(words, font).min(most)
+/// The column of names before what is said of them: whole where there is room for both. Without it
+/// the name gives way down to 96, and only then what is said.
+pub(crate) fn named(name: El, widest: f32, said: El) -> [El; 2] {
+    [
+        name.truncate()
+            .w(widest)
+            .min_w(widest.min(NAME_LEAST))
+            .shrink_by(1_000.0),
+        said.grow(1.0).flex_basis(SAID).shrink().min_w(0.0),
+    ]
 }
 
 /// What stands beside the names of a list.
@@ -715,6 +731,14 @@ fn line(
     columns: &Columns,
 ) -> El {
     let title = row_.title();
+    // A long state is cut: its hint has all of it.
+    let hint = if stands.stalled {
+        "Quiet for more than 15 minutes".to_owned()
+    } else if widest([&*stands.words].into_iter(), TINY) > columns.state {
+        stands.words.clone()
+    } else {
+        String::new()
+    };
     let glyph = match row_.run.as_ref().and_then(|run| run.subject.as_ref()) {
         Some(subject) if subject.kind == "pullRequest" => &icons::PULL_REQUEST,
         _ => &WORKFLOW,
@@ -748,11 +772,7 @@ fn line(
                 .color(stands.color)
                 .truncate()
                 .w(columns.state)
-                .help(if stands.stalled {
-                    "Quiet for more than 15 minutes"
-                } else {
-                    ""
-                }),
+                .help(hint),
         )
         .child(
             row()
@@ -1085,7 +1105,7 @@ fn question(
     let evidence = main.workflow_detail().map(|detail| {
         let steps = { detail.steps.iter() }
             .filter(|step| step.kind != talia_native_client::workflows::StepKind::Ask);
-        let named = names(main, steps.clone().map(|step| &*step.name), TINY_MEDIUM);
+        let wide = widest(steps.clone().map(|step| &*step.name), TINY_MEDIUM).min(NAME_MOST);
         let lines = steps
             .map(|step| {
                 let came = step.said.clone().unwrap_or_else(|| {
@@ -1101,23 +1121,9 @@ fn question(
                 } else {
                     came
                 };
-                row()
-                    .gap(8.0)
-                    .child(
-                        text(step.name.clone())
-                            .font(TINY_MEDIUM)
-                            .color(look.text)
-                            .truncate()
-                            .w(named),
-                    )
-                    .child(
-                        text(came)
-                            .font(TINY)
-                            .color(look.muted)
-                            .truncate()
-                            .grow(1.0)
-                            .min_w(0.0),
-                    )
+                let name = text(step.name.clone()).font(TINY_MEDIUM).color(look.text);
+                let came = text(came).font(TINY).color(look.muted).truncate();
+                row().gap(8.0).children(named(name, wide, came))
             })
             .collect::<Vec<_>>();
         (!lines.is_empty()).then(|| {
