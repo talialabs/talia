@@ -1370,7 +1370,8 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 
 - The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
   and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
-  this user's processes only, ends when stopped, signed out, removed, or with the app). Every forward of every paired
+  this user's processes only, ends when stopped, signed out, removed, or with the app). A connection made while the server
+  is away waits for it up to 10 s, then goes over the way there is by then. Every forward of every paired
   server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
 - A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
 - What fills the context: the parts under "Context", closed at first.
@@ -6178,6 +6179,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 
 - The order, how long each way gets and what a failure of one says about the others are upstream's
   (`connection/routes.ts`, `connectOverRoutes`), and `tests/upstream/routes.mjs` runs that code.
+  One change of it is newer than the pin: once a farther address has answered, one at home that is silent has 100 ms
+  left of its 500 (`GRACE`; an SSH way or the account counts as no answer). The script puts it into the pin's driver.
 - The client's one worker for a machine chooses the way; the app only says which there are, in their
   order (`Action::Ways`, all of them each time), and reads which one is used (`View::way`). So there is
   one screen and one set of drafts, whichever way it goes. `App::tell_ways` compares what is saved with

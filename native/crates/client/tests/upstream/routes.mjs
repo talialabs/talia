@@ -1,9 +1,11 @@
 // Writes expected/routes.json: what upstream's own code calls the ways to a machine, how it orders
 // them, and which one its driver tries when. Needs `. scripts/upstream-env.sh`, then
 // `node routes.mjs`. Its modules are imported from the checkout, where nothing is written; no
-// address is called. It takes a minute: the driver's clock is the real one.
+// address is called. It takes a minute: the driver's clock is the real one. The driver is the pin's
+// with one newer change, 03c098d65: a silent home address does not hold back a farther one that has
+// answered. Once the pin has it, `newer` finds nothing to replace, says so, and can go.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -11,6 +13,67 @@ const upstream = process.env.TALIA_UPSTREAM;
 const file = (path) => import(pathToFileURL(join(upstream, path)).href);
 const runtime = createRequire(join(upstream, "packages/client-runtime/package.json"));
 const pack = (name) => import(pathToFileURL(runtime.resolve(name)).href);
+
+const NEWER = [
+  [
+    `const ROUTE_CHECK_HEAD_START_MS = 500;
+`,
+    `const ROUTE_CHECK_HEAD_START_MS = 500;
+const NEARBY_ROUTE_GRACE_MS = 100;
+`,
+  ],
+  [
+    `    const silent: Array<{`,
+    `    const isNearby = routes.map((route) => {
+      const kind = connectionRouteKind(route);
+      return kind === "loopback" || kind === "lan";
+    });
+    const nearbyHeadStart =
+      headStart === undefined || !isNearby.includes(false)
+        ? headStart
+        : yield* Effect.raceAll(
+            checks
+              .filter((_, index) => !isNearby[index])
+              .map((check) =>
+                Fiber.join(check).pipe(Effect.filterOrFail((answer) => answer === "answered")),
+              ),
+          ).pipe(
+            Effect.andThen(Effect.sleep(NEARBY_ROUTE_GRACE_MS)),
+            Effect.catch(() => Effect.never),
+            Effect.raceFirst(Fiber.join(headStart)),
+            Effect.forkChild,
+          );
+    const silent: Array<{`,
+  ],
+  [
+    `      if (end - start === 1) {`,
+    `      const patience = isNearby[start] ? nearbyHeadStart : headStart;
+      if (end - start === 1) {`,
+  ],
+  [`const check = yield* headStart === undefined`, `const check = yield* patience === undefined`],
+  [
+    `Effect.raceFirst(checked, Fiber.join(headStart).pipe(`,
+    `Effect.raceFirst(checked, Fiber.join(patience).pipe(`,
+  ],
+  [
+    `Fiber.join(headStart!).pipe(Effect.as({ _tag: "HeadStartExpired" as const }))`,
+    `Fiber.join(patience!).pipe(Effect.as({ _tag: "HeadStartExpired" as const }))`,
+  ],
+];
+function newer(source) {
+  for (const [before, after] of NEWER) {
+    if (source.split(before).length !== 2) throw new Error(`not once in driver.ts: ${before}`);
+    source = source.replace(before, () => after);
+  }
+  return source;
+}
+registerHooks({
+  load(url, context, next) {
+    const loaded = next(url, context);
+    if (!url.endsWith("/client-runtime/src/connection/driver.ts")) return loaded;
+    return { ...loaded, source: newer(String(loaded.source)) };
+  },
+});
 
 await file("packages/shared/src/testing/i18n.ts");
 const Effect = await pack("effect/Effect");
@@ -157,6 +220,13 @@ const SCENARIOS = [
   ["the last one does not answer", [[LAN, ready()], [TAILNET, never()], [CONNECT, ready()]], { first: TAILNET }],
   ["the last one goes before its kind", [[LAN, ready(100)], [LAN_2, ready(300)], [CONNECT, ready()]], { first: LAN_2 }],
   ["the last one waits for no other", [[LAN, never()], [TAILNET, ready(100)], [CONNECT, ready()]], { first: TAILNET }],
+  ["a farther one that answered does not wait for home", [[LAN, never()], [TAILNET, ready()], [CONNECT, ready()]]],
+  ["nor for the one at home that worked last", [[LAN, never()], [TAILNET, ready(100)], [CONNECT, ready()]], { first: LAN }],
+  ["nor for two at home", [[LAN, never()], [LAN_2, ready(900)], [PUBLIC, ready(200)]]],
+  ["home is there as soon", [[LAN, ready(100)], [TAILNET, ready(100)], [CONNECT, ready()]]],
+  ["home is there later than that", [[LAN, ready(200)], [TAILNET, ready()], [CONNECT, ready()]]],
+  ["a farther one that is another machine", [[LAN, ready(300)], [TAILNET, other()], [CONNECT, ready()]]],
+  ["a farther one has its whole time", [[TAILNET, ready(300)], [PUBLIC, ready()], [CONNECT, ready()]]],
   ["the late ones as they come", [[LAN, ready(1500)], [TAILNET, ready(900)], [CONNECT, fails("later")]]],
 ];
 
