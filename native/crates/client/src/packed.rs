@@ -9,6 +9,8 @@
 
 use std::io::{self, Read as _};
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, ready};
 
 use flate2::{Decompress, FlushDecompress, Status};
@@ -90,6 +92,8 @@ pub(crate) struct Unpacked<S> {
     ready: Vec<u8>,
     given: usize,
     piece: Box<[u8]>,
+    /// The bytes as they came, of all that is given on.
+    count: Arc<AtomicU64>,
 }
 
 fn broken(why: &'static str) -> io::Error {
@@ -97,7 +101,7 @@ fn broken(why: &'static str) -> io::Error {
 }
 
 impl<S> Unpacked<S> {
-    pub(crate) fn new(under: S) -> Self {
+    pub(crate) fn new(under: S, count: Arc<AtomicU64>) -> Self {
         Self {
             under,
             inflate: Decompress::new(false),
@@ -109,6 +113,7 @@ impl<S> Unpacked<S> {
             ready: Vec::new(),
             given: 0,
             piece: vec![0; PIECE].into(),
+            count,
         }
     }
 
@@ -285,7 +290,12 @@ impl<S: AsyncRead + Unpin> AsyncRead for Unpacked<S> {
             }
             this.ready.clear();
             this.given = 0;
-            if this.step()? {
+            // Not when they are read, which is further than the message that the reader gets next.
+            let before = this.taken;
+            let went_on = this.step()?;
+            let taken = (this.taken - before) as u64;
+            this.count.fetch_add(taken, Ordering::Relaxed);
+            if went_on {
                 continue;
             }
             // At most the beginning of a head is left.
@@ -408,7 +418,7 @@ mod tests {
             let _ = tokio::io::copy(&mut far, &mut tokio::io::sink()).await;
         });
         let config = WebSocketConfig::default().max_message_size(Some(largest));
-        let under = Unpacked::new(near);
+        let under = Unpacked::new(near, Arc::default());
         let socket = WebSocketStream::from_raw_socket(under, Role::Client, Some(config)).await;
         let mut heard: Vec<_> = socket.collect().await;
         sending.await.unwrap();
@@ -433,6 +443,26 @@ mod tests {
         (0..9_000)
             .map(|at| format!("{{\"line\":{at},\"söme\":\"{}\"}}", at * 7919 % 1013))
             .collect()
+    }
+
+    #[tokio::test]
+    async fn a_message_is_counted_as_long_as_it_was_on_the_line() {
+        let mut with = packer();
+        let one = frame(LAST | PACKED | TEXT, &pack(&mut with, long().as_bytes()));
+        let two = frame(LAST | PACKED | TEXT, &pack(&mut with, b"two"));
+        let (near, mut far) = tokio::io::duplex(1 << 20);
+        far.write_all(&[&one[..], &two].concat()).await.unwrap();
+        let count = Arc::new(AtomicU64::new(0));
+        let under = Unpacked::new(near, Arc::clone(&count));
+        let mut socket = WebSocketStream::from_raw_socket(under, Role::Client, None).await;
+        assert_eq!(socket.next().await.unwrap().unwrap().len(), long().len());
+        // Both have been read, but only the first was handed on.
+        assert_eq!(count.load(Ordering::Relaxed), one.len() as u64);
+        socket.next().await.unwrap().unwrap();
+        assert_eq!(
+            count.load(Ordering::Relaxed),
+            (one.len() + two.len()) as u64
+        );
     }
 
     #[tokio::test]

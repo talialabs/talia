@@ -22,6 +22,8 @@ use crate::{agent_sign, icons};
 /// An agent that wrote a page gets a few lines of it.
 const SAID_SHOWN: usize = 320;
 const TIMELINE: f32 = 320.0;
+/// What happened stands beside the steps with this much, else under them.
+const HAPPENED: f32 = 304.0;
 /// The least a step's name keeps beside its state and time.
 const NAMED: f32 = 96.0;
 
@@ -124,6 +126,8 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
+    // Alone it may take all of the room.
+    let most = if line.note.is_some() { 200.0 } else { TIMELINE };
     let said = row()
         .grow(1.0)
         .flex_basis(NAMED)
@@ -140,7 +144,7 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
                 })
                 .color(look.text)
                 .truncate()
-                .max_w(200.0),
+                .max_w(most),
         )
         .children(line.note.map(|note| {
             text(note)
@@ -819,7 +823,7 @@ fn steps(
                 .role("group")
                 .label("What happened")
                 .grow(1.0)
-                .flex_basis(260.0)
+                .flex_basis(HAPPENED)
                 .min_w(0.0)
                 .pl(16.0)
                 .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
@@ -931,25 +935,18 @@ fn card_head(look: &Look, name: &str, sub: Vec<String>, action: Option<El>) -> E
 
 /// What a step left behind: a sentence, or names and values.
 fn facts(look: &Look, lines: Vec<(Option<String>, String)>) -> Option<El> {
+    let labels = lines.iter().filter_map(|(label, _)| label.as_deref());
+    let wide = super::widest(labels, SMALL).min(super::NAME_MOST);
     (!lines.is_empty()).then(|| {
         col()
             .gap(4.0)
-            .children(lines.into_iter().map(|(label, value)| {
-                match label {
-                    Some(label) => row()
-                        .gap(12.0)
-                        .items_start()
-                        .child(text(label).font(SMALL).color(look.muted).truncate().w(96.0))
-                        .child(
-                            text(value)
-                                .font(SMALL)
-                                .color(look.text)
-                                .wrap()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        ),
-                    None => text(value).font(SMALL).color(look.text).wrap(),
-                }
+            .children(lines.into_iter().map(|(label, value)| match label {
+                Some(label) => row().gap(12.0).items_start().children(super::named(
+                    text(label).font(SMALL).color(look.muted),
+                    wide,
+                    text(value).font(SMALL).color(look.text).wrap(),
+                )),
+                None => text(value).font(SMALL).color(look.text).wrap(),
             }))
     })
 }

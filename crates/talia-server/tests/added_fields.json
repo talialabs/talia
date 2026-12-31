@@ -1,0 +1,23 @@
+[
+  { "method": "agentSessions.importChosen",
+    "payload": { "projectId": "p", "expectedWorkspaceRoot": "/a", "sessions": ["s"] } },
+  { "method": "agentSessions.importWithProgress",
+    "payload": { "projectId": "p", "expectedWorkspaceRoot": "/a" } },
+  { "method": "appImport.allowKeys", "payload": { "threadId": "t", "allow": true } },
+  { "method": "assets.createUrl",
+    "payload": { "resource": { "_tag": "attachment", "attachmentId": "a" },
+      "fit": { "width": 960, "height": 960 } } },
+  { "method": "orchestration.dispatchCommand",
+    "payload": { "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+      "commandId": "c", "threadId": "t", "messageId": "m", "text": "Done: Sign in",
+      "attachments": [], "dispatchMode": { "type": "start_immediately" },
+      "doneTaskIds": ["a"], "retryOfRunId": "run:1" } },
+  { "method": "preview.open",
+    "payload": { "threadId": "t", "runtime": "server", "headless": true } },
+  { "method": "projects.mutate",
+    "payload": { "type": "project.update", "commandId": "c", "projectId": "p",
+      "faviconUpload": "u" } },
+  { "method": "projects.writeFile",
+    "payload": { "cwd": "/a", "relativePath": "b", "contents": "c", "expected": "d" } },
+  { "method": "server.updateSettings", "payload": { "patch": { "deleteOldToolCalls": true } } }
+]
