@@ -3601,6 +3601,12 @@ thread and the width of the list stay.
   the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
+- What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
+  those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
+  pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
+  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, does nothing for this computer's own server, over a
+  metered line, or for a window that is not seen, leaves a machine alone for ten minutes when a thread took over four
+  seconds, and asks each for at most 40 in an hour. It has no clock: it looks when a list has news.
 - Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
   app does not notice it either, and neither does a connection that comes back.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
