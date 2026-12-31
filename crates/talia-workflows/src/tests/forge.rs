@@ -24,6 +24,10 @@ pub(super) struct Forged {
     checks: Mutex<&'static str>,
     /// Whether the branch requires a check that is not listed yet.
     missing: AtomicBool,
+    /// Whether which checks the branch requires cannot be read.
+    unread: AtomicBool,
+    /// What a check that is not required says, if there is one.
+    optional: Mutex<Option<&'static str>>,
     /// The commit the pull request is at.
     head: Mutex<&'static str>,
     /// While set, a pull request comment is not answered until `free` says.
@@ -114,6 +118,13 @@ impl PullRequestActions for Forged {
                 // As the service: a page's answer never names them.
                 if method == WATCHED_DETAIL && self.missing.load(Ordering::Relaxed) {
                     detail["missingRequiredChecks"] = json!(["late"]);
+                }
+                if method == WATCHED_DETAIL && self.unread.load(Ordering::Relaxed) {
+                    detail["requiredChecksUnread"] = json!(true);
+                }
+                if let Some(status) = *self.optional.lock().unwrap() {
+                    let optional = json!({ "name": "lint", "status": status, "required": false });
+                    detail["checks"].as_array_mut().unwrap().push(optional);
                 }
                 detail
             }
@@ -357,6 +368,59 @@ async fn a_failed_check_ends_a_wait_while_a_required_one_is_missing() {
     world.looks_after(61).await;
     world.ends(&run, "completed").await;
     assert_eq!(world.log(), "failing");
+}
+
+#[tokio::test]
+async fn a_failed_check_that_is_not_required_does_not_end_a_wait_for_a_missing_one() {
+    for listed in ["success", "none"] {
+        let Some((world, forge, run)) = waits_for_a_missing_one(listed).await else {
+            return;
+        };
+        *forge.optional.lock().unwrap() = Some("failure");
+        world.looks_after(61).await;
+        assert_eq!(world.status(&run).await, "waiting", "{listed}");
+        forge.missing.store(false, Ordering::Relaxed);
+        *forge.checks.lock().unwrap() = "success";
+        world.looks_after(61).await;
+        world.ends(&run, "completed").await;
+        assert_eq!(world.log(), "passing", "{listed}");
+    }
+}
+
+#[tokio::test]
+async fn a_wait_does_not_pass_while_what_is_required_cannot_be_read() {
+    for read_in_time in [true, false] {
+        let Some((world, forge, run)) = waits_for_a_missing_one("success").await else {
+            return;
+        };
+        forge.missing.store(false, Ordering::Relaxed);
+        forge.unread.store(true, Ordering::Relaxed);
+        world.looks_after(61).await;
+        world.looks_after(13 * 60).await;
+        assert_eq!(world.status(&run).await, "waiting");
+        forge.unread.store(!read_in_time, Ordering::Relaxed);
+        world.looks_after(121).await;
+        world.ends(&run, "completed").await;
+        let told = if read_in_time { "passing" } else { "pending" };
+        assert_eq!(world.log(), told);
+    }
+}
+
+#[tokio::test]
+async fn waits_on_one_pull_request_share_a_read() {
+    let Some((world, forge, run)) = waits_for_a_missing_one("success").await else {
+        return;
+    };
+    let other = world.start("other").await;
+    world.reaches(&other, "waiting").await;
+    // Past the looks each wait may already have had.
+    let before = forge.calls(WATCHED_DETAIL).len();
+    world.looks_after(61).await;
+    assert_eq!(forge.calls(WATCHED_DETAIL).len(), before + 1);
+    forge.missing.store(false, Ordering::Relaxed);
+    world.looks_after(61).await;
+    world.ends(&run, "completed").await;
+    world.ends(&other, "completed").await;
 }
 
 #[tokio::test]

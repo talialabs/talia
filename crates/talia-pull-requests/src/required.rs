@@ -20,8 +20,9 @@ const BRANCHES: usize = 512;
 const RULE_PAGES: usize = 10;
 
 /// By login, repository and branch: the names, and until when they stand.
+/// `None` when they were never read.
 #[derive(Default)]
-pub(crate) struct Required(Mutex<HashMap<String, (i64, Vec<String>)>>);
+pub(crate) struct Required(Mutex<HashMap<String, (i64, Option<Vec<String>>)>>);
 
 /// The names the head's checks and statuses go by, or `None` when they were not
 /// all read.
@@ -43,15 +44,17 @@ fn reported(pr: &Value) -> Option<HashSet<&str>> {
 impl Listing {
     /// The checks the branch a pull request merges into requires and its head
     /// does not list, going by their names. `found` is what the detail read.
-    /// Empty where that cannot be told.
+    /// `None` when the branch has such a rule and its names could not be read.
+    /// Empty too where a login never sees the head's checks one by one: there
+    /// waiting would tell nothing more.
     pub(crate) async fn missing_required(
         &self,
         repository: &Repository,
         found: &Value,
-    ) -> Vec<String> {
+    ) -> Option<Vec<String>> {
         let pr = &found["pullRequest"];
         let Some(reported) = reported(pr) else {
-            return Vec::new();
+            return Some(Vec::new());
         };
         let base = pr["baseRefName"].as_str().unwrap_or_default();
         // A stack merges into the branch under all of it, whose rules hold.
@@ -65,14 +68,14 @@ impl Listing {
                 .flatten()
                 .any(|rule| rule["type"] == "REQUIRED_STATUS_CHECKS");
         if !ruled {
-            return Vec::new();
+            return Some(Vec::new());
         }
-        let mut required = self.required_checks(repository, branch).await;
+        let mut required = self.required_checks(repository, branch).await?;
         required.retain(|name| !reported.contains(name.as_str()));
-        required
+        Some(required)
     }
 
-    async fn required_checks(&self, repository: &Repository, branch: &str) -> Vec<String> {
+    async fn required_checks(&self, repository: &Repository, branch: &str) -> Option<Vec<String>> {
         let scope = self
             .github
             .credential_scope(&repository.host, &repository.name)
@@ -90,14 +93,14 @@ impl Listing {
             return names.clone();
         }
         let (until, names) = match self.read_required(repository, branch).await {
-            Ok(names) => (now + HELD_MS, names),
+            Ok(names) => (now + HELD_MS, Some(names)),
             Err(error) => {
                 tracing::debug!(
                     why = %error.why(),
                     "the required checks of a branch could not be read"
                 );
                 // What was read before still says more than nothing.
-                (now + RETRY_MS, held.map(|held| held.1).unwrap_or_default())
+                (now + RETRY_MS, held.and_then(|held| held.1))
             }
         };
         let mut all = lock(&self.required.0);

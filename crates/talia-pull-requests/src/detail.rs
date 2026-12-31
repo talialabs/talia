@@ -642,15 +642,17 @@ impl Listing {
             .await?;
         let missing = match detail["state"] == "open" {
             true => self.missing_required(&repository, &core).await,
-            false => Vec::new(),
+            false => Some(Vec::new()),
         };
         self.see(&key, about.clone(), mark, &detail, || {
             self.hold_about(key.clone(), about, detail.clone());
             self.seed_checks(&repository, number, &detail);
         });
         // For who waits for checks alone: what a page is shown does not have it.
-        if !missing.is_empty() {
-            detail["missingRequiredChecks"] = json!(missing);
+        match missing {
+            Some(missing) if missing.is_empty() => {}
+            Some(missing) => detail["missingRequiredChecks"] = json!(missing),
+            None => detail["requiredChecksUnread"] = json!(true),
         }
         Ok(detail)
     }

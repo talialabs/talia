@@ -24,21 +24,25 @@ use crate::links::{Projects, said};
 use crate::support::{World, fixture};
 
 /// The host's summary of whichever pull request is asked for. `missing` in it
-/// is what the read for who waits for checks says is not listed yet.
+/// is what the read for who waits for checks says is not listed yet, `checks`
+/// what it lists, and `null` for `missing` that this read fails.
 struct Summary(Arc<Mutex<Result<Value, Value>>>);
 
 #[async_trait]
 impl PullRequestActions for Summary {
     async fn pull_requests(&self, method: &str, _input: Value) -> Result<Value, Value> {
         let mut answer = self.0.lock().unwrap().clone();
-        let missing = answer.as_mut().ok().and_then(|answer| {
-            let answer = answer.as_object_mut()?;
-            answer.remove("missing")
-        });
+        let mut take = |name| answer.as_mut().ok()?.as_object_mut()?.remove(name);
+        let (missing, checks) = (take("missing"), take("checks"));
         if method == WATCHED_DETAIL {
             return match missing {
                 Some(Value::Null) => Err(json!({ "_tag": "PullRequestOperationError" })),
-                Some(names) => Ok(json!({ "state": "open", "missingRequiredChecks": names })),
+                Some(Value::Bool(true)) => {
+                    Ok(json!({ "state": "open", "requiredChecksUnread": true }))
+                }
+                Some(names) => Ok(json!({
+                    "state": "open", "missingRequiredChecks": names, "checks": checks,
+                })),
                 None => Ok(json!({ "state": "open" })),
             };
         }
@@ -159,11 +163,46 @@ async fn a_watch_is_started_and_stopped_as_upstream_does() {
         let link = links.iter().find(|link| link["number"] == number).unwrap();
         assert_eq!(link["watch"]["checksPending"], true, "{link}");
     }
-    // Where what is missing cannot be read, the summary decides as upstream.
-    *answer.lock().unwrap() =
-        Ok(json!({ "state": "open", "checksState": "passing", "missing": null }));
-    let unread = ask(&full, "watch_pull_request", 22).await;
-    assert_eq!(unread["text"]["checksState"], "passing", "{unread}");
+    // No wake is promised where a person must act first, or may have to, and
+    // the thread does not count as working for it.
+    for (number, check, said) in [
+        (
+            22,
+            json!({ "name": "CI", "status": "action-required" }),
+            "wait for a maintainer to approve them",
+        ),
+        (
+            23,
+            json!({ "name": "Workflow approval status", "status": "action-required", "placeholder": true }),
+            "approval could not be read",
+        ),
+    ] {
+        *answer.lock().unwrap() = Ok(json!({
+            "state": "open", "checksState": "passing", "missing": ["Check"], "checks": [check],
+        }));
+        let held = ask(&full, "watch_pull_request", number).await;
+        let next = held["text"]["next"].as_str().unwrap();
+        assert!(next.contains("Still to come: Check. "), "{held}");
+        assert!(next.contains(said), "{held}");
+        assert!(!next.contains("the watch wakes you"), "{held}");
+        assert_eq!(held["text"]["checksState"], "pending", "{held}");
+        let thread = reads.get().find_thread(&id("t-full")).await.unwrap();
+        let thread = serde_json::to_value(thread.unwrap()).unwrap();
+        let links = thread["pullRequests"].as_array().unwrap();
+        let link = links.iter().find(|link| link["number"] == number).unwrap();
+        assert_ne!(link["watch"]["checksPending"], true, "{link}");
+    }
+    // Where what is required cannot be read, nothing is called passed.
+    for (number, missing) in [(24, Value::Null), (25, json!(true))] {
+        *answer.lock().unwrap() =
+            Ok(json!({ "state": "open", "checksState": "passing", "missing": missing }));
+        let unread = ask(&full, "watch_pull_request", number).await;
+        let told = &unread["text"];
+        assert_eq!(told["watching"], true, "{unread}");
+        assert_eq!(told.get("checksState"), None, "{unread}");
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains("could not be confirmed"), "{unread}");
+    }
 
     *answer.lock().unwrap() = Ok(json!({ "state": "merged" }));
     let merged = ask(&full, "watch_pull_request", 11).await;

@@ -1097,7 +1097,9 @@ impl PullRequestActions for Shared {
             "detail" => listing.detail(&strict(input)).await,
             // For a workflow's wait on checks, which goes by what is missing too.
             WATCHED_DETAIL => {
-                let detail = listing.fresh_detail(&input).await;
+                // On the heap: within this one it would take a debug build's
+                // stack for every other call as well.
+                let detail = Box::pin(listing.fresh_detail(&input)).await;
                 detail.map_err(failed("detail"))
             }
             "activity" => listing.activity(&input).await,

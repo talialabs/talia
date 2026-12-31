@@ -3865,6 +3865,8 @@ pub trait ProjectClones: Send + Sync {
 /// the host has it now, from the background's share of the quota, with
 /// `missingRequiredChecks`, the names of the checks that the base branch
 /// requires and the head does not list yet. Left out when there are none.
+/// `requiredChecksUnread` is `true` when the branch requires checks and which
+/// ones could not be read.
 pub const WATCHED_DETAIL: &str = "watchedDetail";
 
 /// How long a required check may stay unlisted, with nothing else running,
