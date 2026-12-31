@@ -235,6 +235,15 @@ impl Stop {
             ..self
         }
     }
+
+    /// Whether the way to the machine failed, and not the machine: nothing came back, or what stands
+    /// before it, a proxy or the outer end of the tunnel, says that it does not get there (Cloudflare
+    /// has 520 to 530 for its own). The server itself says 503 while it starts or stops, where another
+    /// try helps too. Who else answered would be named.
+    pub(crate) fn is_of_the_way(&self) -> bool {
+        let is_before_it = matches!(self.status, Some(502..=504 | 520..=530));
+        self.class == Class::Unreachable || (self.hop.is_none() && is_before_it)
+    }
 }
 
 /// What a device shows that waits to be approved, so that a person can compare it. It is for this
@@ -405,6 +414,21 @@ impl From<HttpError> for Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_stands_before_the_machine_is_told_from_it() {
+        let of = |status| Stop::default().status(status);
+        assert!(Stop::UNREACHABLE.is_of_the_way());
+        for status in [502, 503, 504, 522, 530] {
+            assert!(of(status).is_of_the_way(), "{status}");
+            // The account's service is not asked again and again.
+            let service = Stop::at(Hop::Service).status(status);
+            assert!(!service.is_of_the_way(), "{status}");
+        }
+        for status in [400, 404, 500, 501] {
+            assert!(!of(status).is_of_the_way(), "{status}");
+        }
+    }
 
     #[test]
     fn a_failure_in_a_log_says_neither_its_code_nor_its_words() {

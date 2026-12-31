@@ -1390,7 +1390,10 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 - The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
   and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
   this user's processes only, ends when stopped, signed out, removed, or with the app). A connection made while the server
-  is away waits for it up to 10 s, then goes over the way there is by then. Every forward of every paired
+  is away, or over a way that is dead without the app knowing yet, waits for the next one up to 10 s
+  (`Keys::socket_when_connected`, also for the browser's `door.rs`). A 502 to 504, or one of Cloudflare's 520 to 530, says that the way is
+  dead too (`Stop::is_of_the_way`). A program that hangs up before it has said anything is let go at once; what one has said still goes there.
+  A forward that is being made can be stopped at its button and in the palette, and holds up no other. Every forward of every paired
   server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
 - A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
 - What fills the context: the parts under "Context", closed at first.

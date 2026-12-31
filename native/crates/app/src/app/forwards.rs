@@ -27,6 +27,8 @@ pub enum PortAct {
     Open(u16),
     Copy(u16),
     Stop(u16),
+    /// Stops the one of this port of the server that is shown, before it is listened on.
+    GiveUp(u16),
     /// Forwards this port of the server that is shown.
     Start(u16),
     /// Puts the keyboard in the field, for a port's number.
@@ -69,9 +71,10 @@ impl Main {
         here.chain(elsewhere).collect()
     }
 
-    /// There is something to list: a forward, or a server whose ports can be forwarded.
+    /// There is something to list: a forward, also one that is being made, or a server whose ports
+    /// can be forwarded.
     pub(super) fn has_port_list(&self) -> bool {
-        !self.every_forward().is_empty() || self.can_forward()
+        !self.every_forward().is_empty() || !self.forwards_begun().is_empty() || self.can_forward()
     }
 
     /// The rows of the list, or of the forward listened on at `of`. `typed` may name a port.
@@ -106,11 +109,21 @@ impl Main {
                 }
             })
             .collect();
+        // Those of another server are here once they are listened on.
+        let begun = self.forwards_begun();
+        for port in &begun {
+            let title = format!("Stop forwarding localhost:{port}");
+            let under = format!("Not ready yet, from {}", self.environment);
+            let mut stop = row(PortAct::GiveUp(*port), title, under);
+            stop.terms = vec![port.to_string(), "forwarded port".to_owned()];
+            rows.push(stop);
+        }
         if !self.can_forward() {
             return rows;
         }
         let listed: Vec<u16> = (self.forwards_listed().into_iter())
             .map(|(port, _)| port)
+            .chain(begun)
             .collect();
         let mut starts: Vec<u16> = (self.thread_servers().into_iter())
             .map(|server| server.port)
@@ -217,6 +230,10 @@ pub fn run(app: &mut App, tx: &mut Tx, act: PortAct) {
         PortAct::Start(port) => {
             close(main, tx);
             main.forward_and_tell(port);
+        }
+        PortAct::GiveUp(port) => {
+            close(main, tx);
+            main.stop_forwarding(port);
         }
         PortAct::Stop(_) => {}
     }
