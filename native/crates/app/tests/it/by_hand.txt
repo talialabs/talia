@@ -1,398 +1,646 @@
-corner access_view.rs 4
-corner action_view.rs 2
-corner actions.rs 5
-corner add_project.rs 3
-corner agent_sign.rs 3
-corner annotation_card.rs 1
-corner approval.rs 2
-corner archive_view.rs 2
-corner ask.rs 16
-corner attached_view.rs 2
-corner attachments.rs 7
-corner background_view.rs 1
-corner banners_view.rs 3
-corner beside_view.rs 1
-corner branch_menu_view.rs 3
-corner browse_view.rs 9
-corner browse_view/file.rs 2
-corner browse_view/head.rs 2
-corner browser_extras.rs 2
-corner browser_extras_more.rs 4
-corner browser_float_view.rs 4
-corner browser_here_view.rs 1
-corner browser_import_view.rs 2
-corner browser_mark_view.rs 5
-corner browser_settings_view.rs 1
-corner browser_style_view.rs 3
-corner browser_view.rs 12
-corner choose.rs 5
-corner code_blocks_view.rs 1
-corner comment_help_view.rs 3
-corner composer.rs 4
-corner connect_requests_view.rs 1
-corner connect_setup_view.rs 1
-corner connect_view.rs 4
-corner corner_view.rs 1
-corner details_card_view.rs 14
-corner device_settings_view.rs 2
-corner devices_fold_view.rs 2
-corner devices_tools_view.rs 2
-corner devices_view.rs 14
-corner dictation_view.rs 10
-corner diff_base.rs 2
-corner diff_comments.rs 3
-corner diff_panel.rs 15
-corner diff_stat.rs 1
-corner diff_tree.rs 1
-corner draft_heading_view.rs 3
-corner drafts_view.rs 1
-corner drag_view.rs 10
-corner draw_view.rs 5
-corner environments.rs 4
-corner environments_page.rs 1
-corner events_view.rs 5
-corner everything_view.rs 3
-corner failed.rs 3
-corner fault_reports_view.rs 2
-corner file_tools_view.rs 5
-corner file_tools_view/notebook.rs 1
-corner file_tools_view/sheets.rs 1
-corner find_view.rs 7
-corner folders_view.rs 3
-corner forks_view/lineage.rs 6
-corner forks_view/side.rs 3
-corner forks_view/side/ask.rs 1
-corner forks_view/subagents.rs 4
-corner git_actions.rs 9
-corner git_actions/pull.rs 2
-corner git_actions/repositories.rs 5
-corner glance_card_view.rs 4
-corner glance_view.rs 1
-corner group_icon_view.rs 5
-corner guest_share_view.rs 2
-corner handoff_card.rs 2
-corner handoff_view.rs 2
-corner html_view.rs 4
-corner issue_links_view.rs 4
-corner issues_view.rs 25
-corner labs_view.rs 1
-corner layout_editor_view.rs 14
-corner limits.rs 2
-corner limits_panel_view.rs 2
-corner link_card.rs 1
-corner link_several_view.rs 1
-corner linked_view.rs 3
-corner linked_view/rows.rs 5
-corner linking_view.rs 2
-corner links_view.rs 2
-corner low_limits_view.rs 3
-corner machines_map_view.rs 20
-corner mcp_frame_view.rs 5
-corner mcp_sign_in_card.rs 1
-corner media.rs 5
-corner media/lined.rs 3
-corner mentions.rs 1
-corner missing_folder_view.rs 1
-corner model_editor_view.rs 1
-corner model_options_view.rs 1
-corner model_picker_view.rs 6
-corner motion_preview.rs 11
-corner navigate_view.rs 2
-corner network_view.rs 1
-corner new_thread.rs 3
-corner notices_view.rs 3
-corner own_page_view.rs 1
-corner pages_view.rs 3
-corner pages_view/panel.rs 2
-corner pairing.rs 1
-corner palette_view.rs 4
-corner panel.rs 6
-corner pasted_view.rs 2
-corner pdf_view.rs 2
-corner pill_view.rs 3
-corner pin_view.rs 1
-corner plan.rs 6
-corner player_view.rs 13
-corner preferences_view.rs 1
-corner pressure_view.rs 4
-corner project_setup_view/actions.rs 1
-corner project_setup_view/files.rs 2
-corner project_setup_view/picker.rs 6
-corner project_setup_view/places.rs 2
-corner providers_view.rs 6
-corner publish_view.rs 2
-corner pull_artifacts_view.rs 3
-corner pull_checks_view.rs 2
-corner pull_code_view.rs 6
-corner pull_comment_view.rs 4
-corner pull_description_view.rs 2
-corner pull_edit_view.rs 2
-corner pull_guide_lines_view.rs 4
-corner pull_guide_view.rs 10
-corner pull_head_view.rs 7
-corner pull_lines_view.rs 1
-corner pull_list_rest_view.rs 3
-corner pull_media_view.rs 1
-corner pull_review_view.rs 2
-corner pull_stack_view.rs 4
-corner pull_talk_list_view.rs 3
-corner pull_talk_view.rs 2
-corner pull_timeline_view.rs 1
-corner pulls_stack_view.rs 7
-corner pulls_view.rs 5
-corner pullwork_view.rs 1
-corner queue_view.rs 1
-corner quotes_view.rs 4
-corner read_aloud_view.rs 3
-corner readable_error_view.rs 1
-corner recent_view.rs 2
-corner recording_view.rs 4
-corner release_view.rs 3
-corner reply_view.rs 1
-corner report_box_view.rs 6
-corner routes_view.rs 1
-corner row_layout_view.rs 4
-corner row_samples_view.rs 3
-corner rows.rs 4
-corner saved_views_view.rs 2
-corner scheduled_view.rs 1
-corner second_machine_view.rs 1
-corner secret_card.rs 1
-corner secret_source_view.rs 1
-corner secrets_page_view.rs 1
-corner settings_list_view.rs 4
-corner settings_page.rs 4
-corner settings_scope_view.rs 4
-corner setup_card.rs 2
-corner shortcut_sheet_view.rs 2
-corner shortcuts_view.rs 4
-corner sidebar.rs 8
-corner sign_in_terminal_view.rs 2
-corner sign_in_view.rs 5
-corner snapshot_linux_view.rs 1
-corner snapshot_settings_view.rs 1
-corner snooze_dialog.rs 2
-corner spread_view.rs 1
-corner ssh_view.rs 2
-corner starts_view.rs 3
-corner starts_view/approval.rs 1
-corner starts_view/create.rs 1
-corner starts_view/pull.rs 1
-corner starts_view/repositories.rs 1
-corner strip_view.rs 1
-corner subagent.rs 2
-corner surfaces.rs 2
-corner tabs_view.rs 7
-corner task_line_view.rs 1
-corner terminal_view.rs 3
-corner text_generators_view.rs 3
-corner theme_collections.rs 5
-corner theme_previews.rs 7
-corner theme_search_view.rs 1
-corner themes_view.rs 4
-corner thread.rs 4
-corner thread_groups_view.rs 2
-corner thread_menu_view.rs 2
-corner thread_pulls_view.rs 6
-corner tidy_view.rs 3
-corner tools_view.rs 2
-corner tools_view/approvals.rs 1
-corner tools_view/attention.rs 1
-corner trackers_view.rs 1
-corner trackers_view/app_sign_in.rs 2
-corner trackers_view/rules.rs 2
-corner turn_fold_view.rs 2
-corner updater_view.rs 1
-corner updates_view.rs 1
-corner updates_view/install.rs 1
-corner upkeep_view.rs 1
-corner upkeep_view/diagnostics.rs 1
-corner usage_chart.rs 1
-corner usage_credit_view.rs 1
-corner usage_limits_view.rs 3
-corner usage_many_view.rs 1
-corner usage_model_view.rs 1
-corner usage_rest_view.rs 3
-corner usage_sources_view.rs 1
-corner usage_view.rs 14
-corner viewer_view.rs 4
-corner voice_device_view.rs 2
-corner voice_engines_view.rs 2
-corner voice_mic_view.rs 5
-corner voice_models_view.rs 1
-corner warnings_view.rs 2
-corner ways_view.rs 2
-corner window_frame_view.rs 1
-corner workflows_view.rs 6
-corner workflows_view/about.rs 3
-corner workflows_view/asks.rs 2
-corner workflows_view/files.rs 2
-corner workflows_view/in_thread.rs 2
-corner workflows_view/opening.rs 2
-corner workflows_view/run.rs 6
-corner writing_view.rs 3
-badge choose.rs 1
-badge deliveries_view.rs 1
-badge git_actions.rs 1
-badge model_picker_view.rs 1
-badge pull_guide_view.rs 1
-badge shortcuts_view.rs 1
-badge thread_pulls_view.rs 1
-words choose.rs 1
-words draft_heading_view.rs 4
-words look.rs 1
-words machines_map_view.rs 1
-words pill_view.rs 1
-words printed.rs 1
-words setup_card.rs 1
-words short_list/top.rs 1
-words usage_limits_view.rs 1
-words usage_view.rs 3
-colour add_project.rs 1
-colour app/file_tools/font.rs 2
-colour app/project_setup/pictures.rs 2
-colour app/providers.rs 1
-colour attachments.rs 6
-colour browser_extras.rs 1
-colour browser_import_view.rs 1
-colour browser_record_paint.rs 1
-colour browser_settings_view.rs 1
-colour browser_view.rs 1
-colour callouts.rs 2
-colour connect_requests_view.rs 1
-colour connect_setup_view.rs 1
-colour details_card_view.rs 1
-colour draw.rs 2
-colour draw_view.rs 2
-colour everything_view.rs 1
-colour file_tools_view/sheets.rs 3
-colour glance_view.rs 8
-colour guest_share_view.rs 1
-colour handoff_view.rs 1
-colour html_view.rs 2
-colour issue_links_view.rs 1
-colour linking_view.rs 1
-colour network_view.rs 1
-colour panel.rs 2
-colour pasted_view.rs 1
-colour pdf_view.rs 3
-colour player_view.rs 1
-colour printed.rs 33
-colour providers_view.rs 2
-colour publish_view.rs 1
-colour pull_stack_view.rs 1
-colour row_samples_view.rs 4
-colour saved_views_view.rs 1
-colour second_machine_view.rs 1
-colour shortcut_sheet_view.rs 1
-colour sign_in_view.rs 1
-colour snapshot_settings_view.rs 1
-colour ssh_view.rs 1
-colour text_generators_view.rs 1
-colour theme_collections.rs 1
-colour theme_previews.rs 10
-colour themes_view.rs 1
-colour updater_view.rs 1
-colour updates_view.rs 1
-colour upkeep_view.rs 1
-colour usage_chart.rs 6
-colour usage_credit_view.rs 1
-colour usage_limits_view.rs 1
-colour usage_model_view.rs 1
-colour usage_sources_view.rs 1
-colour usage_view.rs 1
-colour viewer_view.rs 9
-colour workflows_view.rs 1
-dialog access_extras_view.rs 1
-dialog add_project.rs 1
-dialog annotation_card.rs 1
-dialog browse_view.rs 1
-dialog browser_extras.rs 2
-dialog browser_import_view.rs 1
-dialog browser_settings_view.rs 1
-dialog browser_view.rs 1
-dialog connect_requests_view.rs 1
-dialog connect_setup_view.rs 1
-dialog connect_view.rs 2
-dialog diff_comments.rs 1
-dialog environments.rs 2
-dialog everything_view.rs 1
-dialog guest_share_view.rs 1
-dialog handoff_view.rs 1
-dialog html_view.rs 1
-dialog issue_links_view.rs 1
-dialog labs_view.rs 1
-dialog mcp_frame_view.rs 1
-dialog network_view.rs 1
-dialog palette_view.rs 1
-dialog pasted_view.rs 1
-dialog player_view.rs 1
-dialog pressure_view.rs 1
-dialog providers_view.rs 2
-dialog publish_view.rs 1
-dialog pull_stack_view.rs 1
-dialog pulls_stack_view.rs 1
-dialog quotes_view.rs 1
-dialog recent_view.rs 1
-dialog release_view.rs 1
-dialog routes_view.rs 1
-dialog saved_views_view.rs 1
-dialog second_machine_view.rs 1
-dialog shortcut_sheet_view.rs 1
-dialog sign_in_view.rs 1
-dialog snapshot_linux_view.rs 1
-dialog snapshot_settings_view.rs 1
-dialog ssh_view.rs 1
-dialog text_generators_view.rs 2
-dialog theme_collections.rs 1
-dialog themes_view.rs 2
-dialog updater_view.rs 1
-dialog updates_view.rs 1
-dialog upkeep_view.rs 1
-dialog usage_credit_view.rs 1
-dialog usage_model_view.rs 1
-dialog viewer_view.rs 1
-dialog workflows_view.rs 1
-choice about_view.rs 1
-choice access_view.rs 2
-choice actions.rs 1
-choice appearance_view.rs 1
-choice ask.rs 3
-choice browse_view.rs 1
-choice browse_view/file.rs 1
-choice browser_mark_view.rs 2
-choice browser_style_view.rs 1
-choice composer.rs 1
-choice device_settings_view.rs 2
-choice devices_fold_view.rs 1
-choice devices_tools_view.rs 3
-choice diff_panel.rs 1
-choice draw_view.rs 3
-choice file_tools_view.rs 2
-choice group_icon_view.rs 2
-choice handoff_view.rs 2
-choice issues_view.rs 1
-choice layout_editor_view.rs 1
-choice machines_map_view.rs 3
-choice mcp_apps_view.rs 3
-choice model_picker_view.rs 1
-choice project_setup_view/picker.rs 4
-choice providers_view.rs 1
-choice publish_view.rs 2
-choice pull_stack_view.rs 2
-choice pull_talk_view.rs 2
-choice read_aloud_view.rs 2
-choice secrets_page_view.rs 1
-choice settings_page.rs 2
-choice shortcuts_view.rs 1
-choice sign_in_view.rs 2
-choice starts_view.rs 1
-choice style_view.rs 2
-choice text_generators_view.rs 2
-choice theme_collections.rs 2
-choice theme_previews.rs 1
-choice themes_view.rs 1
-choice thread_menu_view.rs 2
-choice upkeep_view/diagnostics.rs 2
-choice workflows_view.rs 1
-choice workflows_view/run.rs 1
+about_view.rs
+  choice 1
+access_extras_view.rs
+  dialog 1
+access_view.rs
+  corner 4
+  choice 2
+action_view.rs
+  corner 2
+actions.rs
+  corner 5
+  choice 1
+add_project.rs
+  corner 3
+  colour 1
+  dialog 1
+agent_sign.rs
+  corner 3
+annotation_card.rs
+  corner 1
+  dialog 1
+app/file_tools/font.rs
+  colour 2
+app/project_setup/pictures.rs
+  colour 2
+app/providers.rs
+  colour 1
+appearance_view.rs
+  choice 1
+approval.rs
+  corner 2
+archive_view.rs
+  corner 2
+ask.rs
+  corner 16
+  choice 3
+attached_view.rs
+  corner 2
+attachments.rs
+  corner 7
+  colour 6
+background_view.rs
+  corner 1
+banners_view.rs
+  corner 3
+beside_view.rs
+  corner 1
+branch_menu_view.rs
+  corner 3
+browse_view.rs
+  corner 9
+  dialog 1
+  choice 1
+browse_view/file.rs
+  corner 2
+  choice 1
+browse_view/head.rs
+  corner 2
+browser_extras.rs
+  corner 2
+  colour 1
+  dialog 2
+browser_extras_more.rs
+  corner 4
+browser_float_view.rs
+  corner 4
+browser_here_view.rs
+  corner 1
+browser_import_view.rs
+  corner 2
+  colour 1
+  dialog 1
+browser_mark_view.rs
+  corner 5
+  choice 2
+browser_record_paint.rs
+  colour 1
+browser_settings_view.rs
+  corner 1
+  colour 1
+  dialog 1
+browser_style_view.rs
+  corner 3
+  choice 1
+browser_view.rs
+  corner 12
+  colour 1
+  dialog 1
+callouts.rs
+  colour 2
+choose.rs
+  corner 5
+  badge 1
+  words 1
+code_blocks_view.rs
+  corner 1
+comment_help_view.rs
+  corner 3
+composer.rs
+  corner 4
+  choice 1
+connect_requests_view.rs
+  corner 1
+  colour 1
+  dialog 1
+connect_setup_view.rs
+  corner 1
+  colour 1
+  dialog 1
+connect_view.rs
+  corner 4
+  dialog 2
+corner_view.rs
+  corner 1
+deliveries_view.rs
+  badge 1
+details_card_view.rs
+  corner 14
+  colour 1
+device_settings_view.rs
+  corner 2
+  choice 2
+devices_fold_view.rs
+  corner 2
+  choice 1
+devices_tools_view.rs
+  corner 2
+  choice 3
+devices_view.rs
+  corner 14
+dictation_view.rs
+  corner 10
+diff_base.rs
+  corner 2
+diff_comments.rs
+  corner 3
+  dialog 1
+diff_panel.rs
+  corner 15
+  choice 1
+diff_stat.rs
+  corner 1
+diff_tree.rs
+  corner 1
+draft_heading_view.rs
+  corner 3
+  words 4
+drafts_view.rs
+  corner 1
+drag_view.rs
+  corner 10
+draw.rs
+  colour 2
+draw_view.rs
+  corner 5
+  colour 2
+  choice 3
+environments.rs
+  corner 4
+  dialog 2
+environments_page.rs
+  corner 1
+events_view.rs
+  corner 5
+everything_view.rs
+  corner 3
+  colour 1
+  dialog 1
+failed.rs
+  corner 3
+fault_reports_view.rs
+  corner 2
+file_tools_view.rs
+  corner 5
+  choice 2
+file_tools_view/notebook.rs
+  corner 1
+file_tools_view/sheets.rs
+  corner 1
+  colour 3
+find_view.rs
+  corner 7
+folders_view.rs
+  corner 3
+forks_view/lineage.rs
+  corner 6
+forks_view/side.rs
+  corner 3
+forks_view/side/ask.rs
+  corner 1
+forks_view/subagents.rs
+  corner 4
+git_actions.rs
+  corner 9
+  badge 1
+git_actions/pull.rs
+  corner 2
+git_actions/repositories.rs
+  corner 5
+glance_card_view.rs
+  corner 4
+glance_view.rs
+  corner 1
+  colour 8
+group_icon_view.rs
+  corner 5
+  choice 2
+guest_share_view.rs
+  corner 2
+  colour 1
+  dialog 1
+handoff_card.rs
+  corner 2
+handoff_view.rs
+  corner 2
+  colour 1
+  dialog 1
+  choice 2
+html_view.rs
+  corner 4
+  colour 2
+  dialog 1
+issue_links_view.rs
+  corner 4
+  colour 1
+  dialog 1
+issues_view.rs
+  corner 25
+  choice 1
+labs_view.rs
+  corner 1
+  dialog 1
+layout_editor_view.rs
+  corner 14
+  choice 1
+limits.rs
+  corner 2
+limits_panel_view.rs
+  corner 2
+link_card.rs
+  corner 1
+link_several_view.rs
+  corner 1
+linked_view.rs
+  corner 3
+linked_view/rows.rs
+  corner 5
+linking_view.rs
+  corner 2
+  colour 1
+links_view.rs
+  corner 2
+look.rs
+  words 1
+low_limits_view.rs
+  corner 3
+machines_map_view.rs
+  corner 20
+  words 1
+  choice 3
+mcp_apps_view.rs
+  choice 3
+mcp_frame_view.rs
+  corner 5
+  dialog 1
+mcp_sign_in_card.rs
+  corner 1
+media.rs
+  corner 5
+media/lined.rs
+  corner 3
+mentions.rs
+  corner 1
+missing_folder_view.rs
+  corner 1
+model_editor_view.rs
+  corner 1
+model_options_view.rs
+  corner 1
+model_picker_view.rs
+  corner 6
+  badge 1
+  choice 1
+motion_preview.rs
+  corner 11
+navigate_view.rs
+  corner 2
+network_view.rs
+  corner 1
+  colour 1
+  dialog 1
+new_thread.rs
+  corner 3
+notices_view.rs
+  corner 3
+own_page_view.rs
+  corner 1
+pages_view.rs
+  corner 3
+pages_view/panel.rs
+  corner 2
+pairing.rs
+  corner 1
+palette_view.rs
+  corner 4
+  dialog 1
+panel.rs
+  corner 6
+  colour 2
+pasted_view.rs
+  corner 2
+  colour 1
+  dialog 1
+pdf_view.rs
+  corner 2
+  colour 3
+pill_view.rs
+  corner 3
+  words 1
+pin_view.rs
+  corner 1
+plan.rs
+  corner 6
+player_view.rs
+  corner 13
+  colour 1
+  dialog 1
+preferences_view.rs
+  corner 1
+pressure_view.rs
+  corner 4
+  dialog 1
+printed.rs
+  words 1
+  colour 33
+project_setup_view/actions.rs
+  corner 1
+project_setup_view/files.rs
+  corner 2
+project_setup_view/picker.rs
+  corner 6
+  choice 4
+project_setup_view/places.rs
+  corner 2
+providers_view.rs
+  corner 6
+  colour 2
+  dialog 2
+  choice 1
+publish_view.rs
+  corner 2
+  colour 1
+  dialog 1
+  choice 2
+pull_artifacts_view.rs
+  corner 3
+pull_checks_view.rs
+  corner 2
+pull_code_view.rs
+  corner 6
+pull_comment_view.rs
+  corner 4
+pull_description_view.rs
+  corner 2
+pull_edit_view.rs
+  corner 2
+pull_guide_lines_view.rs
+  corner 4
+pull_guide_view.rs
+  corner 10
+  badge 1
+pull_head_view.rs
+  corner 7
+pull_lines_view.rs
+  corner 1
+pull_list_rest_view.rs
+  corner 3
+pull_media_view.rs
+  corner 1
+pull_review_view.rs
+  corner 2
+pull_stack_view.rs
+  corner 4
+  colour 1
+  dialog 1
+  choice 2
+pull_talk_list_view.rs
+  corner 3
+pull_talk_view.rs
+  corner 2
+  choice 2
+pull_timeline_view.rs
+  corner 1
+pulls_stack_view.rs
+  corner 7
+  dialog 1
+pulls_view.rs
+  corner 5
+pullwork_view.rs
+  corner 1
+queue_view.rs
+  corner 1
+quotes_view.rs
+  corner 4
+  dialog 1
+read_aloud_view.rs
+  corner 3
+  choice 2
+readable_error_view.rs
+  corner 1
+recent_view.rs
+  corner 2
+  dialog 1
+recording_view.rs
+  corner 4
+release_view.rs
+  corner 3
+  dialog 1
+reply_view.rs
+  corner 1
+report_box_view.rs
+  corner 6
+routes_view.rs
+  corner 1
+  dialog 1
+row_layout_view.rs
+  corner 4
+row_samples_view.rs
+  corner 3
+  colour 4
+rows.rs
+  corner 4
+saved_views_view.rs
+  corner 2
+  colour 1
+  dialog 1
+scheduled_view.rs
+  corner 1
+second_machine_view.rs
+  corner 1
+  colour 1
+  dialog 1
+secret_card.rs
+  corner 1
+secret_source_view.rs
+  corner 1
+secrets_page_view.rs
+  corner 1
+  choice 1
+settings_list_view.rs
+  corner 4
+settings_page.rs
+  corner 4
+  choice 2
+settings_scope_view.rs
+  corner 4
+setup_card.rs
+  corner 2
+  words 1
+short_list/top.rs
+  words 1
+shortcut_sheet_view.rs
+  corner 2
+  colour 1
+  dialog 1
+shortcuts_view.rs
+  corner 4
+  badge 1
+  choice 1
+sidebar.rs
+  corner 8
+sign_in_terminal_view.rs
+  corner 2
+sign_in_view.rs
+  corner 5
+  colour 1
+  dialog 1
+  choice 2
+snapshot_linux_view.rs
+  corner 1
+  dialog 1
+snapshot_settings_view.rs
+  corner 1
+  colour 1
+  dialog 1
+snooze_dialog.rs
+  corner 2
+spread_view.rs
+  corner 1
+ssh_view.rs
+  corner 2
+  colour 1
+  dialog 1
+starts_view.rs
+  corner 3
+  choice 1
+starts_view/approval.rs
+  corner 1
+starts_view/create.rs
+  corner 1
+starts_view/pull.rs
+  corner 1
+starts_view/repositories.rs
+  corner 1
+strip_view.rs
+  corner 1
+style_view.rs
+  choice 2
+subagent.rs
+  corner 2
+surfaces.rs
+  corner 2
+tabs_view.rs
+  corner 7
+task_line_view.rs
+  corner 1
+terminal_view.rs
+  corner 3
+text_generators_view.rs
+  corner 3
+  colour 1
+  dialog 2
+  choice 2
+theme_collections.rs
+  corner 5
+  colour 1
+  dialog 1
+  choice 2
+theme_previews.rs
+  corner 7
+  colour 10
+  choice 1
+theme_search_view.rs
+  corner 1
+themes_view.rs
+  corner 4
+  colour 1
+  dialog 2
+  choice 1
+thread.rs
+  corner 4
+thread_groups_view.rs
+  corner 2
+thread_menu_view.rs
+  corner 2
+  choice 2
+thread_pulls_view.rs
+  corner 6
+  badge 1
+tidy_view.rs
+  corner 3
+tools_view.rs
+  corner 2
+tools_view/approvals.rs
+  corner 1
+tools_view/attention.rs
+  corner 1
+trackers_view.rs
+  corner 1
+trackers_view/app_sign_in.rs
+  corner 2
+trackers_view/rules.rs
+  corner 2
+turn_fold_view.rs
+  corner 2
+updater_view.rs
+  corner 1
+  colour 1
+  dialog 1
+updates_view.rs
+  corner 1
+  colour 1
+  dialog 1
+updates_view/install.rs
+  corner 1
+upkeep_view.rs
+  corner 1
+  colour 1
+  dialog 1
+upkeep_view/diagnostics.rs
+  corner 1
+  choice 2
+usage_chart.rs
+  corner 1
+  colour 6
+usage_credit_view.rs
+  corner 1
+  colour 1
+  dialog 1
+usage_limits_view.rs
+  corner 3
+  words 1
+  colour 1
+usage_many_view.rs
+  corner 1
+usage_model_view.rs
+  corner 1
+  colour 1
+  dialog 1
+usage_rest_view.rs
+  corner 3
+usage_sources_view.rs
+  corner 1
+  colour 1
+usage_view.rs
+  corner 14
+  words 3
+  colour 1
+viewer_view.rs
+  corner 4
+  colour 9
+  dialog 1
+voice_device_view.rs
+  corner 2
+voice_engines_view.rs
+  corner 2
+voice_mic_view.rs
+  corner 5
+voice_models_view.rs
+  corner 1
+warnings_view.rs
+  corner 2
+ways_view.rs
+  corner 2
+window_frame_view.rs
+  corner 1
+workflows_view.rs
+  corner 6
+  colour 1
+  dialog 1
+  choice 1
+workflows_view/about.rs
+  corner 3
+workflows_view/asks.rs
+  corner 2
+workflows_view/files.rs
+  corner 2
+workflows_view/in_thread.rs
+  corner 2
+workflows_view/opening.rs
+  corner 2
+workflows_view/run.rs
+  corner 6
+  choice 1
+writing_view.rs
+  corner 3

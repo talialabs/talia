@@ -9,15 +9,16 @@ Which part and which value to take when, what is missing, and where talia differ
 
 ## Values
 
-`src/values.rs` is written by `native/scripts/part-values`, never by hand. The script reads each
+`src/values.rs` and `src/values/` are written by `native/scripts/part-values`, never by hand. The script reads each
 value out of the web app's own code at the commit the app follows; refurnish lies on top for what it
 adds (the heights 28 and 32, 100 ms under the pointer, 160 ms to open, the soft shadow). Behind
 each value stands the file and the line it is from. The colours are the app's (`Paint`).
 
-- A new value: a line in the script's list, then run it. A size or a time that is written out in
+- A new value: a line in the list of its part, `native/scripts/part_values/<part>.py`, then run the script.
+  A new part is a new file there. A size or a time that is written out in
   a part is a mistake, unless the comment beside it says why the web app has none.
 - `ease-out` is two curves: the browser's (`out`) and the class of that name (`quick`).
-- `part-values --check` runs in CI. It is red when the file was changed by hand, and when a
+- `part-values --check` runs in CI. It is red when a value was changed, added or taken away by hand, and when a
   comparison with the web app is at another commit than the values.
 
 ## What moves, and when
@@ -62,11 +63,11 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
 - They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
-  406 by hand are left in all.
+  `scripts/by-hand --sum` says how many by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
-  one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
+  one has more, never when it has fewer. `scripts/by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
@@ -119,7 +120,7 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
-- The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
+- The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
@@ -166,7 +167,7 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
   a list, and a row that opens a second menu, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.
 
 ## Dialogs
@@ -240,8 +241,9 @@ these forms:
    the caller sets its key, its name and what a press does.
 2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end; and
    that no frame is asked for after it, nor in a covered window.
-3. A page in the gallery with every state: at rest, under the pointer, pressed, with the keyboard, chosen,
-   switched off, loading, open; light and dark; long words; narrow.
+3. Its file in the gallery, `src/bin/gallery/<part>.rs`, and its name in the two lists of `states.rs` (two,
+   since `cargo fmt` passes over a file whose `mod` a macro writes), with every state: at rest, under the
+   pointer, pressed, with the keyboard, chosen, switched off, loading, open; light and dark; long words; narrow.
 4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
    point, or a tenth of opacity.
 5. Somebody other than its builder looks at the frames and writes down what they saw.

@@ -52,7 +52,7 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 
 ## The scales
 
-All in `values.rs`, which `native/scripts/part-values` reads out of the web app's code. Lines are of
+All in `talia_native_parts::values`, which `native/scripts/part-values` reads out of the web app's code. Lines are of
 `apps/web/src/index.css` where no file is named.
 
 ### Corners, by what has them
@@ -142,18 +142,20 @@ Seen, not changed yet: each of these changes a picture.
 A test is red when a file has more of these than its list says; fewer is never red.
 `native/scripts/by-hand <files>` lowers them to what is there: run it after moving something over, with the
 files you changed, so that two pull requests do not meet in lines neither is about. Without files it does all.
+How many are left of each says `native/scripts/by-hand --sum`: no number stands here, as each change would
+have to write it anew.
 
-| What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
-| --- | --- | --- |
-| corners that are typed | 800 in 234 files | `by_hand.txt`, `corner` |
-| a badge's corner outside of `Badge` | 7 in 7 | `badge` |
-| a key's corner outside of `Keys` | none | `keys` |
-| sizes of words that are typed | 15 in 10 | `words` |
-| colours that are typed, also black and white seen through | 143 in 62 | `colour` |
-| dialogs | 65 in 59 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 73 in 43 | `choice` |
-| buttons | 403 in 176 | `buttons_by_hand.txt` |
-| menus, lists to choose from and their rows | 83 in 31 | `menus_by_hand.txt` |
+| What | List in `native/crates/app/tests/it/` |
+| --- | --- |
+| corners that are typed | `by_hand.txt`, `corner` |
+| a badge's corner outside of `Badge` | `badge` |
+| a key's corner outside of `Keys` | `keys` |
+| sizes of words that are typed | `words` |
+| colours that are typed, also black and white seen through | `colour` |
+| dialogs | `dialog` |
+| radios and their groups, and buttons by hand that stay pressed | `choice` |
+| buttons | `buttons_by_hand.txt` |
+| menus, lists to choose from and their rows | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an
 `if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper
@@ -161,6 +163,14 @@ Not counted: a number that comes out of a `const` or an
 `.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
 with the parts.
 
-**When two changes meet** in `values.rs`, its last line (a checksum) is always in conflict: take both
-sides of `part-values` and run `native/scripts/part-values`. In a list, take either side and run
-`native/scripts/by-hand`; if the test is then red, the higher number was right.
+**When two changes meet.** Git puts two changes together where neither touches the other's lines, so nothing here
+is written that every change has to write anew:
+
+- Each part has a file for its values (`native/scripts/part_values/`, from which `native/scripts/part-values` writes
+  `native/crates/parts/src/values/`) and one for its pictures (`native/crates/parts/src/bin/gallery/`). A new part is
+  one more line in short lists of names: there take both sides, in order.
+- Under each written value stands a sign, by which the check sees a change by hand. Two changes meet only at the
+  same value: take either side and run `native/scripts/part-values`.
+- In a list of what is still by hand the name of a file stands between its numbers and those of the file before.
+  Two changes meet only at the same file: take either side and run `native/scripts/by-hand <that file>`; if the
+  test is then red, the higher number was right.
