@@ -15,8 +15,9 @@ pub(crate) const WAKE_LIMIT: u64 = 10;
 /// reported.
 pub(crate) const NO_CHECKS_MS: i64 = 15 * 60_000;
 /// Stands in `checksAwaitedSince` once a head's thread was told that a required
-/// check never reported: no wait began then, so a push is what starts anew.
-pub(crate) const MISSING_TOLD: &str = "1970-01-01T00:00:00.000Z";
+/// check never reported, and stays until a push starts anew. It is before 1970,
+/// which no wait begins at: a test's clock may stand at 0.
+pub(crate) const MISSING_TOLD: &str = "1969-12-31T23:59:59.999Z";
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
