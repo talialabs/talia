@@ -961,7 +961,12 @@ fn nothing_over(scene: &str, runtime: &Runtime<App>, outer: &str) {
         .collect();
     assert!(drawn.len() > 1, "{scene}: {outer} is empty");
     for (at, one) in drawn.iter().enumerate() {
-        assert!(holds(held.rect, one.rect), "{scene}: {} {:?}", one.path, one.rect);
+        assert!(
+            holds(held.rect, one.rect),
+            "{scene}: {} {:?}",
+            one.path,
+            one.rect
+        );
         for other in &drawn[at + 1..] {
             // The words of a button lie on it.
             let own = other.path.starts_with(&format!("{}/", one.path))
@@ -1027,13 +1032,16 @@ fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
 fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
     let runtime = smallest("pulls-quick");
     let all = runtime.elements();
-    let lines = all.iter().filter(|one| {
-        !one.exiting && one.key.as_deref() == Some("pull-line-title")
-    });
+    let lines = all
+        .iter()
+        .filter(|one| !one.exiting && one.key.as_deref() == Some("pull-line-title"));
     let mut seen = 0;
     for line in lines {
         let title = within(&all, &line.path);
-        let title = title.iter().find(|one| one.role == "text").expect("a title");
+        let title = title
+            .iter()
+            .find(|one| one.role == "text")
+            .expect("a title");
         assert!(title.rect[2] >= 60.0, "{:?} {:?}", title.text, title.rect);
         seen += 1;
     }
