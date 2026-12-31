@@ -71,16 +71,11 @@ pub fn dialog(app: &App, look: &Look, main: &Main, window: (f32, f32)) -> Option
                 .wrap(),
         )
         .children(said(look, editor))
-        .child(footer(look, main, editor, &table))
-        .children(layer);
+        .child(footer(look, main, editor, &table));
     let width = 920.0_f32.min(window.0 - 32.0);
-    Some(over_window(
-        look,
-        "usage-prices",
-        width,
-        Main::close_prices,
-        content,
-    ))
+    let over = over_window(look, "usage-prices", width, Main::close_prices, content);
+    // The lists lie over it: what scrolls in it would cut them.
+    Some(over.children(layer))
 }
 
 /// The model names the fields offer (the `datalist`s of `UsagePriceOverrides.tsx`).

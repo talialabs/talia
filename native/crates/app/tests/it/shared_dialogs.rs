@@ -156,6 +156,7 @@ fn a_press_beside_a_question_does_nothing() {
     for (name, card) in [
         ("join-question", "join-card"),
         ("usage-credit", "reset-credit"),
+        ("scheduled-delete", "delete-task"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -200,6 +201,11 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "usage-credit",
             "reset-credit",
             ["keep-credit", "confirm-credit"],
+        ),
+        (
+            "scheduled-delete",
+            "delete-task",
+            ["task-delete-no", "task-delete-yes"],
         ),
         (
             "usage-model",
@@ -271,4 +277,32 @@ fn a_file_to_copy_is_named_once() {
     assert_eq!(names.count(), 1);
     let tick = seen(&runtime, "add-file").expect("the first tick");
     assert_eq!(tick.accessible_name.as_deref(), Some(".env"));
+}
+
+/// Forms with their own buttons in what scrolls, some with a list in it that scrolls by itself.
+#[test]
+fn page_down_reaches_the_buttons_of_a_form_in_the_smallest_window() {
+    let small = (400.0, 360.0);
+    for (name, button) in [
+        ("scheduled-new", "task-form-save"),
+        ("usage-prices", "prices-close"),
+        ("background-open", "background-work-close"),
+        ("mcp-sign-in-dialog", "cancel"),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene_in(name, small, || scenes::NOW);
+        for _ in 0..40 {
+            runtime.key(KeyEvent::from(Key::PageDown));
+            runtime.frame(FRAME);
+        }
+        settle(&mut runtime);
+        let one = seen(&runtime, button).unwrap_or_else(|| panic!("{name}: no {button}"));
+        let whole = { one.rect.iter().zip(one.visible) }.all(|(a, b)| (a - b).abs() < 1.0);
+        let ([_, y, _, high], shown) = (one.rect, one.visible);
+        assert!(
+            whole,
+            "{name}: {button} at {y}, {high} high, is cut to {shown:?}"
+        );
+        assert!(y >= 0.0 && y + high <= small.1, "{name}: {button} at {y}");
+    }
 }

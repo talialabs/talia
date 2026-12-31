@@ -455,7 +455,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                     .then(|| crate::browser_import_view::dialog(look, app, window))
                     .flatten(),
             )
-            .chain(scheduled_view::dialogs(look, app, main, window))
+            .chain(scheduled_view::dialogs(look, app, main))
             .chain(task_dialogs(look, app, main, window))
             .chain(project_setup_view::dialogs(look, app, main, window))
             .collect()

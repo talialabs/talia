@@ -986,7 +986,7 @@ fn over_the_panes(
     over.extend(saved_views_view::dialog::<IssueViews>(look, main));
     over.extend(saved_views_view::dialog::<PullViews>(look, main));
     over.extend(issue_links_view::picker(app, main, dark));
-    over.extend(workflows_view::dialogs(look, main, window));
+    over.extend(workflows_view::dialogs(look, main));
     over.extend(thread_pulls_view::dialog(app, main, dark));
     over.extend(pull_edit_view::overlay(look, main).into_iter().flatten());
     over.extend(pull_checks_view::overlay(look, main).into_iter().flatten());
@@ -1074,7 +1074,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .child(hears_every_press())
                 .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
-                .children(workflows_view::parting(app, look, cx.window_size()))
+                .children(workflows_view::parting(app, look))
                 .children(ssh_view::question(app, look, cx.window_size()))
                 .children(quit);
         }
@@ -1131,7 +1131,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             .children(dictation_view::away(app.look(dark), main))
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
-            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(workflows_view::parting(app, look))
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
@@ -1381,7 +1381,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(removing)
         .children(browse_view::overlay(app, main, dark).filter(|_| !covered))
         .children(palette_view::overlay(app, main, dark))
-        .children(workflows_view::parting(app, look, cx.window_size()))
+        .children(workflows_view::parting(app, look))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

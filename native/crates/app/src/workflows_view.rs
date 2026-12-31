@@ -20,13 +20,15 @@ use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main, Parting, Screen};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::sign_in_view::{button, over_window, strong, words};
+use crate::sign_in_view::{asks_over_window, button, words};
 use crate::tables;
 use crate::tabs_view;
 
@@ -125,12 +127,10 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
 }
 
 /// The question before a run is cancelled.
-pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    let width = 400.0_f32.min(window.0 - 32.0);
+pub fn dialogs(look: &Look, main: &Main) -> Option<El> {
     if let Some((_, title)) = main.cancelling_run() {
         return Some(confirm(
             look,
-            width,
             [
                 "cancel-run",
                 "workflow-stop",
@@ -144,7 +144,6 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     if let Some(file) = main.deleting_definition() {
         return Some(confirm(
             look,
-            width,
             [
                 "delete-definition",
                 "definition-delete",
@@ -158,7 +157,6 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     main.leaving_definition().then(|| {
         confirm(
             look,
-            width,
             [
                 "leave-definition",
                 "definition-leave",
@@ -172,7 +170,7 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
 }
 
 /// Before the app or its window goes with a definition file that is not saved.
-pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
+pub fn parting(app: &App, look: &Look) -> Option<El> {
     let parting = app.parting()?;
     let title = match parting {
         Parting::Quit => "Quit without saving?",
@@ -182,52 +180,16 @@ pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         "Not saved, and what was written is lost: {}.",
         app.parting_drafts().join(", ")
     );
-    let choice = |key: &str, label: &str, variant: Variant, yes: bool| {
-        Button::new(label.to_owned())
-            .variant(variant)
-            .size(Size::Micro)
-            .build(look.paint())
-            .on_press(move |app: &mut App, tx: &mut Tx| app.answer_parting(yes, tx))
-            .key(key.to_owned())
-    };
-    let card = col()
-        .key("leave-app")
-        .role("dialog")
-        .label(title)
-        .w(400.0_f32.min(window.0 - 32.0))
-        .padding(20.0)
-        .gap(14.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal_tx(true, |app: &mut App, tx: &mut Tx| {
-            app.answer_parting(false, tx)
-        })
-        .child(strong(look, title.to_owned()))
-        .child(words(look, &about))
-        .child(
-            row()
-                .gap(8.0)
-                .justify_end()
-                .child(choice("parting-no", "Cancel", Variant::Secondary, false))
-                .child(choice(
-                    "parting-yes",
-                    "Confirm",
-                    Variant::DestructiveOutline,
-                    true,
-                )),
-        );
+    let stay = |app: &mut App, tx: &mut Tx| app.answer_parting(false, tx);
+    let go = keys::act("parting-yes", "Confirm", |app, tx| {
+        app.answer_parting(true, tx);
+    });
+    let no = ("parting-no", "Cancel");
     Some(
-        col()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Question::new("leave-app-backdrop", "leave-app", title, stay, no)
+            .words(about)
+            .act(go.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
     )
 }
 
@@ -235,41 +197,17 @@ pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
 /// the keys' start, what is asked and what it does.
 fn confirm(
     look: &Look,
-    width: f32,
     [name, key, title, about]: [&str; 4],
     no: fn(&mut Main),
     yes: fn(&mut Main),
 ) -> El {
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, title.to_owned()))
-                .child(words(look, about)),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .justify_end()
-                .child(button(
-                    look,
-                    &format!("{key}-no"),
-                    "Cancel",
-                    Variant::Secondary,
-                    false,
-                    no,
-                ))
-                .child(button(
-                    look,
-                    &format!("{key}-yes"),
-                    "Confirm",
-                    Variant::DestructiveOutline,
-                    false,
-                    yes,
-                )),
-        );
-    over_window(look, name, width, no, content)
+    let act = keys::act(&format!("{key}-yes"), "Confirm", move |app, _| {
+        if let Some(main) = app.main_mut() {
+            yes(main);
+        }
+    });
+    let keep = format!("{key}-no");
+    asks_over_window(look, name, [title, about], (&keep, no), act)
 }
 
 /// "Needs you" and "All runs".

@@ -158,7 +158,7 @@ corner shortcut_sheet_view.rs 1
 corner shortcuts_view.rs 4
 corner sidebar.rs 8
 corner sign_in_terminal_view.rs 2
-corner sign_in_view.rs 5
+corner sign_in_view.rs 4
 corner snapshot_linux_view.rs 1
 corner snapshot_settings_view.rs 1
 corner snooze_dialog.rs 2
@@ -210,7 +210,7 @@ corner voice_models_view.rs 1
 corner warnings_view.rs 2
 corner ways_view.rs 2
 corner window_frame_view.rs 1
-corner workflows_view.rs 6
+corner workflows_view.rs 5
 corner workflows_view/about.rs 3
 corner workflows_view/asks.rs 2
 corner workflows_view/files.rs 2
@@ -265,7 +265,6 @@ colour printed.rs 33
 colour providers_view.rs 2
 colour pull_stack_view.rs 1
 colour row_samples_view.rs 4
-colour sign_in_view.rs 1
 colour snapshot_settings_view.rs 1
 colour ssh_view.rs 1
 colour text_generators_view.rs 1
@@ -280,7 +279,6 @@ colour usage_limits_view.rs 1
 colour usage_sources_view.rs 1
 colour usage_view.rs 1
 colour viewer_view.rs 9
-colour workflows_view.rs 1
 dialog access_extras_view.rs 1
 dialog add_project.rs 1
 dialog annotation_card.rs 1
@@ -310,7 +308,6 @@ dialog quotes_view.rs 1
 dialog recent_view.rs 1
 dialog release_view.rs 1
 dialog routes_view.rs 1
-dialog sign_in_view.rs 1
 dialog snapshot_linux_view.rs 1
 dialog snapshot_settings_view.rs 1
 dialog ssh_view.rs 1
@@ -321,7 +318,6 @@ dialog updater_view.rs 1
 dialog updates_view.rs 1
 dialog upkeep_view.rs 1
 dialog viewer_view.rs 1
-dialog workflows_view.rs 1
 choice about_view.rs 1
 choice access_view.rs 2
 choice actions.rs 1

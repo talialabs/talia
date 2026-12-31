@@ -32,8 +32,8 @@ use std::time::Duration;
 
 use rune::tok::TextStyle;
 use rune::{
-    Color, El, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade, ScrollSpec,
-    Transition, Tx, TxHandler, col, el, row, runtime_slot, text,
+    Color, El, ElementInfo, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade,
+    ScrollSpec, Transition, Tx, TxHandler, col, el, row, runtime_slot, text,
 };
 use rune_kit::{ScrollBar, ScrollBarStyle};
 
@@ -313,6 +313,7 @@ impl Card {
         let foot = self.foot(paint);
         let waits = std::mem::take(&mut self.waits);
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
+        let named = self.key.clone();
         let mut card = col()
             .key(self.key)
             .role(self.role)
@@ -341,7 +342,11 @@ impl Card {
                     _ => return false,
                 };
                 // Rune gives these keys to whatever scrolls behind the dialog where nothing in it does.
-                tx.scroll_page(scrolls.clone(), pages);
+                let (card, first) = (named.clone(), scrolls.clone());
+                tx.read_elements_erased(move |_, shown, tx| {
+                    tx.scroll_page(pages_in(shown, &card, first, pages > 0), pages);
+                    tx.live_only();
+                });
                 tx.live_only();
                 true
             })
@@ -365,6 +370,54 @@ impl Card {
             .transition_motion(even(DIALOG), even(DIALOG))
             .hit()
             .child(card)
+    }
+}
+
+/// What Page Up and Page Down move in the card, as a path or a key: the innermost around the keyboard
+/// that goes on that way, else that of the key `first`, else any. A form can have a list with its own
+/// scrolling, and at the end of the list the form goes on.
+fn pages_in(shown: &[ElementInfo], card: &str, first: String, down: bool) -> String {
+    let inside = |one: &ElementInfo, of: &ElementInfo| {
+        let rest = one.path.strip_prefix(of.path.as_str());
+        rest.is_some_and(|rest| rest.starts_with('/'))
+    };
+    let there: Vec<&ElementInfo> = shown.iter().filter(|one| !one.exiting).collect();
+    let named = |key: &str| {
+        let mut all = there.iter().copied();
+        all.find(|one| one.key.as_deref() == Some(key))
+    };
+    let Some(card) = named(card) else {
+        return first;
+    };
+    let scrolls = |one: &ElementInfo| one.scroll_axes[1] && inside(one, card);
+    let scrollers: Vec<&ElementInfo> = there.iter().copied().filter(|one| scrolls(one)).collect();
+    let goes_on = |one: &ElementInfo| {
+        let [_, top, _, high] = one.rect;
+        there.iter().any(|it| {
+            let [_, y, _, long] = it.rect;
+            let past = match down {
+                true => y + long > top + high + 1.0,
+                false => y < top - 1.0,
+            };
+            // What lies in another one inside it is cut by that, and is no more of this one.
+            let cut = |inner: &&ElementInfo| inside(inner, one) && inside(it, inner);
+            past && inside(it, one) && !scrollers.iter().any(cut)
+        })
+    };
+    let more: Vec<&ElementInfo> = scrollers
+        .iter()
+        .copied()
+        .filter(|one| goes_on(one))
+        .collect();
+    let held = there.iter().find(|one| one.focused);
+    let around =
+        |one: &ElementInfo| held.is_some_and(|held| held.path == one.path || inside(held, one));
+    // They come in the order of the tree: the last one around the keyboard is the innermost.
+    let innermost = more.iter().rev().find(|one| around(one));
+    let known = || more.iter().find(|one| one.key.as_ref() == Some(&first));
+    match innermost.or_else(known).or(more.first()) {
+        Some(one) => one.path.clone(),
+        None => first,
     }
 }
 
@@ -442,7 +495,8 @@ impl Dialog {
     }
 
     /// A body with its own room and its own scrolling, from edge to edge, instead of
-    /// [`Self::body`]. `scrolls` is the key of what Page Up and Page Down move in it.
+    /// [`Self::body`]. `scrolls` is the key of what Page Up and Page Down move in it, where the
+    /// keyboard is in nothing that scrolls.
     #[must_use]
     pub fn plain(mut self, body: El, scrolls: impl Into<String>) -> Self {
         self.0.plain = Some((body, scrolls.into()));

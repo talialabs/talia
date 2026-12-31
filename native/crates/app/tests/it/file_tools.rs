@@ -542,6 +542,7 @@ fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
 
         // Yes, then no.
         leave(&mut runtime);
+        runtime.frame(1.0);
         press(&mut runtime, "parting-yes");
         assert!(says(&runtime, second), "closing: {closing}");
         assert_eq!(runtime.take_shell_request(), None);
@@ -555,6 +556,7 @@ fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
 
         // A press that is too early to be heard does not give the keyboard to what loses them.
         leave(&mut runtime);
+        runtime.frame(1.0);
         press(&mut runtime, "parting-yes");
         press(&mut runtime, "quit-lose");
         assert!(says(&runtime, second));
@@ -568,6 +570,7 @@ fn leaving_asks_about_a_draft_and_then_about_a_file_that_is_not_written() {
 
         // Yes to both.
         leave(&mut runtime);
+        runtime.frame(1.0);
         press(&mut runtime, "parting-yes");
         // Not as the second press of a double one, whose first said yes to the question before.
         runtime.frame(1.0);
