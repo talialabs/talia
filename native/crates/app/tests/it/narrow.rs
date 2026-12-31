@@ -759,9 +759,7 @@ fn smallest(scene: &str) -> Runtime<App> {
 fn place_of(runtime: &Runtime<App>, scene: &str, key: &str) -> [f32; 4] {
     let all = runtime.elements();
     let found = { all.iter() }.find(|one| !one.exiting && one.key.as_deref() == Some(key));
-    found
-        .unwrap_or_else(|| panic!("no {key} in {scene}"))
-        .rect
+    found.unwrap_or_else(|| panic!("no {key} in {scene}")).rect
 }
 
 /// What has these keys is inside of what has the key `outer`, and that is in the window.

@@ -170,8 +170,7 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
             ),
             None => row().key("pull-repository").min_w(0.0).child(repository),
         };
-        let private =
-            (detail.visibility.as_deref() == Some("private")).then(|| private(look));
+        let private = (detail.visibility.as_deref() == Some("private")).then(|| private(look));
         line.child(
             row()
                 .key("pull-place")

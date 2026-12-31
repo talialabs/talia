@@ -328,7 +328,9 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         .gap(8.0)
         .items_center()
         .child(text("Usage").role("heading").font(TITLE).color(look.text))
-        .child(part(crate::usage_many_view::filter(look, main, together, layer)))
+        .child(part(crate::usage_many_view::filter(
+            look, main, together, layer,
+        )))
         .child(part(filter(look, main, layer)))
         .child(tools);
     row()
