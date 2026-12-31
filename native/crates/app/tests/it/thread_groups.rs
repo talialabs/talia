@@ -272,6 +272,11 @@ fn a_group_is_taken_apart_from_its_heading() {
     heading_menu(&mut runtime, "Lamps, 2");
     choose(&mut runtime, "Ungroup threads");
     assert!(dialog_open(&runtime));
+    // Not by a press that comes with the one that opened it.
+    runtime.click("thread-group-confirm");
+    settle(&mut runtime);
+    assert!(sent(&runtime).is_empty());
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("thread-group-confirm");
     settle(&mut runtime);
     let commands = sent(&runtime);

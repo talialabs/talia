@@ -18,13 +18,14 @@ use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
 use crate::app::drag::DISTANCE;
 use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
 use crate::app::{App, Main, PaneId, Screen};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{icons, pane_view};
 
 /// The key of the dialog's field.
@@ -691,6 +692,9 @@ fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     true
 }
 
+/// `max-w-110`, as on the web.
+const WIDE: f32 = 440.0;
+
 /// "Link pull request".
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     let dialog = main.link_dialog()?;
@@ -739,75 +743,35 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .key(FIELD)
         .autofocus()
         .on_key_preview(key);
-    let said = |words: String, color: Color| text(words).font(TINY.lh(16.0)).color(color).wrap();
     let link = Button::new(if pending { "Linking..." } else { "Link" })
         .variant(Variant::Default)
-        .size(Size::Xs)
         .disabled(pending || found.is_none())
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::submit_link))
         .key("link-pull-submit");
     let cancel = Button::new("Cancel")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link_dialog))
         .key("link-pull-cancel");
-    let card = col()
-        .key("link-pull-dialog")
-        .role("dialog")
-        .label("Link pull request")
-        .w(440.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| act(app, Main::close_link_dialog))
-        .child(
-            col()
-                .key("link-pull-head")
-                .gap(4.0)
-                .child(text("Link pull request").font(TITLE).color(look.text))
-                .child(said(
-                    "Paste a pull request URL or enter 123 / #123.".to_owned(),
-                    look.muted,
-                )),
-        )
-        .child(col().key("link-pull-field").child(field))
-        .children(
-            found
-                .as_ref()
-                .map(|(words, url)| crate::pullwork_view::preview(look, main, url, words)),
-        )
-        .children(wrong.or_else(|| dialog.error.clone()).map(|why| {
-            col()
-                .key("link-pull-wrong")
-                .role("alert")
-                .label(why.clone())
-                .child(said(why, look.failed))
-        }))
-        .child(
-            row()
-                .key("link-pull-buttons")
-                .gap(8.0)
-                .child(el().grow(1.0))
-                .child(cancel)
-                .child(link),
-        );
+    let close = |app: &mut App| act(app, Main::close_link_dialog);
+    let field = col().key("link-pull-field").child(field);
+    let found = { found.as_ref() }
+        .map(|(words, url)| crate::pullwork_view::preview(look, main, url, words));
     Some(
-        col()
-            .key("link-pull-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(card),
+        Dialog::new(
+            "link-pull-backdrop",
+            "link-pull-dialog",
+            "Link pull request",
+            close,
+        )
+        .wide(WIDE)
+        .words("Paste a pull request URL or enter 123 / #123.")
+        // What was typed is not lost by a press beside it.
+        .closes_outside(!dialog.dirty)
+        .body(std::iter::once(field).chain(found))
+        .error(wrong.or_else(|| dialog.error.clone()))
+        .foot([cancel, link])
+        .build(look.paint()),
     )
 }

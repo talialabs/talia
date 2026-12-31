@@ -95,7 +95,12 @@ fn asked(page: &Page) -> El {
         |page: &Page, _: &Tx| page.may,
         |page: &mut Page, _: &mut Tx| page.done.push("yes"),
     );
-    Question::new(page.over, "card", page.title, close, ("no", "Cancel"))
+    let question = Question::new(page.over, "card", page.title, close, ("no", "Cancel"));
+    let question = match page.story {
+        "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
+        _ => question,
+    };
+    question
         .declines(no)
         .by_itself(page.alone)
         .words(words)
@@ -470,6 +475,35 @@ fn a_dialog_can_have_a_body_of_its_own_and_no_heading() {
     pass(&mut runtime, 0.6);
     tap(&mut runtime, yes);
     assert_eq!(runtime.state.done, ["close", "yes"]);
+}
+
+#[test]
+fn a_sign_stands_before_the_first_line_of_the_heading() {
+    let sign = |title: &'static str| {
+        let mut runtime = window("question-sign", [800.0, 600.0]);
+        runtime.state.title = title;
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let mut all = runtime.elements().into_iter();
+        let words = all.find(|one| one.text.as_deref() == Some(title));
+        let [x, y, ..] = rect(&runtime, "card");
+        let [left, top, wide, high] = rect(&runtime, "sign");
+        let words = words.expect("the heading").rect;
+        assert!(words[0] >= left + wide + 8.0, "{words:?} beside {left}");
+        ([left - x, top + high / 2.0 - y], words[3])
+    };
+    let line = values::DIALOG_TITLE_LINE;
+    let inside = 1.0 + values::DIALOG_PAD;
+    let (place, one) = sign("Delete it?");
+    assert!((place[0] - inside).abs() < 0.5, "{place:?}");
+    assert!((place[1] - inside - line / 2.0).abs() < 1.0, "{place:?}");
+    // It stays there however long the heading is.
+    let (long, several) = sign(
+        "Delete the notes on the lamp, the wick and the fog signal of the second lighthouse, and \
+         what was written about them since?",
+    );
+    assert!(several > one, "{several} and {one}");
+    assert!((long[1] - place[1]).abs() < 0.5, "{long:?} and {place:?}");
 }
 
 #[test]

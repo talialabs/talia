@@ -8,21 +8,6 @@ mod repositories;
 
 pub(crate) use create::sources;
 
-/// A card in the middle of the window, over it.
-fn over(key: &str, card: El) -> El {
-    col()
-        .key(key.to_owned())
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .justify_center()
-        .px(24.0)
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(card)
-}
-
 /// A switch of a form that adds a project, with its title and a line under it.
 fn switch_line(
     look: &Look,
@@ -67,14 +52,14 @@ pub(crate) fn checkout(app: &App, main: &Main, dark: bool) -> Vec<El> {
 }
 
 /// The other open dialog of a start, over the window.
-pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut Vec<El>) {
+pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     create::dialog(app, main, dark, layer);
-    approval::dialog(app, main, dark, high, layer);
+    approval::dialog(app, main, dark, layer);
 }
 
 use rune::{
-    Align, Color, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextEdit, Tx, col, el,
-    icon, row, text,
+    Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon,
+    row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};

@@ -53,6 +53,8 @@ const WAIT: [f64; 2] = [0.5, 1.0];
 const ALONE: f64 = 0.7;
 /// A hand that rests moves the pointer less than this, in points.
 const STILL: f32 = 3.0;
+/// Between a picture and the heading (`gap-2`).
+const SIGN: f32 = 8.0;
 /// How long an act stays dim that did not hear a press.
 const DIM: Duration = Duration::from_millis(150);
 
@@ -63,6 +65,8 @@ struct Card {
     title: String,
     /// Whether the heading is drawn. It is said in any case.
     titled: bool,
+    /// What stands before it.
+    sign: Option<El>,
     role: &'static str,
     wide: f32,
     words: Option<String>,
@@ -97,7 +101,7 @@ impl Card {
         format!("{}-body", self.key)
     }
 
-    fn heading(&self, paint: Paint) -> Option<El> {
+    fn heading(&mut self, paint: Paint) -> Option<El> {
         let kit = paint.kit;
         let font = TextStyle {
             size: kit.text_size(DIALOG_TITLE),
@@ -111,7 +115,16 @@ impl Card {
         } else {
             0.0
         };
-        self.titled.then(|| title.wrap_anywhere().pr(beside))
+        let title = title.wrap_anywhere();
+        let title = match self.sign.take() {
+            // In the middle of the first line, however many there are.
+            Some(sign) => row()
+                .gap(SIGN)
+                .child(col().h(font.line_height).justify_center().child(sign))
+                .child(title.shrink().min_w(0.0)),
+            None => title,
+        };
+        self.titled.then(|| title.pr(beside))
     }
 
     /// Words of the size that is under the heading.
@@ -353,6 +366,7 @@ impl Dialog {
             key: key.into(),
             title: title.into(),
             titled: true,
+            sign: None,
             role: "dialog",
             wide: DIALOG_WIDE,
             words: None,
@@ -380,6 +394,13 @@ impl Dialog {
     #[must_use]
     pub fn untitled(mut self) -> Self {
         self.0.titled = false;
+        self
+    }
+
+    /// A small picture before the heading.
+    #[must_use]
+    pub fn sign(mut self, sign: El) -> Self {
+        self.0.sign = Some(sign);
         self
     }
 
@@ -749,6 +770,13 @@ impl Question {
     #[must_use]
     pub fn declines<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
         self.declines = Some(press.into_tx_handler());
+        self
+    }
+
+    /// A small picture before the heading: whose question it is.
+    #[must_use]
+    pub fn sign(mut self, sign: El) -> Self {
+        self.card.sign = Some(sign);
         self
     }
 

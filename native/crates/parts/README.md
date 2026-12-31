@@ -102,7 +102,7 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. The first six files are moved, the rest follows by area.
+  lowers the numbers. 15 files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
@@ -125,18 +125,22 @@ these forms:
   700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
   long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
-  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
+  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?"
+  and a project's worktree commands.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
   leave it going on behind, or do nothing until it is over. An error comes into sight where the window
   is low. `Dialog::plain` is a body with its own room and scrolling,
-  `Dialog::untitled` says the title and does not draw it.
+  `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
+  heading, in the middle of its first line.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
-  would be lost. A question never.
+  would be lost: `closes_outside(name.is_empty())`. A question never.
+- `close` gives the keyboard back to what had it by itself. A "Cancel" that puts it elsewhere, as into
+  the message field, is the caller's own (`foot`, or `declines` of a question).
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
   `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
