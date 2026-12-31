@@ -14,12 +14,33 @@ use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, Threa
 use talia_native_client::{Action, Event};
 
 use crate::double_press::{middle, places, press};
-use crate::panes::main_mut;
+use crate::panes::{both, main_mut, path_in, press as press_in};
 use crate::requests::ANSWER;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter_text, scene, scene_in, settle, still};
 
-const MOVE: &str = "Approve the move to the new address";
+pub(crate) const MOVE: &str = "Approve the move to the new address";
+
+/// What runs in the open thread waits for the user, as in the scene "action-open".
+pub(crate) fn needs(runtime: &mut Runtime<App>) {
+    let from = scene("action-open");
+    let tasks = { main_of(&from).view.shell.threads.iter() }
+        .find(|row| row.id == "t1")
+        .and_then(|row| row.background.clone());
+    still::forget();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let open = main.thread_id().expect("a thread").to_owned();
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == open);
+        Arc::make_mut(row.expect("its row")).background = tasks;
+        main.show_at_once(view);
+    });
+    settle(runtime);
+    assert_eq!(asked(runtime).as_deref(), Some(MOVE));
+    rest(runtime);
+}
 
 fn hear(runtime: &mut Runtime<App>, event: Event) {
     runtime.update(|app, _| app.main_mut().expect("paired").heard(event));
@@ -706,4 +727,43 @@ fn a_file_goes_along() {
     let names: Vec<_> = message.pictures.iter().map(|one| &*one.name).collect();
     assert_eq!(names, ["lamp.png"]);
     assert!(main_of(&runtime).pictures_for(&files).is_empty());
+}
+
+/// Two panes: the card and what is written on it are in the pane of its thread, also while the other
+/// one has the keyboard, and go to that thread.
+#[test]
+fn in_a_second_pane_the_words_go_to_their_own_thread() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    needs(&mut runtime);
+    assert!(path_in(&runtime, left, "action-done").is_some());
+    assert!(path_in(&runtime, right, "action-done").is_none());
+    write(&mut runtime, "There is");
+    press_in(&mut runtime, right, "message");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    enter_text(&mut runtime, "Another thing");
+    assert!(path_in(&runtime, left, "action-done").is_some());
+    let words = |runtime: &Runtime<App>, pane| {
+        let pane = main_of(runtime).pane_ref(pane).expect("a pane");
+        (
+            pane.answer_field.text.to_string(),
+            pane.draft.text.to_string(),
+        )
+    };
+    assert_eq!(words(&runtime, left), ("There is".into(), String::new()));
+    assert_eq!(
+        words(&runtime, right),
+        (String::new(), "Another thing".into())
+    );
+
+    rest(&mut runtime);
+    press_in(&mut runtime, left, "answer");
+    let sent = sent(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].text, format!("About: {MOVE}\n\nThere is"));
+    assert_eq!(words(&runtime, left), Default::default());
+    assert_eq!(
+        words(&runtime, right),
+        (String::new(), "Another thing".into())
+    );
 }
