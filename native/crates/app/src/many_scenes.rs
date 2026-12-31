@@ -86,8 +86,9 @@ fn answer(main: &mut Main, answers: &[Option<&str>]) {
     for (number, why) in numbers.into_iter().zip(answers) {
         let answer = match why {
             None => Ok(json!({})),
+            // What the server gives for a launch that did not come about: its `message` is the text.
             Some(why) => Err(Refusal {
-                tag: "OrchestrationError".to_owned(),
+                tag: "OrchestrationV2ThreadLaunchError".to_owned(),
                 text: (*why).to_owned(),
             }),
         };

@@ -120,6 +120,7 @@ fn shown(page: &Page) -> El {
         return dialog
             .untitled()
             .plain(col().key("own").h(90.0), "own")
+            .error(page.error.map(str::to_owned))
             .left(button(page, "left", "More", Variant::Ghost))
             .foot([button(page, "no", "Cancel", Variant::Secondary)])
             .act(act.variant(Variant::Destructive))
@@ -140,6 +141,16 @@ fn shown(page: &Page) -> El {
         };
         let dialog = dialog.body([inside]).act(act);
         return dialog.build(paint(&page.kit));
+    }
+    if page.story == "dialog-late" {
+        let dialog = match page.error {
+            Some(words) => dialog.words(words).error(Some(words.to_owned())),
+            None => dialog,
+        };
+        return dialog
+            .body([el().key("inside").h(40.0).focusable(true)])
+            .foot([button(page, "no", "Cancel", Variant::Secondary)])
+            .build(paint(&page.kit));
     }
     if page.story == "dialog-crossed" {
         let crossed = |page: &mut Page| {
@@ -536,6 +547,30 @@ fn a_question_that_shows_a_bar_has_it_where_not_all_of_it_fits() {
     open(&mut runtime);
     pass(&mut runtime, 1.0);
     assert!(element(&runtime, "thumb").is_none(), "only where asked for");
+}
+
+/// Rune names what has no key by its place among the others: a field that gets another name loses
+/// the caret, and a button the press that is under way.
+#[test]
+fn what_is_in_a_dialog_keeps_its_place_when_words_and_an_error_come() {
+    for (story, keys) in [
+        ("dialog-late", vec!["inside", "no"]),
+        ("dialog-own", vec!["own", "no", "yes"]),
+        ("question-more", vec!["more", "no", "yes"]),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let places = |runtime: &Runtime<Page>| {
+            let place = |key: &&str| element(runtime, key).map(|one| one.path);
+            keys.iter().map(place).collect::<Vec<_>>()
+        };
+        let before = places(&runtime);
+        assert!(before.iter().all(Option::is_some), "{story}: {before:?}");
+        runtime.update(|page, _| page.error = Some("It did not work."));
+        pass(&mut runtime, 1.0);
+        assert_eq!(places(&runtime), before, "{story}");
+    }
 }
 
 #[test]

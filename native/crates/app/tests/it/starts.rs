@@ -809,6 +809,7 @@ fn a_press_beside_a_pull_request_s_dialog_closes_it_only_while_its_field_is_empt
         ("start-checkout", "pull-dialog"),
         ("link-pull", "link-pull-dialog"),
     ] {
+        crate::still::forget();
         let mut runtime = scene(name);
         // Also at once, before what is typed has been taken up.
         runtime.key(KeyEvent::from(Key::Text("4".to_owned())));

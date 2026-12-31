@@ -280,11 +280,25 @@ fn a_model_that_fails_is_named_and_gets_the_words_back() {
 /// The pictures of what failed show it.
 #[test]
 fn the_scenes_of_models_that_failed_show_what_they_are_named_for() {
+    // One after the other, each a window of its own.
+    let scene = |name| {
+        crate::still::forget();
+        scene(name)
+    };
     let failed = scene("many-failed");
     let mut said = titles(&failed);
     said.retain(|one| one.starts_with("Could not start"));
     assert_eq!(said.len(), 2, "{:?}", titles(&failed));
     assert!(failed.find("retry-question").is_none());
+    // The server's words.
+    let words = main_of(&failed).notices_said().into_iter();
+    let words = words.filter(|(_, title, _)| title.starts_with("Could not start"));
+    for (_, _, why) in words {
+        assert!(
+            format!("{why:?}").contains("the branch is locked"),
+            "{why:?}"
+        );
+    }
     let held = titles(&scene("many-held"));
     assert!(held.iter().any(|one| one.contains("prompt")), "{held:?}");
     assert!(scene("many-retry").find("retry-question").is_some());

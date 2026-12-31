@@ -179,7 +179,11 @@ impl Card {
         let rest: Vec<El> = { std::mem::take(&mut self.body).into_iter() }
             .chain(error)
             .collect();
-        let rest = (!rest.is_empty()).then(|| col().gap(DIALOG_APART).children(rest));
+        // It keeps its place in the tree when words come before it: a field in it keeps the caret.
+        let rest = (!rest.is_empty()).then(|| {
+            let key = format!("{}-pieces", self.key);
+            col().key(key).gap(DIALOG_APART).children(rest)
+        });
         if asks {
             // As much of the words as on the web, where they are all there is.
             let most = least + DIALOG_GAP + QUESTION_HIGH + DIALOG_PAD;
@@ -240,7 +244,9 @@ impl Card {
             return None;
         }
         let left = left.map(|left| [left, el().grow(1.0)]);
+        // An error that comes over it moves it in the tree, and a press under way would be lost.
         let foot = row()
+            .key(format!("{}-foot", self.key))
             .flex_wrap()
             .justify_end()
             .gap(DIALOG_FOOT_GAP)

@@ -217,6 +217,8 @@ fn a_press_beside_the_dialog_of_a_group_closes_it_only_while_nothing_is_changed(
         settle(runtime);
     };
     for name in ["thread-group-add", "thread-group-edit"] {
+        // Another window: its field stands under a name, that of the one before did not.
+        crate::still::forget();
         let (mut runtime, _folder) = apart(name);
         write(&mut runtime, Key::Text("s".to_owned()));
         press_beside(&mut runtime);
