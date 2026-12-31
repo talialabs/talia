@@ -1,5 +1,5 @@
 //! The port that is open at home for the devices of the Talia Connect account alone: no other session
-//! counts there, however good it is elsewhere, and nothing is used up by the try.
+//! counts there, however good it is elsewhere, and only a pairing code is used up by the try.
 
 use axum::body::Body;
 use axum::http::Request;
@@ -127,17 +127,39 @@ async fn nobody_else_does() {
 }
 
 #[tokio::test]
-async fn a_pairing_code_does_not_count_there_and_is_not_spent() {
+async fn a_pairing_code_does_not_count_there_and_is_used_up() {
     let server = Server::unscripted().await;
     let phone = Phone::new();
-    let code = server.code().await;
     let signed = |id: &str| Some(phone.proof(&server, id, TOKEN, None));
-    let refused = at_home(&server, exchanging(&code, signed("home"))).await;
-    is_elsewhere(&refused, "with a key");
-    let refused = at_home(&server, exchanging(&code, None)).await;
-    is_elsewhere(&refused, "without one");
-    let answer = server.send(exchanging(&code, signed("elsewhere"))).await;
-    token_of(&answer);
+    let owner = server.sign_in().await;
+    for (id, how) in [("key", 0), ("plain", 1), ("scope", 2)] {
+        let body = json!({ "scopes": ["orchestration:read"] });
+        let cookie = [("cookie", owner.cookie.as_str())];
+        let made = server
+            .send(post("/api/auth/pairing-token", &body, &cookie))
+            .await;
+        assert_eq!(made.status, 200, "{}", made.body);
+        let made: Value = serde_json::from_str(&made.body).unwrap();
+        let code = made["credential"].as_str().unwrap();
+        let sent = match how {
+            0 => exchanging(code, signed(id)),
+            1 => exchanging(code, None),
+            // It does not have this one, which elsewhere leaves it good.
+            _ => exchanging(&format!("{code}&scope=orchestration:operate"), None),
+        };
+        is_elsewhere(&at_home(&server, sent).await, id);
+        // Whoever read it on the way there is too late, by the tunnel or beside the machine.
+        for (at, proof) in [signed(&format!("{id}-read")), None]
+            .into_iter()
+            .enumerate()
+        {
+            let answer = server.send(exchanging(code, proof)).await;
+            assert_eq!(answer.status, 401, "{id} {at}: {}", answer.body);
+        }
+    }
+    // One that never went there is good.
+    let code = server.code().await;
+    token_of(&server.send(exchanging(&code, signed("elsewhere"))).await);
 }
 
 /// Whoever reads such a code on that network could be the first to use it.

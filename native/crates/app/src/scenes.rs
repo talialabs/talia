@@ -10,6 +10,7 @@ use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
+use talia_native_client::http::HttpError;
 use talia_native_client::link_request;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
@@ -1363,6 +1364,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("pairing", |app| pairing(app, false)),
     ("pairing-dark", |app| pairing(app, true)),
+    ("pairing-code-kept", |app| {
+        for_the_account(app, false, &HttpError::CodeKept);
+    }),
+    ("pairing-code-kept-dark", |app| {
+        for_the_account(app, true, &HttpError::CodeKept);
+    }),
+    ("pairing-code-spent", |app| {
+        for_the_account(app, false, &HttpError::CodeSpent);
+    }),
+    ("pairing-code-spent-dark", |app| {
+        for_the_account(app, true, &HttpError::CodeSpent);
+    }),
 ];
 
 /// The screen that asks for a server, with a link that was refused.
@@ -1372,6 +1385,13 @@ fn pairing(app: &mut App, dark: bool) {
         "http://127.0.0.1:4773/pair",
         "There is no code in this link. Paste the whole line after “Pairing URL:”.",
     )));
+}
+
+/// The same with a link to the port that a machine opens at home for the devices of its account.
+fn for_the_account(app: &mut App, dark: bool, why: &HttpError) {
+    app.dark = Some(dark);
+    let link = "http://192.168.1.20:3773/pair";
+    app.screen = Screen::Pairing(Box::new(Pairing::refused(link, &why.to_string())));
 }
 
 /// A real server, for the comparison with the web app (`native/looks`): the session of this home

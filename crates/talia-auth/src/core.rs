@@ -615,10 +615,11 @@ impl Core {
     }
 
     /// A pairing code for a token of its own, bound to the key that signed
-    /// `proof` if one came with it. `None`: the proof had been used before; the
-    /// code is spent all the same, as upstream spends it. `at_home`: it came to the port for the
-    /// devices of the account ([`talia_app::ViaHome`]), where no other code counts. Such a code is not
-    /// spent there.
+    /// `proof` if one came with it. The inner error is a refusal that spends the
+    /// code: the write is kept. A proof that had been used before is one, as
+    /// upstream has it. So is `at_home`, the port for the devices of the account
+    /// ([`talia_app::ViaHome`]), where no other code counts: nothing encrypts the
+    /// way there, so whoever listened has such a code too.
     pub(crate) fn pair_token(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
@@ -627,11 +628,13 @@ impl Core {
         requested: Option<&[Scope]>,
         proof: Option<&dpop::Proof>,
         at_home: bool,
-    ) -> Result<Option<Issued>> {
+    ) -> Result<Result<Issued>> {
         let key = proof.map(|proof| proof.thumbprint.clone());
-        let link = self.consume(tx, credential, requested, key.as_deref())?;
+        // One that does not have what is asked of it is not spent, but was read there all the same.
+        let wanted = requested.filter(|_| !at_home);
+        let link = self.consume(tx, credential, wanted, key.as_deref())?;
         if at_home && (link.subject != CONNECT_SUBJECT || key.is_none()) {
-            return Err(AuthError::AccountOnly);
+            return Ok(Err(AuthError::AccountOnly));
         }
         // Remembered whether or not it had to ask, so that the devices already
         // in use stay in when somebody turns approval on, and are listed.
@@ -661,7 +664,7 @@ impl Core {
         if let Some(proof) = renewing
             && !self.record_proof(proof)?
         {
-            return Ok(None);
+            return Ok(Err(replayed()));
         }
         let method = match proof {
             Some(_) => Method::DpopAccessToken,
@@ -686,7 +689,7 @@ impl Core {
             let session = self.signer.session(&issued.token)?.sid;
             self.yes_is_of(tx, &code, session.as_str(), &key)?;
         }
-        Ok(Some(issued))
+        Ok(Ok(issued))
     }
 
     /// A new token for a session that renews, asked for with its last one,

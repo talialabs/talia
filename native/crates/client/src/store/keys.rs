@@ -50,7 +50,7 @@ use crate::client::NOT_CONNECTED;
 use crate::connect::{ByKey, DeviceKey, Kind, Machine, Pass, Refusal, Yes};
 use crate::connection::WayOut;
 use crate::failure::{self, Cause, Failure, Hop, Stop, Via};
-use crate::http::{HttpError, PROTOCOL};
+use crate::http::{ACCOUNT_ONLY, HttpError, PROTOCOL};
 use crate::packed::{self, Unpacked};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
@@ -1195,6 +1195,11 @@ impl Keys {
             })?;
             if environment.environment_id != self.environment_id() {
                 return Err(Unopened::OtherServer);
+            }
+            // Before a token goes there in clear, which would be turned down and is good elsewhere.
+            if environment.account_only && !matches!(self.way(), Way::Connect(_)) {
+                let stop = Stop::at(Hop::Machine);
+                return Err(Unopened::Failed(Failure::new(ACCOUNT_ONLY, stop)));
             }
             Ok((sender, environment, cut))
         };

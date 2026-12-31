@@ -15,12 +15,12 @@ use crate::client::Call;
 use crate::details_card;
 use crate::time::{self, Millis};
 
-/// The switch in Settings > Labs.
 /// Said where a link would be made while the machine is reached over the port that is open at home for
 /// the devices of the account.
 pub const UNENCRYPTED: &str = "This device reaches the machine over the local network, where nothing \
     encrypts the link. Make it on the machine itself, or move Talia Connect to the top of the \
     machine's routes and try again.";
+/// The switch in Settings > Labs.
 pub const SETTING: &str = "guestSharingEnabled";
 /// What making a link takes beside [`WRITE`]: to see the thread.
 const READ: &str = "orchestration:read";

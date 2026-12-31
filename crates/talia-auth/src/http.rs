@@ -24,7 +24,7 @@ use talia_prims::DateTimeUtc;
 use crate::answer;
 use crate::check::TicketUse;
 use crate::connect_right::ConnectRight;
-use crate::core::{Descriptor, Issued, Verified, replayed};
+use crate::core::{Descriptor, Issued, Verified};
 use crate::desktop;
 use crate::dpop;
 use crate::error::{AuthError, Ended};
@@ -463,7 +463,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 let outlasted = outlasted(&service, auth, token, proof).await;
                 outlasted.map(|(issued, left, now)| {
                     ends_in = Some(left / 1000);
-                    (Some(issued), now)
+                    (Ok(issued), now)
                 })
             } else if at_home {
                 // Only what pairing gave renews, never a session of the account.
@@ -471,7 +471,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             } else {
                 auth.write(move |core, tx| {
                     let issued = core.renew_token(tx, &token, &proof)?;
-                    Ok((Some(issued), core.now()))
+                    Ok((Ok(issued), core.now()))
                 })
                 .await
             }
@@ -511,9 +511,9 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             }
             service.refuse(&error, FAILED)
         };
-        let (issued, now): (Option<Issued>, _) = issued.map_err(refused)?;
+        let (issued, now): (Result<Issued, AuthError>, _) = issued.map_err(refused)?;
         // The write is kept, and with it the code spent; the answer is no.
-        let issued = issued.ok_or_else(|| refused(replayed()))?;
+        let issued = issued.map_err(refused)?;
         BodyDeadline::vouch_for(&parts.extensions);
         if proven {
             auth.core.prune_proofs();
