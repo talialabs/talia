@@ -4805,6 +4805,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-timeline",
+ "talia-yaml",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4916,6 +4917,7 @@ dependencies = [
  "talia-rules",
  "talia-timeline",
  "talia-tls",
+ "talia-yaml",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5763,6 +5765,7 @@ dependencies = [
  "talia-settings",
  "talia-shell",
  "talia-store",
+ "talia-yaml",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7737,6 +7740,13 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "talia-yaml"
+version = "0.0.0"
+dependencies = [
+ "yaml-rust2",
 ]
 
 [[package]]

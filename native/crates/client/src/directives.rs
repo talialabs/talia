@@ -9,6 +9,9 @@ use crate::code_path;
 
 const CITATION: &str = "codex-file-citation";
 const FOLLOW_UP: &str = "codex-followup";
+/// How many labels may stand inside each other. A label is read by the function that reads the
+/// text around it; what is deeper stays as written.
+const LEVELS: usize = 128;
 
 pub fn shown(words: &str) -> Cow<'_, str> {
     written(words, false)
@@ -28,7 +31,7 @@ fn written(words: &str, drawn: bool) -> Cow<'_, str> {
     }
     let code = code(words);
     let mut written = String::with_capacity(words.len());
-    render(words, 0..words.len(), &code, drawn, &mut written);
+    render(words, 0..words.len(), &code, (drawn, LEVELS), &mut written);
     Cow::Owned(written)
 }
 
@@ -36,7 +39,7 @@ fn render(
     words: &str,
     range: Range<usize>,
     code: &[Range<usize>],
-    drawn: bool,
+    (drawn, levels): (bool, usize),
     written: &mut String,
 ) {
     let (mut from, mut at) = (range.start, range.start);
@@ -66,7 +69,11 @@ fn render(
                         Some(Said::Label(label)) => {
                             written.push_str(&words[from..at]);
                             let start = at + label.start;
-                            render(words, start..at + label.end, code, drawn, written);
+                            let label = start..at + label.end;
+                            match levels.checked_sub(1) {
+                                Some(left) => render(words, label, code, (drawn, left), written),
+                                None => written.push_str(&words[label]),
+                            }
                             from = at + found.len;
                         }
                         None => {}
@@ -486,5 +493,26 @@ mod tests {
                 "{words}"
             );
         }
+    }
+
+    /// On as much stack as the smallest thread has.
+    #[test]
+    fn labels_inside_each_other_without_end_are_written_out() {
+        let nested = |levels: usize| {
+            let (open, close) = (":codex-followup[", "]{prompt=\"x\"}");
+            format!(
+                "before {}deep{} after",
+                open.repeat(levels),
+                close.repeat(levels)
+            )
+        };
+        let reading = std::thread::Builder::new().stack_size(2 << 20);
+        let reading = reading.spawn(move || {
+            assert_eq!(super::shown(&nested(super::LEVELS)), "before deep after");
+            // Of the rest only the levels that were read are gone.
+            let rest = 20_000 - super::LEVELS - 1;
+            assert!(super::shown(&nested(20_000)) == nested(rest));
+        });
+        reading.expect("started").join().expect("no overflow");
     }
 }

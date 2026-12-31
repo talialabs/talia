@@ -64,6 +64,11 @@ const MEDIA: [&str; 16] = [
     "wav", "ogg", "m4a",
 ];
 
+/// How deep the elements of a message may nest. The tree is built and walked by
+/// functions that call themselves, and one that outgrows its thread's stack
+/// ends the whole server. The app's Markdown stops at the same depth.
+const LEVELS: usize = 128;
+
 static DISQUALIFIER: LazyLock<Regex> = LazyLock::new(|| {
     regex(
         r"[\u0000-\u0009\u000B-\u001F\u007F\uFEFF*~<\\\/@★\p{Sc}]|&(?:#|[a-z][a-z0-9]*;)|(?:^|\n)(?: |[#>=:]|\| *[:\-]|[+\-](?!\d)|\d{1,9}[.)](?:[ \n]|$))| (?=\n|$)|\][(:]|:[A-Za-z:]|\bwww\.|\b(?:mailto|xmpp):",
@@ -729,13 +734,45 @@ impl Walk<'_> {
     }
 }
 
+/// The events without the elements below [`LEVELS`]: their text stays, and a
+/// block still parts it from the text before and after.
+fn bounded<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
+    let mut depth = 0_usize;
+    let mut kept = Vec::new();
+    for event in events {
+        let left_out = match &event {
+            Event::Start(tag) => {
+                depth += 1;
+                (depth > LEVELS).then(|| tag.to_end())
+            }
+            Event::End(tag) => {
+                depth = depth.saturating_sub(1);
+                (depth >= LEVELS).then_some(*tag)
+            }
+            _ => None,
+        };
+        match left_out {
+            None => kept.push(event),
+            Some(
+                TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Link
+                | TagEnd::Image,
+            ) => {}
+            Some(_) => kept.push(Event::Rule),
+        }
+    }
+    kept
+}
+
 fn render(markdown: &str, mode: Mode, context: Context<'_>) -> Vec<String> {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_GFM;
-    let events: Vec<Event<'_>> = Parser::new_ext(markdown, options).collect();
+    let events = bounded(Parser::new_ext(markdown, options));
     let mut builder = Builder {
         events: events.into_iter(),
         mode,
@@ -872,4 +909,59 @@ pub(crate) fn plan(markdown: &str, context: Context<'_>) -> Vec<String> {
     let mut segments = vec![title];
     segments.extend(markdown_text(&proposed::displayed(markdown), mode, context));
     segments
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(markdown: &str) -> Vec<String> {
+        let mode = Mode {
+            user: false,
+            breaks: false,
+        };
+        let context = Context {
+            cwd: None,
+            skills: &[],
+        };
+        render(markdown, mode, context)
+    }
+
+    /// On a stack half as large as the smallest that any thread has.
+    #[test]
+    fn a_message_nested_without_end_is_read_whole() {
+        let forms = [
+            ("> ", ""),
+            ("- ", ""),
+            ("1. ", ""),
+            ("> - ", ""),
+            ("*a ", " a*"),
+            ("![", "](x)"),
+        ];
+        let reading = std::thread::Builder::new().stack_size(1 << 20);
+        let reading = reading.spawn(move || {
+            for (open, close) in forms {
+                let nested = |levels: usize| {
+                    let (open, close) = (open.repeat(levels), close.repeat(levels));
+                    read(&format!("before\n\n{open}deep *words*{close}\n\nafter"))
+                };
+                // The last levels that are kept, the first that are not, and
+                // far more.
+                for levels in [LEVELS - 1, LEVELS, LEVELS + 1, 100_000] {
+                    let found = nested(levels);
+                    let ends = (found.first(), found.last());
+                    let around = ("before".to_owned(), "after".to_owned());
+                    assert_eq!(ends, (Some(&around.0), Some(&around.1)), "{levels} {open}");
+                    // The words of a picture are not shown, however deep.
+                    let words = found.concat().contains("deep words");
+                    assert_eq!(words, open != "![", "{levels} {open}");
+                    // What is only a block around the text changes nothing.
+                    if close.is_empty() {
+                        assert_eq!(found, nested(1), "{levels} {open}");
+                    }
+                }
+            }
+        });
+        reading.expect("started").join().expect("no overflow");
+    }
 }

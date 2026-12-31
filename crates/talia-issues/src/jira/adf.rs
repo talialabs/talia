@@ -693,4 +693,49 @@ mod tests {
         }
         assert!(differing.is_empty(), "\n{}", differing.join("\n"));
     }
+
+    /// Every text of a document, one after the other.
+    fn words(document: &Value) -> String {
+        let mut words = String::new();
+        let mut rest = vec![document];
+        while let Some(node) = rest.pop() {
+            words.push_str(node["text"].as_str().unwrap_or_default());
+            rest.extend(node["content"].as_array().into_iter().flatten().rev());
+        }
+        words
+    }
+
+    /// On as much stack as the smallest thread has.
+    #[test]
+    fn markdown_nested_without_end_is_written_whole() {
+        let forms = [
+            ("> ", ""),
+            ("- ", ""),
+            ("1. ", ""),
+            ("> - ", ""),
+            ("*a ", " a*"),
+            ("![", "](x)"),
+        ];
+        let writing = std::thread::Builder::new().stack_size(2 << 20);
+        let writing = writing.spawn(move || {
+            for (open, close) in forms {
+                let mut written = Vec::new();
+                for levels in [markdown::LEVELS - 1, markdown::LEVELS + 1, 100_000] {
+                    let (open, close) = (open.repeat(levels), close.repeat(levels));
+                    let source = format!("before\n\n{open}deep words{close}\n\nafter");
+                    let document = from_markdown(&source);
+                    let words = words(&document);
+                    assert!(words.starts_with("before"), "{levels} {open}");
+                    assert!(words.contains("deep words"), "{levels} {open}");
+                    assert!(words.ends_with("after"), "{levels} {open}");
+                    written.push(words.len());
+                }
+                // Nothing of the levels that are not read is lost: all but
+                // those read stand there as they were written.
+                let all = (open.len() + close.len()) * (100_000 - markdown::LEVELS);
+                assert!(written[2] >= all, "{open}: {written:?}, not {all}");
+            }
+        });
+        writing.expect("started").join().expect("no overflow");
+    }
 }

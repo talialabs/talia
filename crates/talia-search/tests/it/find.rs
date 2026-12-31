@@ -141,3 +141,35 @@ async fn what_is_not_searched_is_not_read() -> Result<()> {
     }
     Ok(())
 }
+
+/// A stored message that nests without end neither ends the server nor hides
+/// what the thread says beside it.
+#[tokio::test]
+async fn a_thread_with_a_deeply_nested_message_is_searched() -> Result<()> {
+    let recorded = recorded()?;
+    let server = Server::new(&recorded["tables"], 0).await?;
+    let request = json!({ "threadId": "thread:auth", "query": "auth", "skills": [] });
+    let before = frames(&server, &request).await?;
+    server
+        .write(
+            "INSERT INTO orchestration_v2_projection_turn_items (turn_item_id, thread_id,
+               run_id, ordinal, type, status, updated_at, payload_json)
+             SELECT 'item:deep', thread_id, run_id, 1000, type, status, updated_at,
+               json_set(payload_json, '$.id', 'item:deep', '$.ordinal', 1000,
+                 '$.messageId', 'reply:deep', '$.text',
+                 replace(hex(zeroblob(50000)), '0', '> ') || 'buried *words*')
+             FROM orchestration_v2_projection_turn_items
+             WHERE type = 'assistant_message' AND thread_id = 'thread:auth' LIMIT 1;",
+        )
+        .await?;
+    let deep = json!({ "threadId": "thread:auth", "query": "buried words", "skills": [] });
+    let found = frames(&server, &deep).await?;
+    assert_eq!(
+        found.last().map(|last| &last["totalMatches"]),
+        Some(&json!(1))
+    );
+    let after = frames(&server, &request).await?;
+    let total = |frames: &[Value]| frames.last().map(|last| last["totalMatches"].clone());
+    assert_eq!(total(&after), total(&before));
+    Ok(())
+}
