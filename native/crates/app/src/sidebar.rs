@@ -129,6 +129,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if is_low(main, window) {
         app.rows.away();
+        app.low_limit_room.away();
         // Its button is drawn over the panes: [`low`].
         return col().key("sidebar-edge").w(LOW_EDGE).h_full().window_drag();
     }
