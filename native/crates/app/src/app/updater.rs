@@ -161,7 +161,7 @@ fn become_program(program: &mut Command) -> ExitCode {
 /// beside it and get a second icon. So another process waits, and this one ends at once.
 pub fn wait_apart(installed: &Installed, given: Vec<OsString>) -> ExitCode {
     let program = installed.package.program(&installed.app);
-    match swap::wait_apart(&program, &given) {
+    match swap::wait_apart(&installed.app, &program, &given) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => after_the_update(installed, given, false),
     }
