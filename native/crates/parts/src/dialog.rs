@@ -905,11 +905,7 @@ impl Question {
             .focusable(true)
             .press_on_return()
             .autofocus();
-        let no = if self.held {
-            no
-        } else {
-            no.on_press(declines)
-        };
+        let no = if self.held { no } else { no.on_press(declines) };
         card.foot = vec![if self.alone {
             watched(no, &stood, "no")
         } else {

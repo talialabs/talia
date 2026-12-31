@@ -51,10 +51,7 @@ fn a_press_beside_loses_nothing_that_was_typed() {
     crate::still::forget();
     let mut runtime = scene("add-elsewhere");
     press_beside(&mut runtime);
-    assert!(
-        seen(&runtime, "add-dialog").is_some(),
-        "the ticks are lost"
-    );
+    assert!(seen(&runtime, "add-dialog").is_some(), "the ticks are lost");
 
     crate::still::forget();
     let mut runtime = scene("publish");
@@ -168,7 +165,11 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
     for (name, card, buttons) in [
         ("add-secret", "add-secret", ["secret-cancel", "secret-add"]),
         ("add-elsewhere", "add-dialog", ["add-cancel", "add-go"]),
-        ("issues-view-name", "view-dialog", ["view-cancel", "view-keep"]),
+        (
+            "issues-view-name",
+            "view-dialog",
+            ["view-cancel", "view-keep"],
+        ),
         (
             "handoff",
             "handoff-dialog",
