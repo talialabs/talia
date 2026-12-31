@@ -74,15 +74,36 @@ If only the machine's tunnel cannot be reached from here, it is the same: someth
 
 ## Talia Connect itself is down
 
-Machines that this device already uses at home or over Tailscale stay in reach for up to 24 hours after Talia Connect
-last let the device in. **Settings > Environments** says until when, and on the machine so do
+Machines that this device already uses stay in reach for up to 24 hours after Talia Connect last let the device in: at
+home, over Tailscale, and from elsewhere through the machine's tunnel, if this device has used that way before. **Settings > Environments** says until when, and on the machine so do
 **Settings > Sharing & access** and `talia connect status`. This needs a current talia at both ends. A new device
-cannot get in, and the way through the tunnel is not part of it. A device that is let in this way cannot pair or
+cannot get in. If the machine's tunnel is down too, because Cloudflare has a fault or the machine is off line, only the
+addresses at home and over Tailscale work. A device that is let in this way cannot pair or
 approve another one, or itself with **Pair directly**, until Talia Connect is back. Nor can it make or change a webhook
 or turn a scheduled task on. It can take about ten minutes after that until the device notices.
 
-A device that you sign out in your account during that time may keep its access until then. To end it at once, press
-**Revoke** at the machine.
+### A computer was lost or stolen, and Talia Connect is down
+
+**Until those 24 hours are over it can get in to your machines from anywhere on the internet**, also when you signed it
+out in your account before. While Talia Connect is down you cannot sign it out there, and your machines may not have
+heard of an earlier sign-out. End it at each machine, which counts at once:
+
+- **On the machine, which always works:** `talia auth connect-device list` shows the devices, each with a code, and
+  `talia auth connect-device revoke <code>` ends one. Over SSH is as good.
+- Or in the app, connected to that machine: **Settings > Sharing & access**, find the computer, and press **Revoke**.
+  Whoever has the lost computer can do the same with your devices. If yours was revoked, it gets in again only when
+  Talia Connect is back, so use the command on the machine then.
+- Or close the tunnel and end this for all your devices: `talia connect unlink` on the machine. A device that Talia
+  Connect itself let in less than an hour ago can still use the addresses at home and over Tailscale until that hour is
+  over. Link the machine again later with `talia connect`.
+
+Do this also when Talia Connect is only slow, or was down for a moment: a machine that gets no answer from Talia
+Connect twice within seven seconds takes it to be down. A computer that is still let in can bring that about by keeping the
+machine's internet line busy. It never gets past the 24 hours. A link to a file that it asked for just before the end can
+work for about an hour more.
+
+When Talia Connect is back, sign the computer out in your account too. Otherwise it can come back on its own, unless
+the machine asks for your approval of new devices.
 
 ## This device waits for approval
 

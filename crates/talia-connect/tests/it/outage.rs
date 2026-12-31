@@ -20,6 +20,9 @@ use crate::questions::{link, recorded, sent, server as asked};
 use crate::service::{Linked, soon};
 use crate::support::{START, Script};
 
+/// How long an answer counts.
+const FRESH: Duration = Duration::from_secs(5);
+
 fn outage(script: &Script) -> &dyn ConnectOutage {
     let outage = script.outage.get().unwrap().get();
     &**outage.expect("it is provided")
@@ -55,6 +58,7 @@ async fn only_silence_and_a_broken_service_count_as_out() {
         (json!({ "status": 503 }), true),
         (json!({ "status": 522 }), true),
     ] {
+        server.clock.advance(FRESH).await;
         server.service.answers([answer.clone()]);
         assert_eq!(outage.is_out().await, is_out, "{answer}");
         let got = server.service.got();
@@ -63,7 +67,8 @@ async fn only_silence_and_a_broken_service_count_as_out() {
         assert_eq!(got[0].authorization, None, "it is told of nobody");
     }
 
-    // Many who ask at once are one question, and the next one is another.
+    // Many who ask at once are one question, and so is whoever asks soon after. The next is another.
+    server.clock.advance(FRESH).await;
     server
         .service
         .answers([json!({ "status": 503, "held": true }), json!({})]);
@@ -72,8 +77,21 @@ async fn only_silence_and_a_broken_service_count_as_out() {
         server.service.let_go();
     });
     assert!(one && two);
+    for _ in 0..20 {
+        assert!(outage.is_out().await);
+    }
+    server.clock.advance(FRESH - Duration::from_millis(1)).await;
+    assert!(outage.is_out().await);
     assert_eq!(server.service.count(), 0, "nobody asked a second time");
+    server.clock.advance(Duration::from_millis(1)).await;
     assert!(!outage.is_out().await);
+    assert!(!outage.is_out().await, "the other answer holds as long");
+    assert_eq!(server.service.got().len(), 1);
+    // The clock of the machine was set: nobody knows how old that answer is.
+    let now = DateTimeUtc::now(&server.clock).millis();
+    server.clock.set_millis(now - 1).await;
+    server.service.answers([json!({ "status": 503 })]);
+    assert!(outage.is_out().await);
     assert_eq!(server.service.got().len(), 1);
 
     // Nobody listens there.
@@ -90,20 +108,61 @@ async fn only_silence_and_a_broken_service_count_as_out() {
     server.stop().await;
 }
 
+/// A full line makes an answer late, and whoever has a session here can fill it.
 #[tokio::test]
-async fn a_service_that_does_not_answer_in_time_is_out() {
+async fn silence_counts_only_after_a_second_question() {
+    // How long the service is asked a second time after the first, and how long both are waited for.
+    const FIRST: Duration = Duration::from_secs(3);
+    const SECOND: Duration = Duration::from_secs(4);
     let mut server = machine().await;
     server.app_links().await;
     let script = server.script.clone();
-    let held = json!({ "held": true, "body": { "ok": true } });
-    server.service.answers([held]);
-    let asking = outage(&script).is_out();
+    let outage = outage(&script);
+    let late = |status: u16| json!({ "status": status, "held": true });
+    let soon = |status: u16| json!({ "status": status });
+    // Both are late, and the first of them comes after all.
+    server.service.answers([late(200), late(200)]);
     let waiting = async {
         server.service.hears(1).await;
-        server.clock.advance(Duration::from_secs(4)).await;
+        server.clock.advance(FIRST).await;
+        server.service.hears(1).await;
+        server
+            .clock
+            .advance(SECOND - Duration::from_millis(1))
+            .await;
+        server.service.let_go();
     };
-    let (is_out, ()) = tokio::join!(asking, waiting);
-    assert!(is_out);
+    let (is_out, ()) = tokio::join!(outage.is_out(), waiting);
+    assert!(!is_out, "the first was answered");
+    server.clock.advance(FRESH).await;
+
+    for (answers, is_out, what) in [
+        ([late(200), soon(200)], false, "late once, and then there"),
+        ([late(200), soon(401)], false, "a no is an answer"),
+        ([late(200), soon(503)], true, "late once, and then broken"),
+    ] {
+        server.service.answers(answers);
+        let waiting = async {
+            server.service.hears(1).await;
+            server.clock.advance(FIRST).await;
+            assert_eq!(server.service.hears(1).await[0].path, "/health", "{what}");
+        };
+        let (found, ()) = tokio::join!(outage.is_out(), waiting);
+        assert_eq!(found, is_out, "{what}");
+        server.clock.advance(FRESH).await;
+    }
+
+    // Neither comes. Whoever asks meanwhile waits for the same.
+    server.service.answers([late(200), late(200)]);
+    let waiting = async {
+        server.service.hears(1).await;
+        server.clock.advance(FIRST).await;
+        server.service.hears(1).await;
+        server.clock.advance(SECOND).await;
+    };
+    let (one, two, ()) = tokio::join!(outage.is_out(), outage.is_out(), waiting);
+    assert!(one && two, "late twice");
+    assert_eq!(server.service.count(), 0, "there is no third question");
     server.stop().await;
 }
 
@@ -203,7 +262,9 @@ fn an_app_is_told_that_this_server_can_do_it() {
     let mut app = Registry::new();
     app.add(&ConnectFeature::new(std::sync::Arc::new(SystemRandom)));
     let announced = &app.slot::<EnvironmentCapabilities>().0;
-    assert_eq!(announced.get("connectOutageRenewal"), Some(&true.into()));
+    for name in ["connectOutageRenewal", "connectOutageTunnel"] {
+        assert_eq!(announced.get(name), Some(&true.into()), "{name}");
+    }
 }
 
 /// A session that goes on without the service, as `talia-auth` writes it down.

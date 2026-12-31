@@ -5,14 +5,23 @@
 //! that says that the service is broken (5xx). Any other answer is one: a no too, a redirect, and
 //! the page of a hotel's network, which has no certificate for the service's name. A proxy that
 //! refuses the way is no silence either, whatever its reason is.
+//!
+//! **Silence is asked twice.** Whoever has a session here can fill the line of this machine, with
+//! downloads through its tunnel too, and an answer that comes late is all that shows then. So silence
+//! counts only after a second question, over another connection, was not answered either. Until then
+//! the first clear answer to either decides: also a refused connection or a 5xx to the second, though the
+//! first might still be answered. A line that is kept full for all that time, seven seconds, still looks
+//! like an outage: nothing here can tell the two apart.
 
-use std::sync::{Mutex, PoisonError};
+use std::pin::pin;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use hyper::StatusCode;
 use sha2::{Digest as _, Sha256};
 use talia_auth::ConnectOutage;
+use talia_prims::{Clock, timeout};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -20,10 +29,21 @@ use crate::feature::Shared;
 use crate::files::{FileError, Files, Link};
 use crate::web::{NoAnswer, Web};
 
-/// That this server can do it, for the app.
-pub(crate) const CAPABILITY: &str = "connectOutageRenewal";
-/// A device waits for this, and has waited for the service itself before.
-const PATIENCE: Duration = Duration::from_secs(4);
+/// That this server can do it, for the app: at its own addresses, and through the tunnel too. One
+/// that has only the first is from before the second.
+pub(crate) const CAPABILITIES: [&str; 2] = ["connectOutageRenewal", "connectOutageTunnel"];
+/// After this long without an answer the service is asked a second time.
+///
+/// A device waits for this and [`SECOND`] in one request, which the app gives ten seconds with the way
+/// there and back (`PATIENCE` in `native/crates/client/src/connect/web.rs`, also in apps that are
+/// installed). So their sum has to stay well under that: else nobody gets in while the service is
+/// silent. A test of the app reads both numbers here (`connect/tests/outage.rs`).
+const FIRST: Duration = Duration::from_secs(3);
+/// How long both questions are waited for then.
+const SECOND: Duration = Duration::from_secs(4);
+/// An answer is as good as a new one for this long: a device that asks again and again, also from the
+/// internet, does not have this machine ask as often.
+const FRESH: Duration = Duration::from_secs(5);
 
 /// What `talia-auth` calls the link: another one, also with the same account, has another name.
 pub(crate) fn name_of(link: &Link) -> String {
@@ -60,35 +80,97 @@ fn says_out(answer: &Result<StatusCode, NoAnswer>) -> bool {
     }
 }
 
-/// The question that is under way. Whoever asks in the meantime gets its answer, so that many
-/// devices, or one that asks again and again, are one request at a time.
-#[derive(Default)]
-pub(crate) struct Question(Mutex<Option<(String, watch::Receiver<Option<bool>>)>>);
+/// Nothing was heard, neither of the service nor of what is on the way to it.
+fn is_silence(answer: &Result<StatusCode, NoAnswer>) -> bool {
+    matches!(answer, Err(NoAnswer::Late | NoAnswer::NoLookup))
+}
 
-impl Question {
-    async fn is_out(&self, web: &Web, address: String) -> bool {
-        let mut said = self.under_way(web, address);
-        let said = said.wait_for(Option::is_some).await;
-        said.is_ok_and(|is_out| *is_out == Some(true))
+/// Asks, and once more when there is silence. The first answer to either that is not silence decides.
+async fn finds_out<F>(clock: &dyn Clock, ask: impl Fn() -> F) -> bool
+where
+    F: Future<Output = Result<StatusCode, NoAnswer>>,
+{
+    let mut first = pin!(ask());
+    let early = timeout(clock, FIRST, &mut first).await;
+    if let Some(answer) = early.as_ref().filter(|answer| !is_silence(answer)) {
+        return says_out(answer);
+    }
+    let both = async {
+        let mut second = pin!(ask());
+        if early.is_some() {
+            return second.await;
+        }
+        tokio::select! {
+            answer = &mut first => if is_silence(&answer) { second.await } else { answer },
+            answer = &mut second => if is_silence(&answer) { first.await } else { answer },
+        }
+    };
+    let answer = timeout(clock, SECOND, both).await;
+    says_out(&answer.unwrap_or(Err(NoAnswer::Late)))
+}
+
+/// A moment, by both clocks: one stands still while the machine sleeps, and the other can be set.
+#[derive(Clone, Copy)]
+struct Moment {
+    since: Duration,
+    wall: i64,
+}
+
+impl Moment {
+    fn now(clock: &dyn Clock) -> Self {
+        Self {
+            since: clock.monotonic(),
+            wall: clock.now_millis(),
+        }
     }
 
-    fn under_way(&self, web: &Web, address: String) -> watch::Receiver<Option<bool>> {
+    /// Whether less than [`FRESH`] passed until `now`, by both.
+    fn is_fresh(self, now: Self) -> bool {
+        let wall = u64::try_from(now.wall.saturating_sub(self.wall)).map(Duration::from_millis);
+        now.since.saturating_sub(self.since) < FRESH && wall.is_ok_and(|wall| wall < FRESH)
+    }
+}
+
+/// Whether it is out, and when that was found.
+type Found = Option<(bool, Moment)>;
+
+/// The last question. Whoever asks while it is under way, or soon after its answer, gets that answer,
+/// so that many devices, or one that asks again and again, are few requests.
+#[derive(Default)]
+pub(crate) struct Question(Mutex<Option<(String, watch::Receiver<Found>)>>);
+
+impl Question {
+    async fn is_out(&self, web: &Web, clock: &Arc<dyn Clock>, address: String) -> bool {
+        let mut said = self.last(web, clock, address);
+        let said = said.wait_for(Option::is_some).await;
+        said.is_ok_and(|found| found.is_some_and(|(is_out, _)| is_out))
+    }
+
+    fn last(&self, web: &Web, clock: &Arc<dyn Clock>, address: String) -> watch::Receiver<Found> {
         let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((of, said)) = &*asked
             && *of == address
-            && said.borrow().is_none()
-            && said.has_changed().is_ok()
         {
-            return said.clone();
+            let holds = match *said.borrow() {
+                Some((_, at)) => at.is_fresh(Moment::now(clock.as_ref())),
+                None => said.has_changed().is_ok(),
+            };
+            if holds {
+                return said.clone();
+            }
         }
         let (says, said) = watch::channel(None);
         *asked = Some((address.clone(), said.clone()));
-        let web = web.clone();
+        let (web, clock) = (web.clone(), Arc::clone(clock));
         // By itself: the one who asked first may leave.
         tokio::spawn(async move {
-            // Its first line is enough, whatever becomes of the rest.
-            let answer = web.begin(&address, PATIENCE).await;
-            says.send_replace(Some(says_out(&answer.map(|answer| answer.status()))));
+            // The beginning of an answer is enough, whatever becomes of the rest.
+            let ask = || async {
+                let answer = web.begin(&address, FIRST + SECOND).await;
+                answer.map(|answer| answer.status())
+            };
+            let is_out = finds_out(clock.as_ref(), ask).await;
+            says.send_replace(Some((is_out, Moment::now(clock.as_ref()))));
         });
         said
     }
@@ -117,7 +199,8 @@ impl ConnectOutage for Shared {
             return false;
         };
         let address = format!("{}/health", link.service.trim_end_matches('/'));
-        clients.outage.is_out(&clients.afresh, address).await
+        let clock = &clients.asked.env.clock;
+        clients.outage.is_out(&clients.afresh, clock, address).await
     }
 }
 
@@ -143,7 +226,54 @@ pub(crate) async fn watch(shared: Shared, stop: CancellationToken) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use talia_prims::ManualClock;
+
     use super::*;
+
+    /// Time does not pass here: what is not answered at once would never be.
+    #[tokio::test]
+    async fn only_silence_is_asked_about_again() {
+        let refused = || Err(NoAnswer::Unreachable("refused".to_owned()));
+        let there = Ok(StatusCode::OK);
+        for (answers, is_out, left) in [
+            (vec![there.clone(), refused()], false, 1),
+            (vec![refused(), there.clone()], true, 1),
+            (vec![Err(NoAnswer::NoSuchName), there.clone()], true, 1),
+            (vec![Err(NoAnswer::NoNetwork), there.clone()], true, 1),
+            (vec![Err(NoAnswer::NoLookup), there.clone()], false, 0),
+            (vec![Err(NoAnswer::NoLookup), refused(), there], true, 1),
+            (
+                vec![Err(NoAnswer::NoLookup), Err(NoAnswer::NoLookup)],
+                true,
+                0,
+            ),
+        ] {
+            let what = format!("{answers:?}");
+            let answers = RefCell::new(answers.into_iter());
+            let ask = || std::future::ready(answers.borrow_mut().next().unwrap());
+            assert_eq!(finds_out(&ManualClock::at(0), ask).await, is_out, "{what}");
+            assert_eq!(answers.borrow().len(), left, "{what}");
+        }
+    }
+
+    #[test]
+    fn an_answer_from_before_a_sleep_is_an_old_one() {
+        let at = |since, wall| Moment {
+            since: Duration::from_millis(since),
+            wall,
+        };
+        let found = at(1_000, 50_000);
+        assert!(found.is_fresh(found));
+        assert!(found.is_fresh(at(5_999, 54_999)));
+        assert!(!found.is_fresh(at(6_000, 54_999)));
+        // The machine slept: only one of the two ran on.
+        assert!(!found.is_fresh(at(1_001, 55_000)));
+        assert!(!found.is_fresh(at(1_001, 9_000_000)));
+        // Nobody knows how long it was since.
+        assert!(!found.is_fresh(at(1_001, 49_999)));
+    }
 
     #[test]
     fn only_no_answer_and_a_broken_service_are_an_outage() {

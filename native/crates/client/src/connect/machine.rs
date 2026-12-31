@@ -5,8 +5,8 @@
 //! The session is bound to this device's key, lasts an hour, is only in memory, and is had anew
 //! ahead of its end: an open socket goes on with the next session of the same key.
 //!
-//! While the account service is out, the machine goes on letting this device in for a while at the
-//! addresses that it told itself ([`super::outage`]).
+//! While the account service is out, the machine goes on letting this device in for a while, at the
+//! addresses that it told itself and through its tunnel ([`super::outage`]).
 //!
 //! At an address that this device was paired with directly the machine itself gives the next session
 //! for the last one, so the account service is not needed there ([`Direct`]). That one is kept.
@@ -242,11 +242,6 @@ impl std::fmt::Debug for Machine {
             .field("environment_id", &self.0.environment_id)
             .finish_non_exhaustive()
     }
-}
-
-/// Whether the machine can let this device in while the account service is out.
-fn can_go_on(there: &Environment) -> bool {
-    there.capabilities.connect_outage_renewal == Some(true)
 }
 
 pub(super) fn not_let() -> Refusal {
@@ -513,43 +508,52 @@ impl Machine {
         if let Some(direct) = &self.0.direct {
             return self.renewed(direct).await;
         }
-        let (origin, way) = match &self.0.at {
+        let at = match &self.0.at {
             // The account is asked for nothing before it is known that the machine is there.
-            Some(found) => (found.origin.clone(), None),
+            Some(found) => Some((
+                found.origin.clone(),
+                self.who_is_there(&found.origin).await?,
+            )),
+            None => None,
+        };
+        let mut way = std::pin::pin!(inner.way(self.0.turn, id));
+        // Many requests can wait here that nobody answers. A machine that can go on without the
+        // service is asked after a while, and on a slow line the service has the rest of the time.
+        // Whether the one behind the tunnel can is only known where a session of it is kept.
+        let way = if at.as_ref().is_none_or(|(_, there)| self.can_go_on(there)) {
+            match tokio::time::timeout(SERVICE_PATIENCE, &mut way).await {
+                Ok(way) => way,
+                Err(_) => match self.goes_on(at.as_ref(), Refusal::silent()).await {
+                    Ok(given) => return Ok(given),
+                    Err(_) => way.await,
+                },
+            }
+        } else {
+            way.await
+        };
+        let way = match way {
+            Ok(way) => way,
+            Err(refusal) => return self.goes_on(at.as_ref(), refusal).await,
+        };
+        let (origin, there) = match at {
+            Some(at) => at,
             None => {
-                let way = inner.way(self.0.turn, id).await?;
-                (way.origin, Some(way.credential))
+                let there = self.who_is_there(&way.origin).await?;
+                (way.origin, there)
             }
         };
-        let there = self.who_is_there(&origin).await?;
-        let Some(credential) = way else {
-            let mut way = std::pin::pin!(inner.way(self.0.turn, id));
-            // Many requests can wait here that nobody answers. A machine that can go on without the
-            // service is asked after a while, and on a slow line the service has the rest of the time.
-            let way = if can_go_on(&there) {
-                match tokio::time::timeout(SERVICE_PATIENCE, &mut way).await {
-                    Ok(way) => way,
-                    Err(_) => match self
-                        .goes_on(origin.clone(), &there, Refusal::silent())
-                        .await
-                    {
-                        Ok(given) => return Ok(given),
-                        Err(_) => way.await,
-                    },
-                }
-            } else {
-                way.await
-            };
-            return match way {
-                Ok(way) => self.vouched(origin, &there, &way.credential).await,
-                Err(refusal) => self.goes_on(origin, &there, refusal).await,
-            };
-        };
-        self.redeem(origin, &there, &credential).await
+        self.vouched(origin, &there, &way.credential).await
     }
 
-    /// A session at an address that the machine told itself, for a yes of the account service. It is
-    /// kept for when the service is out.
+    /// Whether the machine can let this device in here while the account service is out.
+    fn can_go_on(&self, there: &Environment) -> bool {
+        let can = &there.capabilities;
+        can.connect_outage_renewal == Some(true)
+            && (self.is_found() || can.connect_outage_tunnel == Some(true))
+    }
+
+    /// A session for a yes of the account service. It is kept for when the service is out, with the
+    /// address that gave it.
     async fn vouched(
         &self,
         origin: String,
@@ -560,10 +564,11 @@ impl Machine {
         let there_at = origin.clone();
         let given = self.redeem(origin, there, credential).await;
         match &given {
-            Ok(given) if can_go_on(there) => {
+            Ok(given) if self.can_go_on(there) => {
                 let session = Lasting {
                     environment_id: id.clone(),
                     origin: given.origin.clone(),
+                    of_account: !self.is_found(),
                     key: given.key.thumbprint().to_owned(),
                     token: given.token.clone(),
                     until: given.given_at.saturating_add(DAY),
@@ -579,34 +584,47 @@ impl Machine {
     }
 
     /// The next session while the account service is out, for the last one that it vouched for. The
-    /// machine finds out itself whether it is out. In every other case `refusal` stands.
+    /// machine finds out itself whether it is out. In every other case `refusal` stands. `at` is where
+    /// it is and what it says of itself; without it, it is asked where its tunnel was last.
     async fn goes_on(
         &self,
-        origin: String,
-        there: &Environment,
+        at: Option<&(String, Environment)>,
         refusal: Refusal,
     ) -> Result<Pass, Refusal> {
         let (inner, id, turn) = (self.0.account.inner(), &self.0.environment_id, self.0.turn);
-        if refusal.heard != Some(Heard::Out) || !can_go_on(there) {
+        let is_older = at.is_some_and(|(_, there)| !self.can_go_on(there));
+        if refusal.heard != Some(Heard::Out) || is_older {
             return Err(refusal);
         }
         let Ok(key) = inner.key().await else {
             return Err(refusal);
         };
-        let at = (&*origin, key.thumbprint());
-        let Some((session, since)) = inner.lasting(turn, id, at).await else {
+        let origin = at.map(|(origin, _)| origin.as_str());
+        let of = (origin, key.thumbprint());
+        let Some((session, since)) = inner.lasting(turn, id, of).await else {
             return Err(refusal);
         };
-        let there_at = origin.clone();
+        let there_at = session.origin.clone();
+        let behind_tunnel;
+        let there = match at {
+            Some((_, there)) => there,
+            None => match self.who_is_there(&there_at).await {
+                Ok(there) if self.can_go_on(&there) => {
+                    behind_tunnel = there;
+                    &behind_tunnel
+                }
+                _ => return Err(refusal),
+            },
+        };
         let mut fields = session.token.renewal().to_vec();
         fields.push(("connect_outage", "1"));
-        match self.exchange(origin, there, &fields).await {
+        match self.exchange(there_at.clone(), there, &fields).await {
             Ok((mut given, ends_in)) => {
                 let left = ends_in.map(|seconds| seconds.saturating_mul(1000));
                 let until = left.map_or(session.until, |left| given.given_at.saturating_add(left));
                 given.without = Some(Without { since });
                 if self.holds(&given) {
-                    inner.goes_on(turn, id, Some(until));
+                    inner.goes_on(turn, (id, &there_at), until, given.expires_at);
                 }
                 Ok(given)
             }
@@ -616,7 +634,7 @@ impl Machine {
             }
             // It cannot be reached now, or finds the service where this device does not.
             Err(_) => {
-                inner.goes_on(turn, id, None);
+                inner.ends_at(turn, id, &there_at);
                 Err(refusal)
             }
         }

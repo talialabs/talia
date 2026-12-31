@@ -221,7 +221,7 @@ impl Feature for ConnectFeature {
         app.provides::<dyn PushSignatures>(Arc::new(Signatures(shared.clone())));
         app.provides::<dyn ConnectOutage>(Arc::new(shared.clone()));
         app.slot::<EnvironmentCapabilities>()
-            .announce(&[outage::CAPABILITY]);
+            .announce(&outage::CAPABILITIES);
         let made = shared.clone();
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {

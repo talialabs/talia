@@ -413,7 +413,7 @@ impl LinkSessions for Service {
         // Without a server nobody can have been let in.
         if let Ok(auth) = self.auth() {
             let changes = auth.core.changes.subscribe();
-            auth.clone().ended(session.to_owned(), false, changes).await;
+            auth.clone().ended(session.to_owned(), changes).await;
         }
     }
 

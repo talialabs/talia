@@ -23,8 +23,6 @@ pub struct ClientSession {
 
 /// Where [`ClientSession::set_route`] keeps the route, among the query's words.
 const ROUTE: &str = "talia:route";
-/// The same for [`ClientSession::set_via_tunnel`].
-const TUNNEL: &str = "talia:tunnel";
 
 impl ClientSession {
     pub fn has_scope(&self, scope: &str) -> bool {
@@ -39,20 +37,6 @@ impl ClientSession {
             Route::Direct => self.query.insert(ROUTE.to_owned(), "direct".to_owned()),
             Route::TailscalePeer => self.query.insert(ROUTE.to_owned(), "tailscale".to_owned()),
         };
-    }
-
-    /// Whether the request had [`crate::ViaTunnel`]. As for the route, only
-    /// whoever makes the session says so.
-    pub fn set_via_tunnel(&mut self, is: bool) {
-        self.query.remove(TUNNEL);
-        if is {
-            self.query.insert(TUNNEL.to_owned(), String::new());
-        }
-    }
-
-    #[must_use]
-    pub fn is_via_tunnel(&self) -> bool {
-        self.query.contains_key(TUNNEL)
     }
 
     #[must_use]
