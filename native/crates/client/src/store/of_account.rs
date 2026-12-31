@@ -111,24 +111,25 @@ impl Store {
             self.write(&mut all, true)?;
             return Ok(Left::Way);
         }
-        self.remove_of_account(all, environment_id)
-    }
-
-    /// Removes a machine that has no way but the one over the account. Called with the lock held.
-    fn remove_of_account(&self, mut all: Sessions, environment_id: &str) -> io::Result<Left> {
-        // First, so that no yes outlives the server.
-        self.forget_unencrypted(environment_id)?;
-        all.remove(environment_id);
-        self.write(&mut all, true)?;
+        self.remove_of_account(all, environment_id)?;
         // One left behind does no harm, and neither does a filter.
         let _ = self.forget_switched_off(environment_id);
         let _ = self.keep_project_scope(environment_id, &[]);
         Ok(Left::Machine)
     }
 
+    /// Removes a machine that has no way but the one over the account. Called with the lock held.
+    fn remove_of_account(&self, mut all: Sessions, environment_id: &str) -> io::Result<()> {
+        // First, so that no yes outlives the server.
+        self.forget_unencrypted(environment_id)?;
+        all.remove(environment_id);
+        self.write(&mut all, true)
+    }
+
     /// Takes away the way over the account that is saved at `origin`, as the machine is not in that
     /// account any more, and the machine with it when it has no other. One that this device was paired
     /// with directly over that account stays as it is: it goes on working, and would go with that way.
+    /// What else is kept for one that goes stays until the sign-in ends (`dropped.rs`).
     ///
     /// # Errors
     /// When the file cannot be read or written.
@@ -142,7 +143,10 @@ impl Store {
             return Ok(Left::Nothing);
         }
         if !known.leave_account() {
-            return self.remove_of_account(all, environment_id);
+            // First, so that nothing is left behind that nobody knows of.
+            self.note_dropped(environment_id, origin)?;
+            self.remove_of_account(all, environment_id)?;
+            return Ok(Left::Machine);
         }
         self.write(&mut all, true)?;
         Ok(Left::Way)
@@ -384,6 +388,42 @@ mod tests {
         store.save(&paired("studio")).expect("saved");
         assert_eq!(leave(&session.origin), Left::Way);
         assert_eq!(store.load(), Some(paired("studio")));
+    }
+
+    #[test]
+    fn one_that_was_taken_out_comes_back_as_it_was_until_the_sign_in_ends() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = store(folder.path());
+        sign_in(&store, "one");
+        let session = of("one");
+        let adopt = || store.adopt(PLACE, "one", &session, false).expect("files");
+        let leave = || { store.leave_account("studio", &session.origin) }.expect("the file");
+        let is_off = || store.switched_off().contains("studio");
+        adopt();
+        store.switch_off("studio", true).expect("written");
+        assert_eq!(leave(), Left::Machine);
+        let [dropped] = store.dropped().try_into().expect("one");
+        assert_eq!(adopt(), Adopted::Saved);
+        assert!(is_off(), "it was off before");
+        assert_eq!(store.dropped(), []);
+        assert!(
+            !store.forget_dropped(&dropped).expect("files"),
+            "it is back"
+        );
+        assert!(is_off());
+
+        // As after a restart: the end of the sign-in clears it, once.
+        assert_eq!(leave(), Left::Machine);
+        assert!(store.forget_dropped(&dropped).expect("files"));
+        assert!(!is_off());
+        assert_eq!(store.dropped(), []);
+        assert!(!store.forget_dropped(&dropped).expect("files"));
+
+        // Paired by itself since, it is not of the account any more.
+        adopt();
+        assert_eq!(leave(), Left::Machine);
+        store.save(&paired("studio")).expect("saved");
+        assert_eq!(store.dropped(), []);
     }
 
     #[test]

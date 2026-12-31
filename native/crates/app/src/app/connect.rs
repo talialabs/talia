@@ -21,7 +21,7 @@ use talia_native_client::connect::{
 };
 use talia_native_client::first_run::{Marker, Status};
 use talia_native_client::time::{self, Millis};
-use talia_native_client::{Adopted, InUse, Left, Machine, Session};
+use talia_native_client::{Adopted, Dropped, InUse, Left, Machine, Session};
 
 use super::add_way::GONE;
 use super::machines::Goes;
@@ -103,6 +103,11 @@ pub struct State {
     unlisted: HashSet<String>,
     /// The machine that was last taken out of the account here, which was said.
     taken_out: Option<String>,
+    /// Those that the store let stay as they are when their way over the account was to go. They are
+    /// looked at again with the next list, or sign-in.
+    pub(super) settled: HashSet<String>,
+    /// Those that went as they are not in the account any more, for what is still kept of them.
+    pub(super) dropped: Vec<Dropped>,
     /// For a scene, which has no account: a machine that lets this device in without the service, and
     /// until when.
     without: Option<(String, Millis)>,
@@ -477,6 +482,8 @@ impl App {
         };
         if connect.of != now {
             connect.moving.clear();
+            connect.settled.clear();
+            connect.taken_out = None;
             connect.unlisted.clear();
             connect.unsaved.clear();
             connect.removed.clear();
@@ -499,6 +506,14 @@ impl App {
             return false;
         }
         let before = std::mem::replace(&mut connect.roster, Arc::clone(&roster));
+        if !roster.asking {
+            connect.settled.clear();
+        }
+        // Linked again: what is done with it from here on is something else.
+        connect.taken_out.take_if(|id| {
+            let mut listed = roster.machines.iter();
+            !roster.asking && listed.any(|one| one.linked.environment_id == *id)
+        });
         for listed in &roster.machines {
             let id = &listed.linked.environment_id;
             let Some(main) = self.server_mut(id) else {
@@ -551,6 +566,7 @@ impl App {
             .filter(|one| !self.connect.moving.contains(&one.environment_id))
             .cloned()
             .collect();
+        self.forget_dropped(&account);
         let mut changed = self.drop_second_ways(&account);
         for one in gone {
             if !self.stays(&one, Goes::SignedOut) {
@@ -583,6 +599,27 @@ impl App {
             self.take_of_account(one, false);
         }
         changed || !come.is_empty()
+    }
+
+    /// What is still kept of machines that went from the account goes with the sign-in.
+    fn forget_dropped(&mut self, account: &Account) {
+        let dropped = std::mem::take(&mut self.connect.dropped);
+        let (over, rest): (Vec<_>, Vec<_>) =
+            { dropped.into_iter() }.partition(|one| self.is_over(account, &one.origin));
+        self.connect.dropped = rest;
+        for one in over {
+            let id = one.environment_id.clone();
+            self.keep(
+                None,
+                move |store| store.forget_dropped(&one),
+                move |app, forgotten, _| {
+                    // Where the files cannot be written it is tried again at the next start.
+                    if let Ok(true) = forgotten {
+                        app.forgets_pages_of(&id);
+                    }
+                },
+            );
+        }
     }
 
     /// Whether this saved server is a machine of a sign-in that is over.
@@ -925,8 +962,10 @@ impl App {
 
     pub(crate) fn in_account(&self, environment_id: &str) -> InAccount {
         let roster = &self.connect.roster;
-        let mut listed = roster.machines.iter();
-        if listed.any(|one| one.linked.environment_id == environment_id) {
+        let mut listed = { roster.machines.iter() }
+            .map(|one| &one.linked.environment_id)
+            .chain(&roster.unusable);
+        if listed.any(|id| id == environment_id) {
             InAccount::Yes
         } else if roster.sign_in.is_some() && roster.problem.is_none() {
             InAccount::No

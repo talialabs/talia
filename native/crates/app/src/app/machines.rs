@@ -392,6 +392,7 @@ impl App {
         self.machines.keep_wished_order();
         // A machine that is reached at other addresses is not trusted any more.
         self.tell_sharing();
+        self.connect.dropped = self.store.dropped();
     }
 
     /// Connects every saved server that has no screen yet: its list is followed while another one
@@ -1225,9 +1226,13 @@ impl App {
         let lost = self
             .lost_with_screen(environment_id)
             .filter(|_| !self.connect.let_go(environment_id));
-        let name = self
-            .screen_of(environment_id)
-            .map(|main| main.environment.clone());
+        let screen = self.screen_of(environment_id);
+        let name = screen.map(|main| main.environment.clone());
+        // One that is switched off has no screen.
+        let name = name.or_else(|| {
+            let mut known = self.machines.known.iter();
+            { known.find(|one| one.environment_id == environment_id) }.map(|one| one.label.clone())
+        });
         self.forget(environment_id, goes, tx);
         let Some(name) = name else {
             return;
@@ -1348,7 +1353,10 @@ impl App {
             // Paired again it starts untrusted.
             self.drop_pull_sharing(environment_id);
             self.removed_here(environment_id);
-            self.forgets_pages_of(environment_id);
+            // What somebody did on another device deletes nothing here: it goes with the sign-in.
+            if goes != Goes::Unlisted {
+                self.forgets_pages_of(environment_id);
+            }
             self.start_here();
         }
         self.sync_forwards();
