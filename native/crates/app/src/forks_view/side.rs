@@ -581,6 +581,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         around.clone(),
         main.sent_players_drawn(),
         main.tall.get(line.key()).copied(),
+        main.links.stamp(line.key()),
     );
     let deps = (
         revision,
@@ -612,7 +613,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         true => "Subagent message",
         false => "Side chat message",
     };
-    let signs = Rc::new(main.attached_signs(look, thread));
+    let signs = Rc::new(main.attached_signs(look, thread, &chat.field));
     let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label(label)

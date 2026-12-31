@@ -12,6 +12,7 @@ use talia_native_parts::button::{Button, IconButton, Size, Variant};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::project_setup_view::icon as project_icon;
 use crate::settings_page::card;
 
 pub const SEARCH: &str = "archive-search";
@@ -188,7 +189,13 @@ fn group(look: &Look, main: &Main, group: &Group, now: Millis) -> El {
         .h(24.0)
         .gap(8.0)
         .items_center()
-        .child(icon(&icons::FOLDER, 14.0).color(look.muted))
+        .child(project_icon::of_archived(
+            look,
+            main,
+            &group.project,
+            &group.title,
+            14.0,
+        ))
         .child(
             text(group.title.clone())
                 .role("heading")

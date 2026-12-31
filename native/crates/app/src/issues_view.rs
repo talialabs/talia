@@ -16,6 +16,7 @@ use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
+use talia_native_client::wire::Project;
 use talia_native_client::workflows::Pull;
 
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Rewriting, Sub, Wording};
@@ -28,6 +29,7 @@ use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
+use crate::project_setup_view::icon as project_icon;
 use crate::saved_views_view;
 
 /// The key of the search field.
@@ -235,11 +237,28 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 
 /// A line of a list; `on`: it has a tick.
 pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
-    let tick = on.map(|on| {
-        el().w(14.0)
-            .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-    });
-    led_entry(look, key, words, on, tick)
+    led_entry(look, key, words, on, on.map(|on| tick(look, on)))
+}
+
+fn tick(look: &Look, on: bool) -> El {
+    el().w(14.0)
+        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
+}
+
+/// A project of this server as such a line, its icon before its name.
+pub(crate) fn project_entry(
+    look: &Look,
+    main: &Main,
+    key: String,
+    project: &Project,
+    on: bool,
+) -> El {
+    let lead = row()
+        .gap(8.0)
+        .items_center()
+        .child(tick(look, on))
+        .child(project_icon::of(look, main, &project.id, 14.0));
+    led_entry(look, key, &project.title, Some(on), Some(lead))
 }
 
 /// A line of a list with `lead`, a tick's place or a sign, before its words.
@@ -627,7 +646,7 @@ fn project_rows(look: &Look, main: &Main) -> Vec<El> {
     rows.extend(shown.into_iter().map(|project| {
         let on = !hidden.contains(&project.id);
         let id = project.id.clone();
-        entry(look, format!("project:{id}"), &project.title, Some(on))
+        project_entry(look, main, format!("project:{id}"), project, on)
             .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_project(&id)))
     }));
     rows

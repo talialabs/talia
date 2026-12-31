@@ -107,9 +107,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             .radius(3.0)
             .fill(color)
     });
-    let picture = app
-        .server_screen(&folder.server)
-        .map(|main| project_icon::of(look, main, &folder.project, 16.0));
+    let picture = project_icon::on(app, look, &folder.server, &folder.project, 16.0);
     let toggled = Arc::clone(folder);
     let menu = key.clone();
     let turned = Arc::clone(folder);
@@ -143,7 +141,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
                 _ => false,
             }
         })
-        .children(picture)
+        .child(picture)
         .child(
             text(name.clone())
                 .font(SMALL_MEDIUM)
