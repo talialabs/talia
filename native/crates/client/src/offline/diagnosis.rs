@@ -52,9 +52,10 @@ pub fn headline(host: &str, failure: &Failure) -> String {
         Cause::Refused => format!("{host}'s tunnel refused the connection"),
         Cause::Timeout => format!("{host} did not answer in time"),
         Cause::Ssh(how) => over_ssh(host, how),
-        // The web app does not know these two.
+        // The web app does not know these three.
         Cause::NoNetwork => over_ssh(host, OverSsh::NoNetwork),
         Cause::NoInternet => "This device seems to have no internet".to_owned(),
+        Cause::Proxy => format!("The proxy set on this device does not lead to {host}"),
     }
 }
 
@@ -161,6 +162,7 @@ pub fn meanwhile(host: &str, failure: &Failure) -> String {
     let words = match (stop.cause, hop(failure), stop.class) {
         (Some(Cause::NoNetwork), ..) => "This device has no network.",
         (Some(Cause::NoInternet), ..) => "No internet here, it seems.",
+        (Some(Cause::Proxy), ..) => "This device's proxy does not lead there.",
         (Some(Cause::Ssh(how)), ..) => match how {
             OverSsh::Away => "SSH does not reach it.",
             OverSsh::Ended => "The SSH connection ended.",

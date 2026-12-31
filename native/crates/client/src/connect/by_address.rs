@@ -70,6 +70,7 @@ pub(crate) async fn pair_by_address(
     let answer = at.token(&http::redeeming(&pairing.code)).await;
     let answer = answer.map_err(|none| match none {
         NoAnswer::Silent => HttpError::Silent,
+        NoAnswer::Proxy(why) => HttpError::Proxy(why),
         NoAnswer::Unreachable(why) => HttpError::Unreachable(pairing.origin.clone(), why),
     })?;
     if !answer.is_yes() {

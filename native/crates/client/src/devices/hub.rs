@@ -289,7 +289,7 @@ async fn post(keys: &Keys, path: &str, body: &str) -> Value {
     let body = Bytes::from(body.to_owned());
     let (status, answer) = match keys.transfer(CHANGE, request, body, true).await {
         Ok(answered) => answered,
-        Err(error @ (HttpError::NotSent(_) | HttpError::Unreachable(..))) => {
+        Err(error @ (HttpError::NotSent(_) | HttpError::Unreachable(..) | HttpError::Proxy(_))) => {
             return json!({"error": error.to_string()});
         }
         // It may have been done.
