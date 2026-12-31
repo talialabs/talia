@@ -1823,7 +1823,11 @@ pub(super) mod tests {
         // What it started has ended.
         assert!(!until_runs(|| false, || false, DECIDES));
         drop(app);
-        assert!(!socket::is_running(&store));
+        let start = Instant::now();
+        while socket::is_running(&store) {
+            assert!(start.elapsed() < DECIDES, "the place is not let go of");
+            std::thread::yield_now();
+        }
         // A start that only looks holds the place for a moment.
         let looks = Cell::new(0);
         let now_and_then = || {
@@ -1845,6 +1849,8 @@ pub(super) mod tests {
         assert!(!wait_while(&tried.app, DECIDES, is_signed_in));
         assert_eq!(looks.get(), 3);
         drop(mark);
+        // Of a watcher that is gone, whoever is signed out hears so too.
+        assert!(wait_for_watcher(&tried.app, DECIDES));
         assert!(wait_while(&tried.app, DECIDES, || false));
     }
 
