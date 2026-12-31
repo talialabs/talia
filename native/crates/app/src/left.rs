@@ -9,6 +9,15 @@ use crate::keys::LAYERS;
 use crate::panel::FLOATING;
 use crate::{composer, corner_view, pane_view};
 
+/// The key of the button that opened a menu, and where it stands.
+#[derive(Clone, Copy)]
+pub(crate) enum Opener {
+    /// In the pane in front.
+    Pane(&'static str),
+    /// Over the window, as the settings.
+    Window(&'static str),
+}
+
 pub(crate) trait Left {
     /// `close` runs when Tab takes the keyboard from this to the page behind, and not when it goes
     /// to something that opened over this. A press elsewhere closes by itself. To be called after
@@ -26,6 +35,10 @@ pub(crate) trait Left {
 
     /// The same, and Escape closes too.
     fn closes(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
+
+    /// The same for a menu, whose Escape gives the keyboard back to the button that opened it, as
+    /// the web app's does (Base UI's `returnFocus`). A keyboard that is elsewhere stays there.
+    fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self;
 
     /// This opens the list with the key `list`, which is now `open`. A press leaves the keyboard
     /// here: Tab and Down then go into the list, and Shift+Tab goes on and closes it. After the
@@ -80,6 +93,28 @@ impl Left for El {
         let escape = close.clone();
         self.closes_when_left(close)
             .on_escape(move |app: &mut App, _: &mut Tx| escape(app))
+    }
+
+    fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self {
+        let own = self.key_ref().map(str::to_owned);
+        let escape = close.clone();
+        self.closes_when_left(close)
+            .on_escape(move |app: &mut App, tx: &mut Tx| {
+                let held = own.as_deref().is_some_and(|own| tx.focus_within(own));
+                let back = held || tx.focused().is_none();
+                escape(app);
+                if !back {
+                    return;
+                }
+                match opener {
+                    Opener::Pane(key) => {
+                        if let Some(main) = app.main() {
+                            pane_view::focus_now(main, tx, key, true);
+                        }
+                    }
+                    Opener::Window(key) => tx.focus(key, true),
+                }
+            })
     }
 
     fn opens_list(
