@@ -4571,6 +4571,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   browser does with `loading="lazy"`; the web app's server makes no smaller copies either. One that nobody comes near is
   never got, and side chats look only at what is on the screen. An answer with several gets them together, where a
   browser goes by each picture.
+- A row says that it is on the screen only once it was drawn: 0.1 s after the thread is here, 0.2 to 0.6 s on a computer
+  that is busy. So a thread that opens at its end asks for the pictures of its last rows as it comes
+  (`get_pictures_at_end`, three at most), as far up as the guessed heights of the rows (`thread::estimate`) say that they
+  are sure to show. Not above a page or a card whose height nobody knows, not where it opens somewhere else (where it was
+  left, at the last message, at a search's find), and not in a pane that has shown no conversation yet. `assets.createUrl`
+  itself never waits behind the thread's data: its answer takes one way there and back.
 - What is got ahead goes by whose line it is (`viewer/ahead.rs`), by the rows of the thread, because the list makes its
   rows half a window ahead only. The web app's list makes them 250 to 375 points ahead, and its pictures with them.
 - From a server on this computer (the way in use is `Kind::Loopback`): the eight nearest above and below, two at a

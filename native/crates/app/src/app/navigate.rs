@@ -228,8 +228,17 @@ impl Main {
         self.navigate.turns = turns.into();
         self.navigate.opened.is_whole = false;
         self.navigate.approvals = approvals;
-        self.open_in_place();
+        let opens = self.open_in_place();
         self.find_place();
+        let State {
+            scroll,
+            place,
+            behind,
+            ..
+        } = &self.navigate;
+        if opens && !behind && scroll.is_none() && place.is_none() {
+            self.get_pictures_at_end();
+        }
         let items = self.thread().map(|thread| Arc::clone(&thread.items));
         if let Some(find) = &mut self.navigate.find
             && !find.words.is_empty()
@@ -452,33 +461,34 @@ impl Main {
 
     /// Once, when the opened thread's rows are there: it opens where the reader left it. Else, with
     /// "Open threads at your last message", its last message of the user goes to the top, if
-    /// something follows it.
-    fn open_in_place(&mut self) {
+    /// something follows it. Whether it opens now, and nothing has asked for another place.
+    fn open_in_place(&mut self) -> bool {
         if !self.navigate.opening || !self.thread().is_some_and(|thread| thread.loaded) {
-            return;
+            return false;
         }
         self.navigate.opening = false;
         self.veil_pages();
         // What a search has asked for goes before it.
         if self.find.jump.is_some() || self.find.target.is_some() {
-            return;
+            return false;
         }
         let left = self.thread_id().and_then(|thread| self.readings.of(thread));
         if let Some(left) = left.map(<[_]>::to_vec) {
             self.navigate.place = Some(left);
-            return;
+            return true;
         }
         if !self.device().on("openThreadsAtLastUserMessage") {
-            return;
+            return true;
         }
         let Some(&at) = self.navigate.turns.last() else {
-            return;
+            return true;
         };
         let replied = { self.rows.get(at + 1..).into_iter().flatten() }
             .any(|entry| !matches!(entry.row, Row::Working { .. } | Row::Thinking { .. }));
         if let Some(entry) = self.rows.get(at).filter(|_| replied) {
             self.navigate.scroll = Some(Scroll::Top(entry.row.key().to_owned()));
         }
+        true
     }
 
     /// These rows are in sight now. Whether the view shows something else for it: while a thread is
