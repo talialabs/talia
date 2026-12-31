@@ -427,6 +427,25 @@ for. A message with a `$` asks for the folder's skills, and its row is drawn ane
 it. Two files of one name in a
 message are told apart by their folders (`file_link::parent_suffixes`).
 
+### From Return to the server's row
+
+- Our own row of a sent message has the server's name for it from the start
+  (`turn-item:message:<id>`, `userTurnItem` in `IdAllocator.ts`). By another name it would be a
+  second element: the row that had begun to unfold was thrown away and the server's put in, two
+  frames later on this machine.
+- The drawing that first shows it lands at once, whoever sent it (`app/news.rs`, `News::hold`).
+- Rune calls the view again within one frame until its lists know how high their new rows are. What
+  a view takes away in its first call is missing in the one that is shown: so what was asked of
+  `News` lasts until the window next hears something (`News::over`). Before, Send and Stop faded
+  over each other for ten frames whenever the turn and the list of threads changed in one frame.
+- The dots come after 300 ms and say "Sending message"; "Waiting to be read" is only said of what the
+  server has.
+- The send button keeps its look until Stop takes its place, in a side chat too: until the server
+  tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
+  On a slow line or while a picture goes up it is dark that long, and takes no press.
+- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
+  flow gets a case there.
+
 ## The terminal
 
 A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
@@ -1370,7 +1389,8 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 
 - The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
   and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
-  this user's processes only, ends when stopped, signed out, removed, or with the app). Every forward of every paired
+  this user's processes only, ends when stopped, signed out, removed, or with the app). A connection made while the server
+  is away waits for it up to 10 s, then goes over the way there is by then. Every forward of every paired
   server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
 - A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
 - What fills the context: the parts under "Context", closed at first.
@@ -3617,6 +3637,29 @@ thread and the width of the list stay.
     be the tunnel's outer end. The web app takes it for the machine.
   - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
     it cannot be reached.
+- The closed notice has a few words of the reason also while it is tried again (`diagnosis::meanwhile`). They name
+  the kind of failure and not its details, so they stay the same from one attempt to the next. The hover card of a
+  row has them too.
+- This computer's own network can be why (`app/internet.rs`, `client/src/internet.rs`). No request is made to find
+  out; `transport::open_to_cut` notes what came of each connection that the app makes anyway:
+  - **No network:** the system says so, and this computer has no number in any (`transport::leads_out`). The system goes
+    by the way to the internet: with a number, or with a machine at home connected, it counts as "no internet". Numbers
+    of bridges without a card beneath (Docker, libvirt) and Tailscale's do not count; those of another VPN do.
+  - **No internet:** Talia Connect and the list of releases both did not answer within eleven minutes, and nothing on the
+    internet answered since. It says "seems". A person's own machines never show it, however many are silent: they may
+    be off. So it is seldom said: only with a sign-in at Talia's own Talia Connect and where releases are looked for.
+    The list is asked every ten minutes, so the words stay through a long outage.
+  - An answer counts from anywhere, also a refusal or a certificate that is not taken. A silence counts only where
+    the caller names itself as a `Witness` (`Trust::asking`): pictures and icons in a thread do not.
+  - The first answer ends it, and so do another network, a sleep and the time. Only an answer has machines tried, at
+    most once in a minute, also when the words ran out before it: those that the internet was blamed for and those over
+    SSH, and none that was given up.
+  - A machine that is connected over more than the home network proves that there is internet, but not in the first
+    16 seconds after the network went. SSH is no proof and is not blamed on the internet: nobody knows where it leads.
+  - It takes the place of a failure that is a silence (`Failure::of_the_network`), never of an answer. This computer's
+    own server is left out, and as far as "no internet" goes a machine with neither a public address nor Talia Connect.
+  - It is said once for all machines: in the sidebar's line, or on the page of environments over the map
+    or the list, where the line of the sidebar is not shown. A row has its headline alone.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
   in no `Debug`, and in nothing that is copied.
 - "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the
@@ -6183,6 +6226,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 
 - The order, how long each way gets and what a failure of one says about the others are upstream's
   (`connection/routes.ts`, `connectOverRoutes`), and `tests/upstream/routes.mjs` runs that code.
+  One change of it is newer than the pin: once a farther address has answered, one at home that is silent has 100 ms
+  left of its 500 (`GRACE`; an SSH way or the account counts as no answer). The script puts it into the pin's driver.
 - The client's one worker for a machine chooses the way; the app only says which there are, in their
   order (`Action::Ways`, all of them each time), and reads which one is used (`View::way`). So there is
   one screen and one set of drafts, whichever way it goes. `App::tell_ways` compares what is saved with

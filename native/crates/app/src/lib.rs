@@ -563,6 +563,11 @@ fn host_in(
         if notify {
             app.settle_browser();
         }
+        // Only the app itself: a test says what its connections show.
+        if notify {
+            app.internet.heard = talia_native_client::internet::Internet::of_this_program();
+            app.internet.in_a_network = talia_native_client::transport::is_in_a_network;
+        }
         app.web_engine = notify.then(web_engine::machine).flatten();
         app.sweep_pages();
         app.pages_here = notify;
