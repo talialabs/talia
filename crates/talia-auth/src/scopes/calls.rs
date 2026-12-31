@@ -59,7 +59,7 @@ fn opens_a_webhook(method: &str, payload: &Value) -> bool {
         "scheduledTasks.rotateWebhookToken" => true,
         "scheduledTasks.upsert" => {
             let kind = payload.pointer("/schedule/type").and_then(Value::as_str);
-            !matches!(kind, Some("interval" | "fixed_time"))
+            !matches!(kind, Some("interval" | "fixed_time" | "once"))
         }
         "scheduledTasks.setEnabled" => payload.get("enabled") != Some(&Value::Bool(false)),
         _ => false,

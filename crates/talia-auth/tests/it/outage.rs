@@ -717,6 +717,10 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
             json!({ "schedule": { "type": "fixed_time", "timeOfDay": "02:30" } }),
         ),
         (
+            "scheduledTasks.upsert",
+            json!({ "schedule": { "type": "once", "runAt": "2027-01-01T09:00:00.000Z" } }),
+        ),
+        (
             "scheduledTasks.setEnabled",
             json!({ "id": "one", "enabled": false }),
         ),
