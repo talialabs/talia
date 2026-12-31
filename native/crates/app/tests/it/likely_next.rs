@@ -426,6 +426,13 @@ fn eight_of_those_that_wait_come_and_five_with_the_others() {
         }
         let newest: Vec<_> = (0..10).rev().map(|it| format!("more-{it}")).collect();
         assert_eq!(came, newest[..most], "{state:?}");
+        // Nor when the client has let the last one go.
+        hears(&mut runtime, |view| view.beside = Arc::default());
+        told(&mut runtime, |shell| {
+            news(shell, "t2", ThreadState::Working)
+        });
+        passes(&mut runtime, 2_000.0);
+        assert_eq!(asked(&runtime).last(), Some(&vec![]), "{state:?}");
     }
 }
 

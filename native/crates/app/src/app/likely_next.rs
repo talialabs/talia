@@ -150,12 +150,16 @@ enum Course {
     GivesWay,
 }
 
-/// Of one machine, those that are most likely opened next, the likeliest first. `hidden`: only those
-/// that wait for the person.
-fn likeliest<'a>(shell: &'a ShellView, shown: &HashSet<&str>, hidden: bool) -> Vec<&'a ThreadRow> {
+/// Of one machine, those that are most likely opened next, the likeliest first, without those on the
+/// screen. `hidden`: only those that wait for the person.
+fn likeliest<'a>(
+    shell: &'a ShellView,
+    on_screen: &HashSet<&str>,
+    hidden: bool,
+) -> Vec<&'a ThreadRow> {
     let mut rows: Vec<(u8, &ThreadRow)> = { shell.threads.iter() }
         // One that works is another again a moment later.
-        .filter(|row| row.listed && row.section == Section::Active && !shown.contains(&*row.id))
+        .filter(|row| row.listed && row.section == Section::Active && !on_screen.contains(&*row.id))
         .filter_map(|row| {
             let rank = match row.state {
                 ThreadState::NeedsApproval | ThreadState::NeedsInput => 0,
@@ -323,7 +327,11 @@ impl App {
             for row in shell.threads.iter().filter(|row| whole.contains(&*row.id)) {
                 machine.tried.insert(row.id.clone(), state_of(row));
             }
-            let left: Vec<&ThreadRow> = { likeliest(shell, &shown, hidden).into_iter() }
+            // One that was brought is still beside them for a moment. It keeps its place, or one more
+            // than the most would move up.
+            let on_screen = screen.threads_on_screen().map(|one| &*one.id).collect();
+            let left: Vec<&ThreadRow> = { likeliest(shell, &on_screen, hidden).into_iter() }
+                .filter(|row| !shown.contains(&*row.id))
                 .filter(|row| machine.tried.get(&row.id) != Some(&state_of(row)))
                 .collect();
             let quick = left.iter().find(|row| !machine.slow.contains(&row.id));
