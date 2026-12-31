@@ -361,8 +361,10 @@ fn nothing_is_paired_directly_while_talia_connect_is_out() {
         let button = "route-direct:http://192.168.1.20:3773";
         let mut all = runtime.elements().into_iter();
         let button = all.find(|one| one.key.as_deref() == Some(button));
-        assert_eq!(button.expect("the button").disabled, is_out, "{scene}");
-        assert_eq!(says(&runtime, "Talia Connect cannot be reached"), is_out);
+        let button = button.expect("the button");
+        assert_eq!(button.disabled, is_out, "{scene}");
+        let why = button.help.as_deref().expect("its help");
+        assert_eq!(why.starts_with("Talia Connect cannot be reached"), is_out);
     }
 }
 
