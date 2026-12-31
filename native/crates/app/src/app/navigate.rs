@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rune::{ScrollAnchor, ScrollPos, TextEdit, WakeKey};
+use talia_native_client::Follow;
 use talia_native_client::earlier::{Earlier, Place};
 use talia_native_client::navigate::{self, Found, Hit, Start};
 use talia_native_client::requests::Reply;
@@ -108,6 +109,12 @@ pub struct Find {
     stale: bool,
     /// The request under way only counts anew.
     quiet: bool,
+    /// The hit is there, and how many there are is not known yet.
+    counting: bool,
+    /// How far "next" and "previous" were pressed meanwhile.
+    pending: i64,
+    /// The stream that answers, to be given up when nobody waits for it any more.
+    follow: Option<u64>,
 }
 
 impl Find {
@@ -129,6 +136,9 @@ impl Find {
             items: None,
             stale: false,
             quiet: false,
+            counting: false,
+            pending: 0,
+            follow: None,
         }
     }
 
@@ -139,6 +149,8 @@ impl Find {
             String::new()
         } else if self.failed {
             "Search failed".to_owned()
+        } else if self.counting {
+            "Counting…".to_owned()
         } else if let Some(found) = &self.found {
             navigate::count_label(self.index, found.total_matches)
         } else {
@@ -184,6 +196,7 @@ impl Main {
         let thread = self.thread_id().map(str::to_owned);
         if self.navigate.thread != thread {
             self.navigate.thread = thread;
+            self.find_give_up();
             self.navigate.find = None;
             self.navigate.hover = None;
             self.navigate.scroll = None;
@@ -608,6 +621,7 @@ impl Main {
     }
 
     pub fn close_find(&mut self) {
+        self.find_give_up();
         if self.navigate.find.take().is_some() {
             self.refold();
         }
@@ -634,6 +648,8 @@ impl Main {
         if words == find.words {
             return find.due;
         }
+        self.find_give_up();
+        let find = self.navigate.find.as_mut()?;
         find.words = words;
         find.start = start;
         find.offset = 0;
@@ -677,12 +693,28 @@ impl Main {
         None
     }
 
+    /// Nobody waits any longer for what was asked: the server may stop.
+    fn find_give_up(&mut self) {
+        let Some(find) = self.navigate.find.as_mut() else {
+            return;
+        };
+        find.counting = false;
+        find.pending = 0;
+        if let Some(follow) = find.follow.take() {
+            self.unfollow(follow);
+        }
+    }
+
     /// Asks the server. `moves` brings the answered hit into sight.
     fn find_ask(&mut self, moves: bool) {
+        self.find_give_up();
         let provider = self
             .thread_row()
             .map(|row| row.selection.instance_id.clone());
         let thread = self.thread_id().map(str::to_owned);
+        // Without a connection a call says so at once, and a stream would wait for one.
+        let streams = self.server_config().value()["threadFindProgressive"] == true
+            && matches!(self.view.connection, Connection::Connected { .. });
         let (Some(thread), Some(find)) = (thread, self.navigate.find.as_mut()) else {
             return;
         };
@@ -703,39 +735,88 @@ impl Main {
             find.start.as_ref(),
             find.offset,
         );
-        self.call(call, move |main, answer| {
-            let items = main.thread().map(|thread| Arc::clone(&thread.items));
-            if main.navigate.thread.as_deref() != Some(&*thread) {
-                return;
-            }
-            let Some(find) = main.navigate.find.as_mut() else {
-                return;
-            };
-            if find.number != number {
-                return;
-            }
-            find.searching = false;
-            let found = answer.ok().and_then(|answer| navigate::found(&answer));
-            let Some(found) = found else {
-                // A count that failed behind the user's back leaves what is there.
-                if moves {
-                    find.failed = true;
-                    find.found = None;
+        if !streams {
+            self.call(call, move |main, answer| {
+                let found = answer.ok().and_then(|answer| navigate::found(&answer));
+                main.find_answered(&thread, number, moves, found);
+            });
+            return;
+        }
+        let follow = Follow::always(navigate::FIND_STREAM, call.payload);
+        let follow = self.follow(follow, move |main, news| match news {
+            // Asked anew over another connection: what comes takes the place of what came.
+            News::Again => {}
+            News::Values(values) => {
+                for value in &values {
+                    main.find_answered(&thread, number, moves, navigate::found(value));
                 }
-                return;
-            };
-            find.items = items;
-            find.index = found.active_index;
-            find.hit.clone_from(&found.hit);
-            find.found = Some(found);
-            // A quiet count, asked because a page of older turns came, leaves a way that is
-            // still being gone: a hit far back takes several pages.
-            find.reveal = (moves || find.reveal) && find.hit.is_some();
-            if find.hit.is_none() {
-                find.row = None;
             }
-            main.find_reveal();
+            News::Ended(_) => {
+                let find = main.navigate.find.as_mut();
+                if let Some(find) = find.filter(|find| find.number == number) {
+                    find.follow = None;
+                    // It ended before it had counted.
+                    if find.searching {
+                        main.find_answered(&thread, number, moves, None);
+                    }
+                }
+            }
         });
+        if let Some(find) = self.navigate.find.as_mut() {
+            find.follow = Some(follow);
+        }
+    }
+
+    /// An answer to the request `number` in `thread`; none when it failed. A stream answers twice:
+    /// with the first hit, which is gone to, and with the count.
+    fn find_answered(&mut self, thread: &str, number: u64, moves: bool, found: Option<Found>) {
+        let items = self.thread().map(|thread| Arc::clone(&thread.items));
+        if self.navigate.thread.as_deref() != Some(thread) {
+            return;
+        }
+        let Some(find) = self.navigate.find.as_mut() else {
+            return;
+        };
+        if find.number != number {
+            return;
+        }
+        let counted = found.as_ref().is_none_or(|one| one.complete != Some(false));
+        // A count that is asked for behind the user's back shows only when it is whole.
+        if !counted && !moves {
+            return;
+        }
+        // The hit that was gone to ahead of this count: the reader may have scrolled on since.
+        let went = std::mem::replace(&mut find.counting, !counted)
+            && found.as_ref().is_some_and(|found| found.hit == find.hit);
+        let pending = if counted {
+            find.searching = false;
+            std::mem::take(&mut find.pending)
+        } else {
+            find.pending
+        };
+        let Some(found) = found else {
+            // A count that failed behind the user's back leaves what is there.
+            if moves {
+                find.failed = true;
+                find.found = None;
+            }
+            return;
+        };
+        find.items = items;
+        find.index = found.active_index;
+        find.hit.clone_from(&found.hit);
+        find.found = Some(found);
+        // A quiet count, asked because a page of older turns came, leaves a way that is
+        // still being gone: a hit far back takes several pages.
+        find.reveal = ((moves && !went) || find.reveal) && find.hit.is_some();
+        if find.hit.is_none() {
+            find.row = None;
+        }
+        if pending == 0 {
+            self.find_reveal();
+        } else {
+            self.find_go_by(pending);
+        }
     }
 
     /// Goes to the hit after or before. Returns true when there was something to step from.
@@ -747,9 +828,26 @@ impl Main {
         if !find.steps() {
             return false;
         }
-        let Some(found) = &find.found else {
-            return false;
+        if find.counting {
+            // The count says where that is.
+            find.pending += delta;
+            return true;
+        }
+        self.find_go_by(delta);
+        true
+    }
+
+    /// Goes `delta` hits on from the one that is shown.
+    fn find_go_by(&mut self, delta: i64) {
+        let Some(find) = self.navigate.find.as_mut() else {
+            return;
         };
+        let Some(found) = &find.found else {
+            return;
+        };
+        if found.total_matches == 0 {
+            return;
+        }
         let next = navigate::step_index(find.index, found.total_matches, delta);
         find.number += 1;
         // Behind a request that is under way the steps add up.
@@ -760,7 +858,7 @@ impl Main {
             find.hit = Some(hit);
             find.reveal = true;
             self.find_reveal();
-            return true;
+            return;
         }
         if find.searching {
             find.offset += delta;
@@ -772,7 +870,6 @@ impl Main {
             find.offset = delta;
         }
         self.find_ask(true);
-        true
     }
 
     /// Asks again after a search that failed.
