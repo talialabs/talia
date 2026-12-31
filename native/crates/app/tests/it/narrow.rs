@@ -1051,6 +1051,21 @@ fn nothing_over(scene: &str, runtime: &Runtime<App>, outer: &str) {
     }
 }
 
+/// How wide the words are drawn that begin so, in what has the key `outer`.
+fn words_in(scene: &str, runtime: &Runtime<App>, outer: &str, begins: &str) -> f32 {
+    let all = runtime.elements();
+    let held = { all.iter() }
+        .find(|one| !one.exiting && one.key.as_deref() == Some(outer))
+        .unwrap_or_else(|| panic!("no {outer} in {scene}"));
+    let words = { within(&all, &held.path).into_iter() }.find(|one| {
+        let text = one.text.as_deref();
+        one.role == "text" && text.is_some_and(|text| text.starts_with(begins))
+    });
+    words
+        .unwrap_or_else(|| panic!("no {begins:?} in {scene}"))
+        .rect[2]
+}
+
 #[test]
 fn words_and_buttons_keep_apart_in_the_smallest_window() {
     for (scene, outer) in [
@@ -1061,6 +1076,15 @@ fn words_and_buttons_keep_apart_in_the_smallest_window() {
         ("read-aloud", "read-bar"),
     ] {
         nothing_over(scene, &smallest(scene), outer);
+    }
+    // Words that are cut to almost nothing lie over nothing either.
+    for (scene, outer, begins, least) in [
+        ("linked-thread", "linked-bar", "On ", 90.0),
+        ("appearance-import", "theme-drop", "Drop ", 120.0),
+        ("read-aloud", "read-bar", "Reading aloud", 80.0),
+    ] {
+        let wide = words_in(scene, &smallest(scene), outer, begins);
+        assert!(wide >= least, "{scene}: {begins:?} has {wide} points");
     }
     let runtime = smallest("settings-tools-attention");
     let all = runtime.elements();
