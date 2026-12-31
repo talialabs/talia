@@ -4,7 +4,7 @@
 //! not of one machine are about "All environments" until one is picked: what is changed there is
 //! changed on every connected server (`app/everywhere.rs`).
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::find;
 

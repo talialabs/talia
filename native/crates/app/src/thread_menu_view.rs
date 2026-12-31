@@ -100,7 +100,7 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
         .w(220.0)
 }
 
-fn icon(item: Item) -> Option<&'static Icon> {
+fn sign_of(item: Item) -> Option<&'static Icon> {
     Some(match item {
         Item::NewSideChat => &icons::MESSAGES,
         Item::Find => &icons::SEARCH,
@@ -200,7 +200,7 @@ fn header_item(
         .danger(item == Item::Delete)
         // Once is enough.
         .aria_disabled(!entry.enabled || item == Item::Delete && main.is_deleting(&thread.id));
-    if let Some(icon) = icon(item) {
+    if let Some(icon) = sign_of(item) {
         drawn = drawn.icon(icon);
     }
     if main.session_denies_operate() && rules::requires_operate(item) {
