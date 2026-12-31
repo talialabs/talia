@@ -113,13 +113,20 @@ struct Line {
 
 fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
     let key = line.key.clone();
+    // What is seen in the row, said too: how it stands, and its time.
+    let verb = line.verb.as_ref().map(|(verb, _)| verb.as_str());
+    let label = [Some(line.name.as_str()), line.note.as_deref(), verb]
+        .into_iter()
+        .chain([line.time.as_deref()])
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
     let base = row()
         .key(format!("workflow-{}", line.key))
         .role("button")
         .focusable(true)
         .checked(picked)
-        .label(line.name.clone())
-        .checked(picked)
+        .label(label)
         .h(30.0)
         .pl(if line.sub { 26.0 } else { 4.0 })
         .pr(8.0)

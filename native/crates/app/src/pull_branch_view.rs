@@ -327,6 +327,22 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
     )
 }
 
+const WORKS: &str = "Working...";
+const REVERTS: &str = "Revert asked for";
+
+/// How wide a small button is that may say each of these, in the font and size that are set.
+fn room(look: &Look, says: &[&str]) -> f32 {
+    let (bounds, kit) = (Size::Xs.bounds(), &look.kit);
+    let font = rune::tok::TextStyle {
+        size: kit.text_size(bounds.words),
+        line_height: 0.0,
+        ..kit.ty.ui_medium
+    };
+    let wide = |words: &&str| rune::text::measure(words, &[], font, None).0;
+    let words = says.iter().map(wide).fold(0.0, f32::max);
+    words.ceil() + 2.0 * bounds.pad + 1.0
+}
+
 /// The rest of what can be done with it (`PullRequestActionsMenu`): copying, closing and so on.
 pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let shown = main.shown_pull()?;
@@ -361,21 +377,23 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
         })
         .key("pull-copy-link");
     let offered = [
-        ("draft", "Convert to draft", "", 0.0),
-        ("close", "Close", "Confirm close?", 132.0),
-        ("reopen", "Reopen", "", 0.0),
-        ("revert", "Revert changes", "Confirm revert?", 140.0),
-        (
-            "delete-branch",
-            "Delete branch",
-            "Confirm delete branch?",
-            188.0,
-        ),
+        ("draft", "Convert to draft", ""),
+        ("close", "Close", "Confirm close?"),
+        ("reopen", "Reopen", ""),
+        ("revert", "Revert changes", "Confirm revert?"),
+        ("delete-branch", "Delete branch", "Confirm delete branch?"),
     ];
+    let room = |action: &str, words: &str, again: &str| match action {
+        // One that asks nothing is as wide as what it says.
+        _ if again.is_empty() => 0.0,
+        "revert" => room(look, &[words, again, WORKS, REVERTS]),
+        _ => room(look, &[words, again, WORKS]),
+    };
     let mut question = None;
     let buttons: Vec<El> = { offered.into_iter() }
         .filter(|(action, ..)| main.pull_may_write() && pull_review::can_perform(detail, action))
-        .map(|(action, words, again, room)| {
+        .map(|(action, words, again)| {
+            let room = room(action, words, again);
             let armed = !again.is_empty() && main.pull_branch_asks(action);
             if armed && question.is_none() {
                 let head = &detail.head_branch;
@@ -404,8 +422,8 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             }
             let sent = main.pull_action_sent(&drawn, action);
             let words = match () {
-                () if running == Some(action) => "Working...",
-                () if sent => "Revert asked for",
+                () if running == Some(action) => WORKS,
+                () if sent => REVERTS,
                 () if armed => again,
                 () => words,
             };
