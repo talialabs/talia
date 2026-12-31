@@ -98,7 +98,10 @@ impl Web for Net {
                 sender.send_request(request).await.map_err(unreachable)
             };
             let answer = tokio::time::timeout(PATIENCE, asked).await;
-            let mut answer = answer.map_err(unreachable)??;
+            let mut answer = answer.map_err(|_| match self.trust.gave_up(&url) {
+                Some(_) => Trouble::Proxy,
+                None => Trouble::Unreachable,
+            })??;
             if answer.status().is_redirection() {
                 let to = answer.headers().get(header::LOCATION);
                 let to = to.and_then(|to| to.to_str().ok());

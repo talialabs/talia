@@ -111,6 +111,12 @@ impl HttpError {
             None => Self::Unreachable(origin.to_owned(), error.to_string()),
         }
     }
+
+    /// Nothing came from `address` in the time there was. Asked at once.
+    pub(crate) fn late(address: &str, trust: &Trust) -> Self {
+        let why = { Url::parse(address).ok() }.and_then(|url| trust.gave_up(&url));
+        why.map_or(Self::Silent, |error| Self::unopened(address, &error))
+    }
 }
 
 /// The body of an answer that says yes.
@@ -191,7 +197,7 @@ async fn send_whole(
     };
     tokio::time::timeout(patience, answer)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| HttpError::late(url.as_str(), trust))?
 }
 
 fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, HttpError> {
@@ -273,7 +279,7 @@ pub(crate) async fn served_media(
     };
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| keys.late())?
 }
 
 /// Whether the server says to get a picture where the host has it: it has no login there.
@@ -326,7 +332,7 @@ async fn from_web(
     };
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| HttpError::late(address, trust))?
 }
 
 /// A video or a sound on the web that an answer names, to be read as it comes: asked for and
@@ -338,7 +344,7 @@ pub(crate) async fn foreign_file(
     let asked = web_answer(address, trust, "*/*", MOST_HOPS, false);
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| HttpError::late(address, trust))?
 }
 
 /// The head of an answer of the web that says yes, after at most so many `hops`; its body is still
@@ -412,7 +418,7 @@ pub(crate) async fn file_up_to(
     let request = Request::builder().uri(path);
     let answer = tokio::time::timeout(PATIENCE, keys.request(request, Bytes::new(), false))
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| keys.late())?
         .map_err(|error| match error {
             Unanswered::NotSent(why) => HttpError::NotSent(why),
             Unanswered::Lost(why) => HttpError::Unreachable(keys.origin(), why),

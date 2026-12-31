@@ -164,3 +164,24 @@ pub(super) async fn ask(
         Err(error) => Err(failed(&error)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::failure::Cause;
+    use crate::proxy::Proxies;
+
+    /// The third is still asked when the time is over.
+    #[tokio::test(start_paused = true)]
+    async fn silent_proxies_are_no_outage_of_the_service() {
+        let trust = Proxies::of_silent_ones(3);
+        trust.lead("service.example.com", &[([192, 0, 2, 7], 443).into()]);
+        let began = tokio::time::Instant::now();
+        let address = "https://service.example.com/v1/machines";
+        let asked = ask(&trust, Method::GET, address, By::Nobody, Sent::Nothing).await;
+        assert!(began.elapsed() >= PATIENCE);
+        let refusal = asked.err().expect("nobody answers").of_service();
+        assert!(refusal.words.contains("proxy"), "{}", refusal.words);
+        assert_eq!(refusal.stop.cause, Some(Cause::Proxy));
+    }
+}

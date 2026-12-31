@@ -1048,7 +1048,7 @@ impl Keys {
         let opening = self.upgrade(&address, packed);
         let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
             .await
-            .unwrap_or_else(|_| Err(Unopened::Failed(silent())));
+            .unwrap_or_else(|_| Err(Unopened::Failed(self.nobody_answered(pass.origin()))));
         if let (Way::ByKey(by_key), Opens::ByKey(pass), Err(Unopened::SignIn(_))) =
             (&route.way, &pass, &opened)
         {
@@ -1208,14 +1208,28 @@ impl Keys {
         };
         tokio::time::timeout(CHECK_PATIENCE, checking)
             .await
-            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.into())))
+            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::late(origin, &trust).into())))
+    }
+
+    /// Why it did not answer in the time there was: the server, or this computer's proxy. Asked at once.
+    pub(crate) fn late(&self) -> HttpError {
+        HttpError::late(&self.origin(), &self.way().trust(&self.trust))
+    }
+
+    /// The same of an address that the server was asked at.
+    fn nobody_answered(&self, origin: &str) -> Failure {
+        match HttpError::late(origin, &self.way().trust(&self.trust)) {
+            HttpError::Silent => silent(),
+            why => why.into(),
+        }
     }
 
     /// Asks the server who it is, and nothing else. It is the one of this session.
     pub(crate) async fn who_is_there(&self) -> Result<Environment, Unopened> {
         let origin = self.origin();
         let checked = tokio::time::timeout(CHECK, self.checked(&origin)).await;
-        let checked = checked.unwrap_or_else(|_| Err(Unopened::Failed(silent())));
+        let checked =
+            checked.unwrap_or_else(|_| Err(Unopened::Failed(self.nobody_answered(&origin))));
         checked.map(|(_, environment, _)| environment)
     }
 
@@ -1518,7 +1532,7 @@ impl Keys {
         };
         tokio::time::timeout(patience, exchange)
             .await
-            .map_err(|_| HttpError::Silent)?
+            .map_err(|_| self.late())?
     }
 
     /// A socket at a path of the server's, with the token where `signed` (a ticket in the path
