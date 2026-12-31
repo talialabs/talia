@@ -483,8 +483,11 @@ fn it_is_no_higher_than_it_may_be_and_scrolls_there() {
     change(&mut runtime, |page| page.high = 120.0);
     let [_, y, _, high] = found(&runtime, "panel").rect;
     assert!((high - 120.0).abs() < 0.02, "{high}");
-    runtime.update(|_, tx| tx.focus("radio.not", true));
+    // Only a key scrolls: Rune's `Tx::focus` leaves the list where it is.
+    runtime.update(|_, tx| tx.focus("plain", true));
     rest(&mut runtime);
+    stroke(&mut runtime, Key::End);
+    assert_eq!(held(&runtime).as_deref(), Some("radio.not"));
     let [_, top, _, tall] = found(&runtime, "radio.not").rect;
     assert!(
         top >= y && top + tall <= y + high,
