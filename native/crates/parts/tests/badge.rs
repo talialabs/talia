@@ -2,6 +2,7 @@
 //! own badge and refurnish's key in a browser: `tests/web/badges.json`, written by
 //! `tools/parts-video/web-badges.mjs`.
 
+use rune::a11y::Role;
 use rune::{App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Runtime, col, row};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
@@ -217,7 +218,7 @@ fn a_badge_has_the_colours_of_the_web_apps() {
         for (name, tone) in [
             ("plain", Tone::Plain),
             ("tone", Tone::Of(hex(&web["tone"]))),
-            ("label", Tone::Label(hex(&web["label"]))),
+            ("label", Tone::Label(Some(hex(&web["label"])))),
         ] {
             change(&mut runtime, |page| {
                 page.badge = Badge::new("Draft").tone(tone);
@@ -230,6 +231,13 @@ fn a_badge_has_the_colours_of_the_web_apps() {
             let words = words_of(&runtime, "Draft").text_color.expect("a colour");
             alike(words, color(&should["words"]), ground, &what);
         }
+        // A label without a colour looks as the plain one.
+        change(&mut runtime, |page| {
+            page.badge = Badge::new("Draft").tone(Tone::Label(None));
+        });
+        let fill = found(&runtime, "badge").fill;
+        let should = color(&web[theme]["plain"]["fill"]);
+        alike(fill, should, runtime.state.ground, theme);
         // With a line there is no ground, and the words are those of the plain one.
         change(&mut runtime, |page| {
             page.badge = Badge::new("Draft").tone(Tone::Outline);
@@ -247,13 +255,14 @@ fn a_badge_has_the_colours_of_the_web_apps() {
 #[test]
 fn only_a_label_from_outside_is_cut() {
     let mut runtime = window("light", "paint");
-    let label = Tone::Label(Color::srgb_u8(192, 32, 96));
-    change(&mut runtime, |page| {
-        page.badge = Badge::new(LONG).tone(label);
-    });
-    let (badge, words) = (found(&runtime, "badge"), words_of(&runtime, LONG));
-    assert_eq!(badge.rect[2], 160.0);
-    assert!(words.text_cut && right(&words) <= right(&badge) - 3.9);
+    for color in [None, Some(Color::srgb_u8(192, 32, 96))] {
+        change(&mut runtime, |page| {
+            page.badge = Badge::new(LONG).tone(Tone::Label(color));
+        });
+        let (badge, words) = (found(&runtime, "badge"), words_of(&runtime, LONG));
+        assert_eq!(badge.rect[2], 160.0, "{color:?}");
+        assert!(words.text_cut && right(&words) <= right(&badge) - 3.9);
+    }
 
     // With less room than that, it is as wide as there is room.
     change(&mut runtime, |page| page.room = 90.0);
@@ -303,42 +312,78 @@ fn a_key_has_the_look_of_the_tooltips() {
     }
 }
 
-/// What is drawn on each key, and what a screen reader says of them all.
-fn said(runtime: &mut Runtime<Page>, binding: &str) -> (Vec<String>, String) {
-    change(runtime, |page| page.keys = Keys::of(binding));
-    let keys = found(runtime, "keys");
-    let caps = within(runtime, "keys").len();
-    let from = keys.rect[1];
-    let drawn: Vec<String> = runtime
-        .elements()
-        .into_iter()
-        .filter(|one| one.rect[1] >= from)
-        .filter_map(|one| one.text)
-        .collect();
-    assert_eq!(drawn.len(), caps, "{binding}");
-    (drawn, keys.label.expect("what is said of them"))
+/// What a screen reader comes by: each thing's role and words.
+fn heard(runtime: &Runtime<Page>) -> Vec<(Role, String)> {
+    let nodes = runtime.accessibility_tree().nodes.into_iter();
+    nodes
+        .filter_map(|(_, node)| {
+            let words = node.label().or_else(|| node.value())?.to_owned();
+            Some((node.role(), words)).filter(|(_, words)| !words.is_empty())
+        })
+        .collect()
 }
 
 #[test]
-fn a_binding_is_drawn_as_its_keys() {
+fn a_binding_is_drawn_as_its_keys_and_heard_once() {
     let mut runtime = window("light", "paint");
-    for (binding, caps, name) in [
-        ("⇧⌘N", &["⇧", "⌘", "N"][..], "Shift Command N"),
-        ("⌃⌥←", &["⌃", "⌥", "←"], "Control Option Left"),
-        ("⌘Enter", &["⌘", "Enter"], "Command Enter"),
-        ("⌘+", &["⌘", "+"], "Command +"),
-        ("Ctrl+Shift+N", &["Ctrl", "Shift", "N"], "Ctrl Shift N"),
-        ("Ctrl++", &["Ctrl", "+"], "Ctrl +"),
-        ("Esc", &["Esc"], "Esc"),
-        ("+", &["+"], "+"),
+    for (caps, name) in [
+        (&["⇧", "⌘", "N"][..], "Shift Command N"),
+        (&["⌃", "⌥", "←"], "Control Option Left"),
+        (&["⌘", "Enter"], "Command Enter"),
+        (&["⌘", "↵"], "Command Enter"),
+        (&["⌘", "⌫"], "Command Delete"),
+        (&["Ctrl", "Shift", "N"], "Ctrl Shift N"),
+        (&["Ctrl", "+"], "Ctrl Plus"),
+        (&["Esc"], "Esc"),
+        // In a narrow row a whole binding stands in one cap, and is said as the same keys.
+        (&["⇧⌘N"], "Shift Command N"),
+        (&["⌘+"], "Command Plus"),
+        (&["Ctrl+Shift+N"], "Ctrl Shift N"),
+        (&["Ctrl++"], "Ctrl Plus"),
+        (&["+"], "Plus"),
     ] {
-        let (drawn, spoken) = said(&mut runtime, binding);
-        assert_eq!(drawn, caps, "{binding}");
-        assert_eq!(spoken, name, "{binding}");
+        change(&mut runtime, |page| {
+            page.keys = Keys::new(caps.iter().copied());
+        });
+        let from = found(&runtime, "keys").rect[1];
+        let drawn: Vec<String> = { runtime.elements().into_iter() }
+            .filter(|one| one.rect[1] >= from)
+            .filter_map(|one| one.text)
+            .collect();
+        assert_eq!(drawn, caps, "{name}");
+        assert_eq!(within(&runtime, "keys").len(), caps.len(), "{name}");
+        // The badge beside them is words, and the keys one picture with nothing in it.
+        let heard = heard(&runtime);
+        let keys: Vec<_> = { heard.iter() }
+            .filter(|(role, _)| *role == Role::Image)
+            .collect();
+        assert_eq!(keys, [&(Role::Image, name.to_owned())], "{heard:?}");
+        assert!(heard.iter().any(|(_, words)| words == "Draft"), "{heard:?}");
+        let again = |words: &String| caps.contains(&words.as_str());
+        let twice = { heard.iter() }.any(|(role, words)| *role != Role::Image && again(words));
+        assert!(!twice, "{name}: {heard:?}");
     }
-    // In a narrow row it stands in one cap, and is said as the same keys.
-    change(&mut runtime, |page| page.keys = Keys::new(["⇧⌘N"]));
-    assert_eq!(within(&runtime, "keys").len(), 1);
-    let name = found(&runtime, "keys").label;
-    assert_eq!(name.as_deref(), Some("Shift Command N"));
+}
+
+/// What the pointer shows once it has rested on these words.
+fn help_on(runtime: &mut Runtime<Page>, words: &str) -> Option<String> {
+    let [x, y, wide, high] = words_of(runtime, words).rect;
+    runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+    for _ in 0..60 {
+        runtime.frame(1.0 / 60.0);
+    }
+    runtime.help_tooltip().map(|(words, _)| words.to_owned())
+}
+
+#[test]
+fn a_label_that_is_cut_shows_its_whole_name_to_the_pointer() {
+    for color in [None, Some(Color::srgb_u8(192, 32, 96))] {
+        for (words, help) in [("bug", None), (LONG, Some(LONG))] {
+            let mut runtime = window("light", "paint");
+            change(&mut runtime, |page| {
+                page.badge = Badge::new(words).tone(Tone::Label(color));
+            });
+            assert_eq!(help_on(&mut runtime, words).as_deref(), help, "{color:?}");
+        }
+    }
 }

@@ -145,7 +145,7 @@ fn chip(look: &Look, label: &Label, size: badge::Size) -> El {
         .as_deref()
         .and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
     Badge::new(label.name.clone())
-        .tone(color.map_or(badge::Tone::Plain, badge::Tone::Label))
+        .tone(badge::Tone::Label(color))
         .size(size)
         .build(look.paint())
 }

@@ -359,10 +359,11 @@ fn platforms(look: &Look, all: &[Availability]) -> El {
                 .unwrap_or("Not set up on this machine.");
             (format!("No {name}"), format!("{name} not available. {why}"))
         };
+        // The one that can be used draws the eye.
         let tone = if one.available {
-            badge::Tone::Outline
-        } else {
             badge::Tone::Plain
+        } else {
+            badge::Tone::Outline
         };
         Badge::new(said)
             .tone(tone)

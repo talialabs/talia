@@ -6,7 +6,7 @@
 //! short for more.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, icon, row, text};
+use rune::{Color, Direction, El, Icon, icon, row, text};
 
 use crate::Paint;
 use crate::values::{
@@ -29,9 +29,9 @@ pub enum Tone {
     /// A state: words of this colour, on a little of it. The app has a colour for what is done, waits,
     /// failed or is linked, which reads on both grounds.
     Of(Color),
-    /// A label somebody gave a colour of their own, which may be any: the words keep most of the usual
-    /// colour, so that they can be read.
-    Label(Color),
+    /// A label somebody made, with a colour of their own, which may be any: the words keep most of the
+    /// usual colour, so that they can be read. One without a colour looks as `Plain`.
+    Label(Option<Color>),
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -95,12 +95,13 @@ impl Badge {
     }
 
     /// It keeps its width beside what gives way; only a label from outside, which may be long, is cut
-    /// where there is no room for it.
+    /// where there is no room for it. The pointer then shows its whole name.
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
         let [high, pad, size] = self.size.bounds();
         let (ground, ink) = colors(paint, self.tone);
         let style = TextStyle::new(size, MEDIUM);
+        let whole = matches!(self.tone, Tone::Label(_)).then(|| self.words.clone());
         let mut words = text(self.words).font(style).color(ink);
         let mut badge = row()
             .h(high)
@@ -109,8 +110,10 @@ impl Badge {
             .gap(BADGE_GAP)
             .radius(BADGE)
             .center();
-        if matches!(self.tone, Tone::Label(_)) {
-            words = words.min_w(0.0).truncate();
+        if let Some(whole) = whole {
+            // A name from right to left is cut at its own end, wherever the row stands.
+            words = words.dir(Direction::Auto).min_w(0.0).truncate();
+            words = words.help_when_truncated(whole);
             // Nothing gives way by itself.
             badge = badge.max_w(BADGE_WIDE).shrink_by(1.0);
         }
@@ -133,7 +136,7 @@ fn colors(paint: Paint, tone: Tone) -> (Option<Color>, Color) {
     let share = |light, night| if dark { night } else { light };
     let muted = rune_kit::over(paint.words.alpha(BADGE_LIFT), paint.muted);
     match tone {
-        Tone::Plain => {
+        Tone::Plain | Tone::Label(None) => {
             let ground = if dark {
                 Color::WHITE.alpha(BADGE_GROUND_DARK)
             } else {
@@ -143,7 +146,7 @@ fn colors(paint: Paint, tone: Tone) -> (Option<Color>, Color) {
         }
         Tone::Outline => (None, muted),
         Tone::Of(color) => (Some(color.alpha(share(BADGE_TINT, BADGE_TINT_DARK))), color),
-        Tone::Label(color) => {
+        Tone::Label(Some(color)) => {
             let ink = color.alpha(share(LABEL_INK, LABEL_INK_DARK));
             (
                 Some(color.alpha(share(LABEL_TINT, LABEL_TINT_DARK))),

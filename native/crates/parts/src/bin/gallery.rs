@@ -500,7 +500,11 @@ fn badges(paint: Paint<'_>) -> El {
         ("plain", "Draft", Tone::Plain),
         ("outline", "Private", Tone::Outline),
         ("of", "Failed", Tone::Of(paint.red)),
-        ("label", "good first issue", Tone::Label(color("#c02060"))),
+        (
+            "label",
+            "good first issue",
+            Tone::Label(Some(color("#c02060"))),
+        ),
     ];
     let kinds = kinds.map(|(name, words, tone)| {
         let one = Badge::new(words).tone(tone);
@@ -512,10 +516,16 @@ fn badges(paint: Paint<'_>) -> El {
             .children(["1", "128"].map(|count| Badge::new(count).tone(tone).build(paint)))
     });
     let long = "A label with a name too long to stand whole in a row";
-    let long = Badge::new(long).tone(Tone::Label(color("#1b4ed8")));
-    let bindings = ["⇧⌘N", "⌘Enter", "Ctrl+Shift+N", "Ctrl++", "Esc"];
-    let floats = bindings.map(|binding| Keys::of(binding).build(paint));
-    let alone = bindings.map(|binding| Keys::of(binding).alone().build(paint));
+    let long = Badge::new(long).tone(Tone::Label(Some(color("#1b4ed8"))));
+    let bindings: [&[&str]; 5] = [
+        &["⇧", "⌘", "N"],
+        &["⌘", "Enter"],
+        &["Ctrl", "Shift", "N"],
+        &["Ctrl", "+"],
+        &["Esc"],
+    ];
+    let floats = bindings.map(|caps| Keys::new(caps.iter().copied()).build(paint));
+    let alone = bindings.map(|caps| Keys::new(caps.iter().copied()).alone().build(paint));
     let keys = |name, keys: [El; 5]| line().gap(16.0).child(named(name)).children(keys);
     col()
         .padding(16.0)

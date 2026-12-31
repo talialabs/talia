@@ -3,7 +3,8 @@
 //! (`shortcut`), and in a tooltip `help_keys`.
 //!
 //! The keys that are held are signs on a Mac and words elsewhere; Enter, Esc and the others are words
-//! everywhere, as in the web app. The caller has them so already, from the binding.
+//! everywhere, as in the web app. The caller has them so already, from the binding
+//! (`shortcuts::page::caps`).
 
 use rune::tok::TextStyle;
 use rune::{El, row, text};
@@ -21,18 +22,12 @@ pub struct Keys {
 }
 
 impl Keys {
-    /// One cap for each of these.
+    /// One cap for each of these. A whole binding may stand in one, where a row has little room.
     pub fn new<K: Into<String>>(caps: impl IntoIterator<Item = K>) -> Self {
         Self {
             caps: caps.into_iter().map(Into::into).collect(),
             alone: false,
         }
-    }
-
-    /// Of a binding as it is written in a line, "Ctrl+Shift+N" or "⇧⌘N". A plus at the end is the key.
-    #[must_use]
-    pub fn of(binding: &str) -> Self {
-        Self::new(split(binding))
     }
 
     /// They stand by themselves on a page, and not in a control or in what floats: the corner is the
@@ -66,11 +61,14 @@ impl Keys {
                     .center()
                     .fill(paint.words.alpha(KEY_GROUND))
                     .child(text(cap).font(style).color(paint.muted))
+                    // The name above says them all.
+                    .a11y_hidden()
             }))
     }
 }
 
-/// The keys of a binding that is written in a line.
+/// The keys of a binding that is written in a line, "Ctrl+Shift+N" or "⇧⌘N": of one stroke, not of
+/// several after each other. A plus at the end is the key.
 fn split(binding: &str) -> Vec<String> {
     let mut caps = Vec::new();
     let mut cap = String::new();
@@ -99,6 +97,10 @@ fn spoken(cap: &str) -> &str {
         "↓" => "Down",
         "←" => "Left",
         "→" => "Right",
+        "↵" | "⏎" => "Enter",
+        // The key a Mac calls so, which is Backspace elsewhere.
+        "⌫" => "Delete",
+        "+" => "Plus",
         cap => cap,
     }
 }

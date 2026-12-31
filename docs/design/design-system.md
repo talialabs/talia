@@ -123,7 +123,8 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
 
 - **Keys are the tooltip's**, which is refurnish's: 20 high, filled, without a line. The keys that are held
   are signs on a Mac and words elsewhere; Enter and Esc are words everywhere, as in the web app. In a
-  narrow row a whole binding stands in one cap, as there.
+  narrow row a whole binding stands in one cap, as there. Behind a line of a menu or of the command
+  palette the binding is bare words, as the web app's `CommandShortcut`, and no cap.
 - **`Outline` of a badge** has the app's flat line.
 
 ## Where talia differs and should not
