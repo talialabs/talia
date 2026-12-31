@@ -18,7 +18,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, group};
+use crate::settings_page::{card, group, outlined};
 use crate::sign_in_view::button;
 
 /// A provider's card: three to a line, with the room between them, in the 520 of the dialog.
@@ -209,7 +209,7 @@ fn choice(
         .iter()
         .map(|(value, label)| SelectOption::new(*value, *label))
         .collect();
-    Select::options(id, entries)
+    let select = Select::options(id, entries)
         .label(field.label)
         .current(Some(current))
         .open(main.open_select() == Some((scope, key)))
@@ -230,7 +230,8 @@ fn choice(
                 main.choose_config(scope, key, value);
             }
         })
-        .build(&look.kit, layer)
+        .build(&look.kit, layer);
+    outlined(look, select)
 }
 
 /// The press that takes a saved secret away: its key, its name and what it does.

@@ -25,7 +25,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::opened::opened;
 use crate::prose::Prose as _;
-use crate::settings_page::switch;
+use crate::settings_page::{outlined, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
@@ -324,7 +324,7 @@ fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         }
         app.move_new_task(id);
     });
-    row().child(picker.build(&look.kit, layer))
+    row().child(outlined(look, picker.build(&look.kit, layer)))
 }
 
 fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
@@ -349,11 +349,10 @@ fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         Some(editor.form.project.clone()),
         Main::choose_task_project,
     );
-    row().child(
-        picker
-            .placeholder("Select a project")
-            .build(&look.kit, layer),
-    )
+    let picker = picker
+        .placeholder("Select a project")
+        .build(&look.kit, layer);
+    row().child(outlined(look, picker))
 }
 
 /// The accounts that the form's project has on.
@@ -410,7 +409,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         );
         row()
             .key("task-form-mode")
-            .child(picker.build(&look.kit, layer))
+            .child(outlined(look, picker.build(&look.kit, layer)))
     });
     let shell = &main.view.shell;
     let thread = (form.runs != Runs::NewThread).then(|| {
@@ -454,7 +453,9 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             }
         })
         .build(&look.kit, layer);
-        col().key("task-form-thread-list").child(list)
+        col()
+            .key("task-form-thread-list")
+            .child(outlined(look, list))
     });
     let says = match (form.runs, form.thread.is_some()) {
         (Runs::NewThread, _) => "Each run starts a new thread with the workspace and model below.",
@@ -510,7 +511,7 @@ fn delivery(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> O
         };
         let all = col()
             .gap(6.0)
-            .child(row().child(picker.build(&look.kit, layer)))
+            .child(row().child(outlined(look, picker.build(&look.kit, layer))))
             .child(hint(look, says));
         labelled(look, "Delivery", all)
     })

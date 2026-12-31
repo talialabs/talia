@@ -86,7 +86,15 @@ fn whom_the_settings_are_for_begins_where_the_headings_do() {
 
 #[test]
 fn every_select_has_a_line_around_it() {
-    for name in ["voice-settings", "settings-general", "settings-threads"] {
+    for name in [
+        "voice-settings",
+        "settings-general",
+        "settings-threads",
+        "settings-browser",
+        "settings-provider",
+        "source-control",
+        "settings-reports",
+    ] {
         let runtime = scene(name);
         let page = on_the_page(&runtime);
         let selects: Vec<_> = { page.iter() }

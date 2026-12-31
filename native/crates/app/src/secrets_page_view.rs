@@ -62,10 +62,11 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
             .key("no-secret-providers"),
         );
     }
-    let add = add.map(|add| marked(look, main, "secret-providers-add", col().child(add)));
     let list = marked(look, main, "secret-providers", card(look, rows));
     let list = Group::new("Secret providers", list).actions(add);
-    section.child(list.build(look.paint()))
+    // The whole group: who may not change secrets has no button that a search could lead to.
+    let list = list.build(look.paint());
+    section.child(marked(look, main, "secret-providers-add", list))
 }
 
 fn environment(main: &Main) -> String {

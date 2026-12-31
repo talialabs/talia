@@ -385,7 +385,10 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
             app.manage_voice_key(&at, company, false);
         })
     });
-    let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
+    let controls = key
+        .into_iter()
+        .chain([outlined(look, select)])
+        .collect::<Vec<_>>();
     let control = row().gap(6.0).items_center().children(controls);
     let about = "Read completed replies with the play button beside Copy. Hosted providers \
                  receive the response text through the selected environment.";
@@ -437,7 +440,10 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
         .build(&look.kit, layers);
         let company = keyed(current.provider).map_or("", Keyed::name);
         let about = format!("The {company} model that reads replies aloud.");
-        rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
+        rows.push(
+            setting(look, "Model", &about, None, vec![outlined(look, select)])
+                .key("reader-model-row"),
+        );
         model.map_or_else(Vec::new, |model| {
             { model.voices.iter() }
                 .map(|voice| (voice.clone(), model.voice_name(voice).to_owned()))
@@ -470,7 +476,9 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
     .on_choose(|app: &mut App, id, _| app.choose_read_voice(id))
     .build(&look.kit, layers);
     let about = "An empty value uses the provider’s default voice.";
-    rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
+    rows.push(
+        setting(look, "Voice", about, None, vec![outlined(look, select)]).key("reader-voice-row"),
+    );
     rows
 }
 

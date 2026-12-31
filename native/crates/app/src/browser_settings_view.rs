@@ -16,7 +16,7 @@ use crate::browser_import_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, section, way_back};
-use crate::settings_page::setting_noted;
+use crate::settings_page::{outlined, setting_noted};
 
 const SIZE: &str = "browser-default-viewport";
 
@@ -96,7 +96,7 @@ fn size(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             }
         })
         .build(&look.kit, layer);
-    let mut controls = vec![list];
+    let mut controls = vec![outlined(look, list)];
     if let (Some((width, height)), "responsive") = (now.size(), chosen) {
         let turn = if height >= width {
             "Rotate to landscape"
