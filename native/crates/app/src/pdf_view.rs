@@ -4,8 +4,8 @@
 //! and so are the pages of a Word document (`office/WordDocument.tsx`).
 
 use rune::{
-    Color, El, Icon, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex,
-    row, text,
+    Color, El, Icon, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, row,
+    text,
 };
 use rune_kit::TextInput;
 use talia_native_client::approval_text;
@@ -373,18 +373,13 @@ fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find, words: &Words) 
         count > 0,
     )
     .on_press(|app: &mut App, tx: &mut Tx| step(app, false, tx));
-    let close = button(
-        look,
-        "pdf-find-close",
-        "Close find",
-        &icons::CLOSE,
-        true,
-    )
-    .on_press(|app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.close_pdf_find();
-        }
-    });
+    let close = button(look, "pdf-find-close", "Close find", &icons::CLOSE, true).on_press(
+        |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_pdf_find();
+            }
+        },
+    );
     row()
         .key("pdf-find-bar")
         .role("search")
