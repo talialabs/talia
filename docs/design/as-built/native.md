@@ -427,6 +427,17 @@ for. A message with a `$` asks for the folder's skills, and its row is drawn ane
 it. Two files of one name in a
 message are told apart by their folders (`file_link::parent_suffixes`).
 
+### From Return to the server's row
+
+- Our own row of a sent message has the server's name for it from the start
+  (`turn-item:message:<id>`, `userTurnItem` in `IdAllocator.ts`). By another name it would be a
+  second element: the row that had begun to unfold was thrown away and the server's put in, two
+  frames later on this machine.
+- The drawing that first shows it lands at once, whoever sent it (`app/news.rs`, `News::hold`).
+- The dots come after 300 ms, and the send button keeps its look until Stop takes its place.
+- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
+  flow gets a case there.
+
 ## The terminal
 
 A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
