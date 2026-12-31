@@ -1069,6 +1069,9 @@ task).
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
 `app/src/row_menu.rs`, `delete_dialog.rs`, `setup_card.rs`.
 
+- A new thread takes the place of the page at once (`Main::begun`, `composer::focus`). Rune fades by itself what a press puts in and takes
+  out, for a third of a second, where nothing says otherwise; nobody chose that here. One picked in the palette still comes so, because the
+  palette's own fade is in the same change, and so does another thread that is opened.
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
