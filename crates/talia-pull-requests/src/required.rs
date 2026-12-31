@@ -19,10 +19,16 @@ const RETRY_MS: i64 = 60_000;
 const BRANCHES: usize = 512;
 const RULE_PAGES: usize = 10;
 
-/// By login, repository and branch: the names, and until when they stand.
-/// `None` when they were never read.
+/// The names a branch requires, by login, repository and branch.
 #[derive(Default)]
-pub(crate) struct Required(Mutex<HashMap<String, (i64, Option<Vec<String>>)>>);
+pub(crate) struct Required(Mutex<HashMap<String, Held>>);
+
+#[derive(Clone)]
+struct Held {
+    until: i64,
+    /// `None` when they were never read.
+    names: Option<Vec<String>>,
+}
 
 /// The names the head's checks and statuses go by, or `None` when they were not
 /// all read.
@@ -87,10 +93,10 @@ impl Listing {
         );
         let now = self.clock.now_millis();
         let held = lock(&self.required.0).get(&key).cloned();
-        if let Some((until, names)) = &held
-            && now < *until
+        if let Some(held) = &held
+            && now < held.until
         {
-            return names.clone();
+            return held.names.clone();
         }
         let (until, names) = match self.read_required(repository, branch).await {
             Ok(names) => (now + HELD_MS, Some(names)),
@@ -100,14 +106,18 @@ impl Listing {
                     "the required checks of a branch could not be read"
                 );
                 // What was read before still says more than nothing.
-                (now + RETRY_MS, held.and_then(|held| held.1))
+                (now + RETRY_MS, held.and_then(|held| held.names))
             }
         };
         let mut all = lock(&self.required.0);
         if all.len() >= BRANCHES {
             all.clear();
         }
-        all.insert(key, (until, names.clone()));
+        let kept = Held {
+            until,
+            names: names.clone(),
+        };
+        all.insert(key, kept);
         names
     }
 
