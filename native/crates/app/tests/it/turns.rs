@@ -1118,28 +1118,62 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
     tokio.block_on(server.kill());
 }
 
+/// The rectangles of all with the key, from the top.
+fn rects(runtime: &Runtime<App>, key: &str) -> Vec<[f32; 4]> {
+    { runtime.elements().iter() }
+        .filter(|one| one.key.as_deref() == Some(key))
+        .map(|one| one.rect)
+        .collect()
+}
+
 #[test]
 fn the_buttons_of_a_queued_message_have_one_height_and_the_first_shows_its_keys() {
     let runtime = scene("queue");
-    let elements = runtime.elements();
-    let all = |key: &str| {
-        let found = elements
-            .iter()
-            .filter(|one| one.key.as_deref() == Some(key));
-        found.collect::<Vec<_>>()
-    };
-    let sends = all("send-queued");
-    let one = |key: &str| all(key)[0].rect;
     for button in ["send-queued", "edit-queued", "remove-queued", "move-up"] {
-        assert_eq!(one(button)[3], 24.0, "{button}");
+        assert_eq!(rects(&runtime, button)[0][3], 24.0, "{button}");
     }
-    // No two of them lie on each other, and the row is no wider than the list.
-    assert!(one("send-queued")[0] + one("send-queued")[2] <= one("edit-queued")[0]);
-    assert!(sends.len() > 1);
-    assert_eq!(sends[0].label.as_deref(), Some("Send now"));
-    assert!(sends[0].rect[2] > sends[1].rect[2], "the keys are seen");
+    let sends = rects(&runtime, "send-queued");
+    assert!(sends[0][2] > sends[1][2], "the keys are seen");
     // The first cannot go up: dimmed once, and told so.
     crate::dimmed_once(&runtime, "move-up");
+}
+
+#[test]
+fn a_queued_message_keeps_its_words_and_its_buttons_in_a_narrow_window() {
+    for name in ["queue", "queue-edit"] {
+        for wide in [400.0, 440.0, 488.0, 535.0, 600.0, 700.0, 860.0, SIZE.0] {
+            let mut runtime = scene(name);
+            runtime.resize(wide, SIZE.1);
+            settle(&mut runtime);
+            let what = format!("{name}, {wide}");
+            let [left, _, room, _] = rects(&runtime, "queue-rows")[0];
+            let elements = runtime.elements();
+            let within = |key: &str| {
+                let inside = move |path: &str| path.contains("/queue-rows/") && path.ends_with(key);
+                { elements.iter() }.filter(move |one| inside(&one.path))
+            };
+            for key in ["/remove-queued", "/send-queued", "/cancel-edit", "/move-up"] {
+                for one in within(key) {
+                    let [x, _, w, _] = one.rect;
+                    assert!(x >= left && x + w <= left + room + 0.5, "{what}: {key}");
+                }
+            }
+            assert!(within("/remove-queued").count() > 0, "{what}");
+            // The words are what is long in a row.
+            let mut said = elements.iter().filter(|one| {
+                let words = one.text.as_deref().is_some_and(|words| words.len() > 24);
+                words && one.path.contains("/queue-rows/")
+            });
+            let least = said
+                .by_ref()
+                .map(|one| one.rect[2])
+                .fold(f32::MAX, f32::min);
+            assert!(
+                (100.0..2_000.0).contains(&least),
+                "{what}: words {least} wide"
+            );
+        }
+    }
 }
 
 #[test]

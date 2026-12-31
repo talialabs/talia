@@ -7,7 +7,7 @@ use rune::{
 };
 use rune_kit::TextAreaMetrics;
 use talia_native_client::time::Millis;
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::dictation::{Dictating, LINE, Phase};
@@ -307,6 +307,7 @@ pub(crate) fn set_up(look: &Look, key: String, side: Square) -> El {
     IconButton::new(&icons::MIC, NAME)
         .help(NAME)
         .size(side)
+        .variant(Variant::GhostMuted)
         .icon_size(16.0)
         .build(look.paint())
         .key(key)

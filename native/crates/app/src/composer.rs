@@ -18,7 +18,7 @@ use talia_native_client::ways::{self, Files};
 use talia_native_client::requests::Reply;
 use talia_native_client::shortcuts::Context;
 use talia_native_client::turns::resume;
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::continuation::Resume;
 use crate::app::dictation::Phase;
@@ -620,6 +620,7 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 pub(crate) fn attach_button(look: &Look, key: &str, off: bool) -> El {
     IconButton::new(&icons::ATTACH, "Attach files")
         .size(Square::Lg)
+        .variant(Variant::GhostMuted)
         .icon_size(16.0)
         .unavailable(off)
         .build(look.paint())

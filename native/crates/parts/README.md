@@ -90,7 +90,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   the project filter, which shows the projects' own icons; the heads of code blocks and
   the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
-  the round button that sends, which each style draws its own way; the microphone, whose sign is a clock of
+  the round button that sends, which each style draws its own way, and "Resume thread" in its place;
+  "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
   what goes on; "Cite" and "Ask in side chat", which float over the words that are selected.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
