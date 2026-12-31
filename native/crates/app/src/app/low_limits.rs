@@ -17,7 +17,7 @@ const RESTS: Millis = 5_000;
 /// And after a press that was not followed by a move without a button. Only such a move says that it
 /// was let go (`Tx::pressing` is never set in a poll), so it may be held until then.
 const HELD: Millis = 30_000;
-const WAKE: WakeKey = WakeKey::new(300);
+const WAKE: WakeKey = WakeKey::new(302);
 
 /// The warning's room at the foot of the thread list. It is made and given back only while nobody
 /// is about to press there: a server's answer would else move the rows under the pointer, and a
