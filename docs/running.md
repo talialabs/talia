@@ -383,6 +383,13 @@ When a machine cannot be reached through Talia Connect:
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- On a machine that is linked to Talia Connect, "Local network access" in the app's
+  settings (Sharing & access) opens the port on every private network that the machine is
+  in, Tailscale and a company VPN too, and on each that it joins later, for the devices of
+  that account alone; they then connect without the tunnel. It is off at first, and there
+  for a server that was started without `--lan` and `--host`. It is plain HTTP too, so the
+  app asks each device's person before it goes there. It ends when the machine leaves the
+  account.
 - A proxy of your own that speaks https in front of talia has to hand on the `Host` the client
   used and send `X-Forwarded-Proto: https`, or pairing a device is refused.
 - **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads

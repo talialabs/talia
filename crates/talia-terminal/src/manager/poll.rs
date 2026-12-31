@@ -89,6 +89,7 @@ impl Inner {
             }
             let previous = session.quiet.take();
             let running = processes.running(candidate.pid, session.shell.as_deref());
+            let (running, certain) = session.own_work.look(running);
             let command = running.as_ref().and_then(|r| r.command.clone());
             let mut mark = candidate.mark;
             let mut event = None;
@@ -101,7 +102,8 @@ impl Inner {
                 mark += 1;
                 event = Some(activity(&candidate.key, sequence, session, None));
             }
-            if session.mark() == mark {
+            // What is not certain is looked at again at once.
+            if certain && session.mark() == mark {
                 let running = running.map(|r| format!("{command:?}:{:?}", r.processes));
                 let unchanged = previous.is_some_and(|p| p.mark == mark && p.running == running);
                 session.quiet = Some(Quiet {

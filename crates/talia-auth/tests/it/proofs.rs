@@ -87,6 +87,10 @@ async fn exchanged(server: &Server, code: &str, proof: Option<String>) -> Value 
 }
 
 pub async fn exchange(server: &Server, code: &str, proof: Option<String>) -> Answer {
+    server.send(exchanging(code, proof)).await
+}
+
+pub fn exchanging(code: &str, proof: Option<String>) -> Request<Body> {
     let form = format!(
         "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
          &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
@@ -97,7 +101,7 @@ pub async fn exchange(server: &Server, code: &str, proof: Option<String>) -> Ans
     if let Some(proof) = proof {
         request = request.header("dpop", proof);
     }
-    server.send(request.body(Body::from(form)).unwrap()).await
+    request.body(Body::from(form)).unwrap()
 }
 
 /// A token bound to the phone's key, from the address the server printed.

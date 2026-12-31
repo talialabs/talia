@@ -17,6 +17,9 @@ impl App {
     /// Also when the window was closed and the app goes on, or was opened again.
     pub(super) fn tell_hidden(&mut self) {
         let hidden = self.is_hidden();
+        if hidden {
+            self.ahead.let_go();
+        }
         if let Screen::Main(main) = &mut self.screen {
             main.act(Action::Hidden(hidden));
         }

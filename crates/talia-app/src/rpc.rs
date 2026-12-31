@@ -23,6 +23,12 @@ pub struct ClientSession {
 
 /// Where [`ClientSession::set_route`] keeps the route, among the query's words.
 const ROUTE: &str = "talia:route";
+/// The same for [`ClientSession::set_of_account`].
+const OF_ACCOUNT: &str = "talia:account";
+/// The same for [`ClientSession::set_via_home`].
+const VIA_HOME: &str = "talia:home";
+/// The same for [`ClientSession::set_lets_nobody_in`].
+const LETS_NOBODY_IN: &str = "talia:lets-nobody-in";
 
 impl ClientSession {
     pub fn has_scope(&self, scope: &str) -> bool {
@@ -46,6 +52,50 @@ impl ClientSession {
             Some("tailscale") => Route::TailscalePeer,
             _ => Route::Relayed,
         }
+    }
+
+    /// Whether it is the session of a device that Talia Connect vouched for, bound to its key. As
+    /// with the route, what the client says of it does not count.
+    pub fn set_of_account(&mut self, is_so: bool) {
+        self.query.remove(OF_ACCOUNT);
+        if is_so {
+            self.query.insert(OF_ACCOUNT.to_owned(), "yes".to_owned());
+        }
+    }
+
+    #[must_use]
+    pub fn is_of_account(&self) -> bool {
+        self.query.contains_key(OF_ACCOUNT)
+    }
+
+    /// Whether it came to the port that is open at home for the devices of the account
+    /// ([`crate::ViaHome`]). Nothing encrypts what goes over it, so it is told nothing that would be
+    /// good for whoever reads it.
+    pub fn set_via_home(&mut self, is_so: bool) {
+        self.query.remove(VIA_HOME);
+        if is_so {
+            self.query.insert(VIA_HOME.to_owned(), "yes".to_owned());
+        }
+    }
+
+    #[must_use]
+    pub fn is_via_home(&self) -> bool {
+        self.query.contains_key(VIA_HOME)
+    }
+
+    /// Whether it goes on without the account service, and so may open no way in that would last
+    /// longer than it.
+    pub fn set_lets_nobody_in(&mut self, is_so: bool) {
+        self.query.remove(LETS_NOBODY_IN);
+        if is_so {
+            self.query
+                .insert(LETS_NOBODY_IN.to_owned(), "yes".to_owned());
+        }
+    }
+
+    #[must_use]
+    pub fn lets_nobody_in(&self) -> bool {
+        self.query.contains_key(LETS_NOBODY_IN)
     }
 }
 

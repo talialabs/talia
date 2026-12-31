@@ -4,21 +4,12 @@
 // Without that the old release would go on answering.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { freePort } from "../lib/run/server.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "..", "fake-opencode2", "opencode2.mjs");
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
 
 /** The entry without what changes from run to run. */
 function entry(value) {

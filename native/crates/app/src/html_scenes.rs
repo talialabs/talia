@@ -118,13 +118,29 @@ pub fn home_widget(app: &mut App, dark: bool) {
 /// The same page drawn on this computer, where a process may be started for it.
 pub fn drawn_here(app: &mut App, dark: bool) {
     page(app, dark);
-    give(app);
+    give(app, LAMPS.to_owned());
 }
 
-fn give(app: &mut App) {
+/// It with a ground of its own, black in the light app and white in the dark one: what lies over
+/// a page is seen there too.
+pub fn drawn_against(app: &mut App, dark: bool) {
+    let [ground, words] = if dark {
+        ["#fff", "#000"]
+    } else {
+        ["#000", "#fff"]
+    };
+    let own = format!(
+        "<style>:root{{--background:{ground};--card:{ground};--border:{ground};\
+         --foreground:{words}}}</style></body>"
+    );
+    page(app, dark);
+    give(app, LAMPS.replace("</body>", &own));
+}
+
+fn give(app: &mut App, text: String) {
     let is_here = app.draws_pages();
     if let Some(main) = app.main_mut() {
-        main.own_text(ATTACHMENT, Some(LAMPS.to_owned()));
+        main.own_text(ATTACHMENT, Some(text));
         if is_here {
             main.draw_pages_here();
         }
@@ -134,7 +150,7 @@ fn give(app: &mut App) {
 /// It open large over the window, drawn on this computer.
 pub fn drawn_large(app: &mut App, dark: bool) {
     large(app, dark);
-    give(app);
+    give(app, LAMPS.to_owned());
 }
 
 /// The page open large over the window.

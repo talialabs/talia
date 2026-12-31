@@ -92,6 +92,13 @@ pub(super) async fn run(
     if context.is_some() {
         edited.context.clone_from(&context);
     }
+    // A client hides a message that tries a run again. With other words it is a new one.
+    let says_else = edited.text != message.text
+        || edited.attachments != message.attachments
+        || value(&edited.context) != value(&message.context);
+    if says_else {
+        edited.retry_of_run_id = None;
+    }
     edited.updated_at = now;
     let emit = |cx: &mut Decide<'_>, body| {
         let mut event = EventDraft::new(edit.thread_id.clone(), now, body)
@@ -112,6 +119,9 @@ pub(super) async fn run(
         card.attachments.clone_from(files);
         if context.is_some() {
             card.context = context;
+        }
+        if says_else {
+            card.retry_of_run_id = None;
         }
         card.updated_at = now;
         let body = EventBody::TurnItemUpdated(Box::new(TurnItem::UserMessage(card)));

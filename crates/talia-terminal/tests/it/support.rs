@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use talia_kernel::{Env, FolderLeases};
-use talia_prims::{SeededRandom, SystemClock, Uuids};
+use talia_prims::{Clock, SeededRandom, SystemClock, Uuids};
 use talia_terminal::pty::{self, Command, PtyEvent, PtyProcess};
 use talia_terminal::shell::Environment;
 use talia_terminal::{Config, OpenRequest, OutputStream, Terminals, WriteRequest};
@@ -145,7 +145,14 @@ pub fn terminals(config: Config) -> Terminals {
 
 /// Terminals in folders that others change too.
 pub fn terminals_beside(config: Config, leases: Option<Arc<dyn FolderLeases>>) -> Terminals {
-    let clock = Arc::new(SystemClock::new());
+    terminals_at(Arc::new(SystemClock::new()), config, leases)
+}
+
+pub fn terminals_at(
+    clock: Arc<dyn Clock>,
+    config: Config,
+    leases: Option<Arc<dyn FolderLeases>>,
+) -> Terminals {
     let random = Arc::new(SeededRandom::from_text("terminal"));
     let env = Env {
         clock: clock.clone(),

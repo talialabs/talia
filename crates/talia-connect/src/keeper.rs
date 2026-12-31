@@ -844,6 +844,13 @@ impl Keeper {
         known: bool,
     ) -> Result<(), FileError> {
         course.revoked = Some(!known);
+        if !known {
+            // Here, and first: it also ends where the link cannot be written, as on a full disk.
+            let shut = self.files.aside(|files| files.set_at_home(false)).await;
+            if let Err(error) = shut {
+                tracing::warn!("{error}");
+            }
+        }
         if link.revoked == known {
             link.revoked = !known;
             self.keeps(link, None).await?;
