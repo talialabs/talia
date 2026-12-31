@@ -36,7 +36,7 @@ fn one(task: ScheduledTask, session: &ClientSession) -> Value {
 pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
     app.stream("scheduledTasks.subscribe", Subscribe(schedules.clone()));
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.upsert", move |request| {
+    app.unary("scheduledTasks.upsert", move |request: RpcRequest| {
         let tasks = tasks.clone();
         async move {
             let session = Arc::clone(&request.session);
@@ -45,7 +45,7 @@ pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
         }
     });
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.setEnabled", move |request| {
+    app.unary("scheduledTasks.setEnabled", move |request: RpcRequest| {
         let tasks = tasks.clone();
         async move {
             let session = Arc::clone(&request.session);
@@ -55,7 +55,7 @@ pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
         }
     });
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.runNow", move |request| {
+    app.unary("scheduledTasks.runNow", move |request: RpcRequest| {
         let tasks = tasks.clone();
         async move {
             let session = Arc::clone(&request.session);
@@ -74,15 +74,18 @@ pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
         }
     });
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.rotateWebhookToken", move |request| {
-        let tasks = tasks.clone();
-        async move {
-            let session = Arc::clone(&request.session);
-            let input: ScheduledTaskRotateWebhookTokenInput = read(request)?;
-            let task = tasks.rotate_webhook_token(&input.id).await;
-            answer(task.map(|task| one(task, &session)))
-        }
-    });
+    app.unary(
+        "scheduledTasks.rotateWebhookToken",
+        move |request: RpcRequest| {
+            let tasks = tasks.clone();
+            async move {
+                let session = Arc::clone(&request.session);
+                let input: ScheduledTaskRotateWebhookTokenInput = read(request)?;
+                let task = tasks.rotate_webhook_token(&input.id).await;
+                answer(task.map(|task| one(task, &session)))
+            }
+        },
+    );
     let tasks = schedules.clone();
     app.unary("scheduledTasks.listWebhookDeliveries", move |request| {
         let tasks = tasks.clone();
