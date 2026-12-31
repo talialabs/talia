@@ -28,6 +28,10 @@ struct Page {
     /// What the words of the question say, over and over.
     times: usize,
     outside: bool,
+    /// A second button that opens it, there.
+    under: Option<[f32; 4]>,
+    /// What the app says of a press of the pointer.
+    may: bool,
     done: Vec<&'static str>,
 }
 
@@ -76,9 +80,12 @@ fn asked(page: &Page) -> El {
         page.done.push("no");
         page.open = false;
     };
-    let act = Act::new("yes", "Delete", |page: &mut Page, _: &mut Tx| {
-        page.done.push("yes");
-    });
+    let act = Act::when(
+        "yes",
+        "Delete",
+        |page: &Page, _: &Tx| page.may,
+        |page: &mut Page, _: &mut Tx| page.done.push("yes"),
+    );
     Question::new("over", "card", "Delete it?", close, ("no", "Cancel", no))
         .words(words)
         .act(act.variant(Variant::Destructive))
@@ -120,7 +127,12 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             stick_bottom: false,
         })
         .child(col().key("behind-inside").h(900.0));
+    let under = page.under.map(|[x, y, wide, high]| {
+        let under = el().key("under").absolute(x, y).size(wide, high);
+        under.on_press(|page: &mut Page| page.open = true)
+    });
     let window = col().w_full().h_full().child(open).child(behind);
+    let window = window.children(under);
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
             asked(page)
@@ -143,6 +155,8 @@ fn window(story: &'static str, size: [f32; 2]) -> Runtime<Page> {
         open: false,
         times: 1,
         outside: false,
+        under: None,
+        may: true,
         done: Vec::new(),
     });
     let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
@@ -263,9 +277,9 @@ fn the_card_and_what_is_in_it_stand_where_the_webs_do() {
                 }
                 let theirs = numbers(theirs);
                 let [x, y, wide, high] = inside(key);
-                // The two draw letters of a slightly other width: the last button ends at the same place.
+                // The two draw letters of another width, and each machine does. The room beside them is
+                // held against the web's in `button.rs`; the last button ends at the same place.
                 near(&what(words), &[y, high], &[theirs[1], theirs[3]]);
-                near(&what(words), &[wide], &[theirs[2]]);
                 if key != "no" {
                     near(&what(words), &[x + wide], &[theirs[0] + theirs[2]]);
                 }
@@ -304,14 +318,20 @@ fn a_narrow_and_a_very_low_window_hide_nothing() {
             }
             // From a button of the foot, and nothing behind it moves.
             let behind = rect(&runtime, "behind-inside");
+            // The lowest window leaves the body less than the last line and the room under it.
+            let mut seen = false;
             for _ in 0..80 {
                 press(&mut runtime, Key::PageDown);
+                let [_, top, _, high] = rect(&runtime, "card-body");
+                let [_, y, _, last] = rect(&runtime, "last");
+                seen |= y < top + high && y + last > top;
             }
             pass(&mut runtime, 0.5);
             let [_, top, _, high] = rect(&runtime, "card-body");
             let [_, y, _, last] = rect(&runtime, "last");
+            let end = y + last + values::DIALOG_PAD;
             assert!(
-                y >= top && y + last <= top + high,
+                seen && (end - top - high).abs() <= 1.0,
                 "{size:?}: the last line at {y}, the body from {top}, {high} high"
             );
             assert_eq!(rect(&runtime, "behind-inside"), behind);
@@ -357,11 +377,31 @@ fn it_is_there_at_once_where_the_system_wants_less_motion() {
     assert_eq!(wide, 400.0, "it grows");
 }
 
+fn middle([x, y, wide, high]: [f32; 4]) -> [f32; 2] {
+    [x + wide / 2.0, y + high / 2.0]
+}
+
+/// Down and up, without a move before it.
+fn tap(runtime: &mut Runtime<Page>, [x, y]: [f32; 2]) {
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(FRAME);
+}
+
+/// A hand goes to the button and rests there.
+fn go_to(runtime: &mut Runtime<Page>, [x, y]: [f32; 2]) {
+    for aside in [12.0, 6.0, 0.0] {
+        runtime.pointer_move(x - aside, y);
+        runtime.frame(FRAME);
+    }
+}
+
 #[test]
-fn what_deletes_takes_no_press_before_it_has_stood_still() {
+fn what_deletes_takes_no_press_that_was_meant_for_something_else() {
     let mut runtime = window("question", [800.0, 600.0]);
     open(&mut runtime);
     pass(&mut runtime, 0.3);
+    // The pointer is there at once, as one that did not move while the question came to it.
     runtime.click("yes");
     runtime.frame(FRAME);
     assert!(runtime.state.done.is_empty(), "a double click deletes");
@@ -383,18 +423,98 @@ fn what_deletes_takes_no_press_before_it_has_stood_still() {
     runtime.click("yes");
     runtime.frame(FRAME);
     assert_eq!(runtime.state.done, ["yes", "yes"]);
+}
 
-    // Asked again, it waits again; the keyboard is no way round it.
-    press(&mut runtime, Key::Escape);
-    pass(&mut runtime, 0.5);
+/// Milliseconds from the press that opens the question to the first one that agrees to it, with
+/// `press` tried after so many frames, each time in a window of its own.
+fn first_heard(
+    opened: impl Fn(&mut Runtime<Page>),
+    press: impl Fn(&mut Runtime<Page>, usize),
+) -> usize {
+    let frames = (1..120).find(|frames| {
+        let mut runtime = window("question", [800.0, 600.0]);
+        opened(&mut runtime);
+        press(&mut runtime, *frames);
+        !runtime.state.done.is_empty()
+    });
+    (frames.expect("it is never heard") as f64 * FRAME * 1000.0).round() as usize
+}
+
+/// The numbers the README has.
+#[test]
+fn a_hand_that_means_it_and_the_keyboard_hardly_wait() {
+    let spot = {
+        let mut runtime = window("question", [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        rect(&runtime, "yes")
+    };
+    let [x, y] = middle(spot);
+    // The pointer goes to and fro on the button while the question opens.
+    let hand = first_heard(open, |runtime, frames| {
+        for at in 1..frames {
+            runtime.pointer_move(if at % 2 == 0 { x } else { x - 8.0 }, y);
+            runtime.frame(FRAME);
+        }
+        let at = if frames % 2 == 1 { x } else { x - 8.0 };
+        tap(runtime, [at, y]);
+    });
+    assert!((200..=250).contains(&hand), "a hand: {hand} ms");
+    // The second press of a double click, where the first was.
+    let twice = first_heard(
+        |runtime| {
+            runtime.update(|page, _| page.under = Some(spot));
+            runtime.pointer_move(x, y);
+            runtime.frame(FRAME);
+            tap(runtime, [x, y]);
+            assert!(runtime.state.open);
+        },
+        |runtime, frames| {
+            pass(runtime, (frames - 1) as f64 * FRAME);
+            tap(runtime, [x, y]);
+        },
+    );
+    assert!((500..=550).contains(&twice), "at one place: {twice} ms");
+    let key = first_heard(open, |runtime, frames| {
+        pass(runtime, (frames - 1) as f64 * FRAME);
+        press(runtime, Key::Tab);
+        press(runtime, Key::Enter);
+    });
+    assert!(key <= 17, "a key: {key} ms");
+}
+
+#[test]
+fn a_press_that_is_not_heard_dims_the_button_and_the_next_one_is_heard() {
+    let mut runtime = window("question", [800.0, 600.0]);
     open(&mut runtime);
-    press(&mut runtime, Key::Tab);
-    assert_eq!(focused(&runtime).as_deref(), Some("yes"));
-    press(&mut runtime, Key::Enter);
-    assert_eq!(runtime.state.done, ["yes", "yes", "close"]);
+    let at = middle(rect(&runtime, "yes"));
+    go_to(&mut runtime, at);
+    // The app takes it for a part of an earlier one: also when the card is open.
+    runtime.update(|page, _| page.may = false);
     pass(&mut runtime, 0.6);
-    press(&mut runtime, Key::Enter);
-    assert_eq!(runtime.state.done, ["yes", "yes", "close", "yes"]);
+    let opacity = |runtime: &Runtime<Page>| element(runtime, "yes").expect("the act").opacity;
+    assert_eq!(opacity(&runtime), 1.0);
+    tap(&mut runtime, at);
+    pass(&mut runtime, 0.12);
+    assert!(opacity(&runtime) < 0.7, "{}", opacity(&runtime));
+    assert!(runtime.state.done.is_empty());
+    pass(&mut runtime, 0.6);
+    assert_eq!(opacity(&runtime), 1.0);
+    assert!(runtime.state.done.is_empty(), "it is done later by itself");
+    assert!(!runtime.frame(FRAME), "a frame at rest");
+    tap(&mut runtime, at);
+    assert!(runtime.state.done.is_empty());
+
+    // Too early, while the card opens: the hand presses again at once, and that is no accident.
+    let mut runtime = window("question", [800.0, 600.0]);
+    open(&mut runtime);
+    go_to(&mut runtime, at);
+    tap(&mut runtime, at);
+    assert!(runtime.state.done.is_empty(), "while it moves");
+    runtime.update(|page, _| page.may = false);
+    pass(&mut runtime, 0.2);
+    tap(&mut runtime, at);
+    assert_eq!(runtime.state.done, ["yes"]);
 }
 
 #[test]

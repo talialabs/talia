@@ -12,7 +12,7 @@ use talia_native_client::file_tools::notebook::MAX_BYTES;
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, Viewer, markdown};
 use talia_native_parts::button::Variant;
-use talia_native_parts::dialog::{Act, Question};
+use talia_native_parts::dialog::Question;
 
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
@@ -265,7 +265,9 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
     Some(
         Question::new("quit-question", "quit-files", title, stay, no)
             .words(said)
-            .act(Act::new("quit-lose", lose, App::quit_anyway).variant(Variant::DestructiveOutline))
+            .act(
+                keys::act("quit-lose", lose, App::quit_anyway).variant(Variant::DestructiveOutline),
+            )
             .build(app.look(dark).paint()),
     )
 }

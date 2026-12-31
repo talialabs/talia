@@ -88,9 +88,14 @@ these forms:
 - `crates/app/tests/it/dialogs_by_hand.txt` has the most each file may have, as with the buttons;
   `scripts/dialogs-by-hand` lowers the numbers. The first six are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
-- What says no has the keyboard first. What agrees is an `Act`, which takes no press until it has
-  stood where it is for the time of a double click (0.5 to 1 second), nor after the card grew and
-  moved it. A place's own guards stay beside that.
+- What says no has the keyboard first. What agrees is an `Act`. From the press that opened the
+  question (or moved the button) it hears a hand that goes to it after 200 ms, when the card is open;
+  the pointer that was there already and did not move, as in a double click, after 500 ms (the
+  system's double click, at most 1 s); a key and what reads the screen aloud at once. The web hears
+  all at once. A press that is not heard dims the button for a moment and is never done later.
+  `tests/dialog.rs` measures it.
+- In the app an act is made with `keys::act`: it does not hear the second of two quick presses at one
+  place (700 ms) either. A place needs no clock of its own for that.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
   would be lost. A question never.
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by

@@ -1,7 +1,7 @@
 //! What is asked before a thread and its worktree are removed. Leaving a question, by Escape or
 //! its first button, is a no; a press beside the card does nothing (`ConfirmDialogHost.tsx`).
-//! No button answers until a double click would be over: the second press of one that opened a
-//! question, or answered the one before, must not answer this one.
+//! The second press of a double click that opened a question, or answered the one before, does not
+//! answer this one ([`keys::act`]).
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use rune::{El, Tx};
 use talia_native_client::threads::delete;
 use talia_native_client::tidy;
 use talia_native_parts::button::Variant;
-use talia_native_parts::dialog::{Act, Question as Card};
+use talia_native_parts::dialog::Question as Card;
 
 use crate::app::threads::delete::{Asking, Step};
 use crate::app::tidy as tidy_state;
@@ -135,20 +135,6 @@ fn question(main: &Main, asking: &Asking) -> Question {
     }
 }
 
-/// A press of one of its buttons, once a double click would be over.
-fn answer(
-    server: Arc<str>,
-    press: impl Fn(&mut App) + 'static,
-) -> impl Fn(&mut App, &mut Tx) + 'static {
-    keys::meant(move |app: &mut App, tx: &mut Tx| {
-        let (clock, double) = (tx.clock(), tx.double_click_interval());
-        let answers = |main: &mut Main| main.takes_an_answer(clock, double);
-        if app.server_mut(&server).is_some_and(answers) {
-            press(app);
-        }
-    })
-}
-
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     // The question is of the server whose thread it asks about, shown or not.
     let Some((server, main)) = app.screen_with(main, |screen| screen.asking_delete().is_some())
@@ -158,33 +144,30 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(asking) = main.asking_delete() else {
         return;
     };
-    // Drawn anew for another server, so that its own card is said to have come up.
+    // Drawn anew for another server: a press meant for the one before is none on this one.
     let name = if server.as_ref() == app.shown_server() {
         "delete-question".to_owned()
     } else {
         format!("delete-question:{server}")
     };
-    let (mounted, left) = (Arc::clone(&server), Arc::clone(&server));
+    let left = Arc::clone(&server);
     let question = question(main, asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
-    let keep = answer(Arc::clone(&server), {
+    let keep = keys::meant({
         let server = Arc::clone(&server);
-        move |app| {
+        move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.server_mut(&server) {
                 no(main);
             }
         }
     });
-    let yes = answer(Arc::clone(&server), {
-        let server = Arc::clone(&server);
-        move |app| {
-            if let Some(several) = several {
-                several(app, &server);
-            } else if let Some(main) = app.server_mut(&server) {
-                confirm(main);
-            }
+    let yes = move |app: &mut App, _: &mut Tx| {
+        if let Some(several) = several {
+            several(app, &server);
+        } else if let Some(main) = app.server_mut(&server) {
+            confirm(main);
         }
-    });
+    };
     let close = move |app: &mut App| {
         if let Some(main) = app.server_mut(&left) {
             no(main);
@@ -199,12 +182,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     );
     layer.push(
         card.words(question.said)
-            .act(Act::new("delete-confirm", question.yes, yes).variant(question.variant))
-            .shown(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.server_mut(&mounted) {
-                    main.question_shown(tx.clock());
-                }
-            })
+            .act(keys::act("delete-confirm", question.yes, yes).variant(question.variant))
             .build(app.look(dark).paint()),
     );
 }

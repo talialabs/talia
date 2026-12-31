@@ -7,9 +7,12 @@
 //! keyboard before has it again afterwards: that is Rune's `modal`. rune-kit's `Dialog` is not used:
 //! its room, its heading and the way it opens cannot be set from outside.
 //!
-//! What a question does when it is agreed to is an [`Act`]. It takes no press until it has stood
-//! where it is for longer than a double click takes, so that a press meant for what was there
-//! before never deletes or approves.
+//! What a question does when it is agreed to is an [`Act`]. It never takes a press of the pointer
+//! that was meant for what was there before: one while the card opens, and, where the button came to
+//! a pointer that rests, one within the time of a double click. A hand that goes to the button is
+//! heard as soon as the card is open, and the keyboard and what reads the screen aloud at once: they
+//! have to go to it on purpose. The web has no such guard. A press that is not heard is answered: the
+//! button dims for a moment.
 //!
 //! Other than on the web, a narrow window keeps the card in the middle and the buttons in a row: the
 //! web makes it a sheet at the bottom there, with what deletes as wide as the window and over
@@ -19,11 +22,12 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::tok::TextStyle;
 use rune::{
-    Color, El, Icon, IntoPressHandler, Key, KeyEvent, ScrollFade, ScrollSpec, Transition, Tx,
-    TxHandler, col, row, runtime_slot, text,
+    Color, El, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade, ScrollSpec,
+    Transition, Tx, TxHandler, col, row, runtime_slot, text,
 };
 
 use crate::Paint;
@@ -31,15 +35,19 @@ use crate::button::{Button, IconButton, Square, Variant};
 use crate::values::{
     DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
     DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
-    DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS, DIALOG_WORDS_LINE, QUESTION_HIGH,
-    QUESTION_WIDE, even,
+    DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS, DIALOG_WORDS_LINE, DIMMED, HOVER,
+    QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
 };
 
 /// How dark the ground behind is: the app's own.
 const GROUND: f32 = 0.35;
-/// An act waits for as long as the system's double click takes, within these. The web app has no
-/// such wait.
+/// An act that came to a pointer at rest waits for as long as the system's double click takes,
+/// within these.
 const WAIT: [f64; 2] = [0.5, 1.0];
+/// A hand that rests moves the pointer less than this, in points.
+const STILL: f32 = 3.0;
+/// How long an act stays dim that did not hear a press.
+const DIM: Duration = Duration::from_millis(150);
 
 /// The card and the ground behind it.
 struct Card {
@@ -54,7 +62,6 @@ struct Card {
     cross: Option<(String, &'static Icon)>,
     outside: bool,
     close: TxHandler,
-    shown: Option<TxHandler>,
 }
 
 const PLAIN: ScrollSpec = ScrollSpec {
@@ -217,6 +224,7 @@ impl Card {
                 if let Some(scrolls) = &scrolls {
                     tx.scroll_page(scrolls.clone(), pages);
                 }
+                tx.live_only();
                 true
             })
             .child(head)
@@ -225,9 +233,6 @@ impl Card {
             .children(cross);
         if let Some(said) = described {
             card = card.described_by(said);
-        }
-        if let Some(shown) = self.shown {
-            card = card.on_mount_handler(shown);
         }
         col()
             .key(self.over)
@@ -270,7 +275,6 @@ impl Dialog {
             cross: None,
             outside: false,
             close: close.into_tx_handler(),
-            shown: None,
         })
     }
 
@@ -322,31 +326,76 @@ impl Dialog {
     }
 }
 
-/// Where each act stands and since when, by its key.
-#[derive(Default)]
-struct Stood(HashMap<String, (Option<[f32; 4]>, f64)>);
+/// Where an act stands and since when, and what the pointer did there.
+struct Stood {
+    place: Option<[f32; 4]>,
+    since: f64,
+    /// Where the pointer was first seen on it.
+    at: Option<[f32; 2]>,
+    /// The pointer went to it: it did not come to the pointer.
+    meant: bool,
+    /// A hand that went to it has pressed it, and was not heard.
+    tried: bool,
+    /// How much of it is seen.
+    dim: Live<f32>,
+}
+
+impl Default for Stood {
+    fn default() -> Self {
+        Self {
+            place: None,
+            since: 0.0,
+            at: None,
+            meant: false,
+            tried: false,
+            dim: Live::new(1.0),
+        }
+    }
+}
 
 impl Stood {
-    /// It came: its wait begins.
-    fn came(&mut self, key: &str, now: f64) {
-        self.0.insert(key.to_owned(), (None, now));
+    /// It came: whatever was before is over.
+    fn came(&mut self, now: f64) {
+        self.place = None;
+        self.begins(now);
     }
 
-    /// It stands at `place`: where that is another than before, its wait begins anew.
-    fn stands(&mut self, key: &str, place: [f32; 4], now: f64) {
-        let one = self.0.entry(key.to_owned()).or_insert((None, now));
+    fn begins(&mut self, now: f64) {
+        (self.since, self.at) = (now, None);
+        (self.meant, self.tried) = (false, false);
+    }
+
+    /// It stands at `place`: where that is another than before, everything begins anew.
+    fn stands(&mut self, place: [f32; 4], now: f64) {
         let moved = |before: [f32; 4]| {
             { before.iter().zip(place) }.any(|(before, now)| (before - now).abs() > 0.5)
         };
-        if one.0.is_some_and(moved) {
-            one.1 = now;
+        if self.place.is_some_and(moved) {
+            self.begins(now);
         }
-        one.0 = Some(place);
+        self.place = Some(place);
     }
 
-    fn answers(&self, key: &str, now: f64, double_click: f64) -> bool {
-        let wait = double_click.clamp(WAIT[0], WAIT[1]);
-        { self.0.get(key) }.is_some_and(|(_, since)| now - since >= wait)
+    /// The pointer is on it, at `place` of the window.
+    fn points(&mut self, place: [f32; 2]) {
+        let first = *self.at.get_or_insert(place);
+        self.meant |= { first.iter().zip(place) }.any(|(first, now)| (first - now).abs() > STILL);
+    }
+
+    /// Whether it hears a press of the pointer.
+    fn hears(&self, now: f64, double_click: f64) -> bool {
+        let wait = if self.meant {
+            f64::from(DIALOG)
+        } else {
+            double_click.clamp(WAIT[0], WAIT[1])
+        };
+        now - self.since >= wait
+    }
+
+    /// It did not hear a press. `may`: only because it came too early.
+    fn missed(&mut self, may: bool) {
+        self.tried |= self.meant && may;
+        self.dim.pulse(DIMMED, 1.0, DIM);
     }
 }
 
@@ -361,23 +410,42 @@ pub struct Act {
 }
 
 impl Act {
-    /// Made while the window is drawn. `press` is told only of a press on a button that has stood
-    /// still long enough.
+    /// Made while the window is drawn. `press` is told only of a press that was meant for it.
     #[must_use]
     pub fn new<A: 'static>(
         key: impl Into<String>,
         words: impl Into<String>,
         press: impl Fn(&mut A, &mut Tx) + 'static,
     ) -> Self {
+        Self::when(key, words, |_, _| true, press)
+    }
+
+    /// `may` is what the app knows besides: false for a press of the pointer that belongs to an
+    /// earlier one at the same place. It is not asked again once a hand has gone to the button and
+    /// pressed it too early: the earlier press was that one.
+    #[must_use]
+    pub fn when<A: 'static>(
+        key: impl Into<String>,
+        words: impl Into<String>,
+        may: impl Fn(&A, &Tx) -> bool + 'static,
+        press: impl Fn(&mut A, &mut Tx) + 'static,
+    ) -> Self {
         let key = key.into();
-        let stood = runtime_slot(Stood::default, None);
-        let (named, waits) = (key.clone(), Rc::clone(&stood));
+        let all = runtime_slot(HashMap::<String, Rc<RefCell<Stood>>>::default, None);
+        let stood = Rc::clone(all.borrow_mut().entry(key.clone()).or_default());
+        let guard = Rc::clone(&stood);
         let press = move |app: &mut A, tx: &mut Tx| {
-            let answers =
-                { waits.borrow() }.answers(&named, tx.clock(), tx.double_click_interval());
-            if answers {
-                press(app, tx);
+            if let Some(at) = tx.press_point() {
+                let mut guard = guard.borrow_mut();
+                guard.points([at.window_x, at.window_y]);
+                let may = guard.tried || may(app, tx);
+                if !may || !guard.hears(tx.clock(), tx.double_click_interval()) {
+                    guard.missed(may);
+                    tx.live_only();
+                    return;
+                }
             }
+            press(app, tx);
         };
         Self {
             key,
@@ -409,26 +477,28 @@ impl Act {
             .build(paint)
             // As a button of a web page: Return presses the one that has the keyboard.
             .press_on_return();
-        let [came, stands, left] = [(); 3].map(|()| (self.key.clone(), Rc::clone(&self.stood)));
+        let [came, stands, points] = [(); 3].map(|()| Rc::clone(&self.stood));
         let built = built
             .key(self.key)
             .on_mount_any(move |tx: &mut Tx| {
-                came.1.borrow_mut().came(&came.0, tx.clock());
+                came.borrow_mut().came(tx.clock());
                 tx.live_only();
             })
             .on_layout_any(move |place, tx: &mut Tx| {
-                { stands.1.borrow_mut() }.stands(&stands.0, place, tx.clock());
-                tx.live_only();
-            })
-            .on_unmount_any(move |tx: &mut Tx| {
-                left.1.borrow_mut().0.remove(&left.0);
+                stands.borrow_mut().stands(place, tx.clock());
                 tx.live_only();
             });
         if self.disabled {
-            built
-        } else {
-            built.on_press(self.press)
+            return built;
         }
+        let dim = self.stood.borrow().dim.smooth_with(even(HOVER));
+        built
+            .live_opacity(dim.rest_with(even(USUAL)))
+            .on_pointer_move_any(move |at: PointerEvent, tx: &mut Tx| {
+                points.borrow_mut().points([at.window_x, at.window_y]);
+                tx.live_only();
+            })
+            .on_press(self.press)
     }
 }
 
@@ -471,13 +541,6 @@ impl Question {
     #[must_use]
     pub fn act(mut self, act: Act) -> Self {
         self.acts.push(act);
-        self
-    }
-
-    /// When the card has come up, also in the place of another one over the same ground.
-    #[must_use]
-    pub fn shown<M>(mut self, tell: impl IntoPressHandler<M>) -> Self {
-        self.card.shown = Some(tell.into_tx_handler());
         self
     }
 

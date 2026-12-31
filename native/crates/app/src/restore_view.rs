@@ -3,9 +3,9 @@
 
 use std::fmt::Write as _;
 
-use rune::{El, Tx};
+use rune::El;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::dialog::{Act, Question};
+use talia_native_parts::dialog::Question;
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -61,28 +61,18 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
         }
     };
     let title = "Restore default settings?";
-    let no = ("restore-cancel", "Cancel", answer(keep));
-    let yes = Act::new("restore-confirm", "Confirm", answer(App::restore_defaults));
+    let no = (
+        "restore-cancel",
+        "Cancel",
+        keys::meant(move |app, _| keep(app)),
+    );
+    let yes = keys::act("restore-confirm", "Confirm", |app, _| {
+        app.restore_defaults();
+    });
     layer.push(
         Question::new("restore-over", "restore-question", title, keep, no)
             .words(said)
             .act(yes.variant(Variant::DestructiveOutline))
-            .shown(|app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.restore_shown(tx.clock());
-                }
-            })
             .build(app.look(dark).paint()),
     );
-}
-
-/// A press of one of its buttons, once a double click would be over.
-fn answer(press: fn(&mut App)) -> impl Fn(&mut App, &mut Tx) + 'static {
-    keys::meant(move |app: &mut App, tx: &mut Tx| {
-        let (clock, double) = (tx.clock(), tx.double_click_interval());
-        let answers = |main: &Main| main.restore_takes_an_answer(clock, double);
-        if app.main().is_some_and(answers) {
-            press(app);
-        }
-    })
 }
