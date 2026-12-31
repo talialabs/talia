@@ -1,8 +1,11 @@
 //! `orchestration.searchThread` and `searchThreadStream`.
 
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
+use tokio::runtime::Builder;
 
 use crate::fixture::Server;
 
@@ -211,6 +214,88 @@ async fn a_long_thread_is_counted_in_its_order() -> Result<()> {
             assert_eq!(listed["count"], counts[entry]);
             assert_eq!(listed["startIndex"], counts[..entry].iter().sum::<u64>());
         }
+    }
+    Ok(())
+}
+
+/// What is kept goes after a minute without a search.
+#[tokio::test]
+async fn a_minute_without_a_search_drops_the_counts() -> Result<()> {
+    let recorded = recorded()?;
+    let server = Server::new(&recorded["tables"], 0).await?;
+    let ask = json!({ "threadId": "thread:auth", "query": "auth", "skills": [] });
+    // Counted anew: the first match, then the count.
+    assert_eq!(frames(&server, &ask).await?.len(), 2);
+    for (seconds, answers) in [(59, 1), (59, 1), (61, 2), (0, 1)] {
+        // The clock jumps. It runs again before the next search, whose reading
+        // the clock knows nothing of.
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+        tokio::time::resume();
+        assert_eq!(frames(&server, &ask).await?.len(), answers, "{seconds}");
+    }
+    Ok(())
+}
+
+/// Messages nested so deep that 2 MiB of stack, what a thread has by itself,
+/// are not enough to render them.
+#[test]
+fn a_long_thread_may_hold_deeply_nested_messages() -> Result<()> {
+    let runtime = talia_prims::stack::runtime(Builder::new_multi_thread())?;
+    runtime.block_on(async {
+        let recorded = recorded()?;
+        let server = Server::new(&recorded["tables"], 0).await?;
+        server
+            .write(
+                "WITH RECURSIVE step(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM step WHERE n < 599)
+                 INSERT INTO orchestration_v2_projection_turn_items (turn_item_id, thread_id,
+                   run_id, ordinal, type, status, updated_at, payload_json)
+                 SELECT 'item:deep:' || n, thread_id, run_id, 1000 + n, type, status, updated_at,
+                   json_set(payload_json, '$.id', 'item:deep:' || n, '$.ordinal', 1000 + n,
+                     '$.messageId', 'deep:' || n,
+                     '$.text', replace(hex(zeroblob(CASE n % 10 WHEN 5 THEN 900 ELSE 1 END)),
+                       '00', '> ') || 'pineapple')
+                 FROM orchestration_v2_projection_turn_items, step WHERE turn_item_id = 'item:67';",
+            )
+            .await?;
+        let ask = json!({ "threadId": "thread:auth", "query": "pineapple", "skills": [] });
+        let answer = frames(&server, &ask).await?;
+        assert_eq!(answer.last().map(|f| &f["totalMatches"]), Some(&json!(600)));
+        Ok(())
+    })
+}
+
+/// More searches at once than there are threads to help them.
+#[tokio::test]
+async fn many_searches_at_once_answer_as_one_by_one() -> Result<()> {
+    const LONG: &str = "
+        WITH RECURSIVE step(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM step WHERE n < 999)
+        INSERT INTO orchestration_v2_projection_turn_items (turn_item_id, thread_id,
+          run_id, ordinal, type, status, updated_at, payload_json)
+        SELECT 'item:many:' || n, thread_id, run_id, 1000 + n, type, status, updated_at,
+          json_set(payload_json, '$.id', 'item:many:' || n, '$.ordinal', 1000 + n,
+            '$.messageId', 'many:' || n, '$.text', 'step ' || n)
+        FROM orchestration_v2_projection_turn_items, step WHERE turn_item_id = 'item:67';";
+    let recorded = recorded()?;
+    let server = Server::new(&recorded["tables"], 0).await?;
+    let other = Server::new(&recorded["tables"], 0).await?;
+    server.write(LONG).await?;
+    other.write(LONG).await?;
+    // Each asks for other words, so that none finds what another counted.
+    let request = |n: usize| {
+        let ask = json!({ "threadId": "thread:auth", "query": format!("step {n}"), "skills": [] });
+        RpcRequest::local(UNARY, ask)
+    };
+    let mut searches = tokio::task::JoinSet::new();
+    for n in 10..22 {
+        let (rpc, request) = (server.app.rpc.clone(), request(n));
+        searches.spawn(async move { (n, rpc.call(request).await) });
+    }
+    while let Some(done) = searches.join_next().await {
+        let (n, together) = done?;
+        let alone = other.app.rpc.call(request(n)).await?;
+        let together = talia_json::stringify(&together?);
+        assert_eq!(together, talia_json::stringify(&alone), "{n}");
     }
     Ok(())
 }

@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use regress::Regex;
 use serde::Serialize;
@@ -13,9 +14,12 @@ use talia_contracts::{
 };
 use talia_kernel::ProviderSnapshot;
 use talia_model::{RunId, ThreadId, TurnItem};
+use talia_prims::stack::THREAD_STACK;
 use talia_store::Json;
 use talia_store::rusqlite::{Connection, OptionalExtension, Params};
 use talia_timeline::{Item, VisibleItem, item};
+use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
 
 use super::cards;
 use super::links::regex;
@@ -29,10 +33,12 @@ const KEPT_DOCUMENTS: usize = 8192;
 const KEPT_BYTES: usize = 2 * 1024 * 1024;
 /// How many searches' counts are kept, as upstream does.
 const KEPT_SCANS: usize = 8;
-/// How many entries are worth another thread, and the most threads that
-/// render one search.
+/// After so long without a search nothing is kept, as upstream does.
+const KEPT_FOR: Duration = Duration::from_secs(60);
+/// How many entries are worth another thread, and the most threads that help
+/// the searches of a server, all of them together.
 const ENTRIES_A_THREAD: usize = 128;
-const THREADS: usize = 4;
+const HELPERS: usize = 3;
 /// How many entries a result lists around the active one.
 const NAVIGATION: usize = 17;
 const SKILLS: usize = 1000;
@@ -128,15 +134,42 @@ struct Last {
     rendered: Option<Arc<Rendered>>,
     /// The last searches, the newest at the end.
     scans: VecDeque<Arc<Scan>>,
+    /// Drops all of this when no search comes.
+    end: Option<JoinHandle<()>>,
 }
 
-/// What the last searches leave for the next one.
-#[derive(Clone, Default)]
-pub(crate) struct Kept(Arc<Mutex<Last>>);
+/// What the searches of a server share: what the last ones leave for the next
+/// one, and the threads that help them.
+#[derive(Clone)]
+pub(crate) struct Kept {
+    last: Arc<Mutex<Last>>,
+    helpers: Arc<Semaphore>,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self {
+            last: Arc::default(),
+            helpers: Arc::new(Semaphore::new(HELPERS)),
+        }
+    }
+}
 
 impl Kept {
     fn last(&self) -> MutexGuard<'_, Last> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Counts the time without a search from now.
+    fn searched(&self) {
+        let kept = self.clone();
+        let end = tokio::spawn(async move {
+            tokio::time::sleep(KEPT_FOR).await;
+            *kept.last() = Last::default();
+        });
+        if let Some(earlier) = self.last().end.replace(end) {
+            earlier.abort();
+        }
     }
 
     fn scan(&self, key: &str) -> Option<Arc<Scan>> {
@@ -690,15 +723,16 @@ fn answer(
     }
 }
 
-/// How many threads render and count so many entries.
-fn threads(entries: usize) -> usize {
+/// How many threads besides its own a search of so many entries has use for.
+fn helpers(entries: usize) -> usize {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    (entries / ENTRIES_A_THREAD).clamp(1, cores.min(THREADS))
+    let threads = (entries / ENTRIES_A_THREAD).min(cores).min(HELPERS + 1);
+    threads.saturating_sub(1)
 }
 
 /// Searches what was read. The first match may be sent before the rest of the
 /// thread is counted; the last thing sent is the whole answer. Stops between
-/// rows once `gone`.
+/// rows once `gone`. Runs on a thread of the runtime's blocking pool.
 pub(crate) fn scan(
     loaded: Loaded,
     input: &Input,
@@ -712,6 +746,7 @@ pub(crate) fn scan(
         Loaded::Counted(scan) => {
             let from = start.map(|start| (start.entry_id.as_str(), start.occurrence));
             let (entries, counts) = (&scan.entries, &scan.counts);
+            kept.searched();
             send(answer(entries, counts, input, from, scan.sequence));
             return Ok(());
         }
@@ -782,9 +817,25 @@ pub(crate) fn scan(
     // A long thread is counted on several threads. This one also looks for the
     // first match, in what is counted: waiting for an entry that another thread
     // is at would cost a core.
+    let count_next = &count_next;
     std::thread::scope(|scope| {
-        for _ in 1..threads(length) {
-            scope.spawn(|| while count_next() {});
+        for _ in 0..helpers(length) {
+            // The other searches have them all: this one goes on alone.
+            let Ok(turn) = kept.helpers.try_acquire() else {
+                break;
+            };
+            // Rendering goes as deep as a message is nested.
+            let helper = std::thread::Builder::new()
+                .name("talia-find".to_owned())
+                .stack_size(THREAD_STACK)
+                .spawn_scoped(scope, move || {
+                    let _turn = turn;
+                    while count_next() {}
+                });
+            if let Err(error) = helper {
+                tracing::warn!(%error, "no thread to help a search");
+                break;
+            }
         }
         let wanted = input.index.is_none() && input.offset.unwrap_or(0) == 0 && length > 0;
         let mut looked = if wanted { 0 } else { length + 1 };
@@ -853,6 +904,7 @@ pub(crate) fn scan(
         },
         rendered,
     );
+    kept.searched();
     send(answer);
     Ok(())
 }
