@@ -305,7 +305,7 @@ fn what_waits_for_it_goes_there_once_it_is_on() {
     until(&mut runtime, "it is away", |runtime| {
         !is_live(runtime.state.machines.parked(&id_b))
     });
-    press_once_live(&mut runtime, "two/card/row-settle");
+    press_once_live(&mut runtime, "two/card/row-buttons/row-settle");
     until(&mut runtime, "the waiting change", |_| {
         waiting(&folder, &id_b) == 1
     });

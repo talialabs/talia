@@ -116,7 +116,7 @@ pub mod links;
 mod lists_watch;
 pub mod live_html;
 pub mod local_env;
-mod low_limits;
+pub(crate) mod low_limits;
 pub mod machine_menu;
 pub mod machines;
 pub mod machines_map;
@@ -266,6 +266,7 @@ pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
+pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
@@ -556,6 +557,7 @@ pub struct App {
     pub(crate) spread: spread::State,
     /// The low limits the thread list no longer warns of.
     hidden_limits: Vec<Hidden>,
+    pub(crate) low_limit_room: Rc<low_limits::Room>,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -891,6 +893,8 @@ pub struct Ask {
     pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
+    /// The tasks that waited for it, where it is something the user has to do.
+    waited: Vec<String>,
 }
 
 /// A row and a number that changes with it, for `memo`.
@@ -1017,6 +1021,7 @@ impl App {
             short: short_list::State::default(),
             spread: spread::State::default(),
             hidden_limits: store.hidden_limits(),
+            low_limit_room: Rc::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             connect: connect::State::default(),
@@ -2036,6 +2041,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         app.each_on_window(|app| { app.main_mut() }.is_some_and(Main::drop_unseen_questions));
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
+    changed |= low_limits::tick(app, now, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
@@ -2875,7 +2881,7 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.done_taken(&message, sequence);
+                self.about_taken(&message, sequence);
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
                     self.sent_answered(&thread, &message.id, Some(sequence));
@@ -2889,7 +2895,7 @@ impl Main {
                 maybe_arrived,
             } => {
                 let failed = Err((reason.as_str(), maybe_arrived));
-                if self.done_not_sent(&thread, &message, &reason, maybe_arrived)
+                if self.about_not_sent(&thread, &message, &reason, maybe_arrived)
                     || self.app_message_ended(&thread, &message, failed)
                 {
                     self.sync_full();

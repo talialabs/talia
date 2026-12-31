@@ -162,6 +162,7 @@ impl Main {
         self.workflows.lost = None;
         self.workflows.detail_error = None;
         if !shown {
+            self.workflows.view.forget_states();
             self.workflows.doing.leave();
             self.workflows.files.leave();
             self.close_workflow_beside();
@@ -342,6 +343,7 @@ impl Main {
             return;
         }
         self.workflows.scope = scope;
+        self.workflows.view.forget_states();
         self.workflows.doing.let_go();
         self.keep_pick();
         self.offer_questions(false);

@@ -2685,7 +2685,7 @@ fn question_with_files_aside(app: &mut App, dark: bool) {
     attach_both(app, &files);
 }
 
-fn attach_both(app: &mut App, files: &str) {
+pub(crate) fn attach_both(app: &mut App, files: &str) {
     attach_picture_to(app, files);
     if let Some(main) = app.main_mut() {
         main.attach_file_to(files, "signal-log.csv", vec![b'x'; 18_432]);
