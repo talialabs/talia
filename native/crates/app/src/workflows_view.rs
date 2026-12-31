@@ -19,6 +19,7 @@ use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::workflows::{Deciding, Scope};
@@ -241,42 +242,17 @@ fn confirm(
 
 /// "Needs you" and "All runs".
 fn scopes(look: &Look, main: &Main) -> El {
-    let one = |key: &str, label: &str, scope: Scope| {
-        let on = main.workflows_scope() == scope;
-        let tab = row()
-            .key(key.to_owned())
-            .role("button")
-            .focusable(true)
-            .checked(on)
-            .label(label.to_owned())
-            .checked(on)
-            .h(24.0)
-            .px(10.0)
-            .radius(6.0)
-            .items_center()
-            .child(text(label.to_owned()).font(TINY_MEDIUM).color(if on {
-                look.title
-            } else {
-                look.muted
-            }))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.set_workflows_scope(scope);
-                }
-            });
-        if on {
-            tab.fill(look.raised).border(1.0, look.line)
-        } else {
-            tab.hover_fill(look.hover)
-        }
+    let one = |key: &str, words: &str, scope: Scope| {
+        Choice::new(key, words, main.workflows_scope() == scope).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_workflows_scope(scope);
+            }
+        })
     };
-    row()
-        .key("workflows-scopes")
-        .role("group")
-        .label("How to show workflows")
-        .gap(2.0)
-        .child(one("workflows-needs-you", "Needs you", Scope::NeedsYou))
-        .child(one("workflows-all", "All runs", Scope::All))
+    Segmented::new("workflows-scopes", "How to show workflows")
+        .choice(one("workflows-needs-you", "Needs you", Scope::NeedsYou))
+        .choice(one("workflows-all", "All runs", Scope::All))
+        .build(look.paint())
 }
 
 /// What stands where there are no runs.

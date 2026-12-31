@@ -26,9 +26,9 @@ use crate::values::{
 /// words that wrap make it higher.
 const LINE: f32 = 16.0;
 
-/// The line around a segment and a chip, which the web app has also where it is not seen. Rune
-/// draws a line inside and gives it no room.
-const EDGE: f32 = 1.0;
+/// The line around a segment, a chip and a card, which the web app has also where it is not seen.
+/// Rune draws a line inside and gives it no room.
+pub(crate) const EDGE: f32 = 1.0;
 
 /// One of the few.
 pub struct Choice {
@@ -125,7 +125,6 @@ impl Choice {
             .key(self.key.as_str())
             .min_h(dress.high)
             .max_w_full()
-            .shrink()
             .px(dress.pad)
             .py((dress.high - LINE) / 2.0)
             .center()
@@ -239,10 +238,14 @@ impl Segmented {
                 high: SEGMENT_HIGH,
                 pad: SEGMENT_PAD + EDGE,
             };
-            let mut drawn = one.draw(paint, &dress, disabled);
-            if fill {
-                drawn = drawn.grow(1.0);
-            }
+            let drawn = one.draw(paint, &dress, disabled);
+            // One that only grows is never narrower than its longest word: then it goes to the next
+            // line.
+            let drawn = if fill {
+                drawn.grow(1.0)
+            } else {
+                drawn.shrink()
+            };
             headless::RadioItem::new(one.key, one.words)
                 .checked(one.on)
                 .disabled(one.disabled)
@@ -295,7 +298,7 @@ impl Chips {
                 high: CONTROL_HIGH,
                 pad: CHIP_PAD,
             };
-            let drawn = one.draw(paint, &dress, false);
+            let drawn = one.draw(paint, &dress, false).shrink();
             headless::Checkbox::new(one.on, drawn)
                 .label(one.words)
                 .disabled(one.disabled)

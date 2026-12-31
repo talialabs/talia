@@ -15,6 +15,9 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | an icon alone | `button::IconButton`, with a name | `ui/button.tsx` |
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
+| one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
+| several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
+| one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | help under the pointer | `.help(...)`, which looks as `tooltip` says | `ui/tooltip.tsx` |
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
@@ -32,15 +35,6 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 | a dialog, and a question before something is done | `ui/dialog.tsx`, `ui/alert-dialog.tsx` |
 | the icon buttons of the sidebar, the thread and the composer; words alone that are pressed | `ui/button.tsx` |
 | the icon of a project | `ProjectFavicon.tsx` |
-
-**Ordered, not there yet.** Take that part, it is coming. Copy no place that is there today: none of the
-seven looks is the right one. If yours cannot wait, say so in the pull request.
-
-| Part | What it is for | In the web app |
-| --- | --- | --- |
-| `Segmented` | one of two to five that are all seen | `ui/toggle-group.tsx` |
-| `Chips` | several of a few, or a button that stays pressed | `ui/toggle-group.tsx` |
-| `ChoiceCard` | one of a few with a picture or a sentence each | |
 
 **Missing.** Until they are there, copy the place named here and no other:
 
@@ -144,7 +138,7 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 149 in 68 | `colour` |
 | dialogs | 71 in 65 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 85 in 47 | `choice` |
+| radios and their groups, and buttons by hand that stay pressed | 74 in 43 | `choice` |
 | buttons | 453 in 180 | `buttons_by_hand.txt` |
 
 Menus and lists get theirs with their part. Not counted: a number that comes out of a `const` or an

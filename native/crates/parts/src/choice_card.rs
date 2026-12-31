@@ -12,6 +12,7 @@ use rune_kit::{Acts, headless};
 
 use crate::Paint;
 use crate::checkbox::TICK;
+use crate::choices::EDGE;
 use crate::values::{
     CARD, CHOICE_GAP, CHOICE_HIGH, CHOICE_PAD_HIGH, CHOICE_PAD_WIDE, DIMMED, HOVER, RING, SIGN,
     SIGN_LARGE, TEXT_LABEL, TEXT_META, even,
@@ -170,11 +171,11 @@ impl ChoiceCard {
         let ease = even(HOVER);
         let mut card = row()
             .min_h(CHOICE_HIGH)
-            .px(CHOICE_PAD_WIDE)
-            .py(CHOICE_PAD_HIGH)
+            .px(CHOICE_PAD_WIDE + EDGE)
+            .py(CHOICE_PAD_HIGH + EDGE)
             .items_center()
             .radius(CARD)
-            .border(1.0, line)
+            .border(EDGE, line)
             .fill(ground)
             .motion(Spring::new(HOVER, 0.0))
             .hover_motion(ease, ease)

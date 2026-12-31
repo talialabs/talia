@@ -10,6 +10,7 @@ use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Fi
 use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::values;
 
 use crate::agent_sign;
@@ -20,6 +21,9 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::button;
+
+/// A provider's card: three to a line where the window has room for them.
+const DRIVER: f32 = 170.0;
 
 pub(crate) fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
     app.field(|main| main.provider_text_mut(scope, which))
@@ -1044,54 +1048,30 @@ pub(crate) fn add_button(look: &Look) -> El {
 }
 
 fn driver_option(look: &Look, driver: &'static Driver, chosen: bool) -> El {
-    let badge = driver
-        .badge
-        .map(|badge| text(badge).font(TINY_MEDIUM).color(look.waiting));
-    let option = row()
-        .key(format!("add-driver-{}", driver.kind))
-        .role("radio")
-        .focusable(true)
-        .checked(chosen)
-        .label(driver.label)
-        .h(42.0)
-        .w(166.0)
-        .px(10.0)
-        .gap(8.0)
-        .radius(values::ROW_CARD)
-        .items_center()
-        .border(1.0, if chosen { look.text } else { look.line })
-        .hover_fill(look.hover)
-        .child(agent_sign::logo(look, driver.kind, 15.0))
-        .child(
-            text(driver.label)
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .truncate()
-                .grow(1.0),
-        )
-        .children(badge)
+    let card = ChoiceCard::new(driver.label, chosen)
+        .before(agent_sign::logo(look, driver.kind, 15.0))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.choose_driver(driver);
             }
         });
-    if chosen {
-        option.fill(look.hover)
-    } else {
-        option
-    }
+    let card = match driver.badge {
+        Some(badge) => card.below(text(badge).font(TINY_MEDIUM).color(look.waiting)),
+        None => card,
+    };
+    card.build(look.paint())
+        .key(format!("add-driver-{}", driver.kind))
+        .w(DRIVER)
 }
 
-fn grid(look: &Look, featured: bool, chosen: &str) -> El {
-    let options: Vec<&'static Driver> = DRIVERS
-        .iter()
-        .filter(|one| one.featured == featured)
-        .collect();
-    // Three to a line where the window has room for them.
-    row().role("radiogroup").flex_wrap().gap(8.0).children(
-        options
-            .into_iter()
-            .map(|one| driver_option(look, one, one.kind == chosen)),
+fn grid(look: &Look, name: &str, featured: bool, chosen: &str) -> El {
+    let options = DRIVERS.iter().filter(|one| one.featured == featured);
+    one_of(
+        name,
+        row()
+            .flex_wrap()
+            .gap(8.0)
+            .children(options.map(|one| driver_option(look, one, one.kind == chosen))),
     )
 }
 
@@ -1251,7 +1231,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     let chosen = adding.driver;
     let mut rows = vec![
         text("Provider").font(SMALL).color(look.muted),
-        grid(look, true, chosen).key("add-drivers"),
+        grid(look, "Provider", true, chosen).key("add-drivers"),
     ];
     rows.extend(several_accounts(look, main, chosen));
     let more = adding.more;
@@ -1268,7 +1248,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     rows.push(row().key("add-more-row").child(toggle));
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
-        rows.push(grid(look, false, chosen).key("add-more-drivers"));
+        rows.push(grid(look, "More providers", false, chosen).key("add-more-drivers"));
         if adding.manual && adding.of_registry() && main.registry_allowed() {
             rows.push(crate::acp_registry_view::divider(look));
             rows.extend(manual_agent(look, main, layer));

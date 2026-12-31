@@ -56,6 +56,9 @@ The button's boxes and colours are not looked at but measured, on refurnish's ow
 
     node web-buttons.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The segments, the chips and the choice card are measured the same way, for `tests/choices.rs`, by
+`web-choices.mjs` with the same arguments.
+
 For the eye, the states of the switch and the checkbox beside the web app's own:
 
     node web-states.mjs --repo <web app checkout> --out <directory>
