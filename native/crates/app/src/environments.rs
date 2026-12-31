@@ -13,8 +13,12 @@ use crate::opened::opened;
 use crate::{icons, keys, sidebar};
 
 /// Over the foot of the sidebar while a server that is not on the window cannot be reached: which,
-/// and the way to the page where something can be done about it. One on the window has its banner.
+/// and the way to the page where something can be done about it. One on the window has its banner, and
+/// on that page itself all is said already.
 pub(crate) fn lost(app: &App, look: &Look) -> Option<El> {
+    if app.main().and_then(Main::settings_page) == Some(Page::Environments) {
+        return None;
+    }
     let away = || app.machines.every_parked_by_id().map(|(_, main)| main);
     let named = |main: &Main| main.aside && (main.is_lost() || main.lacks_network());
     let names = |only: fn(&Main) -> bool| -> Option<String> {

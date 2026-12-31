@@ -621,12 +621,21 @@ fn the_machines_say_once_that_there_is_no_internet_and_never_of_one_at_home() {
         settle(&mut runtime);
         assert!(runtime.find("network-trouble").is_some(), "{name}");
         assert!(is_drawn(&runtime, WORDS) && !is_drawn(&runtime, FAILED));
+        // It would lead to where one is.
+        assert!(runtime.find("environments-lost").is_none(), "{name}");
     }
     let mut runtime = scene("offline-no-internet-sidebar");
     settle(&mut runtime);
     assert!(runtime.find("environments-lost").is_some());
     // The line is narrow: the short words, whole.
     assert!(is_drawn(&runtime, "No internet here, it seems"));
+    runtime.click("environments-lost");
+    settle(&mut runtime);
+    assert!(runtime.find("network-trouble").is_some());
+    assert!(runtime.find("environments-lost").is_none());
+    runtime.update(|app, _| app.main_mut().expect("a server").close_settings());
+    settle(&mut runtime);
+    assert!(runtime.find("environments-lost").is_some());
 
     let mut runtime = scene("offline-no-internet-list");
     runtime.state.machines.known[1].origin = "http://192.168.1.21:3773".to_owned();

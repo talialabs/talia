@@ -3633,7 +3633,8 @@ thread and the width of the list stay.
     16 seconds after the network went. SSH is no proof and is not blamed on the internet: nobody knows where it leads.
   - It takes the place of a failure that is a silence (`Failure::of_the_network`), never of an answer. This computer's
     own server is left out, and as far as "no internet" goes a machine with neither a public address nor Talia Connect.
-  - It is said once for all machines: in the sidebar's line and over the map or the list. A row has its headline alone.
+  - It is said once for all machines: in the sidebar's line, or on the page of environments over the map
+    or the list, where the line of the sidebar is not shown. A row has its headline alone.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
   in no `Debug`, and in nothing that is copied.
 - "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the
