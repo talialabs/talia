@@ -1125,7 +1125,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         each.drawn_in(width);
     }
     let columns = app.window_columns(main);
-    app.page_turns.drawing(&columns);
+    app.page_turns.drawing(app, main, &columns);
     // The pane in the window's corner.
     let corner = columns.last().and_then(|column| column.panes.first());
     let corner = corner.map(|(pane, _)| pane.clone());
@@ -1251,9 +1251,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // The settings, and the usage, stand in the place of the thread: what they cover is drawn and
     // does nothing.
     let settings = settings_page::view(app, main, dark, cx.window_size());
-    let settings = app.page_turns.settings(main, settings);
     let usage = pages_view::in_their_place(app, main, dark, cx.window_size());
-    let usage = app::page_turns::in_their_place(usage);
     let covered = settings.is_some() || usage.is_some();
     // It goes by itself with what it was opened over, which may be the settings.
     let mut viewer = viewer_view::view(look, main, cx.window_size());
@@ -1323,9 +1321,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         )
         .children(viewer.take_if(|_| !over_all))
         .children(settings.is_none().then(settings_page::away))
-        .children(settings.into_iter().flatten())
         .children(usage.is_none().then(usage_view::away))
-        .children(usage.into_iter().flatten())
+        .child(
+            app.page_turns
+                .covers(settings.into_iter().chain(usage).flatten()),
+        )
+        .child(app.page_turns.applied())
         .children(viewer)
         // It is no thread's: it stays where the settings come, over them.
         .children(add_project::overlay(app, look, main))
