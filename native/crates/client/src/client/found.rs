@@ -1,6 +1,6 @@
 //! The addresses that a machine tells itself, as ways beside those the app gives: taken from the
 //! machine's configuration while it is reached over the person's account (`learnRoutes` in
-//! upstream's `connection/registry.ts`), or over a pairing that gives a session for each
+//! upstream's `connection/registry.ts`), or over a pairing or SSH, where it gives a session for each
 //! (`learned`). See [`FoundWays`].
 
 use super::*;
@@ -8,7 +8,6 @@ use crate::connect::Yes;
 use crate::network;
 use crate::offline::KeptFound;
 use crate::routes::tells_any;
-use crate::ssh::over_ssh;
 
 const ENDPOINTS: &str = "directEndpoints";
 
@@ -179,8 +178,10 @@ impl Worker {
             allowed,
             direct,
             learned,
+            put_away,
         } = kept.read_found().await;
         self.ways.learning.ways = learned;
+        self.ways.learning.put_away = put_away;
         self.ways.unencrypted.allowed = allowed;
         self.ways.yes = Yes::new(allowed);
         let mut told = told.unwrap_or_default();
@@ -221,11 +222,9 @@ impl Worker {
 
     fn hear_told(&mut self, endpoints: &Value) {
         let active = self.gate.active();
-        if over_ssh(active.saved()) {
-            return;
-        }
         let mut news = self.hear_beside(&active, endpoints);
         // What somebody in between can change says nothing of the account's: none comes, none goes.
+        // Nor does what comes over SSH: with an account that is there, that one says it.
         if active.is_sure()
             && let Some(account) = self.account_way().map(str::to_owned)
         {

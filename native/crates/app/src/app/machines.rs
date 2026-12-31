@@ -1184,10 +1184,11 @@ impl App {
         self.keep(
             Some(tx),
             move |store| {
+                let given = store.given_over_ssh(&removed);
                 store.remove(&removed)?;
                 // At worst a machine of the account comes back, and is removed again.
                 let _ = store.note_removed(&removed, sign_in.as_deref());
-                Ok::<_, std::io::Error>(())
+                Ok::<_, std::io::Error>(given)
             },
             move |app, result, tx| {
                 // Paired again meanwhile: the removal was of what there was before.
@@ -1195,10 +1196,13 @@ impl App {
                     app.read_machines();
                     return;
                 }
-                if let Err(error) = result {
-                    app.say(format!("Could not remove {label}: {error}"));
-                    app.read_machines();
-                    return;
+                match result {
+                    Ok(given) => app.ssh_is_to_end(&id, given),
+                    Err(error) => {
+                        app.say(format!("Could not remove {label}: {error}"));
+                        app.read_machines();
+                        return;
+                    }
                 }
                 app.forget(&id, Goes::Removed, tx);
                 if let Some(place) = place {

@@ -31,6 +31,7 @@ fn at(machine: &Machine, origin: &str) -> Machine {
         origin: origin.to_owned(),
         tailscale: false,
         held: false,
+        sure: false,
     };
     machine.at(&found, &Yes::new(true))
 }

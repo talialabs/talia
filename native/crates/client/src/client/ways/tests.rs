@@ -390,6 +390,7 @@ fn found(origin: &str) -> Found {
         origin: origin.to_owned(),
         tailscale: false,
         held: false,
+        sure: false,
     }
 }
 

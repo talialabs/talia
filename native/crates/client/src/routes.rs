@@ -22,7 +22,7 @@ use crate::ssh::over_ssh;
 mod found;
 pub use found::{Beside, Found, FoundWays};
 pub(crate) use found::{MOST as MOST_FOUND, tells_any};
-pub(crate) use found::{read as read_told, read_in_doubt};
+pub(crate) use found::{read as read_told, read_in_doubt, read_over_ssh};
 
 /// How a machine is reached, the nearest first (`ROUTE_KIND_RANK`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

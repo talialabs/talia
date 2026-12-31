@@ -1196,6 +1196,7 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
             origin: format!("http://10.0.0.{at}:3773"),
             tailscale: false,
             held: false,
+            sure: false,
         })
         .collect();
     keeper.keep_found(&told);

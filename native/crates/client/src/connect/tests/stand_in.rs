@@ -31,6 +31,8 @@ use url::form_urlencoded;
 pub const MACHINE: &str = "environment-1";
 /// Opens the machine for an app that was paired with it.
 pub const PAIRED: &str = "made-up-paired";
+/// What the machine calls that session.
+pub const FIRST: &str = "the-first-session";
 const HOUR: i64 = 60 * 60;
 /// What a session may do that pairing by the address gave.
 pub const SCOPE: &str = "orchestration:read access:write relay:configure";
@@ -132,6 +134,12 @@ pub struct StandIn {
     pub outlasting: Mutex<Vec<(String, String)>>,
     /// The machine knows nothing of pairing an address directly.
     pub is_older: AtomicBool,
+    /// It gives a session for the key of a device that has a plain one, which ends with that.
+    pub gives_over_ssh: AtomicBool,
+    /// What was asked for with each code for that.
+    pub wanted_own: Mutex<Vec<Value>>,
+    /// The sessions that were ended by their names, in turn. That of the plain one is [`FIRST`].
+    pub ended_ones: Mutex<Vec<String>>,
     /// The account service can sign an app out, and the page has it confirm the app's key.
     pub knows_apps: AtomicBool,
     /// The keys of the apps that are signed in, or were.
@@ -175,7 +183,24 @@ struct Good {
     codes: BTreeMap<String, (String, String)>,
     /// Every token of a device that such a code let in, with its key: it is good for the next one.
     direct: BTreeMap<String, String>,
+    /// The codes that a plain session had made for the key of its own device, by their id.
+    own_codes: HashSet<String>,
+    /// Every token that came of those, with what the machine calls its session.
+    own: BTreeMap<String, String>,
     proofs: HashSet<String>,
+}
+
+impl Good {
+    fn end_own(&mut self, session: Option<&str>) -> bool {
+        let its = { self.own.iter() }.filter(|(_, of)| session.is_none_or(|one| *of == one));
+        let its: Vec<String> = its.map(|(token, _)| token.clone()).collect();
+        for token in &its {
+            self.own.remove(token);
+            self.sessions.remove(token);
+            self.direct.remove(token);
+        }
+        !its.is_empty()
+    }
 }
 
 struct Asked {
@@ -1025,15 +1050,23 @@ impl StandIn {
         }
         let token = self.make("direct");
         let mut good = self.good.lock().expect("good");
+        let mut own = good.own.get(subject).cloned();
         if let Some(id) = code {
             good.codes.remove(&id);
+            own = good.own_codes.remove(&id).then(|| hashed(&token));
         }
         good.sessions.insert(token.clone(), key.clone());
         good.direct.insert(token.clone(), key);
-        let body = json!({
+        let mut body = json!({
             "access_token": token, "token_type": "DPoP", "expires_in": HOUR,
             "scope": self.scope.lock().expect("the scope").unwrap_or(SCOPE),
         });
+        if let Some(session) = own {
+            if !renews {
+                body["session_id"] = session.as_str().into();
+            }
+            good.own.insert(token, session);
+        }
         Some((200, body))
     }
 
@@ -1141,6 +1174,7 @@ impl StandIn {
             let body = json!({
                 "environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version,
                 "capabilities": {"accessTokenRenewal": pairs, "sessionKeyPairing": pairs,
+                    "ownKeyPairing": self.gives_over_ssh.load(Ordering::SeqCst),
                     "connectOutageRenewal": self.outlasts.load(Ordering::SeqCst),
                     "connectOutageTunnel": self.outlasts_by_tunnel.load(Ordering::SeqCst)},
             });
@@ -1219,21 +1253,25 @@ impl StandIn {
                 }
                 let body: Value = serde_json::from_slice(&asked.body).expect("a body");
                 let is_bound = body["bindToSessionKey"] == true;
-                let key = if is_bound { key } else { String::new() };
-                let wanted = match is_bound {
-                    true => &self.wanted_bound,
-                    false => &self.wanted,
+                let own = body["ownKeyThumbprint"].as_str().map(str::to_owned);
+                let is_own = own.is_some();
+                let key = own.unwrap_or(if is_bound { key } else { String::new() });
+                let wanted = match (is_own, is_bound) {
+                    (true, _) => &self.wanted_own,
+                    (_, true) => &self.wanted_bound,
+                    _ => &self.wanted,
                 };
                 wanted.lock().expect("wanted").push(body);
                 let (id, code) = (self.make("link"), self.make("code"));
-                { self.good.lock().expect("good") }
-                    .codes
-                    .insert(id.clone(), (code.clone(), key));
+                let mut good = self.good.lock().expect("good");
+                good.codes.insert(id.clone(), (code.clone(), key));
                 let expires = "2030-01-01T00:00:00.000Z";
-                (
-                    200,
-                    json!({"id": id, "credential": code, "expiresAt": expires}),
-                )
+                let mut body = json!({"id": id, "credential": code, "expiresAt": expires});
+                if is_own {
+                    body["endsWith"] = FIRST.into();
+                    good.own_codes.insert(id);
+                }
+                (200, body)
             }
             Ok(_) if asked.path == "/api/auth/pairing-links/revoke" => {
                 let body: Value = serde_json::from_slice(&asked.body).expect("a body");
@@ -1251,7 +1289,21 @@ impl StandIn {
             Ok(_) if asked.path == "/api/auth/clients/revoke" => {
                 let body: Value = serde_json::from_slice(&asked.body).expect("a body");
                 assert_ne!(body["sessionId"], hashed(asked.token("DPoP ")), "itself");
+                let named = body["sessionId"].as_str().expect("a name").to_owned();
+                self.ended_ones
+                    .lock()
+                    .expect("the ended ones")
+                    .push(named.clone());
                 let mut good = self.good.lock().expect("good");
+                if named == FIRST {
+                    assert_eq!(asked.token("Bearer "), "", "itself");
+                    good.end_own(None);
+                    *self.paired.lock().expect("the token") = None;
+                    return (200, json!({"revoked": true}));
+                }
+                if good.end_own(Some(&named)) {
+                    return (200, json!({"revoked": true}));
+                }
                 let its = { good.sessions.keys() }.find(|token| body["sessionId"] == hashed(token));
                 let its = its.cloned();
                 if let Some(token) = &its {

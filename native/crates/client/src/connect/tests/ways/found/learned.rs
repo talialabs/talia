@@ -215,7 +215,7 @@ impl Learns {
     }
 }
 
-fn host(origin: &str) -> &str {
+pub(super) fn host(origin: &str) -> &str {
     origin.split_once("://").expect("an address").1
 }
 
@@ -243,7 +243,7 @@ fn launch(stage: &Stage, session: &Session, key: &DeviceKey) -> Client {
     Client::launch_by(gate, Some(kept), || {}).expect("a thread")
 }
 
-fn beside(view: &View) -> Vec<&str> {
+pub(super) fn beside(view: &View) -> Vec<&str> {
     { view.found.beside.iter() }
         .map(|one| &*one.found.origin)
         .collect()
@@ -1024,10 +1024,12 @@ fn nothing_that_is_written_out_shows_a_token() {
             origin: "https://studio.example".to_owned(),
             tailscale: false,
             held: false,
+            sure: false,
         },
         own: "http://192.168.7.2:3773".to_owned(),
         pairing: "a digest".to_owned(),
         last: 0,
+        given: None,
         token: "made-up token".into(),
     };
     assert!(!format!("{one:?}").contains("made-up token"));

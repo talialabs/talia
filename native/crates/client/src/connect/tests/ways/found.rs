@@ -11,6 +11,7 @@ use crate::settings;
 
 mod direct;
 mod learned;
+mod over_ssh;
 mod sure;
 mod unencrypted;
 

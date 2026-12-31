@@ -65,6 +65,8 @@ What gives access, and how it is kept in:
 - The app listens on `127.0.0.1` itself and runs `ssh -W` for each connection.
 - The sign-in is saved under `http://<hash>.ssh.invalid`, which resolves to nothing. The screen
   connects to the door, which keeps its address while the app runs.
+- What the server tells of its address on Tailscale is used by itself, with a session of its own that ends with this one:
+  "Reached over SSH" in `native.md`.
 - The server there is `talia serve --base-dir ~/.talia`, reused when one runs. Removing the
   machine stops it when this app started it; where the app is not signed in then, or stopping
   fails, the person is told that it may still run. Pairing the same server by its own address

@@ -5,7 +5,7 @@
 //! They are used with the person's account, each with a session of its own that the account opens or
 //! that pairing with the address gave, so they go with the way over it. A server that was paired by
 //! its address, with a session that is bound to this device's key, gives a session for each itself
-//! ([`Beside`]), and those go with that way. Upstream uses a paired token at other addresses than
+//! ([`Beside`]), as does one that is reached over SSH, and those go with that way. Upstream uses a paired token at other addresses than
 //! the one it was given for; here no token goes to another address. None of this is in the saved
 //! servers: what is lost is told again.
 
@@ -35,6 +35,10 @@ pub struct Found {
     /// anybody's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// With `held`: nobody in between could change it all the same, as it came over SSH. It is held so
+    /// that it is never used past Tailscale, and there nobody reads it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sure: bool,
 }
 
 impl Found {
@@ -115,6 +119,21 @@ impl Found {
         let held = self.lies() == Some(Over::Tailscale);
         held.then_some(Self { held, ..self })
     }
+
+    /// The same of one that was told over SSH: one of Tailscale's goes over its own interface alone.
+    fn over_ssh(self) -> Self {
+        let held = self.lies() == Some(Over::Tailscale);
+        Self {
+            held,
+            sure: held,
+            ..self
+        }
+    }
+
+    /// Whether somebody in between could have changed it, so that it may be of another machine.
+    pub(crate) fn is_doubted(&self) -> bool {
+        self.held && !self.sure
+    }
 }
 
 /// An address of a server that was paired by its address, which it told itself.
@@ -147,6 +166,13 @@ pub struct FoundWays {
     /// first. The store has them, with what opens them.
     #[serde(skip)]
     pub beside: Vec<Beside>,
+    /// Those that the machine tells over SSH and that the person took away. The store knows it.
+    #[serde(skip)]
+    pub removed: Vec<Found>,
+    /// The machine tells an address on Tailscale over SSH, and its server is too old to give this
+    /// device a session for it.
+    #[serde(skip)]
+    pub older: bool,
 }
 
 impl FoundWays {
@@ -290,6 +316,7 @@ pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
                     origin,
                     tailscale: true,
                     held: false,
+                    sure: false,
                 };
                 if at_best.is_used() {
                     told.push(Found {
@@ -308,6 +335,13 @@ pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
 pub(crate) fn read_in_doubt(endpoints: &Value) -> Vec<Found> {
     let told = read(endpoints).into_iter();
     told.filter_map(Found::in_doubt).collect()
+}
+
+/// The same over SSH: nobody in between can change them.
+pub(crate) fn read_over_ssh(endpoints: &Value) -> Vec<Found> {
+    { read(endpoints).into_iter() }
+        .map(Found::over_ssh)
+        .collect()
 }
 
 #[cfg(test)]

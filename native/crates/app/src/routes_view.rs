@@ -71,7 +71,7 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
     let own = ways.iter().filter(|way| way.own).count();
     let asked = app.asks_to_remove_way(&machine.environment_id);
     let rows = ways.into_iter().enumerate().map(|(at, way)| {
-        let goes = way.own && own > 1 || way.paired;
+        let goes = way.own && own > 1 || way.paired || way.given;
         let asks = asked == Some(&*way.saved) && goes;
         one(look, &machine.environment_id, way, (at, count), goes, asks)
     });
@@ -85,7 +85,27 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .gap(4.0)
         .items_start()
         .child(list.w_full())
+        .children(taken_away(look, app, machine))
         .child(add(look, &machine.environment_id, label))
+}
+
+/// The addresses that the machine tells over SSH and that the person took away: what gives each back.
+fn taken_away(look: &Look, app: &App, machine: &Machine) -> Vec<El> {
+    let id = &machine.environment_id;
+    let one = |(address, label): (String, String)| {
+        let to = (id.clone(), address.clone());
+        let button = Button::new("Use again")
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
+            .key(format!("route-again:{address}"))
+            .label(format!("Use {label} again"))
+            .on_press(move |app: &mut App| app.use_way_again(&to.0, &to.1))
+            .press_on_return();
+        said_with(look, format!("{label} was removed."), Some(button))
+            .key(format!("route-removed:{address}"))
+    };
+    app.removed_ways(machine).into_iter().map(one).collect()
 }
 
 /// "Add route": the pairing page, for one more way to this machine.
@@ -125,7 +145,9 @@ fn one(
         own,
         paired,
         direct,
+        given: _,
         takes_along,
+        note,
         unencrypted,
     } = way;
     let several = count > 1;
@@ -158,7 +180,7 @@ fn one(
                          through Talia Connect and pair it again.";
             Some((words.to_owned(), None))
         }
-        None => None,
+        None => note.map(|note| (note.to_owned(), None)),
     };
     let name = col()
         .grow(1.0)
@@ -224,7 +246,8 @@ fn one(
         .children(pair_directly(look, id, &saved, &label, direct))
         .children(several.then(|| moves(false)))
         .children(several.then(|| moves(true)))
-        // What the server tells itself would be told again. The room stays.
+        // What the server tells itself would be told again, but for what it gave over SSH. The room
+        // stays.
         .children(several.then(|| if goes { removes() } else { no_button() }));
     col()
         .key(format!("route:{saved}"))
@@ -240,8 +263,8 @@ fn one(
         .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
         .children(asks.then(|| {
             let more = match takes_along {
-                true => Some("The addresses that were paired directly go with it.".to_owned()),
-                false => address,
+                Some(others) => Some(others.to_owned()),
+                None => address,
             };
             question(look, id, &saved, &label, more)
         }))

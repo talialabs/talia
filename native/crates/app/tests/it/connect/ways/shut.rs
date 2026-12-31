@@ -569,6 +569,42 @@ fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
     assert!(token(&stage));
 }
 
+/// What the machine gave over SSH for its other addresses ends with that way, and with the machine.
+#[test]
+fn what_was_given_over_ssh_ends_with_it() {
+    for whole in [true, false] {
+        let (mut stage, ssh, origin) = ssh_stage(|_| ());
+        stage.there.gives_over_ssh.store(true, Ordering::SeqCst);
+        let (_near, _) = super::list::also_tells(&stage);
+        let second = Door::to(&stage.there.machine);
+        if !whole {
+            second.opens();
+            super::list::also_at(&stage, &second, TOKEN);
+        }
+        stage.ssh = Some((ssh.options(true), false));
+        let mut runtime = stage.app();
+        super::list::until_looked(&mut runtime, "SSH", |runtime| {
+            over(runtime).as_ref() == Some(&origin)
+        });
+        runtime.state.use_unencrypted(MACHINE, true);
+        let store = stage.store();
+        until(&mut runtime, "a session for the other address", |_| {
+            store.given_over_ssh(MACHINE).is_some()
+        });
+        if whole {
+            runtime.update(|app, tx| app.remove_machine(MACHINE, tx));
+        } else {
+            super::list::lists(&mut runtime);
+            super::list::removes(&mut runtime, &origin);
+        }
+        until(&mut runtime, "the end of them", |_| {
+            let ended = stage.there.ended_ones.lock().expect("the ended ones");
+            *ended == [super::super::stand_in::FIRST]
+        });
+        assert!(store.given_over_ssh(MACHINE).is_none());
+    }
+}
+
 /// What the machine gives when it is paired once more.
 pub(super) const NEW: &str = "made-up token of the new pairing";
 

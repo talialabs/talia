@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use rune::Tx;
 use talia_native_client::connect::over_connect;
-use talia_native_client::routes::{Found, Kind, same_address};
+use talia_native_client::routes::{self, Found, Kind, same_address};
 use talia_native_client::ssh::over_ssh;
-use talia_native_client::{Action, Machine};
+use talia_native_client::{Action, Machine, View};
 
 use super::notices::Notice;
 use super::server_ways::Unused;
@@ -80,8 +80,12 @@ pub(crate) struct Listed {
     /// The server told of it, and this device was paired with it directly.
     pub(crate) paired: bool,
     pub(crate) direct: Direct,
-    /// Those that were paired directly go with it.
-    pub(crate) takes_along: bool,
+    /// It was told over SSH, and this device was given a session for it: the person can take it away.
+    pub(crate) given: bool,
+    /// Which others go with it.
+    pub(crate) takes_along: Option<&'static str>,
+    /// What else is to be said of it.
+    pub(crate) note: Option<&'static str>,
     /// It told of it, and nothing encrypts it.
     pub(crate) unencrypted: Option<NotEncrypted>,
 }
@@ -107,6 +111,16 @@ pub(crate) struct NotEncrypted {
     /// The question stands here, once for all of the server's: at the first one that is known to
     /// lie at home.
     pub(crate) asks: bool,
+}
+
+/// Where the server tells an address on Tailscale over SSH and is too old to let this device in there.
+const OLDER: &str = "This machine is on Tailscale too. Update talia on it to connect that way by \
+                     itself, or add its Tailscale address with “Add route”.";
+
+/// Whether this device was given a session over SSH for this address, or for any.
+fn is_given(view: &View, origin: Option<&str>) -> bool {
+    let mut beside = { view.found.beside.iter() }.filter(|one| over_ssh(&one.own));
+    beside.any(|one| origin.is_none_or(|origin| one.found.origin == origin))
 }
 
 impl App {
@@ -158,8 +172,18 @@ impl App {
                 own: true,
                 paired: false,
                 direct: Direct::No,
-                takes_along: over_connect(saved)
-                    && view.is_some_and(|view| !view.found.paired.is_empty()),
+                given: false,
+                takes_along: match view {
+                    Some(view) if over_connect(saved) && !view.found.paired.is_empty() => {
+                        Some("The addresses that were paired directly go with it.")
+                    }
+                    Some(view) if over_ssh(saved) && is_given(view, None) => {
+                        Some("The addresses that were found over it go with it.")
+                    }
+                    _ => None,
+                },
+                note: (over_ssh(saved) && view.is_some_and(|view| view.found.older))
+                    .then_some(OLDER),
                 unencrypted: None,
             })
             .collect();
@@ -187,7 +211,10 @@ impl App {
                 own: false,
                 paired: is_paired(&found.origin),
                 direct: direct(found),
-                takes_along: false,
+                given: (!found.asks() || allowed)
+                    && view.is_some_and(|view| is_given(view, Some(&found.origin))),
+                takes_along: None,
+                note: None,
                 unencrypted,
             };
             listed.insert(at, one);
@@ -199,6 +226,29 @@ impl App {
             listed.sort_by_key(|one| place(one).unwrap_or(usize::MAX));
         }
         listed
+    }
+
+    /// The addresses that a machine tells over SSH and that the person took away, each with what it is
+    /// called.
+    pub(crate) fn removed_ways(&self, machine: &Machine) -> Vec<(String, String)> {
+        let screen = self.screen_of(&machine.environment_id);
+        let removed = screen.map_or(&[][..], |main| &main.view.found.removed);
+        { removed.iter() }
+            .map(|one| {
+                let label = routes::label_as(&one.origin, one.kind());
+                (one.origin.clone(), label)
+            })
+            .collect()
+    }
+
+    /// "Use again".
+    pub fn use_way_again(&mut self, environment_id: &str, address: &str) {
+        if let Some(main) = self.screen_of_mut(environment_id) {
+            main.act(Action::UseFound {
+                origin: address.to_owned(),
+                yes: true,
+            });
+        }
     }
 
     /// The question before a way is taken away, or its Cancel.
@@ -225,17 +275,33 @@ impl App {
             main.act(Action::Unpair(saved.to_owned()));
             return;
         }
+        if !own
+            && let Some(main) = self.screen_of_mut(environment_id)
+            && is_given(&main.view, Some(saved))
+        {
+            main.act(Action::UseFound {
+                origin: saved.to_owned(),
+                yes: false,
+            });
+            return;
+        }
         let (id, way) = (environment_id.to_owned(), saved.to_owned());
         let (of, at) = (id.clone(), way.clone());
         self.keep(
             Some(tx),
-            move |store| store.remove_way(&of, &at),
+            move |store| {
+                let given = { over_ssh(&at).then(|| store.given_over_ssh(&of)) }.flatten();
+                store.remove_way(&of, &at).map(|gone| (gone, given))
+            },
             move |app, removed, _| {
                 app.read_machines();
                 match removed {
-                    Ok(true) => app.goes_without(&id, &way),
+                    Ok((true, given)) => {
+                        app.ssh_is_to_end(&id, given);
+                        app.goes_without(&id, &way);
+                    }
                     // It is gone already, or the only one by now: the list says so.
-                    Ok(false) => {}
+                    Ok((false, _)) => {}
                     Err(error) => app.say(format!("Could not remove the route: {error}")),
                 }
             },

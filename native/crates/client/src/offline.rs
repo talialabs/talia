@@ -30,7 +30,7 @@ pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;
 use crate::shell::ShellFold;
-use crate::store::{DirectWays, Learned, Session, Store};
+use crate::store::{DirectWays, Learned, PutAway, Session, Store};
 use crate::thread::ThreadFold;
 use crate::time::Millis;
 use config::ConfigCopy;
@@ -110,8 +110,9 @@ pub(crate) struct KeptFound {
     pub(crate) allowed: bool,
     /// Those that this device was paired with directly.
     pub(crate) direct: DirectWays,
-    /// Those that a server gave a session for which was paired by its address.
+    /// Those that a server gave a session for which was paired by its address or is reached over SSH.
     pub(crate) learned: Vec<Learned>,
+    pub(crate) put_away: PutAway,
 }
 
 impl Keeper {
@@ -196,6 +197,7 @@ impl Keeper {
                 allowed: place.allows_unencrypted(),
                 direct: place.direct_ways(),
                 learned: place.learned_ways(),
+                put_away: place.put_away(),
             };
             (kept, is_ours.unwrap_or(true))
         };
@@ -248,6 +250,23 @@ impl Keeper {
         let place = self.place.clone();
         // One that stays is turned down or not looked at, and goes then.
         tokio::task::spawn_blocking(move || place.forget_learned(&way));
+    }
+
+    /// The person takes an address away that the machine told over SSH, or has it back. In the same row
+    /// as [`Keeper::forget_direct`].
+    pub(crate) fn put_learned_away(
+        &self,
+        origin: String,
+        away: bool,
+        said: impl FnOnce(std::io::Result<()>) + Send + 'static,
+    ) {
+        self.writer.send(Job::PutAway(origin, away, Box::new(said)));
+    }
+
+    pub(crate) fn has_ended_learned(&self, session: String) {
+        let place = self.place.clone();
+        // At worst the machine is told once more.
+        tokio::task::spawn_blocking(move || place.has_ended_learned(&session));
     }
 
     /// The person takes the pairing with this address away. Not on the worker's thread: another

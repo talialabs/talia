@@ -175,6 +175,10 @@ impl Worker {
                 let changed = self.change_ways(ways);
                 self.go_by_new_ways(changed)
             }
+            Action::UseFound { origin, yes } => {
+                let changed = self.use_found(&origin, yes);
+                self.go_by_new_ways(changed)
+            }
             Action::AllowUnencrypted(yes) => {
                 let changed = self.allow_unencrypted(yes);
                 // Also over one that the server does not tell any more.

@@ -118,6 +118,7 @@ fn where_a_person_put_them_they_stay() {
         origin: origin.to_owned(),
         tailscale: origin == TAILSCALE,
         held: false,
+        sure: false,
     };
     let names = |all: &[&str]| -> Vec<String> { all.iter().map(|&one| one.to_owned()).collect() };
     let now = |found: &[&str], order: &[&str], own: &[&str]| -> Vec<String> {
@@ -229,6 +230,7 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
         origin: origin.to_owned(),
         tailscale,
         held: false,
+        sure: false,
     };
     for asks in [
         one("http://192.168.1.10:3773", false),
@@ -331,6 +333,7 @@ fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
             origin: origin.to_owned(),
             tailscale: true,
             held: false,
+            sure: false,
         },
         own: own.to_owned(),
     };

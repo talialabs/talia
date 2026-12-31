@@ -7,6 +7,10 @@
 //! The paired address may be one that nothing encrypts. Then somebody in between can tell others:
 //! only some are taken ([`crate::routes::Found::held`]), and none goes because it is not told.
 //!
+//! A machine that is reached over SSH is the same, with two differences: what it tells there is sure, and
+//! the session over SSH is a plain one that never leaves the tunnel ([`crate::connect::OverSsh`]). What
+//! it gives can be taken away: it is not asked for again, and the machine is told that it is over.
+//!
 //! Upstream uses the one token of the pairing at all of them, encrypted or not.
 
 use std::collections::HashMap;
@@ -16,15 +20,23 @@ use tokio::task::JoinHandle;
 
 use super::ways::{LONGEST_SILENCE, LOOK_AFTER};
 use super::*;
-use crate::connect::{ByKey, Unlearned, Yes};
-use crate::routes::{Beside, Found, MOST_FOUND, Tried, read_in_doubt, read_told, same_address};
-use crate::store::Learned;
+use crate::connect::{ByKey, Giver, Unlearned, Yes};
+use crate::http;
+use crate::routes::{
+    Beside, Found, Kind, MOST_FOUND, Tried, read_in_doubt, read_over_ssh, read_told, same_address,
+};
+use crate::ssh::over_ssh;
+use crate::store::{Learned, PutAway};
 
 /// What is known of them.
 #[derive(Default)]
 pub(super) struct Learning {
     /// Those that there is a session for.
     pub(super) ways: Vec<Learned>,
+    /// What the person took away.
+    pub(super) put_away: PutAway,
+    /// The machine that is connected gives sessions over SSH.
+    pub(super) gives: bool,
     /// What the machine told last over this connection, and the saved way that it goes with.
     told: Vec<Found>,
     told_over: String,
@@ -69,6 +81,8 @@ pub(super) enum Tended {
     Renewed,
     /// The machine does not take the session any more.
     Over,
+    /// The machine knows that this one is over, which the person took away.
+    Ended,
     /// It may work later.
     Failed,
     /// The same, of an address that has gone meanwhile.
@@ -78,6 +92,8 @@ pub(super) enum Tended {
 enum Job {
     Learn(Found),
     Renew(Route),
+    /// Tells the machine that a session is over, which it calls so.
+    End(String),
 }
 
 impl Learning {
@@ -132,6 +148,23 @@ impl Learning {
         }
     }
 
+    fn is_removed(&self, origin: &str) -> bool {
+        self.put_away.removed.iter().any(|one| one == origin)
+    }
+
+    /// Whether the machine gives this device sessions for what it told last. One that was told over SSH
+    /// and is too old says so before it is asked.
+    fn may_give(&self) -> bool {
+        !over_ssh(&self.told_over) || self.gives
+    }
+
+    /// The saved way that this one goes with, which may be itself.
+    fn own_of<'a>(&'a self, way: &'a Route) -> &'a str {
+        let mut ways = self.ways.iter();
+        let one = ways.find(|one| way.is_learned() && one.found.origin == way.saved());
+        one.map_or(way.saved(), |one| &one.own)
+    }
+
     fn has(&self, origin: &str) -> bool {
         self.ways.iter().any(|one| one.found.origin == origin)
     }
@@ -157,10 +190,10 @@ impl Learning {
 }
 
 /// The session of the pairing that gave this one, while its way is among these.
-fn giver<'a>(own: &'a [Route], learned: &Learned) -> Option<&'a ByKey> {
+fn giver(own: &[Route], learned: &Learned) -> Option<Giver> {
     let way = own.iter().find(|way| way.saved() == learned.own)?;
-    way.own_by_key()
-        .filter(|by_key| by_key.pairing() == learned.pairing)
+    way.giver()
+        .filter(|giver| giver.pairing() == learned.pairing)
 }
 
 fn over_account(own: &[Route]) -> bool {
@@ -179,8 +212,9 @@ impl Worker {
                 own: one.own.clone(),
             })
             .collect();
-        if !over_account(own) {
+        if !over_account(own) && learning.may_give() {
             let asked = learning.told.iter().filter(|found| found.asks());
+            let asked = asked.filter(|found| !learning.is_removed(&found.origin));
             for found in asked.filter(|found| !learning.has(&found.origin)) {
                 all.push(Beside {
                     found: found.clone(),
@@ -203,7 +237,7 @@ impl Worker {
     pub(super) fn unopened_at(&self, own: &[Route], found: &Found) -> Option<Route> {
         let mut own = own.iter();
         let way = own.find(|way| way.saved() == self.ways.learning.told_over)?;
-        let session = way.own_by_key()?.unopened(found, &self.ways.yes);
+        let session = way.giver()?.unopened(found, &self.ways.yes);
         Some(Route::learned(found, session))
     }
 
@@ -222,20 +256,75 @@ impl Worker {
         learning.under_way.take_if(|one| {
             let unwanted = |(saved, pairing): &(String, String)| {
                 let is_it = |way: &Route| {
-                    let by_key = way.own_by_key();
-                    way.saved() == saved
-                        && by_key.is_some_and(|by_key| by_key.pairing() == *pairing)
+                    let giver = way.giver();
+                    way.saved() == saved && giver.is_some_and(|giver| giver.pairing() == *pairing)
                 };
                 over_account(&own) || !own.iter().any(is_it)
             };
             one.learns.as_ref().is_some_and(unwanted)
         });
         let beside = self.beside(&own);
-        if self.ways.told.beside != beside {
-            Arc::make_mut(&mut self.ways.told).beside = beside;
+        let (removed, older) = self.of_ssh(&own);
+        let told = &self.ways.told;
+        if told.beside != beside || told.removed != removed || told.older != older {
+            let told = Arc::make_mut(&mut self.ways.told);
+            (told.beside, told.removed, told.older) = (beside, removed, older);
             self.publish_told();
         }
         self.tend();
+    }
+
+    /// What the machine told over SSH and is not used: the addresses that the person took away, and
+    /// whether it has one on Tailscale that it is too old to let this device in at.
+    fn of_ssh(&self, own: &[Route]) -> (Vec<Found>, bool) {
+        let learning = &self.ways.learning;
+        if !over_ssh(&learning.told_over) || over_account(own) {
+            return (Vec::new(), false);
+        }
+        let is_own = |found: &Found| {
+            own.iter()
+                .any(|way| same_address(way.saved(), &found.origin))
+        };
+        let told = learning.told.iter().filter(|found| !is_own(found));
+        let is_on_tailscale = told.clone().any(|found| found.kind() == Kind::Tailnet);
+        let removed = told.filter(|found| learning.is_removed(&found.origin));
+        (
+            removed.cloned().collect(),
+            is_on_tailscale && !learning.gives,
+        )
+    }
+
+    /// The person takes this address away, which the machine told over SSH, or has it back. Whether
+    /// that changes what an attempt does.
+    pub(super) fn use_found(&mut self, origin: &str, yes: bool) -> bool {
+        let learning = &mut self.ways.learning;
+        learning.put_away.removed.retain(|one| one != origin);
+        learning.wait.remove(origin);
+        if !yes {
+            learning.put_away.removed.push(origin.to_owned());
+            learning.under_way.take_if(|one| one.saved == origin);
+            let lost = self.lose(origin).into_iter();
+            let ends = lost.filter_map(|one| Some(one.given?.session));
+            self.ways.learning.put_away.ends.extend(ends);
+        }
+        if let Some(kept) = &self.kept {
+            let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+            kept.put_learned_away(origin.to_owned(), !yes, move |done| {
+                if let Err(error) = done {
+                    let reason = format!(
+                        "Could not keep that. The route is as it was at the next start: {error}"
+                    );
+                    // Nobody listens when the app is closing.
+                    let _ = events.send(Event::Failed { reason });
+                    wake();
+                }
+            });
+        }
+        if self.change_ways(self.own_ways()) {
+            return true;
+        }
+        self.settle_learned();
+        false
     }
 
     /// The connection is another one now. What the machine tells counts for the one that it came
@@ -248,22 +337,23 @@ impl Worker {
     /// The machine tells these now, over this way. Whether that is something else than before. One
     /// that it tells no longer is still used: it may be back soon.
     pub(super) fn hear_beside(&mut self, active: &Route, endpoints: &Value) -> bool {
-        let Some(by_key) = active.by_key() else {
-            return false;
-        };
         let learning = &mut self.ways.learning;
-        let own = if by_key.is_learned() {
+        let own = if active.is_learned() {
             let mut ways = learning.ways.iter();
             let one = ways.find(|one| one.found.origin == active.saved());
             one.map(|one| one.own.clone())
         } else {
-            by_key.teaches().then(|| active.saved().to_owned())
+            let giver = active.giver().filter(Giver::teaches);
+            giver.map(|_| active.saved().to_owned())
         };
         let Some(own) = own else {
             return false;
         };
-        let is_sure = active.is_sure();
+        let is_ssh = over_ssh(active.saved());
+        let is_sure = active.is_sure() || is_ssh;
         let told = match is_sure {
+            // Also what it tells at an address that it gave over SSH.
+            true if over_ssh(&own) => read_over_ssh(endpoints),
             true => read_told(endpoints),
             false => read_in_doubt(endpoints),
         };
@@ -333,15 +423,16 @@ impl Worker {
     /// account opens them without that.
     fn to_learn(&self) -> Vec<&Found> {
         let (active, own) = (self.gate.active(), self.own_ways());
-        let teaches = active.own_by_key().is_some_and(ByKey::teaches);
-        if !teaches || !self.ways.pairs || over_account(&own) {
+        let learning = &self.ways.learning;
+        let teaches = active.giver().is_some_and(|giver| giver.teaches());
+        if !teaches || !self.ways.pairs || !learning.may_give() || over_account(&own) {
             return Vec::new();
         }
-        let learning = &self.ways.learning;
         let is_own = |origin: &str| own.iter().any(|way| same_address(way.saved(), origin));
         let waits = |found: &Found| found.asks() && !self.ways.unencrypted.allowed;
         { learning.told.iter() }
             .filter(|found| !waits(found) && !learning.has(&found.origin) && !is_own(&found.origin))
+            .filter(|found| !learning.is_removed(&found.origin))
             .collect()
     }
 
@@ -359,7 +450,7 @@ impl Worker {
             return false;
         }
         let active = self.gate.active();
-        let Some(by_key) = active.own_by_key() else {
+        let Some(giver) = active.giver() else {
             return false;
         };
         let is_told = |one: &Learned| {
@@ -369,7 +460,7 @@ impl Worker {
                 .any(|told| told.origin == one.found.origin)
         };
         let goes = |one: &&Learned| {
-            by_key.has_ended(one.last)
+            giver.has_ended(one.last)
                 || (learning.is_sure && one.own == active.saved() && !is_told(one))
         };
         let mut all = learning.ways.iter().filter(goes).collect::<Vec<_>>();
@@ -390,6 +481,12 @@ impl Worker {
         let active = self.gate.active();
         let learning = &self.ways.learning;
         let mut jobs = Vec::new();
+        // The machine takes it over SSH, or from another one that it gave there.
+        if over_ssh(learning.own_of(&active)) {
+            for session in &learning.put_away.ends {
+                jobs.push((session.clone(), Job::End(session.clone())));
+            }
+        }
         if learning.ways.len() < MOST_FOUND {
             for found in self.to_learn() {
                 jobs.push((found.origin.clone(), Job::Learn(found.clone())));
@@ -413,18 +510,18 @@ impl Worker {
         let task = match job {
             Job::Learn(found) => {
                 let active = self.gate.active();
-                let Some(by_key) = active.own_by_key().cloned() else {
+                let Some(giver) = active.giver() else {
                     return;
                 };
-                learns = Some((active.saved().to_owned(), by_key.pairing()));
+                learns = Some((active.saved().to_owned(), giver.pairing()));
                 let yes = self.ways.yes.clone();
                 let kept = { self.kept.as_ref() }.map(|kept| {
-                    let now = by_key.now();
-                    let may = kept.may_learn(active.saved().to_owned(), by_key.pairing(), now);
+                    let now = giver.now();
+                    let may = kept.may_learn(active.saved().to_owned(), giver.pairing(), now);
                     (may, kept.made_none(now), kept.keep_learned())
                 });
                 tokio::spawn(async move {
-                    match learn(&by_key, &keys, &found, &yes, kept).await {
+                    match learn(&giver, &keys, &found, &yes, kept).await {
                         Ok(learned) => Tended::Learned(Box::new(learned)),
                         Err(why) => Tended::Unlearned(why),
                     }
@@ -440,6 +537,14 @@ impl Worker {
                     }
                 })
             }
+            Job::End(session) => tokio::spawn(async move {
+                let what = json!({"sessionId": session});
+                match http::own_json(&keys, "/api/auth/clients/revoke", Some(what)).await {
+                    // Also where there is none any more.
+                    Ok(_) => Tended::Ended,
+                    Err(_) => Tended::Failed,
+                }
+            }),
         };
         self.ways.learning.under_way = Some(Tending {
             saved,
@@ -476,6 +581,14 @@ impl Worker {
                 // It may be gone for the moment.
                 if !learning.told.iter().any(|one| one.origin == saved) {
                     learning.waits(&saved, true);
+                }
+            }
+            Tended::Ended => {
+                let ends = &mut self.ways.learning.put_away.ends;
+                ends.retain(|one| *one != saved);
+                self.ways.learning.wait.remove(&saved);
+                if let Some(kept) = &self.kept {
+                    kept.has_ended_learned(saved);
                 }
             }
             Tended::Renewed => {
@@ -542,7 +655,7 @@ impl Worker {
 /// Has a session for this address, and writes it down. With what is `kept`: whether one may be asked
 /// for, that none came of it, and the session itself.
 async fn learn(
-    by_key: &ByKey,
+    giver: &Giver,
     keys: &Keys,
     found: &Found,
     yes: &Yes,
@@ -552,7 +665,7 @@ async fn learn(
         impl FnOnce(&Learned) -> io::Result<bool> + Send + 'static,
     )>,
 ) -> Result<Learned, Unlearned> {
-    let teaching = by_key.asks_there(keys.trust(), found, yes).await?;
+    let teaching = giver.asks_there(keys.trust(), found, yes).await?;
     let Some((may, made_none, keep)) = kept else {
         return teaching.learns(keys).await;
     };

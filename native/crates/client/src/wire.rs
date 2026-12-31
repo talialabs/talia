@@ -89,6 +89,9 @@ pub struct Capabilities {
     /// A pairing code can be made that is good for the key of the asking session alone.
     #[serde(default)]
     pub session_key_pairing: Option<bool>,
+    /// A session without a key can have one made for the key of its own device, which ends with it.
+    #[serde(default)]
+    pub own_key_pairing: Option<bool>,
     /// A device of Talia Connect goes on being let in for a while when its service is out.
     #[serde(default)]
     pub connect_outage_renewal: Option<bool>,
@@ -101,6 +104,11 @@ impl Capabilities {
     /// Whether an address of the server's can be paired directly (`supportsDirectPairing`).
     pub(crate) fn pairs_directly(&self) -> bool {
         self.access_token_renewal == Some(true) && self.session_key_pairing == Some(true)
+    }
+
+    /// Whether it gives this device a session for another of its addresses over SSH.
+    pub(crate) fn gives_over_ssh(&self) -> bool {
+        self.pairs_directly() && self.own_key_pairing == Some(true)
     }
 }
 
