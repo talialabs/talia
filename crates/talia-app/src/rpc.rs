@@ -25,6 +25,8 @@ pub struct ClientSession {
 const ROUTE: &str = "talia:route";
 /// The same for [`ClientSession::set_of_account`].
 const OF_ACCOUNT: &str = "talia:account";
+/// The same for [`ClientSession::set_via_home`].
+const VIA_HOME: &str = "talia:home";
 /// The same for [`ClientSession::set_lets_nobody_in`].
 const LETS_NOBODY_IN: &str = "talia:lets-nobody-in";
 
@@ -64,6 +66,21 @@ impl ClientSession {
     #[must_use]
     pub fn is_of_account(&self) -> bool {
         self.query.contains_key(OF_ACCOUNT)
+    }
+
+    /// Whether it came to the port that is open at home for the devices of the account
+    /// ([`crate::ViaHome`]). Nothing encrypts what goes over it, so it is told nothing that would be
+    /// good for whoever reads it.
+    pub fn set_via_home(&mut self, is_so: bool) {
+        self.query.remove(VIA_HOME);
+        if is_so {
+            self.query.insert(VIA_HOME.to_owned(), "yes".to_owned());
+        }
+    }
+
+    #[must_use]
+    pub fn is_via_home(&self) -> bool {
+        self.query.contains_key(VIA_HOME)
     }
 
     /// Whether it goes on without the account service, and so may open no way in that would last

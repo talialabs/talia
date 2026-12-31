@@ -196,6 +196,15 @@ impl Main {
         PortAtHome::of(&state.known, state.stale, self.keeping(Kept::AtHome), told)
     }
 
+    /// Whether this app reaches the server over that port now. Nothing encrypts what goes over it, so
+    /// the server makes no code, link or address of a webhook there.
+    #[must_use]
+    pub fn is_at_the_port_at_home(&self) -> bool {
+        let is_connected = matches!(self.view.connection, Connection::Connected { .. });
+        let way = self.view.way.as_ref().filter(|_| is_connected);
+        way.is_some_and(|way| self.view.found.is_account_only(&way.saved))
+    }
+
     /// What a press that is not answered yet turns `which` to.
     fn keeping(&self, which: Kept) -> Option<bool> {
         let holding = self.connect_switch.holding.as_ref();
@@ -702,8 +711,9 @@ impl Main {
         let shown = self.own_settings_page() == Some(Page::Access);
         let opened = !std::mem::replace(&mut self.connect_switch.shown, shown) && shown;
         let there = self.connect_there();
+        // An app without Talia Connect asks too: the page says who gets to the machine, and only its
+        // answer tells whether devices of an account do.
         let state = &mut self.connect_switch;
-        state.sign_in.as_ref()?;
         if !shown && !state.wanted {
             state.fresh = false;
         }

@@ -1,6 +1,8 @@
 //! The switch that lets the devices of the account in at home without the tunnel: who may turn it on,
 //! and all that turns it off.
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt as _;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
@@ -200,6 +202,35 @@ async fn an_open_port_is_shown_and_shut_although_the_preferences_cannot_be_read(
     // Upstream's own are still asked for together.
     let half = json!({ "holdWebhooksWhileOffline": true });
     assert_eq!(server.asks("preferences", &half).await.status, 400);
+    server.stop().await;
+}
+
+/// As in a folder that cannot be written any more.
+#[tokio::test]
+async fn it_is_shut_although_that_cannot_be_saved() {
+    let (mut server, door) = server(true).await;
+    turned_on(&server, &door).await;
+    let folder = server.path("connect");
+    let before = std::fs::metadata(&folder).unwrap().permissions();
+    std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
+    let answer = server.send(alone(false)).await;
+    let is_there = server.path(FILE).exists();
+    let state = server.state().await;
+    let shut = || !door.is_wanted();
+    server.moves_until(LOOK, "it is shut", shut).await;
+    std::fs::set_permissions(&folder, before).unwrap();
+
+    assert!(is_there, "the folder can still be written");
+    assert_eq!(answer.status, 500, "{answer:?}");
+    let said = answer.json()["message"].to_string();
+    assert!(
+        said.contains("opens again when the server next starts"),
+        "{said}"
+    );
+    assert_eq!(state["accountDevicesAtHome"], false, "{state}");
+    // It is tried again, and then it is off for good.
+    is_over(&server, &door).await;
+    turned_on(&server, &door).await;
     server.stop().await;
 }
 

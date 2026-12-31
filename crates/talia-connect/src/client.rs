@@ -267,6 +267,10 @@ const NOT_WRITTEN: &str = "Could not persist environment relay configuration.";
 const NOT_READ: &str = "Could not read environment relay configuration.";
 const NOT_REMOVED: &str = "Could not remove environment relay configuration.";
 const NOT_PREFERRED: &str = "Could not persist environment cloud preferences.";
+/// It is shut in any case ([`Files::set_at_home`]).
+const SHUT_FOR_NOW: &str = "The port on the local network is closed, but that could not be saved: it \
+    opens again when the server next starts. Check that the machine's disk is not full, and turn it \
+    off again.";
 const NO_DOOR: &str = "This server was started with an address of its own to listen on, so it opens \
     no other one.";
 const LETS_NOBODY_IN: &str = "Talia Connect cannot be reached, and this device is let in without it \
@@ -721,7 +725,7 @@ impl Clients {
     /// Turns the switch for the devices of the account at home (`home.rs`) off. It waits for nobody.
     async fn shut_at_home(&self) -> Result<(), Response> {
         self.shuts.fetch_add(1, Ordering::SeqCst);
-        self.on_files(NOT_PREFERRED, |files, _| files.set_at_home(false).map(drop))
+        self.on_files(SHUT_FOR_NOW, |files, _| files.set_at_home(false).map(drop))
             .await
     }
 

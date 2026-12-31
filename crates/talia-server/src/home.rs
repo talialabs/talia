@@ -15,10 +15,17 @@
 //!   that is added later is closed.
 //!
 //! It is plain HTTP, as upstream's: what is said there can be read, and changed, by whoever controls
-//! that network. What is read along the way must let nobody in. The key of a session never travels,
-//! a proof counts once, and `talia-auth` makes a code there only for the key of whoever asks: any
-//! other would be good for the first one that reads it. Nor is the machine linked over it ([`LINKS`]),
-//! and the app asks its person before it goes there.
+//! that network. What is read along the way must let nobody in, so `talia-auth` holds to this there:
+//!
+//! - the key of a session never travels, and a proof counts once;
+//! - every ticket for a socket is bound to the key of whoever asks, and one that is not does not count;
+//! - a code is made only for that key: any other would be good for the first one that reads it;
+//! - no call over the socket gives access, makes a link or changes a webhook, and the list of the
+//!   tasks comes without the addresses of their webhooks (`talia-schedules`).
+//!
+//! What is left are the addresses of files and uploads that this server signed: whoever reads one
+//! there can load that file, or fill that upload, until it is over. Nor is the machine linked over
+//! this port ([`LINKS`]), and the app asks its person before it goes there.
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;

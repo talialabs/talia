@@ -12,7 +12,7 @@ use talia_native_client::routes::{Found, FoundWays};
 
 use crate::app::settings::Page;
 use crate::app::ssh::Form;
-use crate::app::{App, Pairing, Screen};
+use crate::app::{App, Main, Pairing, Screen};
 use crate::environments;
 use crate::scenes::Scene;
 
@@ -334,6 +334,20 @@ fn routes_ask(app: &mut App, dark: bool) {
         main.view.unencrypted.answers = Some(LAN.into());
     }
     app.toggle_ways("workshop");
+}
+
+/// The shown machine is reached over the port that it opened at home for the devices of its account.
+pub(crate) fn at_the_port_at_home(main: &mut Main) {
+    let mut found = two_found("https://relay.example.org");
+    found.found[0].account_only = true;
+    main.view.found = Arc::new(found);
+    main.view.way = Some(InUse {
+        saved: LAN.to_owned(),
+        origin: LAN.to_owned(),
+        refused: Vec::new(),
+        pairs: false,
+        quick: true,
+    });
 }
 
 fn two_found(account: &str) -> FoundWays {

@@ -596,7 +596,12 @@ async fn ticket(service: Arc<Service>, parts: Parts, usage: Option<TicketUse>) -
     let (ticket, expires_at) = service
         .opened(FAILED)?
         .core
-        .ticket(&session.id, usage, session.proof_key.as_deref())
+        .ticket(
+            &session.id,
+            usage,
+            session.proof_key.as_deref(),
+            request::via_home(&parts),
+        )
         .map_err(|error| answer::not_stored(service.refuse(&error, FAILED)))?;
     Ok(answer::not_stored(answer::ok(&Ticket {
         ticket,

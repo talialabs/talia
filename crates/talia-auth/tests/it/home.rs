@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_app::ViaHome;
 use talia_auth::ConnectDevice;
 
-use crate::outage::asks;
+use crate::outage::{asks, that_do_not, that_let_in};
 use crate::proofs::{Phone, exchanging, renewing};
 use crate::support::{Answer, Server, get_with, post};
 
@@ -50,26 +50,42 @@ fn token_of(answer: &Answer) -> String {
     answer["access_token"].as_str().unwrap().to_owned()
 }
 
-/// `request` for a socket with a ticket of the phone's.
-async fn socket(server: &Server, phone: &Phone, token: &str, id: &str) -> Request<Body> {
-    let path = "/api/auth/websocket-ticket";
+/// A ticket for the phone from `path`, asked for `at_home` or elsewhere.
+async fn ticket(phone: (&Phone, &str), id: &str, path: &str, server: (&Server, bool)) -> String {
+    let ((phone, token), (server, is_home)) = (phone, server);
     let proof = phone.proof(server, &format!("{id}-ask"), ("POST", path), Some(token));
     let shown = format!("DPoP {token}");
     let shown = [("authorization", shown.as_str()), ("dpop", &proof)];
-    let answer = server.send(post(path, &json!({}), &shown)).await;
+    let asked = post(path, &json!({}), &shown);
+    let answer = match is_home {
+        true => at_home(server, asked).await,
+        false => server.send(asked).await,
+    };
+    assert_eq!(answer.status, 200, "{path}: {}", answer.body);
     let answer: Value = serde_json::from_str(&answer.body).unwrap();
-    let ticket = answer["ticket"].as_str().unwrap();
-    let proof = phone.proof(server, &format!("{id}-use"), ("GET", SOCKET), Some(ticket));
+    answer["ticket"].as_str().unwrap().to_owned()
+}
+
+/// `request` for a socket with a ticket of the phone's.
+async fn socket(server: &Server, phone: &Phone, token: &str, id: &str) -> Request<Body> {
+    let path = "/api/auth/websocket-ticket/rpc";
+    let ticket = ticket((phone, token), id, path, (server, false)).await;
+    let proof = phone.proof(server, &format!("{id}-use"), ("GET", SOCKET), Some(&ticket));
     get_with(&format!("{SOCKET}?wsTicket={ticket}"), &[("dpop", &proof)])
+}
+
+/// The session's token of a phone that Talia Connect vouched for.
+async fn of_account(server: &Server, phone: &Phone) -> String {
+    let proof = phone.proof(server, "in", TOKEN, None);
+    let asked = exchanging(&code(server, phone).await, Some(proof));
+    token_of(&at_home(server, asked).await)
 }
 
 #[tokio::test]
 async fn a_device_of_the_account_gets_in() {
     let server = Server::unscripted().await;
     let phone = Phone::new();
-    let proof = phone.proof(&server, "in", TOKEN, None);
-    let asked = exchanging(&code(&server, &phone).await, Some(proof));
-    let token = token_of(&at_home(&server, asked).await);
+    let token = of_account(&server, &phone).await;
 
     let line = ("GET", "/api/auth/session");
     let proof = phone.proof(&server, "who", line, Some(&token));
@@ -79,7 +95,10 @@ async fn a_device_of_the_account_gets_in() {
     let me: Value = serde_json::from_str(&me.body).unwrap();
     assert_eq!(me["authenticated"], true, "{me}");
     let opened = socket(&server, &phone, &token, "socket").await;
-    assert_eq!(at_home(&server, opened).await.status, 200);
+    let opened = at_home(&server, opened).await;
+    assert_eq!(opened.status, 200, "{}", opened.body);
+    let opened: Value = serde_json::from_str(&opened.body).unwrap();
+    assert_eq!(opened["viaHome"], true, "{opened}");
     // Copied along the way it is worth nothing.
     let copied = get_with(SOCKET, &shown);
     assert_eq!(at_home(&server, copied).await.status, 401);
@@ -126,9 +145,7 @@ async fn a_pairing_code_does_not_count_there_and_is_not_spent() {
 async fn a_code_is_made_there_only_for_the_key_of_whoever_asks() {
     let server = Server::unscripted().await;
     let phone = Phone::new();
-    let proof = phone.proof(&server, "in", TOKEN, None);
-    let asked = exchanging(&code(&server, &phone).await, Some(proof));
-    let token = token_of(&at_home(&server, asked).await);
+    let token = of_account(&server, &phone).await;
     let path = "/api/auth/pairing-token";
     let shown = format!("DPoP {token}");
     let asks = |id: &str, body: &Value| {
@@ -166,5 +183,100 @@ async fn a_code_is_made_there_only_for_the_key_of_whoever_asks() {
     for proof in [None, Some(proof)] {
         let answer = server.send(exchanging(code, proof)).await;
         assert_eq!(answer.status, 401, "{}", answer.body);
+    }
+}
+
+/// Everybody on that network can read one, for as long as it is good.
+#[tokio::test]
+async fn a_ticket_that_was_read_there_opens_nothing() {
+    const MEDIA: &str = "/probe/media";
+    let server = Server::unscripted().await;
+    let phone = Phone::new();
+    let token = of_account(&server, &phone).await;
+    let another = Phone::called("another phone");
+    for (at, (path, opens)) in [
+        ("/api/auth/websocket-ticket", SOCKET),
+        ("/api/auth/websocket-ticket", MEDIA),
+        ("/api/auth/websocket-ticket/rpc", SOCKET),
+        ("/api/auth/websocket-ticket/media", MEDIA),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let shown = (&phone, token.as_str());
+        let ticket = ticket(shown, &format!("home-{at}"), path, (&server, true)).await;
+        let address = format!("{opens}?wsTicket={ticket}");
+        let by = |phone: &Phone, id: &str| {
+            let proof = phone.proof(
+                &server,
+                &format!("{id}-{at}"),
+                ("GET", opens),
+                Some(&ticket),
+            );
+            get_with(&address, &[("dpop", proof.as_str())])
+        };
+        // Copied it is no good, neither there nor over the tunnel.
+        let copies = [
+            (get_with(&address, &[]), get_with(&address, &[])),
+            (by(&another, "there"), by(&another, "elsewhere")),
+        ];
+        for (there, elsewhere) in copies {
+            let there = at_home(&server, there).await;
+            assert_eq!(there.status, 401, "{path} {opens}: {}", there.body);
+            let elsewhere = server.send(elsewhere).await;
+            assert_eq!(elsewhere.status, 401, "{path} {opens}: {}", elsewhere.body);
+        }
+        let own = at_home(&server, by(&phone, "own")).await;
+        assert_eq!(own.status, 200, "{path} {opens}: {}", own.body);
+    }
+}
+
+/// Elsewhere tickets are as upstream has them, and those that are good for anybody count only there.
+#[tokio::test]
+async fn a_ticket_for_anybody_does_not_count_there() {
+    let server = Server::unscripted().await;
+    let phone = Phone::new();
+    let token = of_account(&server, &phone).await;
+    for (id, path, opens) in [
+        ("plain", "/api/auth/websocket-ticket", SOCKET),
+        ("media", "/api/auth/websocket-ticket/media", "/probe/media"),
+    ] {
+        let ticket = ticket((&phone, &token), id, path, (&server, false)).await;
+        let asked = || get_with(&format!("{opens}?wsTicket={ticket}"), &[]);
+        let there = at_home(&server, asked()).await;
+        assert_eq!(there.status, 401, "{path}: {}", there.body);
+        assert_eq!(server.send(asked()).await.status, 200, "{path}");
+    }
+}
+
+/// The answer would hold a code, a link or an address that is good for whoever reads it.
+#[tokio::test]
+async fn nothing_that_lets_somebody_in_is_made_over_a_socket_there() {
+    let server = Server::unscripted().await;
+    let mut session = Server::session("one");
+    let scopes = "access:read access:write orchestration:read orchestration:operate settings:write";
+    session.scopes = scopes.split(' ').map(str::to_owned).collect();
+    for is_home in [false, true] {
+        session.set_via_home(is_home);
+        let may = |method: &str, payload: &Value| {
+            let may = server.sessions.authorize(&session, method, payload);
+            may.map_err(|error| format!("{error:?}"))
+        };
+        for (method, payload) in that_let_in() {
+            let answer = may(method, &payload);
+            if is_home {
+                let refused = answer.unwrap_err();
+                assert!(refused.contains("nothing encrypts"), "{method}: {refused}");
+                assert!(
+                    refused.contains("EnvironmentAuthorizationError"),
+                    "{method}"
+                );
+            } else {
+                assert_eq!(answer, Ok(()), "{method}");
+            }
+        }
+        for (method, payload) in that_do_not() {
+            assert_eq!(may(method, &payload), Ok(()), "{method}");
+        }
     }
 }

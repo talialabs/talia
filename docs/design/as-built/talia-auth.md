@@ -114,6 +114,10 @@ cookie, a bearer token, an agent's or a linked server's, and a renewal. The sess
 goes on without the service gets in there too, under the rules below.
 A code is made there only for the key of the session that asks (`bindToSessionKey`); any other, also one for a link or an
 agent, is 403 `TaliaUnencryptedError`: nothing encrypts the way, so whoever reads it first could use it.
+Every ticket made there is bound to that key, not only the one for `/ws` as upstream's; one that is not bound does not
+count there (401). The session of a socket knows where it came from (`ClientSession::is_via_home`): `authorize` then refuses
+all of `scopes::lets_in`, as in an outage, and `talia-schedules` leaves the addresses of webhooks out of its tasks. What is
+left is what the server signed itself: the address of a file or an upload is good for whoever reads it, until it ends.
 
 ### While the account service is out (`outage.rs`)
 

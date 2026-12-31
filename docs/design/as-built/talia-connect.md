@@ -413,7 +413,10 @@ Decided on the way, and not in the task:
   open), and with another account, and does not come back by itself. It stays in an outage.
   Turning it on needs `relay:write` and `access:write`, and not a session that goes on without the service; turning it off only
   `relay:write`. Turning it off comes before all else: it waits for no other change, reads no preferences, and ends an
-  opening that is under way. `accountDevicesAtHome` may be asked for alone, and then nothing of upstream's is touched. The
+  opening that is under way. Where the file cannot be removed the port is shut all the same (`Files::held_shut`, in memory):
+  the answer is an error that says that it opens again at the next start, and the removal is tried again until it works.
+  Taken out of the account, the machine learns of it when it next asks the service, an hour to 75 minutes later at most.
+  `accountDevicesAtHome` may be asked for alone, and then nothing of upstream's is touched. The
   state has `accountDevicesAtHome` and `homeAddresses` only where the server can open it, also when the preferences cannot be
   read. The commands have no switch for it; `talia connect status` says that it is on. The port is `talia-server`'s, who gets in is `talia-auth`'s.
 - Upstream gives a tunnel that the command line made back at each shutdown,

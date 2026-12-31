@@ -357,7 +357,11 @@ async fn probe(sessions: Arc<dyn SessionCheck>, request: Request, usage: TicketU
     match sessions.authenticate_upgrade(&parts, usage).await {
         Err(refusal) => refusal,
         Ok(session) => {
-            let body: Value = json!({ "sessionId": session.session_id, "scopes": session.scopes });
+            let body: Value = json!({
+                "sessionId": session.session_id,
+                "scopes": session.scopes,
+                "viaHome": session.is_via_home(),
+            });
             ([("content-type", "application/json")], body.to_string()).into_response()
         }
     }

@@ -13,7 +13,7 @@ use std::fs::File;
 use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
@@ -239,6 +239,9 @@ pub struct Files {
     /// Marked when this one or a clone of it writes or removes the link, and
     /// when the keeper sees the user's own tunnel come or go.
     links: Arc<watch::Sender<()>>,
+    /// Whether the port at home stays shut although its file, which could not be removed, says that it
+    /// is to be open. Until that is gone, somebody turns it on again, or the server starts again.
+    held_shut: Arc<Mutex<bool>>,
 }
 
 impl Files {
@@ -247,6 +250,7 @@ impl Files {
         Self {
             state_dir: state_dir.to_owned(),
             links: Arc::default(),
+            held_shut: Arc::default(),
         }
     }
 
@@ -357,18 +361,31 @@ impl Files {
         shut
     }
 
+    fn held_shut(&self) -> MutexGuard<'_, bool> {
+        { self.held_shut.lock() }.unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn forget_at_home(&self) -> Result<(), FileError> {
+        let mut held_shut = self.held_shut();
         let path = self.open(AT_HOME);
         if path.try_exists().is_ok_and(|is_there| !is_there) {
+            *held_shut = false;
             return Ok(());
         }
         let gone = forget_for_good(&path);
-        self.link_changed();
+        let was_held = std::mem::replace(&mut *held_shut, gone.is_err());
+        // Whoever follows the files tries this again: the same failure is no change.
+        if gone.is_ok() || !was_held {
+            self.link_changed();
+        }
         gone
     }
 
     /// Whether the devices of the account that this machine is in are to be let in at home.
     pub(crate) fn is_at_home(&self) -> Result<bool, FileError> {
+        if *self.held_shut() {
+            return Ok(false);
+        }
         let Some(home) = read::<AtHome>(&self.open(AT_HOME))? else {
             return Ok(false);
         };
@@ -383,6 +400,9 @@ impl Files {
     pub(crate) fn settle_at_home(&self) -> Result<bool, FileError> {
         if self.is_at_home()? {
             return Ok(true);
+        }
+        if *self.held_shut() {
+            return self.forget_at_home().map(|()| false);
         }
         let Some(home) = read::<AtHome>(&self.open(AT_HOME))? else {
             return Ok(false);
@@ -403,7 +423,9 @@ impl Files {
         let Some(link) = link else {
             return Ok(false);
         };
+        let mut held_shut = self.held_shut();
         write_json(&self.open(AT_HOME), &AtHome { user: link.user })?;
+        *held_shut = false;
         self.link_changed();
         Ok(true)
     }

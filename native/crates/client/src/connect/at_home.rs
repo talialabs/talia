@@ -35,7 +35,9 @@ impl Port {
     pub fn of(known: &Known, away: bool, wanted: Option<bool>, told: bool) -> Self {
         let is_on = match known {
             Known::Read(state) => match state.account_devices_at_home {
-                Some(is_on) => is_on,
+                // Another device may have turned it on since: the machine tells where it is open as
+                // soon as it is, and this is asked for again only after a while.
+                Some(is_on) => is_on || told && !away,
                 // It cannot open it.
                 None => return Self::Shut,
             },
@@ -89,13 +91,16 @@ impl AtHome {
     /// open, and can shut it.
     ///
     /// `told`: where the machine said that it is open when it was last heard. That counts where it
-    /// cannot be read how it stands.
+    /// cannot be read how it stands, and where that was read before another device turned it on.
     #[must_use]
     pub fn of(facts: &Facts<'_>, wanted: Option<bool>, told: &[String]) -> Option<Self> {
         let (is_on, addresses) = match facts.known {
             Known::Read(state) if facts.may.read != Some(false) => {
                 let is_on = state.account_devices_at_home.filter(|_| state.is_on())?;
-                (is_on, state.home_addresses.as_deref().unwrap_or_default())
+                match is_on {
+                    false if !told.is_empty() => (true, told),
+                    _ => (is_on, state.home_addresses.as_deref().unwrap_or_default()),
+                }
             }
             _ if told.is_empty() => return None,
             _ => (true, told),
@@ -190,6 +195,35 @@ mod tests {
     }
 
     #[test]
+    fn one_that_another_device_turned_on_is_shown_before_it_is_asked_again() {
+        let off = state(&json!(false), &json!([]));
+        let known = Known::Read(Box::new(serde_json::from_value(off).expect("a state")));
+        let facts = Facts {
+            known: &known,
+            service: None,
+            may: ALL,
+            sign_in: &OUT,
+            waits: false,
+            doing: None,
+            failure: None,
+            unencrypted: None,
+            away: false,
+            own: true,
+            this_computer: false,
+            name: None,
+            ssh: None,
+        };
+        let told = ["http://192.168.1.20:3773".to_owned()];
+        let row = AtHome::of(&facts, None, &told).expect("a row");
+        assert!(row.on && row.ready);
+        assert!(
+            row.words.starts_with("Open at 192.168.1.20:3773"),
+            "{}",
+            row.words
+        );
+    }
+
+    #[test]
     fn it_says_where_it_is_open() {
         let words = |addresses: Value| {
             let row = shown(&state(&json!(true), &addresses), None, |_| {}).expect("a row");
@@ -199,12 +233,13 @@ mod tests {
         assert_eq!(words(json!([])), NOWHERE);
         let one = words(json!(["http://192.168.1.20:3773"]));
         assert!(
-            one.starts_with("Open at 192.168.1.20:3773, only for"),
+            one.starts_with("Open at 192.168.1.20:3773, and on each private network"),
             "{one}"
         );
         let many: Vec<_> = (1..=5).map(|n| format!("http://10.0.0.{n}:3773")).collect();
         let many = words(json!(many));
-        let named = "Open at 10.0.0.1:3773, 10.0.0.2:3773, 10.0.0.3:3773 and 2 more, only for";
+        let named = "Open at 10.0.0.1:3773, 10.0.0.2:3773, 10.0.0.3:3773 and 2 more, and on each \
+                     private network";
         assert!(many.starts_with(named), "{many}");
     }
 
@@ -259,8 +294,9 @@ mod tests {
             (Known::Old, false, None, false, Port::Shut),
             (read(Value::Null), true, None, false, Port::Shut),
             (read(json!(false)), false, None, false, Port::Shut),
-            // The list is only heard at the start of a connection.
-            (read(json!(false)), false, None, true, Port::Shut),
+            // Another device turned it on.
+            (read(json!(false)), false, None, true, Port::Open),
+            (read(json!(false)), true, None, true, Port::Unsure),
             (read(json!(false)), true, None, false, Port::Unsure),
             (read(json!(false)), false, Some(true), false, Port::Open),
             (read(json!(true)), false, None, false, Port::Open),

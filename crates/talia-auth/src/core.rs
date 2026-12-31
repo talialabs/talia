@@ -140,6 +140,12 @@ impl Verified {
         self.subject == CONNECT_SUBJECT && self.method == Method::DpopAccessToken
     }
 
+    /// Whether what was shown for it is worth nothing to whoever read it along the way. A ticket
+    /// that is not bound stands for a session that is.
+    pub(crate) fn is_proven(&self) -> bool {
+        self.proof_key.is_some()
+    }
+
     /// Whether it may hand `scope` on to another client. What a press gave is for this one alone.
     pub(crate) fn may_give(&self, scope: Scope) -> bool {
         self.scopes.contains(&scope) && !(self.pressed && scope == Scope::RelayConfigure)
@@ -333,11 +339,16 @@ impl Core {
         Ok(session)
     }
 
+    /// `at_home`: it goes over the port where nothing encrypts it ([`request::via_home`]), and so is
+    /// bound to `proof_key` whatever it is for.
+    ///
+    /// [`request::via_home`]: crate::request::via_home
     pub(crate) fn ticket(
         &self,
         session: &str,
         route: Option<TicketUse>,
         proof_key: Option<&str>,
+        at_home: bool,
     ) -> Result<(String, DateTimeUtc)> {
         let now = self.now();
         let expires_at = later(now, TICKET_TTL);
@@ -349,9 +360,9 @@ impl Core {
                 .try_into()
                 .map_err(|_| AuthError::Claims)?,
             aud: route,
-            // Only a ticket for the socket that carries the commands is bound.
+            // Upstream binds only a ticket for the socket that carries the commands.
             jkt: proof_key
-                .filter(|_| route == Some(TicketUse::Rpc))
+                .filter(|_| at_home || route == Some(TicketUse::Rpc))
                 .map(str::to_owned),
             iat: claim(now),
             exp: claim(expires_at),

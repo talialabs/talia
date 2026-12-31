@@ -85,8 +85,15 @@ impl Auth {
     /// a credential was refused.
     fn checked(&self, parts: &Parts, checked: Result<Verified>) -> Result<Verified> {
         let checked = checked.and_then(|session| {
-            if request::via_home(parts) && !session.is_of_account() {
-                return Err(AuthError::AccountOnly);
+            if request::via_home(parts) {
+                if !session.is_of_account() {
+                    return Err(AuthError::AccountOnly);
+                }
+                // A ticket made elsewhere may be good for anybody: here everybody could read it.
+                if !session.is_proven() {
+                    let why = "a ticket that is not bound, at the port at home";
+                    return Err(AuthError::Proof(Failure::InvalidProof, why));
+                }
             }
             Ok(session)
         });
@@ -404,6 +411,7 @@ fn client_session(session: Verified, parts: &Parts) -> ClientSession {
     };
     client.set_route(talia_app::route_of(&parts.headers, request::peer(parts)));
     client.set_of_account(of_account);
+    client.set_via_home(request::via_home(parts));
     client.set_lets_nobody_in(without_service);
     client
 }
@@ -447,6 +455,9 @@ impl SessionCheck for Service {
         payload: &Value,
     ) -> Result<(), RpcError> {
         scopes::authorize(session, method, payload)?;
+        if session.is_via_home() && scopes::lets_in(method, payload) {
+            return Err(scopes::unencrypted());
+        }
         let goes_on = |auth: &Auth| auth.core.going_on.has(&session.session_id);
         if self.auth.get().is_some_and(goes_on) && scopes::lets_in(method, payload) {
             return Err(scopes::without_service());
