@@ -568,10 +568,10 @@ fn a_row_says_what_its_buttons_take_the_place_of() {
         });
         settle(runtime);
     };
-    // The keys of the row stand there instead of its buttons, and the corner is read out itself.
+    // The keys of the row stand there then, and its line is still not read out beside its name.
     hold(&mut runtime, crate::keyboard::primary());
     assert!(runtime.state.row_hint("", &id).is_some());
-    assert_eq!(name(&runtime), rest);
+    assert_eq!(name(&runtime), aged);
     hold(&mut runtime, rune::Mods::default());
     assert_eq!(name(&runtime), aged);
 

@@ -207,6 +207,8 @@ fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_
     });
     let top = match it.pointed.take() {
         Some((buttons, when)) => {
+            // Keyed: a pin or a sign that comes before them would else move them in the tree.
+            let buttons = buttons.key("row-buttons");
             let pointed = taller(Line::Top, top.clone().child(buttons));
             list::either(taller(Line::Top, top.children(slot)), pointed, when)
         }

@@ -466,7 +466,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         let place = row().key("corner").min_w(32.0).h(20.0);
         place.items_center().justify_end().child(end)
     };
-    let said = sidebar::said_at_end(thread, when, actions.is_some().then_some(pointed));
+    let said = sidebar::said_at_end(thread, when, actions.is_some());
     let top = match actions {
         Some(actions) => {
             let buttons = top.clone().child(ends(actions));

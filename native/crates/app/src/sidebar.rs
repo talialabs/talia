@@ -1542,8 +1542,7 @@ fn card(
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
     let ends = layout.time_in_corner() || layout.hides(Item::Time);
     let when = if layout.hides(Item::Time) { "" } else { when };
-    let offered = pointed.as_ref().map(|(_, when)| *when);
-    let said = said_at_end(thread, when, offered.filter(|_| ends));
+    let said = said_at_end(thread, when, ends && pointed.is_some());
     let pieces = Pieces {
         thread,
         environment,
@@ -1626,15 +1625,13 @@ pub(crate) fn folder_lines(
 
 /// The words of a row's corner beside its state, which the row says itself where its buttons are
 /// `offered` in the corner's place. Elsewhere the corner is read out as it is drawn.
-pub(crate) fn said_at_end<'a>(
-    thread: &ThreadRow,
-    when: &'a str,
-    offered: Option<Pointed>,
-) -> &'a str {
-    match offered {
-        None | Some(Pointed::Never) => "",
-        Some(_) if thread.pending => SYNCS,
-        Some(_) => when,
+pub(crate) fn said_at_end<'a>(thread: &ThreadRow, when: &'a str, offered: bool) -> &'a str {
+    if !offered {
+        ""
+    } else if thread.pending {
+        SYNCS
+    } else {
+        when
     }
 }
 

@@ -698,15 +698,15 @@ pub enum Pointed {
 #[must_use]
 pub fn either(rest: El, pointed: El, when: Pointed) -> El {
     let (rest, pointed) = (rest.w_full(), pointed.absolute(0.0, 0.0).w_full());
+    // What is pressed is always the line that has the buttons: it lies on top, seen or not. It is never
+    // inert, or a button that is held would lose its press when the line changes under it, and the
+    // keyboard would leave it.
+    // The box is around it: what is inert itself does not hear that the pointer is on the row.
+    let rest = el().w_full().child(rest.inert()).a11y_hidden();
     let (rest, pointed) = match when {
-        // What is pressed is the line that has the buttons: it lies on top, seen or not.
-        Pointed::Pointer => (
-            // Around it: what is inert itself does not hear that the pointer is on the row.
-            at_once(under(el().w_full().child(rest.inert()))).a11y_hidden(),
-            at_once(over(pointed)),
-        ),
-        Pointed::Always => (rest.opacity(0.0).inert().a11y_hidden(), pointed),
-        Pointed::Never => (rest, pointed.opacity(0.0).inert().a11y_hidden()),
+        Pointed::Pointer => (at_once(under(rest)), at_once(over(pointed))),
+        Pointed::Always => (rest.opacity(0.0), pointed),
+        Pointed::Never => (rest, pointed.opacity(0.0)),
     };
     el().w_full().child(rest).child(pointed)
 }
