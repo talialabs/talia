@@ -19,6 +19,28 @@ pub struct Running {
     pub command: Option<String>,
     /// The shell and every process below it.
     pub processes: BTreeSet<i32>,
+    /// The process, if it may be work of the shell itself: its startup files and its prompt run
+    /// programs in the shell's own process group, a command that is typed gets one of its own.
+    pub own_work: Option<i32>,
+}
+
+/// What the last look at a shell took for work of its own.
+#[derive(Debug, Default)]
+pub struct OwnWork(Option<i32>);
+
+impl OwnWork {
+    /// A new look at the shell: the command to tell of, and whether that is certain. Work of the
+    /// shell itself is over in a moment, and until the next look the shell would pass for busy: a
+    /// second press of an action got a second shell. So it is told of only when the next look
+    /// sees the same process, as with a program that a startup file leaves in front.
+    pub fn look(&mut self, running: Option<Running>) -> (Option<Running>, bool) {
+        let own = running.as_ref().and_then(|running| running.own_work);
+        let before = std::mem::replace(&mut self.0, own);
+        if own.is_some() && own != before {
+            return (None, false);
+        }
+        (running, true)
+    }
 }
 
 /// One look at the processes of the machine.
@@ -99,7 +121,13 @@ impl Processes {
                 }
             }
         }
+        let in_front = (self.by_pid.get(&pid)).is_some_and(|shell| shell.foreground_group == pid);
+        let group = |child: &i32| self.by_pid.get(child).map(|process| process.group);
+        // A job beside it is told of at once.
+        let is_all_own = { self.children(pid).iter() }.all(|child| group(child) == Some(pid));
+        let is_own = child != pid && in_front && is_all_own;
         Some(Running {
+            own_work: is_own.then_some(child),
             command: self.name(child).map(str::to_owned),
             processes,
         })
