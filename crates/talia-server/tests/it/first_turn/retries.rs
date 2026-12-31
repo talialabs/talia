@@ -93,3 +93,77 @@ async fn a_message_sent_again_says_which_run_it_tries_again() {
     drop(path);
     server.stop().await;
 }
+
+/// A client hides a message that tries a run again. Edited while it waits, it
+/// says something else, and has to be seen.
+#[tokio::test]
+async fn a_waiting_retry_with_new_words_is_a_message_of_its_own() {
+    const WORDS: &str = "break down";
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = steps(&home, &server).await;
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let first = path.send("first", WORDS).await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "failed", "{}", path.trouble());
+    stored_until(&mut path, &mut watch, "end of the first try", all_done).await;
+
+    let wait = path.send("wait", "Now wait").await;
+    let again = json!({"text": WORDS, "attachments": [], "retryOfRunId": first});
+    let again = path
+        .send_message("again", again, "queue_after_active")
+        .await;
+    let now = path.send_as("now", "now", "queue_after_active").await;
+    let is_working = |items: &[Value]| {
+        items.iter().any(|item| {
+            let payload = &item["event"]["payload"];
+            payload["type"] == "command_execution" && payload["status"] == "running"
+        })
+    };
+    watch
+        .until(&mut path.client, "running tool", is_working)
+        .await;
+    let marks = |stored: &Stored, kind: &str| {
+        let mut said = said(stored, kind);
+        said.retain(|(_, run)| !run.is_null());
+        said
+    };
+    let marked = [(WORDS.to_owned(), Value::from(first))];
+    let stored = Stored::read(&home);
+    assert_eq!(marks(&stored, "message.updated"), marked);
+
+    let edit = |name: &str, text: &str| {
+        json!({
+            "type": "queued-run.edit", "commandId": format!("command-edit-{name}"),
+            "threadId": THREAD, "runId": again, "text": text,
+        })
+    };
+    // The same words are still the same message.
+    path.dispatch(edit("same", WORDS)).await;
+    let stored = Stored::read(&home);
+    assert_eq!(marks(&stored, "message.updated"), marked);
+    path.dispatch(edit("other", "better")).await;
+    // This one ends what the turn waited for, and the retry gets its turn.
+    path.dispatch(json!({
+        "type": "queued-message.promote-to-steer", "commandId": "command-now-joins",
+        "threadId": THREAD, "queuedRunId": now, "targetRunId": wait,
+    }))
+    .await;
+    for run in [&wait, &again] {
+        let end = watch.ended(&mut path.client, run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    let stored = stored_until(&mut path, &mut watch, "end of the retry", all_done).await;
+    for kind in ["message.updated", "turn-item.updated"] {
+        let marked = marks(&stored, kind);
+        assert!(marked.is_empty(), "{kind}: {marked:?}\n{}", path.trouble());
+        let words = said(&stored, kind);
+        let better = words.iter().filter(|(words, _)| words == "better");
+        assert_eq!(better.count(), 1, "{kind}: {}", path.trouble());
+    }
+    drop(path);
+    server.stop().await;
+}

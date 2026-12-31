@@ -80,7 +80,12 @@ Different from upstream without a refusal:
   redesign's upstream does (6deba9acf3); the pinned one drops it. It reaches the command only
   because `keep_added` (`talia-server`, `methods.rs`) names it. A client that knows it shows the
   message once, so search and thread find leave the second one out (`talia-search`). A message
-  retried before the server kept the field has none, and stands twice as it did.
+  retried before the server kept the field has none, and stands twice as it did. Two things differ
+  from the redesign on purpose, because a client hides what carries the field: it is kept only when
+  the run is one of this thread (`run` in `dispatch.rs`; the redesign believes any id), and
+  `queued-run.edit` takes it away when the text, the files or the context change, so that new words
+  are seen. The run is not compared with the message it began with: that may be a steer. A retry
+  that was not read and is sent again keeps it (`talia-cmd-queue`, `unread.rs`).
 - Deleting a wake with the result of a task on another machine does not hand that result to another
   task that shares it (`emitRemoteTaskCompletion`).
 - An edit with an `outputSchema` problem is refused only for commands.
