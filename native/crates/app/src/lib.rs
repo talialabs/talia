@@ -608,7 +608,7 @@ fn host_in(
     })
     // What may have cost a connection, or brought a server back.
     .on_visibility(|app: &mut App, visible, tx| {
-        app.unseen = !visible;
+        app.window_is_hidden(!visible);
         app.hold_pictures(tx);
         if visible {
             app.window_is_back();
