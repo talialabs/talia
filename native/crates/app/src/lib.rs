@@ -1136,6 +1136,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // The pane in the window's corner.
     let corner = columns.last().and_then(|column| column.panes.first());
     let corner = corner.map(|(pane, _)| pane.clone());
+    let start = columns.first().and_then(|column| column.panes.first());
+    let start = start.map(|(pane, _)| pane.clone());
+    let low = sidebar::is_low(main, width);
     // The card stands beside its conversation, above a terminal that is under it. Side by side,
     // or in a narrow window, it opens over them and the message field has the branch. It is that
     // of the server with the keyboard, and its button is in the window's corner.
@@ -1155,6 +1158,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             0.0
         };
         each.corner_room.set(room);
+        let has_start = matches!(&start, Some(Shown::Open(of, ..)) if *of == server);
+        each.rail_room.set(if low && has_start {
+            sidebar::low_end(main) - sidebar::LOW_EDGE
+        } else {
+            0.0
+        });
     }
     let beside = talk.filter(|_| inline && !hidden);
     let details = beside.is_some();
@@ -1317,6 +1326,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             corner_view::buttons(look, main, width, expanded)
                 .map(|buttons| app.page_turns.panes(under(buttons))),
         )
+        // There without it too: it renames nothing when it comes and goes.
+        .child(if low {
+            let rail = sidebar::low(main, app.look(app.chrome_dark(dark)));
+            if covered { rail.inert() } else { rail }
+        } else {
+            el().absolute(0.0, 0.0).size(0.0, 0.0)
+        })
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())

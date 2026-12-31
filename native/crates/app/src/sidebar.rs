@@ -73,6 +73,11 @@ pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
+/// What is left of it in a narrow window: the same margin as at the right of the panes.
+pub(crate) const LOW_EDGE: f32 = 8.0;
+/// The button there, and how high the row of tabs is that it stands in.
+const LOW_TOOL: f32 = 28.0;
+const LOW_BAR: f32 = 44.0;
 pub(crate) const CARD: f32 = 78.0;
 /// A card and the space around it.
 pub(crate) const PITCH: f32 = 83.0;
@@ -88,10 +93,32 @@ type Threads = Arc<[Listed]>;
 /// The lines of a block that has group headings.
 type Lines = Option<Arc<[Entry]>>;
 
+/// The list is hidden and the window too narrow to leave it a column: the button that brings it back
+/// stands in the row of tabs, as in the web app.
+pub(crate) fn is_low(main: &Main, window: f32) -> bool {
+    main.sidebar_hidden && window < tidy::GIVES_WAY_UNDER
+}
+
+/// Where that button begins, after the window's own.
+fn low_start(main: &Main) -> f32 {
+    if main.window_controls_hidden() {
+        LOW_EDGE
+    } else {
+        WINDOW_BUTTONS
+    }
+}
+
+/// How far that button and what is before it reach from the window's left edge.
+pub(crate) fn low_end(main: &Main) -> f32 {
+    low_start(main) + LOW_TOOL + LOW_EDGE
+}
+
 /// What it takes of the width of a window this wide.
 #[must_use]
 pub fn width(main: &Main, window: f32) -> f32 {
-    if main.sidebar_hidden {
+    if is_low(main, window) {
+        LOW_EDGE
+    } else if main.sidebar_hidden {
         RAIL
     } else {
         tidy::list_width(main.list_wanted(), window)
@@ -100,6 +127,11 @@ pub fn width(main: &Main, window: f32) -> f32 {
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
+    if is_low(main, window) {
+        app.rows.away();
+        // Its button is drawn over the panes: [`low`].
+        return col().key("sidebar-edge").w(LOW_EDGE).h_full().window_drag();
+    }
     if main.sidebar_hidden {
         app.rows.away();
         return rail(main, look);
@@ -374,20 +406,38 @@ fn rail(main: &Main, look: &Look) -> El {
         })
         .items_center()
         .window_drag()
-        .child(tool(
-            look,
-            "show-sidebar",
-            &icons::SIDEBAR,
-            "Show sidebar",
-            |app, tx| {
-                if let Some(main) = app.main_mut() {
-                    main.sidebar_hidden = false;
-                    main.move_panels(tx);
-                }
-                stays_on(tx, "hide-sidebar");
-            },
-            hint(main, "Toggle main sidebar", "sidebar.toggle"),
-        ))
+        .child(show(main, look))
+}
+
+/// The same in a narrow window, over the start of the first row of tabs, which leaves it the room
+/// (`Main::under_rail`). The window draws it over the panes, or they would take its presses.
+pub(crate) fn low(main: &Main, look: &Look) -> El {
+    row()
+        .key("sidebar")
+        .on_key(crate::left::into_card)
+        .absolute(0.0, 0.0)
+        .size(low_end(main), LOW_BAR)
+        .pl(low_start(main))
+        .items_center()
+        .window_drag()
+        .child(show(main, look))
+}
+
+fn show(main: &Main, look: &Look) -> El {
+    tool(
+        look,
+        "show-sidebar",
+        &icons::SIDEBAR,
+        "Show sidebar",
+        |app, tx| {
+            if let Some(main) = app.main_mut() {
+                main.sidebar_hidden = false;
+                main.move_panels(tx);
+            }
+            stays_on(tx, "hide-sidebar");
+        },
+        hint(main, "Toggle main sidebar", "sidebar.toggle"),
+    )
 }
 
 /// After a press of the keyboard it goes on from the button that stands in this one's place.
