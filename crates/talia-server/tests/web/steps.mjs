@@ -2879,7 +2879,7 @@ async function installClaude(walk) {
  * agent's own conversation is copied, and both threads go on by themselves.
  */
 async function fork(walk) {
-  const { page, settle, shoot } = walk;
+  const { page, settle, shoot, calls } = walk;
   const say = async (text, answer) => {
     await send(page, text);
     await said(page, answer).waitFor({ timeout: 30_000 });
@@ -2911,8 +2911,21 @@ async function fork(walk) {
   await shoot("source-goes-on");
 
   // What the fork did goes back with the next message there.
+  const from = calls.list.length;
   await page.goto(fork);
+  // The page shows what it kept before it is connected, the button too, and a press until then only
+  // says "Could not merge back".
+  await waitUntil(
+    () => calls.list.slice(from).some(({ method, payload, chunks }) =>
+      method === "orchestration.subscribeThread" && fork.endsWith(payload.threadId) && chunks > 0),
+    "the page is connected",
+    30_000,
+  );
   await page.getByRole("button", { name: /^Merge back to/ }).click();
+  await waitUntil(
+    () => calls.list.slice(from).some(({ payload, status }) => payload?.type === "thread.merge_back" && status === "ok"),
+    "the server took the merge",
+  );
   await settle();
   await shoot("merged-back");
   await page.goto(source);
