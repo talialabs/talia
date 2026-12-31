@@ -145,6 +145,7 @@ pub struct Session {
     /// Of the last command the shell's integration marked as finished.
     pub last_command_exit_code: Option<i64>,
     pub(super) quiet: Option<super::poll::Quiet>,
+    pub(super) own_work: crate::subprocess::OwnWork,
     /// Where the history file stands.
     pub(super) written: Option<crate::history::Cursor>,
     pub runtime_env: BTreeMap<String, String>,

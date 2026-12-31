@@ -141,10 +141,11 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
         .min_h(28.0)
         .gap(8.0)
         .items_center()
+        // The buttons go under what it says where there is no room beside it.
+        .flex_wrap()
         .child(icon(&icons::PULL_REQUEST, 14.0).color(state));
     let line = if says != Row::Place {
-        // The buttons go under it where there is no room beside it.
-        line.flex_wrap().children(number(look, main, detail)).child(
+        line.children(number(look, main, detail)).child(
             row().grow(1.0).min_w(140.0).child(
                 text(detail.title.clone())
                     .font(SMALL_MEDIUM)
@@ -169,15 +170,26 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
             ),
             None => row().key("pull-repository").min_w(0.0).child(repository),
         };
-        line.child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
-            .child(repository)
-            .children(number(look, main, detail))
-            .children((detail.visibility.as_deref() == Some("private")).then(|| private(look)))
-            .child(el().grow(1.0))
+        let private = (detail.visibility.as_deref() == Some("private")).then(|| private(look));
+        line.child(
+            row()
+                .key("pull-place")
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(240.0)
+                .gap(8.0)
+                .items_center()
+                .child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
+                .child(repository.shrink())
+                .children(number(look, main, detail))
+                .children(private),
+        )
     };
     let next = (says == Row::Alone).then(|| next(look, main, page, detail));
     let acts = row()
         .key("pull-does")
+        .max_w_full()
+        .flex_wrap()
         .gap(6.0)
         .items_center()
         .children(next.into_iter().flatten())
@@ -238,6 +250,7 @@ fn state(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .grow(1.0)
+                .flex_basis(0.0)
                 .min_w(180.0)
                 .children(failing)
                 .child(
@@ -245,6 +258,7 @@ fn state(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
                         .font(SMALL_MEDIUM)
                         .color(look.title)
                         .wrap()
+                        .shrink()
                         .min_w(0.0),
                 ),
         )
