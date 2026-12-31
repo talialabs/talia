@@ -45,6 +45,11 @@ impl Main {
         self.workflows.view.width = Some(width);
     }
 
+    /// None before the page has been laid out.
+    pub(crate) fn workflows_width(&self) -> f32 {
+        self.workflows.view.width.unwrap_or_default()
+    }
+
     /// The page has room for the list or the detail, not for both.
     #[must_use]
     pub fn workflows_narrow(&self) -> bool {

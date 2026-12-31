@@ -124,6 +124,8 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
+    // Alone it may take all of the room.
+    let most = if line.note.is_some() { 200.0 } else { TIMELINE };
     let said = row()
         .grow(1.0)
         .flex_basis(NAMED)
@@ -140,7 +142,7 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
                 })
                 .color(look.text)
                 .truncate()
-                .max_w(200.0),
+                .max_w(most),
         )
         .children(line.note.map(|note| {
             text(note)
@@ -871,7 +873,7 @@ fn panel(
             col()
                 .gap(2.0)
                 .child(text(step.name.clone()).font(SMALL_MEDIUM).color(look.text))
-                .children(facts(look, list::result_lines(&step.result)))
+                .children(facts(look, main, list::result_lines(&step.result)))
         }));
     }
     if shown == feed::PAUSE_KEY {
@@ -898,7 +900,7 @@ fn panel(
                 None,
             ))
             .children(why.map(|why| text(why).font(SMALL).color(look.text).wrap()))
-            .children(facts(look, list::result_lines(&run.result)));
+            .children(facts(look, main, list::result_lines(&run.result)));
     }
     nothing()
 }
@@ -930,7 +932,9 @@ fn card_head(look: &Look, name: &str, sub: Vec<String>, action: Option<El>) -> E
 }
 
 /// What a step left behind: a sentence, or names and values.
-fn facts(look: &Look, lines: Vec<(Option<String>, String)>) -> Option<El> {
+fn facts(look: &Look, main: &Main, lines: Vec<(Option<String>, String)>) -> Option<El> {
+    let labels = lines.iter().filter_map(|(label, _)| label.as_deref());
+    let named = super::names(main, labels, SMALL);
     (!lines.is_empty()).then(|| {
         col()
             .gap(4.0)
@@ -939,7 +943,13 @@ fn facts(look: &Look, lines: Vec<(Option<String>, String)>) -> Option<El> {
                     Some(label) => row()
                         .gap(12.0)
                         .items_start()
-                        .child(text(label).font(SMALL).color(look.muted).truncate().w(96.0))
+                        .child(
+                            text(label)
+                                .font(SMALL)
+                                .color(look.muted)
+                                .truncate()
+                                .w(named),
+                        )
                         .child(
                             text(value)
                                 .font(SMALL)
@@ -1069,7 +1079,7 @@ fn beat_card(
         StepKind::Step => {
             let failed = (beat.status == StepStatus::Failed).then(|| "failed".to_owned());
             let sub = failed.into_iter().chain([length]).chain(tries).collect();
-            let lines = facts(look, list::result_lines(&beat.result));
+            let lines = facts(look, main, list::result_lines(&beat.result));
             note(look, &beat.name, sub, lines)
         }
     }
@@ -1173,6 +1183,7 @@ fn agent_card(app: &App, main: &Main, dark: bool, beat: &Beat) -> El {
     });
     let numbers = facts(
         look,
+        main,
         numbers
             .into_iter()
             .map(|(label, value)| (Some(label), value))
