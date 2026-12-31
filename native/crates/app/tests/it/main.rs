@@ -258,6 +258,7 @@ mod restored;
 mod restoring;
 mod resume_thread;
 mod rewind;
+mod rows_that_fit;
 mod scheduled;
 mod secrets;
 mod secrets_page;

@@ -22,6 +22,8 @@ use crate::{agent_sign, icons};
 /// An agent that wrote a page gets a few lines of it.
 const SAID_SHOWN: usize = 320;
 const TIMELINE: f32 = 320.0;
+/// The least a step's name keeps beside its state and time.
+const NAMED: f32 = 96.0;
 
 pub(crate) fn status_word(status: StepStatus) -> &'static str {
     match status {
@@ -114,14 +116,67 @@ struct Line {
 
 fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
     let key = line.key.clone();
+    // What is seen in the row, said too: how it stands, and its time.
+    let verb = line.verb.as_ref().map(|(verb, _)| verb.as_str());
+    let label = [Some(line.name.as_str()), line.note.as_deref(), verb]
+        .into_iter()
+        .chain([line.time.as_deref()])
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let said = row()
+        .grow(1.0)
+        .flex_basis(NAMED)
+        .shrink()
+        .min_w(0.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(line.name)
+                .font(if current || picked {
+                    SMALL_MEDIUM
+                } else {
+                    SMALL
+                })
+                .color(look.text)
+                .truncate()
+                .max_w(200.0),
+        )
+        .children(line.note.map(|note| {
+            text(note)
+                .font(TINY)
+                .color(line.note_color)
+                .truncate()
+                // What came of the step gives way first, and only then its name.
+                .shrink_by(1_000.0)
+        }));
+    // Without room for the name beside them they go under it, and at last under each other.
+    let stands = row()
+        .shrink()
+        .min_w(0.0)
+        .max_w_full()
+        .flex_wrap()
+        .gap(8.0)
+        .items_center()
+        .children(
+            line.verb
+                .map(|(verb, color)| text(verb).font(TINY).color(color).truncate()),
+        )
+        // At least this wide, so that short times stand under each other.
+        .child(
+            row().min_w(52.0).justify_end().children(
+                line.time
+                    .map(|time| text(time).font(TINY).color(look.muted)),
+            ),
+        );
     let base = row()
         .key(format!("workflow-{}", line.key))
         .role("button")
         .focusable(true)
         .checked(picked)
-        .label(line.name.clone())
-        .checked(picked)
-        .h(30.0)
+        .label(label)
+        .min_h(30.0)
+        .py(4.0)
         .pl(if line.sub { 26.0 } else { 4.0 })
         .pr(8.0)
         .gap(8.0)
@@ -133,40 +188,11 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
             row()
                 .grow(1.0)
                 .min_w(0.0)
+                .flex_wrap()
                 .gap(8.0)
                 .items_center()
-                .child(
-                    text(line.name)
-                        .font(if current || picked {
-                            SMALL_MEDIUM
-                        } else {
-                            SMALL
-                        })
-                        .color(look.text)
-                        .truncate()
-                        // The name stays whole; what came of the step gives way to it.
-                        // `truncate` lets a text shrink, so that is taken back after it.
-                        .max_w(200.0)
-                        .shrink_by(0.0),
-                )
-                .children(line.note.map(|note| {
-                    text(note)
-                        .font(TINY)
-                        .color(line.note_color)
-                        .truncate()
-                        .shrink()
-                        .min_w(0.0)
-                })),
-        )
-        .children(
-            line.verb
-                .map(|(verb, color)| text(verb).font(TINY).color(color).truncate()),
-        )
-        .child(
-            row().w(52.0).justify_end().children(
-                line.time
-                    .map(|time| text(time).font(TINY).color(look.muted)),
-            ),
+                .child(said)
+                .child(stands),
         )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

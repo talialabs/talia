@@ -138,12 +138,12 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 
 | What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
 | --- | --- | --- |
-| corners that are typed | 829 in 235 files | `by_hand.txt`, `corner` |
+| corners that are typed | 804 in 234 files | `by_hand.txt`, `corner` |
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 143 in 62 | `colour` |
 | dialogs | 65 in 59 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 74 in 43 | `choice` |
-| buttons | 429 in 176 | `buttons_by_hand.txt` |
+| radios and their groups, and buttons by hand that stay pressed | 73 in 43 | `choice` |
+| buttons | 403 in 176 | `buttons_by_hand.txt` |
 | menus, lists to choose from and their rows | 83 in 31 | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an

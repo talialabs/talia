@@ -8,7 +8,7 @@ use rune::{
     col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::drawing::Drawing;
@@ -260,16 +260,12 @@ fn zoom_keys(app: &mut App, event: &KeyEvent, room: Room, tx: &mut Tx) -> bool {
 }
 
 fn button(look: &Look, key: &'static str, label: &str, sign: &'static Icon) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(sign, label)
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
         .help(label)
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
+        .build(look.paint())
+        .key(key)
 }
 
 fn disabled(one: El) -> El {

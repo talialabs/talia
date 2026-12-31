@@ -44,6 +44,7 @@ pub struct Link {
     written: Option<Color>,
     help: Option<String>,
     disabled: bool,
+    unavailable: bool,
 }
 
 impl Link {
@@ -61,6 +62,7 @@ impl Link {
             written: None,
             help: None,
             disabled: false,
+            unavailable: false,
         }
     }
 
@@ -144,14 +146,24 @@ impl Link {
         Self { disabled, ..self }
     }
 
+    /// Seen dimmed and without a line, but the keyboard stays on it: for what is under way.
+    #[must_use]
+    pub fn unavailable(self, unavailable: bool) -> Self {
+        Self {
+            unavailable,
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
+        let off = self.disabled || self.unavailable;
         let (rest, lit) = match self.tone {
             Tone::Default | Tone::Picker => (paint.words, None),
             Tone::Muted => (paint.muted, Some(paint.words)),
             Tone::Destructive => (paint.red.alpha(values::LINK_RED), Some(paint.red)),
         };
-        let lit = lit.filter(|_| !self.disabled);
+        let lit = lit.filter(|_| !off);
         let (gap, under) = if self.tone == Tone::Picker {
             (values::LINK_PICKER_GAP, values::LINK_PICKER_UNDER)
         } else {
@@ -181,7 +193,7 @@ impl Link {
             Some(color) => words.color(color),
             None => inked(words),
         };
-        let line = (!self.disabled).then(|| {
+        let line = (!off).then(|| {
             // Every letter stands on the same, and one of them is measured once for all.
             let foot = measure_line_metrics("x", font, None);
             let foot = foot.first().map_or(font.size, |line| line.baseline);
@@ -223,6 +235,8 @@ impl Link {
         .label(name);
         if self.disabled {
             link.disabled(true).opacity(values::DIMMED)
+        } else if self.unavailable {
+            link.aria_disabled(true).opacity(values::DIMMED)
         } else {
             link.hover_group_pointer()
         }

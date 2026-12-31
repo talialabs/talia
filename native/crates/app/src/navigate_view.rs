@@ -11,6 +11,7 @@ use rune_kit::{Case, Markdown, TextInput};
 use talia_native_client::navigate::{self, TARGET_OFFSET};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
@@ -347,30 +348,26 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             }
         });
     let beside = |key: &'static str, label: &'static str, sign, forward: bool| {
-        let button = el()
-            .key(key)
-            .role("button")
-            .focusable(true)
-            .label(label)
+        let none = main.turn_beside(forward).is_none();
+        let button = IconButton::new(sign, label)
+            .size(Square::Micro)
+            .variant(Variant::Ghost)
+            .icon_size(14.0)
+            .icon_color(look.text)
             .help(label)
-            .size(20.0, 20.0)
-            .radius(6.0)
-            .center()
+            .unavailable(none)
+            .build(look.paint())
+            .key(key)
             .opacity(if main.navigate.over { 1.0 } else { 0.0 })
-            .child(icon(sign, 14.0).color(look.text))
             .hit();
-        if main.turn_beside(forward).is_none() {
-            return button
-                .aria_disabled(true)
-                .opacity(if main.navigate.over { 0.35 } else { 0.0 });
+        if none {
+            return button;
         }
-        button
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                then_show(app, tx, |main| {
-                    main.step_turn(forward);
-                });
-            })
+        button.on_press(move |app: &mut App, tx: &mut Tx| {
+            then_show(app, tx, |main| {
+                main.step_turn(forward);
+            });
+        })
     };
     // As wide as its widest part, so that the buttons are centred over the marks' start.
     let room = tall.max(2.0) + 2.0 + 2.0 * 26.0;
@@ -559,25 +556,22 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         .key(FIELD)
         .radius(values::CONTROL)
         .on_key_preview(field_keys);
-    let button = |key: &'static str, label: &'static str, sign| {
-        el().key(key)
-            .role("button")
-            .focusable(true)
-            .label(label)
+    let button = |key: &'static str, label: &'static str, sign, off: bool| {
+        IconButton::new(sign, label)
+            .variant(Variant::GhostMuted)
+            .icon_size(14.0)
             .help(label)
-            .size(BUTTON, BUTTON)
-            .radius(8.0)
-            .center()
-            .child(icon(sign, 14.0).color(look.muted))
+            .unavailable(off)
+            .build(look.paint())
+            .key(key)
     };
     let step_button = |key, label, sign, forward: bool| {
-        let one = button(key, label, sign);
+        let one = button(key, label, sign, !find.steps());
         if !find.steps() {
-            return one.aria_disabled(true).opacity(0.4);
+            return one;
         }
         // The keyboard stays in the field, so that Return goes on from where the press led.
-        one.hover_fill(look.hover)
-            .preserve_focus_on_press(true)
+        one.preserve_focus_on_press(true)
             .on_press(move |app: &mut App, tx: &mut Tx| step(app, forward, tx))
     };
     let none = !find.words.is_empty() && !find.searching && !find.failed && !find.steps();
@@ -609,17 +603,11 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
                 .mx(4.0),
         )
         .children(find.failed.then(|| {
-            row()
+            Button::new("Retry")
+                .size(Size::Xs)
+                .variant(Variant::Ghost)
+                .build(look.paint())
                 .key("thread-find-retry")
-                .role("button")
-                .focusable(true)
-                .label("Retry")
-                .h(24.0)
-                .px(8.0)
-                .items_center()
-                .radius(7.0)
-                .hover_fill(look.hover)
-                .child(text("Retry").font(TINY_MEDIUM).color(look.text))
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.retry_find();
@@ -638,11 +626,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
             &icons::CHEVRON_DOWN,
             true,
         ))
-        .child(
-            button("thread-find-close", "Close find", &icons::CLOSE)
-                .hover_fill(look.hover)
-                .on_press(close),
-        )
+        .child(button("thread-find-close", "Close find", &icons::CLOSE, false).on_press(close))
         .on_key(button_keys);
     let bar = if escape_is_for(main) {
         // The keyboard stays where it is.
