@@ -4515,9 +4515,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   nothing has moved for a second (`tick_next_player`): no conversation was scrolled, no thread or page opened, nothing
   plays. One at a time, only one that is on the screen, and Rune gives its decoder back after three seconds as before.
   Where the processor draws the window a video needs the renderer for a graphics chip (`needs_gpu_policy`). The first time
-  ever that takes seconds to get ready, so it begins with the picture, not with the player: an empty surface lies under it.
-  Started before its picture is there, a video waits for that and then plays, or its player would read the file a second
-  time. The picture stays under the player for the first five seconds of the film. A player that breaks before anybody
+  ever that takes seconds to get ready (Mesa compiles its programs and keeps them in `~/.cache`), so it begins with the
+  picture, not with the player: an empty surface lies under it. The processor draws the window until all of it is compiled
+  (`warm_film.rs` in `native/vendor/rune-host`), so the app goes on working. Started before its picture is there or before
+  it could be seen (`clips::can_show`), a video says "Loading…" and plays when both are; after ten seconds without a
+  renderer it is at least heard. The picture stays under the player for the first five seconds of the film. A player that breaks before anybody
   has started the video is dropped, and the picture stays. Not on a Mac: its player is made at the press.
   Only the relay's addresses: a video of the web, and one whose picture cannot be had so, has its player at once.
 - That player reads the file through the same `Parts`, not from the address: what the picture read is there, and

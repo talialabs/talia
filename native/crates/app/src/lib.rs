@@ -1019,6 +1019,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.titlebar_height(44.0 * zoom.max(1.0));
     // Return presses the button that has the keyboard, as Space does and as in a web page.
     cx.press_on_return();
+    clips::can_show(cx.renderer_kind().is_gpu());
     let system_dark = cx.system_dark();
     let dark = app.dark.unwrap_or(system_dark);
     app.note_system_dark(system_dark);

@@ -24,6 +24,7 @@ mod parts;
 thread_local! {
     static TURNS: Cell<u64> = const { Cell::new(0) };
     static READY: Cell<Millis> = const { Cell::new(0) };
+    static SHOWS: Cell<bool> = const { Cell::new(true) };
 }
 
 /// Rune gives the decoder of a player that stands still back after three seconds.
@@ -39,6 +40,12 @@ pub fn next_ready() -> Millis {
 /// One gets ready now.
 pub fn gets_ready(now: Millis) {
     READY.with(|next| next.set(now + GIVEN_BACK));
+}
+
+/// Whether what draws the window can draw a video by now. On Linux without a graphics chip that gets
+/// ready only when there is one.
+pub fn can_show(yes: bool) {
+    SHOWS.with(|shows| shows.set(yes));
 }
 
 /// Something begins to be heard. Whatever began before it is to be silent: each asks

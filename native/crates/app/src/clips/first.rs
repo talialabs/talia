@@ -18,7 +18,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune::media::{FirstPicture, MediaStream, first_picture};
 use rune::{El, MediaSource, NativeSurface, SurfaceFit, Waker, el};
@@ -31,6 +31,9 @@ const HERE: &str = "http://127.0.0.1:";
 
 /// A picture that needs more of its file than this is left to the player.
 const MOST: u64 = 64 * 1024 * 1024;
+
+/// A video that was started waits this long for what draws it. Where nothing can, it is at least heard.
+const LONGEST: Duration = Duration::from_secs(10);
 
 /// So many seconds a video begins.
 const BEGINS: f64 = 5.0;
@@ -59,8 +62,9 @@ pub(super) struct Film {
     glass: NativeSurface,
     /// Somebody has started it or gone to a place in it.
     started: Cell<bool>,
-    /// It was started before its picture was there, and begins as soon as it is.
-    begins: Cell<bool>,
+    /// When it was started before its picture was there or anything could draw it. It begins as soon
+    /// as both are.
+    begins: Cell<Option<Instant>>,
     /// Its player broke before that: the next is made only when it is started.
     waits: Cell<bool>,
     muted: Cell<bool>,
@@ -127,7 +131,7 @@ impl Film {
             player: RefCell::default(),
             glass: NativeSurface::new(),
             started: Cell::new(false),
-            begins: Cell::new(false),
+            begins: Cell::new(None),
             waits: Cell::new(false),
             muted: Cell::new(false),
             rate: Cell::new(1.0),
@@ -164,9 +168,18 @@ impl Film {
         player
     }
 
+    /// Whether one that was started so long ago is to play now: it would be heard before it is seen.
+    fn may_begin(&self, waited: Duration) -> bool {
+        let shows = super::SHOWS.with(Cell::get) || waited >= LONGEST;
+        self.look.found.get().is_some() && shows
+    }
+
     /// The player, where there is one or nothing goes without.
     fn made(&self) -> Option<Rc<System>> {
-        if self.look.found.get().is_some() && self.begins.take() {
+        if let Some(since) = self.begins.get()
+            && self.may_begin(since.elapsed())
+        {
+            self.begins.set(None);
             self.player().play();
         }
         if matches!(self.look.found.get(), Some(None)) {
@@ -196,15 +209,19 @@ impl Clip for Film {
     fn play(&self) {
         self.started.set(true);
         // Its picture is on its way, and comes sooner than a player that reads the file again.
-        if self.look.found.get().is_none() && self.there().is_none() {
-            self.begins.set(true);
+        let comes = self.look.found.get().is_none() && self.there().is_none();
+        if comes || !self.may_begin(Duration::ZERO) {
+            self.begins.set(Some(Instant::now()));
+            if !comes {
+                self.player().0.preload();
+            }
             return;
         }
         self.player().play();
     }
 
     fn pause(&self) {
-        self.begins.set(false);
+        self.begins.set(None);
         if let Some(player) = self.there() {
             player.pause();
         }
@@ -237,6 +254,9 @@ impl Clip for Film {
                 *self.player.borrow_mut() = None;
                 State::Ready
             }
+            Some(State::Failed) => State::Failed,
+            // Started, and nothing of it is to be seen yet.
+            _ if self.begins.get().is_some() => State::Loading,
             Some(state) => state,
             None if self.picture().is_some() => State::Ready,
             None => State::Loading,
@@ -423,12 +443,27 @@ mod tests {
         assert!(film.look.found.set(None).is_ok());
         let _said = film.state();
         assert!(film.there().is_some());
-        assert!(!film.begins.get());
+        assert!(film.begins.get().is_none());
         // Stopped again meanwhile, it does not begin.
         let film = Film::new("http://127.0.0.1:1/secret/file.mp4", None);
         film.play();
         film.pause();
-        assert!(!film.begins.get());
+        assert!(film.begins.get().is_none());
+    }
+
+    #[test]
+    fn started_before_anything_can_draw_it_it_waits_and_says_so() {
+        super::super::can_show(false);
+        let film = with_picture();
+        film.play();
+        assert!(film.begins.get().is_some());
+        assert!(film.there().is_some(), "its player gets ready meanwhile");
+        assert_eq!(film.state(), State::Loading);
+        assert!(!film.may_begin(Duration::from_secs(9)));
+        assert!(film.may_begin(LONGEST), "where nothing can, it is heard");
+        super::super::can_show(true);
+        let _said = film.state();
+        assert!(film.begins.get().is_none());
     }
 
     #[test]

@@ -354,25 +354,6 @@ fn run_step<H: FrameHost>(host: &mut H) -> Result<Outcome, Outcome> {
     }
 }
 
-// talia, only to look: goes out again.
-static LOOKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-fn looks() -> bool {
-    std::env::var_os("TALIA_LOOK").is_some() && LOOKED.load(std::sync::atomic::Ordering::Relaxed) < 40
-}
-fn look_at(when: &str, renderer: &Renderer, rt: &RuntimeCore) {
-    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_millis());
-    let drawn: Vec<_> = rt.instances.iter().filter(|one| one.kind() == Some(crate::render::Kind::Image)).map(|one| (one.rect, one.params, one.fill, one.clip)).collect();
-    let pages: Vec<_> = rt.images.pages.iter().map(|page| (page.is_active(), page.width, page.height)).collect();
-    let there: Vec<_> = renderer.core.images.iter().map(|one| one.as_ref().map(|(texture, _)| (texture.width(), texture.height()))).collect();
-    eprintln!("LOOK {at} {when} all={} images={drawn:?} pages={pages:?} there={there:?} batches={} surfaces={} pending={} uber={}", rt.instances.len(), renderer.core.image_batches.len(), rt.surfaces.len(), renderer.core.surfaces_pending(), renderer.core.uber_shader());
-}
-fn look_before(renderer: &Renderer, rt: &RuntimeCore) {
-    if looks() { look_at("before", renderer, rt); }
-}
-fn look_after(renderer: &Renderer, rt: &RuntimeCore) {
-    if looks() { look_at("after", renderer, rt); LOOKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
-}
-
 /// Uploads dirty images, optionally kicks off asynchronous native-surface pipeline compilation,
 /// runs `before_surfaces` (for example Windows DirectComposition video layers), prepares native
 /// surfaces, and registers the frame wake for off-thread pipeline builds.
@@ -386,9 +367,7 @@ fn look_after(renderer: &Renderer, rt: &RuntimeCore) {
     async_surfaces: bool,
     before_surfaces: impl FnOnce(&mut Renderer, &RuntimeCore),
 ) {
-    look_before(renderer, rt);
     renderer.upload_images(&gpu.device, &gpu.queue, &mut rt.images);
-    look_after(renderer, rt);
     #[cfg(feature = "native-surface")]
     if async_surfaces {
         crate::render::runtime_hooks::build_gpu_surfaces(renderer, &gpu.device, rt);

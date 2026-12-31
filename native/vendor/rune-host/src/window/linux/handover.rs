@@ -483,6 +483,9 @@ impl Host {
                 (_, false) => rune_gpu::TextureFormat::Bgra8UnormSrgb,
             };
             warm_frame_prepared(gpu, renderer, format, srgb, size, &instances);
+            // talia: the window goes to a software GPU only when that has compiled everything.
+            #[cfg(all(target_os = "linux", feature = "native-surface"))]
+            if software { crate::render::warm_film::warm_film(gpu, format, srgb); }
             crate::marks::mark("gpu.window.warmed");
         };
         let started = crate::render::warm_gpu_then(
@@ -588,12 +591,6 @@ impl Host {
         {
             let rt = self.app.rt_mut();
             rt.set_renderer_kind(crate::RendererKind::Gpu);
-            // talia, only to look: goes out again.
-            match std::env::var("TALIA_SWITCH").as_deref() {
-                Ok("clear") => { let _ = rt.images.clear(); rt.invalidate(); }
-                Ok("invalidate") => { rt.images.invalidate(); rt.invalidate(); }
-                _ => {}
-            }
             rt.set_render_tier(gpu_tier);
         }
         self.sync_gpu_adapter_info(gpu_info);

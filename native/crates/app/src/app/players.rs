@@ -821,7 +821,7 @@ impl Main {
             }
             let face = held.face(now);
             if face.playing {
-                let unseen = held.media == Media::Video && !face.controls;
+                let unseen = held.media == Media::Video && !face.controls && !face.loading;
                 let next = now + if unseen { HIDDEN } else { EVERY };
                 due = Some(due.map_or(next, |due: Millis| due.min(next)));
             }

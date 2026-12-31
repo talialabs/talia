@@ -1,10 +1,10 @@
-# rune-host, with four repairs
+# rune-host, with five repairs
 
 The crate `crates/rune-host` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
 `[patch]` there puts it in place of the crate from git.
 
-**Delete this folder and the `[patch]` when Rune has all four.** When the pinned revision
+**Delete this folder and the `[patch]` when Rune has all five.** When the pinned revision
 moves, copy the crate again.
 
 ## What differs
@@ -20,6 +20,10 @@ moves, copy the crate again.
   and its GPU prewarm no longer connect at the same time, or when it does this itself; the call in
   `crates/app/src/main.rs` and the app's `rune-host` dependency go then too. It is talia's own code and has one `unsafe` block,
   `set_var`, which the app's crates may not have: it runs only while the process has one thread.
+- `src/render/warm_film.rs` (new, talia's own code), called in `start_gpu` (`src/window/linux/handover.rs`): a window that
+  the processor draws goes to Mesa's software GPU only when that has compiled what the window needs, a picture and a
+  film too. Rune reported it ready as soon as its test frame was handed in. Mesa compiles while it draws and holds the
+  whole device, so the window stood still, for two to three seconds the first time ever.
 - `src/input/even_scroll.rs` (new, talia's own code) and what uses it, each behind `target_os = "macos"`:
   what macOS reports after the fingers have left the trackpad (`gliding` in `src/input/time.rs`) waits in a
   queue on screens of 60 or 120 Hz, and each frame takes what belongs to its own time (`on_wheel` and
