@@ -4,13 +4,14 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::client::calls::tests::{link, worker};
-use crate::connect::Yes;
+use crate::connect::{Unlearned, Yes};
 use crate::offline::Keeper;
 use crate::routes::Found;
-use crate::store::{Direct, Store};
+use crate::store::{Direct, GivenBy, Learned, Store};
 use crate::transport::Trust;
 
 const OWN: &str = "http://192.168.1.10:3773";
+const TAILNET: &str = "https://desk.example.ts.net";
 const FARTHER: &str = "https://desk.example.com";
 
 fn route(saved: &str) -> Route {
@@ -38,8 +39,13 @@ async fn landed(saved: &str) -> Landed {
 
 /// Connected over the second of two ways.
 fn over_the_second() -> (Worker, mpsc::UnboundedReceiver<Event>) {
+    behind(OWN)
+}
+
+/// The same, where this is the first.
+fn behind(first: &str) -> (Worker, mpsc::UnboundedReceiver<Event>) {
     let (mut worker, _actions, said) = worker();
-    assert!(worker.change_ways(vec![route(OWN), route(FARTHER)]));
+    assert!(worker.change_ways(vec![route(first), route(FARTHER)]));
     worker.gate.open(route(FARTHER));
     worker.went_over(Some(&Tried::default()), false);
     (worker, said)
@@ -143,8 +149,10 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
     let mut waits = Vec::new();
     for _ in 0..6 {
         worker.take_looked(vec![(OWN.to_owned(), None)]);
-        let (until, _) = worker.ways.silent[OWN];
-        waits.push(until.duration_since(Instant::now()).as_secs() / 60);
+        let silence = &worker.ways.silent[OWN];
+        waits.push(seconds_to(silence.until(LONGEST_SILENCE)) / 60);
+        let in_use = seconds_to(silence.until(LONGEST_IN_USE));
+        assert_eq!(in_use, LONGEST_IN_USE.as_secs());
     }
     assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
     worker.look(false);
@@ -152,6 +160,348 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
     // On another network it may be there at once.
     worker.look_anew();
     assert!(worker.ways.looking.is_some());
+}
+
+fn seconds_to(at: Instant) -> u64 {
+    at.duration_since(Instant::now()).as_secs()
+}
+
+/// How often the better way is looked at within so many minutes, while nobody answers there.
+async fn looks(worker: &mut Worker, link: &Link, minutes: u32) -> u32 {
+    let first = worker.gate.routes()[0].saved().to_owned();
+    let end = Instant::now() + Duration::from_secs(60) * minutes;
+    let mut looks = 0;
+    while let Some(at) = worker.ways.when().filter(|at| *at <= end) {
+        tokio::time::sleep_until(at).await;
+        assert!(worker.switch_or_look(link).is_ok());
+        // Nothing is opened for this test.
+        if worker.ways.looking.take().is_some() {
+            looks += 1;
+            // As long as it takes to find nobody.
+            tokio::time::sleep(crate::routes::CHECK).await;
+            worker.looked(vec![(first.clone(), None)], Vec::new());
+        }
+    }
+    looks
+}
+
+/// What it costs in data and battery.
+#[tokio::test(start_paused = true)]
+async fn a_better_way_is_looked_at_every_two_minutes_in_use_and_twice_an_hour_hidden() {
+    let (mut worker, _said) = behind(TAILNET);
+    let (link, _server) = link().await;
+    assert_eq!(looks(&mut worker, &link, 60).await, 30);
+    // It was silent for so long that the wait is the longest at once: half an hour, and the rest of
+    // the minute.
+    worker.ways.hide(true);
+    assert_eq!(looks(&mut worker, &link, 120).await, 3);
+    worker.ways.hide(false);
+    assert_eq!(looks(&mut worker, &link, 10).await, 5);
+
+    let (mut worker, _said) = behind(TAILNET);
+    worker.ways.hide(true);
+    assert_eq!(looks(&mut worker, &link, 60).await, 5, "the first hour");
+
+    // On the way with Tailscale: an address at home is not asked more often for that.
+    let (mut worker, _said) = behind(OWN);
+    assert_eq!(looks(&mut worker, &link, 60).await, 5);
+}
+
+/// The machine was away for long and is just starting.
+#[tokio::test(start_paused = true)]
+async fn one_failure_after_a_long_silence_is_no_reason_to_wait_for_long() {
+    let (mut worker, _said) = behind(TAILNET);
+    let comes = |worker: &mut Worker, came| {
+        worker.take_looked(vec![(TAILNET.to_owned(), came)]);
+    };
+    let waits = |worker: &Worker| {
+        let silence = &worker.ways.silent[TAILNET];
+        seconds_to(silence.until(LONGEST_SILENCE)) / 60
+    };
+    for _ in 0..6 {
+        comes(&mut worker, None);
+    }
+    assert_eq!(waits(&worker), 30);
+    comes(&mut worker, Some(Err(Unopened::Failed("starting".into()))));
+    assert_eq!(waits(&worker), 2, "the count begins anew");
+    for _ in 0..6 {
+        comes(&mut worker, Some(Err(Unopened::Failed("starting".into()))));
+    }
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    worker.look(false);
+    assert!(worker.ways.looking.take().is_some());
+}
+
+/// Nothing encrypts it, and the person was not asked yet: nobody calls it more often for that.
+#[tokio::test]
+async fn an_address_that_waits_for_a_yes_keeps_its_long_waits() {
+    // By a name nobody can tell that it is at home.
+    const NAMED: &str = "http://desk.example.com:3773";
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let (mut worker, _actions, _said) = worker();
+    worker.ways.told = Arc::new(FoundWays {
+        account: ACCOUNT.to_owned(),
+        found: vec![found(NAMED)],
+        ..FoundWays::default()
+    });
+    let account = Route::over_connect(ACCOUNT, machine);
+    worker.gate = Gate::by(account.clone(), Vec::new(), Trust::default());
+    worker.gate.open(account);
+    worker.went_over(Some(&Tried::default()), false);
+    let waiting: Vec<_> = { worker.waiting().into_iter() }
+        .map(|way| way.saved().to_owned())
+        .collect();
+    assert_eq!(waiting, [NAMED]);
+    for _ in 0..6 {
+        worker.take_there(vec![(NAMED.to_owned(), false)]);
+    }
+    tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+    worker.look(false);
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none());
+    tokio::time::sleep(LONGEST_SILENCE).await;
+    worker.look(false);
+    assert!(worker.ways.looking.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_that_is_seen_again_looks_once_the_last_look_is_a_minute_old() {
+    let (mut worker, _said) = behind(TAILNET);
+    worker.ways.hide(true);
+    for _ in 0..6 {
+        worker.take_looked(vec![(TAILNET.to_owned(), None)]);
+    }
+    worker.ways.hide(false);
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none(), "it was tried just now");
+    tokio::time::sleep(LOOK_AFTER).await;
+    worker.look_if_seen();
+    assert!(worker.ways.looking.take().is_some());
+    // Somebody who comes and goes.
+    worker.looked(vec![(TAILNET.to_owned(), None)], Vec::new());
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none());
+
+    // One that waits for something to end is not thrown away.
+    tokio::time::sleep(LOOK_AFTER).await;
+    worker.take_looked(vec![(TAILNET.to_owned(), Some(Ok(landed(TAILNET).await)))]);
+    worker.look_if_seen();
+    assert!(worker.ways.ready.is_some() && worker.ways.looking.is_none());
+}
+
+/// Each time it is asked it is sent the sign-in, and it may shut out who comes too often.
+#[tokio::test(start_paused = true)]
+async fn a_way_that_takes_no_sign_in_is_not_asked_more_often() {
+    let (mut worker, _said) = behind(TAILNET);
+    for _ in 0..6 {
+        let no = Unopened::SignIn("no".into());
+        worker.take_looked(vec![(TAILNET.to_owned(), Some(Err(no)))]);
+    }
+    tokio::time::sleep(LONGEST_IN_USE).await;
+    worker.look(false);
+    assert!(worker.ways.looking.is_none());
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none());
+}
+
+/// Its numbers come back at this computer, and the system says nothing.
+#[tokio::test(start_paused = true)]
+async fn tailscale_that_is_back_has_the_better_way_looked_at_but_not_one_that_did_not_hold() {
+    let (mut worker, _said) = behind(TAILNET);
+    let is_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let numbers = Arc::clone(&is_on);
+    let set = |on| is_on.store(on, std::sync::atomic::Ordering::Relaxed);
+    worker.ways.tailscale.numbers = Box::new(move || {
+        let on = numbers.load(std::sync::atomic::Ordering::Relaxed);
+        let number = std::net::IpAddr::from([100, 64, 0, 1]);
+        on.then_some(number).into_iter().collect()
+    });
+    worker.went_over(Some(&Tried::default()), false);
+    worker.take_looked(vec![(TAILNET.to_owned(), None)]);
+    assert_eq!(worker.ways.read_when(), Some(Instant::now() + READ_EVERY));
+    // It was on all the while: the fault is at the other end.
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none());
+    set(false);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none());
+    set(true);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.take().is_some());
+    // It may not have got through yet: once more, a moment later.
+    worker.take_looked(vec![(TAILNET.to_owned(), None)]);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none());
+    tokio::time::sleep(GETS_THROUGH).await;
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.take().is_some());
+    worker.take_looked(vec![(TAILNET.to_owned(), None)]);
+    tokio::time::sleep(GETS_THROUGH).await;
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none(), "once");
+
+    // Hidden, the look of each minute reads them.
+    let (link, _server) = link().await;
+    worker.take_looked(vec![(TAILNET.to_owned(), None)]);
+    worker.ways.hide(true);
+    assert_eq!(worker.ways.read_when(), None);
+    set(false);
+    assert!(worker.switch_or_look(&link).is_ok());
+    set(true);
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert!(worker.ways.looking.take().is_some());
+
+    let until = Instant::now() + COOL_DOWN;
+    worker.ways.cooled.insert(TAILNET.to_owned(), until);
+    worker.ways.hide(false);
+    set(false);
+    worker.mind_tailscale();
+    set(true);
+    worker.mind_tailscale();
+    assert!(worker.ways.looking.is_none(), "it did not hold");
+}
+
+const SSH: &str = "http://0123456789abcdef.ssh.invalid";
+
+/// Connected over SSH alone, to a machine that told its address on Tailscale just now. Tailscale is off
+/// at this computer.
+async fn over_ssh_alone() -> (impl Sized, Worker) {
+    let (device, key) = crate::connect::tests::device_key().await;
+    tokio::time::pause();
+    let session = Session {
+        origin: "http://127.0.0.1:9".to_owned(),
+        environment_id: String::new(),
+        label: String::new(),
+        token: "made-up".into(),
+    };
+    let ssh = Route::paired_with(SSH, session, Some(&key));
+    let (mut worker, actions, said) = worker();
+    let nobody = std::net::SocketAddr::from(([127, 0, 0, 1], 9));
+    let trust = Trust::leading(&["desk.example.ts.net"], nobody, &[]);
+    worker.gate = Gate::by(ssh.clone(), Vec::new(), trust);
+    worker.gate.open(ssh);
+    worker.state = State::Connected { failures: 0 };
+    worker.ways.pairs = true;
+    worker.ways.learning.gives = true;
+    worker.went_over(Some(&Tried::default()), false);
+    assert_eq!(worker.ways.read_when(), None, "there is nothing better");
+    let told = json!([{"httpBaseUrl": TAILNET, "kind": "tailnet"}]);
+    let told = json!({"type": "snapshot", "config": {"directEndpoints": told}});
+    worker.hear_addresses(&mut [told]);
+    ((device, actions, said), worker)
+}
+
+/// What came of asking for a session there.
+async fn asked(worker: &mut Worker) {
+    let Came::Tended(at, tended) = worker.ways.came().await else {
+        panic!("something else came");
+    };
+    assert_eq!(at, TAILNET);
+    assert!(matches!(tended, Tended::Unlearned(Unlearned::Away)));
+    worker.take_tended(at, tended);
+}
+
+/// There is no way over it yet that could be looked at, as the session for that is had there.
+#[tokio::test]
+async fn tailscale_that_is_on_has_the_address_asked_that_ssh_told_but_not_one_that_said_no() {
+    let (_kept, mut worker) = over_ssh_alone().await;
+    let (is_on, on) = tokio::sync::watch::channel(false);
+    worker.ways.tailscale.numbers = Box::new(move || {
+        let number = std::net::IpAddr::from([100, 64, 0, 1]);
+        on.borrow().then_some(number).into_iter().collect()
+    });
+    let at = |worker: &Worker| worker.ways.learning.when();
+    asked(&mut worker).await;
+    let later = Some(Instant::now() + LOOK_AFTER * 2);
+    assert_eq!(at(&worker), later);
+    assert!(worker.ways.read_when().is_some());
+    worker.mind_tailscale();
+    assert_eq!(at(&worker), later);
+
+    is_on.send_replace(true);
+    worker.mind_tailscale();
+    assert_eq!(at(&worker), Some(Instant::now()));
+    // It may not get through yet: once more, a moment later.
+    worker.tend();
+    asked(&mut worker).await;
+    tokio::time::sleep(GETS_THROUGH).await;
+    worker.mind_tailscale();
+    assert_eq!(at(&worker), Some(Instant::now()));
+
+    // The machine lets nobody in: that has nothing to do with Tailscale.
+    let no = Tended::Unlearned(Unlearned::NotLet);
+    worker.take_tended(TAILNET.to_owned(), no);
+    let later = at(&worker);
+    assert!(later > Some(Instant::now()));
+    is_on.send_replace(false);
+    worker.mind_tailscale();
+    is_on.send_replace(true);
+    worker.mind_tailscale();
+    worker.tend();
+    assert_eq!(at(&worker), later);
+    assert_eq!(worker.ways.read_when(), None);
+}
+
+/// It is not at home, so it has the short waits. Removed, nothing asks there.
+#[tokio::test]
+async fn what_was_given_over_ssh_is_looked_at_as_any_better_way_until_it_is_removed() {
+    let (_kept, mut worker) = over_ssh_alone().await;
+    asked(&mut worker).await;
+    // The session before was refused there.
+    worker.note_silent(TAILNET.to_owned(), Why::Refused);
+    worker.note_refused(TAILNET.to_owned());
+    let giver = worker.gate.active().giver().expect("SSH");
+    let learned = Learned {
+        found: Found {
+            origin: TAILNET.to_owned(),
+            tailscale: true,
+            held: true,
+            sure: true,
+        },
+        own: SSH.to_owned(),
+        pairing: giver.pairing(),
+        last: 0,
+        token: "made-up".into(),
+        given: Some(GivenBy {
+            session: "the second".to_owned(),
+            by: "the first".to_owned(),
+        }),
+    };
+    worker.take_tended(TAILNET.to_owned(), Tended::Learned(Box::new(learned)));
+    assert_eq!(saved(&worker), [TAILNET, SSH]);
+    assert!(worker.ways.looking.take().is_some(), "another session");
+    assert!(worker.ways.refused.is_empty());
+    let (link, _server) = link().await;
+    assert_eq!(looks(&mut worker, &link, 60).await, 30);
+
+    assert!(worker.use_found(TAILNET, false));
+    assert_eq!(saved(&worker), [SSH]);
+    // A look from before that comes to its end now.
+    let no = Unopened::SignIn("no".into());
+    worker.looked(vec![(TAILNET.to_owned(), Some(Err(no)))], Vec::new());
+    assert!(worker.ways.refused.is_empty() && worker.ways.silent.is_empty());
+    worker.look_at_new_ways();
+    worker.look_past_silence();
+    worker.look_if_seen();
+    assert!(worker.ways.looking.is_none());
+    assert_eq!(worker.ways.when(), None);
+    assert_eq!(worker.ways.read_when(), None);
+}
+
+/// What refused goes on waiting, and what is open already is not thrown away.
+#[tokio::test(start_paused = true)]
+async fn tailscale_that_is_back_clears_only_what_was_silent() {
+    let (mut worker, _said) = behind(TAILNET);
+    let no = Unopened::SignIn("no".into());
+    worker.take_looked(vec![(TAILNET.to_owned(), Some(Err(no)))]);
+    worker.look_past_silence();
+    assert!(worker.ways.looking.is_none());
+
+    worker.take_looked(vec![(TAILNET.to_owned(), Some(Ok(landed(TAILNET).await)))]);
+    worker.look_past_silence();
+    assert!(worker.ways.ready.is_some() && worker.ways.looking.is_none());
 }
 
 #[tokio::test(start_paused = true)]

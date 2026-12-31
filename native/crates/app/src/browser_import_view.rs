@@ -6,6 +6,7 @@ use rune_kit::{Menu, MenuItem};
 use talia_native_client::browser_import::SourceId;
 use talia_native_client::browser_import::wizard::{Check, Step, count_label, hosts_in_words};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
 
 use crate::app::App;
 use crate::app::browser_import::{NO_LONGER, Offer, Target, Wizard};
@@ -269,13 +270,10 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
         })
     });
     let list = |label: &'static str, tiles: Vec<El>| {
-        col().gap(8.0).child(heading(look, label)).child(
-            col()
-                .role("radiogroup")
-                .label(label)
-                .gap(8.0)
-                .children(tiles),
-        )
+        col()
+            .gap(8.0)
+            .child(heading(look, label))
+            .child(one_of(label, col().gap(8.0).children(tiles)).no_focus_follows())
     };
     let from = list("From", from.collect());
     let into = list("Into", new.into_iter().chain(into).collect());
@@ -319,41 +317,12 @@ fn tile(
     is_on: bool,
     choose: impl Fn(&mut App) + 'static,
 ) -> El {
-    let label = about.map_or_else(|| name.to_owned(), |about| format!("{name}, {about}"));
-    let about = about.map(|about| {
-        text(about.to_owned())
-            .font(TINY)
-            .color(look.muted)
-            .truncate()
-    });
-    row()
-        .key(key)
-        .role("radio")
-        .label(label)
-        .checked(is_on)
-        .px(12.0)
-        .py(8.0)
-        .gap(12.0)
-        .radius(8.0)
-        .items_center()
-        .border(1.0, if is_on { look.link } else { look.line })
-        .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(choose)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(name.to_owned())
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .truncate(),
-                )
-                .children(about),
-        )
-        .children(is_on.then(|| icon(&icons::CHECK, 14.0).color(look.link)))
+    let card = ChoiceCard::new(name, is_on).on_press(choose);
+    let card = match about {
+        Some(about) => card.about(about),
+        None => card,
+    };
+    card.build(look.paint()).key(key)
 }
 
 fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {

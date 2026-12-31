@@ -318,8 +318,9 @@ pub async fn given_by(
         held: false,
         sure: false,
     };
-    let teaching = giver.asks_there(keys.trust(), &found, &Yes::new(true));
-    let learned = teaching.await.ok()?.learns(&keys).await.ok()?;
+    let yes = Yes::new(true);
+    let teaching = giver.asks_there(keys.trust(), &found, &yes).await;
+    let learned = teaching.ok()?.learns(&keys).await.ok()?;
     let opened = giver.learned(&learned, &Yes::default());
     Some(opened.session().clone())
 }

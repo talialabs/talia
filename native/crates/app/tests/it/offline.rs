@@ -957,6 +957,23 @@ fn the_window_seen_again_and_another_network_wake_the_connection() {
     assert_eq!(wakes(&runtime).len(), 5);
 }
 
+#[test]
+fn the_connection_hears_whether_somebody_sees_the_app() {
+    let mut runtime = scene("tools");
+    for hidden in [true, false] {
+        runtime.state.window_is_hidden(hidden);
+    }
+    let main = runtime.state.main().expect("the main screen");
+    let Screen::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let heard = actions.iter().filter_map(|action| match action {
+        Action::Hidden(hidden) => Some(*hidden),
+        _ => None,
+    });
+    assert_eq!(heard.collect::<Vec<_>>(), [true, false]);
+}
+
 /// The kit gives a button an empty description, which would take the place of its help.
 #[test]
 fn what_switching_a_server_off_does_is_read_aloud_at_its_button() {

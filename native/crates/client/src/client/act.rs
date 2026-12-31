@@ -184,10 +184,15 @@ impl Worker {
                 // Also over one that the server does not tell any more.
                 self.go_by_new_ways(changed || !yes && self.gate.at().is_none())
             }
+            Action::Hidden(hidden) => {
+                self.ways.hide(hidden);
+                Ok(())
+            }
             Action::Wake(wake) => match self.wakes.take(wake) {
                 Some(wake) => {
-                    if wake != Wake::Seen {
-                        self.look_anew();
+                    match wake {
+                        Wake::Seen => self.look_if_seen(),
+                        Wake::Network | Wake::Slept => self.look_anew(),
                     }
                     self.probe(link, wake).await
                 }

@@ -144,6 +144,12 @@ impl Learning {
         self.at = self.at.map(|_| Instant::now());
     }
 
+    /// Tailscale is back on this computer. What the machine itself said stays so.
+    pub(super) fn hurry_silent(&mut self) {
+        self.wait.retain(|_, wait| wait.stays);
+        self.at = self.at.map(|_| Instant::now());
+    }
+
     /// Nothing is held against an address that the machine tells no longer, should it come back, but
     /// for what the machine itself said. `there`: whether it is one of the ways all the same.
     pub(super) fn forget_gone(&mut self, there: impl Fn(&str) -> bool) {
@@ -467,6 +473,15 @@ impl Worker {
             .collect()
     }
 
+    /// Whether there may be a session for an address on Tailscale once that is on at this computer: it is
+    /// a better way that is none yet.
+    pub(super) fn waits_for_tailscale(&self) -> bool {
+        let wait = &self.ways.learning.wait;
+        let says_no = |found: &Found| wait.get(&found.origin).is_some_and(|wait| wait.stays);
+        let mut all = self.to_learn().into_iter();
+        all.any(|found| found.kind() == Kind::Tailnet && !says_no(found))
+    }
+
     /// There are as many as there may be, and another one could be had: one goes that the machine has
     /// ended as nobody used it, or that it does not tell any more, where nobody in between could have
     /// changed what it tells. Its session ends unused. Whether one went.
@@ -604,6 +619,7 @@ impl Worker {
                 self.settle_learned();
             }
             Tended::Learned(learned) => {
+                self.begins_anew(&learned.found.origin);
                 self.ways.learning.ways.push(*learned);
                 changed = self.lay_out(self.own_ways());
                 if matches!(self.state, State::Connected { .. }) {

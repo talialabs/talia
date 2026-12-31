@@ -188,6 +188,12 @@ impl Route {
         matches!(self.kind, routes::Kind::Loopback | routes::Kind::Lan)
     }
 
+    /// Whether it leads to a number in the network that this computer is in. Away from there nobody
+    /// answers, however long that is.
+    pub(crate) fn is_at_home(&self) -> bool {
+        self.kind == routes::Kind::Lan
+    }
+
     pub(crate) fn is_found(&self) -> bool {
         self.is_learned() || matches!(&self.way, Way::Connect(machine) if machine.is_found())
     }

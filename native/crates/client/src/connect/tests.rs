@@ -74,6 +74,14 @@ pub(crate) async fn machine() -> (impl Sized, Machine) {
     ((stage, account), machine)
 }
 
+/// The key of a device where nobody is signed in, and what it is kept in.
+pub(crate) async fn device_key() -> (impl Sized, super::DeviceKey) {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    let key = account.device_key();
+    ((stage, account), key)
+}
+
 impl Stage {
     async fn new() -> Self {
         Self {

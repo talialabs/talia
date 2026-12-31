@@ -1349,6 +1349,9 @@ impl App {
         let client = Client::start_over(way, others, kept, wake)?;
         let mut main = Main::new(Server::Live(client));
         main.told = told;
+        if self.is_hidden() {
+            main.act(Action::Hidden(true));
+        }
         main.sharing.on = self.sharing_on();
         main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;

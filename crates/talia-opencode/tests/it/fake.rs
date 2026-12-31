@@ -18,8 +18,8 @@ use talia_model::*;
 use talia_opencode::{Host, OpenCodeFactory};
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread, McpSessions,
-    OpenSession, RuntimePolicy, SessionRuntime, StartTurn, TurnMessage,
+    AdapterEvent, ContinuationRequest, Continuations, EnsureThread, McpSessions, OpenSession,
+    ReportedEvents, RuntimePolicy, SessionRuntime, StartTurn, TurnMessage,
 };
 use tokio::sync::{broadcast, mpsc, oneshot};
 
@@ -311,7 +311,7 @@ pub async fn open_session(
     switch: &Arc<AtomicBool>,
     continuations: Arc<Continuations>,
     mcp: Arc<McpSessions>,
-) -> (Arc<dyn SessionRuntime>, AdapterEvents) {
+) -> (Arc<dyn SessionRuntime>, ReportedEvents) {
     let compacts = switch.load(Ordering::Relaxed);
     let home = place.home;
     let read = Arc::clone(switch);
@@ -356,7 +356,7 @@ pub async fn open(
     switch: &Arc<AtomicBool>,
     continuations: Arc<Continuations>,
     mcp: Arc<McpSessions>,
-) -> (Arc<dyn SessionRuntime>, AdapterEvents, ProviderThread) {
+) -> (Arc<dyn SessionRuntime>, ReportedEvents, ProviderThread) {
     let (runtime, events) = open_session(place, switch, continuations, mcp).await;
     let thread = runtime
         .ensure_thread(EnsureThread {
@@ -425,7 +425,7 @@ pub fn start_turn(thread: &ProviderThread, run: i64, text: &str) -> StartTurn {
 pub struct Opened {
     pub fake: Fake,
     pub runtime: Arc<dyn SessionRuntime>,
-    pub events: AdapterEvents,
+    pub events: ReportedEvents,
     /// The runs the session asks for.
     pub offers: Option<mpsc::UnboundedReceiver<ContinuationRequest>>,
     pub thread: ProviderThread,

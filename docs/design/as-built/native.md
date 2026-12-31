@@ -6235,7 +6235,26 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   one screen and one set of drafts, whichever way it goes. `App::tell_ways` compares what is saved with
   what the client was told (`Main::told`) and is the one place that tells it.
 - Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
-  woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
+  woke, SSH is up again or somebody presses "Retry now". One where nobody answered is left out for longer each
+  time, up to half an hour as in upstream, but only while the app is hidden (`Action::Hidden`: the window is out of
+  sight or closed). While somebody uses the app it is asked every second minute (`LONGEST_IN_USE`), and at once when the
+  window is seen again and the last look is a minute old. The long waits stay for an address at home
+  (`Route::is_at_home`: away from there nobody answers for days, and coming home is a change of network, which looks at
+  once), for one that waits for the person's yes, and for one that refused (`Why::Refused`), as each try may send
+  the sign-in. A look is one request for the machine's description, without anything of the
+  session: 30 an hour in use for each better way that is not at home, two an hour (five in the first) for one at home
+  or hidden.
+- The system does not say that Tailscale went off and came back: on Linux rune tells of a change of the default route's
+  interface, gateway or numbers alone (`rune-host`, `platform/network/linux.rs`), and Tailscale is none of these unless
+  everything goes through an exit node. On a Mac it is what `nw_path_is_equal` says of the default path, which was not
+  tried. So the client reads this computer's numbers itself (`ways/tailscale.rs`): every 10 s while a farther way is
+  in use, each minute while hidden, and while it waits for the next try. A new one has the better ways looked at at once,
+  and once more after 15 s, as the number may be there before Tailscale gets through; what refused stays left out.
+  An address on Tailscale that there is no session for yet counts as a better way for this: it is asked for one then
+  (`Worker::waits_for_tailscale`), unless the machine said no.
+  That is a call to the system and sends nothing.
+- A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`).
+- Unlike upstream the better connection is
   opened **beside** the old one, and takes its place only when nothing is under way that could not be
   asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
   dictation that is written down while it is said, a link that is being made or ended. Upstream ends the
