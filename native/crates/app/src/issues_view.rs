@@ -1,6 +1,6 @@
 //! The issues page, one issue beside it or beside a thread, and the linked issues of the details
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
-use talia_native_parts::badge::{self, Badge, Tone};
+use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
@@ -145,7 +145,7 @@ fn chip(look: &Look, label: &Label, size: badge::Size) -> El {
         .as_deref()
         .and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
     Badge::new(label.name.clone())
-        .tone(color.map_or(Tone::Plain, Tone::Label))
+        .tone(color.map_or(badge::Tone::Plain, badge::Tone::Label))
         .size(size)
         .build(look.paint())
 }
@@ -2156,7 +2156,7 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .map(|comment| {
             let internal = comment.internal.then(|| {
                 Badge::new("Internal note")
-                    .tone(Tone::Of(look.waiting))
+                    .tone(badge::Tone::Of(look.waiting))
                     .size(badge::Size::Small)
                     .build(look.paint())
             });

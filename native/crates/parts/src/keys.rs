@@ -32,20 +32,7 @@ impl Keys {
     /// Of a binding as it is written in a line, "Ctrl+Shift+N" or "⇧⌘N". A plus at the end is the key.
     #[must_use]
     pub fn of(binding: &str) -> Self {
-        let mut caps = Vec::new();
-        let mut cap = String::new();
-        let mut letters = binding.chars().peekable();
-        while let Some(letter) = letters.next() {
-            let ends = letters.peek().is_none();
-            if letter != '+' || ends {
-                cap.push(letter);
-            }
-            if !cap.is_empty() && !ends && (letter == '+' || HELD.contains(&letter)) {
-                caps.push(std::mem::take(&mut cap));
-            }
-        }
-        caps.extend((!cap.is_empty()).then_some(cap));
-        Self { caps, alone: false }
+        Self::new(split(binding))
     }
 
     /// They stand by themselves on a page, and not in a control or in what floats: the corner is the
@@ -62,11 +49,12 @@ impl Keys {
     pub fn build(self, paint: Paint) -> El {
         let corner = if self.alone { BADGE } else { KBD };
         let style = TextStyle::new(TIP_TEXT, MEDIUM).lh(TIP_TEXT);
-        let spoken: Vec<&str> = self.caps.iter().map(|cap| spoken(cap)).collect();
-        let spoken = spoken.join(" ");
+        // A binding that stands in one cap is said key by key too.
+        let all: Vec<String> = self.caps.iter().flat_map(|cap| split(cap)).collect();
+        let all: Vec<&str> = all.iter().map(|cap| spoken(cap)).collect();
         row()
             .role("img")
-            .label(spoken)
+            .label(all.join(" "))
             .gap(KEY_GAP)
             .items_center()
             .shrink_by(0.0)
@@ -81,6 +69,24 @@ impl Keys {
                     .child(text(cap).font(style).color(paint.muted))
             }))
     }
+}
+
+/// The keys of a binding that is written in a line.
+fn split(binding: &str) -> Vec<String> {
+    let mut caps = Vec::new();
+    let mut cap = String::new();
+    let mut letters = binding.chars().peekable();
+    while let Some(letter) = letters.next() {
+        let ends = letters.peek().is_none();
+        if letter != '+' || ends {
+            cap.push(letter);
+        }
+        if !cap.is_empty() && !ends && (letter == '+' || HELD.contains(&letter)) {
+            caps.push(std::mem::take(&mut cap));
+        }
+    }
+    caps.extend((!cap.is_empty()).then_some(cap));
+    caps
 }
 
 /// The name of a key that is a sign, for who hears the screen.

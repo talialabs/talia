@@ -336,4 +336,9 @@ fn a_binding_is_drawn_as_its_keys() {
         assert_eq!(drawn, caps, "{binding}");
         assert_eq!(spoken, name, "{binding}");
     }
+    // In a narrow row it stands in one cap, and is said as the same keys.
+    change(&mut runtime, |page| page.keys = Keys::new(["⇧⌘N"]));
+    assert_eq!(within(&runtime, "keys").len(), 1);
+    let name = found(&runtime, "keys").label;
+    assert_eq!(name.as_deref(), Some("Shift Command N"));
 }
