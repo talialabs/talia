@@ -307,13 +307,7 @@ fn meta(shown: &Shown, item: &Item, words: &str) -> El {
         .gap(8.0)
         .items_center()
         .children(events_view::ended(look, item))
-        .child(rows::copy_button(
-            look.muted,
-            look.hover,
-            "copy-answer",
-            "Copy answer",
-            words,
-        ))
+        .child(rows::copies(look, "copy-answer", "Copy answer", words))
         .children(at.map(|at| {
             text(talia_native_client::time::clock(at, shown.now))
                 .font(TINY)
@@ -400,15 +394,8 @@ fn user(shown: &Shown, item: &Item) -> El {
             .child(icon(&icons::FILE, 12.0).color(look.muted))
             .child(text(one.name).font(TINY).color(look.muted).truncate())
     });
-    let copy = (!plain.trim().is_empty()).then(|| {
-        rows::copy_button(
-            look.muted,
-            look.hover,
-            "copy-message",
-            "Copy message",
-            &plain,
-        )
-    });
+    let copy = (!plain.trim().is_empty())
+        .then(|| rows::copies(look, "copy-message", "Copy message", &plain));
     let meta = row()
         .key("sent")
         .h(24.0)
@@ -482,13 +469,7 @@ fn plan(shown: &Shown, item: &Item, words: &str, streaming: bool) -> El {
         .gap(8.0)
         .items_center()
         .child(text(title).font(SMALL_MEDIUM).color(look.text).grow(1.0))
-        .child(rows::copy_button(
-            look.muted,
-            look.hover,
-            "copy-plan",
-            "Copy plan",
-            words,
-        ));
+        .child(rows::copies(look, "copy-plan", "Copy plan", words));
     let card = col()
         .role("article")
         .label("Plan")

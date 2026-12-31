@@ -358,12 +358,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .unavailable(none)
             .build(look.paint())
             .key(key)
-            // Its own dimming is written over here, so it is said again.
-            .opacity(match (main.navigate.over, none) {
-                (false, _) => 0.0,
-                (true, true) => values::DIMMED,
-                (true, false) => 1.0,
-            })
+            .opacity(if main.navigate.over { 1.0 } else { 0.0 })
             .hit();
         if none {
             return button;

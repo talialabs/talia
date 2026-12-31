@@ -221,6 +221,31 @@ fn the_answer_of_a_finished_turn_has_a_button_to_copy_it() {
     assert!(scene("streaming").find("copy-answer").is_none());
 }
 
+/// The size of the button, and the colour of its icon.
+fn copy_answer(runtime: &Runtime<App>) -> ([f32; 4], Option<rune::Color>) {
+    let elements = runtime.elements();
+    let one = { elements.iter() }.find(|one| one.key.as_deref() == Some("copy-answer"));
+    let one = one.expect("the button");
+    let inside = { elements.iter() }.filter(|other| other.path.starts_with(&one.path));
+    let ink = { inside }.find_map(|other| other.text_color);
+    (one.rect, ink)
+}
+
+#[test]
+fn a_button_under_a_message_is_the_shared_one_and_its_icon_lights_up() {
+    let mut runtime = scene("tools");
+    let (muted, words) = {
+        let look = runtime.state.look(false);
+        (look.muted, look.text)
+    };
+    let ([x, y, wide, high], ink) = copy_answer(&runtime);
+    assert_eq!((wide, high), (24.0, 24.0));
+    assert_eq!(ink, Some(muted));
+    runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+    settle(&mut runtime);
+    assert_eq!(copy_answer(&runtime).1, Some(words));
+}
+
 #[test]
 fn a_new_project_action_is_written_and_saved() {
     let mut runtime = scene("tools");

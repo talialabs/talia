@@ -527,16 +527,12 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
     };
     let look = app.look(dark);
     let (pane, id) = (main.pane(), thread.id.clone());
-    let ink = match busy {
-        Some(_) => look.muted,
-        None => look.link,
-    };
     let button = Link::new(action)
         .font(TINY)
-        .ink(ink)
+        .ink(look.link)
+        .unavailable(busy.is_some())
         .build(look.paint())
         .key("put-away-back")
-        .aria_disabled(busy.is_some())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_with_mut(pane) {
                 match does {

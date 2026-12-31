@@ -112,7 +112,7 @@ pull_timeline_view.rs 6
 pulls_stack_view.rs 4
 queue_view.rs 5
 quotes_view.rs 2
-read_aloud_view.rs 2
+read_aloud_view.rs 1
 readable_error_view.rs 1
 recording_view.rs 2
 release_view.rs 2

@@ -316,7 +316,7 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
         format!("Delete side chat \"{title}\"? This permanently clears its conversation history.");
     let asked = text(words).font(SMALL).color(look.text).wrap().grow(1.0);
     let keep = Button::new("Cancel")
-        .variant(Variant::Ghost)
+        .variant(Variant::Secondary)
         .build(look.paint())
         .key("keep-side")
         .on_press(|app: &mut App| {

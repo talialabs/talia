@@ -70,6 +70,7 @@ fn head(look: &Look, section: &Section, thread: Option<&str>) -> El {
             .variant(Variant::GhostMuted)
             .icon_size(14.0)
             .help(words)
+            .on(open)
             .build(look.paint())
             .key("lineage-panel")
             .expanded(open)

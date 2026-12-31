@@ -1021,7 +1021,7 @@ pub(crate) fn small(label: &str, sign: &'static Icon) -> IconButton {
 }
 
 /// The one of them that copies.
-fn copies(look: &Look, key: &str, label: &str, words: &str) -> El {
+pub(crate) fn copies(look: &Look, key: &str, label: &str, words: &str) -> El {
     let words: Rc<str> = words.into();
     small(label, &icons::COPY)
         .build(look.paint())

@@ -146,7 +146,7 @@ corner pulls_view.rs 5
 corner pullwork_view.rs 1
 corner queue_view.rs 1
 corner quotes_view.rs 4
-corner read_aloud_view.rs 4
+corner read_aloud_view.rs 3
 corner readable_error_view.rs 1
 corner recent_view.rs 2
 corner recording_view.rs 4
@@ -411,7 +411,7 @@ choice providers_view.rs 3
 choice publish_view.rs 2
 choice pull_stack_view.rs 2
 choice pull_talk_view.rs 2
-choice read_aloud_view.rs 3
+choice read_aloud_view.rs 2
 choice schedule_form_view.rs 1
 choice secrets_page_view.rs 1
 choice settings_page.rs 2

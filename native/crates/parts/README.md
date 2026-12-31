@@ -58,7 +58,7 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
 - They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
-  409 by hand are left in all.
+  408 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
