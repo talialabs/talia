@@ -37,7 +37,7 @@ pub enum NoAnswer {
     Late,
     #[error("this machine has no network")]
     NoNetwork,
-    /// It has no file, memory or port left to ask with, so nothing was asked.
+    /// It has no file or memory left to ask with, so nothing was asked.
     #[error("this machine could not ask ({0})")]
     Exhausted(String),
 }
@@ -101,14 +101,12 @@ fn unresolved(error: &std::io::Error) -> Option<NoAnswer> {
 }
 
 /// Whether this machine lacks what it takes to ask anybody, for a name or for a connection.
+///
+/// `ADDRNOTAVAIL` is not one of these, though it is also said when no port is left. Where IPv6 is
+/// switched off, every IPv6 address gives it, and of a name with both kinds the connector tells
+/// only the error of the kind that failed last: IPv4 may have been refused before.
 fn is_exhausted(error: &std::io::Error) -> bool {
-    const LACKS: [Errno; 4] = [
-        Errno::MFILE,
-        Errno::NFILE,
-        Errno::NOMEM,
-        // No port is left, or no address of this machine is of the kind that was asked.
-        Errno::ADDRNOTAVAIL,
-    ];
+    const LACKS: [Errno; 3] = [Errno::MFILE, Errno::NFILE, Errno::NOMEM];
     Errno::from_io_error(error).is_some_and(|errno| LACKS.contains(&errno))
 }
 
@@ -327,14 +325,18 @@ mod tests {
             || of(Errno::MFILE),
             || of(Errno::NFILE),
             || of(Errno::NOMEM),
-            || of(Errno::ADDRNOTAVAIL),
         ] {
             let why = said(error).await;
             assert!(matches!(why, NoAnswer::Exhausted(_)), "{why:?}");
         }
         let away = said(|| of(Errno::NETUNREACH)).await;
         assert!(matches!(away, NoAnswer::NoNetwork), "{away:?}");
-        for error in [|| of(Errno::CONNREFUSED), || of(Errno::CONNRESET)] {
+        for error in [
+            || of(Errno::CONNREFUSED),
+            || of(Errno::CONNRESET),
+            // The last word on a machine without IPv6, whatever IPv4 said.
+            || of(Errno::ADDRNOTAVAIL),
+        ] {
             let why = said(error).await;
             assert!(matches!(why, NoAnswer::Unreachable(_)), "{why:?}");
         }
