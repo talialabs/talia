@@ -23,6 +23,7 @@ fn may_use(app: &App, tx: &Tx) -> bool {
 pub fn question(app: &App, look: &Look, main: &Main) -> Option<El> {
     let offer = main.credit_asked()?;
     let why_not = app.credit_why_not(offer);
+    let is_off = why_not.is_some();
     let keep = |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.keep_credit();
@@ -52,7 +53,7 @@ pub fn question(app: &App, look: &Look, main: &Main) -> Option<El> {
         )
         .by_itself(main.credit_question_came())
         .body([about])
-        .act(confirm.disabled(why_not.is_some()))
+        .act(confirm.disabled(is_off))
         .build(look.paint()),
     )
 }
