@@ -4,13 +4,14 @@
 use crate::app::notices::Notice;
 use std::collections::HashSet;
 
-use talia_native_client::shell::ThreadState;
+use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
 use talia_native_client::threads::setup::{Phase, Setup, Status};
 use talia_native_client::threads::{self as start};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News};
 
+use super::Stage;
 use crate::app::Main;
 
 /// The stream of one thread's setup.
@@ -18,6 +19,10 @@ pub struct Watch {
     thread: String,
     number: u64,
     setup: Option<Setup>,
+    /// It was started here with a new worktree, of which the server may not have told yet.
+    asked: bool,
+    /// The branch the worktree starts from, in words.
+    from: Option<String>,
     /// The lines of the card that are open.
     pub open: HashSet<String>,
     /// Counts what changed, so that the row with the card is drawn again.
@@ -30,14 +35,22 @@ impl Main {
     pub(in crate::app) fn watch_setup(&mut self) {
         let watched = self.setup.as_ref().map(|watch| watch.thread.clone());
         let id = self.thread_id().map(str::to_owned);
+        let asked = id.as_deref().and_then(|id| self.threads.prepares(id));
+        let prepares = asked.is_some();
+        let from = asked.and_then(|draft| draft.starts_from.clone());
         if watched.is_some() && watched == id {
+            // Asked for once more, after a refusal: maybe from another branch, or in the project's
+            // own folder.
+            let starts = id.is_some_and(|id| self.threads.starting(&id).is_some());
+            if let Some(watch) = self.setup.as_mut().filter(|_| starts) {
+                (watch.asked, watch.from) = (prepares, from);
+            }
             return;
         }
         if let Some(old) = self.setup.take() {
             self.unfollow(old.number);
         }
         let Some(id) = id else { return };
-        let prepares = self.threads.prepares(&id);
         let row = self.view.shell.thread(&id);
         let may = row.is_some_and(|row| row.worktree || row.state == ThreadState::Starting);
         if !prepares && !may {
@@ -50,6 +63,8 @@ impl Main {
             thread: id,
             number,
             setup: None,
+            asked: prepares,
+            from,
             open: HashSet::new(),
             revision: 0,
         });
@@ -77,6 +92,10 @@ impl Main {
                     return;
                 }
                 watch.setup = next;
+                let base = watch.setup.as_ref().and_then(|setup| setup.base.as_ref());
+                if let Some(base) = base.filter(|_| watch.from.is_none()) {
+                    watch.from = Some(format!("From {base}"));
+                }
             }
             News::Ended(_) => return,
         }
@@ -86,6 +105,39 @@ impl Main {
         if before != (self.setup_failed(), self.setup_goes_first()) {
             self.refold();
         }
+    }
+
+    /// The new worktree of the thread is not there yet: until then the list has it in the project's
+    /// own folder, which is not where it will work (`isPreparingWorktree`,
+    /// `resolveEffectiveEnvMode`).
+    pub(crate) fn makes_worktree(&self, thread: &ThreadRow) -> bool {
+        if thread.worktree {
+            return false;
+        }
+        // Until the list has the thread, what it was asked for with counts: not an earlier start
+        // that was refused.
+        if let Some(draft) = self.threads.find(&thread.id) {
+            return draft.prepares && draft.stage != Stage::Writing;
+        }
+        let watch = self.setup.as_ref();
+        let Some(watch) = watch.filter(|watch| watch.thread == thread.id) else {
+            return false;
+        };
+        // The list may say later than the setup that the folder is there, but not later than that
+        // the agent works.
+        let begun = thread.run.started.or(thread.run.completed).is_some();
+        match &watch.setup {
+            Some(setup) if setup.phase == Phase::Running && !setup.agent_started() => true,
+            Some(setup) => matches!(setup.phase, Phase::Running | Phase::Done) && !begun,
+            None => watch.asked && !begun,
+        }
+    }
+
+    /// The branch that a worktree which is being made for the thread starts from.
+    pub(in crate::app) fn worktree_starts_from(&self, thread: &ThreadRow) -> Option<&str> {
+        let watch = self.setup.as_ref()?;
+        self.makes_worktree(thread).then_some(())?;
+        watch.from.as_deref()
     }
 
     /// The setup to draw under the first message of the open thread
