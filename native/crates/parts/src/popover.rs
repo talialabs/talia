@@ -17,6 +17,9 @@ use crate::values::{CARD, GAP, SMALLER, USUAL, even};
 /// Farther than any window reaches.
 const FAR: f32 = 16_384.0;
 
+/// The line around the panel, which lies inside its box and takes no room by itself.
+pub(crate) const EDGE: f32 = 1.0;
+
 /// The name of the layer what floats is drawn in.
 const LAYER: &str = "floats";
 
@@ -104,14 +107,19 @@ pub fn beyond<M>(key: &str, room: &str, close: impl IntoPressHandler<M> + Copy) 
 #[must_use]
 pub fn popover<A: 'static>(paint: Paint, at: At, role: &'static str) -> El {
     let origin = origin(at.side, at.align);
+    still::<A>(paint, at, role)
+        .transition(Transition::scale_anchor(SMALLER, origin).combined(Transition::opacity()))
+        .transition_motion(even(USUAL), even(USUAL))
+}
+
+/// The same panel, which is there at once and gone at once, as the web app's menus are.
+pub(crate) fn still<A: 'static>(paint: Paint, at: At, role: &'static str) -> El {
     col()
         .anchored_fit(at.anchor, at.side, at.align, GAP)
         .radius(CARD)
         .fill(paint.raised)
-        .border(1.0, paint.line)
+        .border(EDGE, paint.line)
         .box_shadow(paint.float())
-        .transition(Transition::scale_anchor(SMALLER, origin).combined(Transition::opacity()))
-        .transition_motion(even(USUAL), even(USUAL))
         .hit()
         .preserve_focus_on_press(true)
         // `hit` alone lets the pointer through to what is underneath.

@@ -61,7 +61,8 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings and of the sidebar and its lists are done, 434 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
+  406 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -86,8 +87,44 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Still by hand on purpose, beside whole rows and cards: what a thread's row shows under the pointer
   (Snooze, Settle, Unpin, Discard draft), which on the web is a kind of its own without a ground; signs
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
-  the project filter, which shows the projects' own icons.
+  the project filter, which shows the projects' own icons; the heads of code blocks and
+  the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
+  lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
+
+## Menus and selects
+
+`menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list
+under it is a `menu` of choices. The app had 93 of the four signs of a menu made by hand (the roles of a list and
+of its rows) in 35 files on 31 December 2026, and no two areas agreed:
+
+| | by hand | the part |
+|---|---|---|
+| height of a row | 28, 30, or what its words and room made of it | 28 |
+| corners, panel and row | 10 or 12, 6 or 7 | 12 and 8 |
+| words | 12 at weight 500, or 13 at 400 | 13 at 400 |
+| what is chosen | a tick at the end or at the start, a ground, a strip, a sign of its own | one of several: a ground. On or off by itself: a tick at the start |
+| the keys | arrows in some, nothing in others | the arrows round, Home, End, first letters, Return, Space |
+| the mark | one of the pointer and another of the keys | one for both |
+| headings, lines between groups | 22 or 24 high; in few | 28 high; `heading`, `separator` |
+| what takes something away | red in one place | `destroys` |
+| what is switched off | a reason in one place | `off` asks for the reason |
+| the keys that do the same | in one place | `keys` |
+
+- The numbers and colours are measured on refurnish's menu and select in a browser: `tests/web/menus.json`, by
+  `tools/parts-video/web-menus.mjs`. Different on purpose: the panel is not of glass, as every
+  popover here, and a select's ring is that of the other parts.
+- It is there at once and gone at once, as in the web app.
+- The place says what a press does, what closes the menu and where the keyboard goes then: in the app
+  `Left::closes_to`, which gives it back to what opened the menu.
+- A menu that takes the keyboard as it opens asks for it in the press, by the app's
+  `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
+  keyboard there, and later nobody knows that any more.
+- Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
+  a list, and a row that opens a second menu, have no part yet.
+- `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
+  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  do not have this look yet.
 
 ## Dialogs
 
