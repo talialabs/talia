@@ -135,12 +135,12 @@ async fn a_changed_thread_is_read_again() -> Result<()> {
             frames(&server, &ask(thread, "auth")).await?;
         }
     }
-    for at in 0..changes.len() {
-        server.write(changes[at].0).await?;
+    for (at, (change, total)) in changes.iter().enumerate() {
+        server.write(change).await?;
         // One that has not searched before.
         let other = Server::new(&recorded["tables"], 0).await?;
         for (change, _) in &changes[..=at] {
-            other.write(*change).await?;
+            other.write(change).await?;
         }
         for thread in threads {
             for query in ["pineapple", "auth"] {
@@ -148,8 +148,8 @@ async fn a_changed_thread_is_read_again() -> Result<()> {
                 let after = frames(&server, &ask).await?;
                 assert_eq!(texts(&after), texts(&frames(&other, &ask).await?));
                 if query == "pineapple" {
-                    let total = after.last().map(|f| &f["totalMatches"]);
-                    assert_eq!(total, Some(&json!(changes[at].1)), "{thread}");
+                    let found = after.last().map(|f| &f["totalMatches"]);
+                    assert_eq!(found, Some(&json!(total)), "{thread}");
                 }
                 // And once more, now that it is counted.
                 let again = frames(&server, &ask).await?;
