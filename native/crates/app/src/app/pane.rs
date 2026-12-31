@@ -906,6 +906,12 @@ impl Main {
         }
     }
 
+    /// The threads on the screen: the open one, and those of the other panes.
+    pub(super) fn threads_on_screen(&self) -> impl Iterator<Item = &Arc<ThreadView>> {
+        let beside = { self.panes.told.iter() }.filter_map(|id| self.view.beside.get(id));
+        self.view.thread.iter().chain(beside.map(|one| &one.thread))
+    }
+
     /// Tells the client which threads are on the screen, when they are several.
     pub(super) fn tell_followed(&mut self) {
         let mut threads = Vec::new();
