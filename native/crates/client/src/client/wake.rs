@@ -8,6 +8,7 @@ use tokio::time::Instant;
 
 use super::silence::SILENT_AFTER;
 use super::*;
+use crate::internet::Internet;
 use crate::places::actions::address::is_private;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +53,12 @@ impl Wakes {
         let now = ((self.wall)(), Instant::now());
         let (wall, ticked) = std::mem::replace(&mut self.last, now);
         let ran = now.0.duration_since(wall).unwrap_or_default();
-        ran > now.1.duration_since(ticked) + SLEPT
+        let slept = ran > now.1.duration_since(ticked) + SLEPT;
+        if slept {
+            // What did not answer before the sleep says nothing of now.
+            Internet::of_this_program().new_network();
+        }
+        slept
     }
 
     /// What to do about this one; nothing when the window was seen only a moment ago.

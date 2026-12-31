@@ -307,7 +307,7 @@ impl State {
 
 impl App {
     /// The system says that there is no network.
-    pub(super) fn is_offline(&self) -> bool {
+    pub(in crate::app) fn is_offline(&self) -> bool {
         self.network.is_some_and(|network| !network.online)
     }
 

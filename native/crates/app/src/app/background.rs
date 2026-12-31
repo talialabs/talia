@@ -142,12 +142,11 @@ impl Main {
             sequence: None,
         });
         self.notice = self.field_says(&thread);
-        self.stay();
-        tx.scroll_to_bottom(self.scroll_key());
         self.record_branch();
         // Not counted among what is written: what fails does not go into the field.
         self.message_sent_off(&thread);
         self.show_sent(&thread, &message);
+        self.follow_sent(tx);
         self.act(Action::Send { thread, message });
         self.follow_background();
     }

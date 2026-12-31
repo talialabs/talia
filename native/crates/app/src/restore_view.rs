@@ -3,13 +3,14 @@
 
 use std::fmt::Write as _;
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::El;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Question;
 
 use crate::app::{App, Main};
 use crate::icons;
 use crate::keys;
-use crate::look::{Look, SMALL, TITLE};
+use crate::look::Look;
 
 /// Cannot be pressed where everything is as it starts. In a narrow window it is its sign alone, as
 /// in the web app (`labelBreakpoint="md"`).
@@ -49,101 +50,26 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
     let Some(asked) = main.restore_asked() else {
         return;
     };
-    let look = &app.look(dark);
     let mut said = format!("This will reset: {}.", asked.lines.join(", "));
     if !asked.on.is_empty() {
         let on = crate::preferences_view::listed(&asked.on);
         let _ = write!(said, " Settings of the environments are reset on {on}.");
     }
-    let card = col()
-        .key("restore-question")
-        .role("alertdialog")
-        .label("Restore default settings?")
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.restore_shown(tx.clock());
-            }
-        })
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_settings();
-            }
-        })
-        .child(
-            text("Restore default settings?")
-                .font(TITLE)
-                .color(look.text),
-        )
-        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                // It has the keyboard when the question opens, so that Return says no.
-                .child(
-                    answer(
-                        look,
-                        "restore-cancel",
-                        "Cancel",
-                        Variant::Secondary,
-                        |app| {
-                            if let Some(main) = app.main_mut() {
-                                main.keep_settings();
-                            }
-                        },
-                    )
-                    .autofocus(),
-                )
-                .child(answer(
-                    look,
-                    "restore-confirm",
-                    "Confirm",
-                    Variant::DestructiveOutline,
-                    App::restore_defaults,
-                )),
-        );
+    let keep = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.keep_settings();
+        }
+    };
+    let title = "Restore default settings?";
+    let no = ("restore-cancel", "Cancel");
+    let yes = keys::act("restore-confirm", "Confirm", |app, _| {
+        app.restore_defaults();
+    });
     layer.push(
-        col()
-            .key("restore-over")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Question::new("restore-over", "restore-question", title, keep, no)
+            .declines(keys::meant(move |app, _| keep(app)))
+            .words(said)
+            .act(yes.variant(Variant::DestructiveOutline))
+            .build(app.look(dark).paint()),
     );
-}
-
-fn answer(
-    look: &Look,
-    key: &'static str,
-    label: &'static str,
-    variant: Variant,
-    press: fn(&mut App),
-) -> El {
-    Button::new(label)
-        .variant(variant)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
-            let (clock, double) = (tx.clock(), tx.double_click_interval());
-            let answers = |main: &Main| main.restore_takes_an_answer(clock, double);
-            if app.main().is_some_and(answers) {
-                press(app);
-            }
-        }))
-        .key(key)
-        .press_on_return()
 }

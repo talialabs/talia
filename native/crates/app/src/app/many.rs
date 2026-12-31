@@ -27,8 +27,6 @@ const BLOCKED: &str =
     "The previous request may have started. Open its thread to check before sending again.";
 const STILL_IN_USE: &str =
     "Return to the original draft and send or clear its current prompt before restoring.";
-/// A button of a question does not answer sooner than this after it opened.
-const DOUBLE_CLICK: f64 = 0.5;
 
 #[derive(Default)]
 pub struct State {
@@ -86,7 +84,6 @@ struct Asking {
     doubted: u64,
     /// The message whose button asked.
     notice: u64,
-    shown: Option<f64>,
 }
 
 /// What every thread of a press shares.
@@ -559,11 +556,7 @@ impl Main {
 
     fn ask_retry(&mut self, doubted: u64, notice: u64) {
         if self.many.doubted.iter().any(|one| one.number == doubted) {
-            self.many.asking = Some(Asking {
-                doubted,
-                notice,
-                shown: None,
-            });
+            self.many.asking = Some(Asking { doubted, notice });
         } else {
             // It was allowed from another message.
             self.dismiss_notice(notice);
@@ -573,19 +566,6 @@ impl Main {
     #[must_use]
     pub(crate) fn asks_retry(&self) -> bool {
         self.many.asking.is_some()
-    }
-
-    pub(crate) fn retry_question_shown(&mut self, clock: f64) {
-        if let Some(asking) = &mut self.many.asking {
-            asking.shown = Some(clock);
-        }
-    }
-
-    /// Not until a double click would be over.
-    #[must_use]
-    pub(crate) fn takes_retry_answer(&self, clock: f64, double_click: f64) -> bool {
-        let shown = self.many.asking.as_ref().and_then(|asking| asking.shown);
-        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
     }
 
     pub(crate) fn keep_guard(&mut self) {

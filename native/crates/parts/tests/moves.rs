@@ -129,7 +129,13 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
 
 fn window(rows: &[&'static str]) -> Runtime<Page> {
     let rows = rows.to_vec();
-    let spec = AppSpec::new("parts", (400.0, 600.0), || unreachable!(), view);
+    let spec = AppSpec {
+        poll: Some(|page: &mut Page, _, _| {
+            page.news.over();
+            false
+        }),
+        ..AppSpec::new("parts", (400.0, 600.0), || unreachable!(), view)
+    };
     let host = Host::new_with(spec, move || Page {
         kit: dressed(),
         on: false,
@@ -477,6 +483,28 @@ fn a_row_from_the_foot_of_a_long_list_goes_to_its_top() {
     frames(&mut runtime, 1);
     assert!(leaves(&runtime, "f").is_some());
     rest(&mut runtime);
+}
+
+/// Rune draws the window again before it shows it, where a list learns how high its new rows are.
+#[test]
+fn what_was_asked_for_is_there_until_the_drawing_is_over() {
+    let mut runtime = window(&["a"]);
+    runtime.update(|page, tx| {
+        page.news.ask((), tx, list::curve());
+        assert!(!page.news.asked(&()));
+        for _ in 0..2 {
+            page.news.begin();
+            assert!(page.news.asked(&()));
+        }
+        page.news.over();
+        page.news.begin();
+        assert!(!page.news.asked(&()));
+        // What is heard twice before it is drawn is not lost.
+        page.news.ask((), tx, list::curve());
+        page.news.over();
+        page.news.begin();
+        assert!(page.news.asked(&()));
+    });
 }
 
 #[test]
