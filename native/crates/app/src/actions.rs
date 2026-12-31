@@ -3,7 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{TextArea, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::browser::{self, LocalServer};
@@ -14,15 +14,16 @@ use talia_native_client::{
 };
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::dialog::Question;
 
 use crate::app::action_copies::{ActionChange, There};
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
-use crate::{icons, printed};
+use crate::{icons, keys, printed};
 
 pub(crate) const NAME: &str = "action-name";
 const COMMAND: &str = "action-command";
@@ -30,7 +31,7 @@ const PREVIEW: &str = "action-preview-url";
 /// Where this device keeps the action each project ran last.
 const LAST_RUN: &str = "lastInvokedScriptByProject";
 const NOT_OPENED: &str = "Could not open preview";
-/// No button of a question answers sooner, so that a double click cannot answer it.
+/// No button of a question in a page answers sooner, so that a double click cannot answer it.
 pub(crate) const DOUBLE_CLICK: f64 = 0.5;
 
 /// Why a save, a delete or an import is not made before the server's settings are known: it would
@@ -72,8 +73,6 @@ pub struct Form {
     gone: bool,
     /// The user is asked whether to delete it.
     pub deleting: bool,
-    /// When that question came up.
-    asked: Option<f64>,
     saving: bool,
     /// What a press of Save found missing, or what the server said against it.
     pub problem: Option<String>,
@@ -546,7 +545,6 @@ impl Main {
             && !form.gone
         {
             form.deleting = true;
-            form.asked = None;
         }
     }
 
@@ -1278,30 +1276,6 @@ fn command_field(look: &Look, command: &rune::TextEdit, save: impl Fn(&mut App) 
         .key(COMMAND)
 }
 
-/// A button of the question.
-fn answer(
-    look: &Look,
-    key: &str,
-    words: &str,
-    variant: Variant,
-    press: impl Fn(&mut Main) + 'static,
-) -> El {
-    Button::new(words)
-        .variant(variant)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let (now, double_click) = (tx.clock(), tx.double_click_interval());
-            let Some(main) = app.main_mut() else { return };
-            let asked = main.action_form.as_ref().and_then(|form| form.asked);
-            if asked.is_some_and(|asked| now - asked >= double_click.max(DOUBLE_CLICK)) {
-                press(main);
-            }
-        })
-        .key(key.to_owned())
-        .press_on_return()
-}
-
 /// What the user is asked before an action goes.
 pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let asked = main.current_form().filter(|form| form.deleting);
@@ -1312,75 +1286,31 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let targets = main.action_targets(form.on_page, false, &form.told);
     let look = &app.look(dark);
     let title = format!("Delete action \"{}\"?", visible(&saved.name));
-    let card = col()
-        .key("action-question")
-        .role("alertdialog")
-        .label(title.as_str())
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            let now = tx.clock();
-            if let Some(form) = app.main_mut().and_then(Main::form) {
-                form.asked = Some(now);
-            }
-        })
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_action();
-            }
-        })
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(
-            text("This action cannot be undone.")
-                .font(SMALL.lh(18.0))
-                .color(look.muted)
-                .wrap(),
-        )
-        .children(goes.map(|words| {
-            let words = text(words).font(SMALL.lh(18.0)).color(look.text).wrap();
-            col().key("delete-goes").child(words)
-        }))
-        .child(
-            row()
-                .key("delete-buttons")
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    answer(
-                        look,
-                        "keep-action",
-                        "Cancel",
-                        Variant::Secondary,
-                        Main::keep_action,
-                    )
-                    .autofocus(),
-                )
-                .child(answer(
-                    look,
-                    "confirm-delete-action",
-                    "Delete action",
-                    Variant::DestructiveOutline,
-                    move |main| main.delete_action(targets.clone()),
-                )),
-        );
+    let keep = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.keep_action();
+        }
+    };
+    let delete = move |app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.delete_action(targets.clone());
+        }
+    };
+    let delete = keys::act("confirm-delete-action", "Delete action", delete)
+        .variant(Variant::DestructiveOutline);
+    // On the machines that share it too.
+    let goes = goes.map(|words| {
+        let words = text(words).font(SMALL.lh(18.0)).color(look.text).wrap();
+        col().key("delete-goes").child(words)
+    });
+    let no = ("keep-action", "Cancel");
     layer.push(
-        col()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Question::new("action-over", "action-question", title, keep, no)
+            .declines(keys::meant_for(Main::keep_action))
+            .words("This action cannot be undone.")
+            .body(goes)
+            .act(delete)
+            .build(look.paint()),
     );
 }
 
