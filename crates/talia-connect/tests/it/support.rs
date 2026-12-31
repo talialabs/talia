@@ -133,6 +133,8 @@ impl Outside for Script {
 
 /// The header that says what a client may do, in place of its session.
 pub const SCOPES: &str = "x-scopes";
+/// The header that says that its session goes on without the account service.
+pub const WITHOUT_SERVICE: &str = "x-without-service";
 
 /// Without that header it is nobody.
 #[async_trait]
@@ -141,10 +143,12 @@ impl SessionCheck for Script {
         let scopes = parts.headers.get(SCOPES);
         let scopes = scopes.ok_or_else(|| StatusCode::UNAUTHORIZED.into_response())?;
         let scopes = scopes.to_str().unwrap().split(',');
-        Ok(ClientSession {
+        let mut session = ClientSession {
             scopes: scopes.map(str::to_owned).collect(),
             ..ClientSession::default()
-        })
+        };
+        session.set_lets_nobody_in(parts.headers.contains_key(WITHOUT_SERVICE));
+        Ok(session)
     }
     async fn authenticate_for(
         &self,

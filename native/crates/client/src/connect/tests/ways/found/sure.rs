@@ -572,6 +572,7 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             origin,
             tailscale,
             held: false,
+            account_only: false,
         };
         Route::found(&found, &machine, &Yes::new(true))
     };
@@ -587,6 +588,7 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             origin: origin.to_owned(),
             tailscale: true,
             held,
+            account_only: false,
         };
         let own = own.own_by_key().expect("a bound one");
         Route::learned(&found, own.unopened(&found, &Yes::new(true)))

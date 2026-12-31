@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use crate::core::Core;
 use crate::features::features;
 use crate::front::{self, Stage};
+use crate::home::Home;
 use crate::options::create_folders;
 use crate::run::{Assembled, Owner, assemble, open_store, system_env};
 
@@ -45,6 +46,7 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
         desktop: None,
         store: store.clone(),
         env: system_env(),
+        home: Arc::new(Home::new(false)),
     };
     let mut features = features(false, talia_service::Serves::Nobody);
     // A command starts no agent. With scopes it would do what a server's start

@@ -6,7 +6,7 @@
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
 use talia_native_client::connect::{Command, Control};
-use talia_native_client::preferences::TALIA_CONNECT;
+use talia_native_client::preferences::{AT_HOME, TALIA_CONNECT};
 use talia_native_client::settings::Machine;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
@@ -272,6 +272,31 @@ fn hold_row(look: &Look, main: &Main) -> Option<El> {
     Some(row.key("hold-webhooks-row"))
 }
 
+/// "Local network access". None without a tunnel, and where the server cannot do it.
+fn at_home_row(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.at_home_row()?;
+    let on = shown.on;
+    let control = switch(look, on)
+        .key(AT_HOME)
+        .label("Local network access for devices of the Talia Connect account");
+    let control = if shown.ready {
+        control
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.let_in_at_home(!on);
+                }
+            })
+            .press_on_return()
+    } else {
+        control.disabled(true).opacity(0.5)
+    };
+    let note = shown.why.or_else(|| main.session_unverified());
+    let note = note.map(|why| text(why).font(TINY).color(look.muted).wrap());
+    let title = "Local network access";
+    let row = setting_noted(look, title, &shown.words, note, None, vec![control]);
+    Some(row.key("account-devices-at-home-row"))
+}
+
 /// What is said of "Require approval for new devices": on only where the server has said so.
 pub(crate) fn approval_words(main: &Main) -> &'static str {
     match (main.approval_saving(), main.approval_unsure()) {
@@ -356,6 +381,7 @@ pub(crate) fn section(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
         rows.extend(
             hold_row(look, main).map(|row| around(look, main, "hold-webhooks-while-offline", row)),
         );
+        rows.extend(at_home_row(look, main).map(|row| around(look, main, AT_HOME, row)));
         rows.extend(
             approval_row(look, main).map(|row| around(look, main, "connect-device-approval", row)),
         );

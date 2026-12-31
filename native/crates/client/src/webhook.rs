@@ -15,6 +15,11 @@ pub const ROTATE: &str = "scheduledTasks.rotateWebhookToken";
 pub const WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this machine lets this \
     device in without it for now. Webhooks cannot be made or changed from here until Talia Connect \
     can be reached again.";
+/// Said there while the machine is reached over the port that is open at home for the devices of the
+/// account: its address would be good for whoever reads it on that network.
+pub const UNENCRYPTED: &str = "This device reaches the machine over the local network, where nothing \
+    encrypts the address of a webhook. Make or change it on the machine itself, or move Talia \
+    Connect to the top of the machine's routes and try again.";
 /// What the prompt of a task becomes when a webhook is chosen before anything is written.
 pub const DEFAULT_PROMPT: &str = "Handle this webhook:\n{{body}}";
 pub const MAX_FILTERS: usize = 16;

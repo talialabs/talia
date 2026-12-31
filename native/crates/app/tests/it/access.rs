@@ -764,7 +764,9 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
     );
 
     // The same server says who reaches it, and gives a code for an agent.
-    assert!(said(&runtime).contains("Only this machine can connect."));
+    until(&mut runtime, "who can connect", |runtime| {
+        said(runtime).contains("Only this machine can connect.")
+    });
     main_mut(&mut runtime).open_mcp_wizard();
     runtime.frame(FRAME);
     runtime.click("app-openclaw");

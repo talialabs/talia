@@ -8,14 +8,15 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
-use talia_app::{Feature, Registry, Route, RpcRequest, ServedAddress};
+use talia_app::{Feature, HomeDoor, Registry, Route, RpcRequest, ServedAddress};
 use talia_config::discovery::direct::{Bound, bound_endpoints, drop_shadowed, isolated_bridges};
 use talia_config::discovery::machine::{Machine, ThisMachine};
-use talia_config::discovery::{Interface, remote_open};
+use talia_config::discovery::{HomeNetwork, Interface, remote_open};
 use talia_config::{ConfigFeature, Host};
+use talia_prims::ManualClock;
 use tokio::sync::watch;
 
-use super::{Server, server_on, server_publishing};
+use super::{Server, server_on, server_publishing, started};
 
 #[derive(Clone, Default)]
 struct Made {
@@ -482,4 +483,79 @@ async fn a_direct_connection_is_told_it_may_upload_more() {
     let renamed = stream.next().await;
     assert_eq!(renamed["config"]["environment"]["label"], "renamed");
     assert_eq!(limit(&renamed["config"]), json!(2_147_483_648_u64));
+}
+
+/// The port that is open at home for the devices of the Talia Connect account.
+struct Door(Arc<watch::Sender<Vec<Value>>>);
+
+impl HomeDoor for Door {
+    fn possible(&self) -> bool {
+        true
+    }
+    fn endpoints(&self) -> watch::Receiver<Vec<Value>> {
+        self.0.subscribe()
+    }
+}
+
+impl Feature for Door {
+    fn name(&self) -> &'static str {
+        "test door"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn HomeDoor>(Arc::new(Self(self.0.clone())));
+    }
+}
+
+/// Nobody else gets in there, so nobody else is told.
+#[tokio::test]
+async fn the_port_for_the_account_is_told_to_its_devices_alone() {
+    let mut at = lan()[0].clone();
+    at["accountOnly"] = json!(true);
+    let open = Arc::new(watch::Sender::new(vec![at.clone()]));
+    let config = ConfigFeature::with_machine(Host::default(), Arc::new(network()));
+    let door = Door(open.clone());
+    let server_ = started(Map::new(), false, None, Some(config), Some(&door));
+    let asked = |method: &str, of_account: bool| {
+        let mut request = RpcRequest::local(method, json!({ "discoveryDeltas": true }));
+        let mut session = (*request.session).clone();
+        session.set_of_account(of_account);
+        request.session = Arc::new(session);
+        request
+    };
+    for (of_account, told) in [(false, json!([])), (true, json!([at]))] {
+        let request = asked("server.getConfig", of_account);
+        let config = server_.app.rpc.call(request).await.expect("a config");
+        assert_eq!(config["directEndpoints"], told);
+    }
+
+    // It is told when the port is shut and opened, and the mark stays.
+    let mut deltas = server_.subscribe_request(asked("subscribeServerConfig", true));
+    assert_eq!(
+        deltas.next().await["config"]["directEndpoints"],
+        json!([at])
+    );
+    for now in [Vec::new(), vec![at]] {
+        open.send_replace(now.clone());
+        let next = loop {
+            let next = deltas.next().await;
+            if next["payload"].get("directEndpoints").is_some() {
+                break next;
+            }
+        };
+        assert_eq!(next["payload"]["directEndpoints"], json!(now));
+    }
+}
+
+#[tokio::test]
+async fn a_home_network_is_what_other_devices_there_share() {
+    let clock = ManualClock::at(0);
+    let home = HomeNetwork::new(Arc::new(network()));
+    assert_eq!(json!(home.endpoints(&clock, 3773).await), lan());
+    // The neighbours of a cloud machine are strangers.
+    let cloud = Made {
+        cloud: true,
+        ..network()
+    };
+    let home = HomeNetwork::new(Arc::new(cloud));
+    assert_eq!(json!(home.endpoints(&clock, 3773).await), json!([]));
 }
