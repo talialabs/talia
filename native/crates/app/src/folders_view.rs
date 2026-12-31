@@ -12,7 +12,8 @@ use talia_native_client::row_layout::Layout;
 use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{IconButton, Square, Variant};
-use talia_native_parts::{fold, list};
+use talia_native_parts::fold;
+use talia_native_parts::list::{self, Pointed};
 
 use crate::app::drag::DISTANCE;
 use crate::app::folders::{Folder, Tree};
@@ -125,9 +126,12 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .press_on_return()
         .label(said)
         .expanded(folder.open)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            app.turn_folder(&toggled, !toggled.open);
+        // The line's, so that the count makes way also while the pointer is on the button.
+        .group_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if sidebar::line_counts(app, tx) {
+                app.turn_folder(&toggled, !toggled.open);
+            }
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.open_folder_menu(&menu, at);
@@ -180,7 +184,11 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             .build(look.paint())
             .key("folder-new")
             .press_on_return()
-            .on_press(move |app: &mut App, tx: &mut Tx| app.new_in_folder(&folder, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if sidebar::line_counts(app, tx) {
+                    app.new_in_folder(&folder, tx);
+                }
+            })
     };
     // Over the count, left of the chevron.
     let over = row()
@@ -292,7 +300,11 @@ pub(crate) fn more(look: &Look, folder: &Arc<Folder>) -> El {
             .press_on_return()
             .label(words.clone())
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| app.toggle_folder_all(&key))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if sidebar::line_counts(app, tx) {
+                    app.toggle_folder_all(&key);
+                }
+            })
             .child(text(words).font(TINY).color(look.faint)),
     )
 }
@@ -387,28 +399,16 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     let corner = match hint {
         _ if swept.is_some() => short_list::verb_badge(look, swept),
         Some(keys) => sidebar::jump_hint(look, corner, keys),
-        None if held => corner.opacity(0.0),
-        None if carried => corner,
-        None => list::under(corner),
+        None => corner,
     };
     // One that rests is taken back, one that does not is put away.
     // (A folder has no rows of those that rest: they are below the folders.)
     let actions = sidebar::slim_action(look, server, thread)
         .filter(|_| outline)
         .unwrap_or_else(|| sidebar::actions(look, server, thread, snoozable, draft));
-    let buttons = row()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h(20.0)
-        .justify_end()
-        .children((when != sidebar::DELETING && !carried).then_some(actions));
-    let buttons = if hint.is_some() || swept.is_some() {
-        buttons.opacity(0.0)
-    } else if held {
-        buttons
-    } else {
-        list::over(buttons)
-    };
+    // A title that is being written keeps its whole line.
+    let offered = when != sidebar::DELETING && !carried && title.is_none();
+    let actions = offered.then_some(actions);
     let one = second.is_none();
     let (beside, under) = second.unwrap_or_default();
     // One line has the terminals, the issues and the pull request, those the layout does not hide.
@@ -428,8 +428,14 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         // Past the folder's picture.
         None => el().w(16.0),
     };
+    let pointed = if held {
+        Pointed::Always
+    } else if hint.is_some() || swept.is_some() {
+        Pointed::Never
+    } else {
+        Pointed::Pointer
+    };
     let top = row()
-        .key("folded")
         .h(if outline { 24.0 } else { 20.0 })
         .gap(10.0)
         .items_center()
@@ -451,19 +457,26 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
                 .then(|| sidebar::unpin(look, server, &thread.id)),
         );
     // Keyed: what comes and goes before it would else move its buttons.
-    let top = top.child(
-        el().key("corner")
-            .min_w(32.0)
-            .child(
-                row()
-                    .w_full()
-                    .h(20.0)
-                    .items_center()
-                    .justify_end()
-                    .child(corner),
-            )
-            .child(buttons),
-    );
+    let ends = |end: El| {
+        let place = row().key("corner").min_w(32.0).h(20.0);
+        place.items_center().justify_end().child(end)
+    };
+    // Under a group's heading the corner has no age, only when one that sleeps wakes.
+    let aged = if outline {
+        thread.section == Section::Snoozed
+    } else {
+        shown.mark.is_none()
+    };
+    let when = if aged { when } else { "" };
+    let said = sidebar::said_at_end(thread, when, actions.is_some());
+    let top = match actions {
+        Some(actions) => {
+            let buttons = top.clone().child(ends(actions));
+            list::either(top.child(ends(corner)), buttons, pointed)
+        }
+        None => list::alone(top.child(ends(corner))),
+    };
+    let top = top.key("folded");
     let height = match (outline, one) {
         (true, _) => OUTLINE,
         (false, true) => ROW,
@@ -487,7 +500,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .pr(10.0)
         .justify_center()
         .child(sidebar::at_work(lines, whole, shown));
-    sidebar::surface(look, body, it)
+    sidebar::surface(look, body, it, said)
 }
 
 /// The open menu of a folder, over the window.

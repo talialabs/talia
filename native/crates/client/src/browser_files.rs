@@ -145,7 +145,7 @@ async fn send(
     };
     tokio::time::timeout(SENDING, keys.request(request, body, true))
         .await
-        .map_err(|_| lost("The server did not answer.".to_owned()))?
+        .map_err(|_| lost(keys.late().to_string()))?
         .map_err(|error| match error {
             Unanswered::NotSent(why) => lost(why),
             Unanswered::Lost(why) => lost(format!("{} cannot be reached: {why}", keys.origin())),

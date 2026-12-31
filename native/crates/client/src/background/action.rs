@@ -107,7 +107,33 @@ pub struct Need {
     pub words: String,
     pub action: Option<Action>,
     pub tasks: Vec<String>,
+    /// Those tasks, each with since when it is marked, as the server wrote it: marked anew, it is
+    /// another wait.
+    pub marks: Vec<(String, Option<String>)>,
     pub since: Option<Millis>,
+    /// Since when the first of them is.
+    pub marked: Option<String>,
+}
+
+impl Need {
+    /// What the agent reads when the user has done it. `words` are the user's own, if any.
+    #[must_use]
+    pub fn done(&self, words: &str) -> String {
+        self.said("Done", words)
+    }
+
+    /// What the agent reads when the user says something about it, which is not done by that.
+    #[must_use]
+    pub fn about(&self, words: &str) -> String {
+        self.said("About", words)
+    }
+
+    fn said(&self, what: &str, words: &str) -> String {
+        match words.trim() {
+            "" => format!("{what}: {}", self.words),
+            words => format!("{what}: {}\n\n{words}", self.words),
+        }
+    }
 }
 
 /// What is to be done for `tasks`: what the agent asked for once is one thing, however many of its
@@ -116,10 +142,12 @@ pub(super) fn needs(tasks: &[Shown]) -> Vec<Need> {
     let mut needs: Vec<Need> = Vec::new();
     for shown in tasks.iter().filter(|shown| shown.task.needs_user) {
         let action = shown.task.action.as_ref();
+        let mark = (shown.task.id.clone(), shown.task.needs_user_at.clone());
         let same =
             { needs.iter_mut() }.find(|one| action.is_some() && one.action.as_ref() == action);
         if let Some(same) = same {
             same.tasks.push(shown.task.id.clone());
+            same.marks.push(mark);
             same.since = same.since.into_iter().chain(shown.started).min();
             continue;
         }
@@ -128,7 +156,9 @@ pub(super) fn needs(tasks: &[Shown]) -> Vec<Need> {
             words: action.map_or_else(|| shown.label.clone(), |action| action.words.clone()),
             action: action.cloned(),
             tasks: vec![shown.task.id.clone()],
+            marks: vec![mark],
             since: shown.started,
+            marked: shown.task.needs_user_at.clone(),
         });
     }
     needs
@@ -166,6 +196,28 @@ mod tests {
         ] {
             assert_eq!(link(refused), None, "{refused}");
         }
+    }
+
+    #[test]
+    fn a_message_says_what_it_is_about() {
+        let need = Need {
+            key: "phone".to_owned(),
+            words: "Plug in the phone".to_owned(),
+            action: None,
+            tasks: Vec::new(),
+            marks: Vec::new(),
+            since: None,
+            marked: None,
+        };
+        assert_eq!(need.done(" \n"), "Done: Plug in the phone");
+        assert_eq!(
+            need.done("It took two tries"),
+            "Done: Plug in the phone\n\nIt took two tries"
+        );
+        assert_eq!(
+            need.about(" I have no cable\n"),
+            "About: Plug in the phone\n\nI have no cable"
+        );
     }
 
     #[test]

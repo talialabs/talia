@@ -43,7 +43,7 @@ struct Services {
     shells: Want<dyn ThreadShells>,
     providers: Want<dyn ProviderSnapshots>,
     turns: Arc<Semaphore>,
-    /// The last thread find rendered.
+    /// What the last finds leave for the next one.
     kept: Kept,
     /// The older settled threads the last letter scored.
     older: Older,

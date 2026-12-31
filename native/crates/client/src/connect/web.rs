@@ -61,6 +61,8 @@ pub(super) enum NoAnswer {
     /// Why, as the system says it.
     Unreachable(String),
     Silent,
+    /// The proxy of this computer, in its own words.
+    Proxy(String),
 }
 
 impl NoAnswer {
@@ -69,6 +71,7 @@ impl NoAnswer {
         match self {
             Self::Unreachable(_) => Refusal::unreachable(),
             Self::Silent => Refusal::silent(),
+            Self::Proxy(why) => Refusal::by_a_proxy(why).out(),
         }
     }
 
@@ -90,6 +93,7 @@ impl NoAnswer {
                 Refusal::machine_away(&format!("The machine cannot be reached: {why}."))
             }
             Self::Silent => Refusal::machine_away("The machine did not answer in time."),
+            Self::Proxy(why) => Refusal::by_a_proxy(why),
         }
     }
 }
@@ -155,7 +159,30 @@ pub(super) async fn ask(
             body,
         }),
         Err(HttpError::Silent) => Err(NoAnswer::Silent),
+        Err(HttpError::Proxy(why)) => Err(NoAnswer::Proxy(why)),
         Err(HttpError::Unreachable(_, why)) => Err(NoAnswer::Unreachable(why)),
         Err(error) => Err(failed(&error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::failure::{Cause, Failure};
+    use crate::proxy::Proxies;
+
+    /// The third is still asked when the time is over.
+    #[tokio::test(start_paused = true)]
+    async fn silent_proxies_are_no_outage_of_the_service() {
+        let trust = Proxies::of_silent_ones(3);
+        trust.lead("service.example.com", &[([192, 0, 2, 7], 443).into()]);
+        let began = tokio::time::Instant::now();
+        let address = "https://service.example.com/v1/machines";
+        let asked = ask(&trust, Method::GET, address, By::Nobody, Sent::Nothing).await;
+        assert!(began.elapsed() >= PATIENCE);
+        let refusal = asked.err().expect("nobody answers").of_service();
+        assert!(refusal.words.contains("proxy"), "{}", refusal.words);
+        let failure = Failure::from(refusal);
+        assert_eq!(failure.stop.cause, Some(Cause::Proxy));
     }
 }
