@@ -127,6 +127,13 @@ fn shown(page: &Page) -> El {
             .act(act.variant(Variant::Destructive))
             .build(paint(&page.kit));
     }
+    if page.story == "dialog-long" {
+        let own = col().key("own").scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+        let own = own.child(el().key("all").h(900.0));
+        return dialog.plain(own, "own").build(paint(&page.kit));
+    }
     if page.story == "dialog-list" {
         let scrolls = |key: &'static str| {
             col().key(key).scroll(ScrollSpec {
@@ -516,6 +523,21 @@ fn a_dialog_can_have_a_body_of_its_own_and_no_heading() {
     pass(&mut runtime, 0.6);
     tap(&mut runtime, yes);
     assert_eq!(runtime.state.done, ["close", "yes"]);
+}
+
+#[test]
+fn a_body_of_its_own_does_not_push_against_the_heading_when_it_is_long() {
+    for high in [1200.0, 600.0, 240.0] {
+        let mut runtime = window("dialog-long", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let heading = values::DIALOG_PAD + values::DIALOG_TITLE_LINE;
+        let under = heading + values::DIALOG_UNDER + values::DIALOG_OVER;
+        let [_, top, _, _] = rect(&runtime, "card");
+        let own = rect(&runtime, "own");
+        assert_eq!(own[1], top + 1.0 + under, "in a window {high} high");
+        assert!(own[1] + own[3] <= high, "it ends in the window");
+    }
 }
 
 /// A form of the app with a list in it that scrolls by itself.

@@ -169,12 +169,15 @@ impl Card {
         });
         let least = DIALOG_PAD + paint.kit.text_size(DIALOG_TITLE_LINE);
         let pad = |piece: El| piece.px(DIALOG_PAD).pt(DIALOG_PAD);
-        let gives_way = |piece: El| col().scroll(PLAIN).shrink().min_h(least).child(piece);
+        let gives_way =
+            |piece: El, least: f32| col().scroll(PLAIN).shrink().min_h(least).child(piece);
         if let Some((plain, _)) = self.plain.take() {
             let stays = title.is_some() || words.is_some();
             let stays = stays.then(|| {
                 let head = col().gap(DIALOG_GAP).children(title).children(words);
-                gives_way(pad(head).pb(DIALOG_UNDER + DIALOG_OVER))
+                // The air under it stays, however long the rest is.
+                let air = DIALOG_UNDER + DIALOG_OVER;
+                gives_way(pad(head).pb(air), least + air)
             });
             let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
             return [stays, Some(plain.shrink().min_h(0.0)), error];
@@ -212,7 +215,7 @@ impl Card {
         let all = all.children(words).children(rest);
         let all = all.px(DIALOG_PAD).pt(over).pb(DIALOG_PAD);
         // One line of it always stays, and what is longer gives way too.
-        let title = title.map(|title| gives_way(pad(col().child(title))));
+        let title = title.map(|title| gives_way(pad(col().child(title)), least));
         [title, Some(self.scroller(paint, all, None)), None]
     }
 
