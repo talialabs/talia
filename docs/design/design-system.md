@@ -1,0 +1,161 @@
+# The design system of the native app
+
+Which part and which number to take. The web app (T3 Code, at the commit `WEB` in
+`native/crates/parts/src/values.rs`) is the model; refurnish lies on top for buttons, menus and what
+floats. How a part is built, moves and is tested: `native/crates/parts/README.md`.
+
+**The rule:** take the part. Where there is none, take the named values. A number typed in a view is a
+mistake, unless a comment says why. Tests hold the count of what is still typed (at the end).
+
+## Which part when
+
+| You need | Take | In the web app |
+| --- | --- | --- |
+| a button with words | `button::Button`. `Default` for the one thing to do here, at most one in a card or dialog; `Secondary` for "Cancel" beside it; `Outline` in rows and settings; `Ghost` in toolbars; `Destructive` only where it deletes at once, as in the question before it | `ui/button.tsx` |
+| an icon alone | `button::IconButton`, with a name | `ui/button.tsx` |
+| words alone that are pressed | `link::Link`: a line under the pointer, no room around it | `ui/button.tsx`, `link` |
+| on or off, at once | `switch::Switch` | `ui/switch.tsx` |
+| on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
+| something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
+| help under the pointer | `.help(...)`, which looks as `tooltip` says | `ui/tooltip.tsx` |
+| the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
+| a list whose rows come, go and move | `list::Rows` | `Sidebar.motion.ts` |
+| something to fill in, to choose from or to read, over the window | `dialog::Dialog` | `ui/dialog.tsx` |
+| a question before something is done | `dialog::Question`, and `keys::act` for what it does; `by_itself` where no press just now opened it | `ui/alert-dialog.tsx` |
+| a message over the window, the offer to undo | `notice` | `ui/toast.tsx` |
+| a surface that changes its size | `surface::Surface` | only refurnish: `chat/ComposerActivityPill.css` |
+
+Buttons that stand in one line have one size. The usual one is 28 high; 24 is for toolbars and chips.
+
+**Being built now**, each by somebody else. Do not make another one by hand:
+
+| Part | In the web app |
+| --- | --- |
+| a menu, a list to choose from, a select | `ui/menu.tsx`, `ui/select.tsx` |
+| the icon buttons of the thread and the composer | `ui/button.tsx` |
+| the icon of a project | `ProjectFavicon.tsx` |
+
+**Ordered, not there yet.** Take that part, it is coming. Copy no place that is there today: none of the
+seven looks is the right one. If yours cannot wait, say so in the pull request.
+
+| Part | What it is for | In the web app |
+| --- | --- | --- |
+| `Segmented` | one of two to five that are all seen | `ui/toggle-group.tsx` |
+| `Chips` | several of a few, or a button that stays pressed | `ui/toggle-group.tsx` |
+| `ChoiceCard` | one of a few with a picture or a sentence each | |
+
+**Missing.** Until they are there, copy the place named here and no other:
+
+| Part | What it is for | Copy | In the web app |
+| --- | --- | --- | --- |
+| badge | a state or a kind in one or two words | `scheduled_view.rs`, `badge` | `ui/badge.tsx` |
+| settings group | a heading, a note, and a card with rows | `settings_page.rs` | `settings/settingsLayout.tsx` |
+| field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
+| keys | the keys that do the same | `tooltip` | `ui/kbd.tsx` |
+| empty page | nothing there yet, and what to do | `pulls_empty_view.rs` | `ui/empty.tsx` |
+| pressed row | a whole row or card that is pressed | | |
+
+## The scales
+
+All in `values.rs`, which `native/scripts/part-values` reads out of the web app's code. Lines are of
+`apps/web/src/index.css` where no file is named.
+
+### Corners, by what has them
+
+| Value | Points | What has it | From |
+| --- | --- | --- | --- |
+| `MODEL_TAG`, `CARD_PICTURE` | 3 | the word "new" at a model; a small picture in a card | :1050, :1061 |
+| `KBD`, `JOINED`, `CARD_ROW` | 4 | a key in a control (a button, a field) or in what floats (a menu, a dialog, a tooltip), a checkbox; the corner where two messages meet; a row of a list in a card | :1051 with :1765 and :1769, :1064, :1060 |
+| `BADGE` | 5 | a badge; a key that stands by itself on a page | :1052, `ui/kbd.tsx:21` |
+| `CHIP` | 6 | a row in a panel, a chip | :1053 |
+| `ITEM` | 7 | one of several beside each other, a tooltip | :1054 |
+| `CONTROL` | 8 | a button, a field, a well with an address or a text in it | :119 |
+| `PROJECT_ICON`, `COMPOSER_PILL` | 9 | the large icon of a project; what sends | :1071, :1068 |
+| `ROW_CARD`, `BASE` | 10 | a small card: a row that is a card, a card in a card, a notice | :1062, :2907 |
+| `CARD_INNER` | 11 | what fills a card inside its line | :1058 |
+| `CARD` | 12 | a card, a menu, what else floats | :1056 |
+| `PANE` | 14 | a pane, a dialog that is still made by hand | :1065 |
+| `DIALOG_ROUND` | 16 | a dialog: the part has it | refurnish, :1339 |
+| `COMPOSER`, `TRAY` | 17, 18 | the message field, the tray around it | :1067, :1044 |
+| `DETAILS` | 20 | the card with a thread's details | :1070 |
+
+What lies inside something round has its corner less the room between them. What is a circle or a pill
+has half its height: `size / 2.0`.
+
+### Words
+
+Views take the styles of `look.rs`, which are made from these.
+
+| Style | Size, weight | For | Value | From |
+| --- | --- | --- | --- | --- |
+| `HEADING` | 18, 600 | the title of a page | `TEXT_HEADING` | `ui/standalone-page.tsx:82` |
+| `TITLE` | 14, 500 | the name of a setting, a card, a row | `TEXT_LABEL` | :205 |
+| `BODY` | 14, 400 | what is read | `TEXT_BODY` | :206 |
+| `SMALL_MEDIUM` | 13, 500 | what is pressed or chosen | `TEXT_CONTROL` | :825 |
+| `SMALL` | 13, 400 | what explains a setting | `TEXT_CONTROL` | :825 |
+| `TINY_MEDIUM`, `TINY` | 12, 500 or 400 | a time, a branch, a count | `TEXT_META` | :207 |
+| `BADGE` | 8, 700 | a letter on an icon | `TEXT_LETTER` | :811 |
+
+The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_DIALOG` 15
+(`ui/dialog.tsx:332`), `TEXT_CAPTION` 11 for badges (:208), `TEXT_MICRO` 10 for small ones (:209).
+
+### Room, icons, heights
+
+- **Room:** steps of 4 (`STEP`). Between an icon and its words 6 or 8, between rows 4, in a card 16 at
+  the sides and 12 over and under, in a dialog 16, between groups 24. A dialog keeps 16 from the
+  window's edge.
+- **Icons:** 12 in a badge and beside 12 point words (`SIGN_SMALL`, `ui/badge.tsx:8`), 14 usually
+  (`SIGN`, `ui/select.tsx:91`), 16 alone or beside 14 point words (`SIGN_LARGE`, `ui/menu.tsx:142`).
+  In a button the button decides.
+- **Heights:** a badge 18, small 16, large 22 (`BADGE_HIGH`, `BADGE_LOW`, `BADGE_TALL`,
+  `ui/badge.tsx:16-19`); a control 28 (`CONTROL_HIGH`) and a row of a list 32 (`ROW_HIGH`), both
+  refurnish's; buttons 20, 24, 28, 32, 36 (`button::Size`).
+- **Behind a dialog:** black, 30 % in a light window (`SCRIM`, :3121), 60 % in a dark one (`SCRIM_DARK`,
+  :3263) and under black chrome (:5785), without a blur. The kit has it as `c.scrim`.
+- **Colours** are those of `Look`, which follows light, dark, contrast and themes. A view names none.
+
+## Where talia differs on purpose
+
+- **Buttons, menus and tooltips are refurnish's**, words on pages are the web app's. So a menu's words
+  are refurnish's 13 and not the web app's.
+- **`Outline` is a button with a line**, which refurnish fills.
+- **The title of a page is 18.** The web app has 22 for one that stands alone and 18 for the title of a
+  card that does; the app's pages stand beside a sidebar.
+- **`ACCOUNT` is 9 points**, a size the web app has only as a least one.
+
+## Where talia differs and should not
+
+Seen, not changed yet: each of these changes a picture.
+
+| Today | The web app |
+| --- | --- |
+| behind a dialog that is made by hand mostly 35, 25 or 20 %, the same in light and dark; 20 and 45 % at the palette, the folders and the recent threads | `SCRIM` 30 %, `SCRIM_DARK` 60 % |
+| badges 14 to 26 high, corners 4 to 8, words 8 to 13 | 18 high, 5, 11 |
+| buttons by hand with a corner that is not that of their size, as 28 high with 7 | that of `button::Size`: 8, but 6 for `Compact` and 4 for `Micro` |
+| lists that float with corner 10 | 12 |
+| keys with corner 5 in a control or a dialog (`ask.rs`, `shortcut_sheet_view.rs`) | 4; the 5 of `shortcuts_view.rs`, on a page, is right |
+
+## What may only become less
+
+A test is red when a file has more of these than its list says; fewer is never red.
+`native/scripts/by-hand <files>` lowers them to what is there: run it after moving something over, with the
+files you changed, so that two pull requests do not meet in lines neither is about. Without files it does all.
+
+| What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
+| --- | --- | --- |
+| corners that are typed | 845 in 236 files | `by_hand.txt`, `corner` |
+| sizes of words that are typed | 15 in 10 | `words` |
+| colours that are typed, also black and white seen through | 143 in 62 | `colour` |
+| dialogs | 65 in 59 | `dialog` |
+| radios and their groups, and buttons by hand that stay pressed | 85 in 47 | `choice` |
+| buttons | 434 in 179 | `buttons_by_hand.txt` |
+
+Menus and lists get theirs with their part. Not counted: a number that comes out of a `const` or an
+`if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper
+(the dialogs of `linking_view.rs`, `link_several_view.rs` and `usage_sources_view.rs`) or is set with
+`.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
+with the parts.
+
+**When two changes meet** in `values.rs`, its last line (a checksum) is always in conflict: take both
+sides of `part-values` and run `native/scripts/part-values`. In a list, take either side and run
+`native/scripts/by-hand`; if the test is then red, the higher number was right.

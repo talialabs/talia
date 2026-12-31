@@ -11,6 +11,7 @@ use talia_native_client::device_settings::{
 use talia_native_client::device_settings_clouds::{self as clouds, Kind};
 use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
+use talia_native_parts::values;
 
 use crate::app::device_settings::{Editor, Tool, Working};
 use crate::app::device_settings_machines::{Check, Listed, Outcome};
@@ -334,7 +335,7 @@ fn setting_up(look: &Look, main: &Main, service: &Service) -> Option<El> {
             .padding(14.0)
             .gap(6.0)
             .items_start()
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, look.line)
             .fill(look.raised)
             .child(text(label.to_owned()).font(TITLE).color(look.text))
@@ -407,7 +408,7 @@ pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let badge = one.kind.map(|kind| {
         row()
             .px(6.0)
-            .radius(5.0)
+            .radius(values::BADGE)
             .border(1.0, look.line)
             .child(text(kind.to_owned()).font(TINY).color(look.muted))
     });

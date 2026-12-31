@@ -94,6 +94,7 @@ pub mod hidden_limits;
 pub mod html;
 pub mod http;
 pub mod inline_scripts;
+pub mod internet;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
 #[path = "../../../../crates/talia-search/src/js.rs"]
@@ -279,7 +280,9 @@ pub use client::{
 pub use keys::{Route, Shut};
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Added, Adopted, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault};
+pub use store::{
+    Added, Adopted, Dropped, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault,
+};
 pub use transport::Trust;
 
 /// `text` with each run of white space as one space, as a web page draws it.

@@ -32,6 +32,8 @@ use crate::{
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
+/// The icon of a thread's project, among the small words.
+const UNDER: f32 = 16.0;
 
 /// `commandPalette.toggle`: opens the palette, and closes it.
 pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
@@ -73,7 +75,10 @@ fn changed(app: &mut App, tx: &mut Tx) {
     if let Some(first) = commands(app).first()
         && let Some(main) = app.main_mut()
     {
-        main.palette_hold(first);
+        // Of other lists the first row stays lit, whichever it is: nobody chose it.
+        if matches!(first, Command::Ports(_)) {
+            main.palette_hold(first);
+        }
         tx.scroll_into_view(row_key(0, first));
     }
 }
@@ -566,6 +571,20 @@ fn elsewhere(look: &Look, entry: &Entry) -> Option<El> {
     there.then(|| icon(&icons::CLOUD, 12.0).color(look.faint))
 }
 
+/// The icon of the project a row is, or whose thread it is, on the server the row leads to.
+fn project_sign(app: &App, look: &Look, main: &Main, command: &Command, size: f32) -> El {
+    match command {
+        Command::Off(command) => project_sign(app, look, main, command, size),
+        Command::There(server, command) => match app.server_screen(server) {
+            Some(there) => project_sign(app, look, there, command, size),
+            None => el().size(size, size),
+        },
+        Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, size),
+        Command::Thread(id, _) => icon::of_thread(look, main, id, size),
+        _ => el(),
+    }
+}
+
 /// The dot and the word of a thread's status, before its title.
 fn pill(look: &Look, mark: Mark) -> Option<El> {
     let words = palette::pill(mark)?;
@@ -676,19 +695,15 @@ fn line(
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
         Shape::Project { root } => {
-            // A project of another server has its icon there.
-            let (of, command) = match &entry.command {
-                Command::There(server, command) => (app.server_screen(server), &**command),
-                command => (Some(main), command),
+            let under = match &entry.machine {
+                Some(machine) if root.is_empty() => machine,
+                _ => root,
             };
-            let mark = match (of, command) {
-                (Some(of), Command::Project(id) | Command::NewThread(id)) => {
-                    icon::of(look, of, id, 16.0)
-                }
-                _ => el(),
-            };
-            line.child(mark)
-                .child(grow().child(title(look, entry)).child(dim(look, root)))
+            let words = grow()
+                .child(title(look, entry))
+                .children((!under.is_empty()).then(|| dim(look, under)));
+            line.child(project_sign(app, look, main, &entry.command, 16.0))
+                .child(words)
         }
         Shape::Recent {
             provider,
@@ -700,6 +715,7 @@ fn line(
                 .child(
                     grow()
                         .child(title(look, entry))
+                        .child(project_sign(app, look, main, &entry.command, UNDER))
                         .children(under.map(|under| dim(look, &under))),
                 )
                 .children(elsewhere(look, entry))
@@ -719,10 +735,7 @@ fn line(
                         row()
                             .gap(4.0)
                             .items_center()
-                            .child(match &entry.command {
-                                Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
-                                _ => el(),
-                            })
+                            .child(project_sign(app, look, main, &entry.command, UNDER))
                             .children(
                                 beside(Some(project), entry.machine.as_deref())
                                     .map(|under| dim(look, &under)),
@@ -746,6 +759,7 @@ fn line(
                             .gap(8.0)
                             .items_center()
                             .child(title(look, entry).grow(1.0))
+                            .child(project_sign(app, look, main, &entry.command, UNDER))
                             .children(
                                 beside(Some(project), entry.machine.as_deref())
                                     .map(|under| dim(look, &under)),

@@ -70,9 +70,10 @@ impl Run {
     /// The calls since the last time, once there are as many as upstream made.
     async fn calls(&mut self, expected: &Value, is_start: bool) -> Value {
         let expected = expected.as_array().unwrap().len();
-        let mut found = Vec::new();
+        let (mut found, mut read) = (Vec::new(), self.seen);
         for attempt in 0..2000 {
             found = self.world.systemd.calls().unwrap()[self.seen..].to_vec();
+            read = self.seen + found.len();
             let is_check = |call: &Vec<String>| {
                 call.iter()
                     .any(|word| word.starts_with("--unit=talia-check-"))
@@ -90,7 +91,7 @@ impl Run {
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        self.seen = self.world.systemd.calls().unwrap().len();
+        self.seen = read;
         self.plain(&json!(found))
     }
 
@@ -207,8 +208,11 @@ impl Run {
             }
             "settle" => {
                 let millis = input.as_u64().unwrap();
-                let clock = &self.world.clock.manual;
-                clock.advance(Duration::from_millis(millis)).await;
+                let clock = &self.world.clock;
+                // Time that passes before talia waits for it is lost: `systemctl` may still be answering.
+                let waits = tokio::time::timeout(Duration::from_secs(20), clock.waits.acquire());
+                waits.await.expect("a wait").unwrap().forget();
+                clock.manual.advance(Duration::from_millis(millis)).await;
                 Value::Null
             }
             other => panic!("no step {other}"),

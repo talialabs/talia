@@ -5,6 +5,7 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
+use talia_native_parts::values;
 
 use crate::app::usage::{Breakdown, ChartOf, Metric};
 use crate::app::usage_many::{Machine, Status, Together, Totals};
@@ -755,7 +756,7 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
             .children(named)
             .child(
                 col()
-                    .radius(10.0)
+                    .radius(values::ROW_CARD)
                     .border(1.0, look.line)
                     .fill(look.raised)
                     .children(of().map(|(machine, ask)| line(machine, ask))),

@@ -19,6 +19,7 @@ use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main, Parting, Screen};
@@ -414,7 +415,7 @@ fn list_column(
         })
         .build(&look.kit)
         .key("workflows-filter")
-        .radius(8.0);
+        .radius(values::CONTROL);
     let nodes = list::nodes(&snapshot.runs, &snapshot.questions);
     let picked = main.picked_workflow_row();
     let picked = picked.as_ref().map(|row| row.key.as_str());

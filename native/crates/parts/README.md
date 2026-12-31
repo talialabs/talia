@@ -4,6 +4,9 @@ A button, a menu, a switch or a list is made here once and looks and moves the s
 stands. The crate knows no thread and no server. `rune-kit` is under it: where the kit has a part,
 that is used, and only its look is set here.
 
+Which part and which value to take when, what is missing, and where talia differs from the web app:
+`docs/design/design-system.md`.
+
 ## Values
 
 `src/values.rs` is written by `native/scripts/part-values`, never by hand. The script reads each
@@ -20,10 +23,14 @@ each value stands the file and the line it is from. The colours are the app's (`
 ## What moves, and when
 
 - What the person does (a press, a key, the pointer) moves by itself.
+- One exception: sending a message (`News::hold`). In its first frame the words stand in the
+  conversation, whole, and the field is empty and small. A row that unfolds shows no words for a
+  tenth of a second, and the server's news of the turn would cut it short. Only a conversation that
+  was read further up runs to its end.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
-- One exception: a surface that changes its size (`surface.rs`) glides also on a server's news, as
+- Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
   and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
@@ -48,13 +55,13 @@ Those made by hand come down to five forms:
 | an icon alone, a square of 16 to 32 | 174 | `IconButton`, `Ghost` |
 | words, often with an icon or an arrow; a ground under the pointer | 98 | `Button`, `Ghost` or `GhostMuted` |
 | words with a line around them, or on a ground | 34 | `Button`, `Outline` or `Secondary` |
-| words alone, without room around them | 39 | none yet |
+| words alone, without room around them | 39 | `Link` |
 | a whole row, a card, a heading or a picture that is pressed | 139 | no button: a later part |
 
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings are done, 452 by hand are left in all.
+- They are moved area by area; the small ones of the settings and of the sidebar and its lists are done, 434 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -71,7 +78,70 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
   ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
+- `Link` is the web app's `InlineButton`: no room, no ground, a line under the words while the pointer
+  is there, all at once. It takes the font of the words around it. `ink` and `icon_color` are for a sign
+  whose colours are a state, as a pull request's number in a row of the list.
+- A button on a row that has the tab's or the row's own stop of the keyboard says `.focusable(false)`
+  after `build`: the part is one otherwise.
+- Still by hand on purpose, beside whole rows and cards: what a thread's row shows under the pointer
+  (Snooze, Settle, Unpin, Discard draft), which on the web is a kind of its own without a ground; signs
+  that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
+  the project filter, which shows the projects' own icons.
 - `Outline` is the app's own and not refurnish's, which fills it.
+
+## Dialogs
+
+The app had 78 cards with the role of a dialog or a question made by hand on 31 December 2026, in
+these forms:
+
+| form | what differed among them | the part |
+|---|---|---|
+| a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
+| a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
+| a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
+| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+
+- `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
+  lowers the numbers. The first six files are moved, the rest follows by area.
+- The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
+  cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
+  keyboard, heard or not: the next space somebody types would press it.
+- What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
+
+  | | heard after |
+  |---|---|
+  | a mouse that moves on the button | 200 ms, when the card is open |
+  | a mouse at rest there, a finger | 500 ms (the system's double click, at most 1 s) |
+  | a key, what reads the screen aloud | at once |
+
+  The web hears all at once. A press that is not heard dims the button for a moment and is never done
+  later. `tests/dialog.rs` measures it.
+- In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
+  place (700 ms, or the system's double click where that is longer). So who pressed too early with a
+  mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
+  early one. A place needs no clock of its own for that.
+- **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
+  700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
+  long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
+  only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
+  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
+- The key of an act is the only one of that name in the window: its guard is kept by it.
+- `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
+  (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
+  act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
+  leave it going on behind, or do nothing until it is over. An error comes into sight where the window
+  is low. `Dialog::plain` is a body with its own room and scrolling,
+  `Dialog::untitled` says the title and does not draw it.
+- What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
+  words, as it can be the name of a thread.
+- A press beside a dialog closes it only where `closes_outside` says so: not where something typed
+  would be lost. A question never.
+- The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
+  `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
+  the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
+  the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
+  dark window and under black chrome.
 
 ## A new part
 

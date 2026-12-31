@@ -142,12 +142,12 @@ pub const WARNING_HOVER_DARK: f32 = 0.24;
 
 // Corners, by what has them.
 
-/// A key, and a checkbox.
+/// A key in a control or in what floats, and a checkbox.
 ///
 /// `apps/web/src/index.css:1051`
 pub const KBD: f32 = 4.0;
 
-/// A badge.
+/// A badge, and a key that stands by itself.
 ///
 /// `apps/web/src/index.css:1052`
 pub const BADGE: f32 = 5.0;
@@ -162,7 +162,7 @@ pub const CHIP: f32 = 6.0;
 /// `apps/web/src/index.css:1054`
 pub const ITEM: f32 = 7.0;
 
-/// A button, a field, and a row of a menu.
+/// A button, a field, a well with an address or a text in it, and a row of a menu.
 ///
 /// `apps/web/src/index.css:119`
 pub const CONTROL: f32 = 8.0;
@@ -177,6 +177,138 @@ pub const CARD: f32 = 12.0;
 /// `apps/web/src/index.css:1065`
 pub const PANE: f32 = 14.0;
 
+/// The word "new" at a model.
+///
+/// `apps/web/src/index.css:1050`
+pub const MODEL_TAG: f32 = 3.0;
+
+/// The corner of a message that touches the next one.
+///
+/// `apps/web/src/index.css:1064`
+pub const JOINED: f32 = 4.0;
+
+/// A small card: a row that is a card itself, a card in a card, a notice.
+///
+/// `apps/web/src/index.css:1062`
+pub const ROW_CARD: f32 = 10.0;
+
+/// What fills a card inside its line.
+///
+/// `apps/web/src/index.css:1058`
+pub const CARD_INNER: f32 = 11.0;
+
+/// A row in a list inside a card.
+///
+/// `apps/web/src/index.css:1060`
+pub const CARD_ROW: f32 = 4.0;
+
+/// A small picture inside a card.
+///
+/// `apps/web/src/index.css:1061`
+pub const CARD_PICTURE: f32 = 3.0;
+
+/// The icon of a project, where it is large.
+///
+/// `apps/web/src/index.css:1071`
+pub const PROJECT_ICON: f32 = 9.0;
+
+/// The card with a thread's details.
+///
+/// `apps/web/src/index.css:1070`
+pub const DETAILS: f32 = 20.0;
+
+/// What Tailwind's sizes go by. By itself it is `rounded-lg`.
+///
+/// `apps/web/src/index.css:2907`
+pub const BASE: f32 = 10.0;
+
+/// The tray around the message field, `rounded-2xl`.
+///
+/// `apps/web/src/index.css:1044`
+pub const TRAY: f32 = 18.0;
+
+/// The message field in its tray.
+///
+/// `apps/web/src/index.css:1067`
+pub const COMPOSER: f32 = 17.0;
+
+/// What sends, in the message field.
+///
+/// `apps/web/src/index.css:1068`
+pub const COMPOSER_PILL: f32 = 9.0;
+
+// The size of words by what they are for, at a desktop's width. `look.rs` makes its styles of them.
+
+/// The title of a page that stands alone.
+///
+/// `apps/web/src/index.css:203`
+pub const TEXT_TITLE: f32 = 22.0;
+
+/// The title of a card that stands alone, as the one to sign in.
+///
+/// `apps/web/src/components/ui/standalone-page.tsx:82`
+pub const TEXT_HEADING: f32 = 18.0;
+
+/// The title of a dialog.
+///
+/// `apps/web/src/components/ui/dialog.tsx:332`
+pub const TEXT_DIALOG: f32 = 15.0;
+
+/// The name of a thing: a setting, a card, a row.
+///
+/// `apps/web/src/index.css:205`
+pub const TEXT_LABEL: f32 = 14.0;
+
+/// What is read.
+///
+/// `apps/web/src/index.css:206`
+pub const TEXT_BODY: f32 = 14.0;
+
+/// What is pressed or chosen, and what explains a setting.
+///
+/// `apps/web/src/index.css:825`
+pub const TEXT_CONTROL: f32 = 13.0;
+
+/// What stands beside: a time, a branch, a count.
+///
+/// `apps/web/src/index.css:207`
+pub const TEXT_META: f32 = 12.0;
+
+/// A badge, and the smallest words that are read.
+///
+/// `apps/web/src/index.css:208`
+pub const TEXT_CAPTION: f32 = 11.0;
+
+/// A small badge.
+///
+/// `apps/web/src/index.css:209`
+pub const TEXT_MICRO: f32 = 10.0;
+
+/// A letter or a number on an icon.
+///
+/// `apps/web/src/index.css:811`
+pub const TEXT_LETTER: f32 = 8.0;
+
+/// The weight of words that are read.
+///
+/// `Tailwind 4.3.3, theme.css:377`
+pub const NORMAL: f32 = 400.0;
+
+/// Of a name and of what is pressed.
+///
+/// `Tailwind 4.3.3, theme.css:378`
+pub const MEDIUM: f32 = 500.0;
+
+/// Of a title.
+///
+/// `Tailwind 4.3.3, theme.css:379`
+pub const STRONG: f32 = 600.0;
+
+/// Of a letter on an icon.
+///
+/// `Tailwind 4.3.3, theme.css:380`
+pub const BOLD: f32 = 700.0;
+
 // Heights and sizes, in points.
 
 /// A button, a field, and a row of a menu.
@@ -188,6 +320,41 @@ pub const CONTROL_HIGH: f32 = 28.0;
 ///
 /// `refurnish, apps/web/src/index.css:3095`
 pub const ROW_HIGH: f32 = 32.0;
+
+/// A badge.
+///
+/// `apps/web/src/components/ui/badge.tsx:16`
+pub const BADGE_HIGH: f32 = 18.0;
+
+/// A badge in a row of small words.
+///
+/// `apps/web/src/components/ui/badge.tsx:19`
+pub const BADGE_LOW: f32 = 16.0;
+
+/// A badge beside a title.
+///
+/// `apps/web/src/components/ui/badge.tsx:17`
+pub const BADGE_TALL: f32 = 22.0;
+
+/// One step of room between and around things. The usual ones are 1, 1.5, 2, 3 and 4 of it.
+///
+/// `Tailwind 4.3.3, theme.css:325`
+pub const STEP: f32 = 4.0;
+
+/// An icon in a badge and beside small words.
+///
+/// `apps/web/src/components/ui/badge.tsx:8`
+pub const SIGN_SMALL: f32 = 12.0;
+
+/// The usual icon, as the arrow of a select.
+///
+/// `apps/web/src/components/ui/select.tsx:91`
+pub const SIGN: f32 = 14.0;
+
+/// An icon by itself, as the one of a menu's search field.
+///
+/// `apps/web/src/components/ui/menu.tsx:142`
+pub const SIGN_LARGE: f32 = 16.0;
 
 /// A switch is this and 2 high; its knob is 2 smaller.
 ///
@@ -245,6 +412,16 @@ pub const CHECK_DARK: f32 = 0.32;
 pub const INPUT_DARK: f32 = 0.11;
 
 // How much of a thing is seen.
+
+/// The black over the window behind a dialog.
+///
+/// `apps/web/src/index.css:3121`
+pub const SCRIM: f32 = 0.302;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/index.css:3263`
+pub const SCRIM_DARK: f32 = 0.6;
 
 /// A control that is switched off.
 ///
@@ -381,6 +558,135 @@ pub const KEY_GROUND: f32 = 0.07;
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
+
+// A dialog, and a question.
+
+/// It comes and goes, with the ground behind it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog-styles.ts:11`
+pub const DIALOG: f32 = 0.2;
+
+/// How small it is before it comes, and after it went.
+///
+/// `refurnish, apps/web/src/components/ui/dialog-styles.ts:11`
+pub const DIALOG_SMALLER: f32 = 0.98;
+
+/// How wide a dialog is, unless its place says otherwise.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:173`
+pub const DIALOG_WIDE: f32 = 480.0;
+
+/// How wide a question is.
+///
+/// `refurnish, apps/web/src/components/ui/alert-dialog.tsx:69`
+pub const QUESTION_WIDE: f32 = 400.0;
+
+/// Its corner: `rounded-2xl`, which is `--radius` and 8.
+///
+/// `refurnish, apps/web/src/index.css:1339`
+pub const DIALOG_ROUND: f32 = 16.0;
+
+/// How far it keeps inside the window.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:127`
+pub const DIALOG_MARGIN: f32 = 16.0;
+
+/// The room around what is in it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:235`
+pub const DIALOG_PAD: f32 = 16.0;
+
+/// Between its heading and the words under it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:235`
+pub const DIALOG_GAP: f32 = 6.0;
+
+/// Under the heading, where a body comes.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:235`
+pub const DIALOG_UNDER: f32 = 8.0;
+
+/// Over a body under a heading.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:294`
+pub const DIALOG_OVER: f32 = 4.0;
+
+/// Between the pieces of a body.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:294`
+pub const DIALOG_APART: f32 = 16.0;
+
+/// A body that goes on fades out over this much of its edge.
+///
+/// `refurnish, apps/web/src/components/ui/scroll-area.tsx:72`
+pub const DIALOG_FADE: f32 = 24.0;
+
+/// Over and under the buttons in its foot.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:255`
+pub const DIALOG_FOOT: f32 = 12.0;
+
+/// Between those buttons.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:254`
+pub const DIALOG_FOOT_GAP: f32 = 8.0;
+
+/// The cross, from the top and from the side.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:187`
+pub const DIALOG_CROSS: f32 = 8.0;
+
+/// The size of its heading, `text-title`.
+///
+/// `refurnish, apps/web/src/index.css:3066`
+pub const DIALOG_TITLE: f32 = 15.0;
+
+/// How high a line of the heading is.
+///
+/// `refurnish, apps/web/src/index.css:3067`
+pub const DIALOG_TITLE_LINE: f32 = 20.0;
+
+/// The size of the words under it, `text-body`.
+///
+/// `refurnish, apps/web/src/index.css:3064`
+pub const DIALOG_WORDS: f32 = 13.0;
+
+/// How high a line of those words is.
+///
+/// `refurnish, apps/web/src/index.css:3065`
+pub const DIALOG_WORDS_LINE: f32 = 18.0;
+
+/// The words of a question scroll when they are higher than this.
+///
+/// `refurnish, apps/web/src/components/ui/alert-dialog.tsx:137`
+pub const QUESTION_HIGH: f32 = 384.0;
+
+// Words alone that are pressed.
+
+/// Between the icon and the words.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:113`
+pub const LINK_GAP: f32 = 2.0;
+
+/// The line under the words, from what the letters stand on.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:113`
+pub const LINK_UNDER: f32 = 2.0;
+
+/// The red words of one that destroys, until the pointer is there.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:123`
+pub const LINK_RED: f32 = 0.8;
+
+/// Between the words and the icon of one that opens a list to choose from.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:125`
+pub const LINK_PICKER_GAP: f32 = 4.0;
+
+/// The line under its words.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:125`
+pub const LINK_PICKER_UNDER: f32 = 4.0;
 
 // How small something is before it comes, and after it went.
 
@@ -660,4 +966,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 02c791980e04c638634b0e97f59290fb850b302722fcb557069c84379aeda415
+// a23262ca8e7970699c7f640bf4d1923d61086b7c52b01f40c280eda46db8411b

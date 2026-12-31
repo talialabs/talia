@@ -14,6 +14,7 @@ use talia_native_client::first_run::{Left, Stands, Starts};
 use talia_native_client::network::{self, Endpoint, EndpointKind};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::switch::Switch;
+use talia_native_parts::values;
 
 use crate::access_view::copy;
 use crate::app::tailnet::{OwnLines, Question, Shown};
@@ -86,7 +87,7 @@ fn well(look: &Look, main: &Main, what: &str, url: &str) -> Vec<El> {
         .max_w(288.0)
         .px(10.0)
         .h(28.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .items_center()
         .child(

@@ -5,6 +5,7 @@ use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::theme_preview::{Colors, variant_labels};
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{self, Button, Size};
+use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -312,7 +313,7 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
     col()
         .key(format!("theme-entry-{key}"))
         .w(width)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.line)
         .child(face)
         .child(actions)
@@ -345,7 +346,7 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
             .py(8.0)
             .gap(10.0)
             .items_center()
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .border(1.0, if on { look.muted } else { look.line })
             .hover_fill(look.hover)
             .child(talia_native_parts::checkbox::mark(look.paint(), on).key("tick"))

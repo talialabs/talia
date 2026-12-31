@@ -8,6 +8,7 @@ use talia_native_client::time::{self, Millis};
 use talia_native_parts::button;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::values;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
@@ -239,7 +240,7 @@ fn card(look: &Look) -> El {
     col()
         .padding(12.0)
         .gap(6.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
 }

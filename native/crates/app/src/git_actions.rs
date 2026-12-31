@@ -11,6 +11,7 @@ use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::values;
 
 use crate::app::commits::Success;
 use crate::app::pullwork::At;
@@ -698,7 +699,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
                 row()
                     .px(6.0)
                     .h(18.0)
-                    .radius(5.0)
+                    .radius(values::BADGE)
                     .items_center()
                     .fill(look.waiting.alpha(0.14))
                     .child(text("default").font(TINY_MEDIUM).color(look.waiting))

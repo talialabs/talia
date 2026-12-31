@@ -6,6 +6,8 @@ use rune::{
     El, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, Tx, col, el, icon, row, row_reverse, text,
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::notice;
 
@@ -27,6 +29,8 @@ pub(crate) const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
 /// How far the cross stands out over the corner.
 const OVERHANG: f32 = 7.0;
+/// How far the button that copies reaches past the line of the title, over it and under it.
+const COPY_OUT: f32 = 3.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
 
@@ -373,15 +377,13 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
                 "Show more"
             };
             words = words.child(
-                row()
+                Link::new(label)
+                    .tone(Tone::Muted)
+                    .font(TINY_MEDIUM)
+                    .build(look.paint())
                     .key("more")
-                    .role("button")
-                    .focusable(true)
-                    .label(label)
                     .py(2.0)
-                    .radius(5.0)
-                    .hover_fill(look.hover)
-                    .child(text(label).font(TINY_MEDIUM).color(look.muted))
+                    .self_start()
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.open_notice(id);
@@ -427,34 +429,19 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
 
 /// A button below what a message says; the one that closes it is the dark one.
 fn action(look: &Look, label: &str, main: bool) -> El {
-    let (fill, ink) = if main {
-        (look.text, look.raised)
+    let variant = if main {
+        Variant::Default
     } else {
-        (look.hover, look.text)
+        Variant::Secondary
     };
-    row()
-        .role("button")
-        .focusable(true)
-        .label(label.to_owned())
-        .h(26.0)
-        .px(10.0)
-        .radius(7.0)
-        .items_center()
-        .fill(fill)
-        .child(text(label.to_owned()).font(TINY_MEDIUM).color(ink))
+    let button = Button::new(label).size(Size::Xs).variant(variant);
+    button.build(look.paint())
 }
 
-fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
-    el().key(key)
-        .size(20.0, 20.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+fn small_button(label: &str, sign: &'static Icon) -> IconButton {
+    IconButton::new(sign, label)
+        .variant(Variant::GhostMuted)
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(sign, 12.0).color(look.muted))
 }
 
 fn copy(look: &Look, id: u64, copied: bool) -> El {
@@ -463,16 +450,24 @@ fn copy(look: &Look, id: u64, copied: bool) -> El {
     } else {
         ("Copy error", &icons::COPY)
     };
-    small_button(look, "copy", label, mark).on_press(move |app: &mut App, tx: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.copy_notice(id, tx);
-        }
-    })
+    let button = small_button(label, mark).size(Square::Xs);
+    let button = button.build(look.paint()).key("copy");
+    // As the web app has it: the line of the title does not grow by it.
+    button
+        .my(-COPY_OUT)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.copy_notice(id, tx);
+            }
+        })
 }
 
 /// The round button over the card's corner.
 fn close(look: &Look, id: u64) -> El {
-    small_button(look, "close", "Dismiss notification", &icons::CLOSE)
+    small_button("Dismiss notification", &icons::CLOSE)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key("close")
         .size(22.0, 22.0)
         .radius(11.0)
         .fill(look.raised)

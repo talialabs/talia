@@ -15,6 +15,7 @@ use rune_kit::mermaid::{self, FenceState};
 use rune_kit::{Markdown, Menu, MenuItem, Placement};
 use talia_native_client::code_blocks::table::{self, Format};
 use talia_native_client::code_blocks::{self, Fence};
+use talia_native_parts::values;
 
 use crate::app::code_blocks::State;
 use crate::app::{App, Main};
@@ -474,8 +475,8 @@ impl Blocks {
             .key(format!("code-{index}"))
             .w_full()
             .min_w(0.0)
-            .radius(10.0)
-            .clip_rounded(10.0)
+            .radius(values::ROW_CARD)
+            .clip_rounded(values::ROW_CARD)
             .border(1.0, self.inks.edge)
             .child(
                 row()

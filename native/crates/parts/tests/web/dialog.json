@@ -1,0 +1,27 @@
+{
+"refurnish": "121103fdb09f1065995f0f7fc9e53e7369c20656",
+"usual": {
+  "window": [1200,800],
+  "question": {"card":[400,334.5,400,131],"corner":16,"title":{"box":[17,17,366,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,366,18],"size":13,"line":18,"weight":400},"foot":[1,77,398,53],"buttons":{"Cancel":[256.95,90,60.47,28],"Delete":[325.42,90,57.58,28]}},
+  "question-long": {"card":[400,151.5,400,497],"corner":16,"title":{"box":[17,17,366,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,366,384],"size":13,"line":18,"weight":400},"foot":[1,443,398,53],"buttons":{"Cancel":[256.95,456,60.47,28],"Delete":[325.42,456,57.58,28]}},
+  "dialog": {"card":[360,298.5,480,203],"corner":16,"title":{"box":[17,17,446,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,446,18],"size":13,"line":18,"weight":400},"body":[1,69,478,80],"inside":[17,73,446,60],"foot":[1,149,478,53],"buttons":{"Cancel":[344.89,162,60.47,28],"Save":[413.36,162,49.64,28]},"cross":[439,9,32,32]},
+  "dialog-long": {"card":[360,16,480,768],"corner":16,"title":{"box":[17,17,446,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,446,18],"size":13,"line":18,"weight":400},"body":[1,69,478,645],"inside":[17,73,446,1500],"foot":[1,714,478,53],"buttons":{"Cancel":[344.89,727,60.47,28],"Save":[413.36,727,49.64,28]},"cross":[439,9,32,32]},
+  "dialog-plain": {"card":[360,325,480,150],"corner":16,"title":{"box":[17,17,446,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,446,18],"size":13,"line":18,"weight":400},"body":[1,69,478,80],"inside":[17,73,446,60],"cross":[439,9,32,32]}
+},
+"narrow": {
+  "window": [400,700],
+  "question": {"card":[0,534,400,166],"corner":0,"title":{"box":[16,17,368,20],"size":15,"line":20,"weight":500},"words":{"box":[16,43,368,18],"size":13,"line":18,"weight":400},"foot":[0,77,400,89],"buttons":{"Cancel":[16,126,368,28],"Delete":[16,90,368,28]}},
+  "question-long": {"card":[0,168,400,532],"corner":0,"title":{"box":[16,17,368,20],"size":15,"line":20,"weight":500},"words":{"box":[16,43,368,384],"size":13,"line":18,"weight":400},"foot":[0,443,400,89],"buttons":{"Cancel":[16,492,368,28],"Delete":[16,456,368,28]}},
+  "dialog": {"card":[0,462,400,238],"corner":0,"title":{"box":[16,17,368,20],"size":15,"line":20,"weight":500},"words":{"box":[16,43,368,18],"size":13,"line":18,"weight":400},"body":[0,69,400,80],"inside":[16,73,368,60],"foot":[0,149,400,89],"buttons":{"Cancel":[16,198,368,28],"Save":[16,162,368,28]},"cross":[356,9,36,36]},
+  "dialog-long": {"card":[0,48,400,652],"corner":0,"title":{"box":[16,17,368,20],"size":15,"line":20,"weight":500},"words":{"box":[16,43,368,18],"size":13,"line":18,"weight":400},"body":[0,69,400,494],"inside":[16,73,368,1500],"foot":[0,563,400,89],"buttons":{"Cancel":[16,612,368,28],"Save":[16,576,368,28]},"cross":[356,9,36,36]},
+  "dialog-plain": {"card":[0,551,400,149],"corner":0,"title":{"box":[16,17,368,20],"size":15,"line":20,"weight":500},"words":{"box":[16,43,368,18],"size":13,"line":18,"weight":400},"body":[0,69,400,80],"inside":[16,73,368,60],"cross":[356,9,36,36]}
+},
+"low": {
+  "window": [1200,240],
+  "question": {"card":[400,54.5,400,131],"corner":16,"title":{"box":[17,17,366,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,366,18],"size":13,"line":18,"weight":400},"foot":[1,77,398,53],"buttons":{"Cancel":[256.95,90,60.47,28],"Delete":[325.42,90,57.58,28]}},
+  "question-long": {"card":[400,16,400,208],"corner":16,"title":{"box":[17,17,366,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,366,95],"size":13,"line":18,"weight":400},"foot":[1,154,398,53],"buttons":{"Cancel":[256.95,167,60.47,28],"Delete":[325.42,167,57.58,28]}},
+  "dialog": {"card":[360,18.5,480,203],"corner":16,"title":{"box":[17,17,446,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,446,18],"size":13,"line":18,"weight":400},"body":[1,69,478,80],"inside":[17,73,446,60],"foot":[1,149,478,53],"buttons":{"Cancel":[344.89,162,60.47,28],"Save":[413.36,162,49.64,28]},"cross":[439,9,32,32]},
+  "dialog-long": {"card":[360,16,480,208],"corner":16,"title":{"box":[17,17,446,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,446,18],"size":13,"line":18,"weight":400},"body":[1,69,478,85],"inside":[17,73,446,1500],"foot":[1,154,478,53],"buttons":{"Cancel":[344.89,167,60.47,28],"Save":[413.36,167,49.64,28]},"cross":[439,9,32,32]},
+  "dialog-plain": {"card":[360,45,480,150],"corner":16,"title":{"box":[17,17,446,20],"size":15,"line":20,"weight":500},"words":{"box":[17,43,446,18],"size":13,"line":18,"weight":400},"body":[1,69,478,80],"inside":[17,73,446,60],"cross":[439,9,32,32]}
+}
+}

@@ -305,11 +305,18 @@ mod tests {
         let world = world();
         let (go_on, wait) = mpsc::channel::<()>();
         let (dropped, mut drops) = unbounded_channel();
+        let (begun, mut beginning) = unbounded_channel();
         let ask = world.thread.ask(move |_| {
+            let _ = begun.send(());
             let _ = wait.recv();
             Ok(Kept(dropped))
         });
-        let (answer, ()) = tokio::join!(ask, world.clock.advance(LIMIT));
+        // Not before the job is at work: one that is given up earlier is never begun and gives nothing.
+        let time = async {
+            beginning.recv().await.unwrap();
+            world.clock.advance(LIMIT).await;
+        };
+        let (answer, ()) = tokio::join!(ask, time);
         assert!(answer.is_err());
         drop(go_on);
         heard(&mut drops).await;

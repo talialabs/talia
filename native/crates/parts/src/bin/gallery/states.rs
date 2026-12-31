@@ -10,8 +10,9 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
 use talia_native_parts::button::{Button, IconButton, Variant};
-use talia_native_parts::checkbox;
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::switch::{Size, Switch};
+use talia_native_parts::{checkbox, dialog};
 
 use super::{
     Gallery, MESSAGES, RATE, SCALE, SMALL, SWITCH, Shown, THREADS, VARIANTS, asked, host, line_of,
@@ -46,6 +47,11 @@ pub enum Piece {
     Icon {
         variant: Variant,
     },
+    Link {
+        tone: Tone,
+        words: &'static str,
+        disabled: bool,
+    },
     /// The box of a row that is itself the checkbox.
     Mark {
         on: bool,
@@ -61,6 +67,17 @@ pub enum Piece {
     },
     Offer {
         shown: bool,
+    },
+    /// Asked before something is deleted.
+    Question {
+        open: bool,
+        long: bool,
+    },
+    /// A question with a body, what went wrong, another button at the left, and at work.
+    More,
+    /// Something to fill in, with a cross and a body that scrolls when it is long.
+    Dialog {
+        long: bool,
     },
 }
 
@@ -117,6 +134,16 @@ pub fn view(page: &Gallery) -> El {
         Piece::Icon { variant } => IconButton::new(&super::CHEVRON, PIECE)
             .variant(variant)
             .build(paint),
+        Piece::Link {
+            tone,
+            words,
+            disabled,
+        } => Link::new(words)
+            .tone(tone)
+            .icon(&super::CHEVRON)
+            .disabled(disabled)
+            .name(PIECE)
+            .build(paint),
         Piece::Mark { on } => row()
             .role("button")
             .label(PIECE)
@@ -150,6 +177,50 @@ pub fn view(page: &Gallery) -> El {
                 .w_full()
                 .children(shown.then(|| offer_line(paint)))
                 .child(under);
+        }
+        Piece::Question { open, long } => {
+            let words = "It goes for good, and what was said in it. You cannot undo this. ";
+            let act = dialog::Act::new("yes", "Delete it", |_: &mut Gallery, _: &mut Tx| {});
+            let question = open.then(|| {
+                let no = ("no", "Cancel");
+                dialog::Question::new("over", "card", "Delete it?", |_: &mut Gallery| {}, no)
+                    .words(words.repeat(if long { 24 } else { 1 }))
+                    .act(act.variant(Variant::DestructiveOutline))
+                    .build(paint)
+            });
+            return col().w_full().h_full().children(question);
+        }
+        Piece::More => {
+            let act = dialog::Act::new("yes", "Delete it", |_: &mut Gallery, _: &mut Tx| {});
+            let of = "What it is about";
+            let more = Button::new("More").variant(Variant::Ghost).build(paint);
+            let no = ("no", "Cancel");
+            let question =
+                dialog::Question::new("over", "card", "Delete it?", |_: &mut Gallery| {}, no)
+                    .words("It goes for good.")
+                    .body([text(of).font(SMALL).color(paint.words)])
+                    .error(Some("It is still in use.".to_owned()))
+                    .left(more)
+                    .act(act.variant(Variant::DestructiveOutline).busy(true))
+                    .build(paint);
+            return col().w_full().h_full().child(question);
+        }
+        Piece::Dialog { long } => {
+            let line = |at: usize| {
+                let line = text(format!("Line {at} of what it is about")).font(SMALL);
+                line.color(paint.words)
+            };
+            let button = |words: &str, variant| Button::new(words).variant(variant).build(paint);
+            let dialog = dialog::Dialog::new("over", "card", "Rename it", |_: &mut Gallery| {})
+                .words("It is called this everywhere.")
+                .body((1..=if long { 24 } else { 2 }).map(line))
+                .foot([
+                    button("Cancel", Variant::Secondary),
+                    button("Save", Variant::Default),
+                ])
+                .cross("cross", &super::CHEVRON)
+                .build(paint);
+            return col().w_full().h_full().child(dialog);
         }
     };
     alone.child(part)
@@ -365,6 +436,43 @@ fn buttons(stories: &mut Vec<Story>) {
     }
 }
 
+fn links(stories: &mut Vec<Story>) {
+    const BOX: (f32, f32) = (104.0, 44.0);
+    let of = |tone, words, disabled| Piece::Link {
+        tone,
+        words,
+        disabled,
+    };
+    for (name, tone) in [
+        ("default", Tone::Default),
+        ("muted", Tone::Muted),
+        ("destructive", Tone::Destructive),
+        ("picker", Tone::Picker),
+    ] {
+        for (look_name, look) in LOOKS {
+            stories.push(story(
+                format!("link-{name}-{look_name}"),
+                BOX,
+                piece(of(tone, "Send it", false)),
+                Then::Still(look),
+            ));
+        }
+        stories.push(story(
+            format!("link-{name}-disabled"),
+            BOX,
+            piece(of(tone, "Send it", true)),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let long = "What it does takes more words than there is room for";
+    stories.push(story(
+        "link-long-narrow-pointer",
+        (160.0, 44.0),
+        piece(of(Tone::Default, long, false)),
+        Then::Still(Look::Pointer),
+    ));
+}
+
 fn boxes(stories: &mut Vec<Story>) {
     const BOX: (f32, f32) = (40.0, 36.0);
     for (value, on, mixed) in [
@@ -521,6 +629,45 @@ fn surfaces(stories: &mut Vec<Story>) {
             page.fill(to.map(|(words, size)| (words.to_owned(), size)), tx);
         });
         stories.push(story(name, WIDE, filled(from), moves(act, middle)));
+    }
+}
+
+fn dialogs(stories: &mut Vec<Story>) {
+    const WIDE: (f32, f32) = (600.0, 360.0);
+    const NARROW: (f32, f32) = (320.0, 360.0);
+    const LOW: (f32, f32) = (600.0, 180.0);
+    for (width, size) in [("", WIDE), ("-narrow", NARROW), ("-low", LOW)] {
+        for long in [false, true] {
+            let words = if long { "-long" } else { "" };
+            for (name, part) in [
+                ("question", Piece::Question { open: true, long }),
+                ("dialog", Piece::Dialog { long }),
+            ] {
+                stories.push(story(
+                    format!("{name}{words}{width}-rest"),
+                    size,
+                    piece(part),
+                    Then::Still(Look::Rest),
+                ));
+            }
+        }
+    }
+    stories.push(story(
+        "question-more",
+        WIDE,
+        piece(Piece::More),
+        Then::Still(Look::Rest),
+    ));
+    let of = |open| Piece::Question { open, long: false };
+    for (name, from, to) in [
+        ("question-comes", of(false), of(true)),
+        ("question-goes", of(true), of(false)),
+    ] {
+        let act = told(move |page, tx| {
+            tx.animated();
+            page.piece = to;
+        });
+        stories.push(story(name, WIDE, piece(from), moves(act, 100.0)));
     }
 }
 
@@ -748,9 +895,11 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     let mut stories = Vec::new();
     switches(&mut stories);
     buttons(&mut stories);
+    links(&mut stories);
     boxes(&mut stories);
     lines(&mut stories);
     surfaces(&mut stories);
+    dialogs(&mut stories);
     messages(&mut stories);
     threads(&mut stories);
     std::fs::create_dir_all(out)?;

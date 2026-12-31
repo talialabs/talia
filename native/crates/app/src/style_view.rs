@@ -5,6 +5,7 @@ use rune::{El, col, el, row, text};
 use talia_native_client::appearance::{self, Style};
 use talia_native_parts::Paint;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -86,8 +87,8 @@ fn card(look: &Look, style: Style, chosen: Style, width: f32, narrow: bool) -> E
         .checked(on)
         .w(width)
         .padding(1.0)
-        .radius(12.0)
-        .clip_rounded(12.0)
+        .radius(values::CARD)
+        .clip_rounded(values::CARD)
         .border(1.0, if on { look.muted } else { look.line })
         .fill(look.raised)
         .child(sample)
