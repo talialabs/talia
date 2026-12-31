@@ -44,6 +44,7 @@ mod publish_origin;
 mod rebase;
 mod redirects;
 mod refresh;
+mod required;
 mod settlement;
 mod side_by_side;
 mod signin;

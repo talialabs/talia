@@ -34,6 +34,7 @@ use crate::kept::Kept;
 use crate::origin::OriginHost;
 use crate::origin_page::{OriginListed, OriginPages};
 use crate::readings::Readings;
+use crate::required::Required;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
@@ -171,6 +172,8 @@ pub struct Listing {
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
+    /// The checks each base branch requires, for the watch.
+    pub(crate) required: Required,
     /// What reads the projects on GitLab.
     pub(crate) glab: Option<Glab>,
     /// What reads those on Forgejo and Gitea.
@@ -572,6 +575,7 @@ impl Listing {
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
+            required: Required::default(),
             marks: Mutex::default(),
             behind: TaskTracker::new(),
             kept: None,

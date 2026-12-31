@@ -188,6 +188,7 @@ pub struct Server {
     on: (&'static str, &'static str),
     records: Mutex<ThreadRecords>,
     env: Env,
+    clock: ManualClock,
     /// The text of every message the thread was sent.
     told: Arc<Mutex<Vec<String>>>,
     table: CommandTable,
@@ -244,13 +245,15 @@ impl Server {
         let told = Arc::new(Mutex::default());
         let mut table = CommandTable::default();
         table.insert("message.dispatch", Arc::new(Messages(Arc::clone(&told))));
+        let clock = ManualClock::at(NOW);
         Arc::new(Self {
             on: (host, repository),
             records: Mutex::new(ThreadRecords::of(serde_json::from_value(thread).unwrap())),
             env: Env {
-                clock: Arc::new(ManualClock::at(NOW)),
+                clock: Arc::new(clock.clone()),
                 uuids: Arc::new(CountingUuids::default()),
             },
+            clock,
             told,
             table,
         })
@@ -592,4 +595,150 @@ async fn a_host_that_stays_down_ends_the_watch_with_word_of_it() {
     watcher.sweep().await;
     assert_eq!(server.told().len(), 1, "{:?}", server.told());
     assert_eq!(server.watched_numbers(), Vec::<u64>::new());
+}
+
+/// A head whose checks are all required, and the required ones it does not
+/// list yet.
+fn gate(host: &Host, head: &str, checks: &[(&str, &str)], missing: &[&str]) {
+    host.set(7, "open", "success");
+    let mut details = host.details.lock().unwrap();
+    let detail = details.get_mut(&7).unwrap();
+    detail["headSha"] = json!(head);
+    detail["missingRequiredChecks"] = json!(missing);
+    detail["checks"] = checks
+        .iter()
+        .map(|(name, status)| json!({ "name": name, "status": status, "required": true }))
+        .collect();
+}
+
+const POLICY: (&str, &str) = ("Agent policy", "success");
+
+/// A watch begun right after a push: "Agent policy" is done, and the job of
+/// "Check" does not exist yet.
+async fn before_the_required_job() -> (Arc<Server>, Arc<Host>, Watcher) {
+    let server = Server::new(&[7]);
+    let host = Arc::new(Host::default());
+    gate(&host, "aaaaaaa", &[POLICY], &["Check"]);
+    server.watch(7).await;
+    let watcher = server.watcher(&host);
+    watcher.sweep().await;
+    assert_eq!(server.told(), Vec::<String>::new());
+    (server, host, watcher)
+}
+
+async fn minutes(server: &Server, minutes: u64) {
+    server
+        .clock
+        .advance(std::time::Duration::from_secs(minutes * 60))
+        .await;
+}
+
+#[tokio::test]
+async fn a_required_check_that_is_not_listed_yet_is_waited_for() {
+    let (server, host, watcher) = before_the_required_job().await;
+    gate(&host, "aaaaaaa", &[POLICY, ("Check", "pending")], &[]);
+    watcher.sweep().await;
+    assert_eq!(server.told(), Vec::<String>::new());
+    gate(&host, "aaaaaaa", &[POLICY, ("Check", "success")], &[]);
+    watcher.sweep().await;
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].contains("All 2 required checks passed on aaaaaaa."),
+        "{told:?}"
+    );
+}
+
+#[tokio::test]
+async fn where_no_required_names_are_known_the_listed_checks_decide() {
+    let (server, host, watcher) = watching(&[7]).await;
+    gate(&host, "abc1234def", &[POLICY], &[]);
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("All 1 required check passed"), "{told:?}");
+}
+
+#[tokio::test]
+async fn a_failure_is_told_at_once_while_a_required_check_is_missing() {
+    let (server, host, watcher) = before_the_required_job().await;
+    gate(&host, "aaaaaaa", &[("Agent policy", "failure")], &["Check"]);
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("Checks failed on aaaaaaa:"), "{told:?}");
+}
+
+#[tokio::test]
+async fn a_required_check_that_never_reports_is_named_once_a_head() {
+    let (server, host, watcher) = before_the_required_job().await;
+    // While another check runs, the missing one may yet follow it.
+    let lint = |status| [POLICY, ("Lint", status)];
+    gate(&host, "aaaaaaa", &lint("pending"), &["Check"]);
+    watcher.sweep().await;
+    minutes(&server, 30).await;
+    watcher.sweep().await;
+    gate(&host, "aaaaaaa", &lint("success"), &["Check"]);
+    watcher.sweep().await;
+    minutes(&server, 14).await;
+    watcher.sweep().await;
+    assert_eq!(server.told(), Vec::<String>::new());
+
+    // Nothing on the host moves: the time alone has it read again.
+    minutes(&server, 1).await;
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].contains("Required check has not reported on aaaaaaa"),
+        "{told:?}"
+    );
+    assert!(told[0].contains("for 15 minutes"), "{told:?}");
+    assert!(told[0].contains("  - Check"), "{told:?}");
+
+    // Not said again: not later, not after a restart, not after a rerun.
+    minutes(&server, 60).await;
+    watcher.sweep().await;
+    drop(watcher);
+    let watcher = server.watcher(&host);
+    watcher.sweep().await;
+    let reopen = InternalCommand::ThreadPullRequestWatchChecksReopen {
+        command_id: CommandId::new("reopen".to_owned()).unwrap(),
+        thread_id: ThreadId::new("thread-1".to_owned()).unwrap(),
+        after_push: false,
+    };
+    server.run(reopen.into()).await.unwrap();
+    watcher.sweep().await;
+    minutes(&server, 60).await;
+    watcher.sweep().await;
+    assert_eq!(server.told().len(), 1, "{:?}", server.told());
+
+    // A new head starts anew.
+    gate(&host, "bbbbbbb", &[POLICY], &["Check"]);
+    watcher.sweep().await;
+    minutes(&server, 15).await;
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].contains("on bbbbbbb"), "{told:?}");
+
+    // And if it does come after all, its pass is told.
+    gate(&host, "bbbbbbb", &[POLICY, ("Check", "success")], &[]);
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 3, "{told:?}");
+    assert!(told[2].contains("All 2 required checks passed"), "{told:?}");
+}
+
+#[tokio::test]
+async fn a_restart_keeps_waiting_for_the_required_check() {
+    let (server, host, watcher) = before_the_required_job().await;
+    drop(watcher);
+    let watcher = server.watcher(&host);
+    watcher.sweep().await;
+    assert_eq!(server.told(), Vec::<String>::new());
+    gate(&host, "aaaaaaa", &[POLICY, ("Check", "success")], &[]);
+    watcher.sweep().await;
+    assert_eq!(server.told().len(), 1, "{:?}", server.told());
 }
