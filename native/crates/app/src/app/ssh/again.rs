@@ -675,12 +675,13 @@ impl App {
         let now = self.time();
         let is_new = lost.is_none_or(|lost| (0..LOST).contains(&(now - lost)));
         // Its machine is being asked, or has said that nothing runs there.
+        let is_offline = self.is_offline();
         let known = self.ssh.revivals.get_mut(environment_id);
-        let asked = known.map(|one| one.is_pressed()).unwrap_or_default();
-        let waits = match asked {
-            Asked::Waits { first } => {
-                if first {
-                    self.ssh_says_it_is_asked(environment_id);
+        let asked = known.map(|one| one.is_pressed(now, is_offline));
+        let waits = match asked.unwrap_or_default() {
+            Asked::Waits { news } => {
+                if news {
+                    self.ssh_says_it_waits(environment_id);
                 }
                 true
             }

@@ -1,7 +1,7 @@
 //! The whole way against a stand-in on this computer (`tests/stand_in.rs`).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -53,6 +53,8 @@ struct Stage {
     there: Arc<StandIn>,
     folder: TempDir,
     trust: Trust,
+    /// How often the app was told that there is something new to read.
+    woken: Arc<AtomicUsize>,
 }
 
 /// Listens on a port of this computer.
@@ -78,6 +80,7 @@ impl Stage {
             there: StandIn::start().await,
             folder: tempfile::tempdir().expect("a folder"),
             trust: Trust::default(),
+            woken: Arc::default(),
         }
     }
 
@@ -137,7 +140,11 @@ impl Stage {
             world,
             ports: ports.to_vec(),
         };
-        let account = Account::start(store, asker, || {}).expect("a thread");
+        let woken = Arc::clone(&self.woken);
+        let wake = move || {
+            woken.fetch_add(1, Ordering::SeqCst);
+        };
+        let account = Account::start(store, asker, wake).expect("a thread");
         account.reaches(|now| *now != SignIn::Loading).await;
         account
     }

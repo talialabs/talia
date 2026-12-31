@@ -198,6 +198,8 @@ impl Ways {
         self.refused.retain(|saved| there(saved));
         let is_gone = |one: &mut Looking| !one.at.iter().all(|saved| there(saved));
         self.looking.take_if(is_gone);
+        self.learning
+            .forget_gone(|saved| place_of(gate, saved).is_some());
     }
 
     pub(super) fn when(&self) -> Option<Instant> {

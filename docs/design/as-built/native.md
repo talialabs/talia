@@ -4272,7 +4272,7 @@ anything is sent there. An app from before does not ask at a tunnel, and leaves 
 
 "This machine lets this device in without it until …" stands there while any way to the machine goes on: each
 address has its own mark, with the end of what it gave last, so one that says no, or that nobody asks any more, takes
-only its own away.
+only its own away. The account wakes the app at each such end (`Inner::wakes_at_ends`), as nothing else happens then.
 
 - What it goes by is the last session that the service vouched for, one for each address. It lies beside
   the sign-in with the same protection (`connect.json`, on a Mac the Keychain's `talia-connect-sessions …`)

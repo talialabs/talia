@@ -512,6 +512,106 @@ fn a_press_during_a_long_start_waits_for_that_start() {
     assert_eq!(machines.serving().map(|it| it.to_string()), Some(pid));
 }
 
+/// The computer sleeps while the server starts, which then is there.
+#[test]
+fn a_press_does_not_run_out_while_its_question_is_under_way() {
+    let (machines, mut runtime, id) = unasked();
+    machines.holds_starts();
+    machines.crash_server();
+    until_noticed(&mut runtime, &id);
+    passes(5_000);
+    until_begun(&machines, &mut runtime);
+    runtime.state.retry_connection();
+    some_frames(&mut runtime);
+    passes(6 * 60_000);
+    some_frames(&mut runtime);
+    assert_eq!(notices(&runtime, "was not started"), [""; 0]);
+    std::fs::write(machines.there().join("goes"), "").expect("a file");
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(notices(&runtime, "was not started"), [""; 0]);
+}
+
+/// The notices with this in their title: the words of each.
+fn notices(runtime: &Runtime<App>, part: &str) -> Vec<String> {
+    let main = runtime.state.main().expect("a server is shown");
+    let said = main.notices_said().into_iter();
+    said.filter(|(_, title, _)| title.contains(part))
+        .map(|(_, title, words)| format!("{title}\n{words:?}"))
+        .collect()
+}
+
+/// Nothing is asked then, and the server is not started hours later for that press.
+#[test]
+fn a_press_without_a_network_says_so_and_counts_for_five_minutes() {
+    let (machines, mut runtime, id) = unasked();
+    let tries = machines.sign_ins();
+    machines.stop_server();
+    let asks = until_noticed(&mut runtime, &id);
+    until(&mut runtime, "its last word", |_| {
+        machines.serving().is_none()
+    });
+    passes(5_000);
+    until_heard(&mut runtime, &id, asks);
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    some_frames(&mut runtime);
+    runtime.state.retry_connection();
+    some_frames(&mut runtime);
+    let said = notices(&runtime, "is not started yet");
+    assert!(
+        said.len() == 1 && said[0].contains("no network"),
+        "{said:?}"
+    );
+    assert_eq!(notices(&runtime, "Looking after talia"), [""; 0]);
+
+    passes(5 * 60_000);
+    some_frames(&mut runtime);
+    assert_eq!(notices(&runtime, "was not started").len(), 1);
+    let wifi = NetworkStatus::new(true, false, false, NetworkKind::Wifi);
+    runtime.state.network_changed(wifi);
+    for _ in 0..2 {
+        let asks = runtime.state.ssh.next_revival(&id);
+        passes(HOUR);
+        until_heard(&mut runtime, &id, asks);
+    }
+    assert_eq!(machines.sign_ins(), tries, "the old press counted");
+    assert_eq!(machines.serving(), None, "it was started");
+    runtime.state.retry_connection();
+    until(&mut runtime, "the connection", connected);
+}
+
+#[test]
+fn a_press_whose_question_has_no_answer_in_time_is_not_dropped_without_a_word() {
+    let machines = Machines::new();
+    machines.asks(&[]);
+    let mut runtime = open(&machines);
+    // Longer than a server needs for its start, and shorter than the script waits for one.
+    runtime.state.ssh.options.patience = Duration::from_secs(15);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host:devbox");
+    until(&mut runtime, "the machine's screen", connected);
+    let id = runtime.state.machines.current.clone().expect("shown");
+    let tries = machines.sign_ins();
+    machines.holds_starts();
+    machines.crash_server();
+    until_noticed(&mut runtime, &id);
+    passes(5_000);
+    until_begun(&machines, &mut runtime);
+    runtime.state.retry_connection();
+    until(&mut runtime, "a word", |runtime| {
+        !notices(runtime, "was not started").is_empty()
+    });
+    let said = notices(&runtime, "was not started");
+    assert!(said[0].contains("did not answer"), "{said:?}");
+    assert_eq!(machines.sign_ins(), tries);
+
+    // The button works again.
+    std::fs::write(machines.there().join("goes"), "").expect("a file");
+    passes(10_000);
+    runtime.state.retry_connection();
+    until(&mut runtime, "the connection", connected);
+}
+
 #[test]
 fn a_machine_that_is_removed_during_a_start_has_no_server_after_it() {
     let (machines, mut runtime, id) = unasked();

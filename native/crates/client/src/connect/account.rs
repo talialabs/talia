@@ -318,9 +318,7 @@ impl Account {
 
     /// Runs on the account's own thread. An app that closes does not wait for it.
     pub(super) fn beside(&self, work: impl Future<Output = ()> + Send + 'static) {
-        if let Some(runtime) = &self.0.runtime {
-            runtime.spawn(work);
-        }
+        self.0.spawns(work);
     }
 
     /// Waits until nothing is being read, renewed or forgotten any more, for an app that closes.
@@ -455,6 +453,15 @@ impl Inner {
     /// [`Account::job`], for whoever has no account at hand.
     pub(super) fn runs(self: &Arc<Self>, work: impl Future<Output = ()> + Send + 'static) {
         Account(Arc::clone(self)).job(|_| work);
+    }
+
+    /// [`Account::beside`], for whoever has no account at hand. `work` does not hold this one.
+    pub(super) fn spawns(
+        &self,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) -> Option<AbortHandle> {
+        let runtime = self.runtime.as_ref()?;
+        Some(runtime.spawn(work).abort_handle())
     }
 
     pub(super) fn shown_now(&self) -> SignIn {

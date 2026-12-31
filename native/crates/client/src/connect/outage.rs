@@ -15,11 +15,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::sync::{oneshot, watch};
+use tokio::task::AbortHandle;
 
 use super::account::{Account, Inner, SignIn, lock};
 use super::device::TURN;
+use super::machine::LONGEST_PAUSE;
 use super::refusal::{Heard, Refusal};
 use crate::store::Store;
 use crate::store::connect::{Lasting, Trouble};
@@ -154,6 +157,13 @@ impl Seen {
         going_on.map(|way| way.until).max()
     }
 
+    /// When the next of all ways ends that go on at `now`.
+    fn next_end(&self, now: Millis) -> Option<Millis> {
+        let ways = self.going_on.values().flat_map(HashMap::values);
+        let ends = ways.map(|way| way.ends.min(way.until));
+        ends.filter(|end| *end > now).min()
+    }
+
     fn goes_on(&mut self, machine: &str, origin: &str, way: Option<GoesOn>) {
         let ways = self.going_on.entry(machine.to_owned()).or_default();
         match way {
@@ -177,6 +187,8 @@ pub(super) struct Outage {
     disk: tokio::sync::Mutex<()>,
     /// There was a no.
     noes: watch::Sender<()>,
+    /// Waits for the next end of a way that goes on.
+    ending: Mutex<Option<AbortHandle>>,
 }
 
 impl Outage {
@@ -320,15 +332,17 @@ impl Inner {
     }
 
     /// The machine lets this device in at `origin` without the service: until when at most, and until
-    /// when with what it gave now.
+    /// when with what it gave now. Not when there was a no since that was asked for.
     pub(super) fn goes_on(
-        &self,
+        self: &Arc<Self>,
         turn: u64,
         (machine, origin): (&str, &str),
-        until: Millis,
-        ends: Millis,
+        (until, ends): (Millis, Millis),
+        without: Without,
     ) {
-        self.shows(turn, machine, origin, Some(GoesOn { until, ends }));
+        let way = GoesOn { until, ends };
+        self.shows(turn, machine, origin, Some((way, without)));
+        self.wakes_at_ends();
     }
 
     /// Not at `origin` now. What it lets this device do at another address stays.
@@ -336,12 +350,50 @@ impl Inner {
         self.shows(turn, machine, origin, None);
     }
 
-    fn shows(&self, turn: u64, machine: &str, origin: &str, way: Option<GoesOn>) {
+    /// Nobody else hears of a session that runs out: whatever is shown of it is looked at again then.
+    fn wakes_at_ends(self: &Arc<Self>) {
+        let held = Arc::downgrade(self);
+        // Held until the new one is there: of two at once the last to begin knows of both ways.
+        let mut ending = lock(&self.outage.ending);
+        let next = self.spawns(async move {
+            let mut end = None;
+            loop {
+                let Some(inner) = held.upgrade() else {
+                    return;
+                };
+                let now = inner.asker.world.now();
+                if end.is_some_and(|end| end <= now) {
+                    (inner.wake)();
+                }
+                end = lock(&inner.outage.seen).next_end(now);
+                let Some(end) = end else {
+                    return;
+                };
+                drop(inner);
+                let left = Duration::from_millis(u64::try_from(end - now).unwrap_or(0));
+                // The time asleep does not count for this wait.
+                tokio::time::sleep(left.min(LONGEST_PAUSE)).await;
+            }
+        });
+        let before = std::mem::replace(&mut *ending, next);
+        drop(ending);
+        if let Some(before) = before {
+            before.abort();
+            // An end may have passed just now, which the new one does not know of.
+            (self.wake)();
+        }
+    }
+
+    fn shows(&self, turn: u64, machine: &str, origin: &str, way: Option<(GoesOn, Without)>) {
         let now = self.asker.world.now();
         let news = self.during(turn, || {
             let mut seen = lock(&self.outage.seen);
+            // Under the lock that a no needs, so that none comes between.
+            if way.is_some_and(|(_, without)| !seen.holds(machine, without.since)) {
+                return false;
+            }
             let before = seen.until(machine, now);
-            seen.goes_on(machine, origin, way);
+            seen.goes_on(machine, origin, way.map(|(way, _)| way));
             before != seen.until(machine, now)
         });
         if news {

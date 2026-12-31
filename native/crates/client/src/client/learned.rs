@@ -30,15 +30,27 @@ pub(super) struct Learning {
     told_over: String,
     /// Nobody in between could change that.
     is_sure: bool,
-    /// Nothing is done about an address until then, and how often in a row it did not work.
-    wait: HashMap<String, (Instant, u32)>,
+    /// Nothing is done about these addresses for a while.
+    wait: HashMap<String, Wait>,
     under_way: Option<Tending>,
     at: Option<Instant>,
+}
+
+/// Nothing is done about an address.
+struct Wait {
+    until: Instant,
+    /// How often in a row it did not work.
+    failures: u32,
+    /// The machine was reached there, and nothing came of it. That stays so when the address goes and
+    /// comes back: else a machine that says no is asked at each time.
+    stays: bool,
 }
 
 /// What is under way for one address. Given up when dropped.
 struct Tending {
     saved: String,
+    /// The address has gone since: what comes of it says nothing of one that is back.
+    is_of_before: bool,
     /// The pairing that is asked for a session, at the saved way. None: it is something else.
     learns: Option<(String, String)>,
     task: JoinHandle<Tended>,
@@ -59,6 +71,8 @@ pub(super) enum Tended {
     Over,
     /// It may work later.
     Failed,
+    /// The same, of an address that has gone meanwhile.
+    FailedBefore,
 }
 
 enum Job {
@@ -74,8 +88,15 @@ impl Learning {
         };
         let tended = (&mut under_way.task).await;
         let saved = std::mem::take(&mut under_way.saved);
+        let is_of_before = under_way.is_of_before;
         self.under_way = None;
-        (saved, tended.unwrap_or(Tended::Failed))
+        let tended = match tended.unwrap_or(Tended::Failed) {
+            Tended::Unlearned(Unlearned::Away) | Tended::Failed if is_of_before => {
+                Tended::FailedBefore
+            }
+            tended => tended,
+        };
+        (saved, tended)
     }
 
     pub(super) fn when(&self) -> Option<Instant> {
@@ -95,16 +116,43 @@ impl Learning {
         self.at = self.at.map(|_| Instant::now());
     }
 
+    /// Nothing is held against an address that the machine tells no longer, should it come back, but
+    /// for what the machine itself said. `there`: whether it is one of the ways all the same.
+    pub(super) fn forget_gone(&mut self, there: impl Fn(&str) -> bool) {
+        if self.told_over.is_empty() {
+            // It told nothing over this connection.
+            return;
+        }
+        let told = &self.told;
+        let is_gone = |saved: &str| !there(saved) && !told.iter().any(|one| one.origin == saved);
+        self.wait
+            .retain(|saved, wait| wait.stays || !is_gone(saved));
+        if let Some(under_way) = &mut self.under_way {
+            under_way.is_of_before |= is_gone(&under_way.saved);
+        }
+    }
+
     fn has(&self, origin: &str) -> bool {
         self.ways.iter().any(|one| one.found.origin == origin)
     }
 
     /// Nothing is done about it for a while, and longer each time.
     fn wait(&mut self, saved: &str) {
-        let failures = self.wait.get(saved).map_or(0, |(_, failures)| *failures) + 1;
+        self.waits(saved, false);
+    }
+
+    /// See [`Wait::stays`].
+    fn waits(&mut self, saved: &str, stays: bool) {
+        let before = self.wait.get(saved);
+        let failures = before.map_or(0, |wait| wait.failures) + 1;
+        let stays = stays || before.is_some_and(|wait| wait.stays);
         let wait = LOOK_AFTER * 2_u32.saturating_pow(failures);
-        let until = Instant::now() + wait.min(LONGEST_SILENCE);
-        self.wait.insert(saved.to_owned(), (until, failures));
+        let wait = Wait {
+            until: Instant::now() + wait.min(LONGEST_SILENCE),
+            failures,
+            stays,
+        };
+        self.wait.insert(saved.to_owned(), wait);
     }
 }
 
@@ -252,7 +300,7 @@ impl Worker {
         let idle = (!self.ways.learning.ways.is_empty()).then(|| now + LONGEST_SILENCE);
         let mut soonest = idle;
         for (saved, job) in self.to_tend() {
-            let until = self.ways.learning.wait.get(&saved).map(|(until, _)| *until);
+            let until = self.ways.learning.wait.get(&saved).map(|wait| wait.until);
             match until.filter(|until| *until > now) {
                 Some(until) => soonest = Some(soonest.map_or(until, |at| at.min(until))),
                 None => return self.begin_with(saved, job),
@@ -305,7 +353,7 @@ impl Worker {
         let now = Instant::now();
         let is_due = |found: &&Found| {
             let wait = learning.wait.get(&found.origin);
-            wait.is_none_or(|(until, _)| *until <= now)
+            wait.is_none_or(|wait| wait.until <= now)
         };
         if learning.ways.len() < MOST_FOUND || !self.to_learn().iter().any(is_due) {
             return false;
@@ -395,6 +443,7 @@ impl Worker {
         };
         self.ways.learning.under_way = Some(Tending {
             saved,
+            is_of_before: false,
             learns,
             task,
         });
@@ -411,14 +460,22 @@ impl Worker {
                     self.look(false);
                 }
             }
-            Tended::Unlearned(Unlearned::Later | Unlearned::Lost) | Tended::Failed => {
+            Tended::Unlearned(Unlearned::Away) | Tended::Failed => {
                 self.ways.learning.wait(&saved);
+            }
+            Tended::FailedBefore => {}
+            Tended::Unlearned(Unlearned::Later | Unlearned::Lost) => {
+                self.ways.learning.waits(&saved, true);
             }
             // It would say the same for each.
             Tended::Unlearned(Unlearned::NotLet) => {
                 let learning = &mut self.ways.learning;
                 for one in learning.told.clone() {
-                    learning.wait(&one.origin);
+                    learning.waits(&one.origin, true);
+                }
+                // It may be gone for the moment.
+                if !learning.told.iter().any(|one| one.origin == saved) {
+                    learning.waits(&saved, true);
                 }
             }
             Tended::Renewed => {
@@ -434,7 +491,7 @@ impl Worker {
             Tended::Over => {
                 let routes = self.gate.routes().len();
                 for own in self.lose_refused(vec![saved]) {
-                    self.ways.learning.wait(&own);
+                    self.ways.learning.waits(&own, true);
                     self.note_refused(own);
                 }
                 changed = self.gate.routes().len() != routes;
@@ -463,7 +520,7 @@ impl Worker {
             if self.lose(&one).is_empty() {
                 own.push(one);
             } else {
-                self.ways.learning.wait(&one);
+                self.ways.learning.waits(&one, true);
             }
         }
         if self.ways.learning.ways.len() < before {
