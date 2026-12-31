@@ -264,7 +264,7 @@ async fn a_place_in_a_log_that_is_gone_gets_a_snapshot() -> anyhow::Result<()> {
         let marker = sent.iter().find(|item| item["kind"] == "synchronized");
         let told = marker.map(|marker| marker.get("eventLogId").and_then(Value::as_str));
         // One that has the name is not told it again.
-        let expected = Some("now").filter(|_| run != Some("now"));
+        let expected = (run != Some("now")).then_some("now");
         assert_eq!(told, Some(expected), "{run:?} {ends}");
     }
     Ok(())

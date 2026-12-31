@@ -900,6 +900,7 @@ fn a_file_that_is_too_large_is_not_read() {
         id: "t".into(),
         of: Vec::new(),
         whole_by: None,
+        log: None,
         items,
     };
     perform(&place, job).unwrap();
@@ -912,6 +913,7 @@ fn a_file_that_is_too_large_is_not_read() {
         id: "t".into(),
         of: Vec::new(),
         whole_by: None,
+        log: None,
         items: vec![raw(snapshot).into()],
     };
     perform(&place, job).unwrap();
