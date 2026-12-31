@@ -190,7 +190,8 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     });
     runtime.click("undo-last");
     until(&mut runtime, "taken back by Undo", |runtime| {
-        runtime.find("one/card/row-buttons/row-settle").is_some() && runtime.find("undo-last").is_none()
+        runtime.find("one/card/row-buttons/row-settle").is_some()
+            && runtime.find("undo-last").is_none()
     });
     assert_eq!(open(&runtime), Some("two"));
     press_once_live(&mut runtime, "one/card/row-buttons/row-settle");
@@ -1117,7 +1118,10 @@ fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
     }
     until_beside_is_live(&mut runtime, upper.1);
     wait_out_a_double_click(&mut runtime);
-    press_once_live(&mut runtime, &format!("{}/card/row-buttons/row-settle", lower.0));
+    press_once_live(
+        &mut runtime,
+        &format!("{}/card/row-buttons/row-settle", lower.0),
+    );
     until(
         &mut runtime,
         "the next one, of the other server",
@@ -1128,7 +1132,10 @@ fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
     // None is left: a new thread, where the settled one was.
     until_beside_is_live(&mut runtime, lower.1);
     wait_out_a_double_click(&mut runtime);
-    press_once_live(&mut runtime, &format!("{}/card/row-buttons/row-settle", upper.0));
+    press_once_live(
+        &mut runtime,
+        &format!("{}/card/row-buttons/row-settle", upper.0),
+    );
     until(&mut runtime, "a new thread", |runtime| {
         runtime
             .state

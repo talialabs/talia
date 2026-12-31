@@ -511,6 +511,8 @@ fn a_wheel_over_the_list_is_work_in_it() {
 fn a_press_that_is_held_is_work_in_the_list() {
     let (mut runtime, _) = waits();
     runtime.pointer_down(120.0, 760.0);
+    // The app hears of a press with the next frame, which comes before the time goes by.
+    settle(&mut runtime);
     passes(&mut runtime, 20.0);
     // A server's answer draws the list meanwhile.
     used(&mut runtime, 87);
@@ -529,7 +531,10 @@ fn a_press_that_is_held_is_work_in_the_list() {
     let (mut runtime, _) = waits();
     runtime.pointer_down(120.0, 760.0);
     runtime.pointer_up(120.0, 760.0);
-    passes(&mut runtime, 30.5);
+    settle(&mut runtime);
+    passes(&mut runtime, 20.0);
+    assert!(runtime.find("low-limit").is_none(), "it may be held");
+    passes(&mut runtime, 10.5);
     assert!(runtime.find("low-limit").is_some());
 }
 
