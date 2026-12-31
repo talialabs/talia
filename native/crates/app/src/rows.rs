@@ -19,6 +19,7 @@ use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::link_request;
+use talia_native_client::question_words;
 use talia_native_client::quotes;
 use talia_native_client::requests::Asked;
 use talia_native_client::store::Machine;
@@ -516,7 +517,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         // It is answered in the pill, which this opens.
         Kind::Question(asked) if asked.waiting.pending => {
             let first = asked.questions.first();
-            let words = first.map_or("", |one| one.question.trim().lines().next().unwrap_or(""));
+            let words = first.map_or_else(String::new, |one| question_words::line(&one.question));
             let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
             let line = work_line(&icons::QUESTION, look.working)
                 .key("question-waits")
@@ -539,7 +540,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                     (!shown.links.has_pill())
                         .then(|| said("answered in the thread above", look.muted).shrink_by(0.0)),
                 )
-                .child(said(words, look.muted).min_w(0.0).truncate());
+                .child(said(&words, look.muted).min_w(0.0).truncate());
             apart(line, false)
         }
         Kind::Question(asked) => {
