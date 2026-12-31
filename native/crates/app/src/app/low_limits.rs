@@ -14,8 +14,8 @@ use super::{App, Main};
 
 /// A pointer that has not moved for this long is only left lying there: it presses nothing unseen.
 const RESTS: Millis = 5_000;
-/// And after a press that was not followed by a move without a button. Only such a move says that it
-/// was let go (`Tx::pressing` is never set in a poll), so it may be held until then.
+/// And after a press that was not let go. Rune tells that by a move without a button, also where the
+/// pointer stands still, but not for a finger, nor when the system lost the release.
 const HELD: Millis = 30_000;
 const WAKE: WakeKey = WakeKey::new(302);
 

@@ -527,14 +527,21 @@ fn a_press_that_is_held_is_work_in_the_list() {
     passes(&mut runtime, 1.5);
     assert!(runtime.find("low-limit").is_some());
 
-    // Let go of without any move after it, it does not keep the warning away for good.
+    // Let go of where it began, it is over too: the app hears of that without a move of the hand.
     let (mut runtime, _) = waits();
     runtime.pointer_down(120.0, 760.0);
     runtime.pointer_up(120.0, 760.0);
     settle(&mut runtime);
-    passes(&mut runtime, 20.0);
-    assert!(runtime.find("low-limit").is_none(), "it may be held");
-    passes(&mut runtime, 10.5);
+    passes(&mut runtime, 4.0);
+    assert!(runtime.find("low-limit").is_none(), "it was just let go");
+    passes(&mut runtime, 1.5);
+    assert!(runtime.find("low-limit").is_some());
+
+    // One whose end is never told does not keep the warning away for good.
+    let (mut runtime, _) = waits();
+    runtime.pointer_down(120.0, 760.0);
+    settle(&mut runtime);
+    passes(&mut runtime, 30.5);
     assert!(runtime.find("low-limit").is_some());
 }
 
