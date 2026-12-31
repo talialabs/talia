@@ -443,6 +443,22 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - The send button keeps its look until Stop takes its place, in a side chat too: until the server
   tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
+- The first message of a new thread: from the press on, the page, the tab and the details card are the
+  thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
+  the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
+  with its default of no panel animation (`resolveDraftHeroState`). The tab has the title the server
+  is told, the card the branch it was asked to start from, which takes no press yet. When it is
+  refused the page it was written on comes back.
+- The server answers the launch before a new worktree is made, and the list then has the thread in the
+  project's own folder and without a branch. Until the folder is there `Main::makes_worktree` keeps
+  "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
+  would be that of the project's folder (`Main::branch_waits`).
+- A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. Nothing
+  runs yet when it is sent off, so whether it is queued or steers is decided when it goes
+  (`Held::idle`).
+- Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
+  chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
   flow gets a case there.
 
@@ -1390,7 +1406,10 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
 - The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
   and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
   this user's processes only, ends when stopped, signed out, removed, or with the app). A connection made while the server
-  is away waits for it up to 10 s, then goes over the way there is by then. Every forward of every paired
+  is away, or over a way that is dead without the app knowing yet, waits for the next one up to 10 s
+  (`Keys::socket_when_connected`, also for the browser's `door.rs`). A 502 to 504, or one of Cloudflare's 520 to 530, says that the way is
+  dead too (`Stop::is_of_the_way`). A program that hangs up before it has said anything is let go at once; what one has said still goes there.
+  A forward that is being made can be stopped at its button and in the palette, and holds up no other. Every forward of every paired
   server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
 - A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
 - What fills the context: the parts under "Context", closed at first.
@@ -6242,7 +6261,24 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   one screen and one set of drafts, whichever way it goes. `App::tell_ways` compares what is saved with
   what the client was told (`Main::told`) and is the one place that tells it.
 - Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
-  woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
+  woke, SSH is up again or somebody presses "Retry now". One where nobody answered is left out for longer each
+  time, up to half an hour as in upstream, but only while the app is hidden (`Action::Hidden`: the window is out of
+  sight or closed). While somebody uses the app it is asked every second minute (`LONGEST_IN_USE`), and at once when the
+  window is seen again and the last look is a minute old. The long waits stay for an address at home
+  (`Route::is_at_home`: away from there nobody answers for days, and coming home is a change of network, which looks at
+  once), for one that waits for the person's yes, and for one that refused (`Why::Refused`), as each try may send
+  the sign-in. A look is one request for the machine's description, without anything of the
+  session: 30 an hour in use for each better way that is not at home, two an hour (five in the first) for one at home
+  or hidden.
+- The system does not say that Tailscale went off and came back: on Linux rune tells of a change of the default route's
+  interface, gateway or numbers alone (`rune-host`, `platform/network/linux.rs`), and Tailscale is none of these unless
+  everything goes through an exit node. On a Mac it is what `nw_path_is_equal` says of the default path, which was not
+  tried. So the client reads this computer's numbers itself (`ways/tailscale.rs`): every 10 s while a farther way is
+  in use, each minute while hidden, and while it waits for the next try. A new one has the better ways looked at at once,
+  and once more after 15 s, as the number may be there before Tailscale gets through; what refused stays left out.
+  That is a call to the system and sends nothing.
+- A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`).
+- Unlike upstream the better connection is
   opened **beside** the old one, and takes its place only when nothing is under way that could not be
   asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
   dictation that is written down while it is said, a link that is being made or ended. Upstream ends the

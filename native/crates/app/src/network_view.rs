@@ -13,6 +13,7 @@ use talia_native_client::access::Secret;
 use talia_native_client::connect::PortAtHome;
 use talia_native_client::first_run::{Left, Stands, Starts};
 use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::switch::Switch;
 use talia_native_parts::values;
@@ -20,7 +21,7 @@ use talia_native_parts::values;
 use crate::access_view::copy;
 use crate::app::tailnet::{OwnLines, Question, Shown};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{card, setting};
 use crate::sign_in_view::{alert, strong, words};
@@ -166,12 +167,10 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
 fn endpoint_row(look: &Look, endpoint: &Endpoint, default: bool) -> El {
     let url = endpoint.url.clone();
     let mark = if default {
-        row()
+        Badge::new("Default")
+            .tone(Tone::Of(look.link))
+            .build(look.paint())
             .key("default")
-            .px(6.0)
-            .radius(6.0)
-            .border(1.0, look.link)
-            .child(text("Default").font(TINY_MEDIUM).color(look.link))
     } else {
         Button::new("Set as default")
             .variant(Variant::Secondary)

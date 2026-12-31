@@ -90,6 +90,21 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
+## Badges and keys
+
+- A badge is not pressed, and its colour says nothing alone: the words name the state too.
+- Its muted words are a third of the way to the usual ones, since they stand on grey, as the web app does it.
+- A label from outside may have any colour. Its words are the usual ones with some of that colour, so that they
+  can be read on both grounds. In a dark window the web app's share leaves the darkest ones about 4 to 1 on the
+  page (black 4.0) and less on a raised ground, where usual words have more; it is kept as it is there.
+- Words that are short for more get `help` before `build`: the pointer shows it, and a screen reader says it
+  instead of them.
+- Only a label is cut, at 160 points or where there is less room, with or without a colour; the pointer then
+  shows its whole name.
+- `Keys::new` takes a cap for each key, as `shortcuts::page::caps` writes them, or a whole binding for one cap.
+  A screen reader hears one name for them all, with the signs of a Mac as words, and not the caps again.
+- Boxes and colours are measured: `tests/web/badges.json`, by `tools/parts-video/web-badges.mjs`.
+
 ## One of a few, several of a few
 
 `Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
@@ -132,6 +147,19 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - It is there at once and gone at once, as in the web app.
 - The place says what a press does, what closes the menu and where the keyboard goes then: in the app
   `Left::closes_to`, which gives it back to what opened the menu.
+- A press beside an open list, or a second one on its button, lands on the layer under the list.
+  `popover::scrim_back` closes and leaves the keyboard on the button; the app's `floats::scrim` is that,
+  for the lists not yet moved here too. `popover::scrim` only closes: for the lists of the message
+  field, which has the keyboard after them.
+- The chosen row is in sight as the menu opens, and the keys begin at it; without one they begin at the
+  first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
+  that its reason is heard, and does nothing.
+- In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
+  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
+  where that stands: in a pane, on the thread's card, over the window.
+- A row can have a second line, an icon with a colour of its own, or anything else before its words
+  (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
+  its menu at a point: `At::point`.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.

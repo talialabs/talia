@@ -136,7 +136,7 @@ const KINDS: [(&str, Of); 7] = [
 /// Under the element with this key.
 fn under(anchor: &str) -> At {
     At {
-        anchor: anchor.to_owned(),
+        anchor: anchor.into(),
         side: Side::Bottom,
         align: Align::Start,
     }
@@ -189,6 +189,19 @@ fn menu_of(paint: Paint, marked: Of, long: bool) -> El {
             Of::Off,
             Row::new("Not now").icon(glyph).off("The server is away"),
         ),
+        Row::new("Ask a question")
+            .icon(glyph)
+            .second("Opens a thread that knows which one you mean.")
+            .build(paint)
+            .key("second"),
+        Row::new("Harbour")
+            .before(el().size(16.0, 16.0).radius(8.0).fill(paint.input))
+            .build(paint)
+            .key("own"),
+        Row::new("Bug")
+            .icon_in(glyph, paint.red)
+            .build(paint)
+            .key("coloured"),
         menu::separator(paint).key("line"),
         one(Of::On, Row::check("Wrap lines", true)),
         one(Of::NotOn, Row::check("Whole files", false)),
@@ -601,6 +614,21 @@ fn buttons(stories: &mut Vec<Story>) {
     }
 }
 
+fn badges(stories: &mut Vec<Story>) {
+    // In the narrow one only the label from outside gives way.
+    for (name, room) in [
+        ("badge-all", (560.0, 260.0)),
+        ("badge-narrow", (260.0, 260.0)),
+    ] {
+        stories.push(story(
+            name,
+            room,
+            |page| page.shown = Shown::Badges,
+            Then::Still(Look::Rest),
+        ));
+    }
+}
+
 fn links(stories: &mut Vec<Story>) {
     const BOX: (f32, f32) = (104.0, 44.0);
     let of = |tone, words, disabled| Piece::Link {
@@ -826,7 +854,7 @@ fn lines(stories: &mut Vec<Story>) {
 fn menus(stories: &mut Vec<Story>) {
     const BUTTON: (f32, f32) = (200.0, 44.0);
     const LIST: (f32, f32) = (240.0, 150.0);
-    const MENU: (f32, f32) = (280.0, 350.0);
+    const MENU: (f32, f32) = (280.0, 480.0);
     let select = |open, disabled, long| Piece::Select {
         open,
         disabled,
@@ -862,7 +890,7 @@ fn menus(stories: &mut Vec<Story>) {
     for (name, size, long) in [
         ("menu-rest", MENU, false),
         ("menu-long", MENU, true),
-        ("menu-narrow", (180.0, 350.0), true),
+        ("menu-narrow", (180.0, 520.0), true),
         ("menu-low", (280.0, 160.0), false),
     ] {
         let at = Of::Action;
@@ -1175,6 +1203,7 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     let mut stories = Vec::new();
     switches(&mut stories);
     buttons(&mut stories);
+    badges(&mut stories);
     links(&mut stories);
     boxes(&mut stories);
     choices(&mut stories);

@@ -12,7 +12,7 @@ use talia_native_parts::popover::At;
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::left::{Left as _, Opener};
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pane_view;
 
@@ -46,9 +46,12 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         .role("button")
         .focusable(true)
         .label(label)
-        .opens_list(V::menu_open(main), "views-menu", |app: &mut App| {
-            act(app, V::close_menu)
-        })
+        .opens_menu(
+            V::menu_open(main),
+            "views-menu",
+            |app, _| act(app, V::toggle_menu),
+            |app| act(app, V::close_menu),
+        )
         .h(32.0)
         .max_w(220.0)
         .px(10.0)
@@ -66,8 +69,7 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
                 .truncate()
                 .min_w(0.0),
         )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint))
-        .on_press(|app: &mut App| act(app, V::toggle_menu));
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint));
     pane_view::opens(main, BUTTON, button)
 }
 
@@ -77,6 +79,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
         return None;
     }
     let chosen = V::saved(main).chosen(V::current(main));
+    let opener = || Opener::pane(BUTTON);
     let mut rows: Vec<El> = { V::saved(main).list().iter() }
         .map(|view| {
             let as_saved = chosen.is_some_and(|(one, modified)| one.id == view.id && !modified);
@@ -90,7 +93,9 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
             let row = Row::new(&view.name).icon(sign);
             row.build(look.paint())
                 .key(key)
-                .on_press(move |app: &mut App| act(app, |main| main.apply_view::<V>(&id)))
+                .on_press(and_back(opener(), move |app| {
+                    act(app, |main| main.apply_view::<V>(&id));
+                }))
         })
         .collect();
     if !rows.is_empty() {
@@ -108,10 +113,8 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
     if let Some((_, modified)) = chosen {
         let line = |row: Row, key: &str| row.inset().build(look.paint()).key(key.to_owned());
         if modified {
-            rows.push(
-                line(Row::new("Update saved view"), "view-update")
-                    .on_press(|app: &mut App| act(app, Main::update_view::<V>)),
-            );
+            let row = line(Row::new("Update saved view"), "view-update");
+            rows.push(row.on_press(and_back(opener(), |app| act(app, Main::update_view::<V>))));
         }
         rows.push(line(Row::new("Rename view…"), "view-rename").on_press(
             |app: &mut App, tx: &mut Tx| {
@@ -119,10 +122,8 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
                 tx.focus_when_shown(VIEW_NAME, true);
             },
         ));
-        rows.push(
-            line(Row::new("Delete view").destroys(), "view-delete")
-                .on_press(|app: &mut App| act(app, Main::delete_view::<V>)),
-        );
+        let row = line(Row::new("Delete view").destroys(), "view-delete");
+        rows.push(row.on_press(and_back(opener(), |app| act(app, Main::delete_view::<V>))));
     }
     let scrim = crate::floats::scrim(
         "views-scrim",
@@ -130,7 +131,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
         |app: &mut App| act(app, V::close_menu),
     );
     let at = At {
-        anchor: pane_view::way_back(main, BUTTON),
+        anchor: pane_view::way_back(main, BUTTON).into(),
         side: Side::Bottom,
         align: Align::End,
     };
@@ -138,10 +139,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
         .key("views-menu")
         .label(V::WORDS.saved)
         .w(250.0)
-        .closes_to(
-            |app: &mut App| act(app, V::close_menu),
-            Opener::Pane(BUTTON),
-        );
+        .closes_to(|app: &mut App| act(app, V::close_menu), opener());
     Some([scrim, list])
 }
 

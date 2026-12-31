@@ -11,6 +11,7 @@ use crate::connection::WayOut;
 use crate::keys::Shut;
 use crate::store::Session;
 
+mod back;
 mod found;
 
 const PAIRED: &str = "made-up token of the pairing";
@@ -410,6 +411,23 @@ async fn without_the_account_an_own_way_that_cannot_be_begun_says_why() {
     both.has_ways(both.door.paired(PAIRED), None);
     both.over(&own).await;
     both.nothing_was_mixed();
+}
+
+/// Each connection of a program to a forwarded port would ask the service twice a second.
+#[tokio::test]
+async fn a_socket_for_which_there_is_no_session_does_not_ask_the_service_again() {
+    for status in [502, 530] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let route = Route::over_connect(ACCOUNT, stage.machine(&account).await);
+        { stage.there.instead.lock().expect("instead") }.insert(asked_for(), (status, json!({})));
+        let mut gate = Gate::by(route.clone(), Vec::new(), Trust::default());
+        gate.open(route);
+        let keys = gate.keys();
+        let opened = tokio::time::timeout(PATIENCE, keys.socket_when_connected("/ws", true)).await;
+        assert!(opened.expect("an end").is_err(), "{status}");
+        assert_eq!(stage.times(&asked_for()), 1, "{status}");
+    }
 }
 
 /// The service does not answer for a while: that is waited for, whatever is with the own way.
