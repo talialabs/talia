@@ -6,7 +6,7 @@
 
 use std::io;
 
-use super::{Session, Store};
+use super::{Session, Sessions, Store};
 use crate::connect::{is_of, over_connect};
 
 /// What came of saving a machine of the account.
@@ -111,6 +111,11 @@ impl Store {
             self.write(&mut all, true)?;
             return Ok(Left::Way);
         }
+        self.remove_of_account(all, environment_id)
+    }
+
+    /// Removes a machine that has no way but the one over the account. Called with the lock held.
+    fn remove_of_account(&self, mut all: Sessions, environment_id: &str) -> io::Result<Left> {
         // First, so that no yes outlives the server.
         self.forget_unencrypted(environment_id)?;
         all.remove(environment_id);
@@ -122,8 +127,8 @@ impl Store {
     }
 
     /// Takes away the way over the account that is saved at `origin`, as the machine is not in that
-    /// account any more. One that has no other way stays as it is, and so does one that this device
-    /// was paired with directly over that account: it goes on working, and would go with that way.
+    /// account any more, and the machine with it when it has no other. One that this device was paired
+    /// with directly over that account stays as it is: it goes on working, and would go with that way.
     ///
     /// # Errors
     /// When the file cannot be read or written.
@@ -133,11 +138,11 @@ impl Store {
         let Some(known) = all.of_mut(environment_id) else {
             return Ok(Left::Machine);
         };
-        if known.over_account() != Some(origin)
-            || self.has_direct(environment_id, origin)?
-            || !known.leave_account()
-        {
+        if known.over_account() != Some(origin) || self.has_direct(environment_id, origin)? {
             return Ok(Left::Nothing);
+        }
+        if !known.leave_account() {
+            return self.remove_of_account(all, environment_id);
         }
         self.write(&mut all, true)?;
         Ok(Left::Way)
@@ -357,6 +362,28 @@ mod tests {
         sign_in(&store, "three");
         assert_eq!(adopt("three", false), Adopted::OwnWay);
         assert_eq!(ways(&store).len(), 1);
+    }
+
+    #[test]
+    fn a_machine_that_is_not_in_the_account_any_more_goes_unless_it_has_a_way_of_its_own() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = store(folder.path());
+        sign_in(&store, "one");
+        let session = of("one");
+        let leave = |origin: &str| store.leave_account("studio", origin).expect("the file");
+        store.adopt(PLACE, "one", &session, false).expect("files");
+        assert_eq!(leave(&of("two").origin), Left::Nothing, "another sign-in");
+        assert_eq!(store.machines().len(), 1);
+        assert_eq!(leave(&session.origin), Left::Machine);
+        assert_eq!(store.machines(), []);
+        assert_eq!(leave(&session.origin), Left::Machine, "it is gone already");
+
+        // The account has it again. Nobody removed it here, so it comes by itself.
+        let adopted = store.adopt(PLACE, "one", &session, false).expect("files");
+        assert_eq!(adopted, Adopted::Saved);
+        store.save(&paired("studio")).expect("saved");
+        assert_eq!(leave(&session.origin), Left::Way);
+        assert_eq!(store.load(), Some(paired("studio")));
     }
 
     #[test]

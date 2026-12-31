@@ -127,6 +127,8 @@ pub(super) enum Goes {
     Removed,
     /// The Talia Connect sign-in is over. What was written for it is there when it comes back.
     SignedOut,
+    /// It is not in the Talia Connect account any more. What was written for it stays as well.
+    Unlisted,
     /// It is switched off, and stays saved with all that is kept for it.
     Off,
 }
@@ -136,6 +138,7 @@ impl Goes {
         match self {
             Self::Removed => "Its server was removed.",
             Self::SignedOut => "The Talia Connect sign-in is over.",
+            Self::Unlisted => "It was taken out of your Talia Connect account.",
             Self::Off => "Its server was switched off.",
         }
     }
@@ -1207,18 +1210,35 @@ impl App {
     /// Lets go of a machine whose Talia Connect sign-in is over. The drafts for it are still there
     /// when it comes back. What else was on its screen is told, unless the person knew.
     pub(super) fn forget_signed_out(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
-        let over = Goes::SignedOut.words();
+        self.forget_of_account(environment_id, Goes::SignedOut, tx);
+    }
+
+    /// The same, or it is not in the account any more. That was done on another device, so it is told.
+    pub(super) fn forget_of_account(
+        &mut self,
+        environment_id: &str,
+        goes: Goes,
+        tx: Option<&mut Tx>,
+    ) {
+        let over = goes.words();
+        let known = goes == Goes::SignedOut || self.connect.took_out(environment_id);
         let lost = self
             .lost_with_screen(environment_id)
             .filter(|_| !self.connect.let_go(environment_id));
         let name = self
             .screen_of(environment_id)
             .map(|main| main.environment.clone());
-        self.forget(environment_id, Goes::SignedOut, tx);
-        if let Some((lost, name)) = lost.zip(name) {
-            let title = format!("“{name}” is gone from this device");
+        self.forget(environment_id, goes, tx);
+        let Some(name) = name else {
+            return;
+        };
+        let title = format!("“{name}” is gone from this device");
+        if let Some(lost) = lost {
             let words = format!("{over} Not saved or sent, and lost: {lost}");
             self.notify_shown(Notice::warning(title).text(words).stays());
+        } else if !known {
+            let words = format!("{over} It comes back when it is linked again, with its drafts.");
+            self.notify_shown(Notice::info(title).text(words));
         }
     }
 

@@ -24,6 +24,7 @@ use talia_native_client::time::{self, Millis};
 use talia_native_client::{Adopted, InUse, Left, Machine, Session};
 
 use super::add_way::GONE;
+use super::machines::Goes;
 use super::notices::Notice;
 use super::settings::Page;
 use super::{App, Main, Phase, Screen};
@@ -100,6 +101,8 @@ pub struct State {
     left: Option<(Sender<Gone>, Receiver<Gone>)>,
     /// Machines with a way over the account that its list did not have at the last look.
     unlisted: HashSet<String>,
+    /// The machine that was last taken out of the account here, which was said.
+    taken_out: Option<String>,
     /// For a scene, which has no account: a machine that lets this device in without the service, and
     /// until when.
     without: Option<(String, Millis)>,
@@ -157,7 +160,8 @@ impl State {
 
     /// Of these ways to machines that the account's list does not have, those that a list asked for
     /// since does not have either: another running app may have linked one after the first list, and
-    /// put it into the file they share.
+    /// put it into the file they share. One that is still there the next time is told again, without
+    /// another question.
     pub(super) fn still_unlisted(
         &mut self,
         account: &Account,
@@ -166,14 +170,22 @@ impl State {
         if self.roster.asking || self.roster.sign_in != self.of {
             return Vec::new();
         }
-        let before = std::mem::take(&mut self.unlisted);
+        let now = ways.iter().map(|(id, _)| id.clone()).collect();
+        let before = std::mem::replace(&mut self.unlisted, now);
         let (gone, new): (Vec<_>, Vec<_>) =
             { ways.into_iter() }.partition(|(id, _)| before.contains(id));
         if !new.is_empty() {
-            self.unlisted = new.into_iter().map(|(id, _)| id).collect();
             account.refresh();
         }
         gone
+    }
+
+    /// Whether this app took the machine out of the account just now. Asked once, as it goes.
+    pub(super) fn took_out(&mut self, environment_id: &str) -> bool {
+        self.taken_out
+            .take_if(|one| one == environment_id)
+            .is_some()
+            || self.going_out.as_deref() == Some(environment_id)
     }
 }
 
@@ -528,7 +540,8 @@ impl App {
     }
 
     /// The saved servers follow the account: its machines come, and those of a sign-in that is over
-    /// go, also when another copy of the app signed out or this one ended in between.
+    /// or that are not in it any more go, also when another copy of the app signed out or this one
+    /// ended in between.
     fn keep_with_account(&mut self) -> bool {
         let Some(account) = self.connect.account.clone() else {
             return false;
@@ -540,7 +553,7 @@ impl App {
             .collect();
         let mut changed = self.drop_second_ways(&account);
         for one in gone {
-            if !self.stays(&one) {
+            if !self.stays(&one, Goes::SignedOut) {
                 self.remove_left(&account, one);
                 changed = true;
             }
@@ -589,7 +602,7 @@ impl App {
 
     /// It was paired since, or is reached over SSH. The saved servers may not say so yet, or could
     /// not be written.
-    fn has_own_way(&self, environment_id: &str) -> bool {
+    pub(super) fn has_own_way(&self, environment_id: &str) -> bool {
         let screen = self.screen_of(environment_id);
         screen.is_some_and(|main| !main.over_connect())
             || self.machines.waits_to_be_saved(environment_id)
@@ -608,10 +621,11 @@ impl App {
         self.connect.held.contains(environment_id) && !self.has_own_way(environment_id)
     }
 
-    /// Whether a machine whose sign-in is over keeps its screen: while something is on it that is
+    /// Whether a machine whose sign-in is over, or that is not in the account any more, keeps its
+    /// screen: while something is on it that is
     /// nowhere else, unless the person let go of that, and from then on for as long as it is on the
     /// window. It would else be gone the moment the last words are cut out of a field.
-    fn stays(&mut self, machine: &Machine) -> bool {
+    pub(super) fn stays(&mut self, machine: &Machine, goes: Goes) -> bool {
         let id = &machine.environment_id;
         if self.connect.let_go.contains(id) {
             return false;
@@ -626,9 +640,16 @@ impl App {
         if let Some(lost) = lost
             && self.connect.held.insert(id.clone())
         {
+            let (over, again) = match goes {
+                Goes::Unlisted => (goes.words(), "link it again"),
+                _ => (
+                    "The Talia Connect sign-in is over, so nothing reaches it.",
+                    "sign in again",
+                ),
+            };
             let words = format!(
-                "The Talia Connect sign-in is over, so nothing reaches it. It stays here for what is \
-                 on its screen alone: {lost}. Copy that, or sign in again to go on with it."
+                "{over} It stays here for what is on its screen alone: {lost}. Copy that, or {again} \
+                 to go on with it."
             );
             let title = format!("“{}” is not connected any more", machine.label);
             self.notify_shown(Notice::warning(title).text(words).stays());
@@ -949,8 +970,8 @@ impl App {
         }
     }
 
-    /// "Deregister" of the question: the machine is taken out of the account, for every device. The
-    /// saved server stays, as upstream's does.
+    /// "Deregister" of the question: the machine is taken out of the account, for every device. Its
+    /// saved server follows the account ([`App::keep_with_account`]).
     pub(crate) fn deregister(&mut self, environment_id: &str) {
         let connect = &self.connect;
         if connect.going_out.is_some() || connect.asked_out.as_deref() != Some(environment_id) {
@@ -977,7 +998,10 @@ impl App {
         let Some(done) = heard else {
             return false;
         };
-        connect.going_out = None;
+        let went = connect.going_out.take();
+        if done.is_ok() {
+            connect.taken_out = went;
+        }
         connect.asked_out = None;
         let notice = match done {
             Ok(()) => Notice::success("Server deregistered")

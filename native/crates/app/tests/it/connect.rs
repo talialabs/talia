@@ -582,8 +582,86 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
         runtime.find("connect-nothing").is_some()
     });
     assert_eq!(stage.there.count(&delete), 1);
-    // The saved server stays, as in the web app.
-    assert_eq!(saved(&stage).len(), 2);
+    // It goes from this device too, and nothing is told of it twice.
+    until(&mut runtime, "the one that was paired", |_| {
+        saved(&stage) == [("workshop".to_owned(), "Workshop".to_owned())]
+    });
+    some_frames(&mut runtime);
+    let said = format!("{:?}", runtime.elements());
+    assert!(!said.contains("is gone from this device"), "{said}");
+}
+
+/// The person takes the machine out of the account on another device, and this app hears of it.
+fn taken_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
+    stage.there.unlinked.store(true, Ordering::SeqCst);
+    asks_again(runtime);
+}
+
+#[test]
+fn a_machine_that_is_taken_out_on_another_device_goes_and_comes_back_with_its_drafts() {
+    let stage = Stage::new();
+    let draft = Unsent {
+        thread: "thread-1".to_owned(),
+        written: Message {
+            text: "Half a message".to_owned(),
+            ..Message::default()
+        },
+        ..Unsent::default()
+    };
+    let (mut shelf, _) = Shelf::open(&stage.store(), MACHINE);
+    shelf.keep(&[draft]).expect("written");
+    drop(shelf);
+    let mut runtime = at_the_machine(&stage);
+    // The service fails: that says nothing about the machine.
+    let list = "/v1/environments".to_owned();
+    let fails = (500, serde_json::json!({}));
+    let instead = || stage.there.instead.lock().expect("the answers");
+    instead().insert(list.clone(), fails);
+    taken_out_elsewhere(&stage, &mut runtime);
+    asks_again(&mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+
+    instead().remove(&list);
+    asks_again(&mut runtime);
+    until(&mut runtime, "the end of it", |runtime| {
+        runtime.state.main().is_none()
+    });
+    assert_eq!(saved(&stage), []);
+    let said = runtime.state.machines.said().expect("it is told");
+    assert!(said.contains("taken out of your Talia Connect"), "{said}");
+    let (shelf, kept) = Shelf::open(&stage.store(), MACHINE);
+    let words: Vec<_> = kept.iter().map(|one| one.written.text.as_str()).collect();
+    assert_eq!(words, ["Half a message"]);
+    drop(shelf);
+
+    stage.there.unlinked.store(false, Ordering::SeqCst);
+    asks_again(&mut runtime);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    assert_eq!(saved(&stage).len(), 1);
+}
+
+#[test]
+fn a_machine_that_is_taken_out_stays_for_unsaved_work_and_is_not_asked_about_again_and_again() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    write_on_an_issue(&mut runtime, "Half a comment");
+    taken_out_elsewhere(&stage, &mut runtime);
+    asks_again(&mut runtime);
+    let asked = stage.there.count("/v1/environments");
+    some_frames(&mut runtime);
+    some_frames(&mut runtime);
+    assert_eq!(stage.there.count("/v1/environments"), asked);
+    assert_eq!(saved(&stage).len(), 1);
+    let words = written_on_an_issue(&runtime);
+    assert_eq!(words.as_deref(), Some("Half a comment"));
+    // It does not go under the hand that cuts the words out, but once it is left.
+    write_on_an_issue(&mut runtime, "");
+    some_frames(&mut runtime);
+    assert!(runtime.state.main().is_some());
+    runtime.state.add_machine();
+    until(&mut runtime, "the end of it", |_| saved(&stage).is_empty());
 }
 
 #[test]

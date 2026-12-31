@@ -18,6 +18,7 @@ use talia_native_client::{
 };
 
 use super::connect::{InAccount, is_of_account};
+use super::machines::Goes;
 use super::notices::Notice;
 use super::{App, Main, Pairing};
 
@@ -232,17 +233,27 @@ impl App {
     }
 
     /// Takes away the ways of a sign-in that is over, and those to servers that are not in the
-    /// account any more. True when there was one.
+    /// account any more. A server without another way goes with it. True when there was one.
     pub(super) fn drop_second_ways(&mut self, account: &Account) -> bool {
         let (mut left, mut unlinked) = (Vec::new(), Vec::new());
         for machine in &self.machines.known {
             let id = &machine.environment_id;
-            let Some(way) = self.second_way(machine) else {
-                continue;
-            };
             if self.connect.is_moving(id) {
                 continue;
             }
+            if is_of_account(machine) {
+                // What is left of a sign-in that is over goes by itself (`App::is_left`).
+                if self.in_account(id) == InAccount::No
+                    && !self.is_over(account, &machine.origin)
+                    && !self.has_own_way(id)
+                {
+                    unlinked.push((id.clone(), machine.origin.clone()));
+                }
+                continue;
+            }
+            let Some(way) = self.second_way(machine) else {
+                continue;
+            };
             let way = (id.clone(), way.to_owned());
             if self.is_over(account, &way.1) {
                 left.push(way);
@@ -250,16 +261,24 @@ impl App {
                 unlinked.push(way);
             }
         }
-        let gone = self.connect.still_unlisted(account, unlinked);
+        let mut gone = self.connect.still_unlisted(account, unlinked);
+        gone.retain(|(id, way)| {
+            let mut known = self.machines.known.iter();
+            let only = known.find(|one| one.environment_id == *id && one.origin == *way);
+            let only = only.cloned();
+            only.is_none_or(|machine| !self.stays(&machine, Goes::Unlisted))
+        });
         let any = !left.is_empty() || !gone.is_empty();
         for (id, way) in left {
             let (place, ended) = (account.place(), self.connect.ended());
             let (of, at) = (id.clone(), way);
-            self.drop_way(id, move |store| store.remove_left(&place, &of, &at, &ended));
+            let drop = move |store: &Store| store.remove_left(&place, &of, &at, &ended);
+            self.drop_way(id, Goes::SignedOut, drop);
         }
         for (id, way) in gone {
             let of = id.clone();
-            self.drop_way(id, move |store| store.leave_account(&of, &way));
+            let drop = move |store: &Store| store.leave_account(&of, &way);
+            self.drop_way(id, Goes::Unlisted, drop);
         }
         any
     }
@@ -267,16 +286,17 @@ impl App {
     fn drop_way(
         &mut self,
         id: String,
+        goes: Goes,
         drop: impl FnOnce(&Store) -> std::io::Result<Left> + Send + 'static,
     ) {
         self.connect.moves(&id);
         let made = self.machines.times_paired(&id);
         self.keep(None, drop, move |app, done, tx| {
             match done {
-                // Its own ways were taken away meanwhile, by another running app or before this.
+                // It had no other way, or lost those meanwhile, by another running app or before this.
                 Ok(Left::Machine) if app.machines.times_paired(&id) == made => {
                     app.connect.moved(&id);
-                    return app.forget_signed_out(&id, tx);
+                    return app.forget_of_account(&id, goes, tx);
                 }
                 Ok(Left::Way | Left::Machine) => app.connect.moved(&id),
                 // It is of a sign-in that this app has not heard of, or nothing could be read or
