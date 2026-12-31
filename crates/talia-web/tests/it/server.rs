@@ -347,6 +347,28 @@ async fn the_descriptor_says_whether_the_machine_stays_on_once_that_is_known() {
     }
 }
 
+/// By the listener alone: what a request says of it changes nothing.
+#[tokio::test]
+async fn the_descriptor_says_where_only_the_account_gets_in() {
+    let server = Server::start(None).await;
+    for is_home in [false, true] {
+        let mut request = Request::new(Body::empty());
+        let asks = "/.well-known/t3/environment?accountOnly=true&viaHome=true";
+        *request.uri_mut() = asks.parse().expect("an address");
+        if is_home {
+            request.extensions_mut().insert(talia_app::ViaHome);
+        }
+        let web = server.app.fallback.clone().expect("the web fallback");
+        let answer = Handler::call(web, request, ()).await.into_body();
+        let answer = axum::body::to_bytes(answer, usize::MAX).await;
+        let told: Value = serde_json::from_slice(&answer.expect("a body")).expect("JSON");
+        assert_eq!(
+            told.get("accountOnly"),
+            is_home.then_some(&Value::Bool(true))
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_descriptor_names_this_server() {
     let server = Server::start(None).await;

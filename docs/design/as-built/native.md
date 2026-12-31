@@ -5316,6 +5316,13 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   one would answer yes and hold nothing. The server takes both of its Connect preferences at once, so
   the state is read anew right before, and "publish agent activity" goes back as it was. One change
   at a time, of either switch.
+- "Local network access" (`connect/at_home.rs`) stands under that, with the tunnel on and a server that says
+  `accountDevicesAtHome`. It is shown to somebody who is not signed in too, so that they see an open port and can shut it. The
+  addresses are named there and not under "Reachable at", as no pairing link leads there (`access::is_account_only`). Where
+  the state cannot be read, the addresses that the machine told as `accountOnly` say that the port is open, and it can be shut.
+  "Network access" says that only this machine can connect when that is known (`PortAtHome`); else that it is not known.
+- Such an address is a way over the account alone (`Found::account_only`): "Pair directly" is not offered there, and what an
+  earlier pairing gave for it (`--lan`) is kept and not used, so that it does not stand before the account's own way.
 - Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing

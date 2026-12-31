@@ -42,6 +42,8 @@ pub struct Machine {
 pub fn urls(config: &Value, origins: &[&str]) -> Vec<String> {
     let reported = (config["directEndpoints"].as_array().into_iter())
         .flatten()
+        // No other server gets in there.
+        .filter(|one| !crate::access::is_account_only(one))
         .filter_map(|one| one["httpBaseUrl"].as_str());
     let mut found: Vec<String> = Vec::new();
     for url in reported.chain(origins.iter().copied()) {

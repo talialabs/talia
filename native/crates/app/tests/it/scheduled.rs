@@ -918,6 +918,20 @@ fn no_webhook_is_made_or_changed_while_talia_connect_is_out() {
     }
 }
 
+/// Whoever reads its address on that network could call it.
+#[test]
+fn no_webhook_is_made_or_changed_over_the_port_at_home() {
+    let why = talia_native_client::webhook::UNENCRYPTED;
+    let mut runtime = scene_timed("scheduled-webhook-at-home", goes_on);
+    settle(&mut runtime);
+    assert!(said(&runtime).contains(why));
+    assert!(said(&runtime).contains("The URL is not shown over the local network."));
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(true));
+    click(&mut runtime, "task-form-at-time");
+    assert!(!said(&runtime).contains(why));
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(false));
+}
+
 #[test]
 fn a_tasks_thread_opens_from_its_row() {
     let mut runtime = shown();
