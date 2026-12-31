@@ -159,6 +159,7 @@ pub mod project_setup;
 pub mod prompt_history;
 pub mod provider_models;
 pub mod providers;
+mod proxy;
 pub mod publish;
 pub mod pull_artifacts;
 pub mod pull_ask;

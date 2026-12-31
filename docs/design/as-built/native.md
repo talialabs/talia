@@ -28,7 +28,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said ("Videos and sounds") | `app/src/player_view.rs`, `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | A picture in a message | alone in its paragraph the toolkit draws it; any other stands in its line, several without words side by side. Its room is there before it is: by the size the server sends with an answer (`mediaSizes`), or the one it had when it was last shown (`app/src/app/shapes.rs`), else 16:9. One that is gone is a box in its place, also while it is asked for again each time its row comes back | `app/src/media.rs` (`inline`, `Bare`), `app/src/media/lined.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
-| `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| `https` servers | the system's certificates and proxy, hosted pairing links | `client/src/transport.rs`, `proxy.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
 | Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
@@ -5884,6 +5884,14 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
   told as lost would end a later turn. What ssh, a tunnel or the network already has cannot be called back.
 - Small writes go out at once (`TCP_NODELAY` in `transport.rs`, as a browser's and the server's do). Held back, each waits until the
   server has got the one before, so a terminal's `Ack`s let one piece of output through for each round trip.
+- The computer's proxy (`proxy.rs`, called by `transport.rs`) leads to `https` and `wss` addresses outside; the web app has it from
+  its browser. Linux asks the desktop (portal `ProxyResolver`, which also runs PAC scripts), else `https_proxy`, `all_proxy` and
+  `no_proxy` count; a Mac's settings are read with `scutil`, its PAC scripts are not run. It is told a name and a port (`CONNECT` or SOCKS 5),
+  and the machine's certificate is checked behind it.
+  - Never by it: this computer, a network at home, Tailscale, names without a dot, `.local`, plain `http`, and SSH. So that a name of a
+    machine at home stays direct, it is looked up here first (1 s at most), which a browser with a proxy does not do.
+  - Nothing goes around a proxy that is set and refuses or is away, unless the desktop itself names `direct://` after it.
+  - Only a name and a password are given to it (Basic, from the address in the variable), no Kerberos or NTLM.
 - For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
   of it may be on its way.
 - A server that tells of a freeze (`lastEventLoopStall`, five seconds or more) is warned of once (`client/src/freeze.rs`).
