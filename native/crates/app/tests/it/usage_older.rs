@@ -115,7 +115,7 @@ fn a_server_that_knows_nothing_yet_is_not_said_to_have_no_usage() {
 fn a_refused_first_question_is_no_failure() {
     let mut runtime = opened();
     here(&mut runtime, |main| {
-        refuse(main, "Unknown", "No such field.")
+        refuse(main, "UsageReadError", "The saved answer cannot be read.")
     });
     assert_eq!(steps(main_of(&runtime)), ["saved", "now"]);
     assert!(main_of(&runtime).usage.problem().is_none());
@@ -238,7 +238,7 @@ fn an_answer_for_the_period_before_is_dropped() {
     assert_eq!(steps(main_of(&runtime)).len(), 3);
     // A new period that cannot be read has no figures: those shown were of another.
     for _ in 0..2 {
-        here(&mut runtime, |main| refuse(main, "Failed", "No."));
+        here(&mut runtime, |main| refuse(main, "UsageReadError", "No."));
     }
     assert!(runtime.state.usage_together().totals.is_none());
 }
