@@ -17,7 +17,9 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
 use rune::{App as Host, AppSpec, Color, Cx, El, Icon, Tx, col, el, row, text};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
+use talia_native_parts::badge::{self, Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::keys::Keys;
 use talia_native_parts::list::{Line, Moves, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::news::comes_and_goes;
@@ -57,6 +59,8 @@ enum Shown {
     Surface,
     /// Every kind and size of a button.
     Buttons,
+    /// Every kind and size of a badge, and the keys.
+    Badges,
     /// One part alone, for its picture.
     Piece,
 }
@@ -490,6 +494,50 @@ fn buttons(paint: Paint<'_>) -> El {
         .child(line().children(squares))
 }
 
+/// Each badge in its three sizes, with an icon and as a count, and the keys of both systems.
+fn badges(paint: Paint<'_>) -> El {
+    let line = || row().gap(8.0).items_center();
+    let named = |name| text(name).font(SMALL).color(paint.muted).w(120.0);
+    let kinds = [
+        ("plain", "Draft", Tone::Plain),
+        ("outline", "Private", Tone::Outline),
+        ("of", "Failed", Tone::Of(paint.red)),
+        (
+            "label",
+            "good first issue",
+            Tone::Label(Some(color("#c02060"))),
+        ),
+    ];
+    let kinds = kinds.map(|(name, words, tone)| {
+        let one = Badge::new(words).tone(tone);
+        let sizes = [badge::Size::Small, badge::Size::Default, badge::Size::Large];
+        line()
+            .child(named(name))
+            .children(sizes.map(|size| one.clone().size(size).build(paint)))
+            .child(one.icon(&CHEVRON).build(paint))
+            .children(["1", "128"].map(|count| Badge::new(count).tone(tone).build(paint)))
+    });
+    let long = "A label with a name too long to stand whole in a row";
+    let long = Badge::new(long).tone(Tone::Label(Some(color("#1b4ed8"))));
+    let bindings: [&[&str]; 5] = [
+        &["⇧", "⌘", "N"],
+        &["⌘", "Enter"],
+        &["Ctrl", "Shift", "N"],
+        &["Ctrl", "+"],
+        &["Esc"],
+    ];
+    let floats = bindings.map(|caps| Keys::new(caps.iter().copied()).build(paint));
+    let alone = bindings.map(|caps| Keys::new(caps.iter().copied()).alone().build(paint));
+    let keys = |name, keys: [El; 5]| line().gap(16.0).child(named(name)).children(keys);
+    col()
+        .padding(16.0)
+        .gap(10.0)
+        .children(kinds)
+        .child(line().child(named("long")).child(long.build(paint)))
+        .child(keys("keys", floats))
+        .child(keys("keys alone", alone))
+}
+
 fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
     page.news.begin();
     let window = col().w_full().h_full().fill(page.paint().ground);
@@ -500,6 +548,7 @@ fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
         Shown::Lines => window.child(lines(page)),
         Shown::Surface => window.child(surface(page, cx)),
         Shown::Buttons => window.child(buttons(page.paint())),
+        Shown::Badges => window.child(badges(page.paint())),
         Shown::Piece => window.child(states::view(page)),
     };
     page.news.window(window)
@@ -522,6 +571,7 @@ fn host(dark: bool, threads: Value, switches: Value, messages: Value) -> Host<Ga
             }),
             ("lines", |page| page.shown = Shown::Lines),
             ("buttons", |page| page.shown = Shown::Buttons),
+            ("badges", |page| page.shown = Shown::Badges),
         ],
         poll: Some(|page, _, _| {
             page.news.over();
@@ -694,7 +744,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 Shown::Switches => page.on = scene_switches(&before),
                 Shown::Messages => page.messages = strings(&before["shown"]),
                 Shown::Surface => page.face = face(&before["content"]),
-                Shown::Lines | Shown::Buttons | Shown::Piece => {}
+                Shown::Lines | Shown::Buttons | Shown::Badges | Shown::Piece => {}
             }
         });
         rest(&mut stepper)?;
@@ -725,7 +775,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
             }
             Shown::Messages => page.tell(strings(&step["shown"]), tx),
             Shown::Surface => page.fill(face(&step["content"]), tx),
-            Shown::Switches | Shown::Lines | Shown::Buttons | Shown::Piece => {}
+            Shown::Switches | Shown::Lines | Shown::Buttons | Shown::Badges | Shown::Piece => {}
         });
         before = step.clone();
         before["switches"] = scene["switches"].clone();

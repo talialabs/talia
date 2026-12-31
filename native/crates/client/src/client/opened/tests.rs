@@ -320,6 +320,62 @@ async fn a_thread_loaded_ahead_is_there_when_it_is_opened_and_not_asked_for_agai
     assert!(matches!(ended, Ended::Closed));
 }
 
+/// The next frames of the server's, until one ends this request.
+async fn let_go(server: &mut Server, request: &str) {
+    while let Some(Ok(frame)) = server.next().await {
+        let said: Value = serde_json::from_str(&frame.into_text().unwrap()).unwrap();
+        if said["_tag"] == "Interrupt" && said["requestId"] == request {
+            return;
+        }
+    }
+    panic!("{request} goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_thread_loaded_ahead_brings_is_counted_until_somebody_opens_it() {
+    let (mut worker, actions, _said) = worker();
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    let ahead = |ids: &[&str]| Action::Ahead(ids.iter().map(ToString::to_string).collect());
+    let size = |request: &str, values: &Value| {
+        let frame = json!({"_tag": "Chunk", "requestId": request, "values": values});
+        frame.to_string().len() as u64
+    };
+    actions.send(ahead(&["t"])).unwrap();
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        let (request, _) = asked(&mut server, THREAD).await;
+        let values = json!([snapshot()]);
+        chunk(&mut server, &request, values.clone()).await;
+        let one = size(&request, &values);
+        let brought = |all: u64, threads: &[(&str, u64)]| Brought {
+            all,
+            threads: { threads.iter() }
+                .map(|(id, bytes)| ((*id).to_owned(), *bytes))
+                .collect(),
+        };
+        let first = brought(one, &[("t", one)]);
+        view.wait_for(|view| view.brought == first).await.unwrap();
+        // It is let go, and what was on its way still arrives.
+        actions.send(ahead(&[])).unwrap();
+        let_go(&mut server, &request).await;
+        chunk(&mut server, &request, values.clone()).await;
+        let rest = brought(2 * one, &[]);
+        view.wait_for(|view| view.brought == rest).await.unwrap();
+        // The next one is opened while it comes: from then on it is no more than any open one.
+        actions.send(ahead(&["u"])).unwrap();
+        let (request, _) = asked(&mut server, THREAD).await;
+        actions.send(Action::Open(Some("u".to_owned()))).unwrap();
+        view.wait_for(|view| view.thread.is_some()).await.unwrap();
+        chunk(&mut server, &request, values).await;
+        let loaded = |view: &View| view.thread.as_ref().is_some_and(|thread| thread.loaded);
+        view.wait_for(loaded).await.unwrap();
+        assert_eq!(view.borrow().brought, rest);
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
+}
+
 /// A client with a copy of the thread, which had 12 as its last number, by the release "one".
 async fn kept(folder: &std::path::Path) -> Session {
     let store = Store::new(folder);
