@@ -77,6 +77,8 @@ pub(super) enum Failure {
     Unreachable,
     #[error("The sign-in service did not answer in time. Try again.")]
     Silent,
+    #[error("{0}")]
+    Proxy(String),
     #[error("The sign-in service refused: {0}")]
     Refused(String),
     /// It says nothing about what it was asked.
@@ -96,6 +98,7 @@ impl Failure {
         let service = Stop::at(Hop::Service);
         match self {
             Self::Unreachable | Self::Silent => service.class(Class::Unreachable),
+            Self::Proxy(_) => Stop::by_a_proxy(),
             Self::Refused(_) | Self::Failing(_) | Self::Unreadable => service,
             Self::Ended => service.class(Class::Authentication),
             Self::Late | Self::Denied | Self::NoPort | Self::Unkept(_) => Stop::at(Hop::Device),
@@ -104,7 +107,10 @@ impl Failure {
 
     /// Whether the sign-in service does not answer, or is itself broken.
     pub(super) fn is_outage(&self) -> bool {
-        matches!(self, Self::Unreachable | Self::Silent | Self::Failing(_))
+        matches!(
+            self,
+            Self::Unreachable | Self::Silent | Self::Proxy(_) | Self::Failing(_)
+        )
     }
 }
 
@@ -113,6 +119,7 @@ impl From<NoAnswer> for Failure {
         match error {
             NoAnswer::Unreachable(_) => Self::Unreachable,
             NoAnswer::Silent => Self::Silent,
+            NoAnswer::Proxy(why) => Self::Proxy(why),
         }
     }
 }

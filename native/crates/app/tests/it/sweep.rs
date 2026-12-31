@@ -334,7 +334,11 @@ fn a_pull_over_rows_of_two_servers_goes_to_each_and_one_undo_takes_it_back() {
     pair_both(&store, &link_a, &link_b);
     let mut runtime = started(&store);
     let both = |runtime: &Runtime<App>| {
-        ["one", "two"].map(|id| runtime.find(&format!("{id}/card/row-settle")).is_some())
+        ["one", "two"].map(|id| {
+            runtime
+                .find(&format!("{id}/card/row-buttons/row-settle"))
+                .is_some()
+        })
     };
     until(&mut runtime, "both servers' threads", |runtime| {
         both(runtime) == [true; 2]

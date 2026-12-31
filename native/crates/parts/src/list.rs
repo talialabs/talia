@@ -672,10 +672,52 @@ pub fn over(part: El) -> El {
 }
 
 /// What stands where the buttons come, and makes way for them.
+///
+/// It follows the nearest element above it that knows the pointer, and one with a `hover_fill` of
+/// its own is such an element: there this stays, under the button, as soon as the pointer is on a
+/// button beside it. The ground of what holds it is therefore a `group_fill`.
 #[must_use]
 pub fn under(part: El) -> El {
     part.group_opacity(1.0, 0.0)
         .group_motion(even(USUAL), even(USUAL))
+}
+
+/// When a line is seen as it is under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointed {
+    /// With the pointer on its row, or the keyboard in it.
+    Pointer,
+    /// Also without: its menu is open.
+    Always,
+    Never,
+}
+
+/// A line whose buttons need more room than what they take the place of: `rest`, and in its place
+/// `pointed`, the same line with the buttons in it, where a long name ends before them. Nothing
+/// lies over a word, and the height stays.
+#[must_use]
+pub fn either(rest: El, pointed: El, when: Pointed) -> El {
+    let pointed = pointed.absolute(0.0, 0.0).w_full();
+    let rest = rest.w_full();
+    // What is pressed is always the line that has the buttons: it lies on top, seen or not. It is never
+    // inert, or a button that is held would lose its press when the line changes under it, and the
+    // keyboard would leave it.
+    // The box is around it: what is inert itself does not hear that the pointer is on the row.
+    let rest = el().w_full().child(rest.inert()).a11y_hidden();
+    let (rest, pointed) = match when {
+        Pointed::Pointer => (at_once(under(rest)), at_once(over(pointed))),
+        Pointed::Always => (rest.opacity(0.0), pointed),
+        Pointed::Never => (rest, pointed.opacity(0.0)),
+    };
+    el().w_full().child(rest).child(pointed)
+}
+
+/// The same line while it has no buttons. What is in it keeps its place in the tree, as the field of
+/// a title and the mark of a pinned thread.
+#[must_use]
+pub fn alone(line: El) -> El {
+    // Second, as in `either`: a key would do the same, but stand in the path of all that is in the line.
+    el().w_full().child(el()).child(line.w_full())
 }
 
 /// `part`, which changes with the pointer on its row at once instead of fading.

@@ -62,6 +62,7 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, may: bool, dark: bo
     };
     let moves = app.rows.place((0..end).map(line), how);
     let list = app.rows.viewport(col().key("thread-list"), [LIST_INSET; 2]);
+    let list = app.low_limit_room.hears_scrolling(list);
     let list = if moves {
         list.animated_changes()
     } else {

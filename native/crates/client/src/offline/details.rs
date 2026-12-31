@@ -210,6 +210,10 @@ fn steps(host: &str, failure: &Failure) -> Vec<String> {
         }
         Cause::Ssh(how) => over_ssh(host, how),
         Cause::NoNetwork => over_ssh(host, OverSsh::NoNetwork),
+        Cause::Proxy => vec![
+            "Check the proxy in this device's network settings, and the variables https_proxy and all_proxy that talia was started with.".to_owned(),
+            format!("If this device reaches {host} without a proxy, leave its address out of the proxy (no_proxy)."),
+        ],
         Cause::NoInternet => vec![
             "See whether a page opens in the browser. If none does, look at the Wi-Fi or the router.".to_owned(),
             "Some networks want a sign-in in the browser first.".to_owned(),
