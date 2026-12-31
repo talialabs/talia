@@ -1,0 +1,1 @@
+query PullRequestRequiredChecks($owner:String!$name:String!$ref:String!$after:String){rateLimit{cost} repository(owner:$owner name:$name){ref(qualifiedName:$ref){refUpdateRule{requiredStatusCheckContexts}rules(first:100 after:$after){nodes{parameters{__typename...on RequiredStatusChecksParameters{requiredStatusChecks{context}}}}pageInfo{hasNextPage endCursor}}}}}

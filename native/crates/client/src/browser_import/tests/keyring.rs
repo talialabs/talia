@@ -47,6 +47,8 @@ struct Keyring {
     /// None: it refuses to hand the password out.
     secret: Option<&'static str>,
     asked: Mutex<Vec<HashMap<String, String>>>,
+    /// The person has the question before them.
+    is_asking: AtomicBool,
 }
 
 struct Service(Arc<Keyring>);
@@ -122,7 +124,9 @@ impl Interface for Prompt {
         if self.0.answer == Answer::Yes {
             self.0.is_locked.store(false, Ordering::SeqCst);
         }
-        if self.0.answer != Answer::Leaves {
+        if self.0.answer == Answer::Leaves {
+            self.0.is_asking.store(true, Ordering::SeqCst);
+        } else {
             let is_dismissed = self.0.answer == Answer::No;
             let said = (is_dismissed, Value::Str(String::new()));
             // Before the call itself is answered, which is the harder order.
@@ -235,8 +239,7 @@ fn serve(bus: &Bus, keyring: &Arc<Keyring>) -> Serving {
     own.request_name("org.freedesktop.secrets", 0, CALL)
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
-    let leaves = keyring.answer == Answer::Leaves;
-    let is_over = Arc::clone(&stop);
+    let (is_over, keyring) = (Arc::clone(&stop), Arc::clone(keyring));
     let thread = std::thread::spawn(move || {
         while !is_over.load(Ordering::SeqCst) {
             let mut waiting = [PollSource::read(own.as_fd())];
@@ -244,8 +247,10 @@ fn serve(bus: &Bus, keyring: &Arc<Keyring>) -> Serving {
             let Ok(is_ready) = poll_until(&mut waiting, until) else {
                 return;
             };
-            // Nothing more was asked: the question is open, and it goes.
-            if (is_ready && own.pump_incoming().is_err()) || (leaves && !is_ready) {
+            // The question is open and nothing more is asked: it goes. By the question and not by
+            // the silence alone, which on a busy computer is there before anything was asked.
+            let leaves = !is_ready && keyring.is_asking.load(Ordering::SeqCst);
+            if (is_ready && own.pump_incoming().is_err()) || leaves {
                 return;
             }
         }
@@ -266,6 +271,7 @@ fn a_password_comes_from_the_keyring_as_upstreams_helper_gets_it() {
         answer,
         secret,
         asked: Mutex::default(),
+        is_asking: AtomicBool::new(false),
     };
     let some = Some("made-up \t\n");
     let cases = [

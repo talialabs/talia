@@ -70,6 +70,7 @@ mod readings;
 mod rebase;
 mod remote;
 mod repository;
+mod required;
 mod routing;
 mod scope;
 mod settlement;

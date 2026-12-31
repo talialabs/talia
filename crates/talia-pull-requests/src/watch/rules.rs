@@ -14,6 +14,10 @@ pub(crate) const WAKE_LIMIT: u64 = 10;
 /// How long a head may go without any check before the agent is told none
 /// reported.
 pub(crate) const NO_CHECKS_MS: i64 = 15 * 60_000;
+/// Stands in `checksAwaitedSince` once a head's thread was told that a required
+/// check never reported, and stays until a push starts anew. It is before 1970,
+/// which no wait begins at: a test's clock may stand at 0.
+pub(crate) const MISSING_TOLD: &str = "1969-12-31T23:59:59.999Z";
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +82,10 @@ pub(crate) struct Detail {
     pub merge_commit_sha: Option<String>,
     #[serde(default)]
     pub merged_by: Option<Author>,
+    /// Checks the base branch requires that the head does not list yet. Only
+    /// the watch's read of GitHub says this.
+    #[serde(default)]
+    pub missing_required_checks: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -113,6 +121,7 @@ pub(crate) enum Change {
     ChecksAwaitingApproval(Vec<Check>),
     Remarks(Vec<Remark>),
     NoChecks { minutes: i64 },
+    RequiredMissing { names: Vec<String>, minutes: i64 },
     Conflicting,
     NeedsRebase,
     MergeQueueRemoved { reason: Option<String> },
@@ -127,6 +136,7 @@ impl Change {
             Self::ChecksAwaitingApproval(_) => "checks-awaiting-approval",
             Self::Remarks(_) => "remarks",
             Self::NoChecks { .. } => "no-checks",
+            Self::RequiredMissing { .. } => "checks-missing",
             Self::Conflicting => "conflicting",
             Self::NeedsRebase => "needs-rebase",
             Self::MergeQueueRemoved { .. } => "merge-queue-removed",
@@ -194,6 +204,15 @@ fn millis(text: &str) -> Option<i64> {
     DateTimeUtc::parse(text).map(DateTimeUtc::millis)
 }
 
+fn at(millis: i64) -> Option<String> {
+    DateTimeUtc::from_millis(millis).map(|at| at.to_string())
+}
+
+/// To the nearest whole one.
+fn minutes(millis: i64) -> i64 {
+    (millis + 30_000).div_euclid(60_000)
+}
+
 fn texts(list: &[TrimmedNonEmptyString]) -> Vec<String> {
     list.iter().map(|text| text.as_str().to_owned()).collect()
 }
@@ -224,6 +243,9 @@ pub(crate) fn evaluate(
     let baseline = flat(&watch.awaiting_baseline);
     let checks_baseline = baseline.is_some() && !head_moved;
     let watched_pending = flat(&watch.checks_pending);
+    // A host lists a check only once its job exists, so a required one that is
+    // not listed is still to come.
+    let missing = &detail.missing_required_checks;
 
     // Hosts can return no checks on read failure; preserve prior state.
     let carried = |list: Vec<String>| if head_moved { Vec::new() } else { list };
@@ -328,13 +350,14 @@ pub(crate) fn evaluate(
         .copied()
         .filter(|c| c.required == Some(true))
         .collect();
-    let gate = if required.is_empty() {
+    let gate = if required.is_empty() && missing.is_empty() {
         &checks
     } else {
         &required
     };
-    let passed_now =
-        awaiting_approval.is_empty() && gate.iter().all(|c| c.status != "pending" && !failed(c));
+    let passed_now = awaiting_approval.is_empty()
+        && missing.is_empty()
+        && gate.iter().all(|c| c.status != "pending" && !failed(c));
     if !checks.is_empty() && !(unread && passed_now) {
         let gate_names: Vec<String> = gate.iter().map(|c| c.name.clone()).collect();
         // A pass told on this head stays told through reruns until a gate check
@@ -362,6 +385,7 @@ pub(crate) fn evaluate(
         };
         let settled = failing.is_empty()
             && awaiting_approval.is_empty()
+            && missing.is_empty()
             && checks.iter().all(|c| c.status != "pending");
         owed_checks = owed.clone();
         if passed_now && (told.is_empty() || gate_grew) {
@@ -400,6 +424,7 @@ pub(crate) fn evaluate(
                 .iter()
                 .any(|name| !failed_checks.contains(name));
             let running = unread
+                || !missing.is_empty()
                 || !awaiting_approval.is_empty()
                 || checks
                     .iter()
@@ -443,26 +468,61 @@ pub(crate) fn evaluate(
     // waits, but running out of time is news only where a host always reports
     // checks: elsewhere an empty list can mean there are none.
     let awaited_before = if head_moved || baseline == Some(Baseline::All) {
-        DateTimeUtc::from_millis(now).map(|at| at.to_string())
+        at(now)
     } else {
         flat(&watch.checks_awaited_since)
     };
-    let mut checks_awaited_since = awaited_before.filter(|_| checks.is_empty());
-    let awaited_ms = checks_awaited_since
-        .as_deref()
-        .and_then(millis)
-        .map_or(0, |since| now - since);
-    if !unread && awaited_ms >= NO_CHECKS_MS {
-        if detail.capabilities.checks_always_report == Some(true) {
-            changes.push(Change::NoChecks {
-                minutes: (awaited_ms + 30_000).div_euclid(60_000),
-            });
+    let checks_awaited_since = if missing.is_empty() {
+        let mut since = awaited_before.filter(|since| checks.is_empty() && since != MISSING_TOLD);
+        let awaited_ms = since
+            .as_deref()
+            .and_then(millis)
+            .map_or(0, |since| now - since);
+        if !unread && awaited_ms >= NO_CHECKS_MS {
+            if detail.capabilities.checks_always_report == Some(true) {
+                changes.push(Change::NoChecks {
+                    minutes: minutes(awaited_ms),
+                });
+            }
+            since = None;
+            checks_pending = false;
+        } else if since.is_some() {
+            checks_pending = true;
         }
-        checks_awaited_since = None;
-        checks_pending = false;
-    } else if checks_awaited_since.is_some() {
-        checks_pending = true;
-    }
+        since
+    } else {
+        // Nothing runs that a missing check could be waiting for. A run that
+        // waits for approval may well be what it waits for.
+        let quiet = !unread
+            && awaiting_approval.is_empty()
+            && checks
+                .iter()
+                .all(|c| !matches!(c.status.as_str(), "pending" | "action-required"));
+        if awaited_before.as_deref() == Some(MISSING_TOLD) {
+            checks_pending &= !quiet;
+            awaited_before
+        } else if !quiet {
+            // The wait for it starts when the last of the others has finished.
+            None
+        } else {
+            let since = awaited_before.or_else(|| at(now));
+            let awaited_ms = since
+                .as_deref()
+                .and_then(millis)
+                .map_or(0, |since| now - since);
+            if awaited_ms >= NO_CHECKS_MS {
+                changes.push(Change::RequiredMissing {
+                    names: missing.clone(),
+                    minutes: minutes(awaited_ms),
+                });
+                checks_pending = false;
+                Some(MISSING_TOLD.to_owned())
+            } else {
+                checks_pending = true;
+                since
+            }
+        }
+    };
 
     let own = detail
         .viewer

@@ -28,6 +28,7 @@ use super::players::{self, Shelf};
 use super::tab_player::is_of_tab;
 use super::{Main, PaneId, settings};
 
+pub(crate) use ahead::{sent_when_near, when_near};
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
 
 /// Pictures this far to each side are got with the one that is shown.
@@ -199,6 +200,12 @@ pub struct Seen {
     first: Option<(String, usize)>,
     /// The rows on the screen when it was last looked for what is ahead.
     looked: Range<usize>,
+    /// How the conversation is scrolled, for what is ahead.
+    scrolled: ahead::Scrolled,
+    /// Pictures that came onto the screen and wait for room on the line.
+    held: HashSet<String>,
+    /// What is near the screen with pictures that may not have been asked for.
+    near: ahead::Near,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -930,16 +937,21 @@ impl Main {
 
     /// The same for an answer of the thread or of what stands `beside` it.
     pub fn want_answer_media_of(&mut self, beside: Option<&str>, item: &str) {
-        self.want_named(beside, item, true);
+        self.want_named(beside, item, true, true);
+    }
+
+    /// Only its pictures, while it is not yet in sight: a video or a sound is got once it is.
+    pub(crate) fn want_answer_pictures_of(&mut self, beside: Option<&str>, item: &str) {
+        self.want_named(beside, item, true, false);
     }
 
     /// Only its videos and sounds, while it is still being said: they are players already, and
     /// its pictures are asked for once it has been.
     pub(crate) fn want_players_of(&mut self, beside: Option<&str>, item: &str) {
-        self.want_named(beside, item, false);
+        self.want_named(beside, item, false, true);
     }
 
-    fn want_named(&mut self, beside: Option<&str>, item: &str, pictures_too: bool) {
+    fn want_named(&mut self, beside: Option<&str>, item: &str, pictures: bool, players: bool) {
         let Some(thread) = self.view_of(beside) else {
             return;
         };
@@ -955,19 +967,19 @@ impl Main {
         };
         let cwd = self.folder_of(beside);
         for source in named_by(text) {
-            match pictures::media(&source) {
-                Some(Media::Video | Media::Audio) => {
+            if let Some(Media::Video | Media::Audio) = pictures::media(&source) {
+                if players {
                     self.want_played(beside, &source, cwd.as_deref());
                 }
-                _ if pictures_too && pictured(&source, cwd.as_deref()) => {
-                    let key = kept(beside, &source);
-                    let origin = Origin::Named {
-                        item: String::new(),
-                        source,
-                    };
+            } else if pictures && pictured(&source, cwd.as_deref()) {
+                let key = kept(beside, &source);
+                let origin = Origin::Named {
+                    item: String::new(),
+                    source,
+                };
+                if !self.holds_back(beside, &key) {
                     self.want_picture(beside, key, origin);
                 }
-                _ => {}
             }
         }
     }
@@ -1175,7 +1187,9 @@ impl Main {
     pub(crate) fn want_pictures(&mut self, beside: Option<&str>, entries: &[Entry]) {
         for entry in entries {
             let key = kept(beside, &tool_key(&entry.origin));
-            self.want_picture(beside, key, entry.origin.clone());
+            if !self.holds_back(beside, &key) {
+                self.want_picture(beside, key, entry.origin.clone());
+            }
         }
     }
 
@@ -1187,10 +1201,14 @@ impl Main {
         }
     }
 
-    /// The same for a tool call's.
+    /// The same for a tool call's. Like [`Self::want_tool_media_of`] they wait for no room: an
+    /// opened step is no row that a waiting one is found by.
     pub(crate) fn retry_tool_media(&mut self, beside: Option<&str>, item: &str) {
         let entries = self.tool_pictures(beside, item);
-        self.retry_pictures(beside, &entries);
+        let keys = entries.iter().map(|entry| tool_key(&entry.origin));
+        if self.forget_failed(beside, keys) {
+            self.want_tool_media_of(beside, item);
+        }
     }
 
     /// The same for what an answer names. A picture the web app mounts anew is asked for again;
@@ -1373,6 +1391,8 @@ impl Main {
         self.seen.rooms.clear();
         self.seen.coming.clear();
         self.seen.ahead.clear();
+        self.seen.held.clear();
+        self.seen.scrolled = ahead::Scrolled::default();
         self.seen.first = None;
     }
 

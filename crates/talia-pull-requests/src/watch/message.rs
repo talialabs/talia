@@ -99,6 +99,19 @@ fn change_lines(change: &Change, base: &str, commit: &str) -> Vec<String> {
         Change::NoChecks { minutes } => vec![format!(
             "- No checks have reported{commit} after {minutes} minutes. None may be configured to run on this change."
         )],
+        Change::RequiredMissing { names, minutes } => {
+            let has = if names.len() == 1 {
+                "check has"
+            } else {
+                "checks have"
+            };
+            headed(
+                format!(
+                    "- Required {has} not reported{commit}, and no check has been running for {minutes} minutes. A check may have been renamed, or its workflow skipped:"
+                ),
+                listed(names, |name| format!("  - {name}")),
+            )
+        }
         Change::NeedsRebase => vec![format!("- The branch requires a rebase onto {base}.")],
         Change::Conflicting => vec![format!("- The branch now conflicts with {base}.")],
         Change::MergeQueueRemoved { reason } => {
@@ -121,6 +134,7 @@ fn summed(kind: &str) -> &'static str {
         "checks-awaiting-approval" => "checks await approval",
         "remarks" => "new comments",
         "no-checks" => "no checks reported",
+        "checks-missing" => "required check missing",
         "conflicting" => "merge conflict",
         "needs-rebase" => "rebase required",
         _ => "removed from merge queue",

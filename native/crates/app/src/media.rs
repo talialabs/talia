@@ -75,11 +75,17 @@ pub(crate) fn in_sight(
 }
 
 /// The pictures of a sent message, or one that is shown apart from it: got once `shown` is
-/// seen.
-pub(crate) fn sent_in_sight(main: &Main, shown: El, ids: Vec<String>) -> El {
+/// seen. `beside` names the side chat or subagent that shows it, none in the conversation.
+pub(crate) fn sent_in_sight(main: &Main, shown: El, beside: Option<&str>, ids: Vec<String>) -> El {
     let names: Vec<_> = ids.iter().map(|id| viewer::attached_key(id)).collect();
+    // The margin is measured in the conversation's list only.
+    let shown = match beside {
+        None => viewer::sent_when_near(main, shown, &ids),
+        Some(_) => shown,
+    };
+    let beside = beside.map(str::to_owned);
     in_sight(main, shown, names, move |main| {
-        main.want_sent_pictures(&ids);
+        main.want_sent_pictures(beside.as_deref(), &ids);
     })
 }
 
@@ -91,7 +97,7 @@ pub fn above(
     loaded: &HashMap<String, Loaded>,
     item: &str,
     all: bool,
-    main: &Main,
+    (main, beside): (&Main, Option<&str>),
     player: impl Fn(&Attached, f32) -> El,
 ) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
@@ -114,7 +120,7 @@ pub fn above(
         }
     };
     let ids: Vec<String> = pictures.iter().map(|one| one.id.clone()).collect();
-    let shown = shown.map(|shown| sent_in_sight(main, shown, ids));
+    let shown = shown.map(|shown| sent_in_sight(main, shown, beside, ids));
     let folds = files.len() > FOLD_AT;
     let first = if folds && !all {
         FOLD_AT - 1
@@ -630,6 +636,8 @@ pub fn strip(look: &Look, pictures: &[Looked], main: &Main, beside: Option<&str>
     let name = name.map(|name| viewer::kept(beside.as_deref(), &format!("strip:{name}")));
     let names: Vec<String> = name.into_iter().collect();
     let want = move |main: &mut Main| main.want_pictures(beside.as_deref(), &entries);
+    let near = names.first().cloned().unwrap_or_default();
+    let pictures = viewer::when_near(main, pictures, near, want.clone());
     let pictures = in_sight(main, pictures, names, want);
     col().pb(8.0).child(pictures)
 }

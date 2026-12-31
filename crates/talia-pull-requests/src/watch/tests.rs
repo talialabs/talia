@@ -71,6 +71,7 @@ fn named(change: &Change) -> Value {
             json!([change.kind(), ids])
         }
         Change::NoChecks { minutes } => json!([change.kind(), minutes]),
+        Change::RequiredMissing { names, minutes } => json!([change.kind(), names, minutes]),
         Change::MergeQueueRemoved { reason } => json!([change.kind(), reason]),
         Change::Conflicting | Change::NeedsRebase => json!([change.kind()]),
     }

@@ -372,7 +372,7 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
 
 /// The attachments that were asked for, in their order. A project's own icon is asked for with the
 /// same method.
-fn pictures_asked(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn pictures_asked(runtime: &Runtime<App>) -> Vec<String> {
     let asked = actions(runtime).iter().filter_map(|action| match action {
         Action::Call { call, .. } if call.method == "assets.createUrl" => {
             let id = call.payload["resource"]["attachmentId"].as_str();

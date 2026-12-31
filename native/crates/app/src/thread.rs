@@ -345,8 +345,12 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             let quote = { app.main_with_mut(pane) }
                 .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
             // The pictures ahead are others now, and mostly nothing looks around after a scroll.
-            let on = { app.main_with_mut(pane) }
-                .and_then(|main| main.in_pane(pane, |main| main.sees_other_rows()));
+            let on = { app.main_with_mut(pane) }.and_then(|main| {
+                main.in_pane(pane, |main| {
+                    let began = main.pictures_scrolled(&at, by_hand, now);
+                    began || main.sees_other_rows()
+                })
+            });
             if on.unwrap_or(false) {
                 tx.request_poll();
             }
