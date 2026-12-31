@@ -369,8 +369,14 @@ fn a_connection_that_died_in_a_sleep_is_made_again_without_a_press() {
     let (machines, mut runtime, id) = unasked();
     // Longer than the client waits for its own answer after a sleep.
     runtime.state.ssh.silence = Some(Duration::from_secs(3));
+    // A message from before that is still on its way would count as a sign of life.
+    until(&mut runtime, "the machine's first messages", |runtime| {
+        let shell = runtime.state.main().map(|main| &main.view.shell);
+        shell.is_some_and(|shell| shell.loaded && !shell.copied)
+    });
     let tries = machines.sign_ins();
     machines.goes_silent("all");
+    some_frames(&mut runtime);
     runtime.state.woke(Wake::Slept);
     until(&mut runtime, "the end", |runtime| {
         !runtime.state.ssh.linked(&id)
