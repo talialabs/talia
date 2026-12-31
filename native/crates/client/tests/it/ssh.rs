@@ -300,6 +300,18 @@ fn ssh_is_told_to_do_nothing_but_what_is_asked_of_it() {
     ));
 }
 
+/// A Mac's `sh` is bash, which tells of a program that was killed unless it is waited for.
+#[test]
+fn the_question_s_script_adds_no_words_to_those_of_ssh() {
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]], "shell": ["bash"] }));
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let wrong = connect(&scripted.options(), &target, |_, _| "wrong".to_owned());
+    let Err(SshError::SignIn(said)) = wrong else {
+        panic!("not refused");
+    };
+    assert_eq!(said, "devbox: Permission denied (publickey,password).");
+}
+
 /// Ended from outside, as `ssh` ends what it asked: the script takes its pipe with it.
 #[test]
 fn a_question_s_script_that_is_ended_leaves_nothing() {

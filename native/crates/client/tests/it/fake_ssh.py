@@ -109,7 +109,9 @@ def ask(words):
     with open(os.path.join(here, "asked"), "w") as file:
         file.write(os.path.dirname(os.environ["SSH_ASKPASS"]))
     script = subprocess.Popen(
-        [os.environ["SSH_ASKPASS"], words], stdout=write, pass_fds=(second,)
+        [*scenario.get("shell", []), os.environ["SSH_ASKPASS"], words],
+        stdout=write,
+        pass_fds=(second,),
     )
     os.close(write)
     os.close(second)

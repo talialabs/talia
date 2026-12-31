@@ -51,7 +51,8 @@ What gives access, and how it is kept in:
 - Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes
   through a pipe there. No answer is stored, logged or on a command line. `ssh` also leaves the
   script a second end of the pipe it reads the answer from, under a higher number: the script
-  closes those first, or a guard left behind keeps `ssh` waiting.
+  closes those first, or a guard left behind keeps `ssh` waiting. It also waits for the guard that it has killed: one
+  that had no processor yet holds the pipe until it has ended.
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is made again (below), so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody

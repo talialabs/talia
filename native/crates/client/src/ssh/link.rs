@@ -176,6 +176,9 @@ guard=$!
 IFS= read -r answer <&3 || answer=
 # A guard just started can lose any signal but this one.
 kill -9 "$guard" 2>/dev/null
+# Until it has ended: one that had no processor yet still holds the answer's pipe. Else bash, which
+# is a Mac's sh, also writes "Killed" among ssh's own words.
+wait "$guard" 2>/dev/null
 rm -rf "$q"
 printf '%s\n' "$answer"
 "#
