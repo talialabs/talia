@@ -120,3 +120,51 @@ async fn a_pairing_code_does_not_count_there_and_is_not_spent() {
     let answer = server.send(exchanging(&code, signed("elsewhere"))).await;
     token_of(&answer);
 }
+
+/// Whoever reads such a code on that network could be the first to use it.
+#[tokio::test]
+async fn a_code_is_made_there_only_for_the_key_of_whoever_asks() {
+    let server = Server::unscripted().await;
+    let phone = Phone::new();
+    let proof = phone.proof(&server, "in", TOKEN, None);
+    let asked = exchanging(&code(&server, &phone).await, Some(proof));
+    let token = token_of(&at_home(&server, asked).await);
+    let path = "/api/auth/pairing-token";
+    let shown = format!("DPoP {token}");
+    let asks = |id: &str, body: &Value| {
+        let proof = phone.proof(&server, id, ("POST", path), Some(&token));
+        post(
+            path,
+            body,
+            &[("authorization", shown.as_str()), ("dpop", proof.as_str())],
+        )
+    };
+    let for_anybody = [
+        json!({}),
+        json!({ "scopes": ["orchestration:read"] }),
+        json!({ "access": "read-only" }),
+        json!({ "access": "read-only", "purpose": "peer-link" }),
+        // It is not asked for there.
+        json!({ "access": "read-only", "purpose": "peer-link", "bindToSessionKey": true }),
+    ];
+    for (at, body) in for_anybody.iter().enumerate() {
+        let refused = at_home(&server, asks(&format!("home-{at}"), body)).await;
+        assert_eq!(refused.status, 403, "{body}: {}", refused.body);
+        let refused: Value = serde_json::from_str(&refused.body).unwrap();
+        assert_eq!(refused["_tag"], "TaliaUnencryptedError", "{body}");
+        let elsewhere = server.send(asks(&format!("elsewhere-{at}"), body)).await;
+        assert_eq!(elsewhere.status, 200, "{body}: {}", elsewhere.body);
+    }
+    let own = json!({ "bindToSessionKey": true });
+    let made = at_home(&server, asks("own", &own)).await;
+    assert_eq!(made.status, 200, "{}", made.body);
+    let made: Value = serde_json::from_str(&made.body).unwrap();
+    // Read along the way it is worth nothing.
+    let code = made["credential"].as_str().unwrap();
+    let another = Phone::called("another phone");
+    let proof = another.proof(&server, "read", TOKEN, None);
+    for proof in [None, Some(proof)] {
+        let answer = server.send(exchanging(code, proof)).await;
+        assert_eq!(answer.status, 401, "{}", answer.body);
+    }
+}

@@ -6,9 +6,9 @@
 
 use super::switch::{Facts, Known, NO_WRITE};
 
-const OFF: &str = "Open this server's port on the local network and Tailscale, only for devices \
-    signed in to the machine's Talia Connect account. They then connect without the tunnel. Nothing \
-    encrypts what is sent over the local network.";
+const OFF: &str = "Open this server's port on every private network that the machine is in: Wi-Fi, \
+    Tailscale, a company VPN, and each one that it joins later. Only devices signed in to its Talia \
+    Connect account get in, without the tunnel. Outside of Tailscale nothing encrypts what is sent.";
 const TURNS_ON: &str = "Turning on. The port opens once the machine has answered.";
 const TURNS_OFF: &str = "Turning off. Until the machine answers, its port may still be open.";
 const AWAY: &str = "No connection to the server: what it has now is not known, its port may be open \
@@ -18,6 +18,39 @@ const NOWHERE: &str = "On, but this machine has no address on a local network or
 const NO_ACCESS: &str = "Your session does not have permission to manage access.";
 /// So many addresses are named.
 const NAMED: usize = 3;
+
+/// What is known of the port, for the words on who can connect to the machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    Shut,
+    Open,
+    /// It may be open.
+    Unsure,
+}
+
+impl Port {
+    /// `away`: the machine was not heard since `known`. `wanted`: as in [`AtHome::of`]. `told`: it
+    /// named addresses for the devices of its account when it was last heard.
+    #[must_use]
+    pub fn of(known: &Known, away: bool, wanted: Option<bool>, told: bool) -> Self {
+        let is_on = match known {
+            Known::Read(state) => match state.account_devices_at_home {
+                Some(is_on) => is_on,
+                // It cannot open it.
+                None => return Self::Shut,
+            },
+            Known::Old => return Self::Shut,
+            Known::Unread | Known::Failed(_) if told => true,
+            Known::Unread | Known::Failed(_) => return Self::Unsure,
+        };
+        match wanted {
+            _ if is_on => Self::Open,
+            Some(true) => Self::Open,
+            _ if away => Self::Unsure,
+            _ => Self::Shut,
+        }
+    }
+}
 
 /// What the row shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,8 +75,8 @@ fn open_at(addresses: &[String]) -> String {
         more => format!(" and {more} more"),
     };
     format!(
-        "Open at {}{more}, only for devices signed in to the machine's Talia Connect account. \
-         Nothing encrypts what is sent over the local network.",
+        "Open at {}{more}, and on each private network that the machine joins, only for devices \
+         signed in to its Talia Connect account. Outside of Tailscale nothing encrypts what is sent.",
         named.join(", ")
     )
 }
@@ -54,20 +87,24 @@ impl AtHome {
     ///
     /// It is shown to somebody who is not signed in too, or in another account: they see that it is
     /// open, and can shut it.
+    ///
+    /// `told`: where the machine said that it is open when it was last heard. That counts where it
+    /// cannot be read how it stands.
     #[must_use]
-    pub fn of(facts: &Facts<'_>, wanted: Option<bool>) -> Option<Self> {
-        let Known::Read(state) = facts.known else {
-            return None;
+    pub fn of(facts: &Facts<'_>, wanted: Option<bool>, told: &[String]) -> Option<Self> {
+        let (is_on, addresses) = match facts.known {
+            Known::Read(state) if facts.may.read != Some(false) => {
+                let is_on = state.account_devices_at_home.filter(|_| state.is_on())?;
+                (is_on, state.home_addresses.as_deref().unwrap_or_default())
+            }
+            _ if told.is_empty() => return None,
+            _ => (true, told),
         };
-        let is_on = state.account_devices_at_home?;
-        if !state.is_on() || facts.may.read == Some(false) {
-            return None;
-        }
         let words = match wanted {
             Some(true) => TURNS_ON.to_owned(),
             Some(false) => TURNS_OFF.to_owned(),
             None if facts.away => AWAY.to_owned(),
-            None if is_on => open_at(state.home_addresses.as_deref().unwrap_or_default()),
+            None if is_on => open_at(addresses),
             None => OFF.to_owned(),
         };
         let busy = facts.doing.is_some() || wanted.is_some() || facts.away;
@@ -134,7 +171,7 @@ mod tests {
             ssh: None,
         };
         change(&mut facts);
-        AtHome::of(&facts, wanted)
+        AtHome::of(&facts, wanted, &[])
     }
 
     #[test]
@@ -169,6 +206,69 @@ mod tests {
         let many = words(json!(many));
         let named = "Open at 10.0.0.1:3773, 10.0.0.2:3773, 10.0.0.3:3773 and 2 more, only for";
         assert!(many.starts_with(named), "{many}");
+    }
+
+    #[test]
+    fn a_port_that_the_machine_told_of_can_be_shut_where_its_state_cannot_be_read() {
+        let told = ["http://192.168.1.20:3773".to_owned()];
+        let row = |known: &Known, may: May, told: &[String]| {
+            let facts = Facts {
+                known,
+                service: None,
+                may,
+                sign_in: &OUT,
+                waits: false,
+                doing: None,
+                failure: None,
+                unencrypted: None,
+                away: false,
+                own: true,
+                this_computer: false,
+                name: None,
+                ssh: None,
+            };
+            AtHome::of(&facts, None, told).map(|row| (row.on, row.ready))
+        };
+        let blind = May {
+            read: Some(false),
+            ..ALL
+        };
+        for known in [Known::Unread, Known::Failed("no".to_owned())] {
+            for may in [ALL, blind] {
+                assert_eq!(row(&known, may, &told), Some((true, true)));
+                assert_eq!(row(&known, may, &[]), None);
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_not_known_is_not_said_to_be_shut() {
+        let read = |at_home: Value| {
+            let mut state = state(&at_home, &json!([]));
+            if at_home.is_null() {
+                let fields = state.as_object_mut().expect("a state");
+                fields.remove("accountDevicesAtHome");
+            }
+            Known::Read(serde_json::from_value(state).expect("a state"))
+        };
+        let failed = || Known::Failed("no".to_owned());
+        for (known, away, wanted, told, port) in [
+            (Known::Unread, false, None, false, Port::Unsure),
+            (failed(), false, None, false, Port::Unsure),
+            (failed(), false, None, true, Port::Open),
+            (Known::Old, false, None, false, Port::Shut),
+            (read(Value::Null), true, None, false, Port::Shut),
+            (read(json!(false)), false, None, false, Port::Shut),
+            // The list is only heard at the start of a connection.
+            (read(json!(false)), false, None, true, Port::Shut),
+            (read(json!(false)), true, None, false, Port::Unsure),
+            (read(json!(false)), false, Some(true), false, Port::Open),
+            (read(json!(true)), false, None, false, Port::Open),
+            (read(json!(true)), false, Some(false), false, Port::Open),
+        ] {
+            let said = Port::of(&known, away, wanted, told);
+            assert_eq!(said, port, "{known:?} {away} {wanted:?} {told}");
+        }
     }
 
     #[test]

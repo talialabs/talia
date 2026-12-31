@@ -646,7 +646,9 @@ struct PairingCode {
     expires_at: DateTimeUtc,
 }
 
-/// Makes a code for another device, with no more scopes than the caller has.
+/// Makes a code for another device, with no more scopes than the caller has. At the port for the
+/// devices of the account at home only one for the caller's own key: any other would let in whoever
+/// reads it on that network first.
 async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "pairing_credential_issuance_failed";
     let session = service.check(&parts).await?;
@@ -655,6 +657,10 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         return Err(answer::malformed());
     }
     service.require(&session, Scope::AccessWrite)?;
+    let is_for_a_key = request.purpose.is_none() && request.bind_to_session_key.is_some();
+    if request::via_home(&parts) && !is_for_a_key {
+        return Err(service.refuse(&AuthError::CodeForAnybody, FAILED));
+    }
     if let Some(access) = request.access {
         for scope in links::scopes_of(access) {
             service.require_to_give(&session, scope)?;

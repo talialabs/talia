@@ -1095,6 +1095,7 @@ async fn the_yes_to_an_address_found_at_home_is_not_one_to_a_link() {
         origin: stage.there.machine.replace("127.0.0.1", "0.0.0.0"),
         tailscale: false,
         held: false,
+        account_only: false,
     };
     let home = Route::found(&found, &machine, &Yes::new(true));
     let there = connected(home, Vec::new(), Trust::default());

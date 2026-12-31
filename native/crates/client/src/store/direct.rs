@@ -246,6 +246,7 @@ mod tests {
                 origin: origin.to_owned(),
                 tailscale: false,
                 held: false,
+                account_only: false,
             },
             link: link.to_owned(),
             token: format!("made-up token {expires_at}").as_str().into(),

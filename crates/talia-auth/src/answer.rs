@@ -245,6 +245,13 @@ pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) ->
             };
             return json(StatusCode::FORBIDDEN, &refusal);
         }
+        AuthError::CodeForAnybody => {
+            let refusal = Refusal {
+                reason: None,
+                ..Refusal::new(random, "TaliaUnencryptedError", "unencrypted", "")
+            };
+            return json(StatusCode::FORBIDDEN, &refusal);
+        }
         AuthError::ScopeNotGranted => return invalid_request(random, "scope_not_granted"),
         AuthError::OwnSession => {
             let refusal = Refusal::new(

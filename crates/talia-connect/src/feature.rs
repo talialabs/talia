@@ -165,6 +165,7 @@ fn clients(
         afresh,
         outage: crate::outage::Question::default(),
         preferring: tokio::sync::Mutex::default(),
+        shuts: Arc::default(),
         home,
         here,
         service,

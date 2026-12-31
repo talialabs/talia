@@ -112,6 +112,8 @@ A request marked `ViaHome` (`talia-server`, `home.rs`) is taken only with a sess
 is bound to a key (`Verified::is_of_account`): 403 `TaliaAccountOnlyError` for a pairing code (which is not spent), a
 cookie, a bearer token, an agent's or a linked server's, and a renewal. The session itself stays good everywhere else. What
 goes on without the service gets in there too, under the rules below.
+A code is made there only for the key of the session that asks (`bindToSessionKey`); any other, also one for a link or an
+agent, is 403 `TaliaUnencryptedError`: nothing encrypts the way, so whoever reads it first could use it.
 
 ### While the account service is out (`outage.rs`)
 

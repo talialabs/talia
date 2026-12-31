@@ -451,7 +451,8 @@ fn let_in(runtime: &Runtime<App>) -> Option<(bool, bool)> {
 fn the_devices_of_the_account_are_let_in_at_home_by_a_switch_that_is_off_at_first() {
     let stage = Stage::new();
     // A server of before, or one that was told where to listen, does not say it.
-    let mut runtime = page(&stage, &ours(&stage));
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &ours(&stage));
     assert_eq!(let_in(&runtime), None);
     let state = |on: bool| {
         let mut state = ours(&stage);
@@ -462,7 +463,7 @@ fn the_devices_of_the_account_are_let_in_at_home_by_a_switch_that_is_off_at_firs
     };
     state_is(&mut runtime, &state(false));
     assert_eq!(let_in(&runtime), OFF);
-    assert!(shows(&runtime, "Nothing encrypts"));
+    assert!(shows(&runtime, "nothing encrypts") && shows(&runtime, "a company VPN"));
 
     let presses = |runtime: &Runtime<App>| -> Vec<bool> {
         let all = at_home(main_of(runtime)).into_iter();

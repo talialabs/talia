@@ -39,6 +39,9 @@ pub(crate) enum AuthError {
     /// It came to the port that is open at home for the devices of the account.
     #[error("only a device of the Talia Connect account gets in here")]
     AccountOnly,
+    /// Nothing encrypts the way there, and the code would let in whoever reads it first.
+    #[error("only a code for the key of whoever asks is made here")]
+    CodeForAnybody,
     #[error("a client cannot revoke its own session")]
     OwnSession,
     #[error(transparent)]
@@ -71,6 +74,7 @@ impl AuthError {
             Self::Waiting(_) => Some("the device waits for approval"),
             Self::ServiceIsThere => Some("Talia Connect can be reached"),
             Self::AccountOnly => Some("not a device of the account, at the port for those"),
+            Self::CodeForAnybody => Some("a code that is not for a key, at the port at home"),
             Self::WithoutService => Some("a session without Talia Connect cannot give access"),
             _ => None,
         }

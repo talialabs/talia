@@ -459,6 +459,7 @@ pub async fn learned_by(session: &Session, device: &DeviceKey, origin: &str) -> 
         origin: origin.to_owned(),
         tailscale: false,
         held: false,
+        account_only: false,
     };
     let yes = Yes::new(true);
     let teaching = by_key.asks_there(keys.trust(), &found, &yes).await;

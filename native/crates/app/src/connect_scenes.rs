@@ -69,6 +69,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-found", |app| routes_found(app, false)),
     ("connect-routes-found-dark", |app| routes_found(app, true)),
+    ("connect-routes-at-home", |app| routes_at_home(app, false)),
+    ("connect-routes-at-home-dark", |app| {
+        routes_at_home(app, true)
+    }),
     ("connect-routes-out", |app| routes_out(app, false)),
     ("connect-routes-out-dark", |app| routes_out(app, true)),
     ("connect-routes-paired", |app| routes_paired(app, false)),
@@ -337,6 +341,7 @@ fn two_found(account: &str) -> FoundWays {
         origin: origin.to_owned(),
         tailscale,
         held: false,
+        account_only: false,
     };
     FoundWays {
         account: account.to_owned(),
@@ -360,6 +365,17 @@ fn routes_found(app: &mut App, dark: bool) {
         LAN.clone_into(&mut way.origin);
     }
     app.toggle_ways("workshop");
+}
+
+/// The one at home was paired once, and the workshop lets only the devices of its account in there
+/// now.
+fn routes_at_home(app: &mut App, dark: bool) {
+    routes_found(app, dark);
+    if let Some(main) = app.main_mut() {
+        let found = Arc::make_mut(&mut main.view.found);
+        found.paired = vec![found.found[0].clone()];
+        found.found[0].account_only = true;
+    }
 }
 
 /// The workshop lets this device in at home although Talia Connect is out. Nothing is paired then.

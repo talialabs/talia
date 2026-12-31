@@ -7,9 +7,14 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use talia_app::{Feature, HomeDoor, HomeWish, Registry, Want};
+use talia_connect::command::Command;
 use tokio::sync::watch;
 
-use crate::apps::ID;
+use crate::apps::{ID, MINUTE, held, ready};
+use crate::commands::Person;
+use crate::endings::passes;
+use crate::linking::refused;
+use crate::looks::run;
 use crate::service::{LOOK, Linked, descriptor, soon};
 use crate::support::{Answer, SCOPES, WITHOUT_SERVICE};
 
@@ -139,6 +144,65 @@ async fn it_is_off_until_somebody_who_may_give_access_turns_it_on() {
     server.stop().await;
 }
 
+fn alone(on: bool) -> Request<Body> {
+    let body = json!({ "accountDevicesAtHome": on }).to_string();
+    let request = Request::post("/api/connect/preferences").header(SCOPES, MAY);
+    request.body(Body::from(body)).unwrap()
+}
+
+/// Whoever shuts it waits for nobody: not for the account service, which another change asks.
+#[tokio::test]
+async fn it_is_shut_before_all_else() {
+    let (mut server, door) = server(true).await;
+    turned_on(&server, &door).await;
+    let answer = json!({ "body": { "holdWebhooksWhileOffline": true } });
+    let mut wanted = json!({ "publishAgentActivity": true, "holdWebhooksWhileOffline": true });
+    // The second time the other change is one that opens it, when it is through.
+    for opens in [false, true] {
+        if opens {
+            wanted["accountDevicesAtHome"] = true.into();
+        }
+        server.service.answers([held(answer.clone())]);
+        let request = Request::post("/api/connect/preferences").header(SCOPES, MAY);
+        let request = request.body(Body::from(wanted.to_string())).unwrap();
+        let change = tokio::spawn(server.send(request));
+        server.service.hears(1).await;
+        let answer = server.send(alone(false)).await;
+        assert_eq!(answer.status, 200, "{answer:?}");
+        assert_eq!(answer.json()["accountDevicesAtHome"], false, "{answer:?}");
+        assert!(!server.path(FILE).exists());
+        server.service.let_go();
+        let changed = change.await.unwrap();
+        assert_eq!(changed.status, 200, "{changed:?}");
+        assert_eq!(changed.json()["accountDevicesAtHome"], false, "{changed:?}");
+        assert_eq!(changed.json()["holdWebhooksWhileOffline"], true);
+        assert!(!server.path(FILE).exists());
+    }
+    is_over(&server, &door).await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn an_open_port_is_shown_and_shut_although_the_preferences_cannot_be_read() {
+    let (mut server, door) = server(true).await;
+    turned_on(&server, &door).await;
+    std::fs::write(server.path("connect/preferences.json"), "{").unwrap();
+    assert_eq!(server.state().await["accountDevicesAtHome"], true);
+    // With the others, which cannot be changed then.
+    assert_eq!(switched(&server, false).await.status, 500);
+    is_over(&server, &door).await;
+    for on in [true, false] {
+        let answer = server.send(alone(on)).await;
+        assert_eq!(answer.status, 200, "{answer:?}");
+        assert_eq!(answer.json()["accountDevicesAtHome"], on, "{answer:?}");
+    }
+    is_over(&server, &door).await;
+    // Upstream's own are still asked for together.
+    let half = json!({ "holdWebhooksWhileOffline": true });
+    assert_eq!(server.asks("preferences", &half).await.status, 400);
+    server.stop().await;
+}
+
 #[tokio::test]
 async fn it_stays_on_over_a_restart_and_is_shut_while_the_server_stops() {
     let (mut server, door) = server(true).await;
@@ -147,6 +211,15 @@ async fn it_stays_on_over_a_restart_and_is_shut_while_the_server_stops() {
     assert!(!door.is_wanted());
     server.start().await;
     soon("it is wanted again", || door.is_wanted()).await;
+    let status = async |json| {
+        let said = run(&server, Person::default(), Command::Status { json }).await;
+        said.unwrap()
+    };
+    let said: Value = serde_json::from_str(&status(true).await).unwrap();
+    assert_eq!(said["accountDevicesAtHome"], true);
+    assert!(status(false).await.contains("Local network access: on"));
+    server.send(alone(false)).await;
+    assert!(!status(false).await.contains("Local network access"));
     server.stop().await;
 }
 
@@ -169,27 +242,38 @@ async fn it_ends_with_the_commands_unlink() {
     server.stop().await;
 }
 
+/// By what the service answers: what a test writes there itself, the server puts right again.
 #[tokio::test]
-async fn it_ends_when_the_machine_is_taken_out_of_the_account_or_another_takes_over() {
-    for is_other in [false, true] {
-        let (mut server, door) = server(true).await;
-        turned_on(&server, &door).await;
-        let link = server.files.link().unwrap().unwrap();
-        let link = if is_other {
-            talia_connect::Link {
-                user: "user_2".to_owned(),
-                ..link
-            }
-        } else {
-            talia_connect::Link {
-                revoked: true,
-                ..link
-            }
-        };
-        server.files.set_link(&link).unwrap();
-        is_over(&server, &door).await;
-        server.stop().await;
-    }
+async fn it_ends_when_the_machine_is_taken_out_of_the_account() {
+    let (mut server, door) = server(true).await;
+    turned_on(&server, &door).await;
+    let is_revoked = || server.files.link().unwrap().unwrap().revoked;
+    let gone = refused(401, "RelayAuthInvalidError", &json!({ "reason": "x" }));
+    server.service.always([("recovery", gone)]);
+    server.clock.advance(75 * MINUTE).await;
+    soon("it is shut", || !door.is_wanted()).await;
+    soon("that is written down", is_revoked).await;
+    assert!(!server.path(FILE).exists());
+
+    // The account has it again: a person turns this on again, nobody else.
+    server.service.always([("recovery", ready())]);
+    let is_back = || !is_revoked();
+    server.moves_until(MINUTE, "it is known", is_back).await;
+    passes(&server, 2 * LOOK).await;
+    assert!(!door.is_wanted() && !server.path(FILE).exists());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn it_ends_when_another_account_takes_over() {
+    let (mut server, door) = server(true).await;
+    turned_on(&server, &door).await;
+    let link = server.files.link().unwrap().unwrap();
+    let user = "user_2".to_owned();
+    let link = talia_connect::Link { user, ..link };
+    server.files.set_link(&link).unwrap();
+    is_over(&server, &door).await;
+    server.stop().await;
 }
 
 /// Somebody said where the server listens, or it is a server without such a port.

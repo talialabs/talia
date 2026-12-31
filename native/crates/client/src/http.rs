@@ -59,6 +59,9 @@ pub enum HttpError {
     /// longer than that.
     #[error("{WITHOUT_CONNECT}")]
     WithoutConnect,
+    /// Nothing encrypts the way, and what was asked for lets in whoever reads it first.
+    #[error("{UNENCRYPTED}")]
+    Unencrypted,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
     /// It is busy or cannot, and says in words why.
@@ -94,10 +97,16 @@ pub const WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this mac
     device in without it for now. Nothing can be paired or approved from here until Talia Connect \
     can be reached again.";
 
-/// The machine's refusal of that (`crates/talia-auth/src/answer.rs`).
-fn is_without_connect(refusal: &[u8]) -> bool {
+/// Said where a pairing code is asked for over the port that is open at home for the devices of the
+/// account.
+pub const UNENCRYPTED: &str = "This device reaches the machine over the local network, where nothing \
+    encrypts a pairing code. Make it on the machine itself, or move Talia Connect to the top of the \
+    machine's routes and try again.";
+
+/// The machine's refusals of these, by their tag (`crates/talia-auth/src/answer.rs`).
+fn is_refused_as(tag: &str, refusal: &[u8]) -> bool {
     let refusal: Option<serde_json::Value> = serde_json::from_slice(refusal).ok();
-    refusal.is_some_and(|refusal| refusal["_tag"] == "TaliaConnectOutageError")
+    refusal.is_some_and(|refusal| refusal["_tag"] == tag)
 }
 
 /// The body of an answer that says yes.
@@ -105,7 +114,12 @@ pub(crate) fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, Http
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED => Err(HttpError::SignInRefused),
-        StatusCode::FORBIDDEN if is_without_connect(&body) => Err(HttpError::WithoutConnect),
+        StatusCode::FORBIDDEN if is_refused_as("TaliaConnectOutageError", &body) => {
+            Err(HttpError::WithoutConnect)
+        }
+        StatusCode::FORBIDDEN if is_refused_as("TaliaUnencryptedError", &body) => {
+            Err(HttpError::Unencrypted)
+        }
         StatusCode::FORBIDDEN => Err(HttpError::Forbidden),
         _ => Err(HttpError::Status(status)),
     }

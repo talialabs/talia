@@ -22,7 +22,8 @@ not told of that and goes on offering them. Upstream asks Tailscale for its
 addresses; talia goes by the interface, and by the numbers 100.64.0.0/10 only
 when no interface is known as Tailscale's.
 The addresses of the port at home (`HomeDoor`) are told only to the devices that get in there, each with `accountOnly: true`,
-talia's own: an app makes no pairing link with such an address and names it to no other server.
+talia's own: an app makes no pairing link with such an address, pairs with it neither, and names it to no other server.
+`HomeNetwork::endpoints` is `None` when the machine did not answer in time, so that the port stays where it is.
 
 ## For other features
 

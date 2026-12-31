@@ -10,9 +10,10 @@ use talia_native_client::Action;
 use talia_native_client::access;
 use talia_native_client::connect::{
     Account, Ask, AtHome, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May,
-    Place, Roster, Row, SignIn, Told, looks_like_a_tunnel, over_connect,
+    Place, PortAtHome, Roster, Row, SignIn, Told, looks_like_a_tunnel, over_connect,
 };
 use talia_native_client::connection::State as Connection;
+use talia_native_client::network;
 use talia_native_client::time::Millis;
 
 use super::notices::Notice;
@@ -181,9 +182,18 @@ impl Main {
     /// it has none, or cannot let them.
     #[must_use]
     pub fn at_home_row(&self) -> Option<AtHome> {
-        let mut row = AtHome::of(&self.connect_facts()?, self.keeping(Kept::AtHome))?;
+        let told = network::at_home(self.server_config().value());
+        let mut row = AtHome::of(&self.connect_facts()?, self.keeping(Kept::AtHome), &told)?;
         row.ready &= self.connect_switch.holding.is_none();
         Some(row)
+    }
+
+    /// Whether they get in there, as far as it is known.
+    #[must_use]
+    pub fn port_at_home(&self) -> PortAtHome {
+        let state = &self.connect_switch;
+        let told = network::is_open_at_home(self.server_config().value());
+        PortAtHome::of(&state.known, state.stale, self.keeping(Kept::AtHome), told)
     }
 
     /// What a press that is not answered yet turns `which` to.

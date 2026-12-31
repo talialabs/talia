@@ -14,10 +14,11 @@
 //! - [`guarded`] lets nothing through without such a session, unless it is in [`is_open`]. A route
 //!   that is added later is closed.
 //!
-//! It is plain HTTP, as upstream's. The key of a session never travels, and a proof counts once, so
-//! what is read along the way lets nobody in; what is said there can be read, and changed, by
-//! whoever controls that network. So the machine is not linked over it ([`LINKS`]), and the app asks
-//! its person before it goes there.
+//! It is plain HTTP, as upstream's: what is said there can be read, and changed, by whoever controls
+//! that network. What is read along the way must let nobody in. The key of a session never travels,
+//! a proof counts once, and `talia-auth` makes a code there only for the key of whoever asks: any
+//! other would be good for the first one that reads it. Nor is the machine linked over it ([`LINKS`]),
+//! and the app asks its person before it goes there.
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -90,7 +91,8 @@ impl Home {
 /// Where this machine is at home now, as `directEndpoints` of the config has addresses.
 #[async_trait]
 pub(crate) trait Addresses: Send + Sync {
-    async fn now(&self) -> Vec<Value>;
+    /// None: it cannot be said now.
+    async fn now(&self) -> Option<Vec<Value>>;
 }
 
 /// Those of this machine, at the server's port.
@@ -112,7 +114,7 @@ impl OfThisMachine {
 
 #[async_trait]
 impl Addresses for OfThisMachine {
-    async fn now(&self) -> Vec<Value> {
+    async fn now(&self) -> Option<Vec<Value>> {
         self.network.endpoints(&*self.clock, self.port).await
     }
 }
@@ -137,8 +139,14 @@ impl Keeper {
         let mut doors: HashMap<SocketAddr, Open> = HashMap::new();
         // Said once in the log.
         let mut refused: HashSet<SocketAddr> = HashSet::new();
+        let mut was_wanted = false;
         loop {
             let is_wanted = *wanted.borrow_and_update();
+            if is_wanted != was_wanted {
+                was_wanted = is_wanted;
+                let now = if is_wanted { "on" } else { "off" };
+                tracing::info!("the port for the account's devices at home is turned {now}");
+            }
             if !is_wanted {
                 if !doors.is_empty() {
                     tokio::select! {
@@ -176,7 +184,10 @@ impl Keeper {
         doors: &mut HashMap<SocketAddr, Open>,
         refused: &mut HashSet<SocketAddr>,
     ) {
-        let told = self.addresses.now().await;
+        // A machine that does not answer in time is still where it was: nobody there is cut off.
+        let Some(told) = self.addresses.now().await else {
+            return;
+        };
         let told: Vec<(SocketAddr, Value)> = { told.into_iter() }
             .filter_map(|one| Some((address_of(&one)?, one)))
             .collect();
@@ -299,12 +310,12 @@ mod tests {
 
     use super::*;
 
-    /// A machine that is in these networks.
-    struct Made(Mutex<Vec<Value>>);
+    /// A machine that is in these networks. None: it does not say.
+    struct Made(Mutex<Option<Vec<Value>>>);
 
     #[async_trait]
     impl Addresses for Made {
-        async fn now(&self) -> Vec<Value> {
+        async fn now(&self) -> Option<Vec<Value>> {
             self.0.lock().unwrap().clone()
         }
     }
@@ -367,7 +378,7 @@ mod tests {
 
         fn is_in(&self, network: bool) {
             let one = json!({ "kind": "lan", "httpBaseUrl": format!("http://{}/", self.at) });
-            *self.made.0.lock().unwrap() = network.then_some(one).into_iter().collect();
+            *self.made.0.lock().unwrap() = Some(network.then_some(one).into_iter().collect());
         }
 
         /// Until it is said to be open, or shut.
@@ -471,7 +482,17 @@ mod tests {
         assert!(stage.home.endpoints().borrow().is_empty());
         stage.is_in(true);
         stage.is_open(true).await;
-        let clients = stage.connected().await;
+        let mut clients = stage.connected().await;
+        // It does not say where it is for a while: whoever is there stays.
+        *stage.made.0.lock().unwrap() = None;
+        for _ in 0..20 {
+            stage.clock.advance(LOOK).await;
+            tokio::task::yield_now().await;
+        }
+        assert!(!stage.home.endpoints().borrow().is_empty());
+        let ask = b"GET / HTTP/1.1\r\nHost: x\r\n\r\n";
+        clients[0].write_all(ask).await.unwrap();
+        assert!(heard(&mut clients[0], "at home").await.contains("200 OK"));
         stage.is_in(false);
         stage.is_open(false).await;
         all_end(clients).await;

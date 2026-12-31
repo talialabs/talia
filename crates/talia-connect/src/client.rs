@@ -6,6 +6,7 @@
 //! The words are upstream's: its apps show some of them.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::extract::Request;
@@ -61,6 +62,8 @@ pub(crate) struct Clients {
     pub outage: crate::outage::Question,
     /// Two changes take turns, each with its way back.
     pub preferring: tokio::sync::Mutex<()>,
+    /// How often the port at home was shut: an opening that is under way then is over.
+    pub shuts: Arc<AtomicU64>,
     pub home: Arc<AtHome>,
     /// The account service of a test is on this machine.
     pub here: bool,
@@ -159,6 +162,29 @@ struct Preferred {
     hold_webhooks_while_offline: Option<bool>,
     /// Talia's own: whether the devices of the account reach this machine at home without the tunnel.
     account_devices_at_home: Option<bool>,
+}
+
+/// What is asked of the preferences.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum Wanted {
+    All(Preferred),
+    /// Talia's own switch alone. None of upstream's preferences is read or written for it.
+    #[serde(rename_all = "camelCase")]
+    AtHome {
+        account_devices_at_home: bool,
+    },
+}
+
+impl Wanted {
+    fn at_home(self) -> Option<bool> {
+        match self {
+            Self::All(all) => all.account_devices_at_home,
+            Self::AtHome {
+                account_devices_at_home,
+            } => Some(account_devices_at_home),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -531,7 +557,12 @@ impl Clients {
                 let link = link_of(files)?;
                 // What cannot be read lets nobody in.
                 let at_home = link.is_some() && files.is_at_home().unwrap_or(false);
-                Ok((link, files.preferences()?, at_home))
+                // Nor is anything done by those: without them it is still said what is open.
+                let preferences = files.preferences().unwrap_or_else(|error| {
+                    tracing::warn!("{error}");
+                    Preferences::default()
+                });
+                Ok((link, preferences, at_home))
             })
             .await?;
         let reachability = self.reach.latest(link.as_ref());
@@ -645,17 +676,31 @@ impl Clients {
     }
 
     /// All of `wanted`, or nothing of it.
-    async fn prefer(&self, wanted: Preferred) -> Result<(), Response> {
+    async fn prefer(&self, wanted: Wanted) -> Result<(), Response> {
+        // Before all else, and whatever else goes on or cannot be read.
+        if wanted.at_home() == Some(false) {
+            self.shut_at_home().await?;
+            if matches!(wanted, Wanted::AtHome { .. }) {
+                return Ok(());
+            }
+        }
+        let shuts = self.shuts.load(Ordering::SeqCst);
         let _one = self.preferring.lock().await;
+        let wanted = match wanted {
+            Wanted::All(wanted) => wanted,
+            Wanted::AtHome { .. } => {
+                let unlinks = self.on_files(NOT_PREFERRED, |files, desk| {
+                    desk.with_ends(files, |_| Ok(()))
+                });
+                let ((), unlinks) = unlinks.await?;
+                return self.let_in_at_home(unlinks, shuts).await;
+            }
+        };
         let message = "Could not read environment cloud preferences.";
         let before = self.on_files(message, |files, desk| {
             desk.with_ends(files, Files::preferences)
         });
         let (before, unlinks) = before.await?;
-        // Before all else when it is shut, after it when it is opened.
-        if wanted.account_devices_at_home == Some(false) {
-            self.let_in_at_home(false, unlinks).await?;
-        }
         let publish = Preferences {
             publish_agent_activity: wanted.publish_agent_activity,
             ..before
@@ -664,7 +709,7 @@ impl Clients {
         let done = self.prefer_to_hold(wanted, (before, publish), unlinks);
         done.await?;
         if wanted.account_devices_at_home == Some(true) {
-            let opened = self.let_in_at_home(true, unlinks).await;
+            let opened = self.let_in_at_home(unlinks, shuts).await;
             if opened.is_err() {
                 let _ = self.write(before, unlinks).await;
             }
@@ -673,16 +718,29 @@ impl Clients {
         Ok(())
     }
 
-    /// The switch for the devices of the account at home (`home.rs`), unless the link was ended since
-    /// `unlinks`.
-    async fn let_in_at_home(&self, on: bool, unlinks: u64) -> Result<(), Response> {
-        if on && self.home.door().is_none() {
+    /// Turns the switch for the devices of the account at home (`home.rs`) off. It waits for nobody.
+    async fn shut_at_home(&self) -> Result<(), Response> {
+        self.shuts.fetch_add(1, Ordering::SeqCst);
+        self.on_files(NOT_PREFERRED, |files, _| files.set_at_home(false).map(drop))
+            .await
+    }
+
+    /// Turns it on, unless the link was ended since `unlinks`. Where somebody turned it off after
+    /// `shuts` it stays off, and the answer says so.
+    async fn let_in_at_home(&self, unlinks: u64, shuts: u64) -> Result<(), Response> {
+        if self.home.door().is_none() {
             return Err(bad(NO_DOOR));
         }
+        let count = Arc::clone(&self.shuts);
         let done = self.on_files(NOT_PREFERRED, move |files, desk| {
+            let is_shut = || count.load(Ordering::SeqCst) != shuts;
             let mut has_link = false;
             let is_same = desk.unless_ended(files, unlinks, |files| {
-                has_link = files.set_at_home(on)?;
+                has_link = is_shut() || files.set_at_home(true)?;
+                // One that came meanwhile may have found nothing to take away.
+                if is_shut() {
+                    files.set_at_home(false)?;
+                }
                 Ok(())
             })?;
             Ok(is_same && has_link)
@@ -725,9 +783,9 @@ impl Clients {
     }
 
     async fn preferences(self: Arc<Self>, request: Request) -> Result<Response, Response> {
-        let (wanted, session): (Preferred, _) = self.sent(request, WRITE).await?;
+        let (wanted, session): (Wanted, _) = self.sent(request, WRITE).await?;
         // It opens a way in, so it takes more to turn it on than off.
-        if wanted.account_devices_at_home == Some(true) {
+        if wanted.at_home() == Some(true) {
             if !session.has_scope(ACCESS) {
                 return Err(self.lacks(ACCESS));
             }

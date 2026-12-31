@@ -409,10 +409,13 @@ Decided on the way, and not in the task:
   `talia connect status` names the devices and the time (`letInWithoutConnect` in JSON).
 - **Devices of the account at home without the tunnel** (`home.rs`): `accountDevicesAtHome` of the preferences, off at first, in
   `devices-at-home.json` with the account's user. It ends with the link (also `talia connect unlink`), when the machine is
-  taken out of the account, and with another account, and does not come back by itself. It stays in an outage.
+  taken out of the account (there the keeper takes the file away before it writes the link, so a full disk does not keep it
+  open), and with another account, and does not come back by itself. It stays in an outage.
   Turning it on needs `relay:write` and `access:write`, and not a session that goes on without the service; turning it off only
-  `relay:write`. The state has `accountDevicesAtHome` and `homeAddresses` only where the server can open it. The commands
-  have no switch for it. The port is `talia-server`'s, who gets in is `talia-auth`'s.
+  `relay:write`. Turning it off comes before all else: it waits for no other change, reads no preferences, and ends an
+  opening that is under way. `accountDevicesAtHome` may be asked for alone, and then nothing of upstream's is touched. The
+  state has `accountDevicesAtHome` and `homeAddresses` only where the server can open it, also when the preferences cannot be
+  read. The commands have no switch for it; `talia connect status` says that it is on. The port is `talia-server`'s, who gets in is `talia-auth`'s.
 - Upstream gives a tunnel that the command line made back at each shutdown,
   because Cloudflare bills by the tunnel. Here it stays, and the name of the
   machine with it. The service removes tunnels of machines that are long away;

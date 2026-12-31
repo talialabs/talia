@@ -62,15 +62,27 @@ impl AtHome {
             return;
         }
         let mut changes = files.link_changes();
+        // What was said last of a file that cannot be read: once is enough.
+        let mut said = None;
         loop {
             // First, so that a change while it is read is seen.
             changes.borrow_and_update();
             let wanted = files.aside(Files::settle_at_home).await;
             // What cannot be read is no yes.
-            let wanted = wanted.unwrap_or_else(|error: FileError| {
-                tracing::warn!(%error, "the devices of the account are not let in at home");
-                false
-            });
+            let wanted = match wanted {
+                Ok(wanted) => {
+                    said = None;
+                    wanted
+                }
+                Err(error) => {
+                    let error = FileError::to_string(&error);
+                    if said.as_ref() != Some(&error) {
+                        tracing::warn!(%error, "the devices of the account are not let in at home");
+                        said = Some(error);
+                    }
+                    false
+                }
+            };
             self.say(wanted);
             tokio::select! {
                 changed = changes.changed() => if changed.is_err() { break },

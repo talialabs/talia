@@ -349,9 +349,9 @@ fn preferences_request(publishes: bool, holds: bool) -> Value {
     json!({"publishAgentActivity": publishes, "holdWebhooksWhileOffline": holds})
 }
 
-/// The same with talia's own in place of the second, which then stays as it is.
-fn at_home_request(publishes: bool, on: bool) -> Value {
-    json!({"publishAgentActivity": publishes, "accountDevicesAtHome": on})
+/// Talia's own alone: both of the others stay as they are.
+fn at_home_request(on: bool) -> Value {
+    json!({"accountDevicesAtHome": on})
 }
 
 /// What the machine keeps for its link and a switch of its own changes.
@@ -383,17 +383,20 @@ impl Kept {
 
 /// Turns it on or off. Gives how the machine stands since.
 async fn keep(keys: &Keys, what: Kept, on: bool) -> Result<LinkState, Failure> {
-    // Asked now: whether it publishes may have changed since the page was drawn.
-    let publishes = match state(keys).await {
-        Known::Read(state) if state.is_on() => state.publish_agent_activity,
-        Known::Read(_) => return Err(Failure::new(NO_TUNNEL)),
-        Known::Failed(why) => return Err(Failure::new(why)),
-        Known::Old | Known::Unread => return Err(what.unknown()),
-    };
     let failed = "Could not update environment cloud preferences";
     let wanted = match what {
-        Kept::Webhooks => preferences_request(publishes, on),
-        Kept::AtHome => at_home_request(publishes, on),
+        // The port is shut also where it cannot be read how the machine stands.
+        Kept::AtHome if !on => at_home_request(on),
+        // Asked now: whether it publishes may have changed since the page was drawn.
+        _ => match (state(keys).await, what) {
+            (Known::Read(state), Kept::Webhooks) if state.is_on() => {
+                preferences_request(state.publish_agent_activity, on)
+            }
+            (Known::Read(state), Kept::AtHome) if state.is_on() => at_home_request(on),
+            (Known::Read(_), _) => return Err(Failure::new(NO_TUNNEL)),
+            (Known::Failed(why), _) => return Err(Failure::new(why)),
+            (Known::Old | Known::Unread, _) => return Err(what.unknown()),
+        },
     };
     let keys = &keys.pinned();
     let answer = machine(keys, "/api/connect/preferences", Some(&wanted)).await;

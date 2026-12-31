@@ -99,6 +99,26 @@ pub fn withheld(config: &Value) -> bool {
     config[WITHHELD] == true
 }
 
+/// The same of those for the devices of the machine's account alone.
+pub(crate) const AT_HOME_WITHHELD: &str = "accountOnlyWithheld";
+
+/// The addresses at which only the devices of the machine's account get in, where the server tells
+/// this one of them.
+#[must_use]
+pub fn at_home(config: &Value) -> Vec<String> {
+    let listed = config["directEndpoints"].as_array().into_iter().flatten();
+    { listed.filter(|one| crate::access::is_account_only(one)) }
+        .filter_map(|one| one["httpBaseUrl"].as_str())
+        .map(|url| url.trim_end_matches('/').to_owned())
+        .collect()
+}
+
+/// Whether the server told of any when it was last heard, shown or not.
+#[must_use]
+pub fn is_open_at_home(config: &Value) -> bool {
+    config[AT_HOME_WITHHELD] == true || !at_home(config).is_empty()
+}
+
 /// What stands on the page in their place.
 pub const WITHHELD_SAID: &str = "Shown when connected over Talia Connect, HTTPS or SSH.";
 
@@ -222,6 +242,19 @@ mod tests {
         // Not as if there were none.
         let withheld = json!({WITHHELD: true});
         assert_eq!(of(Some("loopback-browser"), &withheld), Exposure::Open);
+    }
+
+    #[test]
+    fn a_port_for_the_account_alone_is_open_to_nobody_else() {
+        let listed = json!({"directEndpoints": [{"kind": "lan", "accountOnly": true,
+            "httpBaseUrl": "http://192.168.1.20:3773/"}]});
+        for config in [&listed, &json!({AT_HOME_WITHHELD: true})] {
+            let exposure = Exposure::of(Some("loopback-browser"), config);
+            assert_eq!(exposure, Exposure::ThisMachine);
+            assert!(is_open_at_home(config) && endpoints(config).is_empty());
+        }
+        assert_eq!(at_home(&listed), ["http://192.168.1.20:3773"]);
+        assert!(!is_open_at_home(&json!({WITHHELD: true})));
     }
 
     #[test]
