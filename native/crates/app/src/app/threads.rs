@@ -334,6 +334,7 @@ impl Main {
         // A thread chosen from the kept list may give way to another: it has not been looked at.
         let kept = self.view.shell.copied;
         if self.threads.away || !connected || kept || self.page().is_some() {
+            self.visits.look_away();
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -344,11 +345,18 @@ impl Main {
         match self.visits.due(&row.id, &row.marks, now) {
             Due::Nothing => None,
             Due::At(due) => Some(due),
-            Due::Send { visited_at, opened } => {
+            Due::Send {
+                visited_at,
+                opened,
+                watched,
+            } => {
                 let command = self.new_id("command");
                 let payload = actions::visit(&command, &row.id, &visited_at, opened);
                 let thread = row.id.clone();
-                self.show_seen(&thread, &visited_at);
+                // One that comes back finds "Done" there until the server has heard of it.
+                if watched {
+                    self.show_seen(&thread, &visited_at);
+                }
                 // No press of a person: it may arrive twice.
                 self.call(
                     Call::command(payload).repeatable(),

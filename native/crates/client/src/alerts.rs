@@ -204,6 +204,22 @@ impl Facts {
         (self.latest_run.as_deref(), self.run_status())
     }
 
+    /// Whether the server says that `run` is at work. While a message waits in the queue the newest
+    /// run is that one, which has not begun: the one at work has a word of its own, but for a run
+    /// that only waits for its own work.
+    pub(crate) fn runs(&self, run: &str) -> bool {
+        match self.active_run.as_deref() {
+            Some(active) => active == run,
+            None => {
+                self.latest_run.as_deref() == Some(run)
+                    && matches!(
+                        self.status.as_str(),
+                        "preparing" | "starting" | "running" | "waiting"
+                    )
+            }
+        }
+    }
+
     fn run_status(&self) -> Option<&str> {
         self.latest_run
             .as_ref()

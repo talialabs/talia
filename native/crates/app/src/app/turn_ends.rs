@@ -23,6 +23,7 @@ pub(super) const WAKE: WakeKey = WakeKey::new(302);
 const REST: Millis = 100;
 
 /// And for the turn of the next message in the queue, which the server began seven frames later.
+/// Nothing is kept for longer, whatever else is missing by then.
 const NEXT: Millis = 250;
 
 /// A thread on the screen.
@@ -71,7 +72,7 @@ impl Main {
         let until = match before {
             Some((same, _, until)) if same == awaited => until,
             // Now the next turn is there, and the list does not have that one yet.
-            _ => (now + limit).min(since + REST + NEXT),
+            _ => (now + limit).min(since + NEXT),
         };
         // A clock that was set back must not keep it for longer.
         if !(since..until).contains(&now) {
@@ -90,15 +91,21 @@ impl Main {
         self.ends.0.as_ref().map(|kept| kept.until)
     }
 
+    /// The threads that a pane shows with nothing over it. The server's view has more: one that is
+    /// loaded before it is opened (`load_ahead.rs`). A side chat has a stream of its own.
+    fn threads_in_panes(&self) -> impl Iterator<Item = &ThreadView> {
+        let beside = { self.view.beside.values() }.map(|beside| &*beside.thread);
+        let threads = self.view.thread.as_deref().into_iter().chain(beside);
+        threads.filter(|thread| self.shows_thread(&thread.id))
+    }
+
     /// Each thread on the screen, and the turn of it that runs.
     pub(super) fn turns_shown(&self) -> Vec<Turn> {
-        let threads = { self.view.beside.values() }.map(|beside| &*beside.thread);
-        let threads = self.view.thread.as_deref().into_iter().chain(threads);
         let turn = |thread: &ThreadView| Turn {
             thread: thread.id.clone(),
             runs: running(thread).map(|run| run.id.clone()),
         };
-        threads.map(turn).collect()
+        self.threads_in_panes().map(turn).collect()
     }
 
     /// What is missing in `view` of the end of a turn in a thread that is on the screen.
@@ -107,15 +114,12 @@ impl Main {
         if !connected(&self.view) || !connected(view) {
             return None;
         }
-        let ends = |id: &str| {
-            let was = self.view.thread_shown(id)?;
+        let ends = |was: &ThreadView| {
+            let id = was.id.as_str();
             let row = self.server_shell().thread(id)?;
             awaited((was, row), (view.thread_shown(id)?, view.shell.thread(id)?))
         };
-        // The open one and those beside it: in another pane, or a side chat.
-        let open = { self.view.thread.iter() }.map(|thread| thread.id.as_str());
-        let beside = self.view.beside.keys().map(String::as_str);
-        let all: Vec<Awaited> = open.chain(beside).filter_map(ends).collect();
+        let all: Vec<Awaited> = self.threads_in_panes().filter_map(ends).collect();
         let next = all.contains(&Awaited::Next);
         all.first()
             .map(|_| if next { Awaited::Next } else { Awaited::Rest })

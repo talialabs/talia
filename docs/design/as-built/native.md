@@ -463,13 +463,20 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - The end of a turn is one frame. The conversation and the list are two streams, and the turn of a
   message in the queue is a third piece of news: what the server said is kept back until all of it is
-  there (`doing::awaited`, `Main::whole_ends`), for 100 ms at most, and for 250 ms where the queue
-  goes on. After that the end is shown as far as it is known, and nothing is kept a second time.
-  An answer to a command ends the wait too, as it was said after the news.
+  there (`doing::awaited`, `Main::whole_ends`), for 100 ms at most, and for 250 ms in all where the
+  queue goes on. After that the end is shown as far as it is known, and nothing is kept a second time:
+  an error after which the turn goes on is waited for once. An answer to a command ends the wait too,
+  as it was said after the news. Only threads on a pane count, not one that is loaded ahead.
+- While a message waits in the queue the list's row names that message's run as the newest, which has
+  not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
+  (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
 - What goes with a turn goes at once, also where a letter is typed in the same frame (`news::drawing`).
 - An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
   and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
-  the server says instead when it refuses it, or once it tells of another visit.
+  the server says instead when it refuses it, or once it tells of another visit. What ended while the
+  user was elsewhere stays "Done" until the server has heard that they are back.
+- "Mark unread" stays until the next answer while the thread is open (`Visits::mark_unread`): the web
+  app tells of a visit again as soon as the server writes the thread's title.
 - The pill keeps the name of a step for a second after it. Else it said "Working", and changed its
   width, for the two frames between the last words and the end of the turn.
 - `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs, and from the last

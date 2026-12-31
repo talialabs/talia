@@ -1767,6 +1767,7 @@ mod tests {
             text: "queued words".into(),
             attachments: Vec::new(),
             editable: true,
+            held: false,
         };
         thread.queued = vec![queued].into();
         let id = thread.id.clone();

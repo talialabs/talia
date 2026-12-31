@@ -2788,6 +2788,7 @@ fn field(app: &mut App, dark: bool) {
         text: "Then update the notes for the keeper.".into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
     }]
     .into();
     show(app, dark, thread);

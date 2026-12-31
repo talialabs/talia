@@ -1042,6 +1042,7 @@ fn a_message_that_comes_back_does_not_go_into_a_queued_one_being_edited() {
             text: "And the lamp?".into(),
             attachments: Vec::new(),
             editable: true,
+            held: false,
         }]
         .into();
     });

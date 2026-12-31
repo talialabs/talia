@@ -75,27 +75,28 @@ pub fn awaited(
     (thread, row): (&ThreadView, &ThreadRow),
 ) -> Option<Awaited> {
     let ran = running(was.0)?;
-    let at_work = |row: &ThreadRow, run: &str| row.facts.run().0 == Some(run) && row.is_running();
     // What is shown is not in step itself, as with a server that names no turn in its list.
-    if !at_work(was.1, &ran.id) || thread.id != was.0.id || thread.behind {
+    if !was.1.facts.runs(&ran.id) || thread.id != was.0.id || thread.behind {
         return None;
     }
     let next = running(thread);
-    let listed = at_work(row, &ran.id);
+    let listed = row.facts.runs(&ran.id);
     if next.is_some_and(|run| run.id == ran.id) {
         let last = thread.items.iter().rfind(|item| item.run.is_some());
+        let says_so = |item: &Item| matches!(&item.kind, Kind::Error(error) if error.failed);
         let failed = last.is_some_and(|item| {
-            item.run.as_deref() == Some(&*ran.id)
-                && matches!(&item.kind, Kind::Error(error) if error.failed)
+            // One that is on the screen was waited for: the turn goes on after it.
+            let shown = { was.0.items.iter() }.any(|one| one.id == item.id && says_so(one));
+            item.run.as_deref() == Some(&*ran.id) && says_so(item) && !shown
         });
         return (!listed || failed).then_some(Awaited::Rest);
     }
     let done =
         { thread.runs.iter() }.any(|run| run.id == ran.id && run.status == RunStatus::Completed);
     match next {
-        Some(next) => (!at_work(row, &next.id)).then_some(Awaited::Rest),
+        Some(next) => (!row.facts.runs(&next.id)).then_some(Awaited::Rest),
         // After a turn that was stopped or failed the queue waits for the user.
-        None if done && !thread.queued.is_empty() => Some(Awaited::Next),
+        None if done && thread.queued.iter().any(|one| !one.held) => Some(Awaited::Next),
         None => listed.then_some(Awaited::Rest),
     }
 }

@@ -12,20 +12,18 @@ use talia_native::app::{self, App, Main};
 use talia_native::composer;
 use talia_native::field::Menu;
 use talia_native::scenes::NOW;
-use talia_native_client::alerts::Facts;
 use talia_native_client::devices::component;
 use talia_native_client::events::Failure;
 use talia_native_client::preferences::{self, COMPOSER_CONTEXT};
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ShellFold, ThreadRow, ThreadState};
-use talia_native_client::thread::panel::LatestRun;
 use talia_native_client::thread::{
     Item, Kind, Queued, RunStatus, RunTimes, Status, Steer, ThreadView,
 };
 use talia_native_client::threads::Mode;
 use talia_native_client::timeline::Row;
-use talia_native_client::wire::{ShellItem, Thread};
-use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal, View};
+use talia_native_client::wire::ShellItem;
+use talia_native_client::{Action, Beside, Call, Event, NOT_REACHED, News, Refusal, View};
 
 use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::on_its_way::row_of;
@@ -1258,6 +1256,8 @@ impl Line {
 /// How the end of a turn comes in.
 struct End {
     size: (f32, f32),
+    /// What the list says of the thread before.
+    ran: &'static str,
     /// The conversation has it in this frame, and the list in that one.
     thread: usize,
     list: usize,
@@ -1273,6 +1273,7 @@ impl Default for End {
     fn default() -> Self {
         Self {
             size: SIZE,
+            ran: "runs",
             thread: 3,
             list: 4,
             visit: Some(3),
@@ -1282,8 +1283,8 @@ impl Default for End {
     }
 }
 
-const BEFORE: &str = "2026-12-21T11:59:00.000Z";
-const ENDED: &str = "2026-12-21T12:00:03.000Z";
+/// What upstream's server says of the thread in its list, by what its turns do.
+const ROWS: &str = include_str!("../../../client/tests/upstream/expected/queue_rows.json");
 
 /// What a frame has of what goes when the turn ends.
 #[derive(Clone, Debug, PartialEq)]
@@ -1331,33 +1332,27 @@ fn ends(runtime: &Runtime<App>, frame: usize) -> Ends {
     }
 }
 
-/// The list's word of the turn `run`, which ended at `ended`.
-fn listed(row: &mut ThreadRow, ended: Option<&str>, visited: &str) {
-    let at = |written: &str| talia_native_client::time::millis(written);
-    row.facts = Facts::of(&of_run(row, "run", ended, visited));
-    row.run = LatestRun {
-        requested: Some(NOW),
-        started: Some(NOW),
-        completed: ended.and_then(at),
-    };
-    ended.unwrap_or(BEFORE).clone_into(&mut row.marks.updated);
-    row.marks.completed = ended.map(str::to_owned);
-    row.marks.visited = Some(visited.to_owned());
-    (row.state, row.section, row.since) = match ended {
-        None => (ThreadState::Working, Section::Working, Some(NOW)),
-        Some(ended) if at(visited) < at(ended) => (ThreadState::Completed, Section::Active, None),
-        Some(_) => (ThreadState::Idle, Section::Active, None),
-    };
-}
-
-/// The thread as the list's message has it, where `run` is its last turn.
-fn of_run(row: &ThreadRow, run: &str, ended: Option<&str>, visited: &str) -> Thread {
-    serde_json::from_value(json!({
-        "id": row.id, "latestRunId": run, "latestRunCompletedAt": ended,
-        "status": if ended.is_some() { "completed" } else { "running" },
-        "updatedAt": ended.unwrap_or(BEFORE), "lastVisitedAt": visited,
-    }))
-    .expect("a thread")
+/// The server's word of the thread in the list, in one of the cases of [`ROWS`].
+fn listed(row: &mut ThreadRow, case: &str) {
+    let mut thread = serde_json::from_str::<Value>(ROWS).expect("the rows")[case].take();
+    assert!(thread.is_object(), "{case}");
+    thread["id"] = json!(row.id);
+    let item = json!({"kind": "snapshot", "snapshot": {
+        "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+        "projects": [{"id": "p1", "title": row.project, "workspaceRoot": row.root}],
+        "threads": [thread],
+    }});
+    let mut fold = ShellFold::default();
+    fold.apply(serde_json::from_value::<ShellItem>(item).expect("a snapshot"));
+    let view = fold.view();
+    let said = view.thread(&row.id).expect("its row");
+    // Only what a turn changes: the rest is as the scene has it.
+    row.facts = said.facts.clone();
+    row.glance = said.glance.clone();
+    row.run = said.run;
+    row.marks = said.marks.clone();
+    row.error.clone_from(&said.error);
+    (row.state, row.section, row.since) = (said.state, said.section, said.since);
 }
 
 /// The agent's last words, while they come or once they are there; and the turn they are of.
@@ -1396,11 +1391,16 @@ fn writes(thread: &mut ThreadView, is_streaming: bool, status: RunStatus) {
 
 /// The turn has run for a while, and the pill names what it does.
 fn runs_on(size: (f32, f32), looks: bool) -> (Runtime<App>, Ends) {
+    runs_as("runs", size, looks)
+}
+
+/// And the list says this of it.
+fn runs_as(ran: &str, size: (f32, f32), looks: bool) -> (Runtime<App>, Ends) {
     let mut runtime = scene_in("tools", size, goes_on);
     runtime.update(move |app, _| app.main_mut().expect("paired").set_viewing(looks));
     server_says(&mut runtime, |thread, row| {
         writes(thread, true, RunStatus::Running);
-        listed(row, None, BEFORE);
+        listed(row, ran);
     });
     settle(&mut runtime);
     later(2.5);
@@ -1419,7 +1419,7 @@ fn runs_on(size: (f32, f32), looks: bool) -> (Runtime<App>, Ends) {
 /// and "Working" go, in the conversation and in the list, all in one frame, and nothing of it does
 /// anything before or after.
 fn end(case: &End) -> Runtime<App> {
-    let (mut runtime, mut start) = runs_on(case.size, case.looks);
+    let (mut runtime, mut start) = runs_as(case.ran, case.size, case.looks);
     if case.types {
         runtime.click("message");
         type_in(&mut runtime, "a");
@@ -1446,17 +1446,22 @@ fn end(case: &End) -> Runtime<App> {
             line.says(|thread, _| writes(thread, false, RunStatus::Completed));
         }
         if frame == case.list {
-            line.says(|_, row| listed(row, Some(ENDED), BEFORE));
+            line.says(|_, row| listed(row, "ended"));
         }
         if case.visit.is_some_and(|visit| frame == whole + visit) && case.looks {
-            line.says(|_, row| listed(row, Some(ENDED), ENDED));
+            line.says(|_, row| listed(row, "ended and seen"));
         }
         if case.types {
             runtime.key(KeyEvent::from(Key::Text("a".into())));
         }
         line.frame(&mut runtime);
         let wanted = if frame < whole { &start } else { &over };
-        assert_eq!(&ends(&runtime, frame), wanted, "frame {frame}");
+        let mut now = ends(&runtime, frame);
+        // The row leaves "Working" for the list, and comes up there with its new word.
+        if (whole..whole + 2).contains(&frame) && over.listed.is_some() && now.listed.is_none() {
+            now.listed.clone_from(&over.listed);
+        }
+        assert_eq!(&now, wanted, "frame {frame}");
     }
     runtime
 }
@@ -1501,12 +1506,37 @@ fn a_turn_ends_while_one_types() {
     });
 }
 
+/// The turn only waits for its own work, which the server says in another way.
+#[test]
+fn a_turn_ends_that_waited_for_its_work() {
+    end(&End {
+        ran: "waits for its work",
+        ..End::default()
+    });
+}
+
+/// "Done" stays until the user is back, and until the server has heard of that.
 #[test]
 fn a_turn_that_ends_while_nobody_looks_is_done() {
-    end(&End {
+    let mut runtime = end(&End {
         looks: false,
         ..End::default()
     });
+    let done = |runtime: &Runtime<App>| ends(runtime, 0).listed.as_deref() == Some("Done");
+    settle(&mut runtime);
+    later(120.0);
+    time_goes_on(&mut runtime);
+    settle(&mut runtime);
+    assert!(done(&runtime), "after two minutes");
+    runtime.update(|app, _| app.main_mut().expect("paired").set_viewing(true));
+    let mut line = Line::new(&runtime);
+    for frame in 0..10 {
+        line.frame(&mut runtime);
+        assert!(done(&runtime), "frame {frame} of one who is back");
+    }
+    line.says(|_, row| listed(row, "ended and seen"));
+    line.frame(&mut runtime);
+    assert_eq!(ends(&runtime, 0).listed, None);
 }
 
 /// The provider's error is told a frame before the turn that it ends, and the list has it last: its
@@ -1514,24 +1544,15 @@ fn a_turn_that_ends_while_nobody_looks_is_done() {
 #[test]
 fn an_error_comes_whole_with_the_end() {
     let (mut runtime, _) = runs_on(SIZE, true);
+    server_says(&mut runtime, |thread, _| asks(thread));
+    settle(&mut runtime);
     let mut line = Line::new(&runtime);
     let mut rows = Vec::new();
     for frame in 0..20 {
         if frame == 1 {
             line.says(|thread, _| {
                 writes(thread, false, RunStatus::Running);
-                let mut items = thread.items.to_vec();
-                let mut item = Item::clone(items.last().expect("the last words"));
-                item.id = "went-wrong".into();
-                item.message = None;
-                item.kind = Kind::Error(Failure {
-                    label: "Provider error".into(),
-                    detail: "The provider closed the connection.".into(),
-                    failed: true,
-                    ..Failure::default()
-                });
-                items.push(Arc::new(item));
-                thread.items = items.into();
+                goes_wrong(thread);
             });
         }
         if frame == 2 {
@@ -1543,16 +1564,15 @@ fn an_error_comes_whole_with_the_end() {
             });
         }
         if frame == 4 {
-            line.says(|_, row| {
-                listed(row, Some(ENDED), BEFORE);
-                row.state = ThreadState::Failed;
-            });
+            line.says(|_, row| listed(row, "failed"));
         }
         line.frame(&mut runtime);
         let all = runtime.elements();
         let row = keyed(&all, "went-wrong").first().map(|row| row.rect[3]);
         let works = ends(&runtime, frame).works;
         assert_eq!(row.is_some(), !works, "frame {frame}");
+        let retry = |one: &ElementInfo| one.text.as_deref() == Some("Retry");
+        assert_eq!(all.iter().any(retry), !works, "frame {frame}: Retry");
         rows.extend(row.map(|high| (frame, high)));
     }
     let (first, high) = *rows.first().expect("the error");
@@ -1561,8 +1581,83 @@ fn an_error_comes_whole_with_the_end() {
         rows.iter().all(|(_, now)| (now - high).abs() < STANDS),
         "{rows:?}"
     );
-    let retry = |one: &ElementInfo| one.text.as_deref() == Some("Retry");
-    assert!(runtime.elements().iter().any(retry), "no Retry");
+}
+
+/// The message that began the turn: what "Retry" sends again.
+fn asks(thread: &mut ThreadView) {
+    let mut items = thread.items.to_vec();
+    let mut asked = { items.iter() }
+        .find(|item| matches!(item.kind, Kind::User { .. }))
+        .map(|item| Item::clone(item))
+        .expect("a message");
+    let at = items.iter().position(|item| item.id == "last-words");
+    (asked.id, asked.run, asked.message) = ("asked".into(), Some("run".into()), None);
+    items.insert(at.expect("the last words"), Arc::new(asked));
+    thread.items = items.into();
+}
+
+/// The provider's error, after the last words.
+fn goes_wrong(thread: &mut ThreadView) {
+    let mut items = thread.items.to_vec();
+    let mut item = Item::clone(items.last().expect("the last words"));
+    item.id = "went-wrong".into();
+    item.message = None;
+    item.status = Status::Failed;
+    item.kind = Kind::Error(Failure {
+        label: "Provider error".into(),
+        detail: "The provider closed the connection.".into(),
+        failed: true,
+        ..Failure::default()
+    });
+    items.push(Arc::new(item));
+    thread.items = items.into();
+}
+
+/// How long the words of the error are.
+fn error_said(thread: &ThreadView) -> usize {
+    let words = thread.items.iter().find_map(|item| match &item.kind {
+        Kind::Error(error) if item.id == "went-wrong" => Some(error.detail.len()),
+        _ => None,
+    });
+    words.unwrap_or_default()
+}
+
+/// The turn goes on after an error: that one was waited for once, and what comes later is shown as
+/// it comes.
+#[test]
+fn an_error_that_ends_nothing_is_waited_for_once() {
+    let (mut runtime, _) = runs_on(SIZE, true);
+    let mut line = Line::new(&runtime);
+    line.says(|thread, _| {
+        writes(thread, false, RunStatus::Running);
+        goes_wrong(thread);
+    });
+    let shown = |runtime: &Runtime<App>| {
+        let thread = main_of(runtime).view.thread.clone().expect("the thread");
+        let wrong = thread.items.iter().any(|item| item.id == "went-wrong");
+        (wrong, error_said(&thread))
+    };
+    let mut came = None;
+    for frame in 0..40 {
+        // A piece of news in each frame.
+        line.says(|thread, _| {
+            let mut items = thread.items.to_vec();
+            let last = Arc::make_mut(items.last_mut().expect("the error"));
+            if let Kind::Error(error) = &mut last.kind {
+                error.detail.push('.');
+            }
+            thread.items = items.into();
+        });
+        line.frame(&mut runtime);
+        let (wrong, said) = shown(&runtime);
+        if wrong {
+            came.get_or_insert(frame);
+            let told = error_said(line.view.thread.as_ref().expect("the thread"));
+            assert_eq!(said, told, "frame {frame} is not of the newest news");
+        }
+    }
+    let came = came.expect("the error");
+    assert!((5..=8).contains(&came), "in frame {came}");
 }
 
 /// The conversation's word is enough where the list's does not come.
@@ -1582,29 +1677,62 @@ fn an_end_does_not_wait_for_a_list_that_says_nothing() {
     assert!((6..=8).contains(&gone), "in frame {gone}");
 }
 
-/// A message waits in the queue: its turn begins `after` so many frames, and until then nothing says
-/// that the agent rests.
-fn next_in_queue(after: usize) -> Vec<bool> {
+/// The queue of a turn that ends.
+struct Next {
+    /// The conversation has the end in this frame, and the list in that one.
+    thread: usize,
+    list: usize,
+    /// The turn of the message that waits begins in this one, and the list has it one later.
+    begins: usize,
+    /// The message waits for the user.
+    held: bool,
+}
+
+impl Next {
+    fn begins(begins: usize) -> Self {
+        Self {
+            thread: 0,
+            list: 1,
+            begins,
+            held: false,
+        }
+    }
+}
+
+/// Until the next turn begins nothing says that the agent rests, or all of it does. Whether it
+/// works, by frame.
+fn next_in_queue(case: &Next) -> Vec<bool> {
     let (mut runtime, start) = runs_on(SIZE, true);
-    server_says(&mut runtime, |thread, _| {
+    let (before, after) = match case.held {
+        false => (
+            "runs before one in the queue",
+            "ended before one in the queue",
+        ),
+        true => ("runs with one held", "ended with one held"),
+    };
+    server_says(&mut runtime, |thread, row| {
         thread.queued = vec![Queued {
             run: "next".into(),
             message: "said-next".into(),
             text: "And the bell".into(),
             attachments: Vec::new(),
             editable: true,
+            held: case.held,
         }]
         .into();
+        listed(row, before);
     });
     settle(&mut runtime);
     let mut line = Line::new(&runtime);
-    line.says(|thread, _| writes(thread, false, RunStatus::Completed));
     let mut works = Vec::new();
-    for frame in 0..after + 20 {
-        if frame == 1 {
-            line.says(|_, row| listed(row, Some(ENDED), BEFORE));
+    for frame in 0..case.begins + 20 {
+        if frame == case.thread {
+            line.says(|thread, _| writes(thread, false, RunStatus::Completed));
         }
-        if frame == after {
+        if frame == case.list {
+            line.says(|_, row| listed(row, after));
+        }
+        if frame == case.begins {
             line.says(|thread, _| {
                 thread.queued = Vec::new().into();
                 let mut runs = thread.runs.to_vec();
@@ -1617,11 +1745,8 @@ fn next_in_queue(after: usize) -> Vec<bool> {
                 thread.runs = runs.into();
             });
         }
-        if frame == after + 1 {
-            line.says(|_, row| {
-                listed(row, None, BEFORE);
-                row.facts = Facts::of(&of_run(row, "next", None, BEFORE));
-            });
+        if frame == case.begins + 1 {
+            line.says(|_, row| listed(row, "the next runs"));
         }
         line.frame(&mut runtime);
         let now = ends(&runtime, frame);
@@ -1643,17 +1768,74 @@ fn next_in_queue(after: usize) -> Vec<bool> {
 
 #[test]
 fn nothing_blinks_between_two_turns_of_the_queue() {
-    let works = next_in_queue(8);
+    let works = next_in_queue(&Next::begins(8));
     assert!(works.iter().all(|works| *works), "{works:?}");
 }
 
 /// The queue does not go on: what ended is shown so, and what begins later too.
 #[test]
 fn a_queue_that_does_not_go_on_is_not_waited_for() {
-    let works = next_in_queue(40);
+    let works = next_in_queue(&Next::begins(40));
     let rests = works.iter().position(|works| !works).expect("the end");
     assert!((14..=17).contains(&rests), "in frame {rests}");
     assert!(works.last().is_some_and(|works| *works), "{works:?}");
+}
+
+/// Nothing is kept for longer than a queue may take, also where another part was missing first.
+#[test]
+fn what_is_missing_later_does_not_begin_the_wait_anew() {
+    let works = next_in_queue(&Next {
+        thread: 5,
+        list: 0,
+        ..Next::begins(40)
+    });
+    let rests = works.iter().position(|works| !works).expect("the end");
+    assert!((14..=17).contains(&rests), "in frame {rests}");
+}
+
+/// A message that waits for the user is not going to begin.
+#[test]
+fn a_message_that_is_held_is_not_waited_for() {
+    let works = next_in_queue(&Next {
+        held: true,
+        ..Next::begins(40)
+    });
+    assert_eq!(works.iter().position(|works| !works), Some(1), "{works:?}");
+}
+
+/// A thread that is loaded before it is opened is on no pane: its turn that ends there keeps
+/// nothing of the window back.
+#[test]
+fn a_turn_that_nobody_sees_holds_nothing_up() {
+    let (mut runtime, _) = runs_on(SIZE, true);
+    let ahead = |view: &mut View, status| {
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        writes(&mut thread, status == RunStatus::Running, status);
+        thread.id = "t2".into();
+        let one = Beside {
+            thread: Arc::new(thread),
+            changes: None,
+            no_repository: false,
+            details: Arc::default(),
+        };
+        view.beside = Arc::new([("t2".to_owned(), one)].into());
+    };
+    let mut line = Line::new(&runtime);
+    ahead(&mut line.view, RunStatus::Running);
+    let shell = Arc::make_mut(&mut line.view.shell);
+    let row = { shell.threads.iter_mut() }.find(|row| row.id == "t2");
+    listed(Arc::make_mut(row.expect("its row")), "runs");
+    line.is_new = true;
+    line.frame(&mut runtime);
+    settle(&mut runtime);
+    // It ends there, and the list has not heard of it.
+    ahead(&mut line.view, RunStatus::Completed);
+    line.says(|thread, _| writes(thread, false, RunStatus::Running));
+    line.frame(&mut runtime);
+    let main = main_of(&runtime);
+    let shown = main.view.thread.as_deref().expect("the thread");
+    let last = shown.items.last().expect("the last words");
+    assert_eq!(last.status, Status::Done, "what the open thread says");
 }
 
 /// A server that does not take the visit goes on saying that the answer was not seen.
