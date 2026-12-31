@@ -53,6 +53,9 @@ What gives access, and how it is kept in:
   script a second end of the pipe it reads the answer from, under a higher number: the script
   closes those first, or a guard left behind keeps `ssh` waiting. It also waits for the guard that it has killed: one
   that had no processor yet holds the pipe until it has ended.
+- That script has no `trap`: `ssh` ends it by a signal after the touch of a security key and waits
+  for it, and a signal in the instant before `read` waits is taken by the shell without its trap
+  ever running. The signal ends the shell; its guard removes the question within a second.
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is made again (below), so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody

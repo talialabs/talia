@@ -153,26 +153,29 @@ fn askpass(folder: &Path, app: u32) -> Option<String> {
         r#"#!/bin/sh
 q={folder}/q.$$
 ssh=$PPID
-guard=
 # ssh reads the answer until nobody holds its pipe, and hands this script a second end of that
 # pipe under a number of its own: nothing started here may keep one.
 exec 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
-# Ended from outside: its guard does not outlive it.
-trap 'kill -9 $guard 2>/dev/null; rm -rf "$q"; exit 1' HUP INT TERM
+# No trap: ssh ends this script by a signal once a security key was touched, and waits for it. One
+# that comes just before `read` waits would be taken by the shell and its trap never run. So the
+# signal ends the shell itself, which then says nothing either, and the guard clears up.
 mkdir -m 700 "$q" || exit 1
 mkfifo -m 600 "$q/answer" || exit 1
 # Open for both before the question is seen, so the answer cannot be lost or waited for.
 exec 3<>"$q/answer" || exit 1
 printf '%s' "${{SSH_ASKPASS_PROMPT:-}}" >"$q/kind"
-printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
-# Nobody waits for the answer when the app or ssh has ended. Its number is only signalled while
-# it is still this guard's parent: it may be another program's later.
+# Nobody waits for the answer when the app or ssh has ended. The script's number is only signalled
+# while it is still this guard's parent: it may be another program's later. It starts before the
+# question is seen: whatever ends the script after that, the question goes too.
 (
   me=$(exec sh -c 'echo "$PPID"')
-  while kill -0 {app} 2>/dev/null && kill -0 "$ssh" 2>/dev/null; do sleep 1; done
+  while kill -0 {app} 2>/dev/null && kill -0 "$ssh" 2>/dev/null &&
+    kill -0 $$ 2>/dev/null; do sleep 1; done
   [ "$(ps -o ppid= -p "$me" | tr -d ' ')" = "$$" ] && kill $$
+  rm -rf "$q"
 ) >/dev/null 2>&1 3>&- &
 guard=$!
+printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
 IFS= read -r answer <&3 || answer=
 # A guard just started can lose any signal but this one.
 kill -9 "$guard" 2>/dev/null
