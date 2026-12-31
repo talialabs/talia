@@ -11,7 +11,7 @@ use talia_native_client::attached::{File, Source};
 use talia_native_client::send::Picture;
 use talia_native_client::{Action, Event};
 
-use crate::{scene_in, scene_timed, settle};
+use crate::{rests, scene_in, scene_timed, settle};
 
 /// How long each frame of [`gif`] stands.
 const STANDS: Duration = Duration::from_millis(50);

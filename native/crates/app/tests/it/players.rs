@@ -20,7 +20,7 @@ use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, beside, scene_folder, settle};
+use crate::{FRAME, beside, rests, scene_folder, settle};
 
 /// All players of the thread are to be seen in it.
 const SIZE: (f32, f32) = (1100.0, 1300.0);
