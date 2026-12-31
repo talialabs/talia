@@ -6,7 +6,7 @@ use std::path::Path;
 
 #[test]
 fn the_homes_of_the_scenes_are_keepers() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let (mut homes, mut others) = (0, Vec::new());
     for entry in fs::read_dir(folder).expect("the folder of the sources") {
         let path = entry.expect("an entry").path();

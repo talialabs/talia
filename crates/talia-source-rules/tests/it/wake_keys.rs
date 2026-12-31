@@ -20,7 +20,7 @@ pub(crate) fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
 fn every_wake_up_has_a_key_of_its_own() {
     let mut files = Vec::new();
     sources(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src"),
         &mut files,
     );
     let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
