@@ -98,7 +98,7 @@ heard of an earlier sign-out. End it at each machine, which counts at once:
   over. Link the machine again later with `talia connect`.
 
 Do this also when Talia Connect is only slow, or was down for a moment: a machine that gets no answer from Talia
-Connect twice in ten seconds takes it to be down. A computer that is still let in can bring that about by keeping the
+Connect twice within seven seconds takes it to be down. A computer that is still let in can bring that about by keeping the
 machine's internet line busy. It never gets past the 24 hours. A link to a file that it asked for just before the end can
 work for about an hour more.
 

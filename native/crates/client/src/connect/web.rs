@@ -15,8 +15,9 @@ use crate::failure::Stop;
 use crate::http::{HttpError, PROTOCOL, send_one};
 use crate::transport::Trust;
 
-/// As upstream's `MANAGED_RELAY_REQUEST_TIMEOUT_MS`.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// As upstream's `MANAGED_RELAY_REQUEST_TIMEOUT_MS`. In an outage of the account service a machine needs
+/// seven seconds of it to be sure (`FIRST` and `SECOND` in `crates/talia-connect/src/outage.rs`).
+pub(super) const PATIENCE: Duration = Duration::from_secs(10);
 const LARGEST_ANSWER: usize = 1024 * 1024;
 
 /// What says who asks.

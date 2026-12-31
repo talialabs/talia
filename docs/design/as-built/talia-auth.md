@@ -163,7 +163,7 @@ T3 Code's limit is the same day: 23 hours, and an hour for the last session.
 app that was changed to ignore that no is refused while this server hears the service, but gets in again if
 the service goes out once more within the 24 hours. It can also make it look so, from the internet too: with
 its last session it can load so much that this machine's line is full, and the service's answers come late.
-Silence therefore counts only when a second question, over a new connection, was not answered either, ten
+Silence therefore counts only when a second question, over a new connection, was not answered either, seven
 seconds in all (`talia-connect.md`). That makes it harder and does not close it: a line that is full for so
 long cannot be told from an outage. It gains ten minutes each time, never beyond the 24 hours, and
 "Revoke" here ends it. (2) A clock that is set back while talia is off,

@@ -4256,7 +4256,8 @@ renewal, and the machine only after no answer or a 5xx, at the address that the 
 only a machine that announces `connectOutageRenewal`. Such a machine is also asked when the service has
 said nothing for 15 of the 30 seconds that all of it may take; if it does not go on, the service has the
 rest of them.
-The machine can need ten of these to be sure of an outage.
+The machine can need seven seconds to be sure of an outage, and the app gives each request ten (`PATIENCE` in
+`connect/web.rs`): a test holds the one against the other.
 Through the tunnel it is the same, with a machine that announces `connectOutageTunnel` too. Where the tunnel
 is only the service says, and the list of the account is not on the disk: so the session of the tunnel is kept with
 its address (`Lasting::of_account`), one for each machine, and the last one counts. It is asked who it is before

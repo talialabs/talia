@@ -8,8 +8,9 @@
 //!
 //! **Silence is asked twice.** Whoever has a session here can fill the line of this machine, with
 //! downloads through its tunnel too, and an answer that comes late is all that shows then. So silence
-//! counts only after a second question, over another connection, was not answered either, and
-//! meanwhile an answer to the first still counts. A line that is kept full for all that time still looks
+//! counts only after a second question, over another connection, was not answered either. Until then
+//! the first clear answer to either decides: also a refused connection or a 5xx to the second, though the
+//! first might still be answered. A line that is kept full for all that time, seven seconds, still looks
 //! like an outage: nothing here can tell the two apart.
 
 use std::pin::pin;
@@ -32,10 +33,14 @@ use crate::web::{NoAnswer, Web};
 /// that has only the first is from before the second.
 pub(crate) const CAPABILITIES: [&str; 2] = ["connectOutageRenewal", "connectOutageTunnel"];
 /// After this long without an answer the service is asked a second time.
-const FIRST: Duration = Duration::from_secs(4);
-/// How long both questions are waited for then. A device waits for all of it. It gives the service 15
-/// of its 30 seconds before, and needs some of the rest to reach this machine.
-const SECOND: Duration = Duration::from_secs(6);
+///
+/// A device waits for this and [`SECOND`] in one request, which the app gives ten seconds with the way
+/// there and back (`PATIENCE` in `native/crates/client/src/connect/web.rs`, also in apps that are
+/// installed). So their sum has to stay well under that: else nobody gets in while the service is
+/// silent. A test of the app reads both numbers here (`connect/tests/outage.rs`).
+const FIRST: Duration = Duration::from_secs(3);
+/// How long both questions are waited for then.
+const SECOND: Duration = Duration::from_secs(4);
 /// An answer is as good as a new one for this long: a device that asks again and again, also from the
 /// internet, does not have this machine ask as often.
 const FRESH: Duration = Duration::from_secs(5);
@@ -80,7 +85,7 @@ fn is_silence(answer: &Result<StatusCode, NoAnswer>) -> bool {
     matches!(answer, Err(NoAnswer::Late | NoAnswer::NoLookup))
 }
 
-/// Asks, and once more when there is silence. The first answer that says anything is believed.
+/// Asks, and once more when there is silence. The first answer to either that is not silence decides.
 async fn finds_out<F>(clock: &dyn Clock, ask: impl Fn() -> F) -> bool
 where
     F: Future<Output = Result<StatusCode, NoAnswer>>,

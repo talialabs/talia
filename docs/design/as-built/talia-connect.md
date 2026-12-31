@@ -395,9 +395,10 @@ Decided on the way, and not in the task:
   `connectOutageRenewal` and the second as `connectOutageTunnel`: a server from before the second says no
   at its tunnel. This server asks `GET /health` of the service itself, on a new connection, when a device
   wants to go on; those who ask meanwhile, or within five seconds of the answer, share it. Out is no answer or a 5xx, and also when this machine has no network.
-  Silence (nothing in time, or no answer of the DNS) counts only the second time: after four seconds it is asked
-  again over a new connection, and for six more seconds an answer to either question counts. A refused
-  connection or a 5xx counts at once. The five seconds are counted on both clocks, since one of them stands
+  Silence (nothing in time, or no answer of the DNS) counts only the second time: after three seconds it is asked
+  again over a new connection, and for four more seconds the first clear answer to either question decides. A
+  refused connection or a 5xx is one: it counts as out at once, to the second question too, though the first might still
+  be answered. The seven seconds have to stay well under the ten that the app gives a request, installed apps too. The five seconds are counted on both clocks, since one of them stands
   still while the machine sleeps. A proxy that refuses the
   way (`CONNECT`) is not out, whatever its reason: which status it said is not known here, so also one
   that says it cannot reach the service. A SOCKS proxy that refuses cannot be told from silence, and

@@ -112,8 +112,8 @@ async fn only_silence_and_a_broken_service_count_as_out() {
 #[tokio::test]
 async fn silence_counts_only_after_a_second_question() {
     // How long the service is asked a second time after the first, and how long both are waited for.
-    const FIRST: Duration = Duration::from_secs(4);
-    const SECOND: Duration = Duration::from_secs(6);
+    const FIRST: Duration = Duration::from_secs(3);
+    const SECOND: Duration = Duration::from_secs(4);
     let mut server = machine().await;
     server.app_links().await;
     let script = server.script.clone();

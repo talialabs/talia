@@ -337,6 +337,56 @@ async fn a_slow_answer_of_the_service_is_waited_for() {
     }
 }
 
+/// How long the machine looks for a service that is silent, from its own code.
+fn machine_looks_for() -> Duration {
+    let code = include_str!("../../../../../../crates/talia-connect/src/outage.rs");
+    let seconds = ["FIRST", "SECOND"].map(|name| {
+        let begin = format!("const {name}: Duration = Duration::from_secs(");
+        let (_, rest) = code.split_once(&begin).expect(name);
+        let (number, _) = rest.split_once(')').expect(name);
+        number.parse::<u64>().expect(name)
+    });
+    Duration::from_secs(seconds.iter().sum())
+}
+
+/// Neither this device nor the machine hears anything of the service. The machine takes all of its time
+/// to be sure of that, and this device still waits for it.
+#[tokio::test]
+async fn a_machine_that_waits_for_a_silent_service_is_waited_for() {
+    const REDEEMS: &str = "machine/oauth/token";
+    /// There and back on a slow line, over the tunnel too.
+    const WAY: Duration = Duration::from_secs(2);
+    let takes = machine_looks_for() + WAY;
+    let patience = crate::connect::web::PATIENCE;
+    assert!(takes < patience, "{takes:?} of {patience:?}");
+    for by_tunnel in [false, true] {
+        let out = Out::by(by_tunnel).await;
+        out.stage.there.later(HOUR);
+        let asked = [CONNECT, REDEEMS].map(|step| out.stage.times(step));
+        for step in [CONNECT, REDEEMS] {
+            out.stage.there.holds(step);
+        }
+        let machine = out.machine.clone();
+        let asking = tokio::spawn(async move { machine.pass().await.map(|_| ()) });
+        for ((step, asked), passes) in [CONNECT, REDEEMS]
+            .into_iter()
+            .zip(asked)
+            .zip([patience, takes])
+        {
+            until(|| out.stage.times(step) == asked + 1).await;
+            tokio::time::pause();
+            tokio::time::advance(passes).await;
+            tokio::time::resume();
+        }
+        out.stage.there.lets_go(REDEEMS);
+        let given = tokio::time::timeout(PATIENCE, asking).await;
+        let given = given.expect("in time").expect("no panic");
+        given.unwrap_or_else(|refusal| panic!("{by_tunnel}: {refusal}"));
+        assert_eq!(out.asks(), 1);
+        assert_eq!(out.account.let_in_until(MACHINE), Some(START + DAY));
+    }
+}
+
 async fn until(is: impl Fn() -> bool) {
     let waits = async {
         while !is() {
