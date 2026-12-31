@@ -4,7 +4,7 @@
 //! and so are the pages of a Word document (`office/WordDocument.tsx`).
 
 use rune::{
-    Color, El, Icon, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon,
+    Color, El, Icon, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex,
     row, text,
 };
 use rune_kit::TextInput;
@@ -369,7 +369,7 @@ fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find, words: &Words) 
         } else {
             "Next matching page"
         },
-        icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted),
+        &icons::CHEVRON_DOWN,
         count > 0,
     )
     .on_press(|app: &mut App, tx: &mut Tx| step(app, false, tx));
@@ -377,7 +377,7 @@ fn find_bar(look: &Look, pane: PaneId, open: &Open, find: &Find, words: &Words) 
         look,
         "pdf-find-close",
         "Close find",
-        icon(&icons::CLOSE, 14.0).color(look.muted),
+        &icons::CLOSE,
         true,
     )
     .on_press(|app: &mut App| {

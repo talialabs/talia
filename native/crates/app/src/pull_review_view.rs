@@ -1,6 +1,6 @@
 //! A row's quick actions (`PullRequestSpeedActions`) and the menu of forges beside the search.
 
-use rune::{Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
+use rune::{Drag, El, Icon, Phase, Tx, col, el, row, text};
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_review;
 use talia_native_parts::button::{Button, Size, Variant};
