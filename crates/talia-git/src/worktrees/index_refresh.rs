@@ -314,7 +314,7 @@ mod tests {
         fs::write(&lock, "").expect("git's lock");
         let options = LocalStatusOptions::default();
         let told = reader.status_details_local(root, options).await;
-        let why = told.err().expect("git holds it").to_string();
+        let why = told.expect_err("git holds it").to_string();
         assert!(why.contains("Git index is locked"), "{why}");
     }
 
