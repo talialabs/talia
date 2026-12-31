@@ -11,6 +11,7 @@
 //!   comes meanwhile ends the command too, and is answered in the same turn.
 //! - A prompt with `background` starts a command that goes on after the turn. It
 //!   ends at once, and the process goes on by itself with a turn of its own.
+//!   `leave it running` starts the same one, and it does not end.
 //! - A prompt with `stop listening` starts a process in a group of its own and then answers
 //!   nothing any more.
 //! - A prompt `delegate TASK` calls `delegate_task` of the server's own MCP
@@ -217,8 +218,8 @@ impl Cli {
             "claude_code_version": "2.1.353"}));
     }
 
-    /// A command that outlives its turn, and the turn that its end starts.
-    fn background(&mut self) {
+    /// A command that outlives its turn.
+    fn leave_running(&mut self) {
         let id = self.bash(json!({"command": "make", "description": "Build",
             "run_in_background": true}));
         self.send(
@@ -237,7 +238,11 @@ impl Cli {
             "backgroundTaskId": "bk1"}}),
         );
         self.answer("It builds.");
+    }
 
+    /// One that ends, and the turn that its end starts.
+    fn background(&mut self) {
+        self.leave_running();
         self.send(json!({"type": "system", "subtype": "background_tasks_changed", "tasks": []}));
         self.send(
             json!({"type": "system", "subtype": "task_notification", "task_id": "bk1",
@@ -463,7 +468,10 @@ impl Cli {
             .and_then(|rest| rest.split_once("]\n\n"))
             .map_or(prompt, |(_, task)| task);
         self.init();
-        if let Some((tool, arguments)) =
+        if task.starts_with("Note: ") {
+            // What a restart cut off is named in it, and is no order.
+            self.answer(&format!("You said: {prompt}"));
+        } else if let Some((tool, arguments)) =
             { prompt.strip_prefix("call asking ") }.and_then(|rest| rest.split_once(' '))
         {
             let arguments = talia_json::parse(arguments).expect("the arguments of a call");
@@ -530,6 +538,8 @@ impl Cli {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
             std::process::exit(137);
+        } else if task == "leave it running" {
+            self.leave_running();
         } else if prompt.contains("background") {
             self.background();
         } else if prompt.contains("wait") {

@@ -84,6 +84,12 @@ does a method the contract does not have, or has as the other kind.
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+  The schema drops what upstream does not know, without a word. `keep_added`
+  puts back what talia's app sends beyond it. Whoever adds a field to a request
+  names it there, in `native/crates/contract/src/additions.rs` and in
+  `tests/added_fields.json`: the app's tests refuse a field that is not in the
+  second, the contract's tests one that is not in the third, and the test in
+  `methods.rs` one that does not come through.
 - **The public tunnel** (`tunnel.rs`, `talia-tunnel`): what arrives through it is
   told apart from this machine's own requests, and every route that is not on its
   list asks for a session first. Who gets in without one, and why:
