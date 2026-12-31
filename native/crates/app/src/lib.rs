@@ -1008,7 +1008,7 @@ fn hears_every_press() -> El {
         .modal_exempt(true)
         .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
             let place = [at.window_x, at.window_y];
-            app.hand_line_over();
+            app.hand_line_over(tx);
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
             app.rename_next = None;

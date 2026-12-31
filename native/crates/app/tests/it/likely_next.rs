@@ -237,23 +237,24 @@ fn a_thread_without_a_connection_is_not_waited_for() {
 
 #[test]
 fn a_press_or_a_key_goes_first_and_the_pointer_alone_does_not() {
-    let presses: [fn(&mut Runtime<App>); 2] = [
-        |runtime| {
+    let presses: [(&str, fn(&mut Runtime<App>)); 2] = [
+        ("a press", |runtime| {
             runtime.pointer_down(700.0, 400.0);
             runtime.pointer_up(700.0, 400.0);
-        },
-        |runtime| {
+        }),
+        // Also one that does nothing.
+        ("a key", |runtime| {
             runtime.key(KeyEvent::from(Key::Function(9)));
-        },
+        }),
     ];
-    for press in presses {
+    for (name, press) in presses {
         let mut runtime = under_way();
         runtime.pointer_move(700.0, 400.0);
         passes(&mut runtime, 1.0);
         assert_eq!(asked(&runtime).len(), 1, "it only moved");
         press(&mut runtime);
         passes(&mut runtime, 1.0);
-        assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+        assert_eq!(asked(&runtime), [vec!["t3"], vec![]], "{name}");
         passes(&mut runtime, 1_900.0);
         assert_eq!(asked(&runtime).len(), 2, "it did not rest");
         passes(&mut runtime, 200.0);

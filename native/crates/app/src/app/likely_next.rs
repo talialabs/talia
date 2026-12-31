@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use rune::Tx;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ShellView, ThreadRow, ThreadState};
 use talia_native_client::thread::ThreadView;
@@ -191,9 +192,13 @@ impl LikelyNext {
 }
 
 impl App {
-    /// A press or a key: what it asks for goes before what may be wanted later.
-    pub(crate) fn hand_line_over(&mut self) {
+    /// A press or a key: what it asks for goes before what may be wanted later. Ended here, because
+    /// the app does not look again after a key that nothing takes.
+    pub(crate) fn hand_line_over(&mut self, tx: &mut Tx) {
         self.likely.pressed = true;
+        if self.likely.is_under_way() {
+            self.follow_ahead(self.time(), tx);
+        }
     }
 
     /// Ends what is there or takes too long, and begins the next. Returns how long until it looks
