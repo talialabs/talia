@@ -55,6 +55,18 @@ pub struct Request {
     pub activation: Option<String>,
 }
 
+impl Request {
+    /// The arguments that [`arguments`] reads this from, whatever folder it is started in. The
+    /// activation is not among them.
+    #[must_use]
+    pub fn to_arguments(&self) -> Vec<OsString> {
+        match &self.link {
+            Some(link) => vec![LINK.into(), link.into()],
+            None => self.targets.iter().map(OsString::from).collect(),
+        }
+    }
+}
+
 /// What the program's arguments are for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Arguments {
@@ -410,6 +422,18 @@ mod tests {
     fn read(given: &[&str]) -> Arguments {
         let given = given.iter().map(OsString::from);
         arguments(given, Some(Path::new("/home/keeper/work")), &TOOLING)
+    }
+
+    #[test]
+    fn a_request_is_read_again_from_its_arguments() {
+        for given in [&["src", "talia://x"][..], &["--link", "talia://x"], &[]] {
+            let Arguments::Ask(request) = read(given) else {
+                panic!("{given:?} is refused");
+            };
+            // From another folder.
+            let again = arguments(request.to_arguments(), Some(Path::new("/")), &TOOLING);
+            assert_eq!(again, Arguments::Ask(request));
+        }
     }
 
     fn asked(targets: &[&str]) -> Arguments {

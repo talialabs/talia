@@ -94,6 +94,8 @@ pub enum Cause {
     NoNetwork,
     /// It has one, and nothing on the internet seems to answer over it.
     NoInternet,
+    /// The proxy that is set on this computer is away, cannot be used or says no.
+    Proxy,
 }
 
 impl Cause {
@@ -159,6 +161,7 @@ impl Cause {
             Self::Newer => "newer",
             Self::NoNetwork => "no_network",
             Self::NoInternet => "no_internet",
+            Self::Proxy => "proxy",
             Self::Ssh(how) => match how {
                 OverSsh::NoNetwork => "ssh_no_network",
                 OverSsh::Ended => "ssh_ended",
@@ -207,6 +210,12 @@ impl Stop {
         class: Class::Unreachable,
         status: None,
     };
+
+    /// This computer's own proxy.
+    pub(crate) fn by_a_proxy() -> Self {
+        let device = Self::at(Hop::Device).class(Class::Unreachable);
+        device.cause(Cause::Proxy)
+    }
 
     #[must_use]
     pub fn at(hop: Hop) -> Self {
@@ -399,6 +408,7 @@ impl From<HttpError> for Failure {
     fn from(error: HttpError) -> Self {
         let stop = match &error {
             HttpError::Unreachable(..) | HttpError::Silent => Stop::UNREACHABLE,
+            HttpError::Proxy(_) => Stop::by_a_proxy(),
             // Who answered is not known: it may be a proxy, or the outer end of the tunnel.
             HttpError::Status(status) => Stop::default().status(status.as_u16()),
             _ => Stop::default(),
@@ -414,6 +424,17 @@ impl From<HttpError> for Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn this_computers_proxy_is_not_the_server_nor_the_internet() {
+        let from = |error| Failure::from(HttpError::unopened("https://workshop.example", &error));
+        let failure = from(crate::proxy::silent());
+        assert_eq!(failure.stop, Stop::by_a_proxy());
+        assert!(failure.of_the_network(Cause::NoInternet).is_none());
+        assert!(failure.words.contains("proxy"), "{}", failure.words);
+        let failure = from(std::io::ErrorKind::TimedOut.into());
+        assert_eq!(failure.stop, Stop::UNREACHABLE);
+    }
 
     #[test]
     fn what_stands_before_the_machine_is_told_from_it() {

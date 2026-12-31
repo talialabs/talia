@@ -37,6 +37,8 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 `workflows_view/`.
 
 - Below 720 wide the list and the picked row take turns ("Back to the list", Escape, Return).
+- The columns beside the names of the list are as wide as what they say, measured, and a list under 480
+  has no track of steps (the web app hides it on a narrow screen). The list has 42% of a wide page, 420 to 620.
 - The list is narrowed by workflow under "All runs", by kind of question under "Needs you", where
   the order is the oldest or the newest first.
 - The question before quitting or closing names each unsaved file and its server, and brings the

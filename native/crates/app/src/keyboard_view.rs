@@ -20,6 +20,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         app.rename_row(&server, &thread, tx);
         return true;
     }
+    if !matches!(event.key, Key::Modifier { .. }) {
+        app.typed_beside_the_list(tx);
+    }
     pane_view::walks(app, event);
     // The keyboard has gone on from the control that was pressed.
     if tx.focused().is_some() {

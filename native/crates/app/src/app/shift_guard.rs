@@ -48,6 +48,9 @@ pub struct Guard {
     headings: Headings,
     /// When each heading was last moved by anything but a shelf that was opened or closed.
     slid: [Option<Millis>; 3],
+    /// When something at the foot of the list last came or went, which moves all of it by points and
+    /// leaves the order as it is.
+    foot: Option<Millis>,
 }
 
 impl Guard {
@@ -123,6 +126,17 @@ impl Guard {
         }
     }
 
+    /// Something at the foot of the list came or went.
+    pub(crate) fn foot(&mut self, now: Millis) {
+        self.foot = Some(now);
+        self.slid = [Some(now); 3];
+    }
+
+    /// Whether the list as a whole stands still long enough for a press of the pointer to count.
+    pub(crate) fn stands(&self, now: Millis) -> bool {
+        self.foot.is_none_or(|at| now - at >= DELAY)
+    }
+
     /// Whether a press of the pointer on the heading of this shelf counts.
     pub(crate) fn takes_heading(&self, shelf: usize, now: Millis) -> bool {
         let slid = self.slid.get(shelf).copied().flatten();
@@ -131,10 +145,10 @@ impl Guard {
 
     /// Whether a press of the pointer on this row counts. One that does is the person's own.
     pub(crate) fn press(&mut self, server: &Arc<str>, thread: &str, now: Millis) -> bool {
-        let moved = self
-            .moved
-            .iter()
-            .any(|(one, at)| one.server == *server && one.thread == thread && now - *at < DELAY);
+        let moved = !self.stands(now)
+            || self.moved.iter().any(|(one, at)| {
+                one.server == *server && one.thread == thread && now - *at < DELAY
+            });
         if !moved {
             self.input = Some(now);
         }
@@ -204,6 +218,20 @@ mod tests {
             5_000,
         );
         assert!(guard.takes_heading(1, 5_001));
+    }
+
+    #[test]
+    fn nothing_takes_a_press_after_the_foot_of_the_list_came_or_went() {
+        let mut guard = Guard::default();
+        guard.seen(drawn(&["a", "b"]), SHUT, 0);
+        assert!(guard.stands(1) && takes(&mut guard, "a", 1));
+        guard.foot(1_000);
+        assert!(!guard.stands(1_499));
+        assert!(!takes(&mut guard, "a", 1_499));
+        assert!(!guard.takes_heading(2, 1_000 + SHOWN_FOR - 1));
+        assert!(guard.stands(1_500));
+        assert!(takes(&mut guard, "a", 1_500));
+        assert!(guard.takes_heading(2, 1_000 + SHOWN_FOR));
     }
 
     #[test]

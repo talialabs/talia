@@ -945,6 +945,16 @@ impl Main {
         locked(&self.tidy.window).guard.heads(headings, now);
     }
 
+    /// Something at the foot of the list came or went: every line of it moved.
+    pub(crate) fn list_slid(&self, now: Millis) {
+        locked(&self.tidy.window).guard.foot(now);
+    }
+
+    /// Whether the list as a whole did not just move.
+    pub(crate) fn list_stands(&self, now: Millis) -> bool {
+        locked(&self.tidy.window).guard.stands(now)
+    }
+
     /// Whether a press of the pointer on a shelf's heading counts: not on one that just moved.
     pub(crate) fn heading_takes_press(&self, section: Section, now: Millis) -> bool {
         let shelf = SHELVES.iter().position(|one| *one == section);
