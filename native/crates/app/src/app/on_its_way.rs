@@ -155,8 +155,7 @@ impl Main {
 
     /// Shows `message` in `thread` from now on. Its `id` is what the server's row is told by.
     pub(super) fn show_sent(&mut self, thread: &str, message: &Outgoing) {
-        let row = self.view.shell.thread(thread);
-        let running = row.is_some_and(|row| self.is_listed_running(row));
+        let running = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         // A compaction that goes first makes it wait, whatever runs now.
         let queued = message.compact_first || message.queue && running;
         let steers = running && !queued;

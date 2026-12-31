@@ -14,15 +14,18 @@ use talia_native::field::Menu;
 use talia_native::scenes::NOW;
 use talia_native_client::alerts::Facts;
 use talia_native_client::devices::component;
+use talia_native_client::events::Failure;
 use talia_native_client::preferences::{self, COMPOSER_CONTEXT};
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ShellFold, ThreadRow, ThreadState};
 use talia_native_client::thread::panel::LatestRun;
-use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, Steer, ThreadView};
+use talia_native_client::thread::{
+    Item, Kind, Queued, RunStatus, RunTimes, Status, Steer, ThreadView,
+};
 use talia_native_client::threads::Mode;
 use talia_native_client::timeline::Row;
 use talia_native_client::wire::{ShellItem, Thread};
-use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal, View};
 
 use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::on_its_way::row_of;
@@ -356,14 +359,18 @@ fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mu
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("paired");
         let mut view = main.view.clone();
-        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
-        let shell = Arc::make_mut(&mut view.shell);
-        let row = { shell.threads.iter_mut() }.find(|row| row.id == thread.id);
-        say(&mut thread, Arc::make_mut(row.expect("its row")));
-        view.thread = Some(Arc::new(thread));
+        say_in(&mut view, say);
         main.show_at_once(view);
         app::poll(app, 0.0, tx);
     });
+}
+
+fn say_in(view: &mut View, say: impl FnOnce(&mut ThreadView, &mut ThreadRow)) {
+    let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+    let shell = Arc::make_mut(&mut view.shell);
+    let row = { shell.threads.iter_mut() }.find(|row| row.id == thread.id);
+    say(&mut thread, Arc::make_mut(row.expect("its row")));
+    view.thread = Some(Arc::new(thread));
 }
 
 /// The server's row of the message, which has no turn yet.
@@ -1214,24 +1221,63 @@ fn the_dots_come_when_it_takes_long() {
     assert!((18..24).contains(&came), "in frame {came}");
 }
 
-/// How the end of a turn comes in: the conversation has it first.
+/// What the server says, message by message, as the app takes it from its line.
+struct Line {
+    view: View,
+    is_new: bool,
+}
+
+impl Line {
+    fn new(runtime: &Runtime<App>) -> Self {
+        Self {
+            view: main_of(runtime).view.clone(),
+            is_new: false,
+        }
+    }
+
+    fn says(&mut self, say: impl FnOnce(&mut ThreadView, &mut ThreadRow)) {
+        say_in(&mut self.view, say);
+        self.is_new = true;
+    }
+
+    /// The window hears what there is to hear, and draws a frame.
+    fn frame(&mut self, runtime: &mut Runtime<App>) {
+        let news = std::mem::take(&mut self.is_new).then(|| self.view.clone());
+        later(FRAME);
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("paired");
+            if let Some(view) = main.whole_ends(news, goes_on(), false) {
+                main.show_at_once(view);
+            }
+            app::poll(app, 0.0, tx);
+        });
+        runtime.frame(FRAME);
+    }
+}
+
+/// How the end of a turn comes in.
 struct End {
     size: (f32, f32),
-    /// The list has it so many frames later.
+    /// The conversation has it in this frame, and the list in that one.
+    thread: usize,
     list: usize,
     /// And knows after so many more that it was seen; none where the server refuses that.
     visit: Option<usize>,
     /// The window has the user's eyes.
     looks: bool,
+    /// A letter is typed in every frame.
+    types: bool,
 }
 
 impl Default for End {
     fn default() -> Self {
         Self {
             size: SIZE,
-            list: 1,
+            thread: 3,
+            list: 4,
             visit: Some(3),
             looks: true,
+            types: false,
         }
     }
 }
@@ -1243,10 +1289,12 @@ const ENDED: &str = "2026-12-21T12:00:03.000Z";
 #[derive(Clone, Debug, PartialEq)]
 struct Ends {
     button: String,
-    /// The words of the pill and the room they have, while it is there to stay.
+    /// The words of the pill and the room they have. It is there or not, and never half.
     pill: Option<(Vec<String>, f32)>,
-    /// The card in the list says so.
-    done: bool,
+    /// The line "Working" in the conversation.
+    works: bool,
+    /// What the card in the list says of the turn.
+    listed: Option<String>,
 }
 
 fn ends(runtime: &Runtime<App>, frame: usize) -> Ends {
@@ -1254,39 +1302,39 @@ fn ends(runtime: &Runtime<App>, frame: usize) -> Ends {
     let film = Film::new(Place::thread(), "", &Outgoing::default());
     let button = film.button(&all).key.as_deref().map(str::to_owned);
     let key = main_of(runtime).pill_key();
-    let mut pill = keyed(&all, &key).into_iter().filter(|one| !one.exiting);
-    let there = pill.next();
-    assert!(pill.next().is_none(), "frame {frame}: two pills");
-    let pill = there.map(|pill| {
+    let pills = keyed(&all, &key);
+    assert!(pills.len() < 2, "frame {frame}: two pills");
+    let pill = pills.first().map(|pill| {
         let within = |one: &&ElementInfo| one.path.starts_with(&pill.path);
         let line = keyed(&all, "pill-line").into_iter().find(within);
+        let line = line.unwrap_or_else(|| panic!("frame {frame}: an empty pill"));
+        let seen = line.opacity * line.layer_opacity;
+        assert!(seen > 0.99, "frame {frame}: the pill at {seen}");
         let words = { all.iter().filter(within) }
             .filter_map(|one| one.text.as_deref())
             // Not how long: that counts.
             .filter(|words| !words.starts_with(|one: char| one.is_ascii_digit()))
             .map(str::to_owned);
-        (words.collect(), line.expect("its line").rect[2])
+        (words.collect(), line.rect[2])
     });
-    let done = { all.iter() }
+    let working = keyed(&all, "working");
+    let mut working = { working.iter() }.filter(|one| one.path.contains("/timeline/"));
+    let listed = { all.iter() }
         .filter(|one| one.path.contains("t1/card") && is_seen(one))
-        .any(|one| one.text.as_deref() == Some("Done"));
+        .filter_map(|one| one.text.as_deref())
+        .find(|words| matches!(*words, "Working" | "Done"));
     Ends {
         button: button.expect("a button"),
         pill,
-        done,
+        works: working.next().is_some(),
+        listed: listed.map(str::to_owned),
     }
 }
 
 /// The list's word of the turn `run`, which ended at `ended`.
 fn listed(row: &mut ThreadRow, ended: Option<&str>, visited: &str) {
     let at = |written: &str| talia_native_client::time::millis(written);
-    let thread: Thread = serde_json::from_value(json!({
-        "id": row.id, "latestRunId": "run", "latestRunCompletedAt": ended,
-        "status": if ended.is_some() { "completed" } else { "running" },
-        "updatedAt": ended.unwrap_or(BEFORE), "lastVisitedAt": visited,
-    }))
-    .expect("a thread");
-    row.facts = Facts::of(&thread);
+    row.facts = Facts::of(&of_run(row, "run", ended, visited));
     row.run = LatestRun {
         requested: Some(NOW),
         started: Some(NOW),
@@ -1300,6 +1348,16 @@ fn listed(row: &mut ThreadRow, ended: Option<&str>, visited: &str) {
         Some(ended) if at(visited) < at(ended) => (ThreadState::Completed, Section::Active, None),
         Some(_) => (ThreadState::Idle, Section::Active, None),
     };
+}
+
+/// The thread as the list's message has it, where `run` is its last turn.
+fn of_run(row: &ThreadRow, run: &str, ended: Option<&str>, visited: &str) -> Thread {
+    serde_json::from_value(json!({
+        "id": row.id, "latestRunId": run, "latestRunCompletedAt": ended,
+        "status": if ended.is_some() { "completed" } else { "running" },
+        "updatedAt": ended.unwrap_or(BEFORE), "lastVisitedAt": visited,
+    }))
+    .expect("a thread")
 }
 
 /// The agent's last words, while they come or once they are there; and the turn they are of.
@@ -1336,57 +1394,70 @@ fn writes(thread: &mut ThreadView, is_streaming: bool, status: RunStatus) {
     thread.runs = runs.into();
 }
 
-/// Every frame from the last words to some time after the turn: Stop gives way to Send, and the
-/// pill goes, in the frame that has the end, and neither does anything else before or after.
-fn end(case: &End) -> Runtime<App> {
-    let mut runtime = scene_in("tools", case.size, goes_on);
-    let looks = case.looks;
+/// The turn has run for a while, and the pill names what it does.
+fn runs_on(size: (f32, f32), looks: bool) -> (Runtime<App>, Ends) {
+    let mut runtime = scene_in("tools", size, goes_on);
     runtime.update(move |app, _| app.main_mut().expect("paired").set_viewing(looks));
     server_says(&mut runtime, |thread, row| {
         writes(thread, true, RunStatus::Running);
         listed(row, None, BEFORE);
     });
-    // Until the pill names what it does.
     settle(&mut runtime);
     later(2.5);
     time_goes_on(&mut runtime);
     settle(&mut runtime);
     let start = ends(&runtime, 0);
-    assert_eq!(start.button, "stop");
+    assert_eq!((start.button.as_str(), start.works), ("stop", true));
     let (words, _) = start.pill.as_ref().expect("the pill");
     assert!(words.iter().any(|one| one == "Writing"), "{words:?}");
+    let is_wide = size.0 > 800.0;
+    assert_eq!(start.listed.as_deref(), is_wide.then_some("Working"));
+    (runtime, start)
+}
 
-    let mut frame = 0;
-    let mut look = |runtime: &mut Runtime<App>, frames: usize, wanted: &Ends| {
-        for _ in 0..frames {
-            frame += 1;
-            runtime.frame(FRAME);
-            assert_eq!(&ends(runtime, frame), wanted, "frame {frame}");
-            time_goes_on(runtime);
-        }
-    };
-    // The words are over a little before the turn.
-    server_says(&mut runtime, |thread, _| {
-        writes(thread, false, RunStatus::Running);
-    });
-    look(&mut runtime, 3, &start);
-    server_says(&mut runtime, |thread, _| {
-        writes(thread, false, RunStatus::Completed);
-    });
-    let mut over = Ends {
+/// Every frame from the last words to some time after the turn: Stop gives way to Send, the pill
+/// and "Working" go, in the conversation and in the list, all in one frame, and nothing of it does
+/// anything before or after.
+fn end(case: &End) -> Runtime<App> {
+    let (mut runtime, mut start) = runs_on(case.size, case.looks);
+    if case.types {
+        runtime.click("message");
+        type_in(&mut runtime, "a");
+        settle(&mut runtime);
+        // A field with words has Send while the turn runs too.
+        start = ends(&runtime, 0);
+        assert_eq!(start.button, "send");
+    }
+    let mut line = Line::new(&runtime);
+    let over = Ends {
         button: "send".to_owned(),
         pill: None,
-        done: false,
+        works: false,
+        // Of what nobody looks at the list says that it is there.
+        listed: (!case.looks && case.size.0 > 800.0).then(|| "Done".to_owned()),
     };
-    look(&mut runtime, case.list, &over);
-    server_says(&mut runtime, |_, row| listed(row, Some(ENDED), BEFORE));
-    // Of what nobody looks at the list says that it is there.
-    over.done = !case.looks && case.size.0 > 800.0;
-    look(&mut runtime, case.visit.unwrap_or(3), &over);
-    if case.looks && case.visit.is_some() {
-        server_says(&mut runtime, |_, row| listed(row, Some(ENDED), ENDED));
+    let whole = case.thread.max(case.list);
+    for frame in 0..whole + 30 {
+        // The words are over a little before the turn.
+        if frame == 0 {
+            line.says(|thread, _| writes(thread, false, RunStatus::Running));
+        }
+        if frame == case.thread {
+            line.says(|thread, _| writes(thread, false, RunStatus::Completed));
+        }
+        if frame == case.list {
+            line.says(|_, row| listed(row, Some(ENDED), BEFORE));
+        }
+        if case.visit.is_some_and(|visit| frame == whole + visit) && case.looks {
+            line.says(|_, row| listed(row, Some(ENDED), ENDED));
+        }
+        if case.types {
+            runtime.key(KeyEvent::from(Key::Text("a".into())));
+        }
+        line.frame(&mut runtime);
+        let wanted = if frame < whole { &start } else { &over };
+        assert_eq!(&ends(&runtime, frame), wanted, "frame {frame}");
     }
-    look(&mut runtime, 20, &over);
     runtime
 }
 
@@ -1396,9 +1467,18 @@ fn a_turn_ends() {
 }
 
 #[test]
+fn a_turn_ends_in_the_list_first() {
+    end(&End {
+        thread: 6,
+        list: 3,
+        ..End::default()
+    });
+}
+
+#[test]
 fn a_turn_ends_on_a_slow_line() {
     end(&End {
-        list: 6,
+        list: 8,
         visit: Some(14),
         ..End::default()
     });
@@ -1412,12 +1492,168 @@ fn a_turn_ends_in_a_narrow_window() {
     });
 }
 
+/// A letter that comes with the end does not make it fade.
+#[test]
+fn a_turn_ends_while_one_types() {
+    end(&End {
+        types: true,
+        ..End::default()
+    });
+}
+
 #[test]
 fn a_turn_that_ends_while_nobody_looks_is_done() {
     end(&End {
         looks: false,
         ..End::default()
     });
+}
+
+/// The provider's error is told a frame before the turn that it ends, and the list has it last: its
+/// row comes whole, with its "Retry", in the frame in which "Working" goes.
+#[test]
+fn an_error_comes_whole_with_the_end() {
+    let (mut runtime, _) = runs_on(SIZE, true);
+    let mut line = Line::new(&runtime);
+    let mut rows = Vec::new();
+    for frame in 0..20 {
+        if frame == 1 {
+            line.says(|thread, _| {
+                writes(thread, false, RunStatus::Running);
+                let mut items = thread.items.to_vec();
+                let mut item = Item::clone(items.last().expect("the last words"));
+                item.id = "went-wrong".into();
+                item.message = None;
+                item.kind = Kind::Error(Failure {
+                    label: "Provider error".into(),
+                    detail: "The provider closed the connection.".into(),
+                    failed: true,
+                    ..Failure::default()
+                });
+                items.push(Arc::new(item));
+                thread.items = items.into();
+            });
+        }
+        if frame == 2 {
+            line.says(|thread, _| {
+                let mut runs = thread.runs.to_vec();
+                let run = runs.last_mut().expect("the turn");
+                (run.status, run.completed) = (RunStatus::Failed, Some(NOW + 3_000));
+                thread.runs = runs.into();
+            });
+        }
+        if frame == 4 {
+            line.says(|_, row| {
+                listed(row, Some(ENDED), BEFORE);
+                row.state = ThreadState::Failed;
+            });
+        }
+        line.frame(&mut runtime);
+        let all = runtime.elements();
+        let row = keyed(&all, "went-wrong").first().map(|row| row.rect[3]);
+        let works = ends(&runtime, frame).works;
+        assert_eq!(row.is_some(), !works, "frame {frame}");
+        rows.extend(row.map(|high| (frame, high)));
+    }
+    let (first, high) = *rows.first().expect("the error");
+    assert_eq!(first, 4);
+    assert!(
+        rows.iter().all(|(_, now)| (now - high).abs() < STANDS),
+        "{rows:?}"
+    );
+    let retry = |one: &ElementInfo| one.text.as_deref() == Some("Retry");
+    assert!(runtime.elements().iter().any(retry), "no Retry");
+}
+
+/// The conversation's word is enough where the list's does not come.
+#[test]
+fn an_end_does_not_wait_for_a_list_that_says_nothing() {
+    let (mut runtime, _) = runs_on(SIZE, true);
+    let mut line = Line::new(&runtime);
+    line.says(|thread, _| writes(thread, false, RunStatus::Completed));
+    let mut gone = None;
+    for frame in 1..30 {
+        line.frame(&mut runtime);
+        if gone.is_none() && !ends(&runtime, frame).works {
+            gone = Some(frame);
+        }
+    }
+    let gone = gone.expect("the end");
+    assert!((6..=8).contains(&gone), "in frame {gone}");
+}
+
+/// A message waits in the queue: its turn begins `after` so many frames, and until then nothing says
+/// that the agent rests.
+fn next_in_queue(after: usize) -> Vec<bool> {
+    let (mut runtime, start) = runs_on(SIZE, true);
+    server_says(&mut runtime, |thread, _| {
+        thread.queued = vec![Queued {
+            run: "next".into(),
+            message: "said-next".into(),
+            text: "And the bell".into(),
+            attachments: Vec::new(),
+            editable: true,
+        }]
+        .into();
+    });
+    settle(&mut runtime);
+    let mut line = Line::new(&runtime);
+    line.says(|thread, _| writes(thread, false, RunStatus::Completed));
+    let mut works = Vec::new();
+    for frame in 0..after + 20 {
+        if frame == 1 {
+            line.says(|_, row| listed(row, Some(ENDED), BEFORE));
+        }
+        if frame == after {
+            line.says(|thread, _| {
+                thread.queued = Vec::new().into();
+                let mut runs = thread.runs.to_vec();
+                runs.push(RunTimes {
+                    id: "next".into(),
+                    status: RunStatus::Running,
+                    completed: None,
+                    ..runs.last().expect("a turn").clone()
+                });
+                thread.runs = runs.into();
+            });
+        }
+        if frame == after + 1 {
+            line.says(|_, row| {
+                listed(row, None, BEFORE);
+                row.facts = Facts::of(&of_run(row, "next", None, BEFORE));
+            });
+        }
+        line.frame(&mut runtime);
+        let now = ends(&runtime, frame);
+        let whole = now.button == "stop" && now.works && now.pill.is_some();
+        assert!(
+            whole || now.button == "send" && !now.works && now.pill.is_none(),
+            "frame {frame}: {now:?} after {start:?}"
+        );
+        // In the list too, but for a turn that begins once the one before has gone.
+        let rested = works.contains(&false);
+        assert!(
+            !whole || rested || now.listed == start.listed,
+            "frame {frame}: {now:?}"
+        );
+        works.push(whole);
+    }
+    works
+}
+
+#[test]
+fn nothing_blinks_between_two_turns_of_the_queue() {
+    let works = next_in_queue(8);
+    assert!(works.iter().all(|works| *works), "{works:?}");
+}
+
+/// The queue does not go on: what ended is shown so, and what begins later too.
+#[test]
+fn a_queue_that_does_not_go_on_is_not_waited_for() {
+    let works = next_in_queue(40);
+    let rests = works.iter().position(|works| !works).expect("the end");
+    assert!((14..=17).contains(&rests), "in frame {rests}");
+    assert!(works.last().is_some_and(|works| *works), "{works:?}");
 }
 
 /// A server that does not take the visit goes on saying that the answer was not seen.
@@ -1443,7 +1679,8 @@ fn a_visit_that_is_refused_leaves_it_done() {
     });
     for frame in 0..5 {
         runtime.frame(FRAME);
-        assert!(ends(&runtime, frame).done, "frame {frame}");
+        let listed = ends(&runtime, frame).listed;
+        assert_eq!(listed.as_deref(), Some("Done"), "frame {frame}");
         time_goes_on(&mut runtime);
     }
 }

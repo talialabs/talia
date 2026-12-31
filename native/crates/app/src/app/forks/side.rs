@@ -457,12 +457,11 @@ impl Main {
     /// Something runs in it, which "Stop" ends.
     #[must_use]
     pub fn side_running(&self, thread: &str) -> bool {
-        let row = self.view.shell.thread(thread);
-        row.is_some_and(|row| self.is_listed_running(row)) || { self.side_chat(thread) }
-            .is_some_and(|chat| {
-                let mut rows = chat.rows.iter().rev();
-                rows.any(|row| matches!(row, Row::Working { .. }))
-            })
+        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
+        listed || { self.side_chat(thread) }.is_some_and(|chat| {
+            let mut rows = chat.rows.iter().rev();
+            rows.any(|row| matches!(row, Row::Working { .. }))
+        })
     }
 
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.

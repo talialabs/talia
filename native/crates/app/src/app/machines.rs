@@ -1686,6 +1686,8 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        // Nobody sees in how many frames a turn ends here.
+        let news = self.whole_ends(news, self.time_noted(), true);
         let heard = news.is_some() || !events.is_empty();
         let mut changed = !events.is_empty();
         if let Some(mut view) = news {

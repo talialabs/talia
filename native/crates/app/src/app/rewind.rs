@@ -169,7 +169,7 @@ impl Main {
     }
 
     fn turn_runs(&self) -> bool {
-        let listed = { self.thread_row() }.is_some_and(|row| self.is_listed_running(row));
+        let listed = self.thread_row().is_some_and(|row| row.is_running());
         let running = self.thread().is_some_and(|thread| {
             let mut runs = thread.runs.iter();
             thread.rewind.starting || runs.any(|run| run.status == RunStatus::Running)

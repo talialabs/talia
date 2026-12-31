@@ -461,9 +461,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   (`Held::idle`).
 - Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
-- The end of a turn comes in two streams, the conversation's a frame or more before the list's. Stop
-  goes with the conversation's (`doing::is_over`, `Main::is_listed_running`); only the card in the
-  sidebar waits for the list.
+- The end of a turn is one frame. The conversation and the list are two streams, and the turn of a
+  message in the queue is a third piece of news: what the server said is kept back until all of it is
+  there (`doing::awaited`, `Main::whole_ends`), for 100 ms at most, and for 250 ms where the queue
+  goes on. After that the end is shown as far as it is known, and nothing is kept a second time.
+  An answer to a command ends the wait too, as it was said after the news.
+- What goes with a turn goes at once, also where a letter is typed in the same frame (`news::drawing`).
 - An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
   and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
   the server says instead when it refuses it, or once it tells of another visit.

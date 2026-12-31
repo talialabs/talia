@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::background::command_text;
 use crate::changes;
-use crate::shell::{ThreadRow, ThreadState};
+use crate::shell::ThreadRow;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
 use crate::time::Millis;
 use crate::work;
@@ -57,21 +57,47 @@ pub fn running(thread: &ThreadView) -> Option<&RunTimes> {
     runs.find(|run| run.status == RunStatus::Running)
 }
 
-/// Whether `thread` has the end of the turn that `row` still says is running. The conversation and
-/// the list are two streams, and the list's word of an end comes a little later.
+/// What the end of a turn still waits for, so that it can be shown in one frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Awaited {
+    /// The conversation and the list are two streams: one of them has the end, the other not yet.
+    /// Or an error says that it is over, and neither has it.
+    Rest,
+    /// The turn of a message that waited in the queue, which begins now.
+    Next,
+}
+
+/// What is not told yet of the end of the turn that ran in `was`, the conversation and its row in
+/// the list as they are shown now. `None` where nothing ended, and where all of it is there.
 #[must_use]
-pub fn is_over(thread: &ThreadView, row: &ThreadRow) -> bool {
-    let (Some(latest), _) = row.facts.run() else {
-        return false;
-    };
-    let goes_on = |run: &RunTimes| matches!(run.status, RunStatus::Held | RunStatus::Running);
-    thread.id == row.id
-        && !thread.behind
-        && thread.queued.is_empty()
-        && matches!(row.state, ThreadState::Working | ThreadState::Starting)
-        && row.run.completed.is_none()
-        && thread.runs.iter().any(|run| run.id == latest)
-        && !thread.runs.iter().any(goes_on)
+pub fn awaited(
+    was: (&ThreadView, &ThreadRow),
+    (thread, row): (&ThreadView, &ThreadRow),
+) -> Option<Awaited> {
+    let ran = running(was.0)?;
+    let at_work = |row: &ThreadRow, run: &str| row.facts.run().0 == Some(run) && row.is_running();
+    // What is shown is not in step itself, as with a server that names no turn in its list.
+    if !at_work(was.1, &ran.id) || thread.id != was.0.id || thread.behind {
+        return None;
+    }
+    let next = running(thread);
+    let listed = at_work(row, &ran.id);
+    if next.is_some_and(|run| run.id == ran.id) {
+        let last = thread.items.iter().rfind(|item| item.run.is_some());
+        let failed = last.is_some_and(|item| {
+            item.run.as_deref() == Some(&*ran.id)
+                && matches!(&item.kind, Kind::Error(error) if error.failed)
+        });
+        return (!listed || failed).then_some(Awaited::Rest);
+    }
+    let done =
+        { thread.runs.iter() }.any(|run| run.id == ran.id && run.status == RunStatus::Completed);
+    match next {
+        Some(next) => (!at_work(row, &next.id)).then_some(Awaited::Rest),
+        // After a turn that was stopped or failed the queue waits for the user.
+        None if done && !thread.queued.is_empty() => Some(Awaited::Next),
+        None => listed.then_some(Awaited::Rest),
+    }
 }
 
 /// `root` is the directory of the project, from which paths are told.
