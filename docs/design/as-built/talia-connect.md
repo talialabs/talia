@@ -393,7 +393,9 @@ Decided on the way, and not in the task:
 - While the account service is out, devices that it let in before go on for up to a day, at the direct
   addresses and through the tunnel (`outage.rs`, the rules are in `talia-auth.md`). It announces the first as
   `connectOutageRenewal` and the second as `connectOutageTunnel`: a server from before the second says no
-  at its tunnel. This server asks `GET /health` of the service itself, on a new connection, when a device
+  at its tunnel. Both names have to stand in `ADDED_CAPABILITIES` of `talia-contracts` too, or no client hears of them: the
+  servers up to 2026-12-31 had all of this and told nobody. A test in `run.rs` of `talia-server` now looks at every
+  name that a feature announces. This server asks `GET /health` of the service itself, on a new connection, when a device
   wants to go on; those who ask meanwhile, or within five seconds of the answer, share it. Out is no answer or a 5xx, and also when this machine has no network.
   Silence (nothing in time, or no answer of the DNS) counts only the second time: after three seconds it is asked
   again over a new connection, and for four more seconds the first clear answer to either question decides. A

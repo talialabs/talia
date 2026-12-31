@@ -598,15 +598,15 @@ pub fn proof(method: &str, url: &str, id: &str, token: Option<&str>) -> String {
     format!("{signed}.{}", base64(&signature.to_bytes()))
 }
 
-const SHELL: &str = "/api/orchestration/shell";
+pub const SHELL: &str = "/api/orchestration/shell";
 
 /// An address of the server as the internet has it.
-fn public(path: &str) -> String {
+pub fn public(path: &str) -> String {
     format!("https://{HOST}{path}")
 }
 
 /// The token a pairing code gives the phone through the tunnel.
-async fn paired(tunnel: &Tunnel, code: &str) -> String {
+pub async fn paired(tunnel: &Tunnel, code: &str) -> String {
     let form = format!(
         "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
          &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\

@@ -120,6 +120,19 @@ impl Route {
         }
     }
 
+    /// [`Route::found`] at an address that the person lets be used. For tests with a real server, which
+    /// tells none on a computer's own network.
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn told(origin: &str, machine: &Machine) -> Self {
+        let found = Found {
+            origin: origin.to_owned(),
+            tailscale: false,
+            held: false,
+        };
+        Self::found(&found, machine, &Yes::new(true))
+    }
+
     /// At an address that this device was paired with directly over the account.
     pub(crate) fn direct(direct: &Direct, machine: &Machine, yes: &Yes) -> Self {
         Self {

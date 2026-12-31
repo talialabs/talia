@@ -758,6 +758,31 @@ mod tests {
         store.close().await;
     }
 
+    /// Whoever tells the capabilities goes through the contract's type, which drops a name that it does
+    /// not know without a word: then the feature works in its own tests and no client uses it.
+    #[test]
+    fn every_capability_that_a_feature_announces_is_told() {
+        let mut registry = Registry::new();
+        for feature in features(false, Serves::Nobody) {
+            registry.add(&*feature);
+        }
+        let announced = registry.slot::<talia_app::EnvironmentCapabilities>();
+        let announced = announced.0.clone();
+        let typed: talia_contracts::ExecutionEnvironmentCapabilities =
+            serde_json::from_value(announced.clone().into()).unwrap();
+        let typed = serde_json::to_value(typed).unwrap();
+        let added = talia_contracts::ADDED_CAPABILITIES;
+        let is_told = |name: &str| typed.get(name).is_some() || added.contains(&name);
+        let dropped: Vec<_> = announced.keys().filter(|name| !is_told(name)).collect();
+        assert_eq!(dropped, [""; 0], "add them to `ADDED_CAPABILITIES`");
+        let nobodys = added.iter().filter(|name| !announced.contains_key(**name));
+        assert_eq!(
+            nobodys.collect::<Vec<_>>(),
+            [&""; 0],
+            "nobody announces them"
+        );
+    }
+
     struct Example;
 
     impl PublicHost for Example {
