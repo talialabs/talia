@@ -7,6 +7,7 @@ use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::codex_setup;
 use crate::app::settings::Page;
@@ -81,7 +82,7 @@ fn framed(look: &Look) -> El {
     col()
         .padding(16.0)
         .gap(10.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
 }
@@ -746,7 +747,7 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>, w
                             .gap(12.0)
                             .px(12.0)
                             .py(8.0)
-                            .radius(8.0)
+                            .radius(values::CONTROL)
                             .fill(look.code)
                             .items_center()
                             .child(

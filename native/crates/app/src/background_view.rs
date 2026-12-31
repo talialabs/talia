@@ -6,6 +6,7 @@ use rune::{El, ScrollSpec, col, icon, row, text};
 use rune_kit::ButtonVariant;
 use talia_native_client::background::{Kind, Line, Shown, elapsed, elapsed_seconds};
 use talia_native_client::time::Millis;
+use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -276,7 +277,7 @@ fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
     });
     let command = shown.command.as_deref().map(|command| {
         col()
-            .radius(8.0)
+            .radius(values::CONTROL)
             .fill(look.code)
             .child(
                 row()

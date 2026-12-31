@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::themes;
 use talia_native_client::themes::open_vsx::{self, Extension, SUGGESTED, Sort};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::appearance::Search;
 use crate::app::{App, Main};
@@ -27,7 +28,7 @@ fn state(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> E
         .py(24.0)
         .gap(6.0)
         .items_center()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .child(text(title.to_owned()).font(SMALL_MEDIUM).color(look.text));
     if let Some(words) = words {
@@ -121,7 +122,7 @@ fn question(look: &Look, extension: &Extension) -> El {
         .label(title.clone())
         .padding(12.0)
         .gap(6.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
         .child(
@@ -283,7 +284,7 @@ pub(crate) fn body(look: &Look, main: &Main, search: &Search) -> Vec<El> {
         });
         col()
             .key("theme-results")
-            .radius(12.0)
+            .radius(values::CARD)
             .border(1.0, look.line)
             .children(rows)
     });

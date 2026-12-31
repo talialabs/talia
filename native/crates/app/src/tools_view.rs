@@ -8,6 +8,7 @@ use rune_kit::{SegmentedControl, Select, SelectOption, TextArea, TextInput};
 use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::values;
 
 use crate::app::tools::{Editor, Field, Mode, Signer, Step};
 use crate::app::{App, Main};
@@ -1094,13 +1095,18 @@ fn form_fields(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
                     .gap(4.0)
                     .child(text("Agents run").font(SMALL_MEDIUM).color(look.text))
                     .child(
-                        col().px(10.0).py(8.0).radius(8.0).fill(look.code).child(
-                            text(line)
-                                .key("mcp-command-line")
-                                .font(TINY.mono())
-                                .color(look.text)
-                                .wrap(),
-                        ),
+                        col()
+                            .px(10.0)
+                            .py(8.0)
+                            .radius(values::CONTROL)
+                            .fill(look.code)
+                            .child(
+                                text(line)
+                                    .key("mcp-command-line")
+                                    .font(TINY.mono())
+                                    .color(look.text)
+                                    .wrap(),
+                            ),
                     ),
             );
         }

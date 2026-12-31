@@ -103,9 +103,10 @@ pub struct Palette {
     search: Searcher,
     /// The row Return runs, counted through the groups.
     highlighted: usize,
-    /// The lit row of the list of ports, kept by what it does: the list changes under the keys,
-    /// and Return must not act on another port.
-    held: Option<PortAct>,
+    /// The row that somebody chose, and the first of the list of ports, kept by what it does: rows
+    /// come and go under the keys, as when a server has only just answered, and Return must not run
+    /// another one.
+    held: Option<Command>,
     pub page: Page,
     /// What was typed in each list above this one, for Back to put there again.
     typed_above: Vec<String>,
@@ -575,7 +576,7 @@ impl Main {
             Page::Forwarded(of) => self.port_rows(Some(of), ""),
             _ => Vec::new(),
         };
-        let held = held.first().map(|row| row.act);
+        let held = held.first().map(|row| Command::Ports(row.act));
         if let Some(palette) = &mut self.palette.open {
             palette.page = page;
             palette.held = held;
@@ -616,25 +617,24 @@ impl Main {
     /// Keeps `command`'s row lit, however the rows around it change.
     pub fn palette_hold(&mut self, command: &Command) {
         if let Some(palette) = &mut self.palette.open {
-            palette.held = match command {
-                Command::Ports(act) => Some(*act),
-                _ => None,
-            };
+            palette.held = Some(command.clone());
         }
     }
 
     /// The row that is lit in `commands`, which are the rows as they are now.
     #[must_use]
-    pub fn palette_lit<'a>(
-        &self,
-        mut commands: impl ExactSizeIterator<Item = &'a Command>,
-    ) -> usize {
-        let count = commands.len();
-        let held = self.palette().and_then(|one| one.held);
-        let at = held.and_then(|held| {
-            commands.position(|command| matches!(command, Command::Ports(act) if *act == held))
-        });
-        at.unwrap_or_else(|| self.palette_highlighted(count))
+    pub fn palette_lit<'a>(&self, commands: impl Iterator<Item = &'a Command>) -> usize {
+        let commands: Vec<&Command> = commands.collect();
+        let at = self.palette_highlighted(commands.len());
+        let Some(held) = self.palette().and_then(|one| one.held.as_ref()) else {
+            return at;
+        };
+        // Where it was is asked first: two rows can do the same.
+        if commands.get(at) == Some(&held) {
+            return at;
+        }
+        let moved = commands.iter().position(|command| *command == held);
+        moved.unwrap_or(at)
     }
 
     /// The row Return runs, of `count`.

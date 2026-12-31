@@ -22,7 +22,8 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"WebSite","name":"talia","alternateName":["Talia","talia labs","talialabs.dev"],"url":"https://talialabs.dev/"},
-{"@type":"SoftwareApplication","name":"talia","description":"A native app for coding agents such as Claude Code, Codex and Antigravity, written in Rust.","url":"https://talialabs.dev/","image":"https://talialabs.dev/card.png","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 13 or newer, Linux","license":"https://github.com/talialabs/talia/blob/main/LICENSE","sameAs":"https://github.com/talialabs/talia","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@type":"Organization","@id":"https://talialabs.dev/#labs","name":"Talia Labs","url":"https://talialabs.dev/","logo":"https://talialabs.dev/apple-touch-icon.png","sameAs":"https://github.com/talialabs"},
+{"@type":"SoftwareApplication","publisher":{"@id":"https://talialabs.dev/#labs"},"name":"talia","description":"A native app for coding agents such as Claude Code, Codex and Antigravity, written in Rust.","url":"https://talialabs.dev/","image":"https://talialabs.dev/card.png","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 13 or newer, Linux","license":"https://github.com/talialabs/talia/blob/main/LICENSE","sameAs":"https://github.com/talialabs/talia","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 ]}
 </script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" id="favicon">
@@ -503,7 +504,7 @@ setTimeout(() => root.classList.remove("opening"), 850);
 <section class="get" id="get">
   <h2>Free, and yours to read.</h2>
   <div>
-    <p>talia is open source under the MIT license, with no telemetry. It is an alpha that changes every day, so expect rough edges.</p>
+    <p>talia is <a href="/open-source">open source</a> under the MIT license, with no telemetry. It is an alpha that changes every day, so expect rough edges.</p>
     <div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="/download/linux"><span class="long">Download for Linux</span><span class="short">Linux</span></a></div>
     <p class="note" id="linux">For Macs with Apple silicon and macOS 13 or newer, and for 64-bit Intel and AMD PCs with Linux. The Linux app is not signed. <a href="/docs">How to install it, and what you need</a></p>
   </div>
@@ -518,6 +519,7 @@ setTimeout(() => root.classList.remove("opening"), 850);
     <li><a href="/antigravity">Antigravity</a></li>
     <li><a href="/opencode">OpenCode</a></li>
     <li><a href="/kiro">Kiro</a></li>
+    <li><a href="/linux">Linux</a></li>
     <li><a href="/t3-code">T3 Code</a></li>
     <li><a href="/benchmarks">Benchmarks</a></li>
     <li><a href="/open-source">Open source</a></li>

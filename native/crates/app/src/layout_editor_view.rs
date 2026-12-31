@@ -8,6 +8,7 @@ use talia_native_client::layout_template::{
 };
 use talia_native_client::tabs::Direction;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::layout_page::{CANVAS_HEIGHT, CANVAS_PADDING, Chip};
 use crate::app::{App, Main};
@@ -109,7 +110,7 @@ fn header(look: &Look, main: &Main) -> El {
 fn card(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let ghost = main.layout_editor.chip.map(|chip| ghost(look, main, chip));
     col()
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
         .px(CARD_PADDING[0])

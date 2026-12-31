@@ -4,7 +4,9 @@
 
 use rune::text::measure_line_metrics;
 use rune::tok::TextStyle;
-use rune::{App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, PaintCommand, Runtime, col};
+use rune::{
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, PaintCommand, Runtime, col,
+};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
 use talia_native_parts::link::{Link, Tone};
@@ -217,7 +219,9 @@ fn it_has_the_box_of_the_web_apps_and_its_line() {
         assert_eq!([line.rect[0], line.rect[2]], [words.rect[0], words.rect[2]]);
         // A browser and Rune round what the letters stand on to another whole point. The line is
         // exactly as far below that.
-        let foot = measure_line_metrics("Send it", FONT, None)[0].baseline.round();
+        let foot = measure_line_metrics("Send it", FONT, None)[0]
+            .baseline
+            .round();
         let below = number(&should["line"]) - number(&should["foot"]);
         assert_eq!(line.rect[1] - words.rect[1] - foot, below, "{name}");
     }
@@ -340,7 +344,9 @@ fn it_is_read_aloud_with_its_words_or_the_name_it_was_given() {
 fn ring(runtime: &mut Runtime<Page>) -> Option<(f32, f32, Color)> {
     let drawn = runtime.frame_snapshot(0.0);
     let all = runtime.elements();
-    let at = all.iter().position(|one| one.key.as_deref() == Some("link"));
+    let at = all
+        .iter()
+        .position(|one| one.key.as_deref() == Some("link"));
     { drawn.snapshot.commands.iter() }.find_map(|one| match one {
         PaintCommand::Outline {
             element_index,

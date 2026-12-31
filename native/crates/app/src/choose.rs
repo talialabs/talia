@@ -12,6 +12,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
 use talia_native_parts::popover;
+use talia_native_parts::values;
 
 use crate::agent_sign::Account;
 use crate::app::model_picker::Whose;
@@ -199,7 +200,7 @@ pub(crate) fn tag(look: &Look, words: &str) -> El {
     row()
         .h(16.0)
         .px(4.0)
-        .radius(5.0)
+        .radius(values::BADGE)
         .shrink_by(0.0)
         .items_center()
         .border(1.0, look.line)

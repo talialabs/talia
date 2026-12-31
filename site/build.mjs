@@ -183,7 +183,7 @@ names.counted = counted;
 names.races = fill(races);
 
 // The pages to read: src/pages/<address>.html, three lines about it and then its text, inside of page.html
-const pages = ["docs", "claude-code", "codex", "antigravity", "opencode", "kiro", "t3-code", "benchmarks", "open-source", "about", "privacy", "terms"].map((slug) => {
+const pages = ["docs", "claude-code", "codex", "antigravity", "opencode", "kiro", "linux", "t3-code", "benchmarks", "open-source", "about", "privacy", "terms"].map((slug) => {
   const [title, description, name, ...text] = read(`pages/${slug}.html`).split("\n");
   const after = (line, key) => { if (!line.startsWith(`${key}: `)) throw new Error(`${slug}: no ${key}`); return line.slice(key.length + 2); };
   return { slug, title: after(title, "title"), description: after(description, "description"), name: after(name, "name"), text: text.join("\n").trim() };

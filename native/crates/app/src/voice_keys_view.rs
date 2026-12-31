@@ -5,6 +5,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{Dialog, TextInput};
 use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::dictation::KeyForm;
 use crate::app::{App, Main};
@@ -248,7 +249,7 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             .child(
                 col()
                     .padding(4.0)
-                    .radius(12.0)
+                    .radius(values::CARD)
                     .border(1.0, look.line)
                     .children(rows),
             )
