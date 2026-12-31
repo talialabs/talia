@@ -45,8 +45,10 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let shown = thread.to_owned();
     let open = row_of.is_some().then(|| {
         let name = "Open in main view";
-        super::sign(look, "agent-to-main", name, &icons::ARROW_UP_RIGHT)
+        super::sign(name, &icons::ARROW_UP_RIGHT)
             .help(name)
+            .build(look.paint())
+            .key("agent-to-main")
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_thread(&shown);
@@ -59,8 +61,10 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         .is_some_and(|surface| matches!(surface, Surface::Side(shown) if shown == thread));
     let back = (beside && main.has_subagents()).then(|| {
         let name = "Back to subagents";
-        super::sign(look, "agent-back", name, &icons::BACK)
+        super::sign(name, &icons::BACK)
             .help(name)
+            .build(look.paint())
+            .key("agent-back")
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_surface(Surface::Subagents);
@@ -94,8 +98,12 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
 /// The workflow is stopped whole; one subagent by itself where the server says how. One the
 /// server runs in a thread of its own can always have that thread stopped.
 fn stop(look: &Look, main: &Main, thread: &str, told: Option<&Agent>) -> Option<El> {
-    let button =
-        |name: &'static str| super::sign(look, "stop-agent", name, &icons::STOP).help(name);
+    let button = |name: &'static str| {
+        super::sign(name, &icons::STOP)
+            .help(name)
+            .build(look.paint())
+            .key("stop-agent")
+    };
     let workflow = main.thread().and_then(|open| {
         let mut all = open.workflows.iter();
         all.find(|one| one.child_thread.as_deref() == Some(thread) && one.stoppable())

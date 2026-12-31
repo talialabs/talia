@@ -12,7 +12,7 @@ pub use side::beside as beside_pane;
 pub use side::{actions as side_actions, composer_key, pane as side_pane, section as side_chats};
 pub use subagents::panel as subagents;
 
-use rune::{El, icon, row, text};
+use rune::{El, row, text};
 
 use crate::app::App;
 use crate::look::Look;
@@ -21,25 +21,18 @@ use crate::{icons, keys};
 /// `busy`: its fork is under way.
 pub fn button(look: &Look, item: &str, busy: bool) -> El {
     let item = item.to_owned();
-    let button = row()
-        .key("fork-answer")
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Fork from this response")
-        .child(icon(&icons::FORK, 12.0).color(look.muted));
+    let button = crate::rows::small("Fork from this response", &icons::FORK)
+        .unavailable(busy)
+        .build(look.paint())
+        .key("fork-answer");
     if busy {
-        return button.aria_disabled(true).opacity(0.45);
+        return button;
     }
-    button
-        .hover_fill(look.hover)
-        .on_press(keys::answers(move |app| {
-            if let Some(main) = app.main_mut() {
-                main.fork(&item);
-            }
-        }))
+    button.on_press(keys::answers(move |app| {
+        if let Some(main) = app.main_mut() {
+            main.fork(&item);
+        }
+    }))
 }
 
 /// `V2LifecycleRow` for a `fork` item. `from`: this thread goes on from that one.

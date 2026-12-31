@@ -198,13 +198,10 @@ fn automatic(look: &Look, main: &Main, facts: &Facts) -> El {
         format!("{label}, Least busy machine"),
         Some(facts.auto),
     )
-    .child(text(label).font(TINY_MEDIUM).color(look.text))
-    .child(
-        row()
-            .grow(1.0)
-            .min_w(0.0)
-            .child(dim(look, "Least busy machine")),
-    )
+    // The machine's name gives way, and neither what is said of it nor the tick.
+    .child(text(label).font(TINY_MEDIUM).color(look.text).truncate())
+    .child(dim(look, "Least busy machine"))
+    .child(el().grow(1.0))
     .children(
         facts
             .auto
