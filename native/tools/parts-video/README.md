@@ -56,6 +56,10 @@ The button's boxes and colours are not looked at but measured, on refurnish's ow
 
     node web-buttons.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The same for the menu and the select, held by `crates/parts/tests/menu.rs`:
+
+    node web-menus.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 The same for a dialog and a question (`crates/parts/tests/dialog.rs`), in a usual window, a narrow and
 a low one:
 
