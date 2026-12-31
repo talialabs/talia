@@ -28,7 +28,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said ("Videos and sounds") | `app/src/player_view.rs`, `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | A picture in a message | alone in its paragraph the toolkit draws it; any other stands in its line, several without words side by side. Its room is there before it is: by the size the server sends with an answer (`mediaSizes`), or the one it had when it was last shown (`app/src/app/shapes.rs`), else 16:9. One that is gone is a box in its place, also while it is asked for again each time its row comes back | `app/src/media.rs` (`inline`, `Bare`), `app/src/media/lined.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
-| `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| `https` servers | the system's certificates and proxy, hosted pairing links | `client/src/transport.rs`, `proxy.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
 | Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
@@ -4869,6 +4869,19 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   which the system frees when the watcher ends. A start that finds no app running and this file locked waits (three minutes
   at most) and then becomes, by `exec`, the version under the app's name. What the watcher starts has the first argument
   `--started-by-update` and does not wait.
+- **One icon in a Mac's Dock.** An app that starts while another of the same bundle is still counted gets an icon of its own, and
+  the kept one stays without its dot; it outlives later updates. So on a Mac the start by the person ends at once and a plain
+  process of the program waits in its place (`swap::wait_apart`, `TALIA_WAITS_FOR_UPDATE`). It never becomes the app: it hands over
+  to the one that runs or has macOS open one, so that window, dot and permissions are talia's; only when `open` fails does it
+  go on itself. It ends when the console is not this user's (a sign-out, or another user in front). The watcher starts a version only
+  when `lsappinfo` had no talia, and no start made way (`pressed`), for a second: the Dock hears later that one has ended (a
+  second icon at 0.4 s on macOS 26). It uses `open` without `-n`: a press in the last moment is then taken for the app, ends and
+  leaves its mark, and the version is started again. Where another app stays for five seconds, or that happened three
+  times, it starts beside it all the same. What it starts last, after a refusal or the way back, it stays for until that app
+  holds `running.lock` (15 s at most). In a Mac's terminal a start during an update answers 0 at once, whatever comes of it.
+  Tried on macOS 15, 26 and 27: the first press on the
+  icon during an update made a second one each time (four Macs of four); stand-ins started right after the quit 17 of 90, once gone 0 of 90.
+  `mac-update-trial` presses the icon, in an update and in one that is undone, and counts. A link opened in those seconds is not handed on.
 - A new version that **ends well** without having shown its window (it handed over to an app from another place, or was quit
   within two seconds) is undecided: nothing is swapped back or noted, and its next two starts decide. On a Mac `open -W`
   succeeds after a crash too, so there the app leaves a file `left` to say that it ended well.
@@ -5919,6 +5932,28 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
   told as lost would end a later turn. What ssh, a tunnel or the network already has cannot be called back.
 - Small writes go out at once (`TCP_NODELAY` in `transport.rs`, as a browser's and the server's do). Held back, each waits until the
   server has got the one before, so a terminal's `Ack`s let one piece of output through for each round trip.
+- The computer's proxy (`proxy.rs`, called by `transport.rs`) leads to `https` and `wss` addresses outside; the web app has it from
+  its browser. Linux asks the desktop (portal `ProxyResolver`, which also runs PAC scripts), a Mac's settings are read with `scutil`
+  (its PAC scripts are not run). `https_proxy`, `all_proxy` and `no_proxy` count where the system has no proxy. It is told a name and a
+  port (`CONNECT` or SOCKS 5), and the machine's certificate is checked behind it.
+  - Never by it: this computer, a network at home, Tailscale, names without a dot, `.local`, plain `http`, and SSH. So that a name of a
+    machine at home stays direct, it is looked up here too, at the same time (1 s longer at most, then not again for a minute). One near
+    number among several is enough.
+  - The portal says `direct://` both for a host that is left out and where nothing is set, so `gsettings` (KDE: `kioslaverc`) is asked
+    which it is before a variable counts. Where `gsettings` is not installed there is none: else a slow portal would cut off everybody
+    without GLib's tools.
+  - "Could not tell" is a third answer: no portal, one that breaks off or is late, a script that is not loaded, a `gsettings` or `scutil`
+    over 5 s. Then a variable counts, else a clear "none is set"; else it is an error and the next try asks again.
+  - Nothing goes around a proxy that is set and refuses, is away or cannot be used (`Way::Barred`). Only what the settings name after it
+    is tried, `DIRECT` too, and not after a "no", as in Chromium; one that was not reached comes last for 5 minutes.
+  - Who has none waits for nothing long: answers count 10 s for a host and port, and are dropped when the network changes. After 100 ms it is
+    looked whether a proxy is set at all; if not, the open goes on, and a desktop that hangs is left alone for 5 minutes. Where one is set,
+    a script may take 8 s, and then it is an error, not "direct". A desktop that named a proxy in the last 5 minutes counts as one that has
+    one. A number near is taken at once, whatever the desktop is about to say.
+  - What goes wrong there is a `proxy::Fault` inside the `io::Error`, `HttpError::Proxy` and `Cause::Proxy`: 4 s to reach it, 8 s until it
+    leads on. Who gives up before that asks `Trust::gave_up`, which knows that a proxy was waited for (`HttpError::late`). With a proxy in
+    use nothing is told of the internet (`internet.rs`); without one the lookup of the name counts there, but not the desktop's answer.
+  - Only a name and a password are given to it (Basic, from the address in the variable), no Kerberos or NTLM.
 - For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
   of it may be on its way.
 - A server that tells of a freeze (`lastEventLoopStall`, five seconds or more) is warned of once (`client/src/freeze.rs`).
