@@ -18,7 +18,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, group};
 use crate::sign_in_view::button;
 
 /// A provider's card: three to a line, with the room between them, in the 520 of the dialog.
@@ -907,11 +907,9 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     let driver = rules::driver(&one.driver);
     let entry = main.provider_entry(&one.instance, &one.driver);
     let section = |key: &str, title: &str, rows: Vec<El>| {
-        col()
+        group(look, title, rows)
+            .build(look.paint())
             .key(key.to_owned())
-            .gap(6.0)
-            .child(heading(look, title))
-            .child(card(look, rows))
     };
     let mut sections = Vec::new();
     let env = driver.map_or(&[] as &[rules::EnvField], |one| one.env);

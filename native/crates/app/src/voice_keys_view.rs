@@ -9,8 +9,9 @@ use talia_native_parts::values;
 
 use crate::app::dictation::KeyForm;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::opened::opened;
+use crate::settings_page::group;
 
 const FIELD: &str = "voice-key-field";
 
@@ -97,8 +98,8 @@ fn provider_row(
         .key(format!("key-row-{id}"))
         .role("group")
         .label(format!("{name}: {state}"))
-        .px(10.0)
-        .py(6.0)
+        .px(values::GROUP_WIDE)
+        .py(values::GROUP_HIGH)
         .gap(8.0)
         .items_center()
         .child(
@@ -106,7 +107,7 @@ fn provider_row(
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(name).font(SMALL_MEDIUM).color(look.text))
+                .child(text(name).font(TITLE).color(look.text))
                 .child(text(state).font(TINY).color(look.muted)),
         )
         .child(change)
@@ -234,25 +235,13 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             }),
     };
     Some(
-        col()
+        group(look, "API keys", rows.collect())
+            .words(
+                look.paint(),
+                format!("Saved on {environment}, which does not show them again."),
+            )
+            .build(look.paint())
             .key("voice-keys")
-            .gap(6.0)
-            .child(text("API keys").font(TITLE).color(look.text))
-            .child(
-                text(format!(
-                    "Saved on {environment}, which does not show them again."
-                ))
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-            )
-            .child(
-                col()
-                    .padding(4.0)
-                    .radius(values::CARD)
-                    .border(1.0, look.line)
-                    .children(rows),
-            )
             .children(said.map(|why| {
                 text(why)
                     .key("voice-keys-off")

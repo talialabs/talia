@@ -5,6 +5,7 @@ use rune::{El, Key, KeyEvent, Mods, PayloadHover, PointerEvent, Tx, col, el, ico
 use talia_native_client::row_layout::{Form, Item, Layout, Line, Token};
 use talia_native_client::shell::ThreadRow;
 use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::group::Group;
 
 use crate::app::glance::Marks;
 use crate::app::row_layout::{Edit, NEW_SPACER, RowItem, line_name};
@@ -15,7 +16,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::preferences_view::around;
 use crate::row_samples_view;
-use crate::settings_page::{card, heading, setting, switch};
+use crate::settings_page::{card, setting, switch};
 
 /// So far a press may go before it is a drag, as in the web app's editor.
 const SLOP: f32 = 4.0;
@@ -762,15 +763,9 @@ pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
     };
     let head = setting(look, "Sidebar thread rows", about, reset, vec![customize]);
     let editor = open.then(|| editor(look, app, main, &layout));
-    col()
+    let rows = [Some(around(look, main, "sidebar-row-layout", head)), editor];
+    let rows = card(look, rows.into_iter().flatten().collect());
+    Group::new("Sidebar", rows)
+        .build(look.paint())
         .key("appearance-rows")
-        .gap(10.0)
-        .child(heading(look, "Sidebar"))
-        .child(card(
-            look,
-            [Some(around(look, main, "sidebar-row-layout", head)), editor]
-                .into_iter()
-                .flatten()
-                .collect(),
-        ))
 }

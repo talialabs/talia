@@ -7,6 +7,8 @@ use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
 use talia_native_client::{report_box, settings};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::Group;
+use talia_native_parts::values;
 
 use crate::about_view::link_button;
 use crate::app::model_picker::{Offer, Place};
@@ -17,7 +19,7 @@ use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::preferences_view::listed as listed_names;
-use crate::settings_page::{card, heading, setting, switch};
+use crate::settings_page::{card, group, setting, switch};
 use crate::sign_in_view::{alert, button, words};
 use crate::tools_view::saying;
 
@@ -35,7 +37,7 @@ const ABOUT: [&str; 4] = [
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("settings-reports-page")
-        .gap(24.0)
+        .gap(values::GROUP_APART)
         .child(own(look, app, main, layer))
         .child(kept(look, main, app.now))
 }
@@ -110,11 +112,9 @@ fn own(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
             vec![write],
         ),
     ];
-    col()
+    group(look, "The report button", rows)
+        .build(look.paint())
         .key("settings-report-box")
-        .gap(10.0)
-        .child(heading(look, "The report button"))
-        .child(card(look, rows))
         .children(not_offered(main).map(|names| {
             words(
                 look,
@@ -170,10 +170,8 @@ fn writer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
 
 /// The faults that agents noted, kept by the server.
 fn kept(look: &Look, main: &Main, now: i64) -> El {
-    let section = col()
-        .key("settings-reports")
-        .gap(10.0)
-        .child(heading(look, "Reports of faults in talia"));
+    let section = |list: El| Group::new("Reports of faults in talia", list);
+    let key = "settings-reports";
     if let Some(problem) = main.fault_reports_problem() {
         let again = button(
             look,
@@ -183,14 +181,16 @@ fn kept(look: &Look, main: &Main, now: i64) -> El {
             false,
             Main::read_reports,
         );
-        return section
-            .child(alert(look, problem))
+        return section(alert(look, problem))
+            .build(look.paint())
+            .key(key)
             .child(row().key("reports-foot").child(again));
     }
     let Some(list) = main.fault_reports() else {
-        return section.child(words(look, "Reading the reports…").role("status"));
+        let reading = words(look, "Reading the reports…").role("status");
+        return section(reading).build(look.paint()).key(key);
     };
-    let section = section.child(words(
+    let about = words(
         look,
         format!(
             "They are kept on this server and go nowhere by themselves. If you send one, it becomes \
@@ -198,15 +198,20 @@ fn kept(look: &Look, main: &Main, now: i64) -> El {
              read it there.",
             list.repository
         ),
-    ));
+    );
     if list.reports.is_empty() {
         let none = saying(look, "No reports", None, None).key("no-reports");
-        return section.child(card(look, vec![none]));
+        return section(card(look, vec![none]))
+            .note([about])
+            .build(look.paint())
+            .key(key);
     }
     let rows = list.reports.iter();
     let rows = rows.map(|one| listed(look, main, list, one, now)).collect();
-    section
-        .child(card(look, rows))
+    section(card(look, rows))
+        .note([about])
+        .build(look.paint())
+        .key(key)
         .children((list.left == 0).then(|| {
             words(
                 look,

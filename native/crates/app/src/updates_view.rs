@@ -12,6 +12,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
 use crate::app::notices::Notice;
@@ -23,7 +24,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pane_view::own_machine;
 use crate::release_view::version_row;
-use crate::settings_page::{card, heading, setting};
+use crate::settings_page::{card, setting};
 
 type Press = fn(&mut Main);
 
@@ -678,26 +679,18 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     });
     let own = own.key("about-version");
     let server = server_version(look, main, "Server version", "about-").key("about-server");
+    let rows = [
+        Some(own),
+        crate::about_view::command_row(look, main, app),
+        Some(server),
+        Some(crate::about_view::welcome_row(look, main)),
+    ];
+    let rows = rows.into_iter().flatten().collect();
     col()
         .key("about-page")
-        .gap(10.0)
-        .child(crate::logo::whole(look).mb(14.0))
-        .child(heading(look, "App"))
-        .child(
-            card(
-                look,
-                [
-                    Some(own),
-                    crate::about_view::command_row(look, main, app),
-                    Some(server),
-                    Some(crate::about_view::welcome_row(look, main)),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-            )
-            .key("about-card"),
-        )
+        .gap(values::GROUP_APART)
+        .child(crate::logo::whole(look))
+        .child(Group::new("App", card(look, rows).key("about-card")).build(look.paint()))
         .child(crate::preferences_view::around(
             look,
             main,

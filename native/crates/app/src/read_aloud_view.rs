@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState, Dialog, SelectOption};
 use talia_native_client::attached::bytes;
@@ -12,12 +12,13 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY_MEDIUM};
-use crate::settings_page::{app_select, card, heading, setting, setting_noted, switch};
+use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
 use crate::{icons, rows};
@@ -492,11 +493,9 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
         }
         rows.extend(played);
     }
-    col()
+    Group::new("Read aloud", card(look, rows).key("reader-rows"))
+        .build(look.paint())
         .key("read-aloud")
-        .gap(10.0)
-        .child(heading(look, "Read aloud").key("reader-heading"))
-        .child(card(look, rows).key("reader-rows"))
 }
 
 /// "Word timing": the server's own model, offered where the provider reports no times.
@@ -633,7 +632,7 @@ fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
             }
         },
     );
-    let speed = speed.build(&look.kit, layers);
+    let speed = outlined(look, speed.build(&look.kit, layers));
     let skip = current.skip_code_blocks;
     let code = switch(look, skip)
         .key("reader-skip-code")

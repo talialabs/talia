@@ -21,8 +21,9 @@ use crate::preferences_view::{
     marked, section, shared, source, switch_of, way_back, with_machines,
 };
 use crate::project_setup_view::provider_note;
-use crate::settings_page::{Pick, card, heading, pick, setting_noted};
+use crate::settings_page::{Pick, group, pick, setting_noted};
 use crate::snooze_options_view;
+use talia_native_parts::values;
 
 const DEFAULT: &str = "defaultModelSelection";
 const FALLBACK: &str = "fallbackModelSelection";
@@ -51,14 +52,12 @@ pub(crate) fn threads(look: &Look, app: &App, main: &Main, column: f32, layer: &
     let writing = section(look, main, layer, "threads", "Text generation", writer);
     col()
         .key("settings-threads")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(new_projects)
         .child(
-            col()
-                .key("section-New threads")
-                .gap(10.0)
-                .child(heading(look, "New threads"))
-                .child(card(look, new_threads)),
+            group(look, "New threads", new_threads)
+                .build(look.paint())
+                .key("section-New threads"),
         )
         .children(snoozing)
         .child(limits)

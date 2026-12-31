@@ -11,7 +11,7 @@ use crate::app::{App, Main, settings};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::preferences_view::{differs, marked};
-use crate::settings_page::{card, heading, setting_noted};
+use crate::settings_page::{group, setting_noted};
 
 const ID: &str = "snooze-options";
 
@@ -109,11 +109,9 @@ pub(crate) fn section(
         });
     let entry = marked(look, main, ID, col().child(words).child(list));
     Some(
-        col()
-            .key("section-Snooze")
-            .gap(10.0)
-            .child(heading(look, "Snooze"))
-            .child(card(look, vec![entry])),
+        group(look, "Snooze", vec![entry])
+            .build(look.paint())
+            .key("section-Snooze"),
     )
 }
 

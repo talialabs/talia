@@ -13,6 +13,7 @@ pub mod choice_card;
 pub mod choices;
 pub mod dialog;
 pub mod fold;
+pub mod group;
 pub mod link;
 pub mod list;
 pub mod menu;

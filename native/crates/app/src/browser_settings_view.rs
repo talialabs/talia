@@ -6,6 +6,7 @@ use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
@@ -34,7 +35,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     );
     col()
         .key("settings-browser")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(agents)
         .child(defaults)
 }

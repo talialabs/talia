@@ -20,7 +20,7 @@ use crate::dialogs;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::opened::opened;
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{card, group, switch};
 use crate::theme_collections;
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
@@ -624,11 +624,9 @@ pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     let grid = col().key("themes").padding(16.0).gap(8.0).children(rows);
     let mut held = vec![grid];
     held.push(bring(look));
-    col()
+    group(look, "Theme", held)
+        .build(look.paint())
         .key("appearance-themes")
-        .gap(10.0)
-        .child(heading(look, "Theme"))
-        .child(card(look, held))
 }
 
 fn name_field(app: &mut App) -> &mut TextEdit {

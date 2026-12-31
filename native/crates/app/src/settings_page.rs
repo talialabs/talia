@@ -9,7 +9,8 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::time::Millis;
 use talia_native_client::updates as update;
 use talia_native_parts::button::{IconButton, Square};
-use talia_native_parts::values;
+use talia_native_parts::group::{self, Group};
+use talia_native_parts::{select, values};
 
 use crate::access_view;
 use crate::agent_sign;
@@ -358,7 +359,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Appearance => appearance(look, app, main, column, layer),
         Page::Layout => crate::layout_page_view::page(look, main, layer),
         Page::Voice => col()
-            .gap(24.0)
+            .gap(values::GROUP_APART)
             .children(
                 main.has_microphone()
                     .then(|| crate::voice_page_view::page(look, app, main, layer)),
@@ -793,26 +794,25 @@ fn header(
         )
 }
 
+/// The heading of a group, for a page that puts it beside something of its own. A new one takes
+/// [`group`].
 pub(crate) fn heading(look: &Look, words: &str) -> El {
-    row().h(24.0).items_center().child(
-        text(words.to_owned())
-            .role("heading")
-            .font(TITLE)
-            .color(look.muted),
-    )
+    group::heading(look.paint(), words)
 }
 
 /// A framed list of rows, with a line between two.
 pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
-    let rows = rows.into_iter().enumerate().map(|(index, one)| {
-        if index == 0 {
-            one
-        } else {
-            one.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        }
-    });
-    let card = col().radius(values::CARD).border(1.0, look.line);
-    look.card_face(card).children(rows)
+    look.card_face(group::card(look.paint(), rows))
+}
+
+/// A heading and its [`card`], as every page of the settings has them.
+pub(crate) fn group(look: &Look, title: &str, rows: Vec<El>) -> Group {
+    Group::new(title, card(look, rows))
+}
+
+/// A select of rune-kit's with the line around it that every one on these pages has.
+pub(crate) fn outlined(look: &Look, select: El) -> El {
+    select::line(look.paint(), select)
 }
 
 /// A setting: its name and what it means, and its control at the right.
@@ -838,8 +838,8 @@ pub(crate) fn setting_noted(
     // Where the control leaves the words less than this it goes under them, as the web app's rows
     // stack on a narrow page.
     row()
-        .px(16.0)
-        .py(14.0)
+        .px(values::GROUP_WIDE)
+        .py(values::GROUP_HIGH)
         .gap(16.0)
         .items_center()
         .flex_wrap()
@@ -914,31 +914,27 @@ fn appearance(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<
             .child(text(name).font(SMALL_MEDIUM).color(look.text))
             .on_press(move |app: &mut App| app.set_appearance(one))
     };
-    let modes = col()
-        .gap(10.0)
-        .child(heading(look, "Appearance mode"))
+    let modes = row()
+        .role("radiogroup")
+        .label("Appearance mode")
+        .gap(16.0)
+        .child(choice(Appearance::System, "System"))
         .child(
-            row()
-                .role("radiogroup")
-                .label("Appearance mode")
-                .gap(16.0)
-                .child(choice(Appearance::System, "System"))
+            // The choice of its chrome lies on the card "Light", as in the web app.
+            col()
+                .key("theme-light-slot")
+                .w(width)
+                .child(choice(Appearance::Light, "Light"))
                 .child(
-                    // The choice of its chrome lies on the card "Light", as in the web app.
-                    col()
-                        .key("theme-light-slot")
-                        .w(width)
-                        .child(choice(Appearance::Light, "Light"))
-                        .child(
-                            light_options(look, main, layer)
-                                .absolute(width - 30.0, (width - 16.0) * 120.0 / 188.0 + 14.0),
-                        ),
-                )
-                .child(choice(Appearance::Dark, "Dark")),
-        );
+                    light_options(look, main, layer)
+                        .absolute(width - 30.0, (width - 16.0) * 120.0 / 188.0 + 14.0),
+                ),
+        )
+        .child(choice(Appearance::Dark, "Dark"));
+    let modes = Group::new("Appearance mode", modes).build(look.paint());
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
     col()
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(modes)
         .child(appearance_view::page(look, app, main, column, layer))
 }
@@ -1203,14 +1199,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
         return col().gap(10.0).children(limited).child(body);
     }
     let adds = loaded && !locked;
-    let title = row()
-        .key("providers-title")
-        .flex_wrap()
-        .items_center()
-        .child(heading(look, "Providers").grow(1.0))
-        .children(loaded.then(|| providers_view::refresh_button(look, main, now)))
-        .children(updates_view::update_all(look, main))
-        .children(adds.then(|| providers_view::add_button(look)));
+    let actions = (loaded.then(|| providers_view::refresh_button(look, main, now)))
+        .into_iter()
+        .chain(updates_view::update_all(look, main))
+        .chain(adds.then(|| providers_view::add_button(look)));
     let mut lines: Vec<El> = { all.iter() }
         .map(|one| provider_line(look, main, one, locked))
         .collect();
@@ -1243,11 +1235,13 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                 }
             })
     }));
+    let list = Group::new("Providers", card(look, lines).key("providers"))
+        .actions(actions)
+        .note(limited)
+        .build(look.paint());
     col()
-        .gap(10.0)
-        .child(title)
-        .children(limited)
-        .child(card(look, lines).key("providers"))
+        .gap(values::GROUP_APART)
+        .child(list.key("providers-group"))
         .children(loaded.then(|| {
             let part = usage_sources_view::section(look, main);
             preferences_view::around(look, main, "usage-providers", part)
@@ -1261,7 +1255,7 @@ fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut 
     col()
         .key("provider-body")
         .min_w(0.0)
-        .gap(12.0)
+        .gap(values::GROUP_APART)
         .child(detail(look, main, one))
         // Not even asked for where it is not shown: its open list would be drawn without it.
         .children(
@@ -1280,7 +1274,7 @@ fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut 
 
 /// What a session may only look at: shown as it is, and nothing of it can be pressed.
 fn held(parts: Vec<El>, locked: bool) -> Option<El> {
-    let parts = (!parts.is_empty()).then(|| col().gap(12.0).children(parts))?;
+    let parts = (!parts.is_empty()).then(|| col().gap(values::GROUP_APART).children(parts))?;
     Some(if locked {
         parts.key("held").disabled(true).opacity(0.5)
     } else {
@@ -1298,8 +1292,8 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
             .key(format!("provider-row-{title}"))
-            .px(16.0)
-            .py(14.0)
+            .px(values::GROUP_WIDE)
+            .py(values::GROUP_HIGH)
             .gap(6.0)
             .child(text(title.to_owned()).font(TITLE).color(look.text))
             .child(words)
@@ -1335,36 +1329,19 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
             row
         }
     }));
-    col()
+    let sign = agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0);
+    let actions = providers_view::actions(look, main, one).map(|action| {
+        if locked {
+            action.disabled(true).opacity(0.5)
+        } else {
+            action
+        }
+    });
+    group(look, &one.name, rows)
+        .sign(marked(look, main, one, sign.color(look.muted)))
+        .actions(actions)
+        .build(look.paint())
         .key("provider-detail")
-        .gap(10.0)
-        .child(
-            row()
-                .h(24.0)
-                .gap(8.0)
-                .items_center()
-                .child(marked(
-                    look,
-                    main,
-                    one,
-                    agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0)
-                        .color(look.muted),
-                ))
-                .child(
-                    text(one.name.clone())
-                        .font(TITLE)
-                        .color(look.text)
-                        .grow(1.0),
-                )
-                .children(providers_view::actions(look, main, one).map(|action| {
-                    if locked {
-                        action.disabled(true).opacity(0.5)
-                    } else {
-                        action
-                    }
-                })),
-        )
-        .child(card(look, rows))
 }
 
 /// A select that is one of the page's choices.
@@ -1414,7 +1391,7 @@ pub(crate) fn pick(
     if let Some(sign) = pick.sign {
         select = select.leading(sign);
     }
-    select.build(&look.kit, layer)
+    outlined(look, select.build(&look.kit, layer))
 }
 
 /// A select of a setting that is the app's, not one server's. `key` also names it while it is open.
