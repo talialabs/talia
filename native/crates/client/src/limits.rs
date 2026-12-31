@@ -729,6 +729,22 @@ pub fn clock_time(then: Millis, now: Millis) -> String {
     upcoming(then, now, &TimeZone::system())
 }
 
+/// [`clock_time`] of a time that was, for a row with little room: of another day than today only
+/// which.
+#[must_use]
+pub fn short_time(then: Millis, now: Millis) -> String {
+    short_time_in(then, now, &TimeZone::system())
+}
+
+fn short_time_in(then: Millis, now: Millis, zone: &TimeZone) -> String {
+    let whole = upcoming(then, now, zone);
+    match whole.split_once(' ') {
+        // "yesterday at 9:35 AM" and "12/24 9:35 AM"; that of today begins with the time.
+        Some((day, _)) if !day.contains(':') => day.to_owned(),
+        _ => whole,
+    }
+}
+
 /// Which hub accounts serve a model: those that list it, else every account of the driver
 /// (`hubRoutes`).
 pub(crate) fn routes<'a>(
@@ -1212,6 +1228,15 @@ mod tests {
     use super::*;
 
     const NOW: Millis = 1_797_854_400_000;
+
+    #[test]
+    fn a_short_time_names_the_day_unless_it_is_today() {
+        let said = |ago: Millis| short_time_in(NOW - ago, NOW, &TimeZone::UTC);
+        assert_eq!(said(145 * MINUTE), "9:35 AM");
+        assert_eq!(said(DAY), "yesterday");
+        assert_eq!(said(7 * DAY), "12/14");
+        assert_eq!(said(365 * DAY), "12/21/2025");
+    }
 
     fn at(minutes: i64) -> String {
         jiff::Timestamp::from_millisecond(NOW + minutes * MINUTE)

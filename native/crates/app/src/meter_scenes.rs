@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::Event;
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::App;
@@ -28,9 +29,35 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("limits-unknown-dark", |app| unknown(app, true)),
     ("limits-never", |app| never(app, false)),
     ("limits-never-dark", |app| never(app, true)),
+    ("limits-kept", |app| kept(app, false, READ, RESET)),
+    ("limits-kept-dark", |app| kept(app, true, READ, RESET)),
+    ("limits-kept-reset", |app| {
+        kept(
+            app,
+            false,
+            "2026-12-21T09:35:00.000Z",
+            "2026-12-21T11:00:00.000Z",
+        );
+    }),
+    ("limits-kept-yesterday", |app| {
+        kept(
+            app,
+            false,
+            "2026-12-20T12:00:00.000Z",
+            "2026-12-20T15:00:00.000Z",
+        );
+    }),
+    // Of a week whose windows end late, so that both numbers still count.
+    ("limits-kept-days", |app| {
+        kept(app, false, "2026-12-17T12:00:00.000Z", RESET);
+    }),
     ("limits-access", |app| access(app, false)),
     ("limits-access-dark", |app| access(app, true)),
 ];
+
+/// When the limits were read, and when the session is reset.
+const READ: &str = "2026-12-21T11:59:00.000Z";
+const RESET: &str = "2026-12-21T15:00:00.000Z";
 
 fn window(id: &str, kind: &str, label: &str, used: u8, resets: &str, length: u32) -> Value {
     json!({"id": id, "kind": kind, "label": label, "usedPercent": used, "resetsAt": resets,
@@ -38,8 +65,7 @@ fn window(id: &str, kind: &str, label: &str, used: u8, resets: &str, length: u32
 }
 
 fn session(used: u8) -> Value {
-    let resets = "2026-12-21T15:00:00.000Z";
-    window("five_hour", "session", "Session", used, resets, 300)
+    window("five_hour", "session", "Session", used, RESET, 300)
 }
 
 fn week(used: u8) -> Value {
@@ -48,7 +74,7 @@ fn week(used: u8) -> Value {
 }
 
 fn limits(windows: &[Value]) -> Value {
-    json!({"checkedAt": "2026-12-21T11:59:00.000Z", "windows": windows})
+    json!({"checkedAt": READ, "windows": windows})
 }
 
 fn claude(usage: Value) -> Value {
@@ -86,6 +112,28 @@ fn plain(app: &mut App, dark: bool, used: u8, weekly: u8) {
     let provider = claude(limits(&[session(used), week(weekly)]));
     let context = Some(u64::from(used) * 2_000);
     card(app, dark, provider, json!([]), context);
+}
+
+/// A start before the server has spoken, with what this device kept: the effort is there and cannot
+/// be changed, and the limits, one of which runs short, say when they were `read`. The session is
+/// reset at `reset`.
+fn kept(app: &mut App, dark: bool, read: &str, reset: &str) {
+    let mut provider = claude(limits(&[session(38), week(92)]));
+    provider["usageLimits"]["checkedAt"] = read.into();
+    provider["usageLimits"]["windows"][0]["resetsAt"] = reset.into();
+    provider["models"][0]["capabilities"] = json!({"optionDescriptors": [
+        {"id": "effort", "label": "Effort", "type": "select", "options": [
+            {"id": "low", "label": "Low"},
+            {"id": "high", "label": "High", "isDefault": true}]}]});
+    card(app, dark, provider, json!([]), Some(76_000));
+    // By the real clock the windows would be over, and no number of them is shown then.
+    let now = app.now;
+    app.stop_time(now);
+    let Some(main) = app.main_mut() else { return };
+    let config = main.server_config().value().clone();
+    main.set_config(&Value::Null);
+    main.view.catalog = Arc::default();
+    main.heard(Event::KeptConfig(config));
 }
 
 /// A hub that serves the model from two providers: a folding row for each.

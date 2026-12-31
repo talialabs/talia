@@ -1058,6 +1058,79 @@ fn of_the_configuration_only_what_rows_are_drawn_with_is_kept() {
     assert_eq!(kept["providers"][1]["accentColor"], "#445566");
 }
 
+/// The button of the model and the card's limits are drawn with it at the next start.
+#[test]
+fn models_and_the_last_limits_are_kept_without_whose_they_are() {
+    let account = |id: &str, used: u8, auth: Value| {
+        json!({"instanceId": id, "driver": "codex", "enabled": true, "installed": true,
+            "auth": auth,
+            "models": [{"slug": "a-model", "name": "A Model", "isCustom": false,
+                "capabilities": {"other": "made-up", "optionDescriptors": [
+                    {"id": "effort", "label": "Effort", "type": "select", "description": "made-up",
+                        "options": [{"id": "low", "label": "Low", "description": "made-up"},
+                            {"id": "high", "label": "High", "isDefault": true}]}]}}],
+            "usageLimits": {"checkedAt": "2026-12-21T11:59:00.000Z", "source": "made-up",
+                "windows": [{"id": "five_hour", "kind": "session", "label": "Session",
+                    "usedPercent": used, "resetsAt": "2026-12-21T15:00:00.000Z",
+                    "windowDurationMins": 300}]}})
+    };
+    let mut refused = account("refused", 1, json!({}));
+    refused["usageLimits"]["unavailable"] =
+        json!({"reason": "probeFailed", "message": "no answer for made-up-address"});
+    let providers = |used: u8| {
+        json!([
+            account(
+                "own",
+                used,
+                json!({"email": "made-up-address", "label": "made-up-plan"})
+            ),
+            account("hub", 2, json!({"endpoint": "http://made-up"})),
+            account("quoted", 3, json!({})),
+            refused.clone(),
+        ])
+    };
+    let source = |id: &str| {
+        json!([{"kind": "http", "quotaAccounts": [
+            {"providerInstanceId": id, "label": "made-up"}]}])
+    };
+    let whole = json!({"providers": providers(38), "usageLimitSources": source("quoted")});
+
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    place.prepare();
+    let mut copy = ConfigCopy::default();
+    let event = json!({"type": "snapshot", "config": whole.clone()});
+    perform(&place, copy.hear(&event).unwrap()).unwrap();
+    let text = std::fs::read_to_string(place.config()).unwrap();
+    assert!(!text.contains("made-up"), "{text}");
+
+    let kept = config::read(&place).unwrap();
+    let models = |config: &Value| {
+        let catalog = crate::catalog::Catalog::read(config);
+        catalog.provider("own").map(|one| one.models.clone())
+    };
+    assert_eq!(models(&kept), models(&whole));
+    let limits = |config: &Value| {
+        let accounts = crate::limits::Reading::read(config).accounts.into_iter();
+        accounts.map(|one| one.limits).collect::<Vec<_>>()
+    };
+    assert_eq!(limits(&kept)[0], limits(&whole)[0]);
+    // Of these there is more to show than what an account says of itself.
+    assert_eq!(limits(&kept)[1..], [None, None, None]);
+
+    // Each new reading is kept, and one that is quoted from now on goes.
+    let news = json!({"type": "providerStatuses", "payload": {"providers": providers(50)}});
+    perform(&place, copy.hear(&news).unwrap()).unwrap();
+    let kept = config::read(&place).unwrap();
+    assert_eq!(
+        limits(&kept)[0],
+        limits(&json!({"providers": providers(50)}))[0]
+    );
+    let news = json!({"type": "usageLimitSourcesUpdated", "payload": {"sources": source("own")}});
+    perform(&place, copy.hear(&news).unwrap()).unwrap();
+    assert_eq!(limits(&config::read(&place).unwrap())[0], None);
+}
+
 /// A sign-in that is gone takes the kept configuration with it, as the list.
 #[test]
 fn the_kept_configuration_is_of_one_sign_in() {

@@ -12,7 +12,12 @@ use crate::panel::CARD;
 
 /// The session and week rows of the card, or none where the server never reported limits.
 pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
-    let details = main.limits_details(now)?;
+    let live = main.limits_details(now).map(|details| (details, None));
+    let (details, read) = live.or_else(|| {
+        let (details, read) = main.limits_kept(now)?;
+        Some((details, Some(LastRead::at(read, now))))
+    })?;
+    let read = read.as_ref();
     let mut rows = Vec::new();
     if details.needs_access {
         rows.push(access(look, main));
@@ -22,14 +27,14 @@ pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
         let windows = group
             .rows
             .iter()
-            .map(|one| window(look, (app, main), group, one, now));
+            .map(|one| window(look, (app, main), group, one, now, read));
         if group.plain {
             rows.extend(windows);
             continue;
         }
         let at_first = group.shut.weekly.is_none();
         let open = main.limits_open(&group.key, at_first);
-        rows.push(fold(look, details.one_provider, group, index, open));
+        rows.push(fold(look, details.one_provider, group, index, open, read));
         if open {
             rows.extend(windows);
         }
@@ -99,13 +104,39 @@ fn refill_fits(one: &Row, refill: &str) -> bool {
     taken + name + wide(refill, TINY) + share <= CARD - AROUND
 }
 
+/// When the numbers that this device kept were read.
+struct LastRead {
+    /// For the hint and a screen reader.
+    whole: String,
+    /// For the row.
+    short: String,
+}
+
+impl LastRead {
+    fn at(read: Millis, now: Millis) -> Self {
+        Self {
+            whole: format!("Last read: {}", limits::clock_time(read, now)),
+            short: format!("read {}", limits::short_time(read, now)),
+        }
+    }
+}
+
 /// One window: its name, when it is reset where there is room, and how much of it is left.
-fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now: Millis) -> El {
+/// `read`: when that was read, of what this device kept.
+fn window(
+    look: &Look,
+    (app, main): (&App, &Main),
+    group: &Group,
+    one: &Row,
+    now: Millis,
+    read: Option<&LastRead>,
+) -> El {
     let at = |then| limits::clock_time(then, now);
     let mut help = vec![one.title.clone(), group.label.clone()];
     help.extend(one.account.clone());
     help.extend(one.timing(at));
     help.extend(one.runs_out.clone());
+    help.extend(read.map(|read| read.whole.clone()));
     help.push("Open usage".to_owned());
     let name = row()
         .grow(1.0)
@@ -123,8 +154,15 @@ fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now
                 .as_deref()
                 .map(|who| text(who).font(SMALL).color(look.muted).truncate()),
         );
-    let time = refill(one, now)
+    // In the place of the time of the reset, so that nobody takes the number for one of now. Where
+    // the reset has passed there is no number, and what stands there needs the room.
+    let old = read
+        .filter(|_| !one.passed)
+        .map(|read| read.short.as_str())
         .filter(|words| refill_fits(one, words))
+        .map(|words| text(words).key("limit-read").font(TINY).color(look.muted));
+    let time = refill(one, now)
+        .filter(|words| read.is_none() && refill_fits(one, words))
         .map(|words| {
             // The settings cover the card, which is drawn all the same. Another key, so that the
             // time comes anew once they close.
@@ -154,7 +192,7 @@ fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now
                 format!("{}%", limits::share_shown(one.left))
             })
             .font(SMALL_MEDIUM)
-            .color(ink(look, one.tone)),
+            .color(ink(look, one.tone, read)),
         )
         .child(
             text(if one.passed {
@@ -167,19 +205,30 @@ fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now
         );
     line(look, kind_sign(one.weekly))
         .key(format!("limit-{}", one.key))
-        .label(one.spoken(at))
+        .label(match read {
+            Some(read) => format!("{}. {}", one.spoken(at), read.whole),
+            None => one.spoken(at),
+        })
         .help(help.join("\n"))
         .hover_fill(look.hover)
         .role("link")
         .focusable(true)
         .on_press(open_limits)
         .child(name)
+        .children(old)
         .children(time)
         .child(share)
 }
 
 /// The row that shows and hides the windows of a group, and says the nearest while they are hidden.
-fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool) -> El {
+fn fold(
+    look: &Look,
+    one_provider: bool,
+    group: &Group,
+    index: usize,
+    open: bool,
+    read: Option<&LastRead>,
+) -> El {
     let weekly = group.shut.weekly.as_deref();
     let shut_week = weekly.filter(|_| !open);
     let name = if one_provider {
@@ -220,7 +269,11 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
                 Some(_) => share.clone(),
                 None => format!("{label} {share}"),
             });
-            shown.push(text(share).font(SMALL_MEDIUM).color(ink(look, one.tone)));
+            shown.push(
+                text(share)
+                    .font(SMALL_MEDIUM)
+                    .color(ink(look, one.tone, read)),
+            );
         }
         // The word is drawn once, so it is read once, behind the last share.
         let word = match group.shut.shares.last() {
@@ -238,6 +291,7 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
             spoken.push(more.clone());
             shown.push(text(more).font(SMALL).color(look.muted));
         }
+        spoken.extend(read.map(|read| read.whole.clone()));
         let gap = if weekly.is_some() { 4.0 } else { 12.0 };
         row().gap(gap).items_center().children(shown)
     });
@@ -248,7 +302,9 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
     };
     let key = group.key.clone();
     let at_first = weekly.is_none();
-    line(look, kind_sign(weekly.is_some()))
+    let whole = line(look, kind_sign(weekly.is_some()));
+    { read.map(|read| read.whole.as_str()).into_iter() }
+        .fold(whole, El::help)
         .key(format!("limits-fold-{index}"))
         .label(spoken.join(", "))
         .hover_fill(look.hover)
@@ -341,9 +397,10 @@ fn status(look: &Look, notice: &str) -> El {
         .child(text("Unavailable").font(SMALL_MEDIUM).color(look.muted))
 }
 
-/// The colour of a share that runs short.
-fn ink(look: &Look, tone: Tone) -> Color {
+/// The colour of a share that runs short. One that is not of now is grey.
+fn ink(look: &Look, tone: Tone, read: Option<&LastRead>) -> Color {
     match tone {
+        _ if read.is_some() => look.muted,
         Tone::Plain => look.title,
         Tone::Warning => look.waiting,
         Tone::Error => look.failed,
