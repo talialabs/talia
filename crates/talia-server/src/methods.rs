@@ -166,6 +166,8 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "agentSessions.importChosen" => &["sessions"],
         "appImport.allowKeys" => &["threadId", "allow"],
         "assets.createUrl" => &["fit"],
+        // "Done" of a message (`talia-web`, `user_action.rs`).
+        "orchestration.dispatchCommand" => &["doneTaskIds"],
         _ => &[],
     };
     for name in added {
@@ -278,5 +280,16 @@ mod tests {
         assert_eq!(decoded.get("fit"), None);
         keep_added(method, &sent, &mut decoded);
         assert_eq!(decoded, sent);
+
+        let method = "orchestration.dispatchCommand";
+        let sent = json!({ "type": "message.dispatch", "createdBy": "user",
+            "creationSource": "web", "commandId": "c", "threadId": "t", "messageId": "m",
+            "text": "Done: Sign in", "attachments": [],
+            "dispatchMode": { "type": "start_immediately" }, "doneTaskIds": ["a"] });
+        let schema = super::schema(&format!("rpc:{method}:payload")).expect("a schema");
+        let mut decoded = schema.decode(&sent).expect("a payload");
+        assert_eq!(decoded.get("doneTaskIds"), None);
+        keep_added(method, &sent, &mut decoded);
+        assert_eq!(decoded["doneTaskIds"], json!(["a"]));
     }
 }
