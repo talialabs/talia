@@ -700,6 +700,49 @@ async fn webhooks_are_held_for_a_machine_and_the_rest_stays() {
 }
 
 #[tokio::test]
+async fn the_devices_of_the_account_are_let_in_at_home_by_a_machine_that_can_do_it() {
+    const PREFERENCES: &str = "machine/api/connect/preferences";
+    let stage = Stage::new().await;
+    let press = async |on: bool| {
+        let (tell, mut told) = mpsc::unbounded_channel();
+        link::begin(stage.paired(), link::Ask::AtHome { on }, move |heard| {
+            let _ = tell.send(heard);
+        });
+        let heard = tokio::time::timeout(PATIENCE, told.recv()).await;
+        match heard.expect("in time") {
+            Some(link::Heard::Held(held)) => held,
+            other => panic!("{other:?}"),
+        }
+    };
+    let refused = press(true).await.expect_err("it has no tunnel");
+    assert!(refused.words.contains("not on"), "{refused:?}");
+    assert_eq!(stage.times(PREFERENCES), 0);
+
+    stage.linked_to("user_1");
+    stage.set("publishAgentActivity", json!(true));
+    for on in [true, false] {
+        let state = press(on).await.expect("it is changed");
+        assert_eq!(state.account_devices_at_home, Some(on));
+        assert!(state.publish_agent_activity);
+    }
+    let refusal = json!({"_tag": "EnvironmentHttpForbiddenError", "message": "Not now."});
+    stage.instead(PREFERENCES, 403, refusal);
+    let words = press(true).await.expect_err("refused").words;
+    assert!(words.ends_with(": Not now."), "{words}");
+    // An older server says yes, and opens nothing.
+    let mut old = stage.state();
+    let fields = old.as_object_mut().expect("a state");
+    fields.remove("accountDevicesAtHome");
+    stage.instead(PREFERENCES, 200, old);
+    let refused = press(true).await.expect_err("it cannot do it");
+    assert!(refused.words.contains("Update it"), "{refused:?}");
+    assert_eq!(
+        format!("{:?}", link::Ask::AtHome { on: true }),
+        "AtHome(true)"
+    );
+}
+
+#[tokio::test]
 async fn no_secret_is_in_what_a_person_sees() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
@@ -834,7 +877,7 @@ async fn where_the_tunnel_leads_counts_only_over_a_sure_way_or_from_the_account(
         let Ok(Some(link::Heard::Held(Ok(held)))) = held else {
             panic!("it is held");
         };
-        for link in [read, held] {
+        for link in [*read, held] {
             assert_eq!(link.address(None).is_some(), is_sure);
             assert_eq!(link.withholds_address(None), !is_sure);
             assert_eq!(link.address(Some(there)).as_deref(), Some(there));
@@ -1053,6 +1096,7 @@ async fn the_yes_to_an_address_found_at_home_is_not_one_to_a_link() {
         tailscale: false,
         held: false,
         sure: false,
+        account_only: false,
     };
     let home = Route::found(&found, &machine, &Yes::new(true));
     let there = connected(home, Vec::new(), Trust::default());

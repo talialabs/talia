@@ -5316,6 +5316,13 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   one would answer yes and hold nothing. The server takes both of its Connect preferences at once, so
   the state is read anew right before, and "publish agent activity" goes back as it was. One change
   at a time, of either switch.
+- "Local network access" (`connect/at_home.rs`) stands under that, with the tunnel on and a server that says
+  `accountDevicesAtHome`. It is shown to somebody who is not signed in too, so that they see an open port and can shut it. The
+  addresses are named there and not under "Reachable at", as no pairing link leads there (`access::is_account_only`). Where
+  the state cannot be read, the addresses that the machine told as `accountOnly` say that the port is open, and it can be shut.
+  "Network access" says that only this machine can connect when that is known (`PortAtHome`); else that it is not known.
+- Such an address is a way over the account alone (`Found::account_only`): "Pair directly" is not offered there, and what an
+  earlier pairing gave for it (`--lan`) is kept and not used, so that it does not stand before the account's own way.
 - Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing
@@ -6650,6 +6657,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
         doubt, and are not ended from here but with the one inside of SSH.
       - While SSH cannot be begun, `Route::shut_over_ssh` keeps what is needed to use them.
       - An older server is asked for nothing; the row of SSH says to update it, where it tells an address on Tailscale.
+      - An address for the devices of the account alone (`account_only`) is not for it: the server tells it to those devices only.
+        Where one that was told or given before has become one, its own description says so, and nothing is sent there
+        (`Keys::checked`); no session is asked for it, and no hint leads there. The session is kept for when it is open again.
     - With an account that has the machine too, nothing is learned this way, as the account opens the addresses. What there is
       stays in use, and goes before the account's. Signing out takes none of it away.
     - **No session is ended from here.** For that the machine's name for it is needed, and nothing says for sure which one it

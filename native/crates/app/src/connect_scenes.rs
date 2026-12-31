@@ -12,7 +12,7 @@ use talia_native_client::routes::{Beside, Found, FoundWays};
 
 use crate::app::settings::Page;
 use crate::app::ssh::Form;
-use crate::app::{App, Pairing, Screen};
+use crate::app::{App, Main, Pairing, Screen};
 use crate::environments;
 use crate::scenes::Scene;
 
@@ -69,6 +69,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-found", |app| routes_found(app, false)),
     ("connect-routes-found-dark", |app| routes_found(app, true)),
+    ("connect-routes-at-home", |app| routes_at_home(app, false)),
+    ("connect-routes-at-home-dark", |app| {
+        routes_at_home(app, true)
+    }),
     ("connect-routes-out", |app| routes_out(app, false)),
     ("connect-routes-out-dark", |app| routes_out(app, true)),
     ("connect-routes-paired", |app| routes_paired(app, false)),
@@ -362,12 +366,27 @@ fn routes_ask(app: &mut App, dark: bool) {
     app.toggle_ways("workshop");
 }
 
+/// The shown machine is reached over the port that it opened at home for the devices of its account.
+pub(crate) fn at_the_port_at_home(main: &mut Main) {
+    let mut found = two_found("https://relay.example.org");
+    found.found[0].account_only = true;
+    main.view.found = Arc::new(found);
+    main.view.way = Some(InUse {
+        saved: LAN.to_owned(),
+        origin: LAN.to_owned(),
+        refused: Vec::new(),
+        pairs: false,
+        quick: true,
+    });
+}
+
 fn two_found(account: &str) -> FoundWays {
     let one = |origin: &str, tailscale| Found {
         origin: origin.to_owned(),
         tailscale,
         held: false,
         sure: false,
+        account_only: false,
     };
     FoundWays {
         account: account.to_owned(),
@@ -391,6 +410,17 @@ fn routes_found(app: &mut App, dark: bool) {
         LAN.clone_into(&mut way.origin);
     }
     app.toggle_ways("workshop");
+}
+
+/// The one at home was paired once, and the workshop lets only the devices of its account in there
+/// now.
+fn routes_at_home(app: &mut App, dark: bool) {
+    routes_found(app, dark);
+    if let Some(main) = app.main_mut() {
+        let found = Arc::make_mut(&mut main.view.found);
+        found.paired = vec![found.found[0].clone()];
+        found.found[0].account_only = true;
+    }
 }
 
 /// The workshop lets this device in at home although Talia Connect is out. Nothing is paired then.
@@ -467,6 +497,7 @@ fn on_tailscale() -> Found {
         tailscale: true,
         held: true,
         sure: true,
+        account_only: false,
     }
 }
 

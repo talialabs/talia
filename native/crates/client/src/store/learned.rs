@@ -418,6 +418,7 @@ mod tests {
                 tailscale: true,
                 held: false,
                 sure: false,
+                account_only: false,
             },
             own: own.to_owned(),
             pairing: session("", own).token.digest(),

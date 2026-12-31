@@ -1,12 +1,14 @@
 //! The `scheduledTasks.*` methods (`ws.ts`). The server decodes each payload
 //! with upstream's schema before it arrives here.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
+use talia_app::{ClientSession, Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts_rpc::{
-    ScheduledTaskDeleteInput, ScheduledTaskGetWebhookDeliveryInput,
+    ScheduledTask, ScheduledTaskDeleteInput, ScheduledTaskGetWebhookDeliveryInput,
     ScheduledTaskListWebhookDeliveriesInput, ScheduledTaskRotateWebhookTokenInput,
     ScheduledTaskRunNowInput, ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput,
 };
@@ -18,37 +20,48 @@ use crate::service::Schedules;
 /// Only who may operate tasks may read the URL that runs one.
 const OPERATE: &str = "orchestration:operate";
 
+/// `task` as `session` is told it. Over the port at home everybody on that network would read the URL,
+/// which is good for whoever knows it.
+fn told(mut task: ScheduledTask, session: &ClientSession) -> ScheduledTask {
+    if !session.has_scope(OPERATE) || session.is_via_home() {
+        task.webhook = None;
+    }
+    task
+}
+
+fn one(task: ScheduledTask, session: &ClientSession) -> Value {
+    json!({ "task": told(task, session) })
+}
+
 pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
     app.stream("scheduledTasks.subscribe", Subscribe(schedules.clone()));
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.upsert", move |request| {
+    app.unary("scheduledTasks.upsert", move |request: RpcRequest| {
         let tasks = tasks.clone();
         async move {
+            let session = Arc::clone(&request.session);
             let input: ScheduledTaskUpsertInput = read(request)?;
-            answer(
-                tasks
-                    .upsert(input)
-                    .await
-                    .map(|task| json!({ "task": task })),
-            )
+            answer(tasks.upsert(input).await.map(|task| one(task, &session)))
         }
     });
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.setEnabled", move |request| {
+    app.unary("scheduledTasks.setEnabled", move |request: RpcRequest| {
         let tasks = tasks.clone();
         async move {
+            let session = Arc::clone(&request.session);
             let input: ScheduledTaskSetEnabledInput = read(request)?;
             let task = tasks.set_enabled(&input.id, input.enabled).await;
-            answer(task.map(|task| json!({ "task": task })))
+            answer(task.map(|task| one(task, &session)))
         }
     });
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.runNow", move |request| {
+    app.unary("scheduledTasks.runNow", move |request: RpcRequest| {
         let tasks = tasks.clone();
         async move {
+            let session = Arc::clone(&request.session);
             let input: ScheduledTaskRunNowInput = read(request)?;
             let ran = tasks.run_now(&input.id).await;
-            answer(ran.map(|ran| json!({ "task": ran.task })))
+            answer(ran.map(|ran| one(ran.task, &session)))
         }
     });
     let tasks = schedules.clone();
@@ -61,14 +74,18 @@ pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
         }
     });
     let tasks = schedules.clone();
-    app.unary("scheduledTasks.rotateWebhookToken", move |request| {
-        let tasks = tasks.clone();
-        async move {
-            let input: ScheduledTaskRotateWebhookTokenInput = read(request)?;
-            let task = tasks.rotate_webhook_token(&input.id).await;
-            answer(task.map(|task| json!({ "task": task })))
-        }
-    });
+    app.unary(
+        "scheduledTasks.rotateWebhookToken",
+        move |request: RpcRequest| {
+            let tasks = tasks.clone();
+            async move {
+                let session = Arc::clone(&request.session);
+                let input: ScheduledTaskRotateWebhookTokenInput = read(request)?;
+                let task = tasks.rotate_webhook_token(&input.id).await;
+                answer(task.map(|task| one(task, &session)))
+            }
+        },
+    );
     let tasks = schedules.clone();
     app.unary("scheduledTasks.listWebhookDeliveries", move |request| {
         let tasks = tasks.clone();
@@ -119,7 +136,6 @@ async fn linked(link: Option<&mut watch::Receiver<()>>) {
 #[async_trait]
 impl Streaming for Subscribe {
     async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
-        let sees_urls = request.session.has_scope(OPERATE);
         // Before the first read, so that no change is missed.
         let mut changes = self.0.changes();
         let relay = self.0.ports().relay.get();
@@ -130,10 +146,8 @@ impl Streaming for Subscribe {
                 .list()
                 .await
                 .map_err(|error| RpcError::Fail(error.wire()))?;
-            let mut tasks = list.tasks;
-            if !sees_urls {
-                tasks.iter_mut().for_each(|task| task.webhook = None);
-            }
+            let tasks = { list.tasks.into_iter() }.map(|task| told(task, &request.session));
+            let tasks: Vec<_> = tasks.collect();
             sink.send(vec![json!({ "tasks": tasks, "timeZone": list.time_zone })])
                 .await?;
             tokio::select! {
@@ -144,6 +158,42 @@ impl Streaming for Subscribe {
                 // Upstream tells a new address at the next change of a task.
                 () = linked(link.as_mut()) => {}
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_address_of_a_webhook_is_told_only_where_nobody_else_reads_it() {
+        let task = json!({
+            "id": "deploy", "title": "Deploy", "prompt": "Deploy it", "enabled": true,
+            "schedule": {"type": "interval", "everyMs": 3_600_000}, "projectId": "one",
+            "threadId": null, "sendMode": "queue",
+            "workspaceStrategy": {"type": "root", "branch": "main"},
+            "modelSelection": {"instanceId": "codex", "model": "gpt-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "createdBy": "user", "creationSource": "web",
+            "createdAt": "2026-01-02T03:04:05.006Z", "updatedAt": "2026-01-02T03:04:05.006Z",
+            "nextRunAt": null, "lastRunAt": null, "lastRunStatus": "never", "lastRunError": null,
+            "runCount": 0,
+            "webhook": {"path": "/api/hooks/deploy/made-up", "url": null, "hasSecret": false},
+        });
+        let task: ScheduledTask = serde_json::from_value(task).unwrap();
+        for (scope, is_home, is_told) in [
+            (OPERATE, false, true),
+            (OPERATE, true, false),
+            ("orchestration:read", false, false),
+        ] {
+            let mut session = ClientSession::default();
+            session.scopes.insert(scope.to_owned());
+            session.set_via_home(is_home);
+            let answer = one(task.clone(), &session);
+            assert_eq!(answer["task"]["id"], "deploy");
+            let path = answer["task"]["webhook"]["path"].as_str();
+            assert_eq!(path.is_some(), is_told, "{scope} {is_home}: {answer}");
         }
     }
 }

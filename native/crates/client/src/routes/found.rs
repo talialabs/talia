@@ -16,6 +16,7 @@ use serde_json::Value;
 use url::{Host, Url};
 
 use super::{Kind, same_address};
+use crate::access::is_account_only;
 use crate::connect::over_connect;
 use crate::transport::{Over, is_at_home, is_tailscales};
 
@@ -39,6 +40,10 @@ pub struct Found {
     /// the address alone: what is heard there counts by whether it is encrypted, as anywhere.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sure: bool,
+    /// Only what the machine's account opens gets in there (`accountOnly`, talia's own): it takes no
+    /// code, and no session that a pairing gave.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub account_only: bool,
 }
 
 impl Found {
@@ -182,6 +187,13 @@ impl FoundWays {
         self.paired.iter().any(|one| one.origin == origin)
     }
 
+    /// Whether the machine tells this address for the devices of its account alone. A pairing from
+    /// before opens nothing there while it does.
+    #[must_use]
+    pub fn is_account_only(&self, origin: &str) -> bool {
+        { self.found.iter() }.any(|one| one.origin == origin && one.account_only)
+    }
+
     /// Whether it is used without the account, and without that the person paired it.
     #[must_use]
     pub fn is_beside(&self, origin: &str) -> bool {
@@ -306,9 +318,13 @@ pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
             continue;
         }
         let tailscale = one["kind"] == "tailnet";
+        let account_only = is_account_only(one);
         let is_full = told.len() >= MOST;
         match told.iter_mut().find(|known| known.origin == origin) {
-            Some(known) => known.tailscale |= tailscale,
+            Some(known) => {
+                known.tailscale |= tailscale;
+                known.account_only &= account_only;
+            }
             None if is_full => {}
             None => {
                 // The machine may say later on that it is Tailscale's.
@@ -317,6 +333,7 @@ pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
                     tailscale: true,
                     held: false,
                     sure: false,
+                    account_only,
                 };
                 if at_best.is_used() {
                     told.push(Found {

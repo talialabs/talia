@@ -772,8 +772,15 @@ impl StandIn {
                 (200, json!({"ok": true}))
             }
             ("POST", "/api/connect/preferences") => {
-                for name in ["publishAgentActivity", "holdWebhooksWhileOffline"] {
-                    link[name] = body[name].clone();
+                // Talia's own can be asked for alone.
+                if body.get("publishAgentActivity").is_some() {
+                    for name in ["publishAgentActivity", "holdWebhooksWhileOffline"] {
+                        link[name] = body[name].clone();
+                    }
+                }
+                // Talia's own stays as it is when it is not said.
+                if let Some(on) = body.get("accountDevicesAtHome") {
+                    link["accountDevicesAtHome"] = on.clone();
                 }
                 (200, link.clone())
             }

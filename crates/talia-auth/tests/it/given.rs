@@ -8,7 +8,8 @@ use axum::http::Request;
 use serde_json::{Value, json};
 
 use crate::desktop::app;
-use crate::proofs::{Phone, exchange, renewing};
+use crate::home::{at_home, is_elsewhere, socket};
+use crate::proofs::{Phone, exchange, exchanging, renewing};
 use crate::support::{Answer, Server, SignedIn, get_with, post};
 
 const DAY: Duration = Duration::from_hours(24);
@@ -424,4 +425,28 @@ async fn it_ends_however_the_first_one_does() {
     let revoked = post("/api/auth/connect-devices/revoke", &body, &shown);
     assert_eq!(read(&server.send(revoked).await)["revoked"], true);
     assert!(!is_in(&server, &other, &one.token, "with the key").await);
+}
+
+/// Nobody of the account vouched for it, though it is bound to a key.
+#[tokio::test]
+async fn it_does_not_count_at_the_port_for_the_devices_of_the_account() {
+    let server = Server::unscripted().await;
+    let (first, phone) = (server.sign_in().await, Phone::new());
+    let signed = |id: &str| phone.proof(&server, id, TOKEN, None);
+    let code = own_code(&server, &first, &phone).await;
+    let sent = exchanging(&code, Some(signed("home")));
+    is_elsewhere(&at_home(&server, sent).await, "the code");
+    // It was read on the way there, so it is used up.
+    let again = exchange(&server, &code, Some(signed("again"))).await;
+    assert_eq!(again.status, 401, "{}", again.body);
+
+    let one = gets(&server, &first, &phone, "one").await;
+    let opened = socket(&server, &phone, &one.token, "socket").await;
+    is_elsewhere(&at_home(&server, opened).await, "the session");
+    let renewal = crate::outage::asks(&one.token, &signed("renewal"), false);
+    is_elsewhere(&at_home(&server, renewal).await, "its renewal");
+    // Elsewhere it is as good as before.
+    assert!(is_in(&server, &phone, &one.token, "still").await);
+    let renewed = renews(&server, &phone, &one.token, "elsewhere").await;
+    assert_eq!(renewed.status, 200, "{}", renewed.body);
 }

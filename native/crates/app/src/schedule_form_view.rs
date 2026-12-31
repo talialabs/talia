@@ -13,7 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
-use talia_native_client::webhook::WITHOUT_CONNECT;
+use talia_native_client::webhook::{UNENCRYPTED, WITHOUT_CONNECT};
 use talia_native_parts::choices::{Chips, Choice, Segmented};
 
 use crate::app::model_picker::{Offer, Place as ModelPlace};
@@ -39,8 +39,11 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
     let Some(editor) = main.task_editor() else {
         return Vec::new();
     };
-    // The machine lets this device in without Talia Connect for now, and gives it no webhook.
-    let is_out = app.without_connect(app.shown_server()).is_some();
+    // Why the machine gives this device no webhook now: it lets it in without Talia Connect for a
+    // while, or everybody on the network at home could read the address.
+    let without = app.without_connect(app.shown_server());
+    let withheld = { without.map(|_| WITHOUT_CONNECT) }
+        .or_else(|| main.is_at_the_port_at_home().then_some(UNENCRYPTED));
     let mut layer = Vec::new();
     let title = if editor.form.editing().is_some() {
         "Edit scheduled task"
@@ -104,18 +107,19 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
                 .key("task-form-model-field"),
         )
         .child(
-            schedule(look, main, editor, &mut layer, (now, is_out)).key("task-form-schedule-field"),
+            schedule(look, main, editor, &mut layer, (now, withheld.is_some()))
+                .key("task-form-schedule-field"),
         )
         .children(gate(look, editor).map(|field| field.key("task-form-gate-field")));
     let gone = main.edited_task_is_gone();
     let away = !matches!(main.view.connection, Connection::Connected { .. });
-    let held = is_out && editor.form.mode == Mode::Webhook;
+    let withheld = withheld.filter(|_| editor.form.mode == Mode::Webhook);
     let problem = away
         .then_some("Reconnect this environment before saving.")
         .or_else(|| gone.then_some("This scheduled task no longer exists."))
-        .or_else(|| held.then_some(WITHOUT_CONNECT))
+        .or(withheld)
         .or_else(|| editor.error());
-    let stopped = away || gone || held || !main.may_operate();
+    let stopped = away || gone || withheld.is_some() || !main.may_operate();
     let content = col()
         .gap(14.0)
         .child(text(title).role("heading").font(TITLE).color(look.title))
@@ -599,13 +603,13 @@ fn workspace(look: &Look, editor: &Editor) -> El {
     }
 }
 
-/// `is_out` when the machine lets this device in without Talia Connect.
+/// `withheld`: the machine gives this device no webhook now.
 fn schedule(
     look: &Look,
     main: &Main,
     editor: &Editor,
     layer: &mut Vec<El>,
-    (now, is_out): (Millis, bool),
+    (now, withheld): (Millis, bool),
 ) -> El {
     let ways = [
         (Mode::Time, "task-form-at-time", "At a time"),
@@ -676,7 +680,7 @@ fn schedule(
             main,
             editor,
             layer,
-            (now, is_out),
+            (now, withheld),
         )),
     }
 }

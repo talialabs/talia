@@ -199,6 +199,26 @@ async fn it_goes_over_to_tailscale_and_back_to_ssh_when_that_is_away() {
     one.nothing_left_the_tunnel();
 }
 
+/// The server says so only there: it tells such an address to the devices of the account alone.
+#[tokio::test]
+async fn at_an_address_for_the_account_alone_nothing_is_asked_for_or_sent() {
+    const WHO: &str = "machine/.well-known/t3/environment";
+    let mut one = Tunnelled::new(true).await;
+    let before = one.stage.times(WHO);
+    let who = json!({"environmentId": MACHINE, "label": "A machine", "accountOnly": true,
+        "orchestrationProtocolVersion": 2,
+        "capabilities": {"accessTokenRenewal": true, "sessionKeyPairing": true}});
+    { one.stage.there.instead.lock().expect("instead") }.insert(WHO.to_owned(), (200, who));
+    one.hears();
+    one.comes("it is asked who it is", |one| one.stage.times(WHO) > before)
+        .await;
+    one.over(SSH).await;
+    assert_eq!(one.stage.times(FOR_A_CODE), 0);
+    assert!(one.learned().is_empty());
+    let signed = one.stage.there.signed.lock().expect("signed").clone();
+    assert!(signed.iter().all(|(at, _)| at != host(TAILNET)));
+}
+
 /// Also by the next start, while there is no connection over SSH.
 #[tokio::test]
 async fn without_ssh_it_is_reached_over_tailscale() {

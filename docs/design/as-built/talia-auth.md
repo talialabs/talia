@@ -106,6 +106,19 @@ that does not renew. Whoever calls it must have checked the service's signature;
 - The label of the code becomes the session's in the list of clients, so the
   caller gives it: upstream's is its product's name.
 
+### At the port for them at home
+
+A request marked `ViaHome` (`talia-server`, `home.rs`) is taken only with a session that the service vouched for and that
+is bound to a key (`Verified::is_of_account`): 403 `TaliaAccountOnlyError` for a pairing code (which is used up by it: it
+went over plain HTTP, and whoever read it could take it to another way in), a cookie, a bearer token, an agent's or a linked server's, and a renewal. The session itself stays good everywhere else. What
+goes on without the service gets in there too, under the rules below.
+A code is made there only for the key of the session that asks (`bindToSessionKey`); any other, also one for a link or an
+agent, is 403 `TaliaUnencryptedError`: nothing encrypts the way, so whoever reads it first could use it.
+Every ticket made there is bound to that key, not only the one for `/ws` as upstream's; one that is not bound does not
+count there (401). The session of a socket knows where it came from (`ClientSession::is_via_home`): `authorize` then refuses
+all of `scopes::lets_in`, as in an outage, and `talia-schedules` leaves the addresses of webhooks out of its tasks. What is
+left is what the server signed itself: the address of a file or an upload is good for whoever reads it, until it ends.
+
 ### While the account service is out (`outage.rs`)
 
 Not upstream's. A device that the service vouched for asks `POST /oauth/token` with its last
@@ -290,6 +303,8 @@ it by its name.
   sign-in before, which its key shows (`given::has_key`). Whoever else ends one ends all of them, as the device would have
   another in a moment. One that is over is only over: to name it does not mean the device. "Revoke all others" keeps all
   that end with the one that asks.
+- At the port for the devices of the account at home none of it counts, as the service vouched for nobody: the code is refused
+  and used up, the session and its renewal are refused, and stay good elsewhere. No such code is made there either.
 - An older talia on the same data does not read that table: there such a session goes on by the rules of any session that
   is bound to a key, and is listed and can be ended like it. Back on this version, its next renewal is refused when the first
   one is over.

@@ -214,7 +214,8 @@ impl GitDriver {
         };
         let admin = git(&["rev-parse", "--absolute-git-dir"]).await?;
         let admin = resolve_path(worktree, strip_newline(&admin));
-        if present(admin.join("index.lock")).await {
+        let lock = admin.join("index.lock");
+        if super::is_locked(&lock).await.unwrap_or(true) {
             return Ok(Some(UnsavedWork::IndexLocked));
         }
         for file in HALF_DONE {

@@ -444,6 +444,33 @@ async fn tailscale_that_is_on_has_the_address_asked_that_ssh_told_but_not_one_th
     assert_eq!(worker.ways.read_when(), None);
 }
 
+/// What SSH gives opens nothing there, and neither an update nor "Add route" nor "Use again" would help.
+#[tokio::test]
+async fn an_address_for_the_account_alone_is_neither_asked_nor_hinted_at_over_ssh() {
+    let (_kept, mut worker) = over_ssh_alone().await;
+    let tells = |worker: &mut Worker, account_only: bool| {
+        let told =
+            json!([{"httpBaseUrl": TAILNET, "kind": "tailnet", "accountOnly": account_only}]);
+        let told = json!({"type": "snapshot", "config": {"directEndpoints": told}});
+        worker.hear_addresses(&mut [told]);
+    };
+    for account_only in [true, false] {
+        tells(&mut worker, account_only);
+        assert_eq!(worker.waits_for_tailscale(), !account_only);
+    }
+    worker.use_found(TAILNET, false);
+    for account_only in [true, false] {
+        tells(&mut worker, account_only);
+        assert_eq!(worker.ways.told.removed.is_empty(), account_only);
+    }
+    worker.use_found(TAILNET, true);
+    worker.ways.learning.gives = false;
+    for account_only in [true, false] {
+        tells(&mut worker, account_only);
+        assert_eq!(worker.ways.told.older, !account_only);
+    }
+}
+
 /// It is not at home, so it has the short waits. Removed, nothing asks there.
 #[tokio::test]
 async fn what_was_given_over_ssh_is_looked_at_as_any_better_way_until_it_is_removed() {
@@ -459,6 +486,7 @@ async fn what_was_given_over_ssh_is_looked_at_as_any_better_way_until_it_is_remo
             tailscale: true,
             held: true,
             sure: true,
+            account_only: false,
         },
         own: SSH.to_owned(),
         pairing: giver.pairing(),
@@ -741,6 +769,7 @@ fn found(origin: &str) -> Found {
         tailscale: false,
         held: false,
         sure: false,
+        account_only: false,
     }
 }
 
@@ -794,6 +823,40 @@ async fn without_the_account_nobody_wakes_for_what_is_in_doubt() {
     worker.gate.open(route(FARTHER));
     worker.went_over(Some(&Tried::default()), false);
     assert_eq!(worker.ways.when(), None);
+}
+
+/// Paired while the machine let everybody in there who is paired.
+#[tokio::test]
+async fn a_pairing_from_before_is_not_used_where_the_account_alone_opens_the_address() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    let mut worker = with_one_from_before();
+    let told = Arc::make_mut(&mut worker.ways.told);
+    (told.from_before, told.paired) = (false, vec![found(OWN)]);
+    worker.ways.direct = vec![Direct {
+        found: found(OWN),
+        link: "made-up".to_owned(),
+        token: "made-up".into(),
+        expires_at: 0,
+        sure: true,
+    }];
+    let account = Route::over_connect(ACCOUNT, machine);
+    worker.gate = Gate::by(account.clone(), Vec::new(), Trust::default());
+    worker.change_ways(vec![account.clone()]);
+    worker.gate.open(account);
+    let by_account = |worker: &Worker| {
+        let mut ways = worker.gate.routes().iter();
+        let way = ways.find(|way| way.saved() == OWN).expect("the address");
+        way.is_opened_by_account()
+    };
+    assert!(!by_account(&worker));
+    for account_only in [true, false] {
+        let told = json!([{"httpBaseUrl": OWN, "kind": "lan", "accountOnly": account_only}]);
+        let mut events = [json!({"type": "snapshot", "config": {"directEndpoints": told}})];
+        worker.hear_addresses(&mut events);
+        assert_eq!(by_account(&worker), account_only);
+        // It is kept, for when the machine lets it in there again.
+        assert!(worker.ways.told.is_paired(OWN));
+    }
 }
 
 /// The way over the account is another one since.

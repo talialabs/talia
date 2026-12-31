@@ -317,6 +317,7 @@ pub async fn given_by(
         tailscale: false,
         held: false,
         sure: false,
+        account_only: false,
     };
     let yes = Yes::new(true);
     let teaching = giver.asks_there(keys.trust(), &found, &yes).await;

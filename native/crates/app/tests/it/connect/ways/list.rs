@@ -386,6 +386,18 @@ fn nothing_is_paired_directly_while_talia_connect_is_out() {
     }
 }
 
+/// Only the account opens such an address: a pairing would be refused there, and one from before is
+/// not used.
+#[test]
+fn nothing_is_paired_directly_where_only_the_account_gets_in() {
+    let runtime = crate::scene("connect-routes-at-home");
+    let (home, other) = ("http://192.168.1.20:3773", "http://100.80.1.2:3773");
+    let offers = |origin: &str| runtime.find(&format!("route-direct:{origin}")).is_some();
+    assert!(!offers(home) && offers(other));
+    let found = format!("{home} · found automatically, not encrypted");
+    assert!(says(&runtime, &found) && !says(&runtime, "paired directly"));
+}
+
 /// Over an address that was paired directly no other can be paired, so there is no button that helps.
 #[test]
 fn a_refused_pairing_says_what_helps_where_nothing_can_be_paired() {

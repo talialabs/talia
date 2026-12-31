@@ -7,6 +7,7 @@ mod connect_right;
 mod desktop;
 mod devices;
 mod given;
+mod home;
 mod log;
 mod outage;
 mod owners;

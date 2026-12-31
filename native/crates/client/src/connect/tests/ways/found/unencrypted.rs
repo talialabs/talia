@@ -224,6 +224,7 @@ async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String, Machine) {
         tailscale: false,
         held: false,
         sure: false,
+        account_only: false,
     };
     let yes = Yes::new(true);
     let first = Route::found(&found, &machine, &yes);

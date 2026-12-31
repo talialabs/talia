@@ -6,6 +6,7 @@
 //! The words are upstream's: its apps show some of them.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::extract::Request;
@@ -24,6 +25,7 @@ use crate::asked::Asked;
 use crate::desk::{Brought, Desk, Linked, NotLinked, Offered, Pending, Runs};
 use crate::feature::Shared;
 use crate::files::{FileError, Files, Link, Preferences};
+use crate::home::AtHome;
 use crate::http::{Told, json, malformed, object, unkept};
 use crate::jwt::PublicKey;
 use crate::link::{Endpoint, Linker, Provider};
@@ -35,6 +37,7 @@ use crate::web::Web;
 const READ: &str = "relay:read";
 const WRITE: &str = "relay:write";
 const CONFIGURE: &str = "relay:configure";
+const ACCESS: &str = "access:write";
 
 /// How long the server may take to end the tunnel. Longer than it gives its
 /// program.
@@ -59,6 +62,9 @@ pub(crate) struct Clients {
     pub outage: crate::outage::Question,
     /// Two changes take turns, each with its way back.
     pub preferring: tokio::sync::Mutex<()>,
+    /// How often the port at home was shut: an opening that is under way then is over.
+    pub shuts: Arc<AtomicU64>,
+    pub home: Arc<AtHome>,
     /// The account service of a test is on this machine.
     pub here: bool,
     /// The only account service that an app may link this machine with. None when the environment
@@ -154,6 +160,31 @@ struct Config {
 struct Preferred {
     publish_agent_activity: bool,
     hold_webhooks_while_offline: Option<bool>,
+    /// Talia's own: whether the devices of the account reach this machine at home without the tunnel.
+    account_devices_at_home: Option<bool>,
+}
+
+/// What is asked of the preferences.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum Wanted {
+    All(Preferred),
+    /// Talia's own switch alone. None of upstream's preferences is read or written for it.
+    #[serde(rename_all = "camelCase")]
+    AtHome {
+        account_devices_at_home: bool,
+    },
+}
+
+impl Wanted {
+    fn at_home(self) -> Option<bool> {
+        match self {
+            Self::All(all) => all.account_devices_at_home,
+            Self::AtHome {
+                account_devices_at_home,
+            } => Some(account_devices_at_home),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -187,6 +218,12 @@ struct LinkState {
     /// Talia's own too: what to run on this machine instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     connect_command: Option<String>,
+    /// Talia's own too, and not there where this server cannot do it: whether the devices of the
+    /// account reach it on its local network, and at which addresses they do now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account_devices_at_home: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    home_addresses: Option<Vec<String>>,
 }
 
 fn told(status: StatusCode, tag: &'static str, message: impl Into<String>) -> Response {
@@ -230,6 +267,14 @@ const NOT_WRITTEN: &str = "Could not persist environment relay configuration.";
 const NOT_READ: &str = "Could not read environment relay configuration.";
 const NOT_REMOVED: &str = "Could not remove environment relay configuration.";
 const NOT_PREFERRED: &str = "Could not persist environment cloud preferences.";
+/// It is shut in any case ([`Files::set_at_home`]).
+const SHUT_FOR_NOW: &str = "The port on the local network is closed, but that could not be saved: it \
+    opens again when the server next starts. Check that the machine's disk is not full, and turn it \
+    off again.";
+const NO_DOOR: &str = "This server was started with an address of its own to listen on, so it opens \
+    no other one.";
+const LETS_NOBODY_IN: &str = "Talia Connect cannot be reached, and this device is let in without it \
+    for now. It can open no other way in until Talia Connect is back.";
 const NO_LIVE_ACTIVITIES: &str = "Could not update T3 Connect Live Activity preferences.";
 
 /// `status` of a tunnel, with what is known of it.
@@ -391,10 +436,14 @@ impl Clients {
         if session.has_scope(scope) {
             return Ok((said, session));
         }
+        Err(self.lacks(scope))
+    }
+
+    fn lacks(&self, scope: &'static str) -> Response {
         // `requiredScope` names what a client of an older server knows.
         let older = if scope == CONFIGURE { WRITE } else { scope };
         let trace = self.asked.env.uuids.v4().replace('-', "");
-        Err(json(
+        json(
             StatusCode::FORBIDDEN,
             &json!({
                 "_tag": "EnvironmentScopeRequiredError",
@@ -403,7 +452,7 @@ impl Clients {
                 "requiredPermission": scope,
                 "traceId": trace,
             }),
-        ))
+        )
     }
 
     async fn sent<T: DeserializeOwned>(&self, request: Request, scope: &'static str) -> Allowed<T> {
@@ -507,9 +556,17 @@ impl Clients {
     }
 
     async fn state(&self) -> Result<LinkState, Response> {
-        let (link, preferences) = self
+        let (link, preferences, at_home) = self
             .on_files(NOT_READ, |files, _| {
-                Ok((link_of(files)?, files.preferences()?))
+                let link = link_of(files)?;
+                // What cannot be read lets nobody in.
+                let at_home = link.is_some() && files.is_at_home().unwrap_or(false);
+                // Nor is anything done by those: without them it is still said what is open.
+                let preferences = files.preferences().unwrap_or_else(|error| {
+                    tracing::warn!("{error}");
+                    Preferences::default()
+                });
+                Ok((link, preferences, at_home))
             })
             .await?;
         let reachability = self.reach.latest(link.as_ref());
@@ -533,11 +590,16 @@ impl Clients {
             linkable_here: None,
             connect_right: None,
             connect_command: None,
+            account_devices_at_home: None,
+            home_addresses: None,
         };
         let Some(link) = link else {
             return Ok(state);
         };
+        let can = link.tunnel.is_some() && self.home.door().is_some();
         Ok(LinkState {
+            account_devices_at_home: can.then_some(at_home),
+            home_addresses: can.then(|| self.home.addresses()),
             cloud_user_id: Some(link.user),
             relay_url: Some(link.service),
             relay_issuer: Some(link.issuer),
@@ -618,8 +680,26 @@ impl Clients {
     }
 
     /// All of `wanted`, or nothing of it.
-    async fn prefer(&self, wanted: Preferred) -> Result<(), Response> {
+    async fn prefer(&self, wanted: Wanted) -> Result<(), Response> {
+        // Before all else, and whatever else goes on or cannot be read.
+        if wanted.at_home() == Some(false) {
+            self.shut_at_home().await?;
+            if matches!(wanted, Wanted::AtHome { .. }) {
+                return Ok(());
+            }
+        }
+        let shuts = self.shuts.load(Ordering::SeqCst);
         let _one = self.preferring.lock().await;
+        let wanted = match wanted {
+            Wanted::All(wanted) => wanted,
+            Wanted::AtHome { .. } => {
+                let unlinks = self.on_files(NOT_PREFERRED, |files, desk| {
+                    desk.with_ends(files, |_| Ok(()))
+                });
+                let ((), unlinks) = unlinks.await?;
+                return self.let_in_at_home(unlinks, shuts).await;
+            }
+        };
         let message = "Could not read environment cloud preferences.";
         let before = self.on_files(message, |files, desk| {
             desk.with_ends(files, Files::preferences)
@@ -630,6 +710,58 @@ impl Clients {
             ..before
         };
         self.write(publish, unlinks).await?;
+        let done = self.prefer_to_hold(wanted, (before, publish), unlinks);
+        done.await?;
+        if wanted.account_devices_at_home == Some(true) {
+            let opened = self.let_in_at_home(unlinks, shuts).await;
+            if opened.is_err() {
+                let _ = self.write(before, unlinks).await;
+            }
+            return opened;
+        }
+        Ok(())
+    }
+
+    /// Turns the switch for the devices of the account at home (`home.rs`) off. It waits for nobody.
+    async fn shut_at_home(&self) -> Result<(), Response> {
+        self.shuts.fetch_add(1, Ordering::SeqCst);
+        self.on_files(SHUT_FOR_NOW, |files, _| files.set_at_home(false).map(drop))
+            .await
+    }
+
+    /// Turns it on, unless the link was ended since `unlinks`. Where somebody turned it off after
+    /// `shuts` it stays off, and the answer says so.
+    async fn let_in_at_home(&self, unlinks: u64, shuts: u64) -> Result<(), Response> {
+        if self.home.door().is_none() {
+            return Err(bad(NO_DOOR));
+        }
+        let count = Arc::clone(&self.shuts);
+        let done = self.on_files(NOT_PREFERRED, move |files, desk| {
+            let is_shut = || count.load(Ordering::SeqCst) != shuts;
+            let mut has_link = false;
+            let is_same = desk.unless_ended(files, unlinks, |files| {
+                has_link = is_shut() || files.set_at_home(true)?;
+                // One that came meanwhile may have found nothing to take away.
+                if is_shut() {
+                    files.set_at_home(false)?;
+                }
+                Ok(())
+            })?;
+            Ok(is_same && has_link)
+        });
+        if done.await? {
+            Ok(())
+        } else {
+            Err(bad(NOT_LINKED))
+        }
+    }
+
+    async fn prefer_to_hold(
+        &self,
+        wanted: Preferred,
+        (before, publish): (Preferences, Preferences),
+        unlinks: u64,
+    ) -> Result<(), Response> {
         let Some(hold) = wanted.hold_webhooks_while_offline else {
             return Ok(());
         };
@@ -655,7 +787,20 @@ impl Clients {
     }
 
     async fn preferences(self: Arc<Self>, request: Request) -> Result<Response, Response> {
-        let (wanted, _): (Preferred, _) = self.sent(request, WRITE).await?;
+        let (wanted, session): (Wanted, _) = self.sent(request, WRITE).await?;
+        // It opens a way in, so it takes more to turn it on than off.
+        if wanted.at_home() == Some(true) {
+            if !session.has_scope(ACCESS) {
+                return Err(self.lacks(ACCESS));
+            }
+            if session.lets_nobody_in() {
+                return Err(told(
+                    StatusCode::FORBIDDEN,
+                    "EnvironmentHttpForbiddenError",
+                    LETS_NOBODY_IN,
+                ));
+            }
+        }
         Ok(to_the_end(async move {
             let state = match self.prefer(wanted).await {
                 Ok(()) => self.state().await,

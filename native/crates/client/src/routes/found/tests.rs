@@ -119,6 +119,7 @@ fn where_a_person_put_them_they_stay() {
         tailscale: origin == TAILSCALE,
         held: false,
         sure: false,
+        account_only: false,
     };
     let names = |all: &[&str]| -> Vec<String> { all.iter().map(|&one| one.to_owned()).collect() };
     let now = |found: &[&str], order: &[&str], own: &[&str]| -> Vec<String> {
@@ -231,6 +232,7 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
         tailscale,
         held: false,
         sure: false,
+        account_only: false,
     };
     for asks in [
         one("http://192.168.1.10:3773", false),
@@ -334,6 +336,7 @@ fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
             tailscale: true,
             held: false,
             sure: false,
+            account_only: false,
         },
         own: own.to_owned(),
     };
@@ -358,4 +361,24 @@ fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
     assert_eq!(among(&["https://another.example"]), []);
     assert_eq!(ways(&among(&[own, CONNECT])).len(), 3);
     assert!(told.is_beside(home) && !told.is_beside("http://192.168.7.3:3773"));
+}
+
+#[test]
+fn an_address_for_the_account_alone_is_known_as_one() {
+    let (home, both) = ("http://192.168.7.2:3773", "http://192.168.7.3:3773");
+    let told = serde_json::json!([
+        {"httpBaseUrl": home, "kind": "lan", "accountOnly": true},
+        {"httpBaseUrl": both, "kind": "lan", "accountOnly": true},
+        {"httpBaseUrl": both, "kind": "lan"},
+    ]);
+    let mut ways = FoundWays::default();
+    assert!(ways.hear(&told, CONNECT, true));
+    // Also after it was kept, which an app from before does without.
+    let kept = serde_json::to_string(&ways).unwrap();
+    assert_eq!(kept.matches("accountOnly").count(), 1, "{kept}");
+    let mut ways: FoundWays = serde_json::from_str(&kept).unwrap();
+    assert!(ways.is_account_only(home) && !ways.is_account_only(both));
+    assert_eq!(ways.among(&[CONNECT.to_owned()]).len(), 2);
+    let told = serde_json::json!([{"httpBaseUrl": home, "kind": "lan"}]);
+    assert!(ways.hear(&told, CONNECT, true) && !ways.is_account_only(home));
 }

@@ -145,7 +145,12 @@ impl App {
         let refused = way.map_or(&[][..], |way| &way.refused);
         let view = self.screen_of(id).map(|main| &main.view);
         let pairs = used.is_some() && way.is_some_and(|way| way.pairs);
-        let is_paired = |origin: &str| view.is_some_and(|view| view.found.is_paired(origin));
+        let account_only =
+            |origin: &str| view.is_some_and(|view| view.found.is_account_only(origin));
+        // What was paired before is not used where the account alone opens the address.
+        let is_paired = |origin: &str| {
+            view.is_some_and(|view| view.found.is_paired(origin)) && !account_only(origin)
+        };
         let direct = |found: &Found| {
             let now = view.and_then(|view| view.pairing.as_deref());
             let waits = found.asks() && !self.allows_unencrypted(machine);
@@ -154,7 +159,7 @@ impl App {
                 || view.is_some_and(|view| view.found.is_beside(&found.origin));
             match now {
                 Some(now) if now == found.origin => Direct::Now,
-                _ if !pairs || waits || is_done => Direct::No,
+                _ if !pairs || waits || is_done || account_only(&found.origin) => Direct::No,
                 Some(_) => Direct::Waits,
                 None if self.without_connect(id).is_some() => Direct::Out,
                 None => Direct::Can,
