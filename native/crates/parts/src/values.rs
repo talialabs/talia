@@ -559,6 +559,95 @@ pub const KEY_GROUND: f32 = 0.07;
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
 
+// A few choices side by side: one of them in a track, or several as chips.
+
+/// The corner of the track.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENTS: f32 = 9.0;
+
+/// Between two of them, and around them with the track's line.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENT_GAP: f32 = 2.0;
+
+/// One of them, in a track as high as a button.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_HIGH: f32 = 24.0;
+
+/// Beside its words, without its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_PAD: f32 = 10.0;
+
+/// How much of the input colour the track has.
+///
+/// `refurnish, apps/web/src/components/ui/toggle-group.tsx:33`
+pub const SEGMENT_TRACK: f32 = 0.4;
+
+/// How much of the chosen one's ground another has under the pointer.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER: f32 = 0.55;
+
+/// In a dark window: how much of the input colour.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER_DARK: f32 = 0.32;
+
+/// The same of the chosen one.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_ON_DARK: f32 = 0.72;
+
+/// The shadow of the chosen one, `shadow-xs`: how far down.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_DOWN: f32 = 1.0;
+
+/// How soft.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_SOFT: f32 = 2.0;
+
+/// And how dark.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_INK: f32 = 0.1;
+
+/// Between two chips.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:38`
+pub const CHIP_GAP: f32 = 4.0;
+
+/// Beside the words of a chip, with its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:24`
+pub const CHIP_PAD: f32 = 6.0;
+
+// A card that is one choice.
+
+/// How high it is at least.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_HIGH: f32 = 44.0;
+
+/// Between its sign, its words and its tick.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_GAP: f32 = 10.0;
+
+/// Beside what is in it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_WIDE: f32 = 12.0;
+
+/// Over and under it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_HIGH: f32 = 8.0;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -837,4 +926,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 37968f7a9d8b40f4b452f5154023644823a086525c821131b209cf5003c40596
+// a6b9aa50ca078eed163846bdd5db875d861c5c986ac9d456833d8e5282ee993e

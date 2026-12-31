@@ -1,7 +1,9 @@
 use rune::{Color, Shadow};
 use rune_kit::Kit;
 
-use crate::values::{FLOAT, FLOAT_DARK, FOCUS_INK};
+use crate::values::{
+    FILL_ACTIVE, FILL_ACTIVE_DARK, FILL_HOVER, FILL_HOVER_DARK, FLOAT, FLOAT_DARK, FOCUS_INK,
+};
 
 /// The colours a part draws with. They are the app's, which a theme can change.
 #[derive(Clone, Copy)]
@@ -28,6 +30,18 @@ impl Paint<'_> {
     #[must_use]
     pub fn ring(&self) -> Color {
         rune_kit::over(self.words.alpha(FOCUS_INK), self.ground)
+    }
+
+    /// The ground of what is under the pointer, and of what is held down or on (`--fill-hover`,
+    /// `--fill-active`).
+    #[must_use]
+    pub fn fills(&self) -> [Color; 2] {
+        let shares = if self.kit.dark {
+            [FILL_HOVER_DARK, FILL_ACTIVE_DARK]
+        } else {
+            [FILL_HOVER, FILL_ACTIVE]
+        };
+        shares.map(|share| self.words.alpha(share))
     }
 
     /// Under everything that floats (`--float-shadow`).

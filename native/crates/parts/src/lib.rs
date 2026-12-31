@@ -9,6 +9,8 @@
 
 pub mod button;
 pub mod checkbox;
+pub mod choice_card;
+pub mod choices;
 pub mod fold;
 pub mod list;
 pub mod news;
