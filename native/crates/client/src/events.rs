@@ -322,6 +322,14 @@ pub fn chips(words: &str, context: &Value, attached: &[Attached]) -> (String, Ve
     (out, chips)
 }
 
+/// The threads that were given with a message.
+pub fn threads(context: &Value) -> impl Iterator<Item = &str> {
+    let records = context["records"].as_array().into_iter().flatten();
+    records
+        .filter(|record| record["kind"] == "thread")
+        .filter_map(|record| record["threadId"].as_str())
+}
+
 /// The words only name the message's files, which then show as their cards, without a bubble.
 #[must_use]
 pub fn only_files(words: &str, context: &Value, attached: &[Attached]) -> bool {

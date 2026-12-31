@@ -155,10 +155,7 @@ fn line(
             app.server_screen(&stop.0).unwrap_or(main),
             &thread.provider,
         ));
-    let sign = match app.server_screen(&stop.0) {
-        Some(screen) => icon::of(look, screen, &thread.project_id, 16.0),
-        None => el().size(16.0, 16.0),
-    };
+    let sign = icon::on(app, look, &stop.0, &thread.project_id, 16.0);
     let drawn = row()
         .key(row_key(stop))
         .gap(8.0)

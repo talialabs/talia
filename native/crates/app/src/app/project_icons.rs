@@ -314,6 +314,8 @@ impl App {
             let icons = lent.remove(server).unwrap_or_default();
             if let Some(main) = self.server_mut(server) {
                 changed |= main.lend_icons(icons);
+                // The chips of threads in its messages, whose rows are kept.
+                main.each_pane(Main::follow_links);
             }
         }
         self.icons_from = source;

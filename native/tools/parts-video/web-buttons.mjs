@@ -26,6 +26,7 @@ const { values } = parseArgs({
 const SIZES = ["micro", "xs", "compact", "sm", "default", "lg", "xl"];
 const SQUARES = ["icon-tiny", "icon-micro", "icon-xs", "icon-sm", "icon", "icon-lg"];
 const KINDS = ["default", "secondary", "destructive", "destructive-outline", "ghost", "ghost-muted"];
+const TONES = ["default", "muted", "destructive", "picker"];
 const LOOKS = { rest: [], pointer: ["hover"], held: ["hover", "active"] };
 
 /** The web app's own `cn`: which class wins over which hangs on how it is set up. */
@@ -48,7 +49,7 @@ const { script, style } = await sourceAt(values.refurnish, values.ref, (source) 
     files: ["components/ui/button.tsx"],
     entry: `import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { Button } from ${JSON.stringify(join(source, "components", "ui", "button.tsx"))};
+import { Button, InlineButton } from ${JSON.stringify(join(source, "components", "ui", "button.tsx"))};
 const Mark = () => <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" /></svg>;
 flushSync(() => createRoot(document.getElementById("root")).render(<>
   {${JSON.stringify(SIZES)}.map((size) => ["plain", "before", "after"].map((where) => (
@@ -58,6 +59,8 @@ flushSync(() => createRoot(document.getElementById("root")).render(<>
   {${JSON.stringify(SQUARES)}.map((size) => <div key={size}><Button data-story={size} size={size}><Mark /></Button></div>)}
   {${JSON.stringify(KINDS)}.map((kind) => ${JSON.stringify(Object.keys(LOOKS))}.map((look) => (
     <div key={kind + look}><Button data-story={kind + "." + look} variant={kind}><Mark /><span>Send it</span></Button></div>)))}
+  {${JSON.stringify(TONES)}.map((tone) => ${JSON.stringify(Object.keys(LOOKS))}.map((look) => (
+    <div key={tone + look} style={{ fontSize: 13, lineHeight: "18px" }}><InlineButton data-story={"link-" + tone + "." + look} tone={tone}><Mark /><span>Send it</span></InlineButton></div>)))}
 </>));
 `,
   }),
@@ -86,7 +89,7 @@ const round = (value) => Math.round(value * 100) / 100;
 
 const browser = await openBrowser();
 try {
-  const answer = { refurnish: values.ref, sizes: {}, squares: {}, light: {}, dark: {} };
+  const answer = { refurnish: values.ref, sizes: {}, squares: {}, links: {}, light: {}, dark: {} };
   for (const theme of ["light", "dark"]) {
     // As wide as a desktop window, which the components size themselves by.
     const tab = await browser.page(page(theme === "dark"), 1200, 800);
@@ -117,7 +120,22 @@ try {
       answer.sizes = Object.fromEntries(sizes);
       answer.squares = Object.fromEntries(squares);
     }
-    for (const kind of KINDS) {
+    if (theme === "light") {
+      // Drawn as the words around it, which are 13 on a line of 18 here.
+      answer.links = Object.fromEntries(await tab.evaluate(`(() => { ${INSIDE}
+        return ${JSON.stringify(TONES)}.map((tone) => {
+          const link = one("link-" + tone + ".rest");
+          const [outer, words, mark] = [link, link.querySelector("span"), link.querySelector("svg")].map((part) => part.getBoundingClientRect());
+          const look = getComputedStyle(link);
+          return [tone, {
+            high: round(outer.height), words: parseFloat(look.fontSize), weight: Number(look.fontWeight),
+            left: round(mark.left - outer.left), gap: round(words.left - mark.right), right: round(outer.right - words.right),
+            under: parseFloat(look.textUnderlineOffset),
+          }];
+        });
+      })()`));
+    }
+    for (const kind of [...KINDS, ...TONES.map((tone) => "link-" + tone)]) {
       for (const [look, forcedPseudoClasses] of Object.entries(LOOKS)) {
         const { nodeId } = await tab.call("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-story="${kind}.${look}"]` });
         await tab.call("CSS.forcePseudoState", { nodeId, forcedPseudoClasses });
@@ -125,16 +143,52 @@ try {
     }
     // Longer than any of their transitions.
     await new Promise((done) => setTimeout(done, 800));
+    if (theme === "light") {
+      // Where the line under the words is drawn, which the browser says nowhere: it is looked for in
+      // a picture, under the "nd", where no letter reaches down to it.
+      const drawnAt = await tab.evaluate(`(() => { ${INSIDE}
+        return ${JSON.stringify(TONES)}.map((tone) => {
+          const [link, words] = [one("link-" + tone + ".pointer"), one("link-" + tone + ".pointer").querySelector("span")].map((part) => part.getBoundingClientRect());
+          return { x: words.left + words.width * 0.4, y: link.top, width: 4, height: link.height + 4 };
+        });
+      })()`);
+      for (const [at, tone] of TONES.entries()) {
+        const { data } = await tab.call("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...drawnAt[at], scale: 4 } });
+        const [top, thick] = await tab.evaluate(`(async () => {
+          const picture = new Image();
+          picture.src = "data:image/png;base64,${data}";
+          await picture.decode();
+          const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+          const pen = canvas.getContext("2d");
+          pen.drawImage(picture, 0, 0);
+          const across = pen.getImageData(0, 0, canvas.width, canvas.height).data;
+          const points = canvas.height / ${drawnAt[at].height};
+          const line = [...Array(canvas.height).keys()].filter((y) =>
+            [...Array(canvas.width).keys()].every((x) => across[(y * canvas.width + x) * 4 + 1] < 200));
+          return [line[0] / points, line.length / points];
+        })()`);
+        // An empty box in the line stands on what the letters stand on.
+        const foot = await tab.evaluate(`(() => { ${INSIDE}
+          const link = one("link-${tone}.pointer");
+          const box = Object.assign(document.createElement("i"), { style: "display:inline-block" });
+          link.querySelector("span").append(box);
+          const at = box.getBoundingClientRect().bottom - link.getBoundingClientRect().top;
+          box.remove();
+          return round(at);
+        })()`);
+        Object.assign(answer.links[tone], { foot, line: top, thick });
+      }
+    }
     answer[theme] = await tab.evaluate(`(() => { ${INSIDE}
       const shown = (name) => {
         const look = getComputedStyle(one(name));
-        return { fill: drawn(look.backgroundColor), words: drawn(look.color), icon: drawn(getComputedStyle(one(name).querySelector("svg")).color) };
+        return { fill: drawn(look.backgroundColor), words: drawn(look.color), icon: drawn(getComputedStyle(one(name).querySelector("svg")).color), ...(name.startsWith("link-") ? { line: look.textDecorationLine } : {}) };
       };
       const root = getComputedStyle(document.documentElement);
       const named = (name) => { document.body.style.setProperty("outline-color", "var(--" + name + ")"); return drawn(getComputedStyle(document.body).outlineColor); };
       return {
         paint: Object.fromEntries(["background", "foreground", "muted-foreground", "contrast-muted-foreground", "destructive", "destructive-foreground"].map((name) => [name, named(name)])),
-        ...Object.fromEntries(${JSON.stringify(KINDS)}.map((kind) => [kind, Object.fromEntries(${JSON.stringify(Object.keys(LOOKS))}.map((look) => [look, shown(kind + "." + look)]))])),
+        ...Object.fromEntries(${JSON.stringify([...KINDS, ...TONES.map((tone) => "link-" + tone)])}.map((kind) => [kind, Object.fromEntries(${JSON.stringify(Object.keys(LOOKS))}.map((look) => [look, shown(kind + "." + look)]))])),
       };
     })()`);
   }

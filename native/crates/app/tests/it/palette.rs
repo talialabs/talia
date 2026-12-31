@@ -1,5 +1,7 @@
 //! The command palette: what it lists, what its rows do, and its keys.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
@@ -503,4 +505,26 @@ fn fast_worktree_checkout_is_listed_only_for_a_server_that_can_clone() {
     });
     settle(&mut runtime);
     assert!(listed(&runtime));
+}
+
+/// A thread of another machine has its project's icon, which that machine knows.
+#[test]
+fn a_thread_of_another_machine_has_the_icon_of_its_project() {
+    let mut runtime = scene("icons-two-machines");
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    for one in &mut Arc::make_mut(&mut tower.view.shell).projects {
+        Arc::make_mut(one).project_icon = Some(json!({"kind": "emoji", "emoji": "🐟"}));
+    }
+    settle(&mut runtime);
+    chord(&mut runtime);
+    let has = |runtime: &Runtime<App>| {
+        let words = crate::project_icons::words_in(runtime, "palette-list");
+        words.iter().any(|one| one == "🐟")
+    };
+    // The recent ones are the last of the list, below what one sees of it at first.
+    press(&mut runtime, Key::Up);
+    settle(&mut runtime);
+    assert!(has(&runtime), "among the recent ones");
+    typed(&mut runtime, "trim the lamp wick");
+    assert!(has(&runtime), "among those found");
 }

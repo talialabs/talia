@@ -57,8 +57,8 @@ corner fault_reports_view.rs 2
 corner file_tools_view.rs 5
 corner file_tools_view/notebook.rs 1
 corner file_tools_view/sheets.rs 1
-corner find_view.rs 9
-corner folders_view.rs 4
+corner find_view.rs 7
+corner folders_view.rs 3
 corner forks_view.rs 1
 corner forks_view/lineage.rs 10
 corner forks_view/side.rs 5
@@ -101,7 +101,7 @@ corner motion_preview.rs 11
 corner navigate_view.rs 5
 corner network_view.rs 2
 corner new_thread.rs 3
-corner notices_view.rs 6
+corner notices_view.rs 3
 corner own_page_view.rs 1
 corner pages_view.rs 3
 corner pages_view/panel.rs 2
@@ -169,7 +169,7 @@ corner settings_scope_view.rs 4
 corner setup_card.rs 2
 corner shortcut_sheet_view.rs 2
 corner shortcuts_view.rs 4
-corner sidebar.rs 11
+corner sidebar.rs 8
 corner sign_in_terminal_view.rs 2
 corner sign_in_view.rs 5
 corner snapshot_linux_view.rs 1
@@ -184,8 +184,8 @@ corner starts_view/pull.rs 2
 corner starts_view/repositories.rs 1
 corner strip_view.rs 1
 corner subagent.rs 5
-corner surfaces.rs 3
-corner tabs_view.rs 10
+corner surfaces.rs 2
+corner tabs_view.rs 7
 corner task_line_view.rs 1
 corner terminal_view.rs 3
 corner text_generators_view.rs 3
@@ -194,10 +194,10 @@ corner theme_previews.rs 7
 corner theme_search_view.rs 1
 corner themes_view.rs 4
 corner thread.rs 5
-corner thread_groups_view.rs 5
+corner thread_groups_view.rs 3
 corner thread_menu_view.rs 3
 corner thread_pulls_view.rs 7
-corner tidy_view.rs 5
+corner tidy_view.rs 3
 corner tools_view.rs 2
 corner tools_view/approvals.rs 1
 corner tools_view/attention.rs 1
