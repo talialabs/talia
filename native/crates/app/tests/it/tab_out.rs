@@ -427,33 +427,68 @@ fn tab_goes_into_the_floating_card_from_a_button_and_from_nowhere() {
     }
 }
 
+/// A menu, and how the keys work it.
+struct ByKeys {
+    scene: &'static str,
+    /// What is pressed first.
+    first: &'static [&'static str],
+    opener: &'static str,
+    list: &'static str,
+    /// Down and Up open it too.
+    arrows: bool,
+    /// Its first row closes it and opens nothing.
+    chooses: bool,
+}
+
 /// A menu that the keys open has the keyboard at once, and Escape gives it back to the button. So does
 /// a choice where `chooses`. Down and Up open it too, but for the plan's, whose button does not
 /// know whether its menu is open.
 #[test]
 fn the_keys_open_a_menu_and_go_back_to_its_button() {
-    let cases: [(&str, &[&str], &str, &str, bool, bool); 4] = [
-        ("queue", &["changes"], "diff-scope", "diff-menu", true, true),
-        ("git", &[], "git-options", "git-menu", true, false),
-        (
-            "details-editors",
-            &[],
-            "environment-editors",
-            "editors",
-            true,
-            false,
-        ),
-        (
-            "plan",
-            &[],
-            "plan-menu:proposed",
-            "plan-actions",
-            false,
-            true,
-        ),
+    let cases = [
+        ByKeys {
+            scene: "queue",
+            first: &["changes"],
+            opener: "diff-scope",
+            list: "diff-menu",
+            arrows: true,
+            chooses: true,
+        },
+        ByKeys {
+            scene: "git",
+            first: &[],
+            opener: "git-options",
+            list: "git-menu",
+            arrows: true,
+            chooses: false,
+        },
+        ByKeys {
+            scene: "details-editors",
+            first: &[],
+            opener: "environment-editors",
+            list: "editors",
+            arrows: true,
+            chooses: false,
+        },
+        ByKeys {
+            scene: "plan",
+            first: &[],
+            opener: "plan-menu:proposed",
+            list: "plan-actions",
+            arrows: false,
+            chooses: true,
+        },
     ];
     let mut wrong = Vec::new();
-    for (scene, first, opener, list, arrows, chooses) in cases {
+    for case in cases {
+        let ByKeys {
+            scene,
+            first,
+            opener,
+            list,
+            arrows,
+            chooses,
+        } = case;
         let mut runtime = at(scene, SIZE);
         for key in first {
             click(&mut runtime, key);
