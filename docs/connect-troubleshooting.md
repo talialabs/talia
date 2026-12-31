@@ -76,6 +76,9 @@ The trouble is at the device in front of you, not at the machine.
    - **Mac:** **System Settings > Network > Details > Proxies**: the secure web proxy (HTTPS), then SOCKS, with the
      hosts to bypass. Where neither is on, the same variables. A script that sets the proxy (PAC) is not followed.
 
+   If it says that this computer **did not say** which proxy it uses, the settings could not be read in time. The next
+   try asks again. On Linux `https_proxy` settles it.
+
    HTTP, HTTPS and SOCKS 5 proxies work, with a name and a password in the variables, where `#`, `/` and `?`
    have to be written as `%23`, `%2F` and `%3F`. A login with Kerberos or NTLM does not work. A machine at home or
    over Tailscale never goes through a proxy.

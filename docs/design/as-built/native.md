@@ -5895,14 +5895,19 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
     machine at home stays direct, it is looked up here too, at the same time (1 s longer at most, then not again for a minute). One near
     number among several is enough.
   - The portal says `direct://` both for a host that is left out and where nothing is set, so `gsettings` (KDE: `kioslaverc`) is asked
-    which it is before a variable counts. A desktop that is neither is taken as one without a proxy.
+    which it is before a variable counts. Where `gsettings` is not installed there is none: else a slow portal would cut off everybody
+    without GLib's tools.
+  - "Could not tell" is a third answer: no portal, one that breaks off or is late, a script that is not loaded, a `gsettings` or `scutil`
+    over 5 s. Then a variable counts, else a clear "none is set"; else it is an error and the next try asks again.
   - Nothing goes around a proxy that is set and refuses, is away or cannot be used (`Way::Barred`). Only what the settings name after it
     is tried, `DIRECT` too, and not after a "no", as in Chromium; one that was not reached comes last for 5 minutes.
   - Who has none waits for nothing long: answers count 10 s for a host and port, and are dropped when the network changes. After 100 ms it is
     looked whether a proxy is set at all; if not, the open goes on, and a desktop that hangs is left alone for 5 minutes. Where one is set,
-    a script may take 8 s, and then it is an error, not "direct".
+    a script may take 8 s, and then it is an error, not "direct". A desktop that named a proxy in the last 5 minutes counts as one that has
+    one. A number near is taken at once, whatever the desktop is about to say.
   - What goes wrong there is a `proxy::Fault` inside the `io::Error`, `HttpError::Proxy` and `Cause::Proxy`: 4 s to reach it, 8 s until it
-    leads on, shorter than all who wait for a server. With a proxy in use nothing is told of the internet (`internet.rs`).
+    leads on. Who gives up before that asks `Trust::gave_up`, which knows that a proxy was waited for (`HttpError::late`). With a proxy in
+    use nothing is told of the internet (`internet.rs`); without one the lookup of the name counts there, but not the desktop's answer.
   - Only a name and a password are given to it (Basic, from the address in the variable), no Kerberos or NTLM.
 - For up to two minutes after a large message (a second for each 32 KiB, `Outbox::holds`) silence says nothing: what the system still holds
   of it may be on its way.

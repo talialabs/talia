@@ -168,7 +168,7 @@ pub(super) async fn ask(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::failure::Cause;
+    use crate::failure::{Cause, Failure};
     use crate::proxy::Proxies;
 
     /// The third is still asked when the time is over.
@@ -182,6 +182,7 @@ mod tests {
         assert!(began.elapsed() >= PATIENCE);
         let refusal = asked.err().expect("nobody answers").of_service();
         assert!(refusal.words.contains("proxy"), "{}", refusal.words);
-        assert_eq!(refusal.stop.cause, Some(Cause::Proxy));
+        let failure = Failure::from(refusal);
+        assert_eq!(failure.stop.cause, Some(Cause::Proxy));
     }
 }
