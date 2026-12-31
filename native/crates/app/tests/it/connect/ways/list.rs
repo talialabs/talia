@@ -358,7 +358,9 @@ fn nothing_is_paired_directly_while_talia_connect_is_out() {
         ("connect-routes-out", true),
     ] {
         let runtime = crate::scene(scene);
-        let button = runtime.find("route-direct:http://192.168.1.20:3773");
+        let button = "route-direct:http://192.168.1.20:3773";
+        let mut all = runtime.elements().into_iter();
+        let button = all.find(|one| one.key.as_deref() == Some(button));
         assert_eq!(button.expect("the button").disabled, is_out, "{scene}");
         assert_eq!(says(&runtime, "Talia Connect cannot be reached"), is_out);
     }

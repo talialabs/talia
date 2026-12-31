@@ -67,6 +67,15 @@ impl Out {
         refusal.unwrap_or_else(|| panic!("{what}: it is let in"))
     }
 
+    /// The machine is there too.
+    fn another_address(&self) -> String {
+        let here = near(&self.stage.there.machine).replace("http://", "");
+        let port = here.rsplit_once(':').expect("a port").1;
+        let there = here.parse().expect("an address");
+        self.stage.trust.lead("other.example", &[there]);
+        format!("http://other.example:{port}")
+    }
+
     /// No answer of the service comes.
     fn service_is_out(&self) {
         let mut cut = self.stage.there.cut.lock().expect("the cuts");
@@ -218,7 +227,7 @@ async fn a_clear_no_ends_it_at_once_and_for_good() {
 async fn a_no_at_an_address_ends_the_questions_there_and_nowhere_else() {
     let mut out = Out::new().await;
     let machine = out.stage.machine(&out.account).await;
-    let other = at(&machine, &out.stage.there.machine);
+    let other = at(&machine, &out.another_address());
     other.pass().await.expect("a session at the other address");
     out.goes_on().await;
     let no = json!({"_tag": "EnvironmentAuthInvalidError", "code": "auth_invalid",
@@ -249,7 +258,8 @@ async fn a_no_at_an_address_ends_the_questions_there_and_nowhere_else() {
     out.gets_in("after another start").await;
 }
 
-/// The service is there, on a line that takes longer than it is waited for elsewhere.
+/// The service is there, on a slow line: each of its answers comes in time, and all of them take longer
+/// than a machine that can go on without it is left alone for.
 #[tokio::test]
 async fn a_slow_answer_of_the_service_is_waited_for() {
     for can_go_on in [false, true] {
@@ -257,19 +267,24 @@ async fn a_slow_answer_of_the_service_is_waited_for() {
         stage.there.outlasts.store(can_go_on, Ordering::SeqCst);
         let out = Out::with(stage).await;
         out.stage.there.later(HOUR);
-        let asked = out.stage.times(CONNECT);
-        out.stage.there.holds(CONNECT);
+        let steps = ["/v1/client/dpop-token", CONNECT];
+        let asked = steps.map(|step| out.stage.times(step));
+        for step in steps {
+            out.stage.there.holds(step);
+        }
         let machine = out.machine.clone();
         let asking = tokio::spawn(async move { machine.pass().await.map(|_| ()) });
-        until(|| out.stage.times(CONNECT) == asked + 1).await;
-        tokio::time::pause();
-        tokio::time::advance(Duration::from_secs(20)).await;
-        tokio::time::resume();
-        if can_go_on {
-            // It finds the service there, and the wait goes on.
-            until(|| out.asks() == 1).await;
+        for (step, asked) in steps.into_iter().zip(asked) {
+            until(|| out.stage.times(step) == asked + 1).await;
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(9)).await;
+            tokio::time::resume();
+            if can_go_on && step == CONNECT {
+                // It finds the service there, and the wait goes on.
+                until(|| out.asks() == 1).await;
+            }
+            out.stage.there.lets_go(step);
         }
-        out.stage.there.lets_go(CONNECT);
         let given = tokio::time::timeout(PATIENCE, asking).await;
         let given = given.expect("in time").expect("no panic");
         given.unwrap_or_else(|refusal| panic!("{can_go_on}: {refusal}"));
@@ -361,12 +376,8 @@ async fn an_address_that_was_never_used_opens_nothing() {
     let out = Out::new().await;
     out.service_is_out();
     let machine = out.stage.machine(&out.account).await;
-    let here = near(&out.stage.there.machine).replace("http://", "");
-    let port = here.rsplit_once(':').expect("a port").1;
-    let there = here.parse().expect("an address");
-    out.stage.trust.lead("other.example", &[there]);
+    let other = at(&machine, &out.another_address());
     let looked = out.stage.times("machine/.well-known/t3/environment");
-    let other = at(&machine, &format!("http://other.example:{port}"));
     assert!(other.pass().await.is_err());
     let after = out.stage.times("machine/.well-known/t3/environment");
     assert_eq!(after, looked + 1, "it is there");
