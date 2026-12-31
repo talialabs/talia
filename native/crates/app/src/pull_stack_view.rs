@@ -8,6 +8,7 @@ use talia_native_client::pull_review;
 use talia_native_client::pull_stack::{self, Act, Layer, Stack};
 use talia_native_client::scheduled;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::app::commits::pulls::{Page, Stack as Membership};
 use crate::app::pull_stack::Drawn;
@@ -257,36 +258,23 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
     let methods = main.pull_page().and_then(|page| page.detail.as_ref());
     let methods = methods.map(Detail::merge_methods).unwrap_or_default();
     let radios = (merges && methods.len() > 1).then(|| {
-        let chosen = method.clone();
-        let choices = methods.into_iter().map(move |one| {
-            let on = one == chosen;
+        let choices = methods.into_iter().map(|one| {
+            let on = one == method;
             let one = one.to_owned();
-            let words = pulls::method_words(&one);
-            let choice = row()
-                .key(format!("pull-stack-method:{one}"))
-                .role("radio")
-                .checked(on)
-                .focusable(true)
-                .label(words)
-                .h(26.0)
-                .px(10.0)
-                .radius(7.0)
-                .items_center()
-                .border(1.0, if on { look.text } else { look.line })
-                .hover_fill(look.hover)
-                .child(text(words).font(TINY_MEDIUM).color(look.text));
-            if running.is_some() {
-                return choice.aria_disabled(true);
-            }
-            choice.on_press(move |app: &mut App| act(app, |main| main.choose_merge_method(&one)))
+            Choice::new(
+                format!("pull-stack-method:{one}"),
+                pulls::method_words(&one),
+                on,
+            )
+            .on_press(move |app: &mut App| act(app, |main| main.choose_merge_method(&one)))
         });
-        row()
-            .key("pull-stack-methods")
-            .role("radiogroup")
-            .label("Stack merge method")
-            .gap(6.0)
-            .flex_wrap()
-            .children(choices)
+        // In a row, so that it is only as wide as its words.
+        row().key("pull-stack-methods-row").child(
+            Segmented::new("pull-stack-methods", "Stack merge method")
+                .choices(choices)
+                .disabled(running.is_some())
+                .build(look.paint()),
+        )
     });
     Some(
         col()

@@ -2,6 +2,8 @@
 //! window shows the list or the picked row, never both; the list can be narrowed to a workflow or
 //! a kind of question, and the questions put newest first.
 
+use std::cell::Cell;
+
 use talia_native_client::workflows::list::{self, Row};
 
 use super::{Deciding, Scope};
@@ -32,17 +34,37 @@ pub struct State {
     kind: Option<String>,
     newest: bool,
     choosing: Option<Picker>,
+    /// How wide the list's column of states has got.
+    states: Cell<f32>,
 }
 
 impl State {
     pub(super) fn show_detail(&mut self, shown: bool) {
         self.detail = shown;
     }
+
+    /// Another list, or the page is left.
+    pub(super) fn forget_states(&mut self) {
+        self.states.set(0.0);
+    }
 }
 
 impl Main {
     pub fn set_workflows_width(&mut self, width: f32) {
         self.workflows.view.width = Some(width);
+    }
+
+    /// None before the page has been laid out.
+    pub(crate) fn workflows_width(&self) -> f32 {
+        self.workflows.view.width.unwrap_or_default()
+    }
+
+    /// The column of states of the list. It only grows while the list is shown: the names would jump
+    /// with each step that a run goes on to.
+    pub(crate) fn state_column(&self, wide: f32) -> f32 {
+        let states = &self.workflows.view.states;
+        states.set(states.get().max(wide));
+        states.get()
     }
 
     /// The page has room for the list or the detail, not for both.

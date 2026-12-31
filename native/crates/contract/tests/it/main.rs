@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 use talia_native_contract::{
-    Missing, check, check_answer, check_call, check_error, check_follow, check_item, check_refusal,
-    is_stream,
+    Missing, added_to_requests, check, check_answer, check_call, check_error, check_follow,
+    check_item, check_refusal, is_stream,
 };
 
 /// The message of a value that has to fail.
@@ -17,6 +17,42 @@ fn says(result: Result<(), String>, words: &str) {
 }
 
 const REFS: &str = "vcs.listRefs";
+
+/// Whether an object in `value`, however deep, has the field.
+fn has(value: &Value, field: &str) -> bool {
+    match value {
+        Value::Object(fields) => {
+            fields.contains_key(field) || fields.values().any(|one| has(one, field))
+        }
+        Value::Array(items) => items.iter().any(|one| has(one, field)),
+        _ => false,
+    }
+}
+
+/// The server decodes these examples as it does a request, and a test there fails when it drops a
+/// field. So each field that the pin does not know has to be in one.
+#[test]
+fn every_field_beyond_the_pin_is_tried_with_the_server() {
+    let examples = include_str!("../../../../../crates/talia-server/tests/added_fields.json");
+    let examples: Vec<Value> = serde_json::from_str(examples).unwrap();
+    for example in &examples {
+        check(example["method"].as_str().unwrap(), &example["payload"]).unwrap();
+    }
+    let is_tried = |(method, field): &(String, String)| {
+        let mut examples = examples.iter();
+        examples.any(|one| one["method"] == method.as_str() && has(&one["payload"], field))
+    };
+    let mut added = added_to_requests();
+    assert!(added.contains(&(
+        "orchestration.dispatchCommand".to_owned(),
+        "doneTaskIds".to_owned()
+    )));
+    added.retain(|one| !is_tried(one));
+    assert!(
+        added.is_empty(),
+        "without an example in crates/talia-server/tests/added_fields.json: {added:?}"
+    );
+}
 
 #[test]
 fn a_right_payload_passes() {
