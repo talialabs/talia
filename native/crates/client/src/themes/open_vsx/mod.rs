@@ -166,6 +166,10 @@ async fn get(
         Ok(answer) if answer.body.len() as u64 > most => Err(said(too_large)),
         Ok(answer) => Ok(answer.body),
         Err(Trouble::TooLarge) => Err(said(too_large)),
+        Err(Trouble::Proxy) => Err(Failure {
+            words: "The proxy that is set on this computer does not lead to Open VSX.".to_owned(),
+            unreachable: true,
+        }),
         Err(Trouble::Unreachable) => Err(Failure {
             words: unavailable.to_owned(),
             unreachable: true,
