@@ -95,6 +95,9 @@ struct Machine {
     looked: Weak<ShellView>,
     /// How each was when it was brought, or when that was tried in vain.
     tried: HashMap<String, State>,
+    /// Those that took too long for a hidden window. They come after the others and not only with news,
+    /// which one that is over rarely has.
+    slow: HashSet<String>,
     asked: Vec<Millis>,
     not_before: Millis,
     /// What its client had counted when it was looked last (`Brought::all`).
@@ -285,7 +288,11 @@ impl App {
                     machine.tried.insert(thread.clone(), *state);
                 }
                 Course::Slow => {
-                    machine.tried.insert(thread.clone(), *state);
+                    if hidden {
+                        machine.slow.insert(thread.clone());
+                    } else {
+                        machine.tried.insert(thread.clone(), *state);
+                    }
                     machine.not_before = now + LEFT_ALONE;
                 }
             }
@@ -316,10 +323,13 @@ impl App {
             for row in shell.threads.iter().filter(|row| whole.contains(&*row.id)) {
                 machine.tried.insert(row.id.clone(), state_of(row));
             }
-            let next = { likeliest(shell, &shown, hidden).into_iter() }
-                .find(|row| machine.tried.get(&row.id) != Some(&state_of(row)));
-            let Some(row) = next else {
+            let left: Vec<&ThreadRow> = { likeliest(shell, &shown, hidden).into_iter() }
+                .filter(|row| machine.tried.get(&row.id) != Some(&state_of(row)))
+                .collect();
+            let quick = left.iter().find(|row| !machine.slow.contains(&row.id));
+            let Some(row) = quick.or(left.first()).copied() else {
                 machine.looked = Arc::downgrade(shell);
+                machine.slow.clear();
                 machine.tried.retain(|id, _| shell.thread(id).is_some());
                 continue;
             };
@@ -329,6 +339,10 @@ impl App {
             }
             if !machine.may_ask(now) {
                 continue;
+            }
+            if machine.slow.contains(&row.id) {
+                // Each of them has had its turn.
+                machine.slow.clear();
             }
             let (state, until) = (state_of(row), now + PATIENCE);
             likely.now = Some(((server, row.id.clone()), state, until));

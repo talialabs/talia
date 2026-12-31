@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
-use talia_native::app::{App, Server, poll};
+use talia_native::app::{App, Server, closing, poll};
 use talia_native::scenes;
 use talia_native_client::client::Brought;
 use talia_native_client::connection::State as Connection;
@@ -11,9 +11,10 @@ use talia_native_client::shell::{ShellView, ThreadState};
 use talia_native_client::thread::ThreadView;
 use talia_native_client::{Action, Beside, View};
 
+use crate::drag_motion::card;
 use crate::list_motion::told;
 use crate::window::actions;
-use crate::{FRAME, goes_on, later, scene_timed};
+use crate::{FRAME, goes_on, later, scene_timed, settle};
 
 /// The first thread is open, the second works, the third asks, the fourth and the fifth are over.
 fn app() -> Runtime<App> {
@@ -303,6 +304,94 @@ fn one_that_only_may_be_wanted_is_let_go_when_the_window_is_hidden() {
     assert_eq!(asked(&runtime), [vec!["t5"], vec![]]);
     passes(&mut runtime, 10_000.0);
     assert_eq!(asked(&runtime).len(), 2);
+}
+
+/// The third and the fourth work, and the pointer has rested on the fifth.
+fn with_the_pointer_on_a_row() -> Runtime<App> {
+    let mut runtime = app();
+    told(&mut runtime, |shell| {
+        news(shell, "t3", ThreadState::Working);
+        news(shell, "t4", ThreadState::Working);
+        news(shell, "t5", ThreadState::Idle);
+    });
+    passes(&mut runtime, 1.0);
+    comes(&mut runtime, "t5");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime), [vec!["t5"], vec![]]);
+    point(&mut runtime, "t5");
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t5"]));
+    assert_eq!(asked(&runtime).len(), 3, "by the pointer");
+    runtime
+}
+
+fn point(runtime: &mut Runtime<App>, id: &str) {
+    let ([x, y, w, h], _) = card(runtime, id);
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    runtime.frame(FRAME);
+    passes(runtime, 200.0);
+}
+
+/// Rune says nothing of a pointer that stays where it is while the window goes.
+#[test]
+fn a_row_under_the_pointer_holds_nothing_back_once_the_window_is_hidden() {
+    let mut runtime = with_the_pointer_on_a_row();
+    runtime.update(|app, tx| app.window_seen(false, tx));
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    told(&mut runtime, |shell| {
+        news(shell, "t4", ThreadState::Completed)
+    });
+    // The list moves under the pointer.
+    settle(&mut runtime);
+    passes(&mut runtime, 2_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t4"]));
+    comes(&mut runtime, "t4");
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+
+    runtime.update(|app, tx| app.window_seen(true, tx));
+    told(&mut runtime, |shell| {
+        news(shell, "t3", ThreadState::Completed)
+    });
+    passes(&mut runtime, 2_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t3"]));
+    comes(&mut runtime, "t3");
+    settle(&mut runtime);
+    runtime.pointer_move(1_000.0, 400.0);
+    runtime.frame(FRAME);
+    passes(&mut runtime, 1_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    point(&mut runtime, "t5");
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t5"]));
+}
+
+#[test]
+fn nor_once_the_window_is_closed() {
+    let mut runtime = with_the_pointer_on_a_row();
+    runtime.update(|app, _| app.outlives_window(|| {}));
+    runtime.update(closing::closed);
+    assert!(runtime.state.is_window_closed());
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    told(&mut runtime, |shell| {
+        news(shell, "t4", ThreadState::Completed)
+    });
+    passes(&mut runtime, 2_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t4"]));
+}
+
+/// One that is over has no more news, by which a slow one is asked for again.
+#[test]
+fn for_a_hidden_window_a_slow_one_comes_again_after_the_others() {
+    let mut runtime = under_way();
+    runtime.update(|app, tx| app.window_seen(false, tx));
+    passes(&mut runtime, 4_000.0);
+    assert_eq!(asked(&runtime), [vec!["t3"], vec![]]);
+    passes(&mut runtime, 599_000.0);
+    assert_eq!(asked(&runtime).len(), 2, "the machine is left alone");
+    for id in ["t4", "t5", "t3"] {
+        passes(&mut runtime, 1_000.0);
+        assert_eq!(asked(&runtime).last(), Some(&vec![id]));
+        comes(&mut runtime, id);
+    }
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
 }
 
 #[test]
