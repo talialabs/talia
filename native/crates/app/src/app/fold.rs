@@ -177,6 +177,7 @@ impl Main {
                 aside.switch = self.switched(switch.as_deref());
                 aside.rewind = self.rewind_button(&item.id);
                 aside.opening = self.opening_of(item);
+                aside.slow = self.is_slow_to_arrive(&item.id);
             }
             Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),

@@ -703,6 +703,7 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     settle(&mut runtime);
     let light = runtime.state.look(false).window;
     let panel = runtime.state.look(false).panel;
+    let scrim = runtime.state.look(false).kit.c.scrim;
     assert!(!runtime.state.black_chrome());
 
     click(&mut runtime, "light-options");
@@ -715,6 +716,10 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     assert!(chrome.window.luminance() < light.luminance() / 4.0);
     assert_eq!(runtime.state.look(false).panel, panel);
     assert!(black_chrome(main_of(&runtime).device()));
+    // What lies behind a dialog is as dark as over a dark window.
+    let behind = |app: &App| app.look(false).kit.c.scrim;
+    assert_eq!(behind(&runtime.state), chrome.kit.c.scrim);
+    assert_ne!(behind(&runtime.state), scrim);
 
     // It is one of the lines that "Restore device defaults" names and takes back.
     to_page(&mut runtime, Page::General);

@@ -63,7 +63,7 @@ impl Section {
                 return Self::Address;
             }
             // The guide is about Talia Connect.
-            Some(Cause::Ssh(_)) | None => {}
+            Some(Cause::Ssh(_) | Cause::NoNetwork | Cause::NoInternet) | None => {}
         }
         match (hop, failure.stop.class) {
             (Hop::Device | Hop::Service, Class::Authentication) => Self::SignIn,

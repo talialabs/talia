@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use rune::NetworkStatus;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::failure::{Cause, Class, Code, Failure, Hop, Stop, Via};
 use talia_native_client::thread::RunStatus;
@@ -160,12 +161,56 @@ fn long(app: &mut App, dark: bool, connection: Connection) {
     }
 }
 
+/// Whatever the computer has that draws the picture.
+fn no_network(app: &mut App) {
+    app.internet.in_a_network = || false;
+    app.network_changed(NetworkStatus::OFFLINE);
+}
+
+/// The machines where this computer's own network is at fault: "Desk" is in the same house and
+/// connected, "Tower" is farther away and not.
+fn cut_off(app: &mut App, map: bool, page: bool) {
+    not_reached(app, waiting());
+    app.machines.map.as_list = !map;
+    app.machines.known[0].origin = "http://192.168.1.20:3773".to_owned();
+    if !page && let Some(main) = app.main_mut() {
+        main.close_settings();
+    }
+    app.lose_internet();
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("offline-long", |app| long(app, false, waiting())),
     ("offline-long-dark", |app| long(app, true, waiting())),
     ("offline-long-refused", |app| long(app, false, refused())),
     ("offline-banner", |app| away(app, false, waiting())),
     ("offline-banner-dark", |app| away(app, true, waiting())),
+    ("offline-no-network", |app| {
+        long(app, false, waiting());
+        no_network(app);
+    }),
+    ("offline-no-network-dark", |app| {
+        long(app, true, waiting());
+        no_network(app);
+    }),
+    ("offline-no-internet", |app| {
+        long(app, false, no_service());
+        app.lose_internet();
+    }),
+    ("offline-no-internet-dark", |app| {
+        long(app, true, no_service());
+        app.lose_internet();
+    }),
+    ("offline-no-internet-details", |app| {
+        away(app, false, no_service());
+        app.lose_internet();
+        with_details(app, None);
+    }),
+    ("offline-no-internet-list", |app| cut_off(app, false, true)),
+    ("offline-no-internet-map", |app| cut_off(app, true, true)),
+    ("offline-no-internet-sidebar", |app| {
+        cut_off(app, false, false);
+    }),
     ("offline-refused", |app| away(app, false, refused())),
     ("offline-refused-dark", |app| away(app, true, refused())),
     ("offline-tunnel", |app| away(app, false, tunnel_down())),
