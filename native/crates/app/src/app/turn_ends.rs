@@ -16,7 +16,7 @@ use talia_native_client::time::Millis;
 
 use super::Main;
 
-pub(super) const WAKE: WakeKey = WakeKey::new(302);
+pub(super) const WAKE: WakeKey = WakeKey::new(303);
 
 /// For how long the end waits for its other half. It came one to three frames later, on a
 /// server of this machine and on one 200 ms away: both are on the same line.
