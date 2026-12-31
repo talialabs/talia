@@ -26,7 +26,7 @@ fn why_a_checkout_was_refused_stays_on_its_dialog() {
     let card = { all.iter() }.find(|one| one.key.as_deref() == Some("pull-dialog"));
     let card = card.expect("the dialog").rect;
     let words = { all.iter() }.find(|one| {
-        one.path.contains("pull-error") && { one.text.as_deref() }
+        one.path.contains("pull-dialog-error") && { one.text.as_deref() }
             .is_some_and(|text| text.contains("keeper was used"))
     });
     let words = words.expect("the reason").rect;

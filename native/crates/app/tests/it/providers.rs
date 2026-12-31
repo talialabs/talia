@@ -47,10 +47,15 @@ pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
 }
 
 /// The cross of the message over the window; a tab has one of the same key.
-pub(crate) fn close_message(runtime: &mut Runtime<App>) {
+fn cross(runtime: &Runtime<App>) -> Option<String> {
     let mut all = runtime.elements().into_iter();
     let cross = all.find(|one| one.path.contains("notice-") && one.path.ends_with("/close"));
-    runtime.click(&cross.expect("a message").path);
+    cross.map(|one| one.path)
+}
+
+pub(crate) fn close_message(runtime: &mut Runtime<App>) {
+    let cross = cross(runtime).expect("a message");
+    runtime.click(&cross);
     settle(runtime);
 }
 
@@ -1508,8 +1513,11 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     });
     assert!(!read(&settings).contains(TYPED));
 
-    // The message that it was added lies over the corner.
-    close_message(&mut runtime);
+    // The message that it was added lies over the corner. It goes by itself after five seconds, and
+    // the clock is the real one.
+    if cross(&runtime).is_some() {
+        close_message(&mut runtime);
+    }
 
     // The server takes an own model and each wish about the list.
     const OWN: &str = "claude-lantern-preview";

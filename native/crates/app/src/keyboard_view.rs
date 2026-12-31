@@ -9,6 +9,7 @@ use crate::{ask, composer, find_view, left, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    app.hand_line_over(tx);
     app.tabbed = event.key == Key::Tab;
     app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
     // The next key after a second press on the open row: F2 renames it, wherever the keyboard is.
@@ -18,6 +19,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         app.rename_row(&server, &thread, tx);
         return true;
+    }
+    if !matches!(event.key, Key::Modifier { .. }) {
+        app.typed_beside_the_list(tx);
     }
     pane_view::walks(app, event);
     // The keyboard has gone on from the control that was pressed.

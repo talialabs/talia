@@ -1,11 +1,12 @@
 //! The conversation of a pull request's page and the composer under it.
 
-use rune::{Color, El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark};
 use talia_native_client::reactions::Reaction;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
@@ -15,7 +16,7 @@ use crate::diff_comments::SUBMIT_KEYS;
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::keys;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened_once_in_pane;
 use crate::pull_comment_view::remark;
 pub(crate) use crate::pull_comment_view::thread;
@@ -226,30 +227,15 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     };
     let busy = main.pull_sending();
     let choices = (offered.len() > 1 || mode.is_none()).then(|| {
-        row()
-            .key("pull-modes")
-            .role("radiogroup")
-            .label("Composer mode")
-            .gap(6.0)
-            .children(offered.iter().map(|&one| {
-                let on = Some(one) == mode;
-                row()
-                    .key(format!("pull-mode:{one}"))
-                    .role("radio")
-                    .checked(on)
-                    .focusable(true)
-                    .label(words(one))
-                    .h(26.0)
-                    .px(10.0)
-                    .radius(7.0)
-                    .items_center()
-                    .border(1.0, look.line)
-                    .fill(if on { look.hover } else { Color::TRANSPARENT })
-                    .hover_fill(look.hover)
-                    .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text).mr(6.0)))
-                    .child(text(words(one)).font(TINY_MEDIUM).color(look.text))
-                    .on_press(move |app: &mut App| act(app, |main| main.set_pull_mode(one)))
-            }))
+        let choices = offered.iter().map(|&one| {
+            Choice::new(format!("pull-mode:{one}"), words(one), Some(one) == mode)
+                .on_press(move |app: &mut App| act(app, |main| main.set_pull_mode(one)))
+        });
+        row().key("pull-modes-row").child(
+            Segmented::new("pull-modes", "Composer mode")
+                .choices(choices)
+                .build(look.paint()),
+        )
     });
     let plain = !main.pull_reviewing();
     let held = if plain { 0 } else { main.pull_held().len() };

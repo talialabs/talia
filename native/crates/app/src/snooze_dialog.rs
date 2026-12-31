@@ -2,16 +2,31 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, icon, row, text};
 use rune_kit::{DatePicker, DateValue, Placement, Popover, SegmentedControl, TextInput, TimeField};
 use talia_native_client::threads::snooze;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Dialog;
 
 use crate::app::threads::snooze_form::{Field, Form};
 use crate::app::{App, Main};
 use crate::composer;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY};
+
+/// `max-w-md`, as on the web.
+const WIDE: f32 = 448.0;
+
+/// "Cancel" and the cross: the message field has the keyboard afterwards.
+fn leave(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let server = Arc::clone(server);
+    move |app, tx| {
+        if let Some(main) = app.server_mut(&server) {
+            main.close_snooze_form();
+            composer::focus_shown(app, tx);
+        }
+    }
+}
 
 fn submit(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
     let server = Arc::clone(server);
@@ -256,11 +271,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         return;
     };
     let look = &app.look(dark);
-    let (picked_on, cancelled, left) = (
-        Arc::clone(&server),
-        Arc::clone(&server),
-        Arc::clone(&server),
-    );
+    let picked_on = Arc::clone(&server);
     let mode = SegmentedControl::new(
         &["Snooze for", "Date and time"],
         Some(usize::from(form.on_date)),
@@ -279,21 +290,17 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         length(app, look, &server, form).key("snooze-length")
     };
     let closed = Arc::clone(&server);
-    let close = square(look, "snooze-close".to_owned(), "Close", &icons::CLOSE)
-        .focusable(true)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.server_mut(&closed) {
-                main.close_snooze_form();
-                composer::focus_shown(app, tx);
-            }
-        })
-        .press_on_return();
+    // What had the keyboard before has it again.
+    let close = move |app: &mut App| {
+        if let Some(main) = app.server_mut(&closed) {
+            main.close_snooze_form();
+        }
+    };
     // The settings are those of the server that is shown.
     let edit = std::ptr::eq(main, shown).then(|| {
         let edited = Arc::clone(&server);
         Button::new("Edit snooze options")
             .icon(&icons::SETTINGS)
-            .size(Size::Xs)
             .variant(Variant::Ghost)
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -307,91 +314,32 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     });
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
         .build(look.paint())
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.server_mut(&cancelled) {
-                main.close_snooze_form();
-                composer::focus_shown(app, tx);
-            }
-        })
+        .on_press(leave(&server))
         .key("snooze-cancel")
         .press_on_return();
     let confirm = Button::new("Snooze")
         .variant(Variant::Default)
-        .size(Size::Xs)
         .shortcut("↵")
         .build(look.paint())
         .on_press(submit(&server))
         .key("snooze-confirm")
         .press_on_return();
-    let card = col()
-        .key("snooze-dialog")
-        .role("dialog")
-        .label("Custom snooze")
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, move |app: &mut App| {
-            if let Some(main) = app.server_mut(&left) {
-                main.close_snooze_form();
-            }
-        })
-        .child(
-            row()
-                .gap(8.0)
-                .items_start()
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(4.0)
-                        .child(text("Custom snooze").font(TITLE).color(look.text))
-                        .child(
-                            text("Choose when snoozed threads return to your inbox.")
-                                .font(SMALL)
-                                .color(look.muted)
-                                .wrap(),
-                        ),
-                )
-                .child(close),
-        )
-        .child(mode.autofocus())
-        .child(fields)
-        .children(form.error.map(|error| {
-            col()
-                .key("snooze-error")
-                .role("alert")
-                .child(text(error).font(SMALL_MEDIUM).color(look.failed).wrap())
-        }))
-        // By key: the time of return and an error come and go above it.
-        .child(
-            row()
-                .key("snooze-actions")
-                .gap(8.0)
-                .children(edit)
-                .child(el().grow(1.0))
-                .child(cancel)
-                .child(confirm),
-        );
-    layer.push(
-        col()
-            // Without a name it is drawn anew when something comes or goes before it.
-            .key("snooze-question")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .px(24.0)
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    );
+    let title = "Custom snooze";
+    let dialog = Dialog::new("snooze-question", "snooze-dialog", title, close)
+        .wide(WIDE)
+        .words("Choose when snoozed threads return to your inbox.")
+        .cross("snooze-close", &icons::CLOSE)
+        .cross_does(leave(&server))
+        // What was entered is not lost by a press beside it.
+        .closes_outside(form.is_untouched())
+        .body([mode.autofocus(), fields])
+        .error(form.error.map(str::to_owned))
+        .foot([cancel, confirm]);
+    let dialog = match edit {
+        Some(edit) => dialog.left(edit),
+        None => dialog,
+    };
+    layer.push(dialog.build(look.paint()));
     calendar(app, look, &server, form, layer);
 }

@@ -33,6 +33,9 @@ pub(crate) const PROTOCOL: i64 = 2;
 pub enum HttpError {
     #[error("{0} cannot be reached: {1}")]
     Unreachable(String, String),
+    /// The proxy of this computer is away or does not lead there: the words say which.
+    #[error("{0}")]
+    Proxy(String),
     /// Nothing was sent: the words say why.
     #[error("{0}")]
     NotSent(String),
@@ -59,6 +62,23 @@ pub enum HttpError {
     /// longer than that.
     #[error("{WITHOUT_CONNECT}")]
     WithoutConnect,
+    /// Nothing encrypts the way, and what was asked for lets in whoever reads it first.
+    #[error("{UNENCRYPTED}")]
+    Unencrypted,
+    #[error("{ACCOUNT_ONLY}")]
+    AccountOnly,
+    /// The same, before a pairing code was sent there.
+    #[error(
+        "{ACCOUNT_ONLY} The pairing code was not sent and is still good: use it at another address of \
+        the machine."
+    )]
+    CodeKept,
+    /// The same, after that.
+    #[error(
+        "{ACCOUNT_ONLY} The pairing code went there unencrypted and is used up: make a new one, and use \
+        it at another address of the machine."
+    )]
+    CodeSpent,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
     /// It is busy or cannot, and says in words why.
@@ -67,6 +87,10 @@ pub enum HttpError {
     #[error("The server's answer cannot be read: {0}")]
     Unreadable(String),
 }
+
+/// Said of the port that a machine opens at home (`accountOnly`, talia's own).
+pub(crate) const ACCOUNT_ONLY: &str = "Only the devices of this machine's Talia Connect account get in at \
+    this address.";
 
 /// A request that carries no session: the description and the exchange of a pairing code.
 async fn ask(
@@ -94,10 +118,32 @@ pub const WITHOUT_CONNECT: &str = "Talia Connect cannot be reached, and this mac
     device in without it for now. Nothing can be paired or approved from here until Talia Connect \
     can be reached again.";
 
-/// The machine's refusal of that (`crates/talia-auth/src/answer.rs`).
-fn is_without_connect(refusal: &[u8]) -> bool {
+/// Said where a pairing code is asked for over the port that is open at home for the devices of the
+/// account.
+pub const UNENCRYPTED: &str = "This device reaches the machine over the local network, where nothing \
+    encrypts a pairing code. Make it on the machine itself, or move Talia Connect to the top of the \
+    machine's routes and try again.";
+
+/// The machine's refusals of these, by their tag (`crates/talia-auth/src/answer.rs`).
+fn is_refused_as(tag: &str, refusal: &[u8]) -> bool {
     let refusal: Option<serde_json::Value> = serde_json::from_slice(refusal).ok();
-    refusal.is_some_and(|refusal| refusal["_tag"] == "TaliaConnectOutageError")
+    refusal.is_some_and(|refusal| refusal["_tag"] == tag)
+}
+
+impl HttpError {
+    /// There is no connection to `origin`.
+    pub(crate) fn unopened(origin: &str, error: &std::io::Error) -> Self {
+        match crate::proxy::Fault::of(error) {
+            Some(fault) => Self::Proxy(fault.to_string()),
+            None => Self::Unreachable(origin.to_owned(), error.to_string()),
+        }
+    }
+
+    /// Nothing came from `address` in the time there was. Asked at once.
+    pub(crate) fn late(address: &str, trust: &Trust) -> Self {
+        let why = { Url::parse(address).ok() }.and_then(|url| trust.gave_up(&url));
+        why.map_or(Self::Silent, |error| Self::unopened(address, &error))
+    }
 }
 
 /// The body of an answer that says yes.
@@ -105,7 +151,15 @@ pub(crate) fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, Http
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED => Err(HttpError::SignInRefused),
-        StatusCode::FORBIDDEN if is_without_connect(&body) => Err(HttpError::WithoutConnect),
+        StatusCode::FORBIDDEN if is_refused_as("TaliaConnectOutageError", &body) => {
+            Err(HttpError::WithoutConnect)
+        }
+        StatusCode::FORBIDDEN if is_refused_as("TaliaUnencryptedError", &body) => {
+            Err(HttpError::Unencrypted)
+        }
+        StatusCode::FORBIDDEN if is_refused_as("TaliaAccountOnlyError", &body) => {
+            Err(HttpError::AccountOnly)
+        }
         StatusCode::FORBIDDEN => Err(HttpError::Forbidden),
         _ => Err(HttpError::Status(status)),
     }
@@ -158,7 +212,7 @@ async fn send_whole(
     let answer = async {
         let socket = transport::open(url, trust)
             .await
-            .map_err(|error| failed(&error))?;
+            .map_err(|error| HttpError::unopened(origin, &error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
             .await
             .map_err(|error| failed(&error))?;
@@ -178,7 +232,7 @@ async fn send_whole(
     };
     tokio::time::timeout(patience, answer)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| HttpError::late(url.as_str(), trust))?
 }
 
 fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, HttpError> {
@@ -260,7 +314,7 @@ pub(crate) async fn served_media(
     };
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| keys.late())?
 }
 
 /// Whether the server says to get a picture where the host has it: it has no login there.
@@ -313,7 +367,7 @@ async fn from_web(
     };
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| HttpError::late(address, trust))?
 }
 
 /// A video or a sound on the web that an answer names, to be read as it comes: asked for and
@@ -325,7 +379,7 @@ pub(crate) async fn foreign_file(
     let asked = web_answer(address, trust, "*/*", MOST_HOPS, false);
     tokio::time::timeout(FOREIGN_PATIENCE, asked)
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| HttpError::late(address, trust))?
 }
 
 /// The head of an answer of the web that says yes, after at most so many `hops`; its body is still
@@ -359,7 +413,7 @@ async fn web_answer(
         // A name and password in the address are not sent.
         let socket = transport::open(&url, trust)
             .await
-            .map_err(|error| failed(&error))?;
+            .map_err(|error| HttpError::unopened(&origin, &error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
             .await
             .map_err(|error| failed(&error))?;
@@ -399,7 +453,7 @@ pub(crate) async fn file_up_to(
     let request = Request::builder().uri(path);
     let answer = tokio::time::timeout(PATIENCE, keys.request(request, Bytes::new(), false))
         .await
-        .map_err(|_| HttpError::Silent)?
+        .map_err(|_| keys.late())?
         .map_err(|error| match error {
             Unanswered::NotSent(why) => HttpError::NotSent(why),
             Unanswered::Lost(why) => HttpError::Unreachable(keys.origin(), why),
@@ -550,11 +604,23 @@ pub(crate) async fn environment_expecting(
     expected: Option<&str>,
 ) -> Result<Environment, HttpError> {
     let environment = environment_trusting(&pairing.origin, trust).await?;
+    if environment.account_only {
+        return Err(HttpError::CodeKept);
+    }
     // The code is not given to a server that is not the one it is for.
     if expected.is_some_and(|expected| expected != environment.environment_id) {
         return Err(HttpError::OtherMachine(crate::one_line(&environment.label)));
     }
     Ok(environment)
+}
+
+/// Why no session was given for a code.
+pub(crate) fn of_a_code(error: HttpError) -> HttpError {
+    match error {
+        HttpError::SignInRefused => HttpError::CodeRefused,
+        HttpError::AccountOnly => HttpError::CodeSpent,
+        other => other,
+    }
 }
 
 /// What a server is sent for a session, with what lets this device in once.
@@ -594,10 +660,7 @@ pub(crate) async fn redeem(
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
     let answer = ask(&pairing.origin, trust, request, body).await;
     // Here there is no sign-in yet: it is the code that was turned down.
-    let answer = answer.map_err(|error| match error {
-        HttpError::SignInRefused => HttpError::CodeRefused,
-        other => other,
-    })?;
+    let answer = answer.map_err(of_a_code)?;
     let token: Token = read(&answer)?;
     Ok(Session {
         origin: pairing.origin.clone(),

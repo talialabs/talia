@@ -116,7 +116,7 @@ pub mod links;
 mod lists_watch;
 pub mod live_html;
 pub mod local_env;
-mod low_limits;
+pub(crate) mod low_limits;
 pub mod machine_menu;
 pub mod machines;
 pub mod machines_map;
@@ -231,6 +231,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod guest_share;
+mod likely_next;
 pub(crate) mod list_motion;
 mod load_ahead;
 pub(crate) mod shift_guard;
@@ -265,6 +266,7 @@ pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
+pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
@@ -403,6 +405,8 @@ pub struct App {
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
+    /// A time that nobody can set back, for how long something took. A scene has only its clock.
+    pub steady: fn() -> Millis,
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
     /// Movies ended with their server's screen, to be said.
@@ -425,6 +429,8 @@ pub struct App {
     pub tailnet: tailnet::State,
     /// A row the list has just moved takes no press ([`shift_guard`]).
     pub shift_guard: bool,
+    /// What will probably be opened next is brought up to date ([`likely_next`]).
+    pub brings_likely: bool,
     pub local_env: local_env::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
@@ -498,6 +504,7 @@ pub struct App {
     pub(crate) card_times: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
     ahead: load_ahead::Ahead,
+    likely: likely_next::LikelyNext,
     /// The window is covered or put away.
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
@@ -551,6 +558,7 @@ pub struct App {
     pub(crate) spread: spread::State,
     /// The low limits the thread list no longer warns of.
     hidden_limits: Vec<Hidden>,
+    pub(crate) low_limit_room: Rc<low_limits::Room>,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -636,6 +644,8 @@ pub struct Main {
     pub(crate) aside: bool,
     /// The threads it was told to load ahead.
     ahead: Vec<String>,
+    /// How many messages were sent there.
+    sent: u64,
     /// Whether other servers are on the window beside it.
     pub(crate) beside: beside::Beside,
     /// A link gave another thread the keyboard: [`crate::pane_view::note_link`] has not looked yet.
@@ -885,6 +895,8 @@ pub struct Ask {
     pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
+    /// The tasks that waited for it, where it is something the user has to do.
+    waited: Vec<String>,
 }
 
 /// A row and a number that changes with it, for `memo`.
@@ -1011,6 +1023,7 @@ impl App {
             short: short_list::State::default(),
             spread: spread::State::default(),
             hidden_limits: store.hidden_limits(),
+            low_limit_room: Rc::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             connect: connect::State::default(),
@@ -1030,6 +1043,7 @@ impl App {
             microphone: None,
             microphones: None,
             shift_guard: false,
+            brings_likely: false,
             speaker: None,
             clips: None,
             editors_here: None,
@@ -1061,6 +1075,7 @@ impl App {
             no_search: rune_kit::ComboboxState::default(),
             now: clock(),
             clock,
+            steady: clock,
             window_frame: window_frame::State::new(&store),
             parting: None,
             recorded: Vec::new(),
@@ -1101,6 +1116,7 @@ impl App {
             card_times: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
             ahead: load_ahead::Ahead::default(),
+            likely: likely_next::LikelyNext::default(),
             unseen: false,
             pictures_held: false,
             tabbed: false,
@@ -1207,6 +1223,7 @@ impl App {
     /// Reads the time from `clock`, for scenes that show something under way.
     pub(crate) fn hold_clock(&mut self, clock: fn() -> Millis) {
         self.clock = clock;
+        self.steady = clock;
         self.now = clock();
     }
 
@@ -2024,6 +2041,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.drop_unseen_switch();
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
+    changed |= low_limits::tick(app, now, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
@@ -2282,12 +2300,14 @@ impl Main {
                 details: Arc::default(),
                 catalog: Arc::default(),
                 branches: Arc::default(),
+                brought: Default::default(),
             },
             search: TextEdit::new(""),
             sidebar_hidden: false,
             list_gave_way: None,
             aside: false,
             ahead: Vec::new(),
+            sent: 0,
             beside: beside::Beside::default(),
             left_by_link: false,
             alternate_held: false,
@@ -2467,6 +2487,7 @@ impl Main {
     }
 
     pub fn act(&mut self, action: Action) {
+        self.sent += u64::from(matches!(action, Action::Send { .. }));
         match &mut self.server {
             Server::Live(client) => client.act(action),
             Server::Scripted(actions) => {
@@ -2600,6 +2621,8 @@ impl Main {
             details,
             catalog,
             branches,
+            // Only counted.
+            brought: _,
         } = &self.view;
         let still = |now: &Option<Arc<ThreadView>>, was: &Option<Arc<ThreadView>>| match (now, was)
         {
@@ -2866,7 +2889,7 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.done_taken(&message, sequence);
+                self.about_taken(&message, sequence);
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
                     self.sent_answered(&thread, &message.id, Some(sequence));
@@ -2880,7 +2903,7 @@ impl Main {
                 maybe_arrived,
             } => {
                 let failed = Err((reason.as_str(), maybe_arrived));
-                if self.done_not_sent(&thread, &message, &reason, maybe_arrived)
+                if self.about_not_sent(&thread, &message, &reason, maybe_arrived)
                     || self.app_message_ended(&thread, &message, failed)
                 {
                     self.sync_full();

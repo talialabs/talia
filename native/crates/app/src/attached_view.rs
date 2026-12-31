@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
-use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
 use talia_native_client::attached::bytes;
+use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::link::Link;
 
 use crate::app::attached_file::{Opened, Shape};
 use crate::app::file_tools::bytes::attachment_key;
@@ -63,15 +65,12 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
 }
 
 fn button(look: &Look, key: &str, label: &str, sign: &'static rune::Icon) -> El {
-    el().key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(label.to_owned())
-        .size(26.0, 26.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key.to_owned())
 }
 
 fn buttons(app: &App, look: &Look, id: &str, name: &str, opened: Option<&Opened>) -> Vec<El> {
@@ -271,17 +270,11 @@ fn said(look: &Look, words: &str) -> El {
 
 fn failed(look: &Look, id: &str, why: &str) -> El {
     let id = id.to_owned();
-    let retry = row()
+    let retry = Link::new("Retry")
+        .font(SMALL)
+        .ink(look.link)
+        .build(look.paint())
         .key("attachment-retry")
-        .role("button")
-        .focusable(true)
-        .label("Retry")
-        .h(24.0)
-        .px(8.0)
-        .radius(6.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text("Retry").font(SMALL).color(look.link))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.retry_attachment(&id);

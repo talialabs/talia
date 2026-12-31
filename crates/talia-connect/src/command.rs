@@ -550,6 +550,8 @@ struct Status<'a> {
     reachability: Option<&'a Reached>,
     /// The devices that are let in although Talia Connect is out.
     let_in_without_connect: Vec<LetIn<'a>>,
+    /// The devices of the account get in on the local network without the tunnel.
+    account_devices_at_home: bool,
 }
 
 #[derive(Serialize)]
@@ -578,6 +580,12 @@ fn let_in_words(let_in: &[(String, DateTimeUtc)]) -> String {
         each.collect::<String>()
     )
 }
+
+/// Where the switch "Local network access" of the app is on.
+const AT_HOME: &str = "\n  Local network access: on. A server that was started without --host and \
+    --lan lets the devices of the account in at its port on each private network, without the \
+    tunnel. The switch in the app's settings (Sharing & access) turns it off, and so does `talia \
+    connect unlink`";
 
 async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     let files = around.files();
@@ -612,6 +620,8 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         true => looks::let_in(around).await,
         false => Vec::new(),
     };
+    // What cannot be read lets nobody in.
+    let at_home = files.is_at_home().unwrap_or(false);
     let other_account = link
         .as_ref()
         .zip(signed_in.as_ref())
@@ -645,6 +655,7 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
                     until: *until,
                 })
                 .collect(),
+            account_devices_at_home: at_home,
         };
         return Ok(talia_json::to_string(&status)? + "\n");
     }
@@ -709,9 +720,10 @@ async fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         )
     });
     let let_in = let_in_words(&let_in);
+    let at_home = if at_home { AT_HOME } else { "" };
     Ok(format!(
         "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
-         {state}.{why}{more}{whose}{asks}{let_in}{look}\n"
+         {state}.{why}{more}{whose}{asks}{at_home}{let_in}{look}\n"
     ))
 }
 

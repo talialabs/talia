@@ -35,7 +35,13 @@ each value stands the file and the line it is from. The colours are the app's (`
   and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
-- A menu floats. It never pushes what is under it.
+- A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
+  gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
+  or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or
+  the window is left. The list
+  takes no press of the pointer right after it (`shift_guard::Guard::foot`). Two at the foot of the thread list do
+  not follow this yet and still move it: the news of an update (`updates_view::sidebar`) and a machine that is
+  lost (`environments::lost`).
 - What approves, sends, stops or deletes takes no press while it moves, and never comes under the
   pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
 - A row that would cross the others fades out where it was and in where it lands.
@@ -44,6 +50,18 @@ each value stands the file and the line it is from. The colours are the app's (`
   covered or hidden draws nothing.
 - What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
   row, the list or the window it is in.
+
+## What comes with the pointer
+
+- It never lies over words. It has a place of its own that is free without the pointer (the cross of
+  a limit's warning), or it takes the place of something small that is then gone (`list::over` in the
+  place of `list::under`: a thread's age, a count), or the line is drawn a second time with the
+  buttons in it, so that a long name ends before them (`list::either`).
+- What is `under` needs to hear of the pointer from the row. An element with a `hover_fill` hears for
+  itself only: in a row with a button beside it, its ground is a `group_fill`.
+- Over a picture or a page it may lie: there is no place beside it.
+- `crates/app/tests/it/over_words.rs` brings up everything of this sort in every scene and is red
+  when its box meets one of words. What takes a place or lies over a picture is named there.
 
 ## Buttons
 
@@ -61,8 +79,8 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
-  406 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, and of the composer are done,
+  385 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -87,8 +105,26 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
   the project filter, which shows the projects' own icons; the heads of code blocks and
   the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
-  lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
+  lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
+  the round button that sends, which each style draws its own way, and "Resume thread" in its place;
+  "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
+  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected.
 - `Outline` is the app's own and not refurnish's, which fills it.
+
+## Badges and keys
+
+- A badge is not pressed, and its colour says nothing alone: the words name the state too.
+- Its muted words are a third of the way to the usual ones, since they stand on grey, as the web app does it.
+- A label from outside may have any colour. Its words are the usual ones with some of that colour, so that they
+  can be read on both grounds. In a dark window the web app's share leaves the darkest ones about 4 to 1 on the
+  page (black 4.0) and less on a raised ground, where usual words have more; it is kept as it is there.
+- Words that are short for more get `help` before `build`: the pointer shows it, and a screen reader says it
+  instead of them.
+- Only a label is cut, at 160 points or where there is less room, with or without a colour; the pointer then
+  shows its whole name.
+- `Keys::new` takes a cap for each key, as `shortcuts::page::caps` writes them, or a whole binding for one cap.
+  A screen reader hears one name for them all, with the signs of a Mac as words, and not the caps again.
+- Boxes and colours are measured: `tests/web/badges.json`, by `tools/parts-video/web-badges.mjs`.
 
 ## One of a few, several of a few
 
@@ -104,7 +140,7 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
-- The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
+- The kit's `SegmentedControl` is left in four files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
@@ -167,7 +203,7 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. The first six files are moved, the rest follows by area.
+  lowers the numbers. 15 files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
@@ -185,23 +221,34 @@ these forms:
 - In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
   place (700 ms, or the system's double click where that is longer). So who pressed too early with a
   mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
-  early one. A place needs no clock of its own for that.
+  early one. A place needs no clock of its own for that; one that has it all the same gives it to
+  `keys::act_once`, so that a press it does not take is answered and counts for nothing.
 - **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
   700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
   long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
-  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
+  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?"
+  and a project's worktree commands.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
   leave it going on behind, or do nothing until it is over. An error comes into sight where the window
   is low. `Dialog::plain` is a body with its own room and scrolling,
-  `Dialog::untitled` says the title and does not draw it.
+  `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
+  heading, in the middle of its first line.
+- The body and the foot have keys of their own, so that words or an error that come while it is open
+  move nothing in the tree: a field keeps the caret, a button the press under way.
+- `Question::shows_bar` puts a bar beside what scrolls for as long as not all of it fits. For what one
+  yes agrees to unread otherwise, as several commands: they are counted over the first too.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
-  would be lost. A question never.
+  would be lost: `closes_outside(name.is_empty())`. Ask what the fields say now, no mark that something
+  was typed once: it never goes back, or comes too late. A question never.
+- `close` gives the keyboard back to what had it by itself. A "Cancel" that puts it elsewhere, as into
+  the message field, is the caller's own (`foot`, or `declines` of a question), and a cross that does
+  as "Cancel" says `cross_does`.
 - The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
   `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as

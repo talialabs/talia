@@ -21,6 +21,7 @@ use talia_native_testing::{Home, PROJECT, Server};
 use crate::keyboard::primary;
 use crate::one_list::shift;
 use crate::server::{now, until};
+use crate::starts::press_beside;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
@@ -966,6 +967,49 @@ fn a_time_of_ones_own_is_typed_in_the_dialog() {
     settle(&mut runtime);
     assert!(runtime.find("snooze-dialog").is_none());
     assert_eq!(commands(&runtime).len(), 1);
+}
+
+#[test]
+fn the_dialog_of_a_time_keeps_what_was_entered_and_its_cross_gives_the_message_field_the_keyboard()
+{
+    let mut runtime = scene("tools");
+    let open = |runtime: &mut Runtime<App>| {
+        right_click(runtime, "t1");
+        choose(runtime, "Snooze");
+        choose(runtime, "Custom…");
+        assert!(runtime.find("snooze-dialog").is_some());
+    };
+    let writes = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.focused && one.path.split('/').any(|part| part == "message"))
+    };
+    // A press beside it closes it while it says what it said when it opened.
+    open(&mut runtime);
+    press_beside(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_none());
+    open(&mut runtime);
+    runtime.click("snooze-days-more");
+    settle(&mut runtime);
+    press_beside(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_some(), "what was entered");
+    runtime.click("snooze-days-less");
+    settle(&mut runtime);
+    press_beside(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_none(), "it is as before");
+
+    for leaves in ["snooze-close", "snooze-cancel"] {
+        // Something else had the keyboard.
+        runtime.click("message");
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(&mut runtime);
+        assert!(!writes(&runtime));
+        open(&mut runtime);
+        runtime.click(leaves);
+        settle(&mut runtime);
+        assert!(runtime.find("snooze-dialog").is_none());
+        assert!(writes(&runtime), "after {leaves}");
+    }
+    assert!(commands(&runtime).is_empty());
 }
 
 #[test]

@@ -205,22 +205,26 @@ const SEARCHES: [&str; 3] = ["Search", "Find", "Filter"];
 /// request comes up to where the answered one was, nor on a button that has just come to where the
 /// pointer rests ([`comes`]).
 pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    answers_with(move |app, _| act(app))
+}
+
+fn answers_with(act: impl Fn(&mut App, &mut Tx) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
             let presses = &app.presses;
             if tx.press_point().is_none() || !(presses.follows() || presses.early()) {
-                act(app);
+                act(app, tx);
             }
             return;
         };
         let act = Rc::clone(&act);
-        tx.read_elements(move |app: &mut App, shown, _| {
+        tx.read_elements(move |app: &mut App, shown, tx| {
             let card =
                 |one: &ElementInfo| !one.exiting && one.key.as_deref() == Some("details-behind");
             // A button that has the keyboard is seen under a card that came up under the pointer.
             if !layered(shown, &[&BESIDE, &HOVERS]) && !shown.iter().any(card) {
-                pane_view::act_in(app, pane, |app| act(app));
+                pane_view::act_in(app, pane, |app| act(app, tx));
             }
         });
     }
@@ -253,6 +257,14 @@ pub(crate) fn answers_question(
     side: Option<String>,
     act: impl Fn(&mut App, bool) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
+    answers_question_with(side, move |app, by_key, _| act(app, by_key))
+}
+
+/// [`answers_question`], for what also moves something in the window.
+pub(crate) fn answers_question_with(
+    side: Option<String>,
+    act: impl Fn(&mut App, bool, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         // Asked now: what answers may run after this press is over.
@@ -260,13 +272,13 @@ pub(crate) fn answers_question(
             .by_keys()
             .then(|| (tx.clock(), tx.double_click_interval()));
         let (act, side) = (Rc::clone(&act), side.clone());
-        answers(move |app| {
+        answers_with(move |app, tx| {
             let settled = |(clock, wait): (f64, f64)| {
                 let main = app.main_mut();
                 main.is_some_and(|main| main.question_settled(side.as_deref(), clock, wait))
             };
             if by_key.is_none_or(settled) {
-                act(app, by_key.is_some());
+                act(app, by_key.is_some(), tx);
             }
         })(app, tx);
     }
@@ -323,7 +335,23 @@ pub(crate) fn meant(
 /// What a question over the window does when it is agreed to. Beside what every [`Act`] has, the
 /// second of two quick presses at one place does not press it, as with [`meant`].
 pub(crate) fn act(key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> Act {
-    Act::when(key, words, is_meant, press)
+    act_once(key, words, |_| true, press)
+}
+
+/// [`act`], for one that also waits for `may`, as until its question has been read. A press before
+/// that is answered as any that comes too early, and counts for nothing.
+pub(crate) fn act_once(
+    key: &str,
+    words: &str,
+    may: impl Fn(&App) -> bool + 'static,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> Act {
+    Act::when(
+        key,
+        words,
+        move |app: &App, tx: &Tx| is_meant(app, tx) && may(app),
+        press,
+    )
 }
 
 /// A press of a button that asks first and does it on the second. From the pointer neither is

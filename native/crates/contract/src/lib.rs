@@ -4,6 +4,7 @@
 //!
 //! Test code only: the schema is compiled in, and the app that ships has neither.
 
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use serde_json::{Map, Value};
@@ -16,6 +17,8 @@ const SHOWN: usize = 6;
 
 struct Contracts {
     methods: Vec<Value>,
+    /// How many of them are the pin's; those after them are additions.
+    pinned: usize,
     definitions: Map<String, Value>,
 }
 
@@ -37,9 +40,11 @@ fn contracts() -> &'static Contracts {
         let Value::Object(mut definitions) = schema["$defs"].take() else {
             panic!("contracts.schema.json has no definitions");
         };
+        let pinned = methods.len();
         additions::add(&mut methods, &mut definitions);
         Contracts {
             methods,
+            pinned,
             definitions,
         }
     })
@@ -57,6 +62,35 @@ fn method(name: &str) -> Result<&'static Value, String> {
 #[must_use]
 pub fn is_stream(name: &str) -> Option<bool> {
     method(name).ok().map(|method| method["stream"] == true)
+}
+
+/// The fields that a request over the socket can have and the pin's schema of it does not know:
+/// the method and the field. Of a method that the pin does not have, all of them.
+#[must_use]
+pub fn added_to_requests() -> Vec<(String, String)> {
+    let Contracts {
+        methods,
+        pinned,
+        definitions,
+    } = contracts();
+    let mut added = Vec::new();
+    for (index, method) in methods.iter().enumerate() {
+        let name = method["method"].as_str().unwrap_or_default();
+        // An HTTP route: its handler reads what was sent.
+        if name.starts_with('/') {
+            continue;
+        }
+        let mut names = HashSet::new();
+        walk::reached(definitions, &method["payload"], &mut names);
+        let fields = additions::fields().filter(|(definition, _)| names.contains(definition));
+        added.extend(fields.map(|(_, field)| (name.to_owned(), field.to_owned())));
+        if index >= *pinned {
+            let own = &walk::resolve(definitions, &method["payload"])["properties"];
+            let own = own.as_object().into_iter().flat_map(Map::keys);
+            added.extend(own.map(|field| (name.to_owned(), field.clone())));
+        }
+    }
+    added
 }
 
 /// How a shortened value is read.

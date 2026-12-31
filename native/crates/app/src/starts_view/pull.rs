@@ -6,12 +6,13 @@ use rune_kit::TextInput;
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Dialog as Window;
 use talia_native_parts::values;
 
-use super::{dim, line, mark, over, words};
+use super::{dim, line, mark, words};
 use crate::app::starts::pull::Dialog;
 use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{composer, icons};
 
 /// The forge's name and word for what was typed in a folder.
@@ -216,6 +217,27 @@ pub(super) fn button(
         .press_on_return()
 }
 
+/// [`button`] in the foot of a dialog, as high as the others there.
+pub(super) fn foot(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: Variant,
+    disabled: bool,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    Button::new(words.to_owned())
+        .variant(variant)
+        .disabled(disabled)
+        .build(look.paint())
+        .on_press(press)
+        .key(key.to_owned())
+        .press_on_return()
+}
+
+/// `max-w-xl`, as on the web.
+const WIDE: f32 = 576.0;
+
 /// The open dialog, over the window.
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(dialog) = main.checkout_dialog() else {
@@ -240,7 +262,12 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .label(words.clone())
             .child(text(words).font(TINY).color(look.muted))
     });
-    let close = |app: &mut App, tx: &mut Tx| {
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_checkout();
+        }
+    };
+    let cancel = |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut()
             && main.close_checkout()
         {
@@ -258,85 +285,44 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         "Worktree"
     };
     let neutral = Variant::Secondary;
-    let buttons = row()
-        .key("pull-buttons")
-        .gap(8.0)
-        .justify_end()
-        .child(button(
-            look,
-            "pull-cancel",
-            "Cancel",
-            neutral,
-            preparing.is_some(),
-            close,
-        ))
-        .child(button(
-            look,
-            "pull-local",
-            local,
-            neutral,
-            waits,
-            confirm(false),
-        ))
-        .child(button(
-            look,
-            "pull-worktree",
-            worktree,
-            Variant::Default,
-            waits,
-            confirm(true),
-        ));
+    let cancel = foot(
+        look,
+        "pull-cancel",
+        "Cancel",
+        neutral,
+        preparing.is_some(),
+        cancel,
+    );
+    let local = foot(look, "pull-local", local, neutral, waits, confirm(false));
+    let worktree = foot(
+        look,
+        "pull-worktree",
+        worktree,
+        Variant::Default,
+        waits,
+        confirm(true),
+    );
     let description = format!(
         "Resolve a {provider} {}, then create the draft thread in the main repo or in a dedicated \
          worktree.",
         term.long()
     );
-    let card = col()
-        .key("pull-dialog")
-        .role("dialog")
-        .label(title.clone())
-        .w(520.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_checkout();
-            }
-        })
-        .child(
-            col()
-                .key("pull-head")
-                .gap(4.0)
-                .child(
-                    row()
-                        .gap(8.0)
-                        .items_center()
-                        .child(icon(&icons::PULL_REQUEST, 16.0).color(look.text))
-                        .child(text(title).font(TITLE).color(look.text)),
-                )
-                .child(text(description).font(SMALL).color(look.muted).wrap()),
-        )
-        .child(
-            col()
-                .key("pull-field")
-                .gap(4.0)
-                .child(text(label.clone()).font(TINY_MEDIUM).color(look.text))
-                .child(field(look, dialog, &label, term)),
-        )
-        .children(shown.found.map(|found| found_card(look, found)))
-        .children(resolving)
-        .children(complaint.map(|words| {
-            col()
-                .key("pull-error")
-                .role("alert")
-                .label(words.clone())
-                .child(text(words).font(TINY).color(look.failed).wrap().min_w(0.0))
-        }))
-        .child(buttons);
-    layer.push(over("pull-scrim", card));
+    let field = col()
+        .key("pull-field")
+        .gap(4.0)
+        .child(text(label.clone()).font(TINY_MEDIUM).color(look.text))
+        .child(field(look, dialog, &label, term));
+    let found = shown.found.map(|found| found_card(look, found));
+    layer.push(
+        Window::new("pull-scrim", "pull-dialog", title, close)
+            .wide(WIDE)
+            .sign(icon(&icons::PULL_REQUEST, 16.0).color(look.text))
+            .words(description)
+            // What was typed is not lost by a press beside it.
+            .closes_outside(dialog.field.text.trim().is_empty())
+            .body(std::iter::once(field).chain(found).chain(resolving))
+            .error(complaint)
+            .foot([cancel, local, worktree])
+            .build(look.paint()),
+    );
 }

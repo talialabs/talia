@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use rune::{Cx, El, Icon, ScrollSpec, Shadow, TextStyle, Tx, col, el, icon, row, text};
-use talia_native_client::background::elapsed_seconds;
+use talia_native_client::background::{Line, elapsed_seconds};
 use talia_native_client::doing::{Changed, Step};
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::State;
@@ -40,8 +40,14 @@ const NARROW: f32 = 308.0;
 /// Something that the user has to do.
 const WIDEST: f32 = 460.0;
 
-/// The buttons under what scrolls, with the room around them and the lines over and under them.
-const FOOT: f32 = 42.0;
+/// In a pane with less room than this over the field, what does not wait for an answer scrolls with
+/// the words.
+const LOW: f32 = 280.0;
+/// What stays of the words however much stands under them.
+const WORDS: f32 = 56.0;
+/// How high what is pressed and what steps back are taken for, until they have been laid out.
+const FOOT: f32 = 84.0;
+const BEHIND: f32 = 35.0;
 
 /// It is never lower than this, whatever the pane's height.
 const LEAST: f32 = 96.0;
@@ -66,7 +72,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         .as_ref()
         .is_some_and(|face| main.pill_is_open(face.about));
     let mut cx = cx.borrow_mut();
-    let cut = is_cut(main, &cx);
+    let sizes = Sizes::of(main, &cx);
     let content = face.as_ref().map(|face| {
         let mut front = match face.about {
             About::Notice(over) => notices_over_view::said(app, look, main, over),
@@ -82,12 +88,14 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             _ => name(main, face.about),
         };
         // What it says beside this one.
-        let many = main.over_notices(app.now).len() > 1 || main.work_face(app.now).is_some();
+        let many = main.over_notices(app.now).len() > 1
+            || main.pill_ask().is_some()
+            || main.work_face(app.now).is_some();
         // Asked before its body goes into the opened pill, which can be closed again too.
         let turns = open || many || front.as_ref().is_some_and(Said::has_more);
         let more = open.then(|| {
             let whole = front.as_mut().and_then(|said| said.whole(look));
-            more(app, look, main, face, whole, (room(look, main), cut))
+            more(app, look, main, face, whole, (room(look, main), sizes))
         });
         let more = match cx.is_reduced_motion() {
             true => more,
@@ -159,7 +167,10 @@ fn name(main: &Main, about: About) -> String {
         },
         About::Answered => "answered".to_owned(),
         About::Notice(over) => format!("notice:{over:?}"),
-        About::ForUser => "for-user".to_owned(),
+        About::ForUser => match main.to_do_in_pill() {
+            Some((request, need)) => action_view::named(&request, &need),
+            None => "for-user".to_owned(),
+        },
         About::Work => "work".to_owned(),
         About::Changed => "changed".to_owned(),
     }
@@ -202,7 +213,7 @@ pub(crate) fn once_still(
 }
 
 /// How wide the message field is, as far as it has been laid out.
-fn room(look: &Look, main: &Main) -> f32 {
+pub(crate) fn room(look: &Look, main: &Main) -> f32 {
     match main.navigate.size.0 {
         wide if wide > 0.0 => (wide - 2.0 * main.lane_pad() - 8.0).clamp(1.0, look.column),
         _ => look.column,
@@ -426,30 +437,41 @@ fn lines(look: &Look, changed: &Changed) -> Option<El> {
     })
 }
 
-/// The key of what scrolls in the opened pill, and of the buttons that stand under it.
-fn parts(main: &Main) -> (String, String) {
+/// The keys of the parts of the opened pill: all that scrolls, what is pressed under it, and what
+/// steps back under that.
+fn parts(main: &Main) -> [String; 3] {
     let key = main.pill_key();
-    (format!("{key}-all"), format!("{key}-foot"))
+    ["all", "foot", "behind"].map(|part| format!("{key}-{part}"))
 }
 
-/// Whether what the opened pill holds is higher than it can be, as it was laid out last: the
-/// buttons of what the user has to do then stand under what scrolls.
-fn is_cut(main: &Main, cx: &Cx<App>) -> bool {
-    let (all, foot) = parts(main);
-    let apart = cx.layout_size(&foot).is_some();
-    let ends = if apart { action_view::ENDS } else { 0.0 };
-    let high = cx.layout_size(&all).map(|[_, high]| high + ends);
-    high.is_some_and(|high| high > highest(main))
+/// How high those parts were as they were laid out last.
+#[derive(Clone, Copy)]
+struct Sizes {
+    all: Option<f32>,
+    foot: f32,
+    behind: f32,
 }
 
-/// What stands above the line while the pill is open. `cut`: not all of it fits.
+impl Sizes {
+    fn of(main: &Main, cx: &Cx<App>) -> Self {
+        let [all, foot, behind] = parts(main).map(|part| cx.layout_size(&part));
+        let high = |size: Option<[f32; 2]>| size.map(|[_, high]| high);
+        Self {
+            all: high(all),
+            foot: high(foot).unwrap_or(FOOT),
+            behind: high(behind).unwrap_or(BEHIND),
+        }
+    }
+}
+
+/// What stands above the line while the pill is open.
 fn more(
     app: &App,
     look: &Look,
     main: &Main,
     face: &Face,
     whole: Option<El>,
-    (room, cut): (f32, bool),
+    (room, sizes): (f32, Sizes),
 ) -> El {
     let now = app.now;
     // The notices that do not stand in front, each with its buttons.
@@ -466,7 +488,6 @@ fn more(
             main,
             WIDEST.min(room),
             named("approval", approval).into_iter().chain(others),
-            None,
         );
     }
     if face.about == About::Asked {
@@ -480,7 +501,6 @@ fn more(
             main,
             wide.min(room),
             named("question", question).into_iter().chain(others),
-            None,
         );
     }
     if face.about == About::Card {
@@ -502,39 +522,90 @@ fn more(
                 .child(card.key("card"));
             (format!("card:{item}"), card)
         });
-        return opened(
-            look,
-            main,
-            WIDEST.min(room),
-            card.into_iter().chain(others),
-            None,
-        );
+        return opened(look, main, WIDEST.min(room), card.into_iter().chain(others));
     }
+    if face.about == About::ForUser {
+        let (user, own) = main.background_lines();
+        let rows = match main.work_unfolded() {
+            true => { task_line_view::view(look, main).into_iter() }
+                .chain(turn_rows(look, main, now, own.as_ref(), None))
+                .collect(),
+            false => Vec::new(),
+        };
+        let work = user.map(|user| {
+            let work = action_view::work(look, main, now, (&user, own.as_ref()), rows);
+            ("work".to_owned(), work)
+        });
+        let behind = others.into_iter().chain(work).collect();
+        let to_do = action_view::in_pill(look, main);
+        return standing(look, main, WIDEST.min(room), to_do, behind, sizes);
+    }
+    // What the user left for later, behind the news.
+    let later = main.to_do_in_pill().map(|(request, need)| {
+        let words = format!("Waiting for you: {}", need.words);
+        let row = presses(entry(
+            look,
+            "pill-later".to_owned(),
+            &icons::WARNING,
+            &words,
+        ))
+        .label(words)
+        .hover_fill(look.hover)
+        .on_press(once_still(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.show_ask(&request);
+            }
+        }));
+        ("later".to_owned(), col().px(10.0).py(6.0).child(row))
+    });
     let work = main.work_face(now);
     // A notice goes before the turn, which is then the last thing in the list. Where nobody knows
     // what still runs, nothing is said of it.
     let behind = work.filter(|_| matches!(face.about, About::Notice(_)));
     if matches!(face.about, About::Notice(_)) && behind.is_none() {
-        let sections = whole.into_iter().chain(others);
-        return opened(look, main, WIDEST.min(room), sections, None);
+        let sections = whole.into_iter().chain(others).chain(later);
+        return opened(look, main, WIDEST.min(room), sections);
     }
-    let doing = main.doing().unwrap_or_default();
-    let mut helpers = main.helpers();
-    let (user, own) = main.background_lines();
-    if user.is_some() {
-        // Those that run are among the work under what the user has to do.
-        let listed = |thread: &str| {
-            let mut tasks = { own.iter() }.flat_map(|line| &line.tasks);
-            tasks.any(|shown| shown.child.as_deref() == Some(thread))
-        };
-        helpers.retain(|line| !line.thread.as_deref().is_some_and(listed));
-    }
+    let (_, own) = main.background_lines();
+    let commands = main.doing().is_some_and(|doing| !doing.commands.is_empty());
     let wide = match face.about {
-        About::ForUser | About::Notice(_) => WIDEST,
+        About::Notice(_) => WIDEST,
         _ if !others.is_empty() => WIDEST,
-        _ if !doing.commands.is_empty() || own.is_some() || user.is_some() => WIDE,
+        _ if commands || own.is_some() => WIDE,
         _ => NARROW,
     };
+    let rows = turn_rows(look, main, now, None, behind);
+    let background = own.map(|own| {
+        let line = background_view::line(look, main, now, &own);
+        ("background".to_owned(), line)
+    });
+    let sections = [
+        task_line_view::view(look, main).map(|tasks| ("tasks".to_owned(), tasks.pb(4.0))),
+        (!rows.is_empty()).then(|| ("rows".to_owned(), col().px(10.0).py(6.0).children(rows))),
+    ];
+    let sections = { whole.into_iter().chain(others) }
+        .chain(later)
+        .chain(background)
+        .chain(sections.into_iter().flatten());
+    opened(look, main, wide.min(room), sections)
+}
+
+/// What the turn does, a row for each thing. `listed`: the work whose list stands over these rows,
+/// and that needs no row again. `behind`: the turn itself, where a notice stands before it.
+fn turn_rows(
+    look: &Look,
+    main: &Main,
+    now: Millis,
+    listed: Option<&Line>,
+    behind: Option<Face>,
+) -> Vec<El> {
+    let doing = main.doing().unwrap_or_default();
+    let mut helpers = main.helpers();
+    let is_listed = |thread: &str| {
+        let mut tasks = { listed.iter() }.flat_map(|line| &line.tasks);
+        tasks.any(|shown| shown.child.as_deref() == Some(thread))
+    };
+    helpers.retain(|line| !line.thread.as_deref().is_some_and(is_listed));
     let step = doing.step.as_ref().map(|step| {
         let key = format!("pill-step:{}", step.item);
         entry(look, key, &icons::BRAIN, &step.words).children(took(look, step, now))
@@ -569,7 +640,7 @@ fn more(
         })
     });
     // Where a row below says the same, there is none for the turn itself.
-    let told = step.is_some() || changed.is_some() || user.is_some();
+    let told = step.is_some() || changed.is_some();
     let turn = behind.filter(|_| !told).map(|work| {
         let sign = match work.rests {
             true => icon(&icons::BRAIN, 14.0).color(look.muted),
@@ -580,31 +651,13 @@ fn more(
         entry_of(look, "pill-turn".to_owned(), sign, words)
             .children(time.map(|time| counted(look, time)))
     });
-    let rows: Vec<El> = { turn.into_iter() }
+    { turn.into_iter() }
         .chain(step)
         .chain(commands)
         .chain(changed)
         .chain(agents)
         .chain(all)
-        .collect();
-    let background = match (&user, &own) {
-        (Some(user), own) => action_view::sections(look, main, now, (user, own.as_ref()), cut),
-        (None, Some(own)) => {
-            let line = background_view::line(look, main, now, own);
-            vec![("background".to_owned(), line)]
-        }
-        (None, None) => Vec::new(),
-    };
-    let sections = [
-        task_line_view::view(look, main).map(|tasks| ("tasks".to_owned(), tasks.pb(4.0))),
-        (!rows.is_empty()).then(|| ("rows".to_owned(), col().px(10.0).py(6.0).children(rows))),
-    ];
-    let sections = { whole.into_iter().chain(others) }
-        .chain(background)
-        .chain(sections.into_iter().flatten());
-    let foot =
-        { user.as_ref().filter(|_| cut) }.and_then(|user| action_view::foot(look, main, user));
-    opened(look, main, wide.min(room), sections, foot)
+        .collect()
 }
 
 /// A part of what the opened pill holds, by its name: one that comes or goes moves no other.
@@ -617,32 +670,66 @@ fn named(name: &str, parts: impl IntoIterator<Item = El>) -> Vec<Part> {
         .collect()
 }
 
-/// What is above the line, each part with a line under it. `foot` stays where it is while the rest
-/// scrolls.
-fn opened(
+/// The line between two parts.
+fn line(look: &Look) -> El {
+    el().h(1.0).mx(10.0).fill(look.text.alpha(0.09))
+}
+
+/// What is above the line, each part with a line under it.
+fn opened(look: &Look, main: &Main, wide: f32, sections: impl Iterator<Item = Part>) -> El {
+    let part = |(name, section): Part| col().key(name).child(section).child(line(look));
+    let [all, ..] = parts(main);
+    let rest = scrolls("pill-more", highest(main))
+        .child(col().key(all).shrink_by(0.0).children(sections.map(part)));
+    col().w(wide).child(rest)
+}
+
+fn scrolls(key: impl Into<String>, high: f32) -> El {
+    col().key(key.into()).max_h(high).scroll(ScrollSpec {
+        stick_bottom: false,
+    })
+}
+
+/// The same for what the user has to do: its words, and under them what is pressed and written,
+/// which stays where it is while the words scroll in a low window. `behind` steps back under both.
+/// The parts stand where they are whatever fits, so that the field keeps the caret.
+fn standing(
     look: &Look,
     main: &Main,
     wide: f32,
-    sections: impl Iterator<Item = Part>,
-    foot: Option<El>,
+    to_do: Option<(El, El)>,
+    behind: Vec<Part>,
+    sizes: Sizes,
 ) -> El {
-    let line = || el().h(1.0).mx(10.0).fill(look.text.alpha(0.09));
-    let part = |(name, section): Part| col().key(name).child(section).child(line());
-    let (all, under) = parts(main);
-    let high = highest(main) - if foot.is_some() { FOOT } else { 0.0 };
-    let rest = col()
-        .key("pill-more")
-        .max_h(high)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(col().key(all).shrink_by(0.0).children(sections.map(part)));
-    let foot = foot.map(|foot| {
-        part((under, col().child(line()).child(foot)))
-            .h(FOOT)
+    let part = |(name, section): Part| col().key(name).child(section).child(line(look));
+    let [all, foot, under] = parts(main);
+    let (words, answer) = to_do.unzip();
+    let high = highest(main);
+    let low = high < LOW;
+    let (scrolled, apart): (Vec<Part>, Vec<Part>) = behind.into_iter().partition(|_| low);
+    let aside = if apart.is_empty() { 0.0 } else { sizes.behind };
+    let room = (high - sizes.foot - aside).max(WORDS);
+    // What scrolls ends at a line.
+    let cut = sizes.all.is_some_and(|all| all > room + 0.5);
+    let rest = scrolls("pill-more", room).child(
+        col()
+            .key(all)
             .shrink_by(0.0)
+            .children(words)
+            .children(scrolled.into_iter().map(part)),
+    );
+    let answer = col()
+        .key(foot)
+        .shrink_by(0.0)
+        .child(line(look).opacity(if cut { 1.0 } else { 0.0 }))
+        .children(answer)
+        .child(line(look));
+    let apart = (!apart.is_empty()).then(|| {
+        scrolls(under, (high * 0.4).max(WORDS))
+            .shrink_by(0.0)
+            .child(col().shrink_by(0.0).children(apart.into_iter().map(part)))
     });
-    col().w(wide).child(rest).children(foot)
+    col().w(wide).child(rest).child(answer).children(apart)
 }
 
 /// How high it opens: in a low pane its first lines would lie over the pane's edge.

@@ -19,7 +19,7 @@ use talia_native_testing::{Home, Server};
 use crate::server::{now, until};
 use crate::settings_chat::{attach_beside, hold_pictures, large_picture};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, many, scene, settle};
+use crate::{FRAME, enter, many, scene, scene_in, settle};
 
 #[test]
 fn a_long_plan_is_cut_until_it_is_expanded() {
@@ -453,7 +453,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     });
 
     let second = waiting(&runtime)[1].0.clone();
-    runtime.click(&format!("{second}/moves/move-up"));
+    runtime.click(&format!("{second}/queue-buttons/moves/move-up"));
     until(&mut runtime, "the other order", |runtime| {
         texts(runtime) == ["second", "first"]
     });
@@ -461,7 +461,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     // What the thread has not sent yet stays beside the edit, and comes back.
     runtime.click("message");
     typed(&mut runtime, "unsent");
-    runtime.click(&format!("{second}/edit-queued"));
+    runtime.click(&format!("{second}/queue-buttons/edit-queued"));
     runtime.frame(FRAME);
     assert_eq!(draft(&runtime), "second");
     runtime.click("cancel-edit");
@@ -469,7 +469,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     assert_eq!(draft(&runtime), "unsent");
     assert_eq!(texts(&runtime), ["second", "first"]);
 
-    runtime.click(&format!("{second}/edit-queued"));
+    runtime.click(&format!("{second}/queue-buttons/edit-queued"));
     runtime.frame(FRAME);
     runtime.click("message");
     typed(&mut runtime, " and more");
@@ -487,7 +487,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     until(&mut runtime, "a stopped turn", |runtime| {
         !runtime.state.main().is_some_and(Main::is_running) && texts(runtime).len() == 2
     });
-    runtime.click(&format!("{second}/send-queued"));
+    runtime.click(&format!("{second}/queue-buttons/send-queued"));
     until(&mut runtime, "its answer", |runtime| {
         let thread = runtime.state.main().and_then(Main::thread);
         let mut items = thread.into_iter().flat_map(|thread| thread.items.iter());
@@ -675,10 +675,10 @@ fn a_queued_message_of_several_lines_can_be_read_in_full() {
     };
     // The breaks are spaces on the one line, so nothing of it looks to be all.
     assert!(says(&runtime, "Run the tests. Then say what failed."));
-    runtime.click("r3/show-queued");
+    runtime.click("r3/queue-buttons/show-queued");
     settle(&mut runtime);
     assert!(says(&runtime, "Run the tests.\n\nThen say what failed."));
-    runtime.click("r3/show-queued");
+    runtime.click("r3/queue-buttons/show-queued");
     settle(&mut runtime);
     assert!(says(&runtime, "Run the tests. Then say what failed."));
 }
@@ -1116,6 +1116,69 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
     assert_eq!(notice, None);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The rectangles of all with the key, from the top.
+fn rects(runtime: &Runtime<App>, key: &str) -> Vec<[f32; 4]> {
+    let elements = runtime.elements();
+    let those = { elements.iter() }.filter(|one| one.key.as_deref() == Some(key));
+    those.map(|one| one.rect).collect()
+}
+
+#[test]
+fn the_buttons_of_a_queued_message_have_one_height_and_the_first_shows_its_keys() {
+    let runtime = scene("queue");
+    for button in ["send-queued", "edit-queued", "remove-queued", "move-up"] {
+        assert_eq!(rects(&runtime, button)[0][3], 24.0, "{button}");
+    }
+    let sends = rects(&runtime, "send-queued");
+    assert!(sends[0][2] > sends[1][2], "the keys are seen");
+    // The first cannot go up: dimmed once, and told so.
+    crate::dimmed_once(&runtime, "move-up");
+}
+
+#[test]
+fn a_queued_message_keeps_its_words_and_its_buttons_in_a_narrow_window() {
+    for name in ["queue", "queue-edit"] {
+        for wide in [400.0, 440.0, 488.0, 535.0, 600.0, 700.0, 860.0, SIZE.0] {
+            let runtime = scene_in(name, (wide, SIZE.1), || scenes::NOW);
+            let what = format!("{name}, {wide}");
+            let [left, _, room, _] = rects(&runtime, "queue-rows")[0];
+            for key in ["remove-queued", "send-queued", "cancel-edit", "move-up"] {
+                for [x, _, w, _] in rects(&runtime, key) {
+                    assert!(x >= left && x + w <= left + room + 0.5, "{what}: {key}");
+                }
+            }
+            assert!(!rects(&runtime, "remove-queued").is_empty(), "{what}");
+            // The words are what is long in a row.
+            let elements = runtime.elements();
+            let said = elements.iter().filter(|one| {
+                let long = one.text.as_deref().is_some_and(|words| words.len() > 24);
+                long && one.path.contains("/queue-rows/")
+            });
+            let least = said.map(|one| one.rect[2]).fold(f32::MAX, f32::min);
+            let kept = (100.0..2_000.0).contains(&least);
+            assert!(kept, "{what}: words {least} wide");
+        }
+    }
+}
+
+/// A grip that is held keeps the pointer, and one with the keyboard keeps that, when the window is
+/// made narrower and the buttons go under the words.
+#[test]
+fn the_controls_of_a_queued_message_have_one_place_in_the_tree_at_every_width() {
+    for name in ["queue", "queue-edit"] {
+        let places = |wide: f32| {
+            let runtime = scene_in(name, (wide, SIZE.1), || scenes::NOW);
+            let elements = runtime.elements();
+            let paths = elements.iter().filter(|one| one.role == "button");
+            let paths = paths.filter_map(|one| Some(one.path.split_once("/queue-rows/")?.1));
+            paths.map(str::to_owned).collect::<Vec<_>>()
+        };
+        let narrow = places(400.0);
+        assert!(!narrow.is_empty(), "{name}");
+        assert_eq!(narrow, places(SIZE.0), "{name}");
+    }
 }
 
 #[test]

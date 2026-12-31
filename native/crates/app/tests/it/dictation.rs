@@ -1002,6 +1002,33 @@ fn words_for_an_answer_whose_question_is_gone_join_the_message() {
     assert!(sent(&runtime).is_empty());
 }
 
+/// What is said about something the user has to do stands in its field, and goes when it is sent.
+/// Until it is written down "Done" does not go without it.
+#[test]
+fn words_about_what_is_to_be_done_are_spoken_into_its_field() {
+    let (mut runtime, mic) = ready();
+    crate::user_action::needs(&mut runtime);
+    click(&mut runtime, "dictate-answer");
+    assert!(main_of(&runtime).dictates_answer());
+    assert_eq!(mic.open.get(), 1);
+    click(&mut runtime, "action-done");
+    assert!(sent(&runtime).is_empty());
+    click(&mut runtime, "dictate-answer");
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "There is no such button.");
+    woken(&mut runtime);
+    let words = main_of(&runtime).answer_field.text.to_string();
+    assert_eq!(words, "There is no such button.");
+    assert_eq!(draft(&runtime), "");
+    assert!(sent(&runtime).is_empty());
+    crate::stands(&mut runtime);
+    // A message of this conversation has the key of the button.
+    runtime.click("own-answer/answer");
+    settle(&mut runtime);
+    let about = format!("About: {}\n\n{words}", crate::user_action::MOVE);
+    assert_eq!(sent(&runtime), [about]);
+}
+
 #[test]
 fn a_waiting_send_does_not_decline_what_came_after_it() {
     let (mut runtime, _) = ready();
@@ -1081,7 +1108,7 @@ fn removing_the_last_project_closes_the_microphone() {
 
     let main = runtime.state.main_mut().expect("the main screen");
     main.ask_removal(&project, scenes::NOW);
-    main.remove_project(scenes::NOW + 1_000);
+    main.remove_project();
     settle(&mut runtime);
     let number = actions(&runtime)
         .iter()

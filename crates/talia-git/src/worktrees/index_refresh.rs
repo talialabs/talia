@@ -20,6 +20,29 @@ use talia_prims::js::trim as js_trim;
 /// A refresh re-reads every checked-out file.
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
+/// Held while talia has git's lock of an index for the moment of a swap. One for the whole process:
+/// features have drivers of their own, and one makes the worktree whose status another reads.
+static SWAP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Taken by whoever swaps a refreshed copy in, before it makes the lock.
+pub(crate) type Swapping = tokio::sync::MutexGuard<'static, ()>;
+
+pub(crate) async fn swapping() -> Swapping {
+    SWAP.lock().await
+}
+
+/// Whether git holds this lock of an index. That of a swap here is waited for: it is over at once,
+/// and nobody would ask again then.
+pub(crate) async fn is_locked(lock: &Path) -> io::Result<bool> {
+    if !tokio::fs::try_exists(lock).await? {
+        return Ok(false);
+    }
+    #[cfg(test)]
+    tests::WAITS.notify_one();
+    drop(swapping().await);
+    fs::exists(lock)
+}
+
 /// The refreshes still to come, by worktree. A removal stops the one of its
 /// folder, which writes beside the index.
 #[derive(Default)]
@@ -150,6 +173,19 @@ impl GitDriver {
         index: &Path,
         checkout: Duration,
     ) -> io::Result<()> {
+        self.swap_refreshed_with(worktree, index, checkout, std::future::ready(()))
+            .await
+    }
+
+    /// `locked` runs while the lock is there. Only a test stops at it: given up there, the lock would
+    /// stay.
+    async fn swap_refreshed_with(
+        &self,
+        worktree: &Path,
+        index: &Path,
+        checkout: Duration,
+        locked: impl Future<Output = ()>,
+    ) -> io::Result<()> {
         let copy = Scratch(beside(index, ".talia-refresh"));
         let copied = stamp(index)?;
         fs::copy(index, &copy.0)?;
@@ -162,7 +198,9 @@ impl GitDriver {
             .await
             .map_err(io::Error::other)?;
         let lock = beside(index, ".lock");
+        let _swapping = swapping().await;
         fs::hard_link(&copy.0, &lock)?;
+        locked.await;
         let swapped = match stamp(index) {
             Ok(now) if now == copied => fs::rename(&lock, index),
             Ok(_) => fs::remove_file(&lock),
@@ -188,9 +226,14 @@ mod tests {
     use std::sync::Arc;
 
     use talia_prims::UuidSource;
+    use tokio::sync::{Notify, oneshot};
 
     use super::*;
+    use crate::status::LocalStatusOptions;
     use crate::{Env, GitSettings, wait_for_abandoned};
+
+    /// Somebody has seen a lock and waits for a swap.
+    pub(super) static WAITS: Notify = Notify::const_new();
 
     #[derive(Debug)]
     struct Ids;
@@ -203,6 +246,76 @@ mod tests {
         fn v7(&self) -> String {
             self.v4()
         }
+    }
+
+    /// Runs a script in `root`, and gives the environment for drivers there.
+    fn repository(root: &Path, script: &str) -> Env {
+        let mut env = Env::new();
+        for (key, value) in [
+            ("PATH", "/usr/bin:/bin:/usr/local/bin"),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+        ] {
+            env.insert(key.into(), value.into());
+        }
+        env.insert("HOME".into(), root.into());
+        let status = std::process::Command::new("sh")
+            .args(["-c", script])
+            .current_dir(root)
+            .env_clear()
+            .envs(&env)
+            .status()
+            .expect("sh runs");
+        assert!(status.success());
+        env
+    }
+
+    /// One feature's driver made the worktree, another's reads its status just as the index is
+    /// swapped.
+    #[tokio::test]
+    async fn a_status_waits_for_the_swap_of_another_driver_and_not_for_git() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let root = temp.path();
+        let env = repository(
+            root,
+            "set -e
+             git -c init.defaultBranch=main init -q
+             echo one > a.txt && git add a.txt",
+        );
+        let maker = GitDriver::new(GitSettings::new(env.clone()), Arc::new(Ids));
+        let reader = GitDriver::new(GitSettings::new(env), Arc::new(Ids));
+        let index = root.join(".git/index");
+        let lock = beside(&index, ".lock");
+
+        let (linked, is_linked) = oneshot::channel();
+        let (release, released) = oneshot::channel::<()>();
+        let locked = async move {
+            let _ = linked.send(());
+            let _ = released.await;
+        };
+        let checkout = Duration::from_secs(1);
+        let mut swap = Box::pin(maker.swap_refreshed_with(root, &index, checkout, locked));
+        tokio::select! {
+            done = &mut swap => panic!("the swap ended: {done:?}"),
+            _ = is_linked => {}
+        }
+        assert!(lock.exists());
+        let options = LocalStatusOptions::default();
+        let mut status = Box::pin(reader.status_details_local(root, options));
+        tokio::select! {
+            biased;
+            told = &mut status => panic!("it did not wait, and was told: {:?}", told.err()),
+            () = WAITS.notified() => {}
+        }
+        release.send(()).expect("the swap waits");
+        let (swapped, told) = tokio::join!(swap, status);
+        swapped.expect("the swap");
+        assert!(told.expect("a status").is_repo);
+
+        fs::write(&lock, "").expect("git's lock");
+        let options = LocalStatusOptions::default();
+        let told = reader.status_details_local(root, options).await;
+        let why = told.expect_err("git holds it").to_string();
+        assert!(why.contains("Git index is locked"), "{why}");
     }
 
     fn copies(git_dir: &Path) -> Vec<String> {
@@ -220,31 +333,16 @@ mod tests {
     async fn a_swap_given_up_leaves_no_copy_and_no_lock() {
         let temp = tempfile::tempdir().expect("a folder");
         let root = temp.path();
-        let mut env = Env::new();
-        for (key, value) in [
-            ("PATH", "/usr/bin:/bin:/usr/local/bin"),
-            ("GIT_CONFIG_NOSYSTEM", "1"),
-        ] {
-            env.insert(key.into(), value.into());
-        }
-        env.insert("HOME".into(), root.into());
-        let status = std::process::Command::new("sh")
-            .args([
-                "-c",
-                "set -e
-                 mkfifo pipe
-                 git -c init.defaultBranch=main init -q
-                 echo one > a.txt && git add a.txt
-                 git config filter.slow.clean \"kill -STOP \\$PPID; : > '$PWD/pipe'; exec sleep 30\"
-                 echo '*.txt filter=slow' > .git/info/attributes
-                 touch -d 2001-01-01T00:00:00Z a.txt",
-            ])
-            .current_dir(root)
-            .env_clear()
-            .envs(&env)
-            .status()
-            .expect("sh runs");
-        assert!(status.success());
+        let env = repository(
+            root,
+            "set -e
+             mkfifo pipe
+             git -c init.defaultBranch=main init -q
+             echo one > a.txt && git add a.txt
+             git config filter.slow.clean \"kill -STOP \\$PPID; : > '$PWD/pipe'; exec sleep 30\"
+             echo '*.txt filter=slow' > .git/info/attributes
+             touch -d 2001-01-01T00:00:00Z a.txt",
+        );
         let (running, runs) = tokio::sync::oneshot::channel();
         let pipe = root.join("pipe");
         std::thread::spawn(move || running.send(fs::read(pipe).is_ok()));

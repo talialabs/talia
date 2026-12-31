@@ -23,6 +23,7 @@ use url::Url;
 use super::place::{Folder, failed};
 use super::unpack::{self, LIMITS, Limits, Sum};
 use super::{Failure, Package, Ready, versions};
+use crate::proxy;
 use crate::releases;
 use crate::transport::{self, Trust};
 
@@ -127,9 +128,11 @@ async fn get(source: &Source, mut url: Url) -> Result<Response<Incoming>, Failur
             return Err(Failure::Address);
         }
         let asked = async {
-            let socket = transport::open(&url, &source.trust)
-                .await
-                .map_err(unreachable)?;
+            let socket = transport::open(&url, &source.trust).await;
+            let socket = socket.map_err(|error| match proxy::Fault::of(&error) {
+                Some(_) => Failure::Proxy,
+                None => Failure::Unreachable,
+            })?;
             let made = hyper::client::conn::http1::handshake(TokioIo::new(socket)).await;
             let (mut sender, connection) = made.map_err(unreachable)?;
             tokio::spawn(connection);
@@ -143,7 +146,10 @@ async fn get(source: &Source, mut url: Url) -> Result<Response<Incoming>, Failur
             sender.send_request(request).await.map_err(unreachable)
         };
         let answer = tokio::time::timeout(source.patience, asked).await;
-        let answer = answer.map_err(|_| Failure::Silent)??;
+        let answer = answer.map_err(|_| match source.trust.gave_up(&url) {
+            Some(_) => Failure::Proxy,
+            None => Failure::Silent,
+        })??;
         let status = answer.status();
         if status.is_success() {
             return Ok(answer);
@@ -397,6 +403,16 @@ mod tests {
         ] {
             assert!(!allows(other), "{other}");
         }
+    }
+
+    /// The second is still asked when the time is over.
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_proxy_is_not_githubs_silence() {
+        let trust = proxy::Proxies::of_silent_ones(2);
+        let url = Url::parse("https://downloads.example.org/x").expect("an address");
+        trust.lead("downloads.example.org", &[([192, 0, 2, 7], 443).into()]);
+        let source = Source::of_a_test(url.clone(), trust, 1);
+        assert_eq!(get(&source, url).await.err(), Some(Failure::Proxy));
     }
 
     #[test]

@@ -84,6 +84,12 @@ does a method the contract does not have, or has as the other kind.
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+  The schema drops what upstream does not know, without a word. `keep_added`
+  puts back what talia's app sends beyond it. Whoever adds a field to a request
+  names it there, in `native/crates/contract/src/additions.rs` and in
+  `tests/added_fields.json`: the app's tests refuse a field that is not in the
+  second, the contract's tests one that is not in the third, and the test in
+  `methods.rs` one that does not come through.
 - **The public tunnel** (`tunnel.rs`, `talia-tunnel`): what arrives through it is
   told apart from this machine's own requests, and every route that is not on its
   list asks for a session first. Who gets in without one, and why:
@@ -105,6 +111,15 @@ does a method the contract does not have, or has as the other kind.
   off only the route that still leads here. The https address is one more of the
   config's `directEndpoints` while it answers as this server, and the address
   `serve` prints; the print waits for it (five tries, a second apart).
+- **The port at home** (`home.rs`), off at first: while `talia-connect` says so (`HomeWish`), the server listens at its
+  port on this machine's private IPv4 addresses and its tailnet address too, looks every five seconds which these are, and
+  tells them (`HomeDoor`). By which listener a request came decides (`ViaHome`), nothing that is in it. `home::guarded`
+  lets only what `is_open` lists through without a session; a new route is closed there without being named, and a test
+  goes through all of them. The two routes that link the machine with an account are refused, whoever asks: plain HTTP can
+  be changed on the way. Shutting it ends every connection that came to it, sockets too, half a second later, so that whoever
+  pressed there gets the answer. It is not possible for a server that was told where to listen (`--host`, `--lan`,
+  the desktop app, `dev`, a test session). Upstream (5c265eea1, newer than the pin) opens the like with every link, for
+  everybody who is paired.
 - **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001 while the
   stop hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.

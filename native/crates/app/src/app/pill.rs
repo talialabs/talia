@@ -63,6 +63,10 @@ pub struct State {
     /// What the user has to do and has been closed over. Each new one opens once, also one that
     /// is asked for again.
     shut: HashSet<Shut>,
+    /// The one of them that the field was last for: its request, what it asks, and since when.
+    pub(super) to_do: Option<(String, String, Option<String>)>,
+    /// The thread whose running work is unfolded under what the user has to do.
+    work_open: Option<String>,
 }
 
 /// A step of a turn, as the pill says it.
@@ -112,7 +116,10 @@ impl About {
 
     /// It waits for an answer.
     pub(crate) fn asks(self) -> bool {
-        matches!(self, Self::Approval | Self::Asked | Self::Card)
+        matches!(
+            self,
+            Self::Approval | Self::Asked | Self::Card | Self::ForUser
+        )
     }
 }
 
@@ -208,7 +215,10 @@ impl Main {
     pub fn pill_face(&self, now: Millis) -> Option<Face> {
         // What waits for an answer waits without a connection too.
         if let Some(face) = self.pill_ask_face() {
-            return Some(face);
+            // What is left for later stays closed for hours, and hides no news for that long.
+            let later = face.about == About::ForUser && !self.pill_is_open(About::ForUser);
+            let news = later.then(|| self.notice_face(now, false)).flatten();
+            return news.or(Some(face));
         }
         { self.notice_face(now, false) }
             .or_else(|| self.work_face(now))
@@ -222,19 +232,8 @@ impl Main {
         if !self.has_pill() || !self.is_connected() {
             return None;
         }
-        let (user, own) = self.background_lines();
-        if let Some(line) = &user {
-            return Some(Face {
-                about: About::ForUser,
-                words: line.title.clone(),
-                detail: line.detail.clone(),
-                beside: own.as_ref().map_or(0, |line| line.tasks.len()),
-                since: { line.needs().into_iter() }
-                    .filter_map(|need| need.since)
-                    .min(),
-                rests: true,
-            });
-        }
+        // What waits for the user is asked for before this.
+        let (_, own) = self.background_lines();
         let row = |at: Option<usize>| Some(&self.rows.get(at?)?.row);
         let working = row(self.whole().working).and_then(|row| match row {
             Row::Working {
@@ -295,6 +294,22 @@ impl Main {
             detail: None,
             beside: 0,
             since: None,
+            rests: true,
+        })
+    }
+
+    /// What the closed pill says of what the user has to do.
+    pub(super) fn to_do_face(&self) -> Option<Face> {
+        let (user, own) = self.background_lines();
+        let line = user?;
+        Some(Face {
+            about: About::ForUser,
+            beside: own.map_or(0, |line| line.tasks.len()),
+            since: { line.needs().into_iter() }
+                .filter_map(|need| need.since)
+                .min(),
+            words: line.title,
+            detail: line.detail,
             rests: true,
         })
     }
@@ -480,20 +495,28 @@ impl Main {
         turned != self.pill_opens(about)
     }
 
-    /// The pill stands open with what the user has to do, or has that below a notice.
-    pub(super) fn pill_shows_action(&self) -> bool {
-        let face = self.pill_face(self.time_noted());
-        face.is_some_and(|face| {
-            matches!(face.about, About::ForUser | About::Notice(_)) && self.pill_is_open(face.about)
-        })
+    /// Whether what runs is unfolded under what the user has to do.
+    #[must_use]
+    pub fn work_unfolded(&self) -> bool {
+        self.pill.work_open.is_some() && self.pill.work_open.as_deref() == self.thread_id()
+    }
+
+    pub fn fold_work(&mut self) {
+        let open = self.thread_id().filter(|_| !self.work_unfolded());
+        self.pill.work_open = open.map(str::to_owned);
+        self.follow_background();
+    }
+
+    /// The pill stands open with what the user has to do, and with what runs under it.
+    pub(super) fn pill_shows_work(&self) -> bool {
+        let shown = { self.pill_ask() }.is_some_and(|one| one.waits.about == About::ForUser);
+        shown && self.work_unfolded() && self.pill_is_open(About::ForUser)
     }
 
     fn pill_opens(&self, about: About) -> bool {
         if about == About::ForUser {
             let needs = self.needs_of_user();
-            return needs
-                .iter()
-                .any(|need| !need.iter().all(|one| self.pill.shut.contains(one)));
+            return !self.pill.held && needs.iter().any(|need| !self.are_shut(need));
         }
         about.opens_itself() && !(about.asks() && self.pill.held)
     }
@@ -512,6 +535,32 @@ impl Main {
         { line.needs().into_iter() }
             .map(|need| need.tasks.iter().map(marked).collect())
             .collect()
+    }
+
+    fn are_shut(&self, need: &[Shut]) -> bool {
+        need.iter().all(|one| self.pill.shut.contains(one))
+    }
+
+    /// The first thing to do that the pill was not closed over.
+    pub(super) fn new_to_do(&self) -> Option<String> {
+        let all = self.to_do().into_iter().zip(self.needs_of_user());
+        { all }.find_map(|((request, _), need)| (!self.are_shut(&need)).then_some(request))
+    }
+
+    /// Whether the pill was closed over this one.
+    pub(super) fn is_shut(&self, request: &str) -> bool {
+        let mut all = self.to_do().into_iter().zip(self.needs_of_user());
+        all.any(|((one, _), need)| one == request && self.are_shut(&need))
+    }
+
+    /// Opens this one again, which the person went to.
+    pub(super) fn unshut(&mut self, request: &str) {
+        let all = self.to_do().into_iter().zip(self.needs_of_user());
+        for ((one, _), need) in all {
+            if one == request {
+                self.pill.shut.retain(|shut| !need.contains(shut));
+            }
+        }
     }
 
     /// The question in the pill while it is there to be read.
@@ -583,11 +632,16 @@ impl Main {
                 };
             }
             self.pill.turned = None;
+            self.pill.held = false;
         } else {
             self.pill.turned = turned.then_some((thread, about));
         }
-        if about == About::Asked && !self.pill_is_open(about) {
+        if matches!(about, About::Asked | About::ForUser) && !self.pill_is_open(about) {
             self.finish_answer_dictation();
+        }
+        if about == About::ForUser && open {
+            // What an agent asks may have waited behind it.
+            self.settle_requests();
         }
         self.follow_background();
     }

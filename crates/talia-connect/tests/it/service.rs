@@ -28,6 +28,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::home::Door;
 use crate::rights::Rights;
 use crate::support::{
     Answer, Notices, SCOPES, START, Script, Surroundings, Webhooks, options, router, send,
@@ -276,6 +277,8 @@ pub struct Linked {
     /// Says what a session could be given, in place of talia-auth. With it the program is in the
     /// data folder.
     pub rights: Option<Rights>,
+    /// The port for the devices of the account at home, in place of talia-server's.
+    pub door: Option<Door>,
     /// The account service that the environment names, if it names one.
     pub place: Option<Result<Place, NoPlace>>,
     app: Option<App>,
@@ -311,6 +314,7 @@ impl Linked {
             hooks: None,
             signatures: None,
             rights: None,
+            door: None,
             place: None,
             app: None,
             router: Router::new(),
@@ -405,6 +409,7 @@ impl Linked {
         let notices = Notices::default();
         let mut features: Vec<&dyn Feature> = vec![&connect, &surroundings, &webhooks, &notices];
         features.extend(self.rights.as_ref().map(|rights| rights as &dyn Feature));
+        features.extend(self.door.as_ref().map(|door| door as &dyn Feature));
         let app = assemble(&features).unwrap();
         self.hooks = Some(webhooks.taken());
         self.signatures = Some(notices.taken());

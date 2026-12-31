@@ -11,7 +11,7 @@ use crate::find::searching;
 use crate::short_drag::{names, rect, short, short_in, under};
 use crate::threads::{choose, right_click};
 use crate::tidy::{full_list, list_rect};
-use crate::{FRAME, scene, settle};
+use crate::{FRAME, rests, scene, settle};
 
 /// From one card to the next.
 const PITCH: f32 = 83.0;
@@ -477,12 +477,15 @@ fn a_list_that_is_searched_does_not_move() {
     let mut runtime = searching("lamp");
     told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
     frames(&mut runtime, 1);
-    let mut again = true;
-    for _ in 0..3 {
-        runtime.update(|app, tx| again = app::poll(app, 0.0, tx));
+    let formulas = rune_kit::math::Client::default();
+    for _ in 0..2 {
+        formulas.changed();
+        runtime.update(|app, tx| {
+            app::poll(app, 0.0, tx);
+        });
         frames(&mut runtime, 1);
     }
-    assert!(!again, "nothing is new any more");
+    assert!(rests(&mut runtime, &formulas), "nothing is new any more");
 }
 
 /// No server says that a snooze is over.

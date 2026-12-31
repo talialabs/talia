@@ -36,7 +36,7 @@ fn of_request(thread: &str, request: &str) -> String {
     format!("{thread}{MARK}{request}\u{241f}")
 }
 
-fn key(thread: &str, request: &str, question: &str) -> String {
+pub(super) fn key(thread: &str, request: &str, question: &str) -> String {
     format!("{}{question}", of_request(thread, request))
 }
 
@@ -69,6 +69,10 @@ impl Main {
     /// Where the files beside the answer in the pill are kept. None where it takes none.
     #[must_use]
     pub fn answer_files(&self) -> Option<String> {
+        // Those go with a message, which every server takes them with.
+        if let Some(files) = self.to_do_files() {
+            return Some(files);
+        }
         let (asked, ask, question) = self.asks()?;
         self.takes_files(question)
             .then(|| key(&ask.thread, &asked.request, &question.id))

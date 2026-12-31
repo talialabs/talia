@@ -212,11 +212,19 @@ pub struct Machine {
     dir: TempDir,
     pub around: Around,
     pub port: u16,
+    /// Keeps the port for this machine. Else the system gives it to another test that runs beside
+    /// this one, and an update finds it taken.
+    _held: Option<tokio::net::TcpSocket>,
 }
 
-fn free_port() -> u16 {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    listener.local_addr().unwrap().port()
+/// A port that the system gives to nobody else while the socket is there. Who names it can listen
+/// on it, as the socket itself never does. Only Linux allows that: elsewhere the port is let go of.
+fn held_port() -> (u16, Option<tokio::net::TcpSocket>) {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.set_reuseaddr(true).unwrap();
+    socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let port = socket.local_addr().unwrap().port();
+    (port, cfg!(target_os = "linux").then_some(socket))
 }
 
 /// An account that does what it is asked, and notes it.
@@ -272,6 +280,7 @@ impl Machine {
         let home = dir.path().join("home");
         let app = home.join(".local/share/talia-app");
         let bin = dir.path().join("bin");
+        let (port, held) = held_port();
         for folder in [&app, &bin] {
             std::fs::create_dir_all(folder).unwrap();
         }
@@ -343,7 +352,8 @@ impl Machine {
                 // Nobody listens there, so that no test asks GitHub.
                 stand_in: Some("http://127.0.0.1:9".to_owned()),
             },
-            port: free_port(),
+            port,
+            _held: held,
             dir,
         };
         machine.set("app", &app.display().to_string());
