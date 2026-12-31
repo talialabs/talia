@@ -24,6 +24,10 @@ use crate::sign_in_view::button;
 /// A provider's card: three to a line, with the room between them, in the 520 of the dialog.
 const DRIVER: f32 = 168.0;
 
+/// In a narrower window the dialog has no room for three, and each card has a line, as in the web
+/// app.
+const DRIVERS_WRAP: f32 = 600.0;
+
 pub(crate) fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
     app.field(|main| main.provider_text_mut(scope, which))
 }
@@ -1062,20 +1066,21 @@ fn driver_option(look: &Look, driver: &'static Driver, chosen: bool, held: bool)
     };
     card.build(look.paint())
         .key(format!("add-driver-{}", driver.kind))
-        .w(DRIVER)
 }
 
-fn grid(look: &Look, name: &str, featured: bool, adding: &Adding) -> El {
+fn grid(look: &Look, name: &str, featured: bool, adding: &Adding, wide: f32) -> El {
     let options = DRIVERS.iter().filter(|one| one.featured == featured);
     // While the server prepares an agent the wizard waits for that one.
     let held = adding.registry.preparing.is_some();
-    one_of(
-        name,
-        row()
-            .flex_wrap()
-            .gap(8.0)
-            .children(options.map(|one| driver_option(look, one, one.kind == adding.driver, held))),
-    )
+    let options = options.map(|one| {
+        let card = driver_option(look, one, one.kind == adding.driver, held);
+        if wide < DRIVERS_WRAP {
+            card.w_full()
+        } else {
+            card.w(DRIVER)
+        }
+    });
+    one_of(name, row().flex_wrap().gap(8.0).children(options))
 }
 
 /// Shown while adding a Claude or Codex account when one is signed in already.
@@ -1227,14 +1232,14 @@ fn manual_agent(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     rows
 }
 
-fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+fn provider_step(look: &Look, main: &Main, wide: f32, layer: &mut Vec<El>) -> Vec<El> {
     let Some(adding) = main.adding_provider() else {
         return Vec::new();
     };
     let chosen = adding.driver;
     let mut rows = vec![
         text("Provider").font(SMALL).color(look.muted),
-        grid(look, "Provider", true, adding).key("add-drivers"),
+        grid(look, "Provider", true, adding, wide).key("add-drivers"),
     ];
     rows.extend(several_accounts(look, main, chosen));
     let more = adding.more;
@@ -1251,7 +1256,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     rows.push(row().key("add-more-row").child(toggle));
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
-        rows.push(grid(look, "More providers", false, adding).key("add-more-drivers"));
+        rows.push(grid(look, "More providers", false, adding, wide).key("add-more-drivers"));
         if adding.manual && adding.of_registry() && main.registry_allowed() {
             rows.push(crate::acp_registry_view::divider(look));
             rows.extend(manual_agent(look, main, layer));
@@ -1454,7 +1459,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .to_owned();
     let mut layer = Vec::new();
     let body = match adding.step {
-        0 => provider_step(look, main, &mut layer),
+        0 => provider_step(look, main, window.0, &mut layer),
         1 => identity_step(look, main),
         _ => config_step(look, main, &mut layer),
     };

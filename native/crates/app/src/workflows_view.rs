@@ -88,7 +88,13 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
                 main.set_workflows_width(width);
             }
         });
-    let content = content(app, main, dark, &mut layer);
+    // Of a key: the line over it comes and goes with the width, and a list that is read keeps its
+    // place, the keyboard and a press meanwhile.
+    let content = col()
+        .key("workflows-content")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(content(app, main, dark, &mut layer));
     let top = tabs_view::top(app, main, dark);
     let (top, panel) = if narrow {
         (top, panel.child(header))

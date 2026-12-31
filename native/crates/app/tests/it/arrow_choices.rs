@@ -129,7 +129,7 @@ fn the_scope_of_the_workflows_waits_for_space() {
 fn a_narrow_page_of_workflows_leaves_the_tabs_their_place() {
     for wide in [340.0, 400.0] {
         let runtime = scene_in("workflows-servers", (wide, 700.0), || scenes::NOW);
-        let strip = ["page-back", "new-tab"].map(|key| found(&runtime, key).rect);
+        let strip = ["tab-row", "new-tab"].map(|key| found(&runtime, key).rect);
         let bar = [
             "workflows-server-trigger",
             "workflows-needs-you",
@@ -144,6 +144,8 @@ fn a_narrow_page_of_workflows_leaves_the_tabs_their_place() {
                 "{wide}: {rect:?}"
             );
         }
+        // The open tab with its name, not only the ends of the row.
+        assert!(strip[0][2] > 150.0, "{wide}: {strip:?}");
         // The choices are under the line of the tabs, not in it.
         let foot = strip[1][1] + strip[1][3];
         assert!(
@@ -187,6 +189,11 @@ fn providers_stand_three_to_a_line_and_the_arrow_chooses() {
     let cards = ["codex", "claudeAgent", "cursor"]
         .map(|kind| found(&runtime, &format!("add-driver-{kind}")).rect);
     assert!(cards.iter().all(|card| card[1] == cards[0][1]), "{cards:?}");
+    // Without room for three each has the whole line.
+    let mut narrow = crate::providers::sized("settings-providers", (400.0, 900.0));
+    click(&mut narrow, "add-provider");
+    let [all, card] = ["add-drivers", "add-driver-codex"].map(|key| found(&narrow, key).rect);
+    assert_eq!(card[2], all[2]);
     let chosen = |runtime: &Runtime<App>| {
         let adding = main_of(runtime).adding_provider().expect("the wizard");
         adding.driver

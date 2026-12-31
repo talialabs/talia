@@ -330,8 +330,11 @@ fn an_arrow_does_not_choose_whose_cookies_are_replaced() {
     let new = "browser-import-into-new";
     trial.runtime.update(|_, tx| tx.focus(new, true));
     settle(&mut trial.runtime);
-    trial.runtime.key(KeyEvent::from(Key::Down));
-    settle(&mut trial.runtime);
+    // Over the default profile, which stands between them.
+    for _ in 0..2 {
+        trial.runtime.key(KeyEvent::from(Key::Down));
+        settle(&mut trial.runtime);
+    }
     let other = format!("browser-import-into:{id}");
     assert!(trial.element(&other).expect("the other card").focused);
     assert!(chosen(&trial));
