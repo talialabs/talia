@@ -79,6 +79,7 @@ pub(in crate::client) fn worker() -> (
         kept: None,
         wakes: Default::default(),
         spares: Default::default(),
+        signs: Default::default(),
         ways: Default::default(),
         posting: Default::default(),
         hurried: false,

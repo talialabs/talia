@@ -434,6 +434,60 @@ fn a_slow_line_keeps_its_connection() {
         assert!(runtime.state.ssh.linked(&id));
     }
     assert!(connected(&runtime));
+
+    // Nor is it ended because the client is away for another reason than silence.
+    machines.stop_server();
+    until(&mut runtime, "the server's end", |runtime| {
+        !connected(runtime)
+    });
+    some_frames(&mut runtime);
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+}
+
+/// The answer comes, only later than the question waits for it.
+#[test]
+fn a_machine_that_answers_late_is_left_alone() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.ssh.silence = Some(Duration::from_millis(100));
+    let tries = machines.sign_ins();
+    machines.goes_silent("slow");
+    runtime.state.woke(Wake::Network);
+    until(&mut runtime, "the doubt", |runtime| {
+        runtime.state.ssh.is_doubted(&id)
+    });
+    assert!(connected(&runtime));
+    until(&mut runtime, "a sign of life", |runtime| {
+        !runtime.state.ssh.is_doubted(&id)
+    });
+    some_frames(&mut runtime);
+    assert!(connected(&runtime));
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+}
+
+/// What was found out before the second wake says nothing of the line after it.
+#[test]
+fn a_second_wake_asks_again_and_forgets_the_first_answer() {
+    let (machines, mut runtime, id) = unasked();
+    runtime.state.ssh.silence = Some(Duration::from_millis(100));
+    let tries = machines.sign_ins();
+    machines.goes_silent("slow");
+    runtime.state.woke(Wake::Network);
+    until(&mut runtime, "the doubt", |runtime| {
+        runtime.state.ssh.is_doubted(&id)
+    });
+    // This question is still open when the client gives up.
+    runtime.state.ssh.silence = Some(Duration::from_secs(60));
+    machines.goes_silent("all");
+    runtime.state.woke(Wake::Slept);
+    assert!(!runtime.state.ssh.is_doubted(&id));
+    until(&mut runtime, "the client to notice", |runtime| {
+        !connected(runtime)
+    });
+    some_frames(&mut runtime);
+    assert!(runtime.state.ssh.is_looking());
+    assert!(runtime.state.ssh.linked(&id));
     assert_eq!(machines.sign_ins(), tries);
 }
 

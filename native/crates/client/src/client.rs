@@ -17,6 +17,7 @@ mod outbox;
 mod posted;
 mod receive;
 mod run;
+mod signs;
 mod silence;
 mod wake;
 mod ways;
@@ -28,6 +29,7 @@ use opened::Opened;
 use outbox::{Outbox, Wrote};
 use run::Run;
 pub use run::{RunView, Script};
+pub use signs::Signs;
 use silence::{Doubt, Spares};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
@@ -462,6 +464,7 @@ pub struct Client {
     actions: mpsc::UnboundedSender<Action>,
     view: watch::Receiver<View>,
     events: mpsc::UnboundedReceiver<Event>,
+    signs: Signs,
 }
 
 impl Client {
@@ -558,6 +561,7 @@ impl Client {
             branches: Arc::default(),
         });
         let (outbox, events) = mpsc::unbounded_channel();
+        let signs = Signs::default();
         let worker = Worker {
             gate,
             wake: Arc::new(wake),
@@ -582,6 +586,7 @@ impl Client {
             watches: Watches::default(),
             wakes: Wakes::default(),
             spares: Spares::default(),
+            signs: signs.clone(),
             ways: Ways::default(),
             posting: Arc::default(),
             hurried: false,
@@ -601,7 +606,14 @@ impl Client {
             actions,
             view,
             events,
+            signs,
         })
+    }
+
+    /// Goes on counting whatever becomes of the connection.
+    #[must_use]
+    pub fn signs(&self) -> Signs {
+        self.signs.clone()
     }
 
     pub fn act(&self, action: Action) {
@@ -748,6 +760,7 @@ struct Worker {
     watches: Watches,
     wakes: Wakes,
     spares: Spares,
+    signs: Signs,
     ways: Ways,
     /// Held by every request beside the socket that is not asked again when that ends.
     posting: Arc<()>,
@@ -777,6 +790,8 @@ struct Link {
     doubt: Option<Doubt>,
     /// How many wakes there were on it.
     wakes: u64,
+    /// It was given up because nothing came any more, and for no other reason.
+    fell_silent: bool,
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
@@ -1185,6 +1200,7 @@ impl Worker {
     /// Stays connected until the socket ends. `tried`: the attempt that opened it, none for one
     /// over a better way that takes the place of another.
     async fn stay(&mut self, landed: Landed, tried: Option<Tried>) -> Result<Stayed, Closed> {
+        self.signs.add();
         let since = Instant::now();
         let failures = match &self.state {
             State::Connecting { failures } => *failures,
@@ -1215,6 +1231,10 @@ impl Worker {
         link.follows_output = capabilities.command_output_streaming == Some(true);
         self.installation = capabilities.server_installation;
         let ended = self.converse(&mut link, &mut incoming).await;
+        // One that was closed was reached for that, and one that this app gave up may live.
+        if !link.fell_silent {
+            self.signs.add();
+        }
         // Only an attempt that follows at once goes on with it.
         if !matches!(ended, Ended::Stale) {
             self.spares.give_up();
@@ -1709,6 +1729,7 @@ impl Link {
             asked: None,
             doubt: None,
             wakes: 0,
+            fell_silent: false,
             follows_output: false,
             pages,
         }

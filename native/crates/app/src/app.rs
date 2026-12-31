@@ -315,7 +315,8 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, millis};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
-    Action, Beside, Client, Event, NOT_REACHED, News, Opened, Route, Session, Store, View, Wake,
+    Action, Beside, Client, Event, NOT_REACHED, News, Opened, Route, Session, Signs, Store, View,
+    Wake,
 };
 
 use crate::events_view;
@@ -2431,6 +2432,14 @@ impl Main {
                 self.asked.sent(&action);
                 actions.push(action);
             }
+        }
+    }
+
+    /// The signs of life of the server. A scripted one gives none.
+    pub(crate) fn signs(&self) -> Signs {
+        match &self.server {
+            Server::Live(client) => client.signs(),
+            Server::Scripted(_) => Signs::default(),
         }
     }
 
