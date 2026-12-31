@@ -42,7 +42,7 @@ const KINDS: &[Kind] = &[
                 + text.matches("{\"dialog\"}").count()
                 + text.matches("{\"alertdialog\"}").count()
         },
-        "take the shared dialog of talia_native_parts, once it is there",
+        "take Dialog or Question of talia_native_parts::dialog",
     ),
     (
         "choice",

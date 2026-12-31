@@ -1158,6 +1158,8 @@ impl App {
         self.black = self.dark == Some(false) && look_settings::black_chrome(device);
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
+            // The light one hardly dims a black window (`:root.black-chrome` of the web app's sheet).
+            looks[0].kit.c.scrim = looks[1].kit.c.scrim;
         }
         self.restyles += 1;
         for look in &mut looks {

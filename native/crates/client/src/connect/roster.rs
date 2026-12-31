@@ -97,6 +97,8 @@ pub struct Roster {
     /// Of which sign-in ([`SignIn::In`]'s `id`). None before the first answer.
     pub sign_in: Option<String>,
     pub machines: Vec<Listed>,
+    /// The ids of those whose address this app does not use. They are in the account all the same.
+    pub unusable: Vec<String>,
     /// How many tunnels the account may have. None until the service has said so.
     pub tunnels: Option<usize>,
     /// None until the service has said so, and with one that does not know.
@@ -175,7 +177,7 @@ impl Account {
 
     async fn look_over(&self, turn: u64, sign_in: String) {
         let inner = self.inner();
-        let listed = match self.machines().await {
+        let (listed, unusable) = match self.listed().await {
             Ok(listed) => listed,
             Err(refusal) => {
                 inner.tells(turn, |kept| {
@@ -190,7 +192,7 @@ impl Account {
         };
         // One that is not in the account any more is not opened without the service either.
         let machines = listed.iter().map(|one| one.environment_id.clone());
-        inner.has_only(turn, machines.collect());
+        inner.has_only(turn, machines.chain(unusable.iter().cloned()).collect());
         inner.tells(turn, |kept| {
             let shown = Arc::make_mut(&mut kept.shown);
             let mut before = std::mem::take(&mut shown.machines);
@@ -207,6 +209,7 @@ impl Account {
                     }
                 })
                 .collect();
+            shown.unusable = unusable;
             shown.sign_in = Some(sign_in);
             shown.problem = None;
             true
