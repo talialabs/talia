@@ -1,7 +1,9 @@
 //! Adding records up by day or hour, model and folder
 //! (`usage/usageAggregation.ts`).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::ops::Deref;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -27,22 +29,37 @@ pub(crate) struct Window {
 
 impl Window {
     pub(crate) fn holds(&self, at: i64) -> bool {
-        self.place(at).is_some()
+        self.hour(at).is_some_and(|hour| {
+            let date = self.date(at);
+            date.and_then(|date| self.day(date, hour)).is_some()
+        })
     }
 
-    /// The day a record belongs to, and the hour it is in; `None` outside.
-    fn place(&self, at: i64) -> Option<(String, Option<i64>)> {
-        let hour = match self.hours {
-            Some((since, until)) if at < since || at >= until => return None,
-            Some((since, _)) => Some((at - since) / HOUR),
-            None => None,
-        };
+    /// The hour of the window `at` is in, which only one counted by the hour
+    /// has; `None` outside.
+    fn hour(&self, at: i64) -> Option<Option<i64>> {
+        match self.hours {
+            Some((since, until)) if at < since || at >= until => None,
+            Some((since, _)) => Some(Some((at - since) / HOUR)),
+            None => Some(None),
+        }
+    }
+
+    fn date(&self, at: i64) -> Option<Date> {
         let parts = self.zone.parts(DateTimeUtc::from_millis(at)?);
-        let day = format!("{:04}-{:02}-{:02}", parts.year, parts.month, parts.day);
+        Some((parts.year, parts.month, parts.day))
+    }
+
+    /// The day as it is written; `None` outside.
+    fn day(&self, (year, month, day): Date, hour: Option<i64>) -> Option<String> {
+        let day = format!("{year:04}-{month:02}-{day:02}");
         let inside = hour.is_some() || (day >= self.since_day && day <= self.until_day);
-        inside.then_some((day, hour))
+        inside.then_some(day)
     }
 }
+
+/// Year, month and day.
+type Date = (i64, i64, i64);
 
 /// How the user wants models named, priced and left out.
 pub(crate) struct Rules {
@@ -141,16 +158,8 @@ fn dollars(value: f64) -> f64 {
 }
 
 impl Bucket {
-    fn add(&mut self, record: &Record, rules: &Rules, table: &Table) {
-        let model = js::trim(&record.model);
-        // The list may know the model by another name; the user's own price is
-        // under the one that is shown.
-        let listed = record
-            .priced_as
-            .as_deref()
-            .and_then(|name| table.find(js::trim(name)))
-            .or_else(|| table.find(model));
-        let price = rates::price(record, rules.overrides.get(model), listed);
+    fn add(&mut self, record: &Record, (own, listed): Priced<'_>) {
+        let price = rates::price(record, own, listed);
         self.totals.add(&record.totals);
         self.cost += price.cost;
         if let Some(split) = price.split {
@@ -249,6 +258,70 @@ struct Key {
     folder: String,
 }
 
+/// The user's own price of a model, and that of the list.
+type Priced<'a> = (Option<&'a Model>, Option<&'a Model>);
+
+/// A record as it was read. It is copied only where it has to differ: there are
+/// hundreds of thousands, and copying each took most of the time of an answer.
+pub(crate) enum Held<'a> {
+    Read(&'a Record),
+    Own(Box<Record>),
+}
+
+impl Deref for Held<'_> {
+    type Target = Record;
+
+    fn deref(&self) -> &Record {
+        match self {
+            Self::Read(record) => record,
+            Self::Own(record) => record,
+        }
+    }
+}
+
+impl<'a> Held<'a> {
+    fn own(&mut self) -> &mut Record {
+        if let Self::Read(record) = self {
+            *self = Self::Own(Box::new(record.clone()));
+        }
+        match self {
+            Self::Own(record) => record,
+            Self::Read(_) => unreachable!("made its own above"),
+        }
+    }
+
+    fn key(&self) -> Option<Cow<'a, str>> {
+        match self {
+            Self::Read(record) => record.key.as_deref().map(Cow::Borrowed),
+            Self::Own(record) => record.key.as_deref().map(|key| Cow::Owned(key.to_owned())),
+        }
+    }
+
+    /// Most copies of a message say the same as the first.
+    fn merge(&mut self, copy: &Record) {
+        let same = self.totals == copy.totals && self.cost == copy.cost && self.calls == copy.calls;
+        if same {
+            return;
+        }
+        match copy.provider {
+            Provider::Grok => self.own().merge_smallest(copy),
+            _ => self.own().merge(copy),
+        }
+    }
+}
+
+/// Where the last record went: the next one of a transcript mostly goes there
+/// too.
+struct Last<'a> {
+    date: Date,
+    hour: Option<i64>,
+    provider: Provider,
+    model: Arc<str>,
+    folder: &'a str,
+    session: Arc<str>,
+    bucket: usize,
+}
+
 /// Adds records up. A resumed or forked session's transcript repeats those of
 /// the one before, so a message counts once over all of them.
 pub(crate) struct Sum<'a> {
@@ -258,36 +331,45 @@ pub(crate) struct Sum<'a> {
     buckets: IndexMap<Key, Bucket>,
     /// Each message by its key, with the bucket of its first copy; none if
     /// that was outside the window.
-    seen: IndexMap<Box<str>, (Record, Option<usize>)>,
+    seen: IndexMap<Cow<'a, str>, (Held<'a>, Option<usize>)>,
+    last: Option<Last<'a>>,
+    /// The prices of the last model, by its name and the one in the list.
+    priced: Option<(Arc<str>, Option<Arc<str>>, Priced<'a>)>,
 }
 
 impl<'a> Sum<'a> {
-    pub(crate) fn new(window: &'a Window, rules: &'a Rules, table: &'a Table) -> Self {
+    /// `records` is how many there are at most.
+    pub(crate) fn new(
+        window: &'a Window,
+        rules: &'a Rules,
+        table: &'a Table,
+        records: usize,
+    ) -> Self {
         Self {
             window,
             rules,
             table,
             buckets: IndexMap::new(),
-            seen: IndexMap::new(),
+            seen: IndexMap::with_capacity(records),
+            last: None,
+            priced: None,
         }
     }
 
     /// Whether the record opens something new inside the window.
-    pub(crate) fn add(&mut self, record: &Record, folder: &str) -> bool {
-        if !self.rules.keeps(record) {
+    pub(crate) fn add(&mut self, mut record: Held<'a>, folder: &'a str) -> bool {
+        if !self.rules.keeps(&record) {
             return false;
         }
-        if let Some((held, bucket)) = record.key.as_ref().and_then(|key| self.seen.get_mut(key)) {
+        if let Some((held, bucket)) = record.key.as_deref().and_then(|key| self.seen.get_mut(key)) {
             if bucket.is_some() {
-                match record.provider {
-                    Provider::Grok => held.merge_smallest(record),
-                    _ => held.merge(record),
-                }
+                held.merge(&record);
             }
             return false;
         }
-        let mut record = record.clone();
+        let key = record.key();
         if let Some(name) = self.rules.aliases.get(&*record.model) {
+            let record = record.own();
             record.model = name.as_str().into();
             // Priced as the name it now goes by, else as Pi names that one.
             record.priced_as = match (record.provider, self.table.find(name)) {
@@ -296,39 +378,102 @@ impl<'a> Sum<'a> {
                 _ => None,
             };
         }
-        let bucket = self.window.place(record.at).map(|(day, hour)| {
-            let hour = self.window.hours.zip(hour).and_then(|((since, _), hour)| {
-                DateTimeUtc::from_millis(since + hour * HOUR).map(DateTimeUtc::format_iso)
-            });
-            let entry = self.buckets.entry(Key {
-                day,
-                hour: hour.unwrap_or_default(),
-                provider: record.provider,
-                model: Arc::clone(&record.model),
-                folder: folder.to_owned(),
-            });
-            let index = entry.index();
-            let bucket = entry.or_default();
-            if !record.session.is_empty() {
-                bucket.sessions.insert(Arc::clone(&record.session));
+        let bucket = self.bucket(&record, folder);
+        match (key, bucket) {
+            // It counts when all its copies are known.
+            (Some(key), _) => {
+                self.seen.insert(key, (record, bucket));
             }
-            // One with a key counts when all its copies are known.
-            if record.key.is_none() {
-                bucket.add(&record, self.rules, self.table);
-            }
-            index
-        });
-        if let Some(key) = record.key.clone() {
-            self.seen.insert(key, (record, bucket));
+            (None, Some(index)) => self.count(&record, index),
+            (None, None) => {}
         }
         bucket.is_some()
     }
 
+    /// The bucket the record belongs in; `None` outside the window.
+    fn bucket(&mut self, record: &Record, folder: &'a str) -> Option<usize> {
+        let hour = self.window.hour(record.at)?;
+        let date = self.window.date(record.at)?;
+        let last = self.last.as_ref().filter(|last| {
+            last.date == date
+                && last.hour == hour
+                && last.provider == record.provider
+                && last.model == record.model
+                && last.folder == folder
+        });
+        if let Some(last) = last
+            && last.session == record.session
+        {
+            return Some(last.bucket);
+        }
+        let index = match last {
+            Some(last) => last.bucket,
+            None => {
+                let start = self.window.hours.zip(hour).and_then(|((since, _), hour)| {
+                    DateTimeUtc::from_millis(since + hour * HOUR).map(DateTimeUtc::format_iso)
+                });
+                let entry = self.buckets.entry(Key {
+                    day: self.window.day(date, hour)?,
+                    hour: start.unwrap_or_default(),
+                    provider: record.provider,
+                    model: Arc::clone(&record.model),
+                    folder: folder.to_owned(),
+                });
+                let index = entry.index();
+                entry.or_default();
+                index
+            }
+        };
+        if !record.session.is_empty()
+            && let Some((_, bucket)) = self.buckets.get_index_mut(index)
+        {
+            bucket.sessions.insert(Arc::clone(&record.session));
+        }
+        self.last = Some(Last {
+            date,
+            hour,
+            provider: record.provider,
+            model: Arc::clone(&record.model),
+            folder,
+            session: Arc::clone(&record.session),
+            bucket: index,
+        });
+        Some(index)
+    }
+
+    fn count(&mut self, record: &Record, index: usize) {
+        let priced = self.priced(record);
+        if let Some((_, bucket)) = self.buckets.get_index_mut(index) {
+            bucket.add(record, priced);
+        }
+    }
+
+    fn priced(&mut self, record: &Record) -> Priced<'a> {
+        if let Some((model, name, priced)) = &self.priced
+            && *model == record.model
+            && *name == record.priced_as
+        {
+            return *priced;
+        }
+        let (rules, table) = (self.rules, self.table);
+        let model = js::trim(&record.model);
+        // The list may know the model by another name; the user's own price is
+        // under the one that is shown.
+        let listed = record
+            .priced_as
+            .as_deref()
+            .and_then(|name| table.find(js::trim(name)))
+            .or_else(|| table.find(model));
+        let priced = (rules.overrides.get(model), listed);
+        let names = (Arc::clone(&record.model), record.priced_as.clone());
+        self.priced = Some((names.0, names.1, priced));
+        priced
+    }
+
     pub(crate) fn finish(mut self) -> Vec<Value> {
-        for (record, bucket) in self.seen.values() {
-            let bucket = bucket.and_then(|index| self.buckets.get_index_mut(index));
-            if let Some((_, bucket)) = bucket {
-                bucket.add(record, self.rules, self.table);
+        for (record, bucket) in std::mem::take(&mut self.seen).values() {
+            if let Some(index) = bucket {
+                self.count(record, *index);
             }
         }
         self.buckets.sort_by(|left, _, right, _| {
@@ -341,5 +486,130 @@ impl<'a> Sum<'a> {
             .iter()
             .map(|(key, bucket)| bucket.json(key))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(key: Option<&str>, at: i64, model: &str, session: &str, output: u64) -> Record {
+        Record {
+            provider: Provider::Claude,
+            at,
+            model: model.into(),
+            priced_as: None,
+            session: session.into(),
+            totals: Totals {
+                output,
+                ..Totals::default()
+            },
+            cost: None,
+            speed: Speed::Standard,
+            calls: 0,
+            key: key.map(Into::into),
+            unresolved: None,
+        }
+    }
+
+    fn rules(aliases: &[(&str, &str)]) -> Rules {
+        Rules {
+            overrides: HashMap::new(),
+            aliases: Rules::aliases(aliases.iter().copied()),
+            filter: None,
+        }
+    }
+
+    fn window(since: &str, until: &str) -> Window {
+        Window {
+            zone: Zone::utc(),
+            since_day: since.to_owned(),
+            until_day: until.to_owned(),
+            hours: None,
+        }
+    }
+
+    const DAY: i64 = 24 * HOUR;
+
+    /// An answer over files that did not change took five times upstream's, as
+    /// each of their records was copied.
+    #[test]
+    fn a_record_is_copied_only_where_a_copy_of_its_message_says_more() {
+        let read: Vec<_> = (0..100)
+            .flat_map(|at| {
+                let key = format!("message {at}");
+                let more = if at == 7 { 9 } else { 5 };
+                [5, more, 5].map(|output| record(Some(&key), at, "a", "one", output))
+            })
+            .collect();
+        let (window, rules, table) = (
+            window("1970-01-01", "1970-01-02"),
+            rules(&[]),
+            Table::default(),
+        );
+        let mut sum = Sum::new(&window, &rules, &table, read.len());
+        for record in &read {
+            sum.add(Held::Read(record), "/a");
+        }
+        let own: Vec<_> = sum
+            .seen
+            .iter()
+            .filter(|(key, (held, _))| matches!(held, Held::Own(_)) || matches!(key, Cow::Owned(_)))
+            .map(|(key, _)| &**key)
+            .collect();
+        assert_eq!(own, ["message 7"]);
+        let buckets = sum.finish();
+        assert_eq!(buckets.len(), 1);
+        assert_eq!(buckets[0]["records"], 100);
+        assert_eq!(buckets[0]["totals"]["outputTokens"], 99 * 5 + 9);
+    }
+
+    /// The place of the record before is only taken for one that belongs there.
+    #[test]
+    fn records_that_take_turns_go_each_to_its_own_bucket() {
+        let read = [
+            record(None, 0, "a", "one", 1),
+            record(None, 1, "a", "two", 2),
+            record(None, 2, "b", "one", 4),
+            record(None, DAY, "a", "one", 8),
+            record(None, 3, "a", "one", 16),
+            record(None, 9 * DAY, "a", "one", 32),
+            record(None, 4, "old", "", 64),
+            record(None, 5, "a", "one", 128),
+        ];
+        let (window, rules, table) = (
+            window("1970-01-01", "1970-01-02"),
+            rules(&[("old", "a")]),
+            Table::default(),
+        );
+        let mut sum = Sum::new(&window, &rules, &table, read.len());
+        let counted: Vec<_> = read
+            .iter()
+            .map(|record| sum.add(Held::Read(record), "/a"))
+            .collect();
+        assert_eq!(counted, [true, true, true, true, true, false, true, true]);
+        assert!(sum.add(Held::Read(&read[0]), "/b"));
+        let rows: Vec<_> = sum
+            .finish()
+            .iter()
+            .map(|bucket| {
+                let of = |name: &str| bucket[name].as_str().unwrap_or_default().to_owned();
+                (
+                    [of("day"), of("model"), of("sourcePath")].join(" "),
+                    bucket["totals"]["outputTokens"].as_u64(),
+                    bucket["sessions"].as_u64(),
+                )
+            })
+            .collect();
+        let row = |name: &str, output, sessions| (name.to_owned(), Some(output), Some(sessions));
+        assert_eq!(
+            rows,
+            [
+                row("1970-01-01 a /a", 1 + 2 + 16 + 64 + 128, 2),
+                row("1970-01-01 a /b", 1, 1),
+                row("1970-01-01 b /a", 4, 1),
+                row("1970-01-02 a /a", 8, 1),
+            ]
+        );
     }
 }

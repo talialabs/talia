@@ -56,7 +56,7 @@ use rates::Table;
 use records::{Provider, Record};
 use scan::Library;
 use summaries::Summaries;
-use summary::{Rules, Sum, Window};
+use summary::{Held, Rules, Sum, Window};
 
 const VERSION: u64 = 6;
 /// The drivers whose transcripts are read, in upstream's order.
@@ -649,7 +649,7 @@ impl Reading {
 
     /// Whether the list may be too old to know a model that was used.
     fn lacks(&self, read: &[Read], table: &Table) -> bool {
-        let mut asked = HashSet::new();
+        let mut asked: HashSet<&str> = HashSet::new();
         read.iter()
             .flat_map(|read| read.found.files.iter())
             .flat_map(|file| file.records.iter())
@@ -660,14 +660,20 @@ impl Reading {
                     .aliases
                     .get(&*record.model)
                     .map_or(model, String::as_str);
-                asked.insert(model.to_owned()) && {
+                asked.insert(model) && {
                     !self.rules.overrides.contains_key(model.trim()) && table.lacks(model)
                 }
             })
     }
 
     fn sum(&self, read: &[Read], table: &Table) -> Option<(Vec<Value>, Vec<UsageSource>)> {
-        let mut sum = Sum::new(&self.window, &self.rules, table);
+        let paths: Vec<_> = read
+            .iter()
+            .map(|read| read.folder.to_string_lossy())
+            .collect();
+        let files = read.iter().flat_map(|read| &read.found.files);
+        let records = files.map(|file| file.records.len()).sum();
+        let mut sum = Sum::new(&self.window, &self.rules, table, records);
         let mut sources = Vec::new();
         let moved = moved_sessions(read);
         // After the folders of transcripts, before those of databases.
@@ -680,7 +686,7 @@ impl Reading {
             index,
             Read {
                 provider,
-                folder,
+                folder: _,
                 volume,
                 physical,
                 remembered,
@@ -691,10 +697,10 @@ impl Reading {
             if index == after {
                 after_pending = Some(sources.len());
             }
-            let path = folder.to_string_lossy();
+            let path: &str = &paths[index];
             let mut scanned = 0;
             let mut malformed = 0;
-            let mut sessions = HashSet::new();
+            let mut sessions: HashSet<&str> = HashSet::new();
             let mut counted = false;
             for file in &found.files {
                 // A copy outside the window still tells which message it is.
@@ -703,11 +709,11 @@ impl Reading {
                 for record in &file.records {
                     any |= record.key.is_some() || self.window.holds(record.at);
                     let copy = moved_copy(record, &moved, &mut within);
-                    let record = copy.as_ref().unwrap_or(record);
-                    if sum.add(record, &path) {
+                    let held = copy.map_or(Held::Read(record), |copy| Held::Own(Box::new(copy)));
+                    if sum.add(held, path) {
                         counted = true;
                         if !record.session.is_empty() {
-                            sessions.insert(Arc::clone(&record.session));
+                            sessions.insert(&record.session);
                         }
                     }
                 }

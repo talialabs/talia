@@ -52,7 +52,11 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
   without a maker, `alias_of`, also where it corrects a reseller's price,
   long-context prices, fast and ultrafast, one-hour cache writes) and the user's own prices. `prices.rs` fetches it once a day over
   HTTPS and saves it in `userdata/usage-model-rates.json`, as upstream does.
-- `summary.rs` adds up by day or hour, model and folder.
+- `summary.rs` adds up by day or hour, model and folder. Every answer adds all
+  records again, hundreds of thousands of them, so they are lent and not copied,
+  and the place and price of the record before are tried first. Upstream keeps a
+  daily sum for each file instead; that needs to know which files share a
+  message, and is only worth it if this is too slow again.
 - An account is read only when the user allowed it (`usageAccess`); the others
   are in `accessRequests`, for which the page asks.
 
