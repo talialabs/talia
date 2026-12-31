@@ -568,6 +568,8 @@ fn host_in(
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;
+        // A test or a picture asks for nothing by itself.
+        app.brings_likely = notify;
         if notify {
             app.presence.idle = rune::system_idle_time;
         }

@@ -230,6 +230,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod guest_share;
+mod likely_next;
 pub(crate) mod list_motion;
 mod load_ahead;
 pub(crate) mod shift_guard;
@@ -423,6 +424,8 @@ pub struct App {
     pub tailnet: tailnet::State,
     /// A row the list has just moved takes no press ([`shift_guard`]).
     pub shift_guard: bool,
+    /// What will probably be opened next is brought up to date ([`likely_next`]).
+    pub brings_likely: bool,
     pub local_env: local_env::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
@@ -496,6 +499,7 @@ pub struct App {
     pub(crate) card_times: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
     ahead: load_ahead::Ahead,
+    likely: likely_next::LikelyNext,
     /// The window is covered or put away.
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
@@ -1022,6 +1026,7 @@ impl App {
             microphone: None,
             microphones: None,
             shift_guard: false,
+            brings_likely: false,
             speaker: None,
             clips: None,
             editors_here: None,
@@ -1093,6 +1098,7 @@ impl App {
             card_times: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
             ahead: load_ahead::Ahead::default(),
+            likely: likely_next::LikelyNext::default(),
             unseen: false,
             pictures_held: false,
             tabbed: false,
