@@ -10,11 +10,14 @@ use std::sync::Arc;
 
 use rune::{Tx, WakeKey};
 use talia_native_client::client::Action;
+use talia_native_client::thread::Older;
 use talia_native_client::time::Millis;
 
 use super::App;
+use super::likely_next::{is_connected, is_there};
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(274);
+const LIKELY: WakeKey = WakeKey::new(275);
 
 /// `INTENT_DELAY_MS`.
 const REST: Millis = 150;
@@ -131,13 +134,30 @@ impl App {
         self.follow_ahead(now, tx);
     }
 
+    /// The messages of a thread on the window are on their way, or what is new in its copy is.
+    /// Without a connection nothing is.
+    fn is_opening(&self) -> bool {
+        let screens = self
+            .main()
+            .into_iter()
+            .flat_map(|main| self.every_screen(main));
+        { screens.filter(|(_, screen)| is_connected(screen)) }
+            .flat_map(|(_, screen)| screen.threads_on_screen())
+            .any(|one| one.problem.is_none() && !is_there(one) || one.older == Older::Loading)
+    }
+
     /// Begins what is to be loaded now, and lets go of what is not.
-    pub(super) fn follow_ahead(&mut self, now: Millis, tx: &mut Tx) {
+    pub(crate) fn follow_ahead(&mut self, now: Millis, tx: &mut Tx) {
         let scrolled = self.rows.scrolled_by();
         if let Some(due) = self.ahead.tick(now, scrolled) {
             tx.wake_at_unix_key(WAKE, due);
         }
-        if self.ahead.held.is_empty() && !self.ahead.told {
+        // One that the pointer asks for or that is being opened goes before those.
+        let busy = !self.ahead.held.is_empty() || self.is_opening();
+        if let Some(wait) = self.tick_likely(busy) {
+            tx.wake_after_key(LIKELY, wait);
+        }
+        if self.ahead.held.is_empty() && !self.ahead.told && !self.likely.is_under_way() {
             return;
         }
         let main = self.main();
@@ -152,7 +172,10 @@ impl App {
                     .filter(|one| *one.row.0 == *server)
                     .filter(|one| screen.view.shell.thread(&one.row.1).is_some())
                     .map(|one| one.row.1.clone());
-                (server.to_owned(), threads.collect())
+                let mut threads: Vec<String> = threads.collect();
+                let likely = self.likely.of(server).filter(|id| !threads.contains(id));
+                threads.extend(likely.cloned());
+                (server.to_owned(), threads)
             })
             .collect();
         self.ahead.told = servers.iter().any(|(_, threads)| !threads.is_empty());

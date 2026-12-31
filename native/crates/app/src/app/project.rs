@@ -9,7 +9,7 @@ use talia_native_client::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
 
 use super::Main;
 
-/// How long the question stands before an agreement to it counts.
+/// How long the question stands before a press of the pointer agrees to it.
 const READING: Millis = 500;
 
 /// The question before a project goes.
@@ -138,13 +138,18 @@ impl Main {
         self.places.editing = None;
     }
 
+    /// The question has stood for a moment: the second press of a double click has not read it.
+    pub(crate) fn removal_is_read(&self, now: Millis) -> bool {
+        let editing = self.places.editing.as_ref();
+        editing.is_some_and(|one| now - one.asked >= READING)
+    }
+
     /// The user agreed to the question.
-    pub fn remove_project(&mut self, now: Millis) {
+    pub fn remove_project(&mut self) {
         let Some(editing) = &mut self.places.editing else {
             return;
         };
-        // The second press of a double click has not read the question.
-        if editing.busy || now - editing.asked < READING {
+        if editing.busy {
             return;
         }
         let removal = editing.removing.clone();

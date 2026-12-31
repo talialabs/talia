@@ -1461,6 +1461,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         }),
         no_repository: false,
         details: Arc::default(),
+        brought: Default::default(),
     });
     app.screen = Screen::Main(Box::new(main));
 }
@@ -1698,6 +1699,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         older: Older::None,
         loaded: true,
         behind: false,
+        copied: false,
         problem: None,
         put_away: false,
         queued: Arc::default(),
