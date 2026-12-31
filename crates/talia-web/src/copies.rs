@@ -107,7 +107,13 @@ impl Making {
             });
             if slow { None } else { made.await }
         };
-        timeout(&**clock, WAIT, made).await?
+        let made = timeout(&**clock, WAIT, made).await;
+        if made.is_none() {
+            // Also when both places are held by files on a disk that does not answer. One that is made
+            // in time takes it back.
+            self.0.slow.store(true, Ordering::Relaxed);
+        }
+        made?
     }
 }
 

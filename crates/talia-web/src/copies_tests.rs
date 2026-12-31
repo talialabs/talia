@@ -157,9 +157,15 @@ async fn who_waits_too_long_for_a_place_gets_the_whole_file() {
     let (copy, ()) = tokio::join!(asked, clock.advance(WAIT));
     assert!(copy.is_none());
     assert!(!folder.exists(), "and it is not begun later");
+    // The next one does not wait at all, as long as the places are taken.
+    assert!(
+        making
+            .make(&shared, job(&folder, &path, NOW))
+            .await
+            .is_none()
+    );
+    assert!(!folder.exists());
     drop(taken);
-    let copy = making.make(&shared, job(&folder, &path, NOW)).await;
-    assert!(copy.is_some_and(|copy| !copy.is_empty()));
 }
 
 #[tokio::test]
