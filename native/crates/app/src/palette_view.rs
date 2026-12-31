@@ -14,6 +14,7 @@ use talia_native_client::tabs::Direction;
 use talia_native_client::thread_menu::Item;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
+use talia_native_parts::keys::Keys;
 
 use crate::app::pages::Page as Shown;
 use crate::app::palette::{self, Command, Entry, GroupWay, Page, Shape};
@@ -635,14 +636,9 @@ fn time(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.faint))
 }
 
+/// One key, or a whole binding in one cap where a row has little room for it.
 pub(crate) fn keycap(look: &Look, words: &str) -> El {
-    el().px(5.0)
-        .h(18.0)
-        .min_w(18.0)
-        .center()
-        .radius(4.0)
-        .border(1.0, look.line)
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
+    Keys::new([words]).build(look.paint())
 }
 
 fn line(
@@ -794,7 +790,7 @@ pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
     row()
         .gap(4.0)
         .items_center()
-        .children(keys.iter().map(|key| keycap(look, key)))
+        .child(Keys::new(keys.iter().copied()).build(look.paint()))
         .child(text(does.to_owned()).font(TINY).color(look.muted))
 }
 
@@ -904,7 +900,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .items_center()
                 .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
                 .child(col().grow(1.0).min_w(0.0).child(field))
-                .child(keycap(look, "esc")),
+                .child(keycap(look, "Esc")),
         )
         .child(
             col()

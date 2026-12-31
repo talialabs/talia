@@ -1,5 +1,6 @@
 //! The issues page, one issue beside it or beside a thread, and the linked issues of the details
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
+use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
@@ -138,18 +139,15 @@ pub(crate) fn person(look: &Look, actor: Option<&Actor>) -> El {
         )
 }
 
-fn chip(look: &Look, label: &Label) -> El {
+fn chip(look: &Look, label: &Label, size: badge::Size) -> El {
     let color = label
         .color
         .as_deref()
         .and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
-    row()
-        .h(16.0)
-        .px(5.0)
-        .radius(4.0)
-        .items_center()
-        .fill(color.map_or_else(|| look.text.alpha(0.07), |color| color.alpha(0.16)))
-        .child(text(label.name.clone()).font(TINY_MEDIUM).color(look.title))
+    Badge::new(label.name.clone())
+        .tone(badge::Tone::Label(color))
+        .size(size)
+        .build(look.paint())
 }
 
 /// A button with a sign and words, such as "Sort" and "Filters".
@@ -811,14 +809,10 @@ fn assignee_rows(look: &Look, main: &Main) -> Vec<El> {
 /// The button that opens the picker of an issue's labels or assignees; with words where there is
 /// none yet.
 fn change(look: &Look, main: &Main, id: &str, part: Part, empty: bool) -> El {
-    let (key, sign, label, words) = match part {
-        Part::Labels => ("issue-labels", &icons::TAG, "Change labels", "Add labels"),
-        Part::Assignees => (
-            "issue-assignees",
-            &icons::USER_PLUS,
-            "Change assignees",
-            "Add assignees",
-        ),
+    let key = picker_button(part);
+    let (sign, label, words) = match part {
+        Part::Labels => (&icons::TAG, "Change labels", "Add labels"),
+        Part::Assignees => (&icons::USER_PLUS, "Change assignees", "Add assignees"),
     };
     let element = if empty {
         row()
@@ -838,11 +832,20 @@ fn change(look: &Look, main: &Main, id: &str, part: Part, empty: bool) -> El {
         tool(look, key, sign, label).size(22.0, 22.0)
     };
     let id = id.to_owned();
-    element
+    let element = element
         .expanded(main.issues.menu() == Some(Dropdown::Picker(part)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             focus_after(app, tx, PICK, |main| main.toggle_issue_picker(&id, part));
-        })
+        });
+    pane_view::opens(main, key, element)
+}
+
+/// The key of that button.
+const fn picker_button(part: Part) -> &'static str {
+    match part {
+        Part::Labels => "issue-labels",
+        Part::Assignees => "issue-assignees",
+    }
 }
 
 /// The list of an issue's picker: what is ticked is written when it closes.
@@ -923,8 +926,9 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
     if choices.all.truncated {
         rows.push(head(look, truncated));
     }
-    // Under the whole line of facts: under its button the panel would cut the list.
-    let [scrim, _] = dropdown(look, main, FACTS, label, Vec::new());
+    // Under the whole line of facts: under its button the panel would cut the list. A press beside
+    // it gives the keyboard back to the button all the same.
+    let [scrim, _] = dropdown(look, main, picker_button(part), label, Vec::new());
     let shown = list(look, "issue-menu", label, rows);
     [
         scrim,
@@ -1164,7 +1168,12 @@ fn line(look: &Look, one: &Entry, selected: bool, scope: bool, tracker: bool, no
         }))
         .child(person(look, one.author.as_ref()))
         .children(scope.then(|| text(one.scope.clone()).font(TINY).color(look.muted)))
-        .children(one.labels.iter().take(4).map(|label| chip(look, label)));
+        .children(
+            one.labels
+                .iter()
+                .take(4)
+                .map(|label| chip(look, label, badge::Size::Small)),
+        );
     let right = col()
         .gap(5.0)
         .items_end()
@@ -1714,7 +1723,12 @@ fn description(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Det
         let none =
             (empty && control.is_none()).then(|| text("No labels").font(TINY).color(look.muted));
         fact("Labels")
-            .children(entry.labels.iter().map(|label| chip(look, label)))
+            .children(
+                entry
+                    .labels
+                    .iter()
+                    .map(|label| chip(look, label, badge::Size::Default)),
+            )
             .children(none)
             .children(control)
     });
@@ -2146,9 +2160,12 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let mut items: Vec<(&str, El)> = opened
         .comments()
         .map(|comment| {
-            let internal = comment
-                .internal
-                .then(|| text("Internal note").font(TINY_MEDIUM).color(look.waiting));
+            let internal = comment.internal.then(|| {
+                Badge::new("Internal note")
+                    .tone(badge::Tone::Of(look.waiting))
+                    .size(badge::Size::Small)
+                    .build(look.paint())
+            });
             let card = col()
                 .key(format!("comment:{}", comment.id))
                 .padding(12.0)

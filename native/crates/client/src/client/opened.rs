@@ -27,6 +27,8 @@ pub(super) struct Opened {
     /// Made anew when the thread changes, so that the others stay the same.
     shown: Arc<ThreadView>,
     printed: Published,
+    /// What came of it over the line while it was only loaded ahead.
+    brought: u64,
 }
 
 impl Opened {
@@ -43,6 +45,7 @@ impl Opened {
             failed: 0,
             again_at: None,
             printed: Published::default(),
+            brought: 0,
         }
     }
 
@@ -93,7 +96,45 @@ impl Beside {
     }
 }
 
+/// What came over the line for threads that were only loaded ahead ([`Action::Ahead`]), in bytes,
+/// as packed as they came.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Brought {
+    /// Since the client began, also what still came after a thread was let go.
+    pub all: u64,
+    /// Of each that is loaded ahead now.
+    pub threads: Vec<(String, u64)>,
+}
+
+/// So much more is told while a long frame is still coming.
+const TOLD_EVERY: u64 = 64 * 1024;
+
 impl Worker {
+    /// Counts what came of a request, if it was made for a thread that nobody has opened yet.
+    pub(super) fn count_ahead(&mut self, request: Option<RequestId>, bytes: u64) {
+        let Some(request) = request.filter(|id| self.asked_ahead.contains(id)) else {
+            return;
+        };
+        let at = { self.threads.iter() }.position(|one| one.request == Some(request));
+        if let Some(at) = at {
+            if self.is_shown(self.threads[at].fold.id()) {
+                self.asked_ahead.remove(&request);
+                return;
+            }
+            self.threads[at].brought += bytes;
+        }
+        self.brought += bytes;
+    }
+
+    /// Tells how much came, where nothing else that came has told it.
+    pub(super) fn tell_brought(&self, is_amid: bool) {
+        let told = self.publisher.borrow().brought.all;
+        let least = if is_amid { TOLD_EVERY } else { 1 };
+        if self.brought >= told + least {
+            self.publish_threads();
+        }
+    }
+
     /// The open thread, unless another one is named.
     pub(super) fn opened(&mut self, thread: Option<&str>) -> Option<&mut Opened> {
         let id = thread.or(self.front.as_deref())?;
@@ -192,7 +233,15 @@ impl Worker {
             })
             .collect();
         let front = self.front.as_ref().and_then(|id| all.remove(id));
+        let ahead = { self.threads.iter() }.filter(|one| !self.is_shown(one.fold.id()));
+        let brought = Brought {
+            all: self.brought,
+            threads: ahead
+                .map(|one| (one.fold.id().to_owned(), one.brought))
+                .collect(),
+        };
         self.publish(|view| {
+            view.brought = brought;
             view.no_repository = front.as_ref().is_some_and(|front| front.no_repository);
             let (thread, changes, details) = match front {
                 Some(front) => (Some(front.thread), front.changes, front.details),
@@ -231,6 +280,7 @@ impl Worker {
             }
         }
         self.checkouts.clear();
+        self.asked_ahead.clear();
     }
 
     /// The soonest of the failed streams that are to be asked for again.
@@ -290,6 +340,10 @@ impl Worker {
             anew.push(one.fold.id().to_owned());
         }
         for thread in anew {
+            if !self.is_shown(&thread) {
+                let request = self.opened(Some(&thread)).and_then(|one| one.request);
+                self.asked_ahead.extend(request);
+            }
             self.publish_thread(&thread);
         }
         Ok(())

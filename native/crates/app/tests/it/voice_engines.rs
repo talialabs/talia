@@ -505,6 +505,23 @@ fn a_model_that_is_being_tried_is_not_searched_away() {
     assert!(runtime.find("model-test-stop").is_some());
 }
 
+/// Nothing can be chosen until the server has answered: the keyboard comes back with the button.
+#[test]
+fn the_hardware_is_chosen_with_the_keys_and_the_keyboard_comes_back() {
+    let (_home, mut runtime) = resting();
+    runtime.update(|_, tx| tx.focus("speech-hardware", true));
+    settle(&mut runtime);
+    for key in [Key::Down, Key::Down, Key::Enter] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    assert!(element(&runtime, "voice-pick").is_none());
+    assert!(disabled(&runtime, "speech-hardware"));
+    answered(&mut runtime, Ok(()));
+    let button = element(&runtime, "speech-hardware").expect("the select");
+    assert!(button.focused);
+}
+
 #[test]
 fn escape_gives_the_keyboard_back_to_the_select_and_leaves_the_settings_open() {
     let (_home, mut runtime) = resting();

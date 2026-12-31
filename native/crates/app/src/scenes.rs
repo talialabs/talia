@@ -280,6 +280,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-dark", |app| {
         workflows_scenes::page(app, true, Some(("r-ship", workflows_scenes::ship())));
     }),
+    ("workflows-servers", |app| {
+        workflows_scenes::servers(app, false)
+    }),
     ("workflows-paused", |app| {
         workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
     }),
@@ -1432,6 +1435,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         }),
         no_repository: false,
         details: Arc::default(),
+        brought: Default::default(),
     });
     app.screen = Screen::Main(Box::new(main));
 }
@@ -1669,6 +1673,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         older: Older::None,
         loaded: true,
         behind: false,
+        copied: false,
         problem: None,
         put_away: false,
         queued: Arc::default(),

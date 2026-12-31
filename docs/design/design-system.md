@@ -16,9 +16,14 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | words alone that are pressed | `link::Link`: a line under the pointer, no room around it | `ui/button.tsx`, `link` |
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
+| one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
+| several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
+| one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
+| a count, a state or a kind in one or two words, not pressed | `badge::Badge`. `Plain` for a count or a kind; `Outline` where the ground is grey or several stand together; `Of(colour)` for a state, with a colour of `Look`; `Label(colour)` for a label somebody made, with its colour or `None`, the only one that is cut. `.help(...)` where the words are short for more. 18 high; `Small` in a row of small words, `Large` beside a title | `ui/badge.tsx` |
+| the keys that do the same, in a line that says what they do | `keys::Keys`, `.alone()` for a list of keys on a page. Behind a button's words the button's `shortcut`, in a tooltip `help_keys` | `ui/kbd.tsx` |
 | help under the pointer | `.help(...)`, which looks as `tooltip` says | `ui/tooltip.tsx` |
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
 | a list whose rows come, go and move | `list::Rows` | `Sidebar.motion.ts` |
@@ -36,23 +41,12 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 | the icon buttons of the thread and the composer | `ui/button.tsx` |
 | the icon of a project | `ProjectFavicon.tsx` |
 
-**Ordered, not there yet.** Take that part, it is coming. Copy no place that is there today: none of the
-seven looks is the right one. If yours cannot wait, say so in the pull request.
-
-| Part | What it is for | In the web app |
-| --- | --- | --- |
-| `Segmented` | one of two to five that are all seen | `ui/toggle-group.tsx` |
-| `Chips` | several of a few, or a button that stays pressed | `ui/toggle-group.tsx` |
-| `ChoiceCard` | one of a few with a picture or a sentence each | |
-
 **Missing.** Until they are there, copy the place named here and no other:
 
 | Part | What it is for | Copy | In the web app |
 | --- | --- | --- | --- |
-| badge | a state or a kind in one or two words | `scheduled_view.rs`, `badge` | `ui/badge.tsx` |
 | settings group | a heading, a note, and a card with rows | `settings_page.rs` | `settings/settingsLayout.tsx` |
 | field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
-| keys | the keys that do the same | `tooltip` | `ui/kbd.tsx` |
 | empty page | nothing there yet, and what to do | `pulls_empty_view.rs` | `ui/empty.tsx` |
 | pressed row | a whole row or card that is pressed | | |
 
@@ -124,6 +118,12 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
   card that does; the app's pages stand beside a sidebar.
 - **`ACCOUNT` is 9 points**, a size the web app has only as a least one.
 
+- **Keys are the tooltip's**, which is refurnish's: 20 high, filled, without a line. The keys that are held
+  are signs on a Mac and words elsewhere; Enter and Esc are words everywhere, as in the web app. In a
+  narrow row a whole binding stands in one cap, as there. Behind a line of a menu or of the command
+  palette the binding is bare words, as the web app's `CommandShortcut`, and no cap.
+- **`Outline` of a badge** has the app's flat line.
+
 ## Where talia differs and should not
 
 Seen, not changed yet: each of these changes a picture.
@@ -131,7 +131,8 @@ Seen, not changed yet: each of these changes a picture.
 | Today | The web app |
 | --- | --- |
 | behind a dialog that is made by hand mostly 35, 25 or 20 %, the same in light and dark; 20 and 45 % at the palette, the folders and the recent threads | `SCRIM` 30 %, `SCRIM_DARK` 60 % |
-| badges 14 to 26 high, corners 4 to 8, words 8 to 13 | 18 high, 5, 11 |
+| signs by hand 14 to 26 high, with corners 4 to 8 and words 8 to 13, as in `choose.rs`, `deliveries_view.rs`, `model_picker_view.rs`, `pull_guide_view.rs`, `git_actions.rs`, `thread_pulls_view.rs` | `Badge` |
+| keys by hand, or as bare words, as in `shortcuts_view.rs`, `project_setup`, `layout_editor_view.rs` | `Keys` |
 | buttons by hand with a corner that is not that of their size, as 28 high with 7 | that of `button::Size`: 8, but 6 for `Compact` and 4 for `Micro` |
 | lists that float with corner 10 | 12 |
 | keys with corner 5 in a control or a dialog (`ask.rs`, `shortcut_sheet_view.rs`) | 4; the 5 of `shortcuts_view.rs`, on a page, is right |
@@ -144,12 +145,14 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 
 | What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
 | --- | --- | --- |
-| corners that are typed | 836 in 236 files | `by_hand.txt`, `corner` |
+| corners that are typed | 800 in 234 files | `by_hand.txt`, `corner` |
+| a badge's corner outside of `Badge` | 7 in 7 | `badge` |
+| a key's corner outside of `Keys` | none | `keys` |
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 143 in 62 | `colour` |
 | dialogs | 65 in 59 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 85 in 47 | `choice` |
-| buttons | 432 in 177 | `buttons_by_hand.txt` |
+| radios and their groups, and buttons by hand that stay pressed | 73 in 43 | `choice` |
+| buttons | 403 in 176 | `buttons_by_hand.txt` |
 | menus, lists to choose from and their rows | 83 in 31 | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an

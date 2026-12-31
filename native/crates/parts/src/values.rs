@@ -336,6 +336,26 @@ pub const BADGE_LOW: f32 = 16.0;
 /// `apps/web/src/components/ui/badge.tsx:17`
 pub const BADGE_TALL: f32 = 22.0;
 
+/// Beside what a badge says, its line counted in.
+///
+/// `apps/web/src/components/ui/badge.tsx:16`
+pub const BADGE_PAD: f32 = 4.0;
+
+/// The same of the one beside a title.
+///
+/// `apps/web/src/components/ui/badge.tsx:17`
+pub const BADGE_PAD_TALL: f32 = 6.0;
+
+/// Between its icon and its words.
+///
+/// `apps/web/src/components/ui/badge.tsx:8`
+pub const BADGE_GAP: f32 = 4.0;
+
+/// The widest a label from outside grows before it is cut.
+///
+/// `apps/web/src/components/pullRequest/pullRequestPresentation.tsx:89`
+pub const BADGE_WIDE: f32 = 160.0;
+
 /// One step of room between and around things. The usual ones are 1, 1.5, 2, 3 and 4 of it.
 ///
 /// `Tailwind 4.3.3, theme.css:325`
@@ -410,6 +430,58 @@ pub const CHECK_DARK: f32 = 0.32;
 ///
 /// `refurnish, apps/web/src/index.css:1440`
 pub const INPUT_DARK: f32 = 0.11;
+
+// How much colour a badge has: its ground, and its words where they are mixed.
+
+/// The black over the ground, of a badge that says nothing by its colour.
+///
+/// `apps/web/src/index.css:3069`
+pub const BADGE_GROUND: f32 = 0.0431;
+
+/// The white over it, in a dark window.
+///
+/// `apps/web/src/index.css:3215`
+pub const BADGE_GROUND_DARK: f32 = 0.0706;
+
+/// Of the usual words in the muted ones of a badge, which stand on grey.
+///
+/// `apps/web/src/index.css:1684`
+pub const BADGE_LIFT: f32 = 0.35;
+
+/// Of the colour of its words, behind them.
+///
+/// `apps/web/src/components/ui/badge.tsx:43`
+pub const BADGE_TINT: f32 = 0.102;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/components/ui/badge.tsx:43`
+pub const BADGE_TINT_DARK: f32 = 0.122;
+
+/// Of the colour somebody gave a label, behind its words.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_TINT: f32 = 0.08;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_TINT_DARK: f32 = 0.12;
+
+/// Of that colour in the label's words, which are else the usual ones.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_INK: f32 = 0.3;
+
+/// The same, in a dark window.
+///
+/// `apps/web/src/components/ui/badge.tsx:45`
+pub const LABEL_INK_DARK: f32 = 0.45;
+
+/// How much is seen of a badge's icon.
+///
+/// `apps/web/src/components/ui/badge.tsx:8`
+pub const BADGE_SIGN: f32 = 0.8;
 
 // How much of a thing is seen.
 
@@ -650,6 +722,95 @@ pub const SELECT_WIDE: f32 = 144.0;
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
+
+// A few choices side by side: one of them in a track, or several as chips.
+
+/// The corner of the track.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENTS: f32 = 9.0;
+
+/// Between two of them, and around them with the track's line.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENT_GAP: f32 = 2.0;
+
+/// One of them, in a track as high as a button.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_HIGH: f32 = 24.0;
+
+/// Beside its words, without its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_PAD: f32 = 10.0;
+
+/// How much of the input colour the track has.
+///
+/// `refurnish, apps/web/src/components/ui/toggle-group.tsx:33`
+pub const SEGMENT_TRACK: f32 = 0.4;
+
+/// How much of the chosen one's ground another has under the pointer.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER: f32 = 0.55;
+
+/// In a dark window: how much of the input colour.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER_DARK: f32 = 0.32;
+
+/// The same of the chosen one.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_ON_DARK: f32 = 0.72;
+
+/// The shadow of the chosen one, `shadow-xs`: how far down.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_DOWN: f32 = 1.0;
+
+/// How soft.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_SOFT: f32 = 2.0;
+
+/// And how dark.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_INK: f32 = 0.1;
+
+/// Between two chips.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:38`
+pub const CHIP_GAP: f32 = 4.0;
+
+/// Beside the words of a chip, with its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:24`
+pub const CHIP_PAD: f32 = 6.0;
+
+// A card that is one choice.
+
+/// How high it is at least.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_HIGH: f32 = 44.0;
+
+/// Between its sign, its words and its tick.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_GAP: f32 = 10.0;
+
+/// Beside what is in it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_WIDE: f32 = 12.0;
+
+/// Over and under it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_HIGH: f32 = 8.0;
 
 // A dialog, and a question.
 
@@ -1058,4 +1219,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 211c6055b79248612a3f5cc74f759b38fc579458da28bd8bf6e2556219380981
+// 29a5d1330bbd2da90e6c11a7bdcad181535e93a7350a8185e25e898fb4e4c53c

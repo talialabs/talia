@@ -228,12 +228,10 @@ fn a_conversation_that_was_not_read_offers_retry() {
 fn the_filter_is_opened_set_and_left_with_the_keys_alone() {
     for press in [Key::Text(" ".to_owned()), Key::Enter] {
         let mut runtime = shown();
-        // Scrolled to with the mouse, and closed by a press beside the menu.
+        // Opened and closed with the mouse, which leaves the keyboard on the button.
         reach(&mut runtime, "pull-talk-filter");
         reach(&mut runtime, "pull-talk-filter");
         assert!(!here(&runtime, "pull-talk-menu"));
-        runtime.update(|_, tx| tx.focus("pull-talk-filter", false));
-        settle(&mut runtime);
         let held = |runtime: &Runtime<App>| {
             let held = runtime.elements().into_iter().find(|one| one.focused);
             held.and_then(|one| one.key)

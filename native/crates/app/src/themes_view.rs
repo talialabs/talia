@@ -10,6 +10,7 @@ use rune_kit::{TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
@@ -714,26 +715,22 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
         .build(&look.kit)
         .key("theme-name");
     let appearance = |one: Mode, words: &str| {
-        let on = one == mode;
-        let held = editor.has(one);
-        button(words, if on { Variant::Default } else { Variant::Ghost })
-            .disabled(!held)
-            .build(look.paint())
-            .on_press(move |app: &mut App| app.theme_editor_mode(one))
-            .key(format!("theme-mode-{}", one.name()))
-            .role("radio")
-            .checked(on)
+        let choice = Choice::new(format!("theme-mode-{}", one.name()), words, one == mode)
+            .on_press(move |app: &mut App| app.theme_editor_mode(one));
+        if editor.has(one) {
+            choice
+        } else {
+            choice.unavailable(format!("This theme has no {} palette.", one.name()))
+        }
     };
     let advanced = editor.advanced;
     let mut body = vec![
         name,
-        row()
-            .key("theme-modes")
-            .role("radiogroup")
-            .label("Appearance")
-            .gap(6.0)
-            .child(appearance(Mode::Light, "Light"))
-            .child(appearance(Mode::Dark, "Dark")),
+        Segmented::new("theme-modes", "Appearance")
+            .fill()
+            .choice(appearance(Mode::Light, "Light"))
+            .choice(appearance(Mode::Dark, "Dark"))
+            .build(look.paint()),
         row()
             .key("theme-advanced")
             .gap(8.0)

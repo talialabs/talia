@@ -56,6 +56,9 @@ The button's boxes and colours are not looked at but measured, on refurnish's ow
 
     node web-buttons.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The segments, the chips and the choice card are measured the same way, for `tests/choices.rs`, by
+`web-choices.mjs` with the same arguments.
+
 The same for the menu and the select, held by `crates/parts/tests/menu.rs`:
 
     node web-menus.mjs --repo <web app checkout> --refurnish <refurnish checkout>
@@ -64,6 +67,10 @@ The same for a dialog and a question (`crates/parts/tests/dialog.rs`), in a usua
 a low one:
 
     node web-dialog.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
+The same for the badge, with refurnish's key (`crates/parts/tests/badge.rs`):
+
+    node web-badges.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
 For the eye, the states of the switch and the checkbox beside the web app's own:
 

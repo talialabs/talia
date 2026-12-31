@@ -427,7 +427,7 @@ impl ThreadViewers for Viewed {
 pub struct Agent {
     pub fake: FakeSession,
     /// The agent's side of its event stream. `None` when the test ended it.
-    pub events: Mutex<Option<mpsc::Sender<Result<AdapterEvent, AdapterError>>>>,
+    pub events: Mutex<Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>>,
     behaviour: Arc<Mutex<Behaviour>>,
     features: SessionFeatures,
     archived: Mutex<Vec<ProviderThreadId>>,
@@ -437,13 +437,13 @@ pub struct Agent {
 impl Agent {
     pub async fn emit(&self, event: AdapterEvent) {
         let events = locked(&self.events).clone().expect("the stream is open");
-        events.send(Ok(event)).await.expect("somebody reads");
+        events.send(Ok(event)).expect("somebody reads");
     }
 
     /// The stream ends with an error, as when the process is gone.
     pub async fn fail(&self, error: AdapterError) {
         let events = locked(&self.events).clone().expect("the stream is open");
-        events.send(Err(error)).await.expect("somebody reads");
+        events.send(Err(error)).expect("somebody reads");
     }
 
     /// The process is gone: its stream ends without a word.
@@ -581,7 +581,11 @@ impl SessionRuntime for Agent {
         self.fake.rollback_thread(input).await
     }
     async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        self.fake.fork_thread(input).await
+        let app_thread_id = Some(input.target_thread);
+        Ok(ProviderThread {
+            app_thread_id,
+            ..input.source
+        })
     }
     async fn close(&self) {
         self.fake.close().await;

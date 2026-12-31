@@ -224,7 +224,7 @@ pub struct Session {
     pub events: Vec<Value>,
     pub mcp: Arc<McpSessions>,
     pub adapter: Arc<dyn ProviderAdapter>,
-    incoming: AdapterEvents,
+    incoming: ReportedEvents,
     setup: Setup,
     turns: i64,
     steers: i64,

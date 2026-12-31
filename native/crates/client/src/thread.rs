@@ -65,6 +65,8 @@ pub struct ThreadView {
     pub loaded: bool,
     /// The server has not yet said that this copy has everything.
     pub behind: bool,
+    /// It is this computer's copy still. For a moment that is not [`Self::behind`]: before the server is asked.
+    pub copied: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
     /// The server has said that the thread was archived or deleted.
@@ -2049,6 +2051,7 @@ impl ThreadFold {
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             behind: self.behind,
+            copied: self.copied,
             problem: self.problem.clone(),
             put_away: self.put_away,
             context: self.context(),

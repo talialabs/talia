@@ -47,13 +47,25 @@ fn button(look: &Look, key: &str, words: &str, off: bool, press: fn(&mut Main)) 
 /// An entry of the list of one of the engine's settings.
 fn chosen(look: &Look, change: ModelChange, value: &str, words: &str, now: &str) -> El {
     let chosen = value.to_owned();
+    let (anchor, _) = if change == ModelChange::Hardware {
+        HARDWARE
+    } else {
+        UNLOADS
+    };
     let key = format!("speech-choice:{value}");
-    choice(look, key, words, value == now, move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.pick_voice(None);
-            main.change_speech_model(change, &chosen);
-        }
-    })
+    choice(
+        look,
+        anchor,
+        key,
+        words,
+        value == now,
+        move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.pick_voice(None);
+                main.change_speech_model(change, &chosen);
+            }
+        },
+    )
 }
 
 fn streaming(look: &Look, main: &Main, engine: &EngineStatus) -> El {

@@ -1,6 +1,6 @@
 //! The Code tab of a pull request's page: its files, their marks and the pages of its diff.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use rune_kit::diff::DiffMode;
 use serde_json::{Value, json};
 use talia_native::app::notices::Kind;
@@ -132,35 +132,29 @@ fn a_withheld_file_is_asked_for_by_itself() {
     assert!(runtime.find("pull-load:pnpm-lock.yaml").is_none());
 }
 
-#[test]
-fn the_next_page_is_read_when_it_is_asked_for_and_a_failure_can_be_tried_again() {
+/// The Code tab of the chosen pull request, whose diff is still to come.
+fn code_tab(activity: &Value) -> Runtime<App> {
     let mut runtime = scene("pulls-chosen");
     let main = runtime.state.main_mut().expect("main");
     main.open_page(talia_native::app::pages::Page::Pulls);
-    scenes::answer_pull(
-        main,
-        &pull_code_scenes::detail(),
-        &pull_code_scenes::activity(),
-    );
+    scenes::answer_pull(main, &pull_code_scenes::detail(), activity);
     settle(&mut runtime);
     let main = runtime.state.main_mut().expect("main");
     main.refresh_pull();
-    scenes::answer_pull(
-        main,
-        &pull_code_scenes::detail(),
-        &pull_code_scenes::activity(),
-    );
+    scenes::answer_pull(main, &pull_code_scenes::detail(), activity);
     settle(&mut runtime);
     heard(&mut runtime, "pullRequests.invalidate", Value::Null);
     let main = runtime.state.main_mut().expect("main");
-    scenes::answer_pull(
-        main,
-        &pull_code_scenes::detail(),
-        &pull_code_scenes::activity(),
-    );
+    scenes::answer_pull(main, &pull_code_scenes::detail(), activity);
     settle(&mut runtime);
     press(&mut runtime, "pull-tab-code");
     forgotten(&mut runtime);
+    runtime
+}
+
+#[test]
+fn the_next_page_is_read_when_it_is_asked_for_and_a_failure_can_be_tried_again() {
+    let mut runtime = code_tab(&pull_code_scenes::activity());
     heard(&mut runtime, DIFF, pull_code_scenes::page(Some("2")));
     press(&mut runtime, "pull-code-load");
     assert_eq!(last(&runtime, DIFF)["cursor"], "2");
@@ -183,6 +177,86 @@ fn one_commit_is_read_by_itself_and_its_marks_name_no_version() {
     assert_eq!(
         sent["files"],
         json!([{"path": "src/lamp.ts", "viewed": true}])
+    );
+}
+
+#[test]
+fn the_menus_of_the_code_tab_are_used_with_the_keys_alone() {
+    let mut runtime = scene("pull-code");
+    let stroke = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    let held = |runtime: &Runtime<App>| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        held.and_then(|one| one.key).unwrap_or_default()
+    };
+    let at = |runtime: &mut Runtime<App>, button: &'static str| {
+        runtime.update(move |_, tx| tx.focus(button, true));
+        settle(runtime);
+    };
+    // One without a choice begins at its first row, and after Up at its last.
+    at(&mut runtime, "pull-code-more");
+    for (open, row) in [(Key::Down, "pull-wrap"), (Key::Up, "pull-fold-all")] {
+        stroke(&mut runtime, open);
+        assert_eq!(held(&runtime), row);
+        stroke(&mut runtime, Key::Escape);
+        assert_eq!(held(&runtime), "pull-code-more");
+    }
+    stroke(&mut runtime, Key::Up);
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("pull-code-menu").is_none());
+    assert_eq!(held(&runtime), "pull-code-more");
+
+    at(&mut runtime, "pull-code-scope");
+    for (key, row) in [
+        (Key::Down, "pull-scope:all"),
+        // Round to the last, which is the oldest commit.
+        (Key::Up, "pull-scope:1111111aaaa"),
+        (Key::Enter, "pull-code-scope"),
+        // The commit that is chosen now, from either end.
+        (Key::Up, "pull-scope:1111111aaaa"),
+        (Key::Escape, "pull-code-scope"),
+        (Key::Down, "pull-scope:1111111aaaa"),
+    ] {
+        stroke(&mut runtime, key);
+        assert_eq!(held(&runtime), row);
+    }
+}
+
+#[test]
+fn a_commit_far_down_the_list_is_in_sight_when_that_opens() {
+    let mut activity = pull_code_scenes::activity();
+    let commits = (0..40).map(|at| {
+        json!({"oid": format!("{at:07}cccc"), "messageHeadline": format!("Step {at}"),
+            "changedFiles": 1, "committedDate": "2026-12-20T10:00:00.000Z"})
+    });
+    activity["commits"] = commits.collect();
+    let mut runtime = code_tab(&activity);
+    heard(&mut runtime, DIFF, pull_code_scenes::page(None));
+    let all = main_of(&runtime).pull_commits();
+    let (first, far) = (all[0].oid.clone(), all[30].oid.clone());
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        main.choose_pull_commit(Some(far));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "pull-code-scope");
+    let shown = runtime.elements();
+    let of = |key: &str| {
+        let one = shown.iter().find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("{key}")).rect
+    };
+    let [_, y, _, high] = of("pull-code-menu");
+    let within = |[_, top, _, tall]: [f32; 4]| top >= y && top + tall <= y + high;
+    let chosen = format!("pull-scope:{}", all[30].oid);
+    assert!(within(of(&chosen)), "{:?} in {y}, {high}", of(&chosen));
+    assert!(!within(of(&format!("pull-scope:{first}"))));
+    // The rest is still behind its row.
+    assert!(
+        shown
+            .iter()
+            .any(|one| one.key.as_deref() == Some("pull-scope:more"))
     );
 }
 

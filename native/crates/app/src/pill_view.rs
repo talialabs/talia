@@ -740,7 +740,7 @@ fn highest(main: &Main) -> f32 {
         return f32::MAX;
     }
     // Over the field of a new thread the closed pill stands below what was measured.
-    let closed = if main.new_draft().is_some() {
+    let closed = if main.draft_page().is_some() {
         0.0
     } else {
         ROOM

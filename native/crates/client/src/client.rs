@@ -24,8 +24,8 @@ mod ways;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
-pub use opened::Beside;
 use opened::Opened;
+pub use opened::{Beside, Brought};
 use outbox::{Outbox, Wrote};
 use run::Run;
 pub use run::{RunView, Script};
@@ -34,11 +34,14 @@ use silence::{Doubt, Spares};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
+#[cfg(feature = "testing")]
+pub use ways::tailscale_has;
 use ways::{Came, Ways};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use futures_util::StreamExt as _;
@@ -194,6 +197,8 @@ pub enum Action {
     Unpair(String),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
+    /// Nobody sees the app any more, or somebody does again. Until it is told, somebody does.
+    Hidden(bool),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
     Details {
@@ -446,6 +451,7 @@ pub struct View {
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
     pub branches: Arc<(String, Vec<Ref>)>,
+    pub brought: Brought,
 }
 
 /// How it is with the addresses at home that the server told itself and that nothing encrypts
@@ -542,6 +548,37 @@ impl Client {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
+        let (client, worker) = Self::with_worker(gate, kept, wake);
+        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
+        // drops the client may be the thread that draws.
+        std::thread::Builder::new()
+            .name("talia-client".to_owned())
+            .spawn(move || {
+                runtime.block_on(worker.run());
+                // Dropping the runtime would wait for a name lookup that is still under way.
+                runtime.shutdown_background();
+            })?;
+        Ok(client)
+    }
+
+    /// In the runtime of a test, whose time it goes by. `tailscale`: the numbers that Tailscale gave
+    /// this computer.
+    #[cfg(test)]
+    pub(crate) fn launch_here(
+        gate: Gate,
+        tailscale: impl Fn() -> Vec<std::net::IpAddr> + Send + 'static,
+    ) -> Self {
+        let (client, mut worker) = Self::with_worker(gate, None, || {});
+        worker.ways.tailscale.numbers = Box::new(tailscale);
+        tokio::task::spawn_local(worker.run());
+        client
+    }
+
+    fn with_worker(
+        gate: Gate,
+        kept: Option<Keeper>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> (Self, Worker) {
         let (actions, inbox) = mpsc::unbounded_channel();
         let (publisher, view) = watch::channel(View {
             connection: State::START,
@@ -559,6 +596,7 @@ impl Client {
             details: Arc::default(),
             catalog: Arc::default(),
             branches: Arc::default(),
+            brought: Brought::default(),
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let signs = Signs::default();
@@ -576,6 +614,8 @@ impl Client {
             front: None,
             watched: Vec::new(),
             ahead: Vec::new(),
+            asked_ahead: HashSet::new(),
+            brought: 0,
             threads: Vec::new(),
             checkouts: Vec::new(),
             run: None,
@@ -593,21 +633,13 @@ impl Client {
             unapproved: 0,
             installation: None,
         };
-        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
-        // drops the client may be the thread that draws.
-        std::thread::Builder::new()
-            .name("talia-client".to_owned())
-            .spawn(move || {
-                runtime.block_on(worker.run());
-                // Dropping the runtime would wait for a name lookup that is still under way.
-                runtime.shutdown_background();
-            })?;
-        Ok(Self {
+        let client = Self {
             actions,
             view,
             events,
             signs,
-        })
+        };
+        (client, worker)
     }
 
     /// Goes on counting whatever becomes of the connection.
@@ -748,6 +780,10 @@ struct Worker {
     watched: Vec<String>,
     /// Those that may be opened next.
     ahead: Vec<String>,
+    /// What was asked for them on this socket.
+    asked_ahead: HashSet<RequestId>,
+    /// How many bytes came for it, on any.
+    brought: u64,
     threads: Vec<Opened>,
     /// The folders of the threads that are followed.
     checkouts: Vec<Checkout>,
@@ -797,6 +833,8 @@ struct Link {
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
+    /// [`Cut::unpacked`], and how much of it was looked at.
+    unpacked: (Arc<AtomicU64>, u64),
 }
 
 /// The folder whose changes are followed.
@@ -913,6 +951,7 @@ impl Worker {
                     Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         return Ok(connection::Event::RetryNow);
                     },
+                    Action::Hidden(hidden) => self.ways.hide(hidden),
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
                             return Ok(connection::Event::RetryNow);
@@ -1018,7 +1057,9 @@ impl Worker {
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
                 () = at(settling) => self.publish_shell(),
-                () = tokio::time::sleep_until(look) => {}
+                () = tokio::time::sleep_until(look) => if self.ways.has_tailscale_back() {
+                    return Ok(connection::Event::RetryNow);
+                },
             }
         }
     }
@@ -1070,6 +1111,7 @@ impl Worker {
                     Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         opened.set(self.dial());
                     },
+                    Action::Hidden(hidden) => self.ways.hide(hidden),
                     Action::Wake(wake) => match self.wakes.take(wake) {
                         Some(Wake::Slept) => opened.set(self.dial()),
                         // A slow attempt is let finish; a failed one is soon tried again.
@@ -1232,6 +1274,7 @@ impl Worker {
         let conversation = Conversation::new(capabilities.ws_ack_window);
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
+        link.unpacked.0 = Arc::clone(&cut.unpacked);
         self.installation = capabilities.server_installation;
         let ended = self.converse(&mut link, &mut incoming).await;
         // One that was closed was reached for that, and one that this app gave up may live.
@@ -1320,6 +1363,7 @@ impl Worker {
             let again = [self.threads_again_at(), self.follows_again_at()];
             let again = again.into_iter().flatten().min();
             let look_at = self.ways.when();
+            let read_at = self.ways.read_when();
             let tend_at = self.ways.learning.when();
             let step = tokio::select! {
                 frame = link.socket.next() => self.hear(link, frame).await,
@@ -1363,6 +1407,10 @@ impl Worker {
                     }
                 },
                 () = at(look_at) => self.switch_or_look(link),
+                () = at(read_at) => {
+                    self.mind_tailscale();
+                    Ok(())
+                }
                 () = at(tend_at) => {
                     self.tend();
                     Ok(())
@@ -1401,7 +1449,12 @@ impl Worker {
         match frame {
             Some(Ok(Frame::Text(text))) => {
                 self.settle_doubt(link, None);
-                self.receive(link, &text).await
+                let bytes = link.bytes_of(&text);
+                let about = link.conversation.about(&text);
+                self.count_ahead(about, bytes);
+                let received = self.receive(link, &text).await;
+                self.tell_brought(link.conversation.is_amid());
+                received
             }
             Some(Ok(Frame::Close(_))) | None => {
                 Err(self.broke(link, "The server closed the connection.".to_owned()))
@@ -1734,6 +1787,18 @@ impl Link {
             fell_silent: false,
             follows_output: false,
             pages,
+            unpacked: (Arc::default(), 0),
+        }
+    }
+
+    /// How long the message was on the line that came just now.
+    fn bytes_of(&mut self, text: &str) -> u64 {
+        let (count, seen) = &mut self.unpacked;
+        let now = count.load(Ordering::Relaxed);
+        match now - std::mem::replace(seen, now) {
+            // It came as it is.
+            0 => text.len() as u64,
+            packed => packed,
         }
     }
 

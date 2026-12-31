@@ -8,7 +8,7 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::pin::{Pin, pin};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -36,15 +36,20 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 /// Has a connection thrown away with what the system still holds of it, once it is let go of. Closed
 /// as usual, all that was written goes on to the other end, however much later that hears again.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Cut(Arc<AtomicBool>);
+pub(crate) struct Cut {
+    is_cut: Arc<AtomicBool>,
+    /// How many bytes of the server's packed messages were unpacked so far. None are counted where
+    /// it packs nothing.
+    pub(crate) unpacked: Arc<AtomicU64>,
+}
 
 impl Cut {
     pub(crate) fn cut(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.is_cut.store(true, Ordering::Relaxed);
     }
 
     pub(crate) fn is_cut(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.is_cut.load(Ordering::Relaxed)
     }
 }
 
@@ -273,6 +278,14 @@ fn tailscales_interface(ip: IpAddr, held: &[Held]) -> Option<&str> {
     let first = having.clone().next()?;
     let are_its = having.all(|one| one.is_point_to_point && is_its(&one.interface));
     (is_tailscales(ip) && are_its).then_some(first.interface.as_str())
+}
+
+/// The numbers that Tailscale gave this computer. None while it is off.
+pub(crate) fn tailscales_numbers() -> Vec<IpAddr> {
+    let held = held();
+    { held.iter().map(|one| one.ip) }
+        .filter(|ip| tailscales_interface(*ip, &held).is_some())
+        .collect()
 }
 
 /// From now on the connection sends over this interface or not at all. The system picks the way anew

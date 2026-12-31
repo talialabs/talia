@@ -89,6 +89,10 @@ pub struct StandIn {
     pub real: Mutex<Option<Real>>,
     /// What the machine tells of its addresses in its configuration, while it tells any.
     pub endpoints: Arc<Mutex<Option<Value>>>,
+    /// The commands that came over any socket, by their ids and in turn.
+    pub commands: Arc<Mutex<Vec<String>>>,
+    /// The machine says that it did them. Until then none has an answer.
+    pub confirms: watch::Sender<bool>,
     /// How often the sockets of all clients were ended.
     pub ended: watch::Sender<u64>,
     /// The token of a device that was paired with the machine. It is good at any address but the
@@ -453,14 +457,16 @@ impl StandIn {
             header["typ"] == "dpop+jwt" && header["alg"] == "ES256" && jwk["d"].is_null(),
             says["htm"] == asked.method.as_str(),
             says["htu"] == format!("{origin}{}", asked.path),
-            // A server that is none of these looks at the real time.
-            says["iat"]
-                .as_i64()
-                .is_some_and(|made| (made - now).abs() < 30),
+            says["iat"].is_i64(),
             says["ath"].as_str().map(str::to_owned) == token.map(hashed),
         ];
         if looks.contains(&false) {
             return Err(format!("{looks:?}: {says}"));
+        }
+        // A server that is none of these looks at the real time.
+        let made = says["iat"].as_i64().unwrap_or_default();
+        if (made - now).abs() >= 30 {
+            return Err(OUT_OF_TIME.to_owned());
         }
         let once = says["jti"].as_str().unwrap_or_default().to_owned();
         let mut good = self.good.lock().expect("good");
@@ -541,6 +547,8 @@ impl StandIn {
                     let is_main = asked.path == "/ws";
                     let endpoints = Arc::clone(&self.endpoints);
                     let mut ended = self.ended.subscribe();
+                    let commands = Arc::clone(&self.commands);
+                    let confirms = self.confirms.subscribe();
                     tokio::spawn(async move {
                         let Ok(open) = upgrading.await else {
                             return;
@@ -548,7 +556,7 @@ impl StandIn {
                         let mut open = TokioIo::new(open);
                         if is_main {
                             tokio::select! {
-                                () = stays_up(open, &endpoints) => {}
+                                () = stays_up(open, &endpoints, &commands, confirms) => {}
                                 _ = ended.changed() => {}
                             }
                         } else {
@@ -958,6 +966,11 @@ impl StandIn {
     }
 
     fn turns_down(&self, why: &str) -> Said {
+        // As a machine says it (`talia-auth`, `dpop.rs`): that is about the proof, and what it was sent
+        // with may be good.
+        if why == OUT_OF_TIME {
+            return unproven();
+        }
         let (status, mut body) = refused(why);
         if let Some(over) = *self.over.lock().expect("why") {
             body["credentialFailureReason"] = over.into();
@@ -1016,7 +1029,10 @@ impl StandIn {
                 None => return None,
             }
         };
-        let proven = self.proven(origin, asked, None).ok();
+        let proven = match self.proven(origin, asked, None) {
+            Err(why) if key.is_some() => return Some(self.turns_down(&why)),
+            proven => proven.ok(),
+        };
         let Some(key) = key.filter(|key| proven.as_ref() == Some(key)) else {
             return Some(self.turns_down("another key, or it was taken away"));
         };
@@ -1280,6 +1296,9 @@ pub fn unlinked() -> Value {
     })
 }
 
+/// Why a proof is not taken that was made too long ago, or is of a time to come.
+const OUT_OF_TIME: &str = "a proof of another time";
+
 /// The proof is not taken, whatever it was sent with.
 pub fn unproven() -> Said {
     let (status, mut body) = refused("no proof");
@@ -1303,13 +1322,44 @@ fn reply((status, body): Said) -> Response<Full<Bytes>> {
 
 /// The socket of a client: it answers what keeps a connection up and what every window says of
 /// itself, and leaves everything else open.
-async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>, endpoints: &Mutex<Option<Value>>) {
+async fn stays_up(
+    open: TokioIo<hyper::upgrade::Upgraded>,
+    endpoints: &Mutex<Option<Value>>,
+    commands: &Mutex<Vec<String>>,
+    mut confirms: watch::Receiver<bool>,
+) {
     let mut socket = WebSocketStream::from_raw_socket(open, Role::Server, None).await;
-    while let Some(Ok(frame)) = socket.next().await {
+    // The commands that have no answer yet.
+    let mut waiting: Vec<Value> = Vec::new();
+    loop {
+        let answered = match *confirms.borrow_and_update() {
+            true => std::mem::take(&mut waiting),
+            false => Vec::new(),
+        };
+        for id in answered {
+            let done = json!({"_tag": "Success", "value": {"sequence": 1}});
+            let answer = json!({"_tag": "Exit", "requestId": id, "exit": done});
+            if socket.send(Frame::text(answer.to_string())).await.is_err() {
+                return;
+            }
+        }
+        let frame = tokio::select! {
+            frame = socket.next() => frame,
+            Ok(()) = confirms.changed() => continue,
+        };
+        let Some(Ok(frame)) = frame else {
+            return;
+        };
         let Frame::Text(text) = frame else {
             continue;
         };
         let asked: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        if asked["tag"] == "orchestration.dispatchCommand" {
+            let id = asked["payload"]["commandId"].as_str().unwrap_or_default();
+            commands.lock().expect("the commands").push(id.to_owned());
+            waiting.push(asked["id"].clone());
+            continue;
+        }
         let answer = if asked["_tag"] == "Ping" {
             json!({"_tag": "Pong"})
         } else if asked["tag"] == "server.reportClientActivity" {

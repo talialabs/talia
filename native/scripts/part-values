@@ -34,6 +34,8 @@ CSS = "apps/web/src/index.css"
 UI = "apps/web/src/components/ui/"
 SIDE = "apps/web/src/components/"
 PILL = SIDE + "chat/ComposerActivityPill.css"
+# The classes of the web app's card that is one choice of a few.
+CHOICE = r'<RadioPrimitive\.Root\s+key=\{option\.driverKind\}\s+value=\{option\.driverKind\}\s+className="'
 
 ms = lambda one: float(one) / 1000
 rem = lambda one: float(one) * 16
@@ -132,6 +134,10 @@ VALUES = [
     ("BADGE_HIGH", "A badge.", "web", UI + "badge.tsx", r"default: \"[^\"]*sm:h-([\d.]+)", step),
     ("BADGE_LOW", "A badge in a row of small words.", "web", UI + "badge.tsx", r"sm: \"[^\"]*sm:h-([\d.]+)", step),
     ("BADGE_TALL", "A badge beside a title.", "web", UI + "badge.tsx", r"lg: \"[^\"]*sm:h-([\d.]+)", step),
+    ("BADGE_PAD", "Beside what a badge says, its line counted in.", "web", UI + "badge.tsx", r"default: \"[^\"]*px-\[calc\(--spacing\(([\d.]+)\)", step),
+    ("BADGE_PAD_TALL", "The same of the one beside a title.", "web", UI + "badge.tsx", r"lg: \"[^\"]*px-\[calc\(--spacing\(([\d.]+)\)", step),
+    ("BADGE_GAP", "Between its icon and its words.", "web", UI + "badge.tsx", r"items-center justify-center gap-([\d.]+)", step),
+    ("BADGE_WIDE", "The widest a label from outside grows before it is cut.", "web", SIDE + "pullRequest/pullRequestPresentation.tsx", r"min-w-0 max-w-([\d.]+) shrink", step),
     ("STEP", "One step of room between and around things. The usual ones are 1, 1.5, 2, 3 and 4 of it.", "tailwind", "theme.css", r"--spacing: ([\d.]+)rem", rem),
     ("SIGN_SMALL", "An icon in a badge and beside small words.", "web", UI + "badge.tsx", r"sm:\[&_svg:not\(\[class\*='size-'\]\)\]:size-(\d+)", step),
     ("SIGN", "The usual icon, as the arrow of a select.", "web", UI + "select.tsx", r'<ChevronDownIcon className="size-([\d.]+) ', step),
@@ -147,6 +153,17 @@ VALUES = [
     ("CHECK_ICON", "The mark in a checkbox.", "calm", UI + "checkbox.tsx", r"text-current sm:size-([\d.]+)", step),
     ("CHECK_DARK", "How much of the input colour an unticked box is filled with in a dark window.", "calm", UI + "checkbox.tsx", r"dark:not-data-checked:bg-input/(\d+)", part),
     ("INPUT_DARK", "How much white the track of a switch that is off has in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--input: --alpha\(var\(--color-white\) / (\d+)%\)", part),
+    ("# How much colour a badge has: its ground, and its words where they are mixed."),
+    ("BADGE_GROUND", "The black over the ground, of a badge that says nothing by its colour.", "web", CSS, r"--badge-neutral: #000000([0-9a-f]{2})", hex2),
+    ("BADGE_GROUND_DARK", "The white over it, in a dark window.", "web", CSS, r"--badge-neutral: #ffffff([0-9a-f]{2})", hex2),
+    ("BADGE_LIFT", "Of the usual words in the muted ones of a badge, which stand on grey.", "web", CSS, r"@utility surface-badge \{\s*--muted-lift: (\d+)%", part),
+    ("BADGE_TINT", "Of the colour of its words, behind them.", "web", UI + "badge.tsx", r"tone: \"bg-\[color-mix\(in_srgb,var\(--badge-tone\)_([\d.]+)%", part),
+    ("BADGE_TINT_DARK", "The same, in a dark window.", "web", UI + "badge.tsx", r"dark:bg-\[color-mix\(in_srgb,var\(--badge-tone\)_([\d.]+)%", part),
+    ("LABEL_TINT", "Of the colour somebody gave a label, behind its words.", "web", UI + "badge.tsx", r"\"bg-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
+    ("LABEL_TINT_DARK", "The same, in a dark window.", "web", UI + "badge.tsx", r"dark:bg-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
+    ("LABEL_INK", "Of that colour in the label's words, which are else the usual ones.", "web", UI + "badge.tsx", r" text-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
+    ("LABEL_INK_DARK", "The same, in a dark window.", "web", UI + "badge.tsx", r"dark:text-\[color-mix\(in_srgb,var\(--label\)_([\d.]+)%", part),
+    ("BADGE_SIGN", "How much is seen of a badge's icon.", "web", UI + "badge.tsx", r"class\*='opacity-'\]\)\]:opacity-(\d+)", part),
     ("# How much of a thing is seen."),
     ("SCRIM", "The black over the window behind a dialog.", "web", CSS, r"--scrim: #000000([0-9a-f]{2})", hex2),
     ("SCRIM_DARK", "The same, in a dark window.", "web", CSS, r"(?s)--scrim: #000000[0-9a-f]{2}.*?--scrim: #000000([0-9a-f]{2})", hex2),
@@ -198,6 +215,25 @@ VALUES = [
     ("SELECT_WIDE", "The least width of that button.", "calm", UI + "select.tsx", r"w-full min-w-(\d+) border-transparent", step),
     ("# A button."),
     ("ICON_PULL", "An icon in a button is drawn this much nearer to what is on its two sides.", "calm", UI + "button.tsx", r"\[&_svg\]:-mx-([\d.]+)", step),
+    ("# A few choices side by side: one of them in a track, or several as chips."),
+    ("SEGMENTS", "The corner of the track.", "web", UI + "toggle-group.tsx", r"\"surface-well gap-0\.5 rounded-\[(\d+)px\] p-px\"", same),
+    ("SEGMENT_GAP", "Between two of them, and around them with the track's line.", "web", UI + "toggle-group.tsx", r"surface-well gap-([\d.]+) rounded-\[9px\]", step),
+    ("SEGMENT_HIGH", "One of them, in a track as high as a button.", "web", UI + "toggle.tsx", r'\bsegmented:\n\s+"h-([\d.]+) ', step),
+    ("SEGMENT_PAD", "Beside its words, without its line.", "web", UI + "toggle.tsx", r'\bsegmented:\n\s+"[^"]* px-([\d.]+) ', step),
+    ("SEGMENT_TRACK", "How much of the input colour the track has.", "calm", UI + "toggle-group.tsx", r"rounded-lg bg-input/(\d+) p-0\.5", part),
+    ("SEGMENT_OVER", "How much of the chosen one's ground another has under the pointer.", "calm", UI + "toggle.tsx", r"hover:bg-background/(\d+)", part),
+    ("SEGMENT_OVER_DARK", "In a dark window: how much of the input colour.", "calm", UI + "toggle.tsx", r"dark:hover:bg-input/(\d+) dark:data-pressed", part),
+    ("SEGMENT_ON_DARK", "The same of the chosen one.", "calm", UI + "toggle.tsx", r"dark:hover:bg-input/\d+ dark:data-pressed:bg-input/(\d+)", part),
+    ("SEGMENT_DOWN", "The shadow of the chosen one, `shadow-xs`: how far down.", "tailwind", "theme.css", r"--shadow-xs: 0 (\d+)px", same),
+    ("SEGMENT_SOFT", "How soft.", "tailwind", "theme.css", r"--shadow-xs: 0 \d+px (\d+)px", same),
+    ("SEGMENT_INK", "And how dark.", "calm", UI + "toggle.tsx", r"data-pressed:shadow-xs/(\d+)", part),
+    ("CHIP_GAP", "Between two chips.", "web", UI + "toggle-group.tsx", r'detached\s+\? cn\("gap-([\d.]+)"', step),
+    ("CHIP_PAD", "Beside the words of a chip, with its line.", "web", UI + "toggle.tsx", r'\bsm: "[^"]*px-\[calc\(--spacing\(([\d.]+)\)-1px\)\]', step),
+    ("# A card that is one choice."),
+    ("CHOICE_HIGH", "How high it is at least.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]*min-h-([\d.]+) ", step),
+    ("CHOICE_GAP", "Between its sign, its words and its tick.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* gap-([\d.]+) ", step),
+    ("CHOICE_PAD_WIDE", "Beside what is in it.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* px-([\d.]+) ", step),
+    ("CHOICE_PAD_HIGH", "Over and under it.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* py-([\d.]+) ", step),
     ("# A dialog, and a question."),
     ("DIALOG", "It comes and goes, with the ground behind it.", "calm", UI + "dialog-styles.ts", r"transition-\[scale,opacity,translate\] duration-(\d+)", ms),
     ("DIALOG_SMALLER", "How small it is before it comes, and after it went.", "calm", UI + "dialog-styles.ts", r"data-ending-style:scale-(\d+)", part),
