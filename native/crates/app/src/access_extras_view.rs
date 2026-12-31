@@ -9,6 +9,7 @@ use talia_native_client::connect::{Command, Control};
 use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::about_view::link_button;
 use crate::app::settings::{Choice, Page};
@@ -123,7 +124,7 @@ pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
         .pl(10.0)
         .pr(4.0)
         .py(4.0)
-        .radius(8.0)
+        .radius(values::CONTROL)
         .fill(look.code)
         .border(1.0, look.line)
         .child(

@@ -12,6 +12,7 @@ use talia_native_client::workflows::{
     Question, Run, Snapshot, Status, Step, StepKind, StepStatus, ThreadPlace,
 };
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use super::{ago, asks, chip, prose, small_button, tone};
 use crate::app::{App, Main};
@@ -567,7 +568,7 @@ fn question_card(look: &Look, main: &Main, question: &Arc<Question>, now: Millis
         .key(format!("workflow-asks-{}", question.name))
         .padding(12.0)
         .gap(6.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.waiting.alpha(0.4))
         .fill(look.waiting.alpha(0.06))
         .child(
@@ -960,7 +961,7 @@ fn pause_card(
         .label("Why it paused")
         .padding(12.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(values::ROW_CARD)
         .border(1.0, look.failed.alpha(0.4))
         .fill(look.failed.alpha(0.06))
         .child(card_head(

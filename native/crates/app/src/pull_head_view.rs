@@ -8,6 +8,7 @@ use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_head, pull_review, pullwork};
 use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -108,7 +109,7 @@ fn private(look: &Look) -> El {
         .h(18.0)
         .px(6.0)
         .gap(4.0)
-        .radius(5.0)
+        .radius(values::BADGE)
         .border(1.0, look.line)
         .items_center()
         .child(icon(&icons::LOCK, 11.0).color(look.muted))

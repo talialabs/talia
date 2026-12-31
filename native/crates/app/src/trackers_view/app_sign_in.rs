@@ -5,6 +5,7 @@ use rune::{El, Tx, WakeKey, col, el, icon, row, text};
 use talia_native_client::app_sign_in::{self, APP_NAME, Prompt};
 use talia_native_client::trackers::{self, Tool};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use super::link;
 use crate::app::notices::Notice;
@@ -115,7 +116,7 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
     };
     col()
         .key("app-sign-in-card")
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, edge)
         .fill(look.raised)
         .child(head)

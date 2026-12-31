@@ -17,6 +17,7 @@ use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, ver
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::{App, Aside, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
@@ -380,7 +381,10 @@ fn boxes(
 fn well(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
     let look = drawn.look;
     // Keyed all the way down to the boxes: files that come later must not move them.
-    let well = col().key("approval-well").radius(8.0).fill(look.code);
+    let well = col()
+        .key("approval-well")
+        .radius(values::CONTROL)
+        .fill(look.code);
     let held = || col().key("approval-asked");
     if approval.files.is_empty() {
         let words = if approval.prompt.is_empty() {

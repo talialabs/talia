@@ -7,6 +7,7 @@ use rune::{
 };
 use rune_kit::TextAreaMetrics;
 use talia_native_client::time::Millis;
+use talia_native_parts::values;
 
 use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
@@ -549,7 +550,7 @@ pub(crate) fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
             .px(12.0)
             .py(8.0)
             .max_h(128.0)
-            .radius(10.0)
+            .radius(values::ROW_CARD)
             .fill(look.code)
             .border(1.0, look.line)
             .scroll(ScrollSpec { stick_bottom: true })

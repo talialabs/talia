@@ -19,6 +19,7 @@ use talia_native_client::machines_map::{
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::machines_map::Frame;
 use crate::app::map_links::{Over, PLUS, over, plus};
@@ -1133,7 +1134,7 @@ impl Drawn<'_> {
             .children((!stack.open).then(|| sheet(4.0)))
             .children(shape.tray.map(|rect| {
                 at(rect, el())
-                    .radius(12.0)
+                    .radius(values::CARD)
                     .fill(look.text.alpha(0.03))
                     .border(1.0, look.line)
             }))
@@ -1412,9 +1413,9 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
     let asks = el().key("map-asks").absolute(0.0, 0.0).children(asks);
     let card = col()
         .key("machines-map")
-        .radius(12.0)
+        .radius(values::CARD)
         .border(1.0, look.line)
-        .clip_rounded(12.0)
+        .clip_rounded(values::CARD)
         // Place and size change together: gliding, what is under the pointer would not stay there,
         // and what is under the map would lie over it while it grows.
         .instant_changes()

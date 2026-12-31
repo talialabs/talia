@@ -5,6 +5,7 @@
 use rune::{El, col, el, icon, text};
 use rune_kit::{Select, SelectOption};
 use talia_native_client::window_frame::{Confirm, Hint};
+use talia_native_parts::values;
 
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
@@ -80,7 +81,7 @@ pub fn quit_hint(app: &App, dark: bool) -> Option<El> {
         .key("pill")
         .px(20.0)
         .py(12.0)
-        .radius(12.0)
+        .radius(values::CARD)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)

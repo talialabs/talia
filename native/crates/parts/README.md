@@ -4,6 +4,9 @@ A button, a menu, a switch or a list is made here once and looks and moves the s
 stands. The crate knows no thread and no server. `rune-kit` is under it: where the kit has a part,
 that is used, and only its look is set here.
 
+Which part and which value to take when, what is missing, and where talia differs from the web app:
+`docs/design/design-system.md`.
+
 ## Values
 
 `src/values.rs` is written by `native/scripts/part-values`, never by hand. The script reads each
