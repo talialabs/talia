@@ -950,3 +950,101 @@ fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let filters = place_of(&runtime, "issues", "issue-filters");
     assert!(over([0.0, again[1], 400.0, again[3]], filters), "{again:?}");
 }
+
+/// No two words, and no word and button, of what has the key `outer` lie over each other.
+fn nothing_over(scene: &str, runtime: &Runtime<App>, outer: &str) {
+    let all = runtime.elements();
+    let held = { all.iter() }
+        .find(|one| !one.exiting && one.key.as_deref() == Some(outer))
+        .unwrap_or_else(|| panic!("no {outer} in {scene}"));
+    let drawn = within(&all, &held.path);
+    let drawn: Vec<_> = { drawn.iter() }
+        .filter(|one| matches!(one.role, "text" | "button") && one.rect[2] > 0.5)
+        .collect();
+    assert!(drawn.len() > 1, "{scene}: {outer} is empty");
+    for (at, one) in drawn.iter().enumerate() {
+        assert!(holds(held.rect, one.rect), "{scene}: {} {:?}", one.path, one.rect);
+        for other in &drawn[at + 1..] {
+            // The words of a button lie on it.
+            let own = other.path.starts_with(&format!("{}/", one.path))
+                || one.path.starts_with(&format!("{}/", other.path));
+            assert!(
+                own || !over(one.rect, other.rect),
+                "{scene}: {} {:?} is over {} {:?}",
+                one.path,
+                one.rect,
+                other.path,
+                other.rect
+            );
+        }
+    }
+}
+
+#[test]
+fn words_and_buttons_keep_apart_in_the_smallest_window() {
+    for (scene, outer) in [
+        ("linked-thread", "linked-bar"),
+        ("appearance-import", "theme-drop"),
+        ("source-control-sign-in-waiting", "app-approval"),
+        ("update-remove-runtime", "install"),
+        ("read-aloud", "read-bar"),
+    ] {
+        nothing_over(scene, &smallest(scene), outer);
+    }
+    let runtime = smallest("settings-tools-attention");
+    let all = runtime.elements();
+    let row = { all.iter() }
+        .filter_map(|one| one.key.as_deref())
+        .find(|key| key.ends_with("-tracker") && key.starts_with("failed-"));
+    let row = row.expect("the row of the tracker");
+    nothing_over("settings-tools-attention", &runtime, row);
+}
+
+/// Who asked for changes is read beside, or over, the button that has them made.
+#[test]
+fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
+    let runtime = smallest("pull-comments");
+    let all = runtime.elements();
+    let fix = { all.iter() }
+        .find(|one| {
+            let key = one.key.as_deref();
+            key.is_some_and(|key| key.starts_with("pull-fix:"))
+        })
+        .expect("a button");
+    let (row, _) = fix.path.rsplit_once('/').expect("its row");
+    for one in within(&all, row).iter().filter(|one| one.role == "text") {
+        let own = one.path.starts_with(&format!("{}/", fix.path));
+        assert!(
+            own || !over(one.rect, fix.rect),
+            "{:?} {:?} is under {:?}",
+            one.text,
+            one.rect,
+            fix.rect
+        );
+    }
+}
+
+/// While Shift is held a row has its buttons, and its title too.
+#[test]
+fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
+    let runtime = smallest("pulls-quick");
+    let all = runtime.elements();
+    let lines = all.iter().filter(|one| {
+        !one.exiting && one.key.as_deref() == Some("pull-line-title")
+    });
+    let mut seen = 0;
+    for line in lines {
+        let title = within(&all, &line.path);
+        let title = title.iter().find(|one| one.role == "text").expect("a title");
+        assert!(title.rect[2] >= 60.0, "{:?} {:?}", title.text, title.rect);
+        seen += 1;
+    }
+    assert!(seen > 2, "{seen} rows");
+}
+
+/// The form is higher than the window: it is scrolled, and its buttons stay in the dialog.
+#[test]
+fn the_buttons_of_a_new_provider_stay_in_the_smallest_window() {
+    let keys = ["add-back", "add-instance"];
+    all_inside("providers-add-config", "add-provider-dialog", &keys);
+}

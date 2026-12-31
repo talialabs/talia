@@ -26,6 +26,9 @@ fn words(action: &str) -> (&'static str, &'static str, &'static Icon) {
     }
 }
 
+/// In a narrower row the buttons are signs only, or nothing is left of the title beside them.
+const NAMED: f32 = 440.0;
+
 /// The buttons at a row's end while Shift is held, or while one of them runs.
 pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Option<El> {
     let key = one.key();
@@ -65,7 +68,12 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Optio
             } else {
                 icon(sign, 12.0).color(color)
             })
-            .child(text(label).font(TINY_MEDIUM).color(color));
+            .children((across >= NAMED).then(|| text(label).font(TINY_MEDIUM).color(color)));
+        let button = if across < NAMED {
+            button.help(label)
+        } else {
+            button
+        };
         if running.is_some() {
             return button.aria_disabled(true);
         }
