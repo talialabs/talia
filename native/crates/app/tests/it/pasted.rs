@@ -432,6 +432,33 @@ fn an_answer_does_not_go_without_its_key() {
     assert_eq!(index(&runtime), 1);
 }
 
+/// Neither the words about something the user has to do nor its "Done" go while a key waits there.
+#[test]
+fn words_about_what_is_to_be_done_do_not_go_without_their_key() {
+    let mut runtime = saving("action-open");
+    crate::stands(&mut runtime);
+    click(&mut runtime, "pill-answer");
+    type_in(&mut runtime, "use this ");
+    paste(&mut runtime, &invented());
+    assert!(!all_said(&runtime).contains("aQZ7aQZ7"));
+    crate::stands(&mut runtime);
+    enter_key(&mut runtime);
+    click(&mut runtime, "answer");
+    click(&mut runtime, "action-done");
+    assert_eq!(gone(&runtime), Vec::<String>::new());
+    let words = main_of(&runtime).answer_field.text.to_string();
+    assert_eq!((words.as_str(), &*written(&runtime)), ("use this ", ""));
+    // Once it is saved, they go with its reference.
+    click(&mut runtime, "secure");
+    saved(&mut runtime, 1);
+    crate::stands(&mut runtime);
+    click(&mut runtime, "answer");
+    let gone = gone(&runtime);
+    assert_eq!(gone.len(), 1);
+    assert!(gone[0].starts_with("About: ") && gone[0].contains(&file(1)));
+    assert!(!gone[0].contains("aQZ7"), "{}", gone[0]);
+}
+
 /// Answered on another device, the key waits with the message, where the words go too.
 #[test]
 fn a_key_of_an_answer_that_is_not_asked_for_waits_with_the_message() {

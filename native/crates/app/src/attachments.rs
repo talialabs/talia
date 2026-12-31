@@ -4,13 +4,15 @@
 use std::sync::Arc;
 
 use rune::{
-    Color, El, ImageMenu, Pixels, ScrollSpec, SurfaceFit, Transition, Tx, col, el, icon, row, text,
+    Color, El, Icon, ImageMenu, Pixels, ScrollSpec, SurfaceFit, Transition, Tx, col, el, icon, row,
+    text,
 };
 use serde_json::Value;
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::{App, Main};
@@ -43,16 +45,8 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
             true => "Removed when saved".to_owned(),
             false => file.facts(),
         };
-        let button = el()
+        let button = at_end(look, sign, format!("{verb} {name}"))
             .key(format!("kept-{id}"))
-            .role("button")
-            .focusable(true)
-            .label(format!("{verb} {name}"))
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(icon(sign, 14.0).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_edited_attachment(&id);
@@ -89,6 +83,15 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
             .gap(4.0)
             .children(rows),
     )
+}
+
+/// The small button at the end of a file's line.
+fn at_end(look: &Look, sign: &'static Icon, name: String) -> El {
+    IconButton::new(sign, name)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
+        .build(look.paint())
 }
 
 /// [`view`] where the button that sends stands below it: with many files it scrolls, so that the
@@ -324,39 +327,23 @@ pub(crate) fn named(source: &Value) -> (String, String) {
 
 fn line(look: &Look, thread: &str, file: &File) -> El {
     let (tag, retried, removed) = (file.tag, thread.to_owned(), thread.to_owned());
-    let small = |key: String, name: String| {
-        el().key(key)
-            .role("button")
-            .focusable(true)
-            .label(name)
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
-    };
     let (said, color) = match &file.upload {
         Upload::UnderWay => ("Uploading...".to_owned(), look.muted),
         Upload::Done(_) => (bytes(file.size()), look.muted),
         Upload::Failed(why) => (why.clone(), look.failed),
     };
     let retry = matches!(file.upload, Upload::Failed(_)).then(|| {
-        small(
-            format!("retry-file-{tag}"),
-            format!("Retry upload for {}", file.name),
-        )
-        .child(text("↻").font(BODY).color(look.muted))
-        .on_press(move |app: &mut App| {
+        let name = format!("Retry upload for {}", file.name);
+        let button = at_end(look, &icons::SYNC, name).key(format!("retry-file-{tag}"));
+        button.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.retry_file(&retried, tag);
             }
         })
     });
-    let remove = small(
-        format!("remove-file-{tag}"),
-        format!("Remove {}", file.name),
-    )
-    .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-    .on_press(move |app: &mut App| {
+    let remove = at_end(look, &icons::CLOSE, format!("Remove {}", file.name))
+        .key(format!("remove-file-{tag}"));
+    let remove = remove.on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.remove_file(&removed, tag);
         }
