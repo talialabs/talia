@@ -181,6 +181,16 @@ impl Machines {
         assert!(ended.expect("kill").success());
     }
 
+    /// The server there is gone from one moment to the next, as one that crashed or that the system
+    /// ended for want of memory.
+    pub(crate) fn crash_server(&self) {
+        let pid = self.serving().expect("a server there").to_string();
+        let ended = std::process::Command::new("kill")
+            .args(["-9", &pid])
+            .status();
+        assert!(ended.expect("kill").success());
+    }
+
     fn serving(&self) -> Option<u32> {
         self.serving_in("there")
     }

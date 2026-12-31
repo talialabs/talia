@@ -363,6 +363,20 @@ fn the_button_also_helps_where_only_the_server_has_gone() {
     assert_eq!(machines.sign_ins(), tries + 1);
 }
 
+/// Over the connection that is there, so nobody is asked for anything.
+#[test]
+fn a_server_that_crashed_is_started_again_without_a_press() {
+    let (machines, mut runtime, id) = unasked();
+    let tries = machines.sign_ins();
+    machines.crash_server();
+    until(&mut runtime, "its end", |runtime| !connected(runtime));
+    some_frames(&mut runtime);
+    passes(10_000);
+    until(&mut runtime, "the connection", connected);
+    assert!(runtime.state.ssh.linked(&id));
+    assert_eq!(machines.sign_ins(), tries);
+}
+
 /// `ssh` would notice it only after 45 seconds.
 #[test]
 fn a_connection_that_died_in_a_sleep_is_made_again_without_a_press() {
