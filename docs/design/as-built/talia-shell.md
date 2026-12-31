@@ -29,16 +29,19 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
   SQLite running upstream's statements and decoding each thread's stored record.
 
 - A whole list (the subscriber's, the archive, `thread_snapshot`) that is not
-  there after 100 ms gets help from two more readers (`src/ahead.rs`): they read
+  there after 100 ms gets help from up to two more readers (`src/ahead.rs`): they read
   its threads from the end of the order, 32 at a time, and throw away what they
   read, so that the pages are in memory when the list gets there. The answer still
   comes from one reader and one snapshot of the database. Nothing is read twice
-  with a small home or a list that is quick. After four parts in a row
-  that took under 20 ms, without the wait for a reader, each helper looks at one
-  from the middle of what is left and ends if that was quick too: then the threads
-  are in memory, and the help only takes processor time from the list (1.4 s became
-  2.0 in a debug build before that). The newest threads alone do not say it, they
-  are in memory more often than the rest.
+  with a small home or a list that is quick. One helper begins. After a
+  part that took under 30 ms, without the wait for a reader, it looks at one from
+  the middle of what is left and ends if that was quick too: then the threads are
+  in memory. The newest threads alone do not say it, they are in memory more often
+  than the rest. The second helper joins once a part was slow. In rehearsal 73 two
+  began at once and each read five parts before it ended, which made a list in
+  memory slower by a fifth (`large-home.md`): readers that work at the same time
+  wait for each other at two locks, that of glibc's main pool of memory and one in
+  the program, by all appearances SQLite's count of the memory it uses.
 
 ## What others have to do
 

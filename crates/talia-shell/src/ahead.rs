@@ -11,19 +11,22 @@ use std::pin::pin;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 
 /// With the database in memory thousands of threads take a little longer than
 /// this, and a small home never does.
 const SLOW: Duration = Duration::from_millis(100);
 /// A part that took no longer was in memory already, or on a disk that needs no
 /// help. Then what the list takes is its own work, which a second reader of the
-/// same rows only slows down.
-const QUICK: Duration = Duration::from_millis(20);
+/// same rows only slows down. Of a home with 1,656 threads in the list a part
+/// took 4 to 9 ms from memory, and mostly over 50 from the disk.
+const QUICK: Duration = Duration::from_millis(30);
 /// After how many such parts one after another a part from the middle is looked
 /// at, and ends the help if it was quick too. What was used last lies at the end
 /// and is the likeliest to be in memory, so it alone says little about the rest.
-const ENOUGH: usize = 4;
+/// One, since each costs the list time too: readers that work at once wait for
+/// each other wherever they ask for memory.
+const ENOUGH: usize = 1;
 /// How many threads are read at once. After each part another read has its turn.
 const PART: usize = 32;
 
@@ -49,6 +52,7 @@ where
             let end = if middle { left.len() / 2 } else { left.len() };
             left.drain(end.saturating_sub(PART)..end).collect()
         };
+        let slow = Notify::new();
         let one = || async {
             let mut quick = 0;
             while quick <= ENOUGH {
@@ -59,12 +63,22 @@ where
                 let Some(took) = read(part).await else {
                     break;
                 };
-                quick = if took > QUICK { 0 } else { quick + 1 };
+                if took > QUICK {
+                    quick = 0;
+                    slow.notify_one();
+                } else {
+                    quick += 1;
+                }
             }
         };
+        // The second only once the first has found that there is something to do.
         // Of the store's four readers one is with the list, and one is left for
         // everybody else.
-        tokio::join!(one(), one());
+        let second = async {
+            slow.notified().await;
+            one().await;
+        };
+        tokio::join!(one(), second);
         pending::<Infallible>().await
     };
     tokio::select! {
@@ -77,8 +91,6 @@ where
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-
-    use tokio::sync::Notify;
 
     use super::*;
 
@@ -129,7 +141,29 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn what_is_in_memory_is_not_read_ahead() {
         let seen = beside(1_000, |_| QUICK / 2).await;
-        assert_eq!(seen.len(), 2 * (ENOUGH + 1));
+        assert_eq!(seen.len(), 2, "the newest, and some of the middle");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_helps_only_once_the_first_was_slow() {
+        // How many parts are done before the others hang, and how many are begun.
+        for (done, begun) in [(0, 1), (1, 3)] {
+            let count = Mutex::new(0);
+            let list = tokio::time::sleep(SLOW * 10);
+            read(list, threads(1_000).1, |_| {
+                let mut count = count.lock().unwrap();
+                *count += 1;
+                let hangs = *count > done;
+                async move {
+                    if hangs {
+                        pending::<()>().await;
+                    }
+                    Some(QUICK * 2)
+                }
+            })
+            .await;
+            assert_eq!(*count.lock().unwrap(), begun);
+        }
     }
 
     /// The newest threads were used a moment ago, the rest was not.
@@ -157,6 +191,6 @@ mod tests {
         assert_eq!(*count.lock().unwrap(), 0);
         let slow = tokio::time::sleep(SLOW * 10);
         read(slow, threads(100).1, failing).await;
-        assert_eq!(*count.lock().unwrap(), 2, "once for each of the two");
+        assert_eq!(*count.lock().unwrap(), 1);
     }
 }

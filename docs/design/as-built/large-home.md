@@ -106,7 +106,18 @@ numbers are from before commands were left out of a history page (below).
   70 MB in small pieces. With two more that read ahead of it (`talia-shell.md`) the same
   statements took 1.4 s, with one 1.8, with three 1.2; with the database in memory
   0.26 s either way. That is SQLite alone on an invented database. The server
-  itself, a debug build, went from 4.3 to 4.7 s to 2.8 to 2.9.
+  itself as released, rehearsal 72 and then 73, each on its own copy of that database and
+  asked in turns, medians of 6 (list) and 3 (archive) with nothing in memory, and of 10 to 14 in memory:
+
+  | In ms | 72 | 73 |
+  | --- | ---: | ---: |
+  | The list, not in memory | 3,124 | 1,541 |
+  | The list, its newest 256 threads in memory | 2,447 | 1,296 |
+  | The list, in memory | 351 | 417 |
+  | The archive, not in memory | 8,594 | 1,709 |
+  | The archive, in memory | 410 | 429 |
+
+  The loss in memory is why the help now begins with one reader and two parts.
 - The archive of a home with 3,312 threads, half of them archived, took 8.6 to 9.1 s with the
   database not in memory. 5.9 s of it counted the messages of each thread, 243 MB read for 72,000
   numbers. An index of 1.4 MB (`talia-store.md`) makes that 0.3 s and 6 MB; the archive then takes
