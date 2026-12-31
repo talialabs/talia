@@ -4,6 +4,7 @@
 
 mod ahead;
 mod closer;
+pub(in crate::app) mod sized;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -13,10 +14,12 @@ use std::sync::Arc;
 use rune::Image;
 use serde_json::Value;
 use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::pictures::{self, Mark, Media, Named};
 use talia_native_client::requests::Asked;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
+use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 
 use super::drawing::Drawing;
@@ -87,6 +90,10 @@ pub struct Full {
 pub struct Tile {
     asked: bool,
     failed: bool,
+    /// It was not got because its server was not reached.
+    unreached: bool,
+    /// It was asked for once more by itself since the server was last there again.
+    again: bool,
     pub file: Option<Arc<[u8]>>,
     pub full: Option<Full>,
     making: bool,
@@ -96,6 +103,11 @@ impl Tile {
     #[must_use]
     pub fn failed(&self) -> bool {
         self.failed
+    }
+
+    #[must_use]
+    pub fn unreached(&self) -> bool {
+        self.unreached
     }
 }
 
@@ -189,6 +201,8 @@ pub struct Seen {
     coming: Vec<(String, Image)>,
     /// A video's or sound's address that is to be opened now.
     opening: Option<String>,
+    /// A picture that is to go to the clipboard once it is read.
+    copying: Option<Copying>,
     /// How wide the row of a message with pictures is, by [`kept`] and the message's id.
     rooms: HashMap<String, f32>,
     /// What is on the screen of what names or brings pictures (`media::in_sight`).
@@ -206,8 +220,19 @@ pub struct Seen {
     held: HashSet<String>,
     /// What is near the screen with pictures that may not have been asked for.
     near: ahead::Near,
+    /// How many pixels a point has on its screen, the zoom counted in; 0 before that is known.
+    sharp: u32,
     /// Rows are drawn again when it changes.
     version: u64,
+}
+
+/// A picture on its way to the clipboard.
+struct Copying {
+    /// The message that says so.
+    notice: u64,
+    /// When it was first looked at after the press.
+    since: Option<Millis>,
+    image: Option<Image>,
 }
 
 /// A row that is wider has all the room that a picture in it can take.
@@ -224,6 +249,8 @@ struct Written {
     mark: Option<Mark>,
     /// The server's word for the file's state, of the one that is shown.
     revision: Option<String>,
+    /// How large the file's picture is, as the server says: what is here can be a copy.
+    own: Option<(u32, u32)>,
 }
 
 /// The pictures of a tool call: the file it looked at and those it answered with. `fetched` is
@@ -701,6 +728,7 @@ impl Main {
 
     /// Shows the picture `at` and gets what is not here of it and of those beside it.
     pub fn look_at(&mut self, at: usize) {
+        let first = self.gets_shown_first();
         let Some(open) = &mut self.viewer.open else {
             return;
         };
@@ -726,19 +754,30 @@ impl Main {
                 tile.full = None;
             }
         }
+        // Those beside it wait until it is here ([`Self::keep_tile`]).
+        let shown = &open.tiles[at];
+        let read = !matches!(open.entries[at].origin, Origin::Diagram { .. });
+        let alone = read && shown.file.is_none() && !shown.failed;
         let number = open.number;
         let of = open.of.clone();
         let count = open.entries.len();
-        let wanted: Vec<(usize, Origin)> = (at.saturating_sub(NEAR)..count.min(at + NEAR + 1))
+        let near = if alone && first { 0 } else { NEAR };
+        let wanted: Vec<(usize, Origin)> = (at.saturating_sub(near)..count.min(at + near + 1))
             .filter(|index| !open.tiles[*index].asked)
             .map(|index| (index, open.entries[index].origin.clone()))
             // Nothing of a diagram is read.
             .filter(|(_, origin)| !matches!(origin, Origin::Diagram { .. }))
             .collect();
         for (index, origin) in wanted {
-            if let Some(tile) = self.tile(number, index) {
-                tile.asked = true;
+            let Some(tile) = self.tile(number, index) else {
+                return;
+            };
+            // The opened one was on the shelf, and has asked for those beside it.
+            if tile.asked {
+                continue;
             }
+            tile.asked = true;
+            tile.unreached = false;
             self.picture_file(of.as_deref(), origin, move |main, file| {
                 main.keep_tile(number, index, file)
             });
@@ -754,6 +793,7 @@ impl Main {
     }
 
     fn keep_tile(&mut self, number: u64, index: usize, file: Result<Arc<[u8]>, Refusal>) {
+        let is_there = matches!(self.view.connection, Connection::Connected { .. });
         let Some(tile) = self.tile(number, index) else {
             return;
         };
@@ -767,12 +807,50 @@ impl Main {
                     self.make_full(number, index..index + 1);
                 }
             }
-            // Asked again when it is looked at the next time.
+            // Asked again when it is looked at the next time, and when the server is there again.
             Err(refusal) if refusal.tag == NOT_REACHED => {
                 tile.asked = false;
-                tile.failed = true;
+                tile.unreached = true;
+                // A line that died silently is given up long after the server is there again, or
+                // after another took its place.
+                let once_more = is_there && !tile.again;
+                if once_more
+                    && let Some(open) = &self.viewer.open
+                    && open.at == index
+                {
+                    if let Some(tile) = self.tile(number, index) {
+                        tile.again = true;
+                    }
+                    self.look_at(index);
+                }
+                return;
             }
             Err(_) => tile.failed = true,
+        }
+        // Now those beside it.
+        if let Some(open) = &self.viewer.open
+            && open.at == index
+        {
+            self.look_at(index);
+        }
+    }
+
+    /// The server is there again.
+    pub(super) fn viewed_reconnected(&mut self) {
+        if let Some(open) = &mut self.viewer.open {
+            for tile in &mut open.tiles {
+                tile.again = false;
+            }
+        }
+        self.view_again();
+    }
+
+    /// Gets the shown picture again whose server was not reached.
+    pub fn view_again(&mut self) {
+        if let Some(open) = &self.viewer.open
+            && open.tile().unreached
+        {
+            self.look_at(open.at);
         }
     }
 
@@ -1017,8 +1095,11 @@ impl Main {
         if let Some((path, relative)) = self.host_path(beside, &origin)
             && let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned)
         {
-            let of = Key::File(thread.clone(), path.clone());
-            let (file, revision) = self.shelf.get(&of).unzip();
+            // The file itself, got over a quicker line, serves as well as a copy.
+            let whole = Key::File(thread.clone(), path.clone(), 0);
+            let of = self.answer_key(&thread, &path);
+            let kept = self.shelf.get(&of).or_else(|| self.shelf.get(&whole));
+            let (file, revision) = kept.unzip();
             let written = Written {
                 beside: beside.map(str::to_owned),
                 thread,
@@ -1026,6 +1107,7 @@ impl Main {
                 relative,
                 mark: self.view_of(beside).and_then(pictures::written_mark),
                 revision: revision.flatten(),
+                own: None,
             };
             self.seen.files.insert(key.clone(), written);
             // Shown as it was last, until the server says that it is another now.
@@ -1069,7 +1151,10 @@ impl Main {
             return;
         };
         let call = pictures::file_address(&written.thread, &written.path, written.relative);
-        let of = Key::File(written.thread.clone(), written.path.clone());
+        let call = self.in_answer(call);
+        let of = self.answer_key(&written.thread, &written.path);
+        let whole = Key::File(written.thread.clone(), written.path.clone(), 0);
+        let side = self.side_wanted();
         // Not the open thread: that one can be a draft, and this one is opened again after it.
         let kept = self.shelf_of();
         self.call(call, move |main, answer| {
@@ -1080,6 +1165,7 @@ impl Main {
                 Err(refusal) => {
                     if refusal.tag != NOT_REACHED {
                         main.shelf.forget(&of);
+                        main.shelf.forget(&whole);
                     }
                     main.keep_answer(key.clone(), Err(refusal));
                     None
@@ -1100,7 +1186,11 @@ impl Main {
                         Err(_) => {}
                     }
                     if main.shelf_of() == kept {
-                        main.keep_answer(key, file);
+                        let came = file.as_ref().ok().map(Arc::clone);
+                        main.keep_answer(key.clone(), file);
+                        if let Some(came) = came {
+                            main.came_with(&key, side, &came);
+                        }
                     }
                 },
             );
@@ -1113,6 +1203,7 @@ impl Main {
         let revision = answer["fileRevision"].as_str().map(str::to_owned);
         let shown = matches!(self.seen.answers.get(key), Some(Answer::Ready(_)));
         let written = self.seen.files.get_mut(key)?;
+        written.own = attached::own_size(answer);
         if shown && revision.is_some() && written.revision == revision {
             return None;
         }

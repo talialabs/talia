@@ -2153,6 +2153,13 @@ impl Main {
         });
         // A file's page and a pull request's have pictures too.
         self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        let scale = tx.scale();
+        self.every_pane(|main| {
+            main.see_scale(scale);
+            if let Some(image) = main.take_copied(now) {
+                viewer::sized::copy(&image, tx);
+            }
+        });
         self.get_pictures_ahead(now);
         if !tx.window_visible() {
             self.pause_players(true);
@@ -2754,6 +2761,9 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written(!was);
+            if !was && main.viewer().is_some_and(|open| open.pane == main.pane()) {
+                main.viewed_reconnected();
+            }
             main.tend_own_pages();
             if !was {
                 main.own_pages_reconnected();

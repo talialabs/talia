@@ -284,6 +284,7 @@ fn routes(app: &mut App, dark: bool) {
             origin,
             refused: Vec::new(),
             pairs: true,
+            quick: false,
         });
     }
 }

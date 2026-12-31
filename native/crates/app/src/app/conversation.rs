@@ -37,7 +37,7 @@ pub enum Loaded {
     /// Its turn comes, or it is seen before that.
     Waiting,
     Loading,
-    Ready(Picture),
+    Ready(Box<Picture>),
     /// It cannot be got or read.
     Gone,
 }
@@ -65,6 +65,8 @@ pub struct Picture {
     /// Its own width and height.
     pub natural: (f32, f32),
     file: Arc<[u8]>,
+    /// That file has fewer pixels than what was sent.
+    copy: bool,
     /// For its right-click menu, while the pointer or the keys are on it.
     pub copyable: Option<Image>,
 }
@@ -80,6 +82,7 @@ impl Picture {
             moving: None,
             natural,
             file,
+            copy: false,
             copyable: None,
         }
     }
@@ -87,6 +90,12 @@ impl Picture {
     #[must_use]
     pub fn pixels(&self) -> &Pixels {
         moving::shown(self.moving.as_deref(), &self.still)
+    }
+
+    /// Whether the picture that was sent has more pixels than there are here.
+    #[must_use]
+    pub fn is_copy(&self) -> bool {
+        self.copy
     }
 
     /// With its frames, no larger than `most` across and down.
@@ -99,6 +108,10 @@ impl Picture {
     pub(super) fn with_large_frames(self, main: &mut Main) -> Self {
         self.with_frames(main, LARGE)
     }
+}
+
+fn is_copy(file: &File, own: (u32, u32)) -> bool {
+    { file.decoded.as_ref() }.is_some_and(|decoded| attached::is_copy(decoded.natural, own))
 }
 
 fn small(file: &[u8]) -> Option<Decoded> {
@@ -491,7 +504,9 @@ impl Main {
         }
         if let Some(Loaded::Ready(picture)) = ours {
             let key = Key::Attachment(to.clone());
-            self.shelf.put(key, &picture.file, None);
+            if !picture.copy {
+                self.shelf.put(key, &picture.file, None);
+            }
             let ready = Loaded::Ready(picture);
             self.conversation.pictures.insert(to, ready);
             self.conversation.arrived += 1;
@@ -517,23 +532,54 @@ impl Main {
             });
             return;
         }
-        self.call(attached::ask(&id), move |main, answer| {
-            let address = answer.map(|value| attached::address(&value).map(str::to_owned));
+        // How large it is itself is known from the last time.
+        if let Some(own) = self.shape_of(&attached_key(&id))
+            && let Some((file, _)) = self.shelf.get(&Key::Small(id.clone()))
+        {
+            self.get_file(Source::File(file), small, move |main, file| {
+                main.picture_got(&id, file, Some(own));
+            });
+            return;
+        }
+        let call = self.in_room(attached::ask(&id), SMALL);
+        self.call(call, move |main, answer| {
+            let address = answer.map(|value| {
+                let own = attached::own_size(&value);
+                attached::address(&value).map(|address| (address.to_owned(), own))
+            });
             match address {
-                Ok(Some(path)) => {
+                Ok(Some((path, own))) => {
                     main.get_file(Source::Path(path), small, move |main, file| {
                         if let Ok(file) = &file {
                             // Also where another thread is open by now.
-                            let key = Key::Attachment(id.clone());
+                            let key = match own.filter(|own| is_copy(file, *own)) {
+                                Some(_) => Key::Small(id.clone()),
+                                None => Key::Attachment(id.clone()),
+                            };
                             main.shelf.put(key, &file.bytes, None);
                         }
-                        main.picture_answered(&id, file);
+                        main.picture_got(&id, file, own);
                     });
                 }
                 Ok(None) => main.keep_picture(&id, None),
                 Err(refusal) => main.picture_answered(&id, Err(refusal)),
             }
         });
+    }
+
+    /// The same for what may be a copy of one that is `own` large.
+    fn picture_got(&mut self, id: &str, mut file: Result<File, Refusal>, own: Option<(u32, u32)>) {
+        let own = own.filter(|own| file.as_ref().is_ok_and(|file| is_copy(file, *own)));
+        if let (Some(own), Ok(File { decoded, .. })) = (own, &mut file)
+            && let Some(decoded) = decoded
+        {
+            decoded.natural = own;
+        }
+        self.picture_answered(id, file);
+        let here = self.conversation.pictures.get_mut(id);
+        if let Some(Loaded::Ready(picture)) = here {
+            picture.copy = own.is_some();
+        }
     }
 
     fn picture_answered(&mut self, id: &str, file: Result<File, Refusal>) {
@@ -563,7 +609,7 @@ impl Main {
         }
         let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
         let picture = picture.map(|picture| picture.with_frames(self, SMALL.0));
-        let loaded = picture.map_or(Loaded::Gone, Loaded::Ready);
+        let loaded = picture.map_or(Loaded::Gone, |picture| Loaded::Ready(Box::new(picture)));
         self.conversation.pictures.insert(id.to_owned(), loaded);
         self.conversation.arrived += 1;
     }
@@ -586,7 +632,9 @@ impl Main {
         let images = conversation.images.get_or_insert_with(still_pictures);
         for (other, loaded) in &mut conversation.pictures {
             if let Loaded::Ready(picture) = loaded {
-                picture.copyable = (other == id).then(|| images.load(Arc::clone(&picture.file)));
+                // Of a copy the menu gets the file when it is asked to (`media::copyable`).
+                let armed = other == id && !picture.copy;
+                picture.copyable = armed.then(|| images.load(Arc::clone(&picture.file)));
             }
         }
         conversation.arrived += 1;

@@ -658,6 +658,8 @@ struct Command {
     payload: serde_json::Value,
     /// Set while it is under way on the open socket.
     request: Option<RequestId>,
+    /// When it was.
+    sent: Instant,
     deadline: Instant,
     origin: Origin,
     /// Sent again when the socket ended before the answer.
@@ -1219,6 +1221,7 @@ impl Worker {
         }
         let paired_anew = self.gate.open(route);
         self.ways.pairs = capabilities.pairs_directly();
+        self.ways.quick = false;
         self.went_over(tried.as_ref(), tried.is_none());
         if paired_anew {
             self.tell(Event::PairedAnew);
@@ -1767,6 +1770,7 @@ impl Command {
     }
 
     async fn send(&mut self, link: &mut Link) -> Result<(), Ended> {
+        self.sent = Instant::now();
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())
     }

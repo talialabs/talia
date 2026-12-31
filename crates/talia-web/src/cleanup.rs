@@ -7,14 +7,17 @@ use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use talia_app::{Need, ServerOptions};
-use talia_kernel::{EffectError, EffectHandler, EffectRequest, PendingEffect, Reads, cause};
+use talia_kernel::{EffectError, EffectHandler, EffectRequest, Env, PendingEffect, Reads, cause};
 use tokio_util::sync::CancellationToken;
 
+use crate::copies::Making;
 use crate::store;
 
 pub(crate) struct AttachmentCleanup {
     pub reads: Need<dyn Reads>,
     pub options: Need<ServerOptions>,
+    pub env: Need<Env>,
+    pub copies: Making,
 }
 
 #[async_trait]
@@ -53,6 +56,9 @@ impl EffectHandler for AttachmentCleanup {
                 refused = Some(failed("could not remove an attachment", error));
             }
         }
+        // The small copies of those that have gone go too.
+        let now = self.env.get().clock.now_millis();
+        self.copies.sweep(self.options.get(), now);
         refused.map_or(Ok(()), Err)
     }
 }

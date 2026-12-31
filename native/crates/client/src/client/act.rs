@@ -385,6 +385,7 @@ impl Worker {
             method: call.method,
             payload: call.payload,
             request: None,
+            sent: Instant::now(),
             deadline: Instant::now() + call.timeout,
             until: (call.again && call.changes).then(|| SystemTime::now() + call.timeout),
             origin,

@@ -30,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::claims;
 use crate::cleanup::AttachmentCleanup;
+use crate::copies::Making;
 use crate::user_action::UserAction;
 
 /// Provides the [`CommandIntake`].
@@ -65,6 +66,8 @@ impl Feature for IntakeFeature {
         let cleanup = AttachmentCleanup {
             reads: app.needs::<dyn Reads>(),
             options: app.needs::<ServerOptions>(),
+            env: app.needs::<Env>(),
+            copies: Making::default(),
         };
         app.effect("attachment.cleanup", Arc::new(cleanup));
     }

@@ -271,6 +271,7 @@ impl Worker {
             .iter()
             .position(|command| command.request == Some(id))?;
         let command = self.commands.remove(index);
+        self.answered_after(command.sent.elapsed());
         let value = match result {
             Err(refusal) => {
                 self.unsent(command.origin, refusal);

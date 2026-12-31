@@ -8,6 +8,8 @@
 //!   made again beside the window's thread.
 //! - An attachment and a picture of a tool's answer never change. A file of the host can: what is kept
 //!   of it is shown, and the server is asked whether it is that one still (`ask_written`).
+//! - Of a picture from another computer it may be a copy with fewer pixels (`viewer::sized`). It has a
+//!   key of its own, so that nobody who wants the file gets it.
 //! - A picture is asked for when its row is on the screen (`media::in_sight`). The next ones
 //!   above and below follow once those are here (`viewer::ahead`), and one that nobody comes near
 //!   never: a slow line belongs to what is looked at.
@@ -24,10 +26,13 @@ const LARGEST: usize = MOST / 4;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Key {
     Attachment(String),
+    /// A copy of one with fewer pixels ([`super::viewer`]'s `sized`).
+    Small(String),
     /// Of a tool's answer, by its item.
     Output(String, usize),
-    /// Of the host, by the thread it is asked through and its path.
-    File(String, String),
+    /// Of the host as an answer shows it, by the thread it is asked through, its path and the longest
+    /// side it was asked for with, 0 for the file as it is.
+    File(String, String, u32),
 }
 
 struct Kept {

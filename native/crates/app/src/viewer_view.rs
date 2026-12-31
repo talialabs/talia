@@ -8,6 +8,7 @@ use rune::{
     col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::drawing::Drawing;
 use crate::app::notices::Notice;
@@ -37,7 +38,9 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let entry = open.entry();
     let room = Room::of(window);
     let drawn = open.drawn(room);
-    let frame = drawn.map_or(STATE.0.min(room.wide), |drawn| drawn.frame[0]);
+    let coming = || main.viewed_meanwhile().filter(|_| !open.tile().failed());
+    let frame = { drawn.or_else(|| coming().map(|(_, own)| Drawn::fitted(own, room))) }
+        .map_or(STATE.0.min(room.wide), |drawn| drawn.frame[0]);
     let wide = frame.max(BAR.min(room.wide));
     let copied = match &entry.origin {
         Origin::Diagram { source, .. } => code_blocks_view::diagram(look, source, 1.0),
@@ -94,6 +97,7 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         None => bar(main, open).w(wide),
                     })
                     .children(snap_shot(look, main, open).map(|said| said.w(wide)))
+                    .children(unreached(look, main, open).map(|said| said.w(wide)))
                     .child(match (&open.drawing, drawn) {
                         (Some(drawing), Some(drawn)) => col()
                             .key("drawing-stage")
@@ -154,6 +158,41 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
             .child(text(app).font(SMALL).color(look.text))
             .child(text(title).font(SMALL).color(look.muted).wrap())
             .child(data),
+    )
+}
+
+/// Said over what is here of a picture whose file could not be got now.
+fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
+    if !open.tile().unreached() {
+        return None;
+    }
+    let words = format!(
+        "{} is not reached, so the original is not here yet.",
+        main.machine_name()
+    );
+    let again = Button::new("Try again")
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.view_again();
+            }
+        })
+        .key("look-again");
+    let said = text(words).font(SMALL).color(Color::WHITE).wrap();
+    Some(
+        row()
+            .key("not-reached")
+            .role("alert")
+            .gap(12.0)
+            .padding(8.0)
+            .items_center()
+            .radius(12.0)
+            .fill(Color::BLACK.alpha(0.65))
+            .on_press(|_: &mut App| {})
+            .child(said.min_w(0.0).grow(1.0))
+            .child(again),
     )
 }
 
@@ -525,7 +564,26 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
             room,
         )
         .role("alert"),
-        _ => said("Loading image\u{2026}", room).role("status"),
+        _ => match main.viewed_meanwhile() {
+            // As large as the file will be, which takes its place.
+            Some((pixels, own)) => {
+                let [width, height] = Drawn::fitted(own, room).size;
+                let coming = el().key("picture-coming");
+                let coming = if tile.unreached() {
+                    coming.role("img").label(&open.entry().name)
+                } else {
+                    coming.role("status").label("Loading image\u{2026}")
+                };
+                let coming = coming
+                    .size(width, height)
+                    .radius(12.0)
+                    .pixels_fit(pixels, SurfaceFit::Fill);
+                // The stage gets a key of its own.
+                col().child(coming)
+            }
+            None if tile.unreached() => said("The image is not loaded.", room),
+            None => said("Loading image\u{2026}", room).role("status"),
+        },
     }
 }
 

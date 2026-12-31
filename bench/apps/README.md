@@ -115,6 +115,10 @@ in the proportions of real long threads, without a word of them. The words are d
 T3 Code's server writes, and both apps read the same database. Agents are played by `parity/fake-claude`, so nothing is
 sent anywhere and an answer comes at the same speed in both.
 
+From a server on another machine talia's app asks for these pictures with only as many pixels as it draws, and opens the file itself
+when one is pressed (docs/design/as-built/native.md, "Smaller copies"). T3 Code gets every file whole. So in the rows of a far server
+the two do not move the same number of bytes, on purpose.
+
 ### Why the two pictures in sight are of like size
 
 When the thread of pictures opens, two are in sight: the last that was sent and the last that an answer names. Until 27 December 2026

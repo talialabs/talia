@@ -37,6 +37,11 @@ pub enum Act {
         video: bool,
     },
     CopyImage(Image),
+    /// Gets the file of a picture that is shown with fewer pixels, and copies that.
+    CopyWhole {
+        beside: Option<String>,
+        origin: Origin,
+    },
     /// Does something with the picture that is opened over the window.
     Viewed(fn(&mut App, &mut Tx)),
     /// Opens a path of the host in an editor, or in the file manager that shows where it is.
@@ -253,7 +258,13 @@ impl Main {
                 Origin::Named { source, .. } => viewer::kept(beside, source),
                 other => viewer::kept(beside, &viewer::tool_key(other)),
             };
-            if let Some(image) = self.seen().picture(&key) {
+            if self.is_small(beside, origin) {
+                let act = Act::CopyWhole {
+                    beside: beside.map(str::to_owned),
+                    origin: origin.clone(),
+                };
+                add("Copy image", act);
+            } else if let Some(image) = self.seen().picture(&key) {
                 add("Copy image", Act::CopyImage(image.clone()));
             }
         }
@@ -442,6 +453,7 @@ impl Main {
                     }
                 });
             }
+            Act::CopyWhole { beside, origin } => self.copy_whole(beside.as_deref(), origin),
             Act::OpenOutside {
                 path,
                 editor,

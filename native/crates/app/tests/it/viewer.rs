@@ -539,7 +539,7 @@ fn a_rewritten_file_is_asked_for_again_and_got_only_if_it_changed() {
 }
 
 /// Another thread is open for a moment, and then the one from before again.
-fn go_and_come_back(runtime: &mut Runtime<App>) {
+pub(crate) fn go_and_come_back(runtime: &mut Runtime<App>) {
     let there = main_of(runtime).view.clone();
     let mut view = there.clone();
     let mut other = (**view.thread.as_ref().expect("a thread")).clone();

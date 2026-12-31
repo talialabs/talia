@@ -165,6 +165,7 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "projects.writeFile" => &["expected"],
         "agentSessions.importChosen" => &["sessions"],
         "appImport.allowKeys" => &["threadId", "allow"],
+        "assets.createUrl" => &["fit"],
         _ => &[],
     };
     for name in added {
@@ -268,5 +269,14 @@ mod tests {
         keep_added("projects.writeFile", &sent, &mut decoded);
         assert_eq!(decoded["expected"], "d");
         assert_eq!(decoded.get("other"), None);
+
+        let method = "assets.createUrl";
+        let sent = json!({ "resource": { "_tag": "attachment", "attachmentId": "a" },
+            "fit": { "width": 960, "height": 960 } });
+        let schema = super::schema(&format!("rpc:{method}:payload")).expect("a schema");
+        let mut decoded = schema.decode(&sent).expect("a payload");
+        assert_eq!(decoded.get("fit"), None);
+        keep_added(method, &sent, &mut decoded);
+        assert_eq!(decoded, sent);
     }
 }

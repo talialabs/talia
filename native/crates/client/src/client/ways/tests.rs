@@ -72,6 +72,22 @@ async fn it_goes_over_to_a_better_way_only_when_nothing_would_be_cut_off() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn whether_the_line_is_quick_is_found_out_anew_with_each_connection() {
+    let (mut worker, _said) = over_the_second();
+    let quick = |worker: &Worker| {
+        let way = worker.publisher.borrow().way.clone();
+        way.expect("a way").quick
+    };
+    worker.answered_after(Duration::from_millis(3));
+    assert!(quick(&worker));
+    // Its other end is gone, so that it ends at once.
+    let next = landed(OWN).await;
+    drop(worker.stay(next, None).await);
+    assert!(!worker.ways.quick);
+    assert!(!quick(&worker));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_plain_read_holds_no_better_way_up_and_a_message_does() {
     let (mut worker, _said) = over_the_second();
     let (mut link, _server) = link().await;

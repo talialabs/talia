@@ -192,7 +192,7 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
     let shown = room(pressed(one, el()), picture.natural)
         .border(1.0, look.line)
         .pixels_fit(picture.pixels(), SurfaceFit::Fit);
-    copyable(shown, picture)
+    copyable(shown, one, picture)
 }
 
 /// Several share one rounded shape, split by hairlines.
@@ -200,7 +200,7 @@ fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>) -> 
     let tile = |one: &Attached| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
             let shown = pressed(one, el()).pixels_fit(picture.pixels(), SurfaceFit::Fill);
-            copyable(shown, picture)
+            copyable(shown, one, picture)
         }
         other => waiting(look, one, other),
     };
@@ -245,7 +245,15 @@ fn waiting(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
 }
 
 /// Its right-click menu, with "Copy Image".
-fn copyable(shown: El, picture: &Picture) -> El {
+fn copyable(shown: El, one: &Attached, picture: &Picture) -> El {
+    if picture.is_copy() {
+        let (origin, name) = (Origin::Attachment(one.id.clone()), one.name.clone());
+        return shown.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_media_menu(None, &origin, &name, false, false, at);
+            }
+        });
+    }
     match &picture.copyable {
         Some(image) => shown.image_menu(ImageMenu::new(image)),
         None => shown,

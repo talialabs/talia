@@ -583,6 +583,7 @@ fn a_machine_reached_over_the_account_has_no_other_address_by_itself() {
         origin: format!("https://{ANYWHERE}"),
         refused: Vec::new(),
         pairs: false,
+        quick: false,
     });
     settle(&mut runtime);
     // Nothing leads there until the person says so.

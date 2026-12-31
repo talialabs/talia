@@ -22,6 +22,7 @@ use crate::host_media;
 use crate::input::Fields;
 use crate::mime;
 use crate::serve::plain_mime;
+use crate::shrink::Fit;
 use crate::store;
 
 pub(crate) const ROUTE: &str = "/api/assets/";
@@ -73,6 +74,8 @@ pub(crate) struct Claims {
     pub(crate) render_intent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) mcp_app_document_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fit: Option<Fit>,
     expires_at: i64,
 }
 
@@ -268,7 +271,9 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
     let tag = resource.string("_tag")?;
     match tag {
         FAVICON => return favicon(web, payload, &resource).await,
-        MEDIA_FILE | WORKSPACE_FILE | DRAFT_FILE => return file(web, &resource, tag).await,
+        MEDIA_FILE | WORKSPACE_FILE | DRAFT_FILE => {
+            return file(web, &resource, tag, Fit::of(&payload["fit"])).await;
+        }
         TOOL_IMAGE => return tool_image_url(web, &resource).await,
         // Looked for when it is fetched, not now.
         APP_ICON => {
@@ -338,6 +343,7 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         mime_type: mime_type.map(str::to_owned),
         render_intent: app.then(|| MCP_APP.to_owned()),
         mcp_app_document_id: document.map(str::to_owned),
+        fit: dimensions.and_then(|_| Fit::of(&payload["fit"])),
         expires_at,
     })
     .map_err(internal)?;
@@ -422,7 +428,12 @@ fn claims_of(kind: &str) -> Map<String, Value> {
 }
 
 /// A file of the machine: `media-file`, `workspace-file`, `draft-workspace-file`.
-async fn file(web: &Web, resource: &Fields<'_>, tag: &str) -> Result<Value, RpcError> {
+async fn file(
+    web: &Web,
+    resource: &Fields<'_>,
+    tag: &str,
+    fit: Option<Fit>,
+) -> Result<Value, RpcError> {
     let Some(files) = web.files.get() else {
         return Err(RpcError::Die(
             "Files are not served on this server".to_owned(),
@@ -443,6 +454,8 @@ async fn file(web: &Web, resource: &Fields<'_>, tag: &str) -> Result<Value, RpcE
             values.insert("filePath".into(), path.into());
             if download {
                 values.insert("download".into(), true.into());
+            } else if let Some(fit) = fit {
+                values.insert("fit".into(), json!(fit));
             }
             values.insert("device".into(), device.into());
             values.insert("inode".into(), inode.into());
@@ -644,7 +657,8 @@ pub(crate) enum Signed {
     AppIcon(App),
 }
 
-pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
+/// With the room the client has for it, if it is a picture that may be sent smaller.
+pub(crate) async fn signed(web: &Web, token: &str) -> Option<(Signed, Option<Fit>)> {
     let mut parts = token.split('.');
     let payload = parts.next().filter(|p| !p.is_empty())?;
     let signature = parts.next().filter(|p| !p.is_empty())?;
@@ -655,8 +669,9 @@ pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
     if !usable {
         return None;
     }
+    let fit = Fit::of(&claims["fit"]);
     let text = |name: &str| claims[name].as_str().map(str::to_owned);
-    match claims["kind"].as_str()? {
+    let signed = match claims["kind"].as_str()? {
         KIND => serde_json::from_value(claims).ok().map(Signed::Attachment),
         FAVICON => Some(Signed::Favicon(FaviconSource::Workspace {
             root: text("workspaceRoot")?,
@@ -694,5 +709,6 @@ pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
             .ok()
             .map(Signed::AppIcon),
         _ => None,
-    }
+    };
+    Some((signed?, fit))
 }
