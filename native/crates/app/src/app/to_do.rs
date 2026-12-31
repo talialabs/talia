@@ -263,7 +263,7 @@ impl Main {
     }
 
     /// The server has the message `message`, if it is about something to be done.
-    pub(super) fn to_do_taken(&mut self, message: &Outgoing, sequence: i64) {
+    pub(super) fn about_taken(&mut self, message: &Outgoing, sequence: i64) {
         let mut done = self.background.done.iter_mut();
         if let Some(done) = done.find(|done| done.message == message.id) {
             done.sequence = Some(sequence);
@@ -276,7 +276,7 @@ impl Main {
 
     /// A message about something to be done did not arrive, or nobody knows: that waits for the
     /// user as before, with their words in its field, and it is said. False for any other message.
-    pub(super) fn to_do_not_sent(
+    pub(super) fn about_not_sent(
         &mut self,
         thread: &str,
         message: &Outgoing,
@@ -319,9 +319,9 @@ impl Main {
         let request = told.request.clone();
         let pane = self.pane_of(thread);
         if let Some(pane) = pane {
-            self.in_pane(pane, |main| main.to_do_back(told, message, reason, error));
+            self.in_pane(pane, |main| main.about_back(told, message, reason, error));
         } else {
-            self.to_do_back(told, message, reason, error);
+            self.about_back(told, message, reason, error);
         }
         // Said on its card, where that is.
         let on_card = pane.is_some() && self.knows_ask(&request);
@@ -332,7 +332,7 @@ impl Main {
     }
 
     /// What was written stands in its field again, or where that is gone in the message's.
-    fn to_do_back(&mut self, told: Told, message: &Outgoing, reason: &str, error: Option<String>) {
+    fn about_back(&mut self, told: Told, message: &Outgoing, reason: &str, error: Option<String>) {
         let (thread, request) = (told.thread, told.request);
         self.asks.entry(request.clone()).or_insert_with(|| Ask {
             thread: thread.clone(),
