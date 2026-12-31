@@ -81,7 +81,6 @@ fn a_picked_agent_is_prepared_and_added_under_its_name() {
         "prepared": true});
     answer(&mut runtime, number, Ok(prepared));
     assert!(said(&runtime, "v1.3.0"));
-    assert_eq!(held(&runtime), Some(false));
     assert_eq!(words_of(&runtime, Scope::Add, Text::Name), "Goose");
     assert_eq!(
         words_of(&runtime, Scope::Add, Text::Id),
@@ -103,8 +102,10 @@ fn an_agent_that_cannot_be_prepared_says_why_and_stays_to_be_tried_again() {
     let mut runtime = open();
     press(&mut runtime, "registry-add-goose");
     let (number, _) = called(&runtime, PREPARE);
+    assert_eq!(held(&runtime), Some(true));
     answer(&mut runtime, number, Err("No room is left for it."));
     assert!(said(&runtime, "No room is left for it."));
+    assert_eq!(held(&runtime), Some(false), "another can be chosen again");
     assert!(said(&runtime, "Add Goose"));
     press(&mut runtime, "registry-add-goose");
     let (again, _) = called(&runtime, PREPARE);
