@@ -728,6 +728,9 @@ fn row(view: &mut View) -> &mut ThreadRow {
     Arc::make_mut(row.expect("its row"))
 }
 
+/// What of a view is not there yet.
+type Before<'a> = &'a dyn Fn(&mut View);
+
 /// After a restart the thread can be there before the server has said what waits in it: until then
 /// the words are not taken for those of something that is gone.
 #[test]
@@ -750,7 +753,7 @@ fn the_words_are_there_again_after_a_restart() {
         work.active_agent = Some("another".to_owned());
         view.thread = Some(Arc::new(thread));
     };
-    let cases: [(&str, &dyn Fn(&mut View)); 3] = [
+    let cases: [(&str, Before<'_>); 3] = [
         ("no list", &no_list),
         ("an old copy", &old_copy),
         ("a turn runs", &turn_runs),

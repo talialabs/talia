@@ -205,6 +205,7 @@ mod tests {
             words: "Plug in the phone".to_owned(),
             action: None,
             tasks: Vec::new(),
+            marks: Vec::new(),
             since: None,
             marked: None,
         };
