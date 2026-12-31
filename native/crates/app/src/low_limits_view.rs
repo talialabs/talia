@@ -1,7 +1,7 @@
 //! The row at the foot of the thread list while a limit is nearly used up (`SidebarNoticeRow.tsx`,
 //! `SidebarUsageLimitWarning.tsx`).
 
-use rune::{El, el, icon, row, text};
+use rune::{El, col, el, icon, row, text};
 use talia_native_client::limits::{
     Tight, after_reset, duration, share_shown, share_words, shows_used,
 };
@@ -11,7 +11,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
 
-/// Two lines of words, whatever they are: the list above never moves because they change.
+/// Two lines of words, the name and the figure: the list above never moves because they change.
 const HEIGHT: f32 = 36.0;
 
 /// The warning, or its empty room while the pointer is at work in the list (`low_limits::Room`).
@@ -68,30 +68,19 @@ fn warning(app: &App, look: &Look, low: Tight) -> El {
         .hover_fill(look.waiting.alpha(0.06))
         .on_press(crate::limits::open_limits)
         .child(icon(&icons::WARNING, 16.0).color(look.waiting))
-        // Side by side, or one under the other where the list is too narrow for that.
+        // The figure stands under the name, so that both are whole in the narrowest list.
         .child(
-            row()
+            col()
                 .grow(1.0)
                 .min_w(0.0)
-                .flex_wrap()
-                .items_center()
                 .child(
                     text(name.clone())
                         .font(SMALL_MEDIUM)
                         .color(look.title)
-                        .grow(1.0)
-                        .max_w_full()
-                        .pr(8.0)
                         .truncate()
                         .help_when_truncated(name),
                 )
-                .child(
-                    text(detail)
-                        .font(SMALL)
-                        .color(look.muted)
-                        .max_w_full()
-                        .truncate(),
-                ),
+                .child(text(detail).font(SMALL).color(look.muted).truncate()),
         );
     // It has a place of its own at the end, kept free also without the pointer: the figure is what
     // the row is for, and stays to be read while the pointer is on the cross.

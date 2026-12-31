@@ -701,7 +701,8 @@ pub fn either(rest: El, pointed: El, when: Pointed) -> El {
     let (rest, pointed) = match when {
         // What is pressed is the line that has the buttons: it lies on top, seen or not.
         Pointed::Pointer => (
-            at_once(under(rest)).inert().a11y_hidden(),
+            // Around it: what is inert itself does not hear that the pointer is on the row.
+            at_once(under(el().w_full().child(rest.inert()))).a11y_hidden(),
             at_once(over(pointed)),
         ),
         Pointed::Always => (rest.opacity(0.0).inert().a11y_hidden(), pointed),
