@@ -611,6 +611,11 @@ impl Look {
             accent: of("messageAction", "#1b4ed8", "#5b8cff"),
         });
         kit.dark = dark;
+        kit.c.scrim = Color::BLACK.alpha(if dark {
+            values::SCRIM_DARK
+        } else {
+            values::SCRIM
+        });
         if let Some(colors) = theme {
             dress(&mut kit, colors, &contrast);
         }

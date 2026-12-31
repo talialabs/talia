@@ -84,6 +84,7 @@ impl Store {
 
     /// It is saved again. Called with the lock held.
     pub(super) fn is_back(&self, environment_id: &str) {
+        let _ = self.is_not_dropped(environment_id);
         let bytes = bytes_of(&self.removed_file()).ok().flatten();
         let kept = bytes.and_then(|bytes| serde_json::from_slice::<Removed>(&bytes).ok());
         if let Some(mut kept) = kept

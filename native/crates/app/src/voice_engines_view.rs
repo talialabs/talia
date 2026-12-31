@@ -2,18 +2,17 @@
 //! file that is already there (`SpeechModelBrowser`), and a model tried with one's own voice
 //! (`TranscriptionTest`).
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::dictation::{EngineStatus, Model, ModelChange};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Pick, TryPhase};
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
 use crate::settings_page::{setting, switch};
-use crate::voice_device_view::{entry, list};
+use crate::voice_device_view::{choice, choices, select};
 
 /// `UNLOAD_LABELS`, in the order they are offered in.
 const UNLOAD: [(&str, &str); 7] = [
@@ -25,6 +24,10 @@ const UNLOAD: [(&str, &str); 7] = [
     ("min_15", "After 15 minutes"),
     ("hour_1", "After 1 hour"),
 ];
+
+/// The keys of the two selects, and what they are called.
+const HARDWARE: (&str, &str) = ("speech-hardware", "Transcription hardware");
+const UNLOADS: (&str, &str) = ("speech-unload", "Unload model");
 
 fn button(look: &Look, key: &str, words: &str, off: bool, press: fn(&mut Main)) -> El {
     Button::new(words.to_owned())
@@ -41,41 +44,11 @@ fn button(look: &Look, key: &str, words: &str, off: bool, press: fn(&mut Main)) 
         .label(words.to_owned())
 }
 
-/// The button of a list, with what is chosen in it.
-fn choice(look: &Look, main: &Main, pick: Pick, key: &str, name: &str, now: &str) -> El {
-    let open = main.voice_picking() == Some(pick);
-    let off = main.speech_controls_off();
-    let button = row()
-        .key(key.to_owned())
-        .role("button")
-        .label(format!("{name}: {now}"))
-        .expanded(open && !off)
-        .h(32.0)
-        .px(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .items_center()
-        .child(text(now.to_owned()).font(SMALL).color(look.text).nowrap())
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted));
-    if off {
-        return button.disabled(true);
-    }
-    button
-        .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice((!open).then_some(pick));
-            }
-        })
-}
-
 /// An entry of the list of one of the engine's settings.
 fn chosen(look: &Look, change: ModelChange, value: &str, words: &str, now: &str) -> El {
     let chosen = value.to_owned();
     let key = format!("speech-choice:{value}");
-    entry(look, key, words, value == now, move |app: &mut App| {
+    choice(look, key, words, value == now, move |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.pick_voice(None);
             main.change_speech_model(change, &chosen);
@@ -123,15 +96,10 @@ fn hardware(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Vec<El
             let value = format!("gpu:{}", one.id);
             chosen(look, change, &value, &one.name, chosen_now)
         }));
-        layers.extend(list(
-            look,
-            "speech-hardware",
-            "Transcription hardware",
-            entries,
-        ));
+        layers.extend(choices(look, HARDWARE, entries));
     }
-    let name = "Transcription hardware";
-    let control = choice(look, main, Pick::Hardware, "speech-hardware", name, now);
+    let off = main.speech_controls_off();
+    let control = select(look, main, Pick::Hardware, HARDWARE, now, off);
     let about = "Auto uses the environment’s GPU when it has one.";
     setting(look, "Hardware", about, None, vec![control])
 }
@@ -144,21 +112,10 @@ fn unload_after(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Ve
         let entries = UNLOAD.map(|(value, words)| {
             chosen(look, ModelChange::UnloadTimeout, value, words, chosen_now)
         });
-        layers.extend(list(
-            look,
-            "speech-unload",
-            "Unload model",
-            entries.to_vec(),
-        ));
+        layers.extend(choices(look, UNLOADS, entries));
     }
-    let control = choice(
-        look,
-        main,
-        Pick::Unload,
-        "speech-unload",
-        "Unload model",
-        now,
-    );
+    let off = main.speech_controls_off();
+    let control = select(look, main, Pick::Unload, UNLOADS, now, off);
     let about = "Release the model’s memory on the environment after it sits idle.";
     setting(look, "Unload model", about, None, vec![control]).key("speech-unload-row")
 }

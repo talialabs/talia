@@ -89,6 +89,94 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   the project filter, which shows the projects' own icons.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
+## Menus and selects
+
+`menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list
+under it is a `menu` of choices. The app had 93 of the four signs of a menu made by hand (the roles of a list and
+of its rows) in 35 files on 31 December 2026, and no two areas agreed:
+
+| | by hand | the part |
+|---|---|---|
+| height of a row | 28, 30, or what its words and room made of it | 28 |
+| corners, panel and row | 10 or 12, 6 or 7 | 12 and 8 |
+| words | 12 at weight 500, or 13 at 400 | 13 at 400 |
+| what is chosen | a tick at the end or at the start, a ground, a strip, a sign of its own | one of several: a ground. On or off by itself: a tick at the start |
+| the keys | arrows in some, nothing in others | the arrows round, Home, End, first letters, Return, Space |
+| the mark | one of the pointer and another of the keys | one for both |
+| headings, lines between groups | 22 or 24 high; in few | 28 high; `heading`, `separator` |
+| what takes something away | red in one place | `destroys` |
+| what is switched off | a reason in one place | `off` asks for the reason |
+| the keys that do the same | in one place | `keys` |
+
+- The numbers and colours are measured on refurnish's menu and select in a browser: `tests/web/menus.json`, by
+  `tools/parts-video/web-menus.mjs`. Different on purpose: the panel is not of glass, as every
+  popover here, and a select's ring is that of the other parts.
+- It is there at once and gone at once, as in the web app.
+- The place says what a press does, what closes the menu and where the keyboard goes then: in the app
+  `Left::closes_to`, which gives it back to what opened the menu.
+- A menu that takes the keyboard as it opens asks for it in the press, by the app's
+  `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
+  keyboard there, and later nobody knows that any more.
+- Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
+  a list, and a row that opens a second menu, have no part yet.
+- `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
+  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  do not have this look yet.
+
+## Dialogs
+
+The app had 78 cards with the role of a dialog or a question made by hand on 31 December 2026, in
+these forms:
+
+| form | what differed among them | the part |
+|---|---|---|
+| a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
+| a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
+| a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
+| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+
+- `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
+  lowers the numbers. The first six files are moved, the rest follows by area.
+- The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
+  cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
+  keyboard, heard or not: the next space somebody types would press it.
+- What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
+
+  | | heard after |
+  |---|---|
+  | a mouse that moves on the button | 200 ms, when the card is open |
+  | a mouse at rest there, a finger | 500 ms (the system's double click, at most 1 s) |
+  | a key, what reads the screen aloud | at once |
+
+  The web hears all at once. A press that is not heard dims the button for a moment and is never done
+  later. `tests/dialog.rs` measures it.
+- In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
+  place (700 ms, or the system's double click where that is longer). So who pressed too early with a
+  mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
+  early one. A place needs no clock of its own for that.
+- **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
+  700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
+  long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
+  only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
+  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
+- The key of an act is the only one of that name in the window: its guard is kept by it.
+- `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
+  (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
+  act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
+  leave it going on behind, or do nothing until it is over. An error comes into sight where the window
+  is low. `Dialog::plain` is a body with its own room and scrolling,
+  `Dialog::untitled` says the title and does not draw it.
+- What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
+  words, as it can be the name of a thread.
+- A press beside a dialog closes it only where `closes_outside` says so: not where something typed
+  would be lost. A question never.
+- The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
+  `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
+  the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
+  the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
+  dark window and under black chrome.
+
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;

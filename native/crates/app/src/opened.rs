@@ -5,8 +5,8 @@
 
 use rune::{El, Tx};
 
-use crate::app::App;
 use crate::app::comment_help::Field;
+use crate::app::{App, Main};
 use crate::pane_view;
 
 /// `field`, which is, or holds, the element keyed `key`, on a page in a pane: beside another pane
@@ -38,4 +38,19 @@ pub(crate) fn opened_once_in_pane(field: El, which: Field, key: impl Into<String
 pub(crate) fn opened(field: El, key: impl Into<String>) -> El {
     let key = key.into();
     field.on_mount(move |_: &mut App, tx: &mut Tx| tx.focus(key.clone(), false))
+}
+
+/// Gives the keyboard to the row `key` of a menu, in the press that opens it: the keys begin
+/// there. `pane` is the screen whose pane the menu is drawn in, and none for one that is mounted at
+/// the window's root or lies over it.
+///
+/// Every menu that takes the keyboard as it opens is opened through here, not by [`opened`]: a row
+/// shows its mark, and takes Return and Space, only when the keyboard came by keys, and only the
+/// press knows that.
+pub(crate) fn menu_opened(pane: Option<&Main>, tx: &mut Tx, key: &str) {
+    let ring = tx.by_keys();
+    match pane {
+        Some(main) => pane_view::focus_when_shown(main, tx, key, ring),
+        None => tx.focus_when_shown(key, ring),
+    }
 }
