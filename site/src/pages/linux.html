@@ -26,13 +26,13 @@ name: Linux
 <h2>Install it</h2>
 <div>
 <p>On Ubuntu and Debian, these are the packages that may be missing:</p>
-<pre><code>sudo apt install git libvulkan1 mesa-vulkan-drivers \
+<pre><code>sudo apt install curl git libvulkan1 mesa-vulkan-drivers \
   libfontconfig1 libxkbcommon-x11-0 procps</code></pre>
 <p>Then fetch the newest version, unpack it and start it:</p>
 <pre><code>curl -fL https://talialabs.dev/download/linux | tar xz
 ./talia-desktop-linux-x64/talia-desktop</code></pre>
 <p>Keep the folder together, in a place that is yours to write in. The README in it tells how to get an entry in the menu. After that the app says when there is a newer version, and a press restarts into it.</p>
-<p>For HTML files and browser tabs it uses WebKitGTK, if you have it: <code>libwebkit2gtk-4.1-0</code> on Ubuntu and Debian, <code>webkit2gtk4.1</code> on Fedora. Tabs also need <code>bubblewrap</code> and <code>xdg-dbus-proxy</code>.</p>
+<p>For HTML files and browser tabs it can use WebKitGTK, in a sandbox. That takes three packages: <code>libwebkit2gtk-4.1-0</code> (on Fedora <code>webkit2gtk4.1</code>), <code>bubblewrap</code> and <code>xdg-dbus-proxy</code>. Ubuntu 24.04 does not allow the sandbox by itself; the app says so and shows the command that does. Without it, the app draws HTML files itself, and tabs run in the server’s browser.</p>
 </div>
 </section>
 <section class="part">
@@ -60,8 +60,8 @@ name: Linux
 <div>
 <p>Agents can work on a machine that stays on, x64 or arm64, while you use the app on another one or a browser on your phone:</p>
 <pre><code>curl -fsSL https://app.talialabs.dev/get | sh
-talia service install</code></pre>
-<p>The second line has systemd start talia with the machine. The <a href="/docs">docs</a> tell how to connect to it, and what the first line does.</p>
+~/.local/bin/talia service install</code></pre>
+<p>The second line has systemd start talia with the machine. At first only that machine can reach it. On a network you trust, add <code>--lan</code> to the second line; <code>~/.local/bin/talia pair</code> then prints a link and a QR code for the other device. The <a href="https://github.com/talialabs/talia/blob/main/docs/running.md">guide on GitHub</a> has the other ways, and the <a href="/docs">docs</a> say what the first line does.</p>
 </div>
 </section>
 <section class="part">
