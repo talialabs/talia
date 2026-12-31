@@ -110,6 +110,8 @@ pub const TUNNEL_WITHHELD_SAID: &str = "Shown when connected over Talia Connect,
 #[must_use]
 pub fn endpoints(config: &Value) -> Vec<Endpoint> {
     let listed = config["directEndpoints"].as_array().into_iter().flatten();
+    // Those stand in the row of their own switch.
+    let listed = listed.filter(|one| !crate::access::is_account_only(one));
     let mut all: Vec<Endpoint> = Vec::new();
     for one in listed {
         let Some(url) = one["httpBaseUrl"].as_str() else {
@@ -229,6 +231,7 @@ mod tests {
             {"kind": "tailnet", "httpBaseUrl": "http://100.101.1.2:4773/"},
             {"kind": "tailnet", "httpBaseUrl": "https://box.tail1.ts.net/"},
             {"kind": "carrier-pigeon", "httpBaseUrl": "https://elsewhere.example/"},
+            {"kind": "lan", "httpBaseUrl": "http://192.168.7.7:4773/", "accountOnly": true},
             {"kind": "lan", "httpBaseUrl": "http://192.168.1.20:4773"},
         ]});
         let said: Vec<_> = { endpoints(&config).into_iter() }

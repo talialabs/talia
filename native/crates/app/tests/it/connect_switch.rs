@@ -9,7 +9,8 @@ use serde_json::Value;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::connect_switch_scenes::{
-    asked, holds, linked, may_everything, no_place, not_given, says, told, unlinked, unlinked_for,
+    asked, at_home, holds, linked, may_everything, no_place, not_given, says, told, unlinked,
+    unlinked_for,
 };
 use talia_native_client::connect::{Ask, Control, Failure, Heard, LinkStep, Told};
 use talia_native_client::connection::State;
@@ -433,6 +434,69 @@ fn webhooks_are_held_for_a_machine_with_a_tunnel() {
     settle(&mut runtime);
     assert_eq!(holding(&runtime), OFF);
     assert_eq!(held_presses(&runtime), [true, false, true]);
+}
+
+const AT_HOME: &str = "account-devices-at-home";
+
+/// The same as [`holding`] of "Local network access".
+fn let_in(runtime: &Runtime<App>) -> Option<(bool, bool)> {
+    let mut all = runtime.elements().into_iter();
+    let drawn = all.find(|one| one.key.as_deref() == Some(AT_HOME));
+    let row = { main_of(runtime).at_home_row() }.map(|row| (row.on, row.ready));
+    assert_eq!(drawn.map(|one| !one.disabled), row.map(|(_, ready)| ready));
+    row
+}
+
+#[test]
+fn the_devices_of_the_account_are_let_in_at_home_by_a_switch_that_is_off_at_first() {
+    let stage = Stage::new();
+    // A server of before, or one that was told where to listen, does not say it.
+    let mut runtime = page(&stage, &ours(&stage));
+    assert_eq!(let_in(&runtime), None);
+    let state = |on: bool| {
+        let mut state = ours(&stage);
+        state["accountDevicesAtHome"] = Value::from(on);
+        let open = on.then(|| Value::from("http://192.168.1.20:3773"));
+        state["homeAddresses"] = Value::from_iter(open);
+        state
+    };
+    state_is(&mut runtime, &state(false));
+    assert_eq!(let_in(&runtime), OFF);
+    assert!(shows(&runtime, "Nothing encrypts"));
+
+    let presses = |runtime: &Runtime<App>| -> Vec<bool> {
+        let all = at_home(main_of(runtime)).into_iter();
+        all.map(|(_, on)| on).collect()
+    };
+    let answer = |runtime: &mut Runtime<App>, done: Result<Value, Failure>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let (number, _) = *at_home(main).last().expect("a press");
+        let done = done.map(|state| serde_json::from_value(state).expect("a state"));
+        let heard = Heard::Held(done);
+        main.heard(Event::Connect { number, heard });
+        settle(runtime);
+    };
+    press(&mut runtime, AT_HOME);
+    assert_eq!(presses(&runtime), [true]);
+    // One change at a time, of all three.
+    assert_eq!(let_in(&runtime), HELD);
+    assert_eq!(holding(&runtime), Some((false, false)));
+    assert_eq!(switch(&runtime), HELD);
+    answer(&mut runtime, Ok(state(true)));
+    assert_eq!(let_in(&runtime), ON);
+    assert!(shows(&runtime, "192.168.1.20:3773"));
+    assert_eq!(titles(&mut runtime)[0], "Local network access is on");
+
+    // A second press gives back what was there.
+    press(&mut runtime, AT_HOME);
+    answer(&mut runtime, Ok(state(false)));
+    assert_eq!(let_in(&runtime), OFF);
+    assert_eq!(titles(&mut runtime)[0], "Local network access is off");
+    assert_eq!(presses(&runtime), [true, false]);
+    press(&mut runtime, AT_HOME);
+    answer(&mut runtime, Err(no_place()));
+    assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
+    assert_eq!(held_presses(&runtime), Vec::<bool>::new());
 }
 
 #[test]

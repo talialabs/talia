@@ -727,6 +727,10 @@ impl StandIn {
                 for name in ["publishAgentActivity", "holdWebhooksWhileOffline"] {
                     link[name] = body[name].clone();
                 }
+                // Talia's own stays as it is when it is not said.
+                if let Some(on) = body.get("accountDevicesAtHome") {
+                    link["accountDevicesAtHome"] = on.clone();
+                }
                 (200, link.clone())
             }
             ("POST", "/api/connect/unlink") => {

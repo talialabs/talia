@@ -39,6 +39,12 @@ pub struct LinkState {
     /// that knows nothing of it.
     #[serde(default)]
     pub hold_webhooks_while_offline: Option<bool>,
+    /// Whether the devices of the account get to it at home without the tunnel, and where. Only said
+    /// by talia's server, where it can do that.
+    #[serde(default, deserialize_with = "known")]
+    pub account_devices_at_home: Option<bool>,
+    #[serde(default, deserialize_with = "known")]
+    pub home_addresses: Option<Vec<String>>,
     /// The account has let go of it, and the machine knows.
     #[serde(default)]
     pub link_revoked: bool,
@@ -275,6 +281,8 @@ pub struct May {
     pub read: Option<bool>,
     pub write: Option<bool>,
     pub configure: Option<bool>,
+    /// To give others access to it.
+    pub access: Option<bool>,
 }
 
 /// The row "Hold webhooks while offline".
@@ -375,7 +383,8 @@ const HOLDS_NOT: &str =
 const HOLD_AWAY: &str = "No connection to the server: what it has now is not known.";
 const NO_READ: &str = "To edit these settings, pair this connection with both View relay and \
     Manage relay permissions.";
-const NO_WRITE: &str = "Your session does not have permission to manage Talia Connect access.";
+pub(super) const NO_WRITE: &str =
+    "Your session does not have permission to manage Talia Connect access.";
 pub(super) const NO_CONFIGURE: &str =
     "This connection needs the relay configuration permission to configure Talia Connect.";
 const OFFER: &str = "Make this environment available to your other devices through Talia Connect.";
@@ -736,6 +745,7 @@ pub(super) mod tests {
         read: Some(true),
         write: Some(true),
         configure: Some(true),
+        access: Some(true),
     };
 
     fn signed_in() -> SignIn {

@@ -11,7 +11,7 @@ use rune::{Color, El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::access::Secret;
 use talia_native_client::first_run::{Left, Stands, Starts};
-use talia_native_client::network::{self, Endpoint, EndpointKind};
+use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::switch::Switch;
 use talia_native_parts::values;
@@ -24,6 +24,10 @@ use crate::preferences_view::around;
 use crate::settings_page::{card, setting};
 use crate::sign_in_view::{alert, strong, words};
 use crate::updates_view::restarts;
+
+/// With the switch "Local network access" on.
+const AT_HOME_TOO: &str = "Only this machine can connect, and at home the devices of its Talia Connect \
+    account. Restart with a non-loopback host for remote pairing.";
 
 /// The card, if it has anything to say.
 pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
@@ -42,7 +46,12 @@ pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
             );
             rows.push(row.key("reachable").role("group").label("Reachable at"));
         }
-        let access = setting(look, "Network access", exposure.said(), None, Vec::new())
+        let is_open = main.at_home_row().is_some_and(|row| row.on);
+        let said = match exposure {
+            Exposure::ThisMachine if is_open => AT_HOME_TOO,
+            exposure => exposure.said(),
+        };
+        let access = setting(look, "Network access", said, None, Vec::new())
             .key("network-access")
             .role("group")
             .label("Network access")

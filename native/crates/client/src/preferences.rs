@@ -235,6 +235,7 @@ pub const BUILT: &[&str] = &[
     CONNECT_ACCOUNT,
     PHONE,
     "hold-webhooks-while-offline",
+    AT_HOME,
     "connect-device-approval",
     // Environments
     "remote-environments",
@@ -308,6 +309,8 @@ const DETAILS_OPEN_ID: &str = "thread-details-start-open";
 pub const LIVE_WORDS: &str = "voice-live-preview";
 /// Whether a machine is in the person's account.
 pub const TALIA_CONNECT: &str = "talia-connect";
+/// Whether the devices of the account get to a machine at home without the tunnel.
+pub const AT_HOME: &str = "account-devices-at-home";
 /// The person's account itself: signing in to it, and its page.
 pub const CONNECT_ACCOUNT: &str = "talia-connect-account";
 /// Its page, which the web app does not have: there the account opens over the settings.
@@ -388,6 +391,18 @@ fn own() -> &'static [Item] {
                 title: "Talia Connect".to_owned(),
                 page: "access".to_owned(),
                 terms: vec!["managed tunnel cloud other devices remote link account".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: AT_HOME.to_owned(),
+                title: "Local network access".to_owned(),
+                page: "access".to_owned(),
+                terms: vec![
+                    "talia connect lan direct home wifi tailscale tailnet port".to_owned(),
+                    "account devices without the tunnel".to_owned(),
+                ],
                 secondary: false,
                 mac: false,
                 windows: false,

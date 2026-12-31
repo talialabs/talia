@@ -28,6 +28,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-works-dark", |app| works(app, true)),
     ("connect-switch-on", |app| on(app, false)),
     ("connect-switch-on-dark", |app| on(app, true)),
+    ("connect-switch-home-off", |app| home(app, false, false)),
+    ("connect-switch-home-off-dark", |app| home(app, true, false)),
+    ("connect-switch-home-on", |app| home(app, false, true)),
+    ("connect-switch-home-on-dark", |app| home(app, true, true)),
     ("connect-switch-away", |app| away(app, false)),
     ("connect-switch-away-dark", |app| away(app, true)),
     ("connect-switch-full", |app| full(app, false)),
@@ -122,14 +126,14 @@ pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {
     };
     let asked = actions.iter().filter_map(|action| match action {
         Action::Connect {
-            ask: Ask::Hold { .. },
+            ask: Ask::Hold { .. } | Ask::AtHome { .. },
             ..
         } => None,
         Action::Connect { number, ask } => Some((
             *number,
             match ask {
                 Ask::Switch { on, .. } => Some(*on),
-                Ask::State | Ask::Look | Ask::Hold { .. } => None,
+                Ask::State | Ask::Look | Ask::Hold { .. } | Ask::AtHome { .. } => None,
             },
         )),
         _ => None,
@@ -183,6 +187,35 @@ pub fn holds(main: &Main) -> Vec<(u64, bool)> {
         _ => None,
     });
     holds.collect()
+}
+
+/// The same of "Local network access".
+#[must_use]
+pub fn at_home(main: &Main) -> Vec<(u64, bool)> {
+    let Server::Scripted(actions) = &main.server else {
+        return Vec::new();
+    };
+    let presses = actions.iter().filter_map(|action| match action {
+        Action::Connect {
+            number,
+            ask: Ask::AtHome { on },
+        } => Some((*number, *on)),
+        _ => None,
+    });
+    presses.collect()
+}
+
+/// The same as [`linked`], by a server that can let the devices of the account in at home.
+#[must_use]
+pub fn linked_at_home(on: bool) -> Value {
+    let mut state = linked();
+    state["accountDevicesAtHome"] = on.into();
+    state["homeAddresses"] = if on {
+        json!(["http://192.168.1.20:3773", "http://100.101.1.2:3773"])
+    } else {
+        json!([])
+    };
+    state
 }
 
 /// What comes of the last press.
@@ -258,6 +291,12 @@ fn signed_out(app: &mut App, dark: bool) {
 
 fn on(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &linked());
+    connect_scenes::has_tunnels(app, 2, 5);
+}
+
+/// Whether the devices of the account get in at home without the tunnel.
+fn home(app: &mut App, dark: bool, on: bool) {
+    page(app, dark, signed_in(), &linked_at_home(on));
     connect_scenes::has_tunnels(app, 2, 5);
 }
 
