@@ -83,7 +83,7 @@ fn settled_away() -> (Runtime<App>, View, Value) {
     let mut runtime = scene("several");
     let list = main_of(&runtime).view.clone();
     shown(&mut runtime, &list, false);
-    runtime.click("t3/card/row-settle");
+    runtime.click("t3/card/row-buttons/row-settle");
     settle(&mut runtime);
     let (number, command) = settles(&runtime).last().expect("a settle").clone();
     answer(&mut runtime, number, refusal(NOT_REACHED, NOT_CONNECTED));
@@ -183,11 +183,11 @@ fn what_waits_outlives_the_app_and_is_done_once_on_its_own_server() {
     });
     tokio.block_on(b.kill());
     // Pressed until the app has seen that the server is gone.
-    runtime.click("two/card/row-settle");
+    runtime.click("two/card/row-buttons/row-settle");
     until(&mut runtime, "the settle to wait", |runtime| {
         waits(runtime, "two")
     });
-    runtime.click("three/card/row-snooze");
+    runtime.click("three/card/row-buttons/row-snooze");
     settle(&mut runtime);
     choose(&mut runtime, "In 1 hour");
     until(&mut runtime, "the snooze to wait", |runtime| {

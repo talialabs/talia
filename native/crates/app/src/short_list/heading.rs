@@ -20,7 +20,7 @@ use crate::app::App;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Head;
 use crate::look::Look;
-use crate::sidebar::draggable;
+use crate::sidebar::{draggable, line_counts};
 use crate::{group_icon_view, thread_groups_view};
 
 pub(super) const SLOT_WORD: TextStyle = TextStyle::new(HEADING_SIZE, 400.0).lh(HEADING_LINE);
@@ -79,8 +79,8 @@ pub(super) fn section(
         .focusable(true)
         .press_on_return()
         .keyboard_focus_only()
-        .on_press(move |app: &mut App, _: &mut Tx| {
-            if !fixed {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if !fixed && line_counts(app, tx) {
                 app.toggle_section(kind);
             }
         })
@@ -211,7 +211,11 @@ pub(super) fn group(
         .keyboard_focus_only()
         .label(label)
         .expanded(!head.closed)
-        .on_press(move |app: &mut App| app.turn_group(&turned))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if line_counts(app, tx) {
+                app.turn_group(&turned);
+            }
+        })
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, menu.clone())));
         })
@@ -244,7 +248,8 @@ pub(super) fn group(
     let toggle = if alone {
         toggle
     } else {
-        toggle.hover_fill(look.hover)
+        // The line's, so that the count makes way also while the pointer is on the menu's button.
+        toggle.group_fill(look.hover)
     };
     let trigger = thread_groups_view::menu(app, look, part, &head.group).build_trigger(&look.kit);
     let button = row()
