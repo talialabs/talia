@@ -2,7 +2,7 @@
 //! Each takes the page as `V`: a page puts [`button`] among its controls, [`menu`] into the same
 //! tree and [`dialog`] over the window.
 
-use rune::{Align, El, Side, TextEdit, Tx, col, icon, row, text};
+use rune::{Align, Color, El, Side, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::saved_views::view_name_error;
 use talia_native_parts::button::{Button, Size, Variant};

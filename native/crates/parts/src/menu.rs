@@ -11,7 +11,7 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
 
 use crate::Paint;
-use crate::popover::{At, still};
+use crate::popover::{At, EDGE, still};
 use crate::values::{
     CONTROL, CONTROL_HIGH, DIMMED, MENU_GAP, MENU_HEAD_TEXT, MENU_ICON, MENU_ICON_SEEN,
     MENU_KEYS_APART, MENU_PAD, MENU_ROW_HIGH, MENU_ROW_PAD, MENU_RULE_HIGH, MENU_RULE_SIDE,
@@ -35,6 +35,8 @@ pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator
         .focus_group()
         .min_w(MENU_WIDE)
         .max_h(high)
+        // In the web app the line takes room of its own.
+        .padding(EDGE)
         .child(rows)
 }
 

@@ -17,6 +17,9 @@ use crate::values::{CARD, GAP, SMALLER, USUAL, even};
 /// Farther than any window reaches.
 const FAR: f32 = 16_384.0;
 
+/// The line around the panel, which lies inside its box and takes no room by itself.
+pub(crate) const EDGE: f32 = 1.0;
+
 /// The name of the layer what floats is drawn in.
 const LAYER: &str = "floats";
 
@@ -115,7 +118,7 @@ pub(crate) fn still<A: 'static>(paint: Paint, at: At, role: &'static str) -> El 
         .anchored_fit(at.anchor, at.side, at.align, GAP)
         .radius(CARD)
         .fill(paint.raised)
-        .border(1.0, paint.line)
+        .border(EDGE, paint.line)
         .box_shadow(paint.float())
         .hit()
         .preserve_focus_on_press(true)
