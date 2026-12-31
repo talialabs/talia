@@ -137,14 +137,22 @@ fn check(app: &Path, version: &str) -> ExitCode {
 /// A start by the person while an update decides which version runs. It waits for that, and goes on in
 /// this process as the version under the app's name, with what it was given.
 ///
-/// Answers only when that version cannot be started.
-pub fn after_the_update(installed: &Installed, given: Vec<OsString>) -> ExitCode {
+/// `is_seen`: the system shows this start as an app (a Mac's Dock). The new version would come beside it
+/// and get a second icon, so another process waits and this one ends at once.
+///
+/// Else it answers only when that version cannot be started.
+pub fn after_the_update(installed: &Installed, given: Vec<OsString>, is_seen: bool) -> ExitCode {
+    let program = installed.package.program(&installed.app);
+    if is_seen && swap::wait_apart(&program, &given).is_ok() {
+        return ExitCode::SUCCESS;
+    }
     let decided = swap::wait_for_watcher(&installed.app, swap::DECIDES);
     // Not waited for a second time.
     let by_update = (!decided).then_some(swap::STARTED);
-    let error = Command::new(installed.package.program(&installed.app))
+    let error = Command::new(program)
         .args(by_update)
         .args(given)
+        .env_remove(swap::APART)
         .exec();
     eprintln!("talia: the app could not be started after its update: {error}");
     ExitCode::FAILURE

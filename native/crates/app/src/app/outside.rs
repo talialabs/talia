@@ -1599,7 +1599,10 @@ pub fn claim(installed: Option<&Installed>) -> Result<Start, ExitCode> {
     let store = Store::in_home(&crate::home());
     match (claim_in(&store, request, installed, by_update), installed) {
         (Claimed::Runs(start), _) => Ok(start),
-        (Claimed::Waits, Some(installed)) => Err(updater::after_the_update(installed, given)),
+        (Claimed::Waits, Some(installed)) => {
+            let is_seen = cfg!(target_os = "macos") && std::env::var_os(swap::APART).is_none();
+            Err(updater::after_the_update(installed, given, is_seen))
+        }
         (Claimed::Ends(code), _) => Err(code),
         (Claimed::Waits, None) => Err(ExitCode::FAILURE),
     }

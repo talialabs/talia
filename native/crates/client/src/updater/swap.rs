@@ -13,7 +13,8 @@
 //! become the app that runs: the new version would hand over to it and end, and its own files may
 //! still be swapped. So the watcher holds [`WATCHED`] from before the app quits until it has decided,
 //! and a start that is not the watcher's own waits for that ([`is_watched`], [`wait_for_watcher`])
-//! and goes on as the version that lies under the app's name then.
+//! and goes on as the version that lies under the app's name then. On a Mac it does so out of the
+//! Dock's sight ([`wait_apart`]): an app that starts beside another gets a second icon there.
 //!
 //! Where the server is a file of its own beside the app ([`super::pair`]), it is swapped first and
 //! comes back last. So between the two steps it is always the version before that lies under the
@@ -26,6 +27,7 @@
 //!
 //! Removing [`FIRST`] is how the new version says that it runs. It needs no room on a full disk.
 
+use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, Read as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -77,6 +79,10 @@ const MOMENT: Duration = Duration::from_secs(15);
 /// How long another start waits for the watcher: longer than all that it waits for itself.
 pub const DECIDES: Duration = Duration::from_secs(180);
 const LOOK: Duration = Duration::from_millis(50);
+/// How long a Mac may still count an app as running that has ended. It took 0.2 s at most in 90 tries.
+const LEAVES: Duration = Duration::from_secs(3);
+/// In the surroundings of a start that waits for the watcher as a process of its own ([`wait_apart`]).
+pub const APART: &str = "TALIA_WAITS_FOR_UPDATE";
 
 /// Written before the swap, removed when it is settled. As upstream's `desktop-update-install.json`
 /// it says all by itself: an app of `from` that finds it knows that `to` did not hold.
@@ -243,6 +249,44 @@ fn spawn(command: &mut Command) -> io::Result<Child> {
     }
 }
 
+/// Whether macOS counts talia among the apps that run. Not when that cannot be found out.
+fn is_counted() -> bool {
+    let mut ask = alone(Path::new("/usr/bin/lsappinfo"));
+    ask.args(["find", "bundleID=dev.talialabs.talia.native"]);
+    let Ok(mut child) = ask.stdout(Stdio::piped()).spawn() else {
+        return false;
+    };
+    if ends_within(&mut child, LEAVES / 3) != Some(true) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+    }
+    let said = child.stdout.take().and_then(short);
+    said.is_some_and(|said| !said.trim().is_empty())
+}
+
+/// Returns once the app is gone, or after `limit` with false: a second icon is better than no app.
+fn until_gone(is_there: impl Fn() -> bool, limit: Duration) -> bool {
+    let until = Instant::now() + limit;
+    while is_there() {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(LOOK);
+    }
+    true
+}
+
+/// Has another process of the app wait for the watcher, with what this start was given, so that this
+/// one can end. The system counts that one as no app until it is the only one, or it hands over what
+/// it was given and ends.
+///
+/// # Errors
+/// When it cannot be started.
+pub fn wait_apart(program: &Path, given: &[OsString]) -> io::Result<()> {
+    spawn(alone(program).args(given).env(APART, "1")).map(drop)
+}
+
 impl World for Here {
     fn verify(&self, app: &Path, version: &str) -> Result<(), Failure> {
         super::signature::verify(app, version)
@@ -250,6 +294,9 @@ impl World for Here {
 
     fn start(&self, app: &Path) -> io::Result<Child> {
         if cfg!(target_os = "macos") {
+            // One that starts beside another gets an icon of its own in the Dock, and the one that is
+            // kept there stays without its dot.
+            until_gone(is_counted, LEAVES);
             // Through the system, so that it is an app like any other. It waits for the app's end.
             let mut open = alone(Path::new("/usr/bin/open"));
             open.args(["-n", "-W"]).arg(app).args(["--args", STARTED]);
@@ -1403,6 +1450,19 @@ pub(super) mod tests {
         told(&tried.app, &failed);
         std::fs::set_permissions(&folder, rights(0o700)).unwrap();
         assert!(!not_applied(&tried.app, OLD).unwrap().told);
+    }
+
+    #[test]
+    fn the_app_that_was_quit_is_waited_for_and_not_for_ever() {
+        let looks = Cell::new(0);
+        let is_there = || {
+            looks.set(looks.get() + 1);
+            looks.get() < 3
+        };
+        assert!(until_gone(is_there, DECIDES));
+        assert_eq!(looks.get(), 3);
+        // The start comes all the same.
+        assert!(!until_gone(|| true, LOOK * 2));
     }
 
     #[test]

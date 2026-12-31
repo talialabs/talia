@@ -133,6 +133,13 @@ for window in windows ?? [] {
 }
 SWIFT
 swiftc -o "$dir/windows" "$dir/windows.swift" 2>"$out/swift.log"
+swiftc -o "$dir/dock" "$here/scripts/mac-dock.swift" 2>>"$out/swift.log" || { error "the Dock cannot be read"; exit 1; }
+# one_icon <when>: the Dock has talia once, with the dot. A second one outlives later updates and a new start of the Dock.
+one_icon() {
+  "$dir/dock" tiles >"$out/dock-$1.txt"
+  if [ "$(wc -l <"$out/dock-$1.txt" | xargs)" = 1 ] && grep -q ' dot$' "$out/dock-$1.txt"; then note "ok      one icon in the Dock $1"
+  else error "not one icon with its dot in the Dock $1: $(xargs <"$out/dock-$1.txt")"; fi
+}
 window() { "$dir/windows" | awk -v pid="$1" '$1 == pid && $2 == 0 { print $3; exit }'; }
 # The app with a window: the one that watches over an update is the same program.
 runs() { for pid in $(pgrep -f "^$program"); do [ -z "$(window "$pid")" ] || { echo "$pid"; return; }; done; }
@@ -233,10 +240,16 @@ osascript -e 'with timeout of 20 seconds' -e 'tell application "System Events" t
 sleep 2
 picture 1-start
 one=$(runs)
+"$dir/dock" keep || give_up "talia cannot be kept in the Dock"
 
+# Somebody presses the icon while the update is at work, and no app runs.
+"$dir/dock" press "$one" 0.6 >"$out/dock-press.txt" &
+pressed=$!
 put 0.1.0-rehearsal.92 "$dir/92" "Lists scroll again" || error "0.92 was not put there"
 if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else give_up "91 did not replace itself with 92: $(grep '^talia: ' "$out/first.err" | tail -1)"; fi
 sleep 6; picture 2-forward
+wait "$pressed" || give_up "the icon in the Dock was not pressed: $(cat "$out/dock-press.txt")"
+one_icon pressed-during-the-update
 two=$(runs)
 server_goes_on && note "ok      the server went on" || give_up "the server was touched"
 
@@ -264,4 +277,5 @@ three=$(runs)
 put 0.1.0-rehearsal.94 "$dir/94" "Good again"
 if is 0.1.0-rehearsal.94 "$three" 120; then note "ok      92 replaced itself with 94 after that"; else give_up "92 did not replace itself with 94"; fi
 sleep 6; picture 8-after
+one_icon after-the-next-update
 server_goes_on && note "ok      the server went on to the end" || error "the server was touched"

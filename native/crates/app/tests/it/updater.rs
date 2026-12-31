@@ -187,12 +187,13 @@ fn turned_off_nothing_is_looked_for_and_the_about_page_says_why() {
 pub(crate) mod restart {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
+    use std::process::ExitCode;
     use std::time::{Duration, Instant};
 
     use rune::{Env, Key, Shell};
     use talia_native::app::everything::Own;
     use talia_native::app::outside::{Claimed, claim_in};
-    use talia_native::app::updater::{Found, Installed};
+    use talia_native::app::updater::{Found, Installed, after_the_update};
     use talia_native::{SIZE, host_with, scenes};
     use talia_native_client::first_run::{Local, Marker};
     use talia_native_client::outside::Request;
@@ -534,6 +535,43 @@ pub(crate) mod restart {
         std::fs::write(copy.home.path().join("decided"), "").expect("a file");
         assert!(swap::wait_for_watcher(&copy.app, Duration::from_secs(20)));
         assert!(matches!(starts("0.2.0", false), Claimed::Runs(_)));
+    }
+
+    /// A Mac's Dock gave the new version a second icon while the start that waited was still there.
+    #[test]
+    fn a_start_that_the_dock_shows_does_not_stay_while_the_update_decides() {
+        let (mut runtime, copy) = ready();
+        let decides = format!("{WATCHES}while [ ! -e \"$home/decided\" ]; do sleep 0.05; done\n");
+        program(&copy.app, "0.1.0", &decides);
+        ask(&mut runtime);
+        settle(&mut runtime);
+        runtime.click("update-restart");
+        prepared(&mut runtime);
+        runtime.update(talia_native::app::quit);
+        copy.told();
+        let new = copy.home.path().join("new");
+        let waits = format!(
+            "home=$(dirname \"$0\")\necho \"${}:$*\" >\"$home/waits.new\"\n\
+             mv \"$home/waits.new\" \"$home/waits\"\n",
+            swap::APART
+        );
+        program(&new, "0.2.0", &waits);
+        std::fs::rename(new, &copy.app).expect("swapped");
+        let given = vec!["a folder".into()];
+        let ended = after_the_update(&copy.installed("0.2.0"), given, true);
+        assert_eq!(format!("{ended:?}"), format!("{:?}", ExitCode::SUCCESS));
+        // It has ended, and the watcher has not. Another process has what it was given.
+        assert!(swap::is_watched(&copy.app));
+        let waits = copy.home.path().join("waits");
+        let start = Instant::now();
+        while !waits.exists() {
+            assert!(start.elapsed() < Duration::from_secs(20), "nobody waits");
+            std::thread::yield_now();
+        }
+        let waits = std::fs::read_to_string(waits).expect("what it was given");
+        assert_eq!(waits, "1:a folder\n");
+        std::fs::write(copy.home.path().join("decided"), "").expect("a file");
+        assert!(swap::wait_for_watcher(&copy.app, Duration::from_secs(20)));
     }
 
     #[test]
