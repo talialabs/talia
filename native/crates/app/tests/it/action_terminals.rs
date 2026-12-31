@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::Server;
 use talia_native_client::tabs::Content;
-use talia_native_client::{Action, Call};
+use talia_native_client::{Action, Call, News, Refusal};
 
 use crate::terminal::{calls, nothing};
 use crate::window::main_of;
@@ -177,6 +177,63 @@ fn an_action_uses_the_idle_terminal_and_a_new_one_when_all_are_busy() {
     assert_eq!(main_of(&runtime).panes().len(), 2);
     // Nobody but the actions opened or ended a shell of these.
     assert!(calls(&runtime, "terminal.close").is_empty());
+}
+
+/// Tells the last one that follows the list of terminals.
+fn list_says(runtime: &mut Runtime<App>, news: News) {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribeTerminalMetadata" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let number = number.expect("the list is followed");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.heard(talia_native_client::Event::Streamed { number, news });
+    });
+    settle(runtime);
+}
+
+/// On a slow line somebody presses again before the server has said which terminals there are.
+#[test]
+fn quick_presses_before_the_list_comes_share_a_terminal() {
+    let mut runtime = scene("actions");
+    press(&mut runtime, "run-action");
+    let (one, was_there) = last(&runtime);
+    assert!(!was_there);
+    press(&mut runtime, "run-action");
+    assert_eq!(last(&runtime), (one.clone(), true));
+    assert_eq!(ids(&runtime), std::slice::from_ref(&one));
+    // Then the list says what it does.
+    let busy = json!({"type": "snapshot", "terminals": [listed(&one, true)]});
+    list_says(&mut runtime, News::Values(vec![busy]));
+    press(&mut runtime, "run-action");
+    let (two, was_there) = last(&runtime);
+    assert!(!was_there && two != one, "{two}");
+    // Over another connection it is not known any more what the first one does.
+    list_says(&mut runtime, News::Again);
+    press(&mut runtime, "run-action");
+    assert_eq!(last(&runtime), (two, true));
+}
+
+/// Nobody ever hears then whether a command still runs there.
+#[test]
+fn without_a_list_each_press_has_a_terminal_of_its_own() {
+    let mut runtime = scene("actions");
+    press(&mut runtime, "run-action");
+    let (one, _) = last(&runtime);
+    let refused = Refusal {
+        tag: "Forbidden".to_owned(),
+        text: "no".to_owned(),
+    };
+    list_says(&mut runtime, News::Ended(Some(refused)));
+    press(&mut runtime, "run-action");
+    let (two, was_there) = last(&runtime);
+    assert!(!was_there && two != one, "{two}");
 }
 
 #[test]

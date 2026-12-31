@@ -735,13 +735,23 @@ impl Main {
     /// The one in front goes first, then the others as they stand
     /// (`findReusableProjectScriptTerminal`). One without a number belongs to a script, with
     /// surroundings of its own: opened again it would be restarted.
+    ///
+    /// Until the server's list comes, only one that was opened here since: else each of some quick
+    /// presses had a shell of its own. Where the list was refused, what they do is never heard.
     fn idle_terminal(&self) -> Option<String> {
         let thread = self.thread_id()?;
-        if !self.terminal.known {
+        let State {
+            known,
+            withheld,
+            given,
+            ..
+        } = &self.terminal;
+        if !known && *withheld {
             return None;
         }
         let is_idle = |id: &String| {
             wire::number(id).is_some()
+                && (*known || given.contains(&(thread.to_owned(), id.clone())))
                 && !self.is_ending(thread, id)
                 && !self.running_terminals(thread).any(|one| one == id)
         };
