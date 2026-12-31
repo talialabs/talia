@@ -2,7 +2,8 @@
 """Lowers the numbers in crates/app/tests/it/menus_by_hand.txt to what the sources have now.
 
 Counts as `parts_only.rs` does. Never raises one and adds no file: that is done by hand, with a
-reason. `--all` prints what every file has.
+reason. With files named, only theirs are lowered: in a pull request name those you changed, and the
+lines of others do not conflict. `--all` prints what every file has.
 """
 
 import sys
@@ -25,10 +26,11 @@ if sys.argv[1:] == ["--all"]:
             print(file.relative_to(APP / "src").as_posix(), now)
     sys.exit()
 
+only = {name.split("crates/app/src/")[-1] for name in sys.argv[1:]}
 lines = []
 for line in LIST.read_text().splitlines():
     name, most = line.rsplit(" ", 1)
-    now = min(int(most), count(APP / "src" / name))
+    now = min(int(most), count(APP / "src" / name)) if not only or name in only else int(most)
     if now:
         lines.append(f"{name} {now}\n")
 LIST.write_text("".join(lines))

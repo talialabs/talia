@@ -51,11 +51,19 @@ enum Kind {
     Choice(bool),
 }
 
+/// What stands before a row's words.
+#[derive(Clone, Copy)]
+enum Before {
+    Icon(&'static Icon),
+    /// The room of an icon.
+    Room,
+}
+
 /// A row, without its key and what a press does.
 pub struct Row {
     words: String,
     kind: Kind,
-    before: Option<El>,
+    before: Option<Before>,
     detail: Option<String>,
     keys: Option<String>,
     destroys: bool,
@@ -97,16 +105,15 @@ impl Row {
 
     /// Before the words.
     #[must_use]
-    pub fn icon(mut self, paint: Paint, glyph: &'static Icon) -> Self {
-        let ink = self.ink(paint, paint.muted);
-        self.before = Some(icon(glyph, MENU_ICON).color(ink).opacity(MENU_ICON_SEEN));
+    pub fn icon(mut self, glyph: &'static Icon) -> Self {
+        self.before = Some(Before::Icon(glyph));
         self
     }
 
     /// The room of an icon, so that the words stand under those of rows that have one.
     #[must_use]
     pub fn inset(mut self) -> Self {
-        self.before = Some(el().w(MENU_ICON));
+        self.before = Some(Before::Room);
         self
     }
 
@@ -124,7 +131,7 @@ impl Row {
         self
     }
 
-    /// It takes something away: red words. Before [`Row::icon`], which takes their colour.
+    /// It takes something away: its words and its icon are red.
     #[must_use]
     pub fn destroys(mut self) -> Self {
         self.destroys = true;
@@ -150,8 +157,17 @@ impl Row {
     pub fn build(self, paint: Paint) -> El {
         let ink = self.ink(paint, paint.words);
         let [over, held] = paint.grounds();
+        let before = self.before.map(|before| match before {
+            Before::Icon(glyph) => icon(glyph, MENU_ICON)
+                .color(self.ink(paint, paint.muted))
+                .opacity(MENU_ICON_SEEN),
+            Before::Room => el().w(MENU_ICON),
+        });
+        // All that is seen in the row is heard.
+        let ends = self.detail.iter().chain(&self.keys);
+        let said = ends.fold(self.words.clone(), |said, end| format!("{said}, {end}"));
         let line = row()
-            .label(self.words.clone())
+            .label(said)
             .min_h(CONTROL_HIGH)
             .px(MENU_ROW_PAD)
             .py(MENU_ROW_HIGH)
@@ -175,7 +191,7 @@ impl Row {
             .font(font(paint, MENU_TEXT, 400.0))
             .color(ink);
         let line = line
-            .children(self.before)
+            .children(before)
             .child(words.truncate().min_w(0.0).grow(1.0))
             .children(self.detail.map(|detail| {
                 let detail = text(detail).font(font(paint, MENU_TEXT, 400.0));

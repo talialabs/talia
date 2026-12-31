@@ -144,21 +144,16 @@ fn menu_of(paint: Paint, marked: Of, long: bool) -> El {
     };
     let rows = [
         menu::heading(paint, "What to do").key("heading"),
-        one(
-            Of::Action,
-            Row::new("Keep it").icon(paint, glyph).keys("⌘K"),
-        ),
+        one(Of::Action, Row::new("Keep it").icon(glyph).keys("⌘K")),
         Row::new("Snooze")
             .inset()
             .detail("18:00")
             .build(paint)
             .key("detail"),
-        one(Of::Destroys, Row::new(away).destroys().icon(paint, glyph)),
+        one(Of::Destroys, Row::new(away).destroys().icon(glyph)),
         one(
             Of::Off,
-            Row::new("Not now")
-                .icon(paint, glyph)
-                .off("The server is away"),
+            Row::new("Not now").icon(glyph).off("The server is away"),
         ),
         menu::separator(paint).key("line"),
         one(Of::On, Row::check("Wrap lines", true)),

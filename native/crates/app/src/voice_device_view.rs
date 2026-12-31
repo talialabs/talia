@@ -109,10 +109,12 @@ pub(crate) fn choices(
         .label(name.to_owned())
         .w(240.0)
         .closes_to(close, Opener::Window(anchor));
-    [
-        crate::floats::scrim("voice-pick-scrim", anchor, close),
-        list,
-    ]
+    [beside(anchor), list]
+}
+
+/// What closes the open list under `anchor` on a press beside it.
+fn beside(anchor: &'static str) -> El {
+    crate::floats::scrim("voice-pick-scrim", anchor, close)
 }
 
 /// A row of [`choices`].
@@ -160,11 +162,6 @@ pub(crate) fn entry(
 
 /// The open list, under its button, and what closes it on a press beside it.
 pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
-    let scrim = crate::floats::scrim("voice-pick-scrim", anchor, |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.pick_voice(None);
-        }
-    });
     let list = col()
         .key("voice-pick")
         .surface("menu")
@@ -178,13 +175,9 @@ pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .scroll(ScrollSpec::default())
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice(None);
-            }
-        })
+        .closes(close)
         .children(entries);
-    [scrim, list]
+    [beside(anchor), list]
 }
 
 pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {

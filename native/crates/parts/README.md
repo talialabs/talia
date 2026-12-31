@@ -98,10 +98,13 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - It is there at once and gone at once, as in the web app.
 - The place says what a press does, what closes the menu and where the keyboard goes then: in the app
   `Left::closes_to`, which gives it back to what opened the menu.
+- A menu that takes the keyboard as it opens asks for it in the press, by the app's
+  `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
+  keyboard there, and later nobody knows that any more.
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
   a list, and a row that opens a second menu, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/menus-by-hand` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.
 
 ## A new part

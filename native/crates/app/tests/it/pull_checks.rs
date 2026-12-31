@@ -2,6 +2,7 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
+use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
 use talia_native::pull_checks_scenes::{activity, detail};
@@ -151,4 +152,56 @@ fn the_ways_of_merging_are_listed_beside_the_button_and_escape_closes_them() {
     crate::pulls::press(&mut runtime, "pull-method:squash");
     assert!(runtime.find("pull-methods-menu").is_none());
     assert!(says(&runtime, "Merge method: Squash and merge"));
+}
+
+fn held(runtime: &Runtime<App>) -> Option<String> {
+    let held = runtime.elements().into_iter().find(|one| one.focused);
+    held.and_then(|one| one.key)
+}
+
+fn stroke(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+#[test]
+fn a_way_of_merging_is_chosen_with_the_keys_alone() {
+    for press in [Key::Text(" ".to_owned()), Key::Enter] {
+        let mut runtime = scene("pull-checks-rows");
+        // Opened and closed with the mouse, which leaves the keyboard on the button.
+        reach(&mut runtime, "pull-methods");
+        reach(&mut runtime, "pull-methods");
+        for (down, method) in [(false, "Merge"), (true, "Squash and merge")] {
+            runtime.update(|_, tx| tx.focus("pull-methods", false));
+            settle(&mut runtime);
+            stroke(&mut runtime, press.clone());
+            // The keys begin at the one that is chosen, and it takes the next key at once.
+            let at = held(&runtime);
+            assert_eq!(at.as_deref(), Some("pull-method:merge"), "{press:?}");
+            if down {
+                stroke(&mut runtime, Key::Down);
+            }
+            stroke(&mut runtime, press.clone());
+            assert!(!main_of(&runtime).pull_methods_open(), "{press:?}");
+            let said = format!("Merge method: {method}");
+            assert!(says(&runtime, &said), "{press:?}: {method}");
+        }
+    }
+}
+
+#[test]
+fn escape_closes_the_ways_of_merging_also_when_their_button_is_gone() {
+    let mut runtime = scene("pull-checks-rows");
+    reach(&mut runtime, "pull-methods");
+    assert!(main_of(&runtime).pull_methods_open());
+    runtime.update(|app: &mut App, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_pull_tab(Tab::Timeline);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("pull-methods").is_none());
+    stroke(&mut runtime, Key::Escape);
+    assert!(!main_of(&runtime).pull_methods_open());
+    let at = held(&runtime).unwrap_or_default();
+    assert!(!at.starts_with("pull-method"), "the keyboard is at {at}");
 }

@@ -87,7 +87,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
             };
             let id = view.id.clone();
             let key = format!("view:{}", view.name);
-            let row = Row::new(&view.name).icon(look.paint(), sign);
+            let row = Row::new(&view.name).icon(sign);
             row.build(look.paint())
                 .key(key)
                 .on_press(move |app: &mut App| act(app, |main| main.apply_view::<V>(&id)))
@@ -96,7 +96,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
     if !rows.is_empty() {
         rows.push(menu::separator(look.paint()).key("view-rule"));
     }
-    let save = Row::new("Save current view…").icon(look.paint(), &icons::PLUS);
+    let save = Row::new("Save current view…").icon(&icons::PLUS);
     rows.push(
         save.build(look.paint())
             .key("view-save")

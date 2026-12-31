@@ -19,6 +19,7 @@ static DOT: Icon = Icon {
 };
 
 const SIZE: (f32, f32) = (500.0, 700.0);
+const WHY: &str = "The server is away";
 /// The rows the keys go to, from the first to the last.
 const KEYS: [&str; 9] = [
     "plain",
@@ -55,8 +56,12 @@ struct Page {
     open: bool,
     /// More rows than the window has room for.
     many: bool,
+    /// The most the menu takes of the window.
+    high: f32,
     /// How far down what opens it stands.
     down: f32,
+    /// The red row is given its icon before it is red.
+    turned: bool,
     pressed: Vec<&'static str>,
 }
 
@@ -100,16 +105,20 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let mut rows = vec![
         menu::heading(paint, "Heading").key("heading"),
         press(Row::new("Send it"), "plain"),
-        press(Row::new("Open it").icon(paint, &DOT), "icon"),
+        press(Row::new("Open it").icon(&DOT), "icon"),
         press(Row::new("Keep it").keys("K"), "keys"),
         press(Row::new("Snooze").detail("18:00"), "detail"),
         press(
-            Row::new("Take away").destroys().icon(paint, &DOT),
+            if page.turned {
+                Row::new("Take away").icon(&DOT).destroys()
+            } else {
+                Row::new("Take away").destroys().icon(&DOT)
+            },
             "destructive",
         ),
         Row::new("Not now")
-            .icon(paint, &DOT)
-            .off("The server is away")
+            .icon(&DOT)
+            .off(WHY)
             .build(paint)
             .key("off"),
         menu::separator(paint).key("separator"),
@@ -129,7 +138,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         side: Side::Bottom,
         align: Align::Start,
     };
-    let panel = menu::menu::<Page>(paint, at, 640.0, rows)
+    let panel = menu::menu::<Page>(paint, at, page.high, rows)
         .key("panel")
         .label("What to do");
     around
@@ -138,9 +147,13 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
 }
 
 fn window(theme: &str) -> Runtime<Page> {
+    window_of(theme, SIZE)
+}
+
+fn window_of(theme: &str, size: (f32, f32)) -> Runtime<Page> {
     let paint = web()[theme]["paint"].clone();
     let dark = theme == "dark";
-    let spec = AppSpec::new("menu", SIZE, || unreachable!(), view);
+    let spec = AppSpec::new("menu", size, || unreachable!(), view);
     let host = Host::new_with(spec, move || {
         let (ground, words) = (color(&paint["popover"]), color(&paint["foreground"]));
         let mut kit = Kit::from_palette(PaletteSeed {
@@ -158,11 +171,13 @@ fn window(theme: &str) -> Runtime<Page> {
             line: color(&paint["line"]),
             open: true,
             many: false,
+            high: 640.0,
             down: 0.0,
+            turned: false,
             pressed: Vec::new(),
         }
     });
-    let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(dark, 1.0));
     rest(&mut runtime);
     runtime
 }
@@ -358,6 +373,30 @@ fn the_keys_go_round_pass_what_is_off_and_press() {
     assert_eq!(held(&runtime).as_deref(), Some("check"));
     stroke(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.pressed, ["check"]);
+    stroke(&mut runtime, Key::Text(" ".to_owned()));
+    assert_eq!(runtime.state.pressed, ["check", "check"]);
+}
+
+#[test]
+fn a_row_says_all_that_is_seen_in_it() {
+    let runtime = window("light");
+    let said = |key: &str| found(&runtime, key).label;
+    assert_eq!(said("plain").as_deref(), Some("Send it"));
+    assert_eq!(said("keys").as_deref(), Some("Keep it, K"));
+    assert_eq!(said("detail").as_deref(), Some("Snooze, 18:00"));
+}
+
+#[test]
+fn what_takes_away_is_red_whatever_is_said_of_it_first() {
+    let web = web();
+    for theme in ["light", "dark"] {
+        let mut runtime = window(theme);
+        change(&mut runtime, |page| page.turned = true);
+        let (words, signs) = inside(&runtime, "destructive");
+        let should = &web[theme]["destructive"];
+        same(words[0].text_color.expect("ink"), &should["words"], theme);
+        same(signs[0].text_color.expect("ink"), &should["icon"], theme);
+    }
 }
 
 #[test]
@@ -388,6 +427,13 @@ fn what_is_off_is_dimmed_says_why_and_takes_no_mark() {
     let fill = found(&runtime, "off").effective_fill;
     assert!(fill.is_none_or(|fill| fill.a == 0.0));
     assert_ne!(held(&runtime).as_deref(), Some("off"));
+    // Its reason is heard, and seen once the pointer rests there.
+    assert_eq!(off.help.as_deref(), Some(WHY));
+    for _ in 0..120 {
+        runtime.frame(FRAME);
+    }
+    let seen = runtime.help_tooltip().map(|(words, _)| words.to_owned());
+    assert_eq!(seen.as_deref(), Some(WHY));
 }
 
 #[test]
@@ -426,5 +472,38 @@ fn it_stays_inside_the_window_and_scrolls_there() {
         let last = held(&runtime).expect("a row");
         let [_, top, _, tall] = found(&runtime, &last).rect;
         assert!(top >= y && top + tall <= y + high, "{down}: {last}");
+    }
+}
+
+#[test]
+fn it_is_no_higher_than_it_may_be_and_scrolls_there() {
+    let mut runtime = window("light");
+    let whole = found(&runtime, "panel").rect[3];
+    assert!(whole < 640.0, "no higher than its rows: {whole}");
+    change(&mut runtime, |page| page.high = 120.0);
+    let [_, y, _, high] = found(&runtime, "panel").rect;
+    assert!((high - 120.0).abs() < 0.02, "{high}");
+    runtime.update(|_, tx| tx.focus("radio.not", true));
+    rest(&mut runtime);
+    let [_, top, _, tall] = found(&runtime, "radio.not").rect;
+    assert!(
+        top >= y && top + tall <= y + high,
+        "{top} in {y} and {high}"
+    );
+}
+
+#[test]
+fn it_stays_inside_a_narrow_window() {
+    const NARROW: f32 = 180.0;
+    let runtime = window_of("light", (NARROW, SIZE.1));
+    let [x, _, wide, _] = found(&runtime, "panel").rect;
+    assert!(x >= 0.0 && x + wide <= NARROW, "{x}, {wide} wide");
+    for key in KEYS {
+        let [left, _, across, _] = found(&runtime, key).rect;
+        assert!(left >= x && left + across <= x + wide, "{key}");
+        for end in inside(&runtime, key).0 {
+            let right = end.rect[0] + end.rect[2];
+            assert!(right <= left + across, "{key}: {:?}", end.text);
+        }
     }
 }

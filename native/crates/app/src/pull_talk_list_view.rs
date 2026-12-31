@@ -15,7 +15,7 @@ use crate::app::{App, Main};
 use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::left::{Left as _, Opener};
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::opened::opened_in_pane;
+use crate::opened::menu_opened;
 use crate::{icons, pane_view, pull_talk_view};
 
 const FILTER: &str = "pull-talk-filter";
@@ -127,7 +127,14 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
         .variant(Variant::Ghost)
         .size(Size::Xs)
         .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::toggle_pull_talk_menu))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            act(app, |main| {
+                main.toggle_pull_talk_menu();
+                if main.pull_talk_menu() {
+                    menu_opened(Some(main), tx, BOTS);
+                }
+            });
+        })
         .key(FILTER)
         .label("Filter comments")
         .opens_list(main.pull_talk_menu(), "pull-talk-menu", |app: &mut App| {
@@ -205,11 +212,7 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
         side: Side::Bottom,
         align: Align::End,
     };
-    let rows = [
-        menu::heading(look.paint(), "Show"),
-        opened_in_pane(bots, BOTS),
-        resolved,
-    ];
+    let rows = [menu::heading(look.paint(), "Show"), bots, resolved];
     let list = menu::menu::<App>(look.paint(), at, 200.0, rows)
         .key("pull-talk-menu")
         .label("Filter comments")
