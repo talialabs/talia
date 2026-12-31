@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
-use talia_app::{Feature, Registry, RpcRequest, ViaTunnel};
+use talia_app::{Feature, Registry, RpcRequest, ViaHome, ViaTunnel};
 use talia_auth::{ConnectDevice, ConnectOutage};
 use talia_prims::DateTimeUtc;
 use tokio::sync::mpsc::unbounded_channel;
@@ -257,7 +257,7 @@ async fn clients(server: &Server, owner: &SignedIn) -> Value {
     first["payload"]["clientSessions"].clone()
 }
 
-fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
+pub fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
     let mut form = format!(
         "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={token}\
          &subject_token_type=urn:ietf:params:oauth:token-type:access_token\
@@ -276,6 +276,24 @@ fn asks(token: &str, proof: &str, is_outage: bool) -> Request<Body> {
 fn time(minutes: i64) -> String {
     let time = DateTimeUtc::from_millis(START + minutes * 60_000);
     time.unwrap().format_iso()
+}
+
+/// The port for the devices of the account, when the tunnel's name cannot be asked for a new session.
+#[tokio::test]
+async fn it_goes_on_at_home_too_while_the_service_is_out() {
+    let stage = Stage::new().await;
+    let (_, token) = stage.gets_in().await;
+    let ask = || {
+        let mut request = asks(&token, &stage.proof(&stage.phone), true);
+        request.extensions_mut().insert(ViaHome);
+        stage.server.send(request)
+    };
+    let answer = ask().await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let answer: Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(answer["token_type"], "DPoP");
+    stage.is_out(false);
+    assert_ne!(ask().await.status, 200);
 }
 
 #[tokio::test]
@@ -783,6 +801,58 @@ async fn false_requests_ask_nobody_and_lock_nobody_out() {
     assert_eq!(stage.shown(&owner, &session).await, Some(time(DAY)));
 }
 
+/// Calls that can give somebody access, or leave a webhook behind.
+pub fn that_let_in() -> Vec<(&'static str, Value)> {
+    vec![
+        ("guestShare.create", json!({})),
+        ("peerLinks.pairClient", json!({})),
+        ("peerLinks.pairLink", json!({ "access": "read-only" })),
+        ("peerLinks.link", json!({})),
+        ("peerLinks.answerRequest", json!({})),
+        (
+            "server.updateSettings",
+            json!({ "patch": { "requireConnectDeviceApproval": false } }),
+        ),
+        (
+            "scheduledTasks.upsert",
+            json!({ "id": "one", "schedule": { "type": "webhook" } }),
+        ),
+        ("scheduledTasks.rotateWebhookToken", json!({ "id": "one" })),
+        // It can be a webhook's.
+        (
+            "scheduledTasks.setEnabled",
+            json!({ "id": "one", "enabled": true }),
+        ),
+    ]
+}
+
+/// Some that are much like them and do not.
+pub fn that_do_not() -> Vec<(&'static str, Value)> {
+    vec![
+        ("server.updateSettings", json!({ "patch": {} })),
+        ("peerLinks.unlink", json!({})),
+        ("peerLinks.list", json!({})),
+        (
+            "scheduledTasks.upsert",
+            json!({ "schedule": { "type": "interval", "everyMs": 3_600_000 } }),
+        ),
+        (
+            "scheduledTasks.upsert",
+            json!({ "schedule": { "type": "fixed_time", "timeOfDay": "02:30" } }),
+        ),
+        (
+            "scheduledTasks.upsert",
+            json!({ "schedule": { "type": "once", "runAt": "2027-01-01T09:00:00.000Z" } }),
+        ),
+        (
+            "scheduledTasks.setEnabled",
+            json!({ "id": "one", "enabled": false }),
+        ),
+        ("scheduledTasks.runNow", json!({ "id": "one" })),
+        ("scheduledTasks.delete", json!({ "id": "one" })),
+    ]
+}
+
 /// Whatever would let somebody in for longer than the day.
 #[tokio::test]
 async fn it_gives_nobody_access_and_can_take_it_away() {
@@ -796,27 +866,7 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
             "access:read access:write orchestration:read orchestration:operate settings:write";
         socket.scopes = scopes.split(' ').map(str::to_owned).collect();
         let access = json!({ "access": "read-only" });
-        let calls = [
-            ("guestShare.create", json!({})),
-            ("peerLinks.pairClient", json!({})),
-            ("peerLinks.pairLink", access.clone()),
-            ("peerLinks.link", json!({})),
-            ("peerLinks.answerRequest", json!({})),
-            (
-                "server.updateSettings",
-                json!({ "patch": { "requireConnectDeviceApproval": false } }),
-            ),
-            (
-                "scheduledTasks.upsert",
-                json!({ "id": "one", "schedule": { "type": "webhook" } }),
-            ),
-            ("scheduledTasks.rotateWebhookToken", json!({ "id": "one" })),
-            // It can be a webhook's.
-            (
-                "scheduledTasks.setEnabled",
-                json!({ "id": "one", "enabled": true }),
-            ),
-        ];
+        let calls = that_let_in();
         let may = |method: &str, payload: &Value| {
             let may = stage.server.sessions.authorize(&socket, method, payload);
             may.map_err(|error| format!("{error:?}"))
@@ -854,30 +904,7 @@ async fn it_gives_nobody_access_and_can_take_it_away() {
                 "{refused}"
             );
         }
-        let others = [
-            ("server.updateSettings", json!({ "patch": {} })),
-            ("peerLinks.unlink", json!({})),
-            ("peerLinks.list", json!({})),
-            (
-                "scheduledTasks.upsert",
-                json!({ "schedule": { "type": "interval", "everyMs": 3_600_000 } }),
-            ),
-            (
-                "scheduledTasks.upsert",
-                json!({ "schedule": { "type": "fixed_time", "timeOfDay": "02:30" } }),
-            ),
-            (
-                "scheduledTasks.upsert",
-                json!({ "schedule": { "type": "once", "runAt": "2027-01-01T09:00:00.000Z" } }),
-            ),
-            (
-                "scheduledTasks.setEnabled",
-                json!({ "id": "one", "enabled": false }),
-            ),
-            ("scheduledTasks.runNow", json!({ "id": "one" })),
-            ("scheduledTasks.delete", json!({ "id": "one" })),
-        ];
-        for (method, payload) in &others {
+        for (method, payload) in &that_do_not() {
             assert_eq!(may(method, payload), Ok(()), "{method}");
         }
         let body = json!({ "sessionId": owner.id });

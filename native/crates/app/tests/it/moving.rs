@@ -11,7 +11,7 @@ use talia_native_client::attached::{File, Source};
 use talia_native_client::send::Picture;
 use talia_native_client::{Action, Event};
 
-use crate::{scene_in, scene_timed, settle};
+use crate::{rests, scene_in, scene_timed, settle};
 
 /// How long each frame of [`gif`] stands.
 const STANDS: Duration = Duration::from_millis(50);
@@ -154,11 +154,13 @@ fn a_files_picture_moves_by_itself_and_not_under_the_settings() {
         runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
         news
     };
+    let formulas = rune_kit::math::Client::default();
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_surface(Surface::File("shots/buoy.gif".to_owned()));
     drawn(&mut runtime);
+    formulas.changed();
     drawn(&mut runtime);
-    assert!(!news(&mut runtime), "something else is new");
+    assert!(rests(&mut runtime, &formulas), "something else is new");
     let main = runtime.state.main_mut().expect("the main screen");
     main.keep_file_picture_of("shots/buoy.gif", &gif(64, 3));
     let start = Instant::now();

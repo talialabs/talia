@@ -613,6 +613,7 @@ fn found(origin: &str) -> Found {
         origin: origin.to_owned(),
         tailscale: false,
         held: false,
+        account_only: false,
     }
 }
 
@@ -666,6 +667,40 @@ async fn without_the_account_nobody_wakes_for_what_is_in_doubt() {
     worker.gate.open(route(FARTHER));
     worker.went_over(Some(&Tried::default()), false);
     assert_eq!(worker.ways.when(), None);
+}
+
+/// Paired while the machine let everybody in there who is paired.
+#[tokio::test]
+async fn a_pairing_from_before_is_not_used_where_the_account_alone_opens_the_address() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    let mut worker = with_one_from_before();
+    let told = Arc::make_mut(&mut worker.ways.told);
+    (told.from_before, told.paired) = (false, vec![found(OWN)]);
+    worker.ways.direct = vec![Direct {
+        found: found(OWN),
+        link: "made-up".to_owned(),
+        token: "made-up".into(),
+        expires_at: 0,
+        sure: true,
+    }];
+    let account = Route::over_connect(ACCOUNT, machine);
+    worker.gate = Gate::by(account.clone(), Vec::new(), Trust::default());
+    worker.change_ways(vec![account.clone()]);
+    worker.gate.open(account);
+    let by_account = |worker: &Worker| {
+        let mut ways = worker.gate.routes().iter();
+        let way = ways.find(|way| way.saved() == OWN).expect("the address");
+        way.is_opened_by_account()
+    };
+    assert!(!by_account(&worker));
+    for account_only in [true, false] {
+        let told = json!([{"httpBaseUrl": OWN, "kind": "lan", "accountOnly": account_only}]);
+        let mut events = [json!({"type": "snapshot", "config": {"directEndpoints": told}})];
+        worker.hear_addresses(&mut events);
+        assert_eq!(by_account(&worker), account_only);
+        // It is kept, for when the machine lets it in there again.
+        assert!(worker.ways.told.is_paired(OWN));
+    }
 }
 
 /// The way over the account is another one since.

@@ -28,6 +28,28 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-works-dark", |app| works(app, true)),
     ("connect-switch-on", |app| on(app, false)),
     ("connect-switch-on-dark", |app| on(app, true)),
+    ("connect-switch-home-off", |app| home(app, false, false)),
+    ("connect-switch-home-off-dark", |app| home(app, true, false)),
+    ("connect-switch-home-on", |app| home(app, false, true)),
+    ("connect-switch-home-on-dark", |app| home(app, true, true)),
+    ("connect-switch-loopback", |app| {
+        loopback(app, false, &unlinked())
+    }),
+    ("connect-switch-loopback-dark", |app| {
+        loopback(app, true, &unlinked());
+    }),
+    ("connect-switch-loopback-on", |app| {
+        loopback(app, false, &linked_at_home(true));
+    }),
+    ("connect-switch-loopback-on-dark", |app| {
+        loopback(app, true, &linked_at_home(true));
+    }),
+    ("connect-switch-loopback-unsure", |app| {
+        loopback(app, false, &Value::Null);
+    }),
+    ("connect-switch-loopback-unsure-dark", |app| {
+        loopback(app, true, &Value::Null);
+    }),
     ("connect-switch-away", |app| away(app, false)),
     ("connect-switch-away-dark", |app| away(app, true)),
     ("connect-switch-full", |app| full(app, false)),
@@ -122,14 +144,14 @@ pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {
     };
     let asked = actions.iter().filter_map(|action| match action {
         Action::Connect {
-            ask: Ask::Hold { .. },
+            ask: Ask::Hold { .. } | Ask::AtHome { .. },
             ..
         } => None,
         Action::Connect { number, ask } => Some((
             *number,
             match ask {
                 Ask::Switch { on, .. } => Some(*on),
-                Ask::State | Ask::Look | Ask::Hold { .. } => None,
+                Ask::State | Ask::Look | Ask::Hold { .. } | Ask::AtHome { .. } => None,
             },
         )),
         _ => None,
@@ -150,7 +172,7 @@ pub fn says_over(main: &mut Main, state: &Value, is_sure: bool) {
     let state = state.heard(is_sure);
     let asks = asked(main).into_iter().rev();
     if let Some((number, _)) = asks.into_iter().find(|(_, switch)| switch.is_none()) {
-        let heard = Heard::State(Known::Read(state));
+        let heard = Heard::State(Known::Read(Box::new(state)));
         main.heard(Event::Connect { number, heard });
     }
 }
@@ -183,6 +205,35 @@ pub fn holds(main: &Main) -> Vec<(u64, bool)> {
         _ => None,
     });
     holds.collect()
+}
+
+/// The same of "Local network access".
+#[must_use]
+pub fn at_home(main: &Main) -> Vec<(u64, bool)> {
+    let Server::Scripted(actions) = &main.server else {
+        return Vec::new();
+    };
+    let presses = actions.iter().filter_map(|action| match action {
+        Action::Connect {
+            number,
+            ask: Ask::AtHome { on },
+        } => Some((*number, *on)),
+        _ => None,
+    });
+    presses.collect()
+}
+
+/// The same as [`linked`], by a server that can let the devices of the account in at home.
+#[must_use]
+pub fn linked_at_home(on: bool) -> Value {
+    let mut state = linked();
+    state["accountDevicesAtHome"] = on.into();
+    state["homeAddresses"] = if on {
+        json!(["http://192.168.1.20:3773", "http://100.101.1.2:3773"])
+    } else {
+        json!([])
+    };
+    state
 }
 
 /// What comes of the last press.
@@ -259,6 +310,29 @@ fn signed_out(app: &mut App, dark: bool) {
 fn on(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &linked());
     connect_scenes::has_tunnels(app, 2, 5);
+}
+
+/// Whether the devices of the account get in at home without the tunnel.
+fn home(app: &mut App, dark: bool, on: bool) {
+    page(app, dark, signed_in(), &linked_at_home(on));
+    connect_scenes::has_tunnels(app, 2, 5);
+}
+
+/// A server that listens on this computer alone, and what it says of the port at home. Null: it has
+/// not answered.
+fn loopback(app: &mut App, dark: bool, state: &Value) {
+    access_scenes::open(app, dark, "http://127.0.0.1:4773");
+    app.connect.shows(signed_in());
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.set_config(&settings_scenes::config(46));
+        requires(main, false);
+        main.access_event(&snapshot(&[], &[]));
+        main.ask_connect_state(now);
+        if !state.is_null() {
+            says(main, state);
+        }
+    }
 }
 
 /// The account has all the machines that it may have, and nobody has pressed yet.

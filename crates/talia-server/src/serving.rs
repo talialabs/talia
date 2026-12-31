@@ -41,7 +41,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::deadline;
-use crate::private_network::{PrivateOnly, Rule};
+use crate::private_network::{self, PrivateOnly, Rule};
 
 /// Node's `headersTimeout`: a connection that has not sent a whole request head
 /// by then is closed.
@@ -217,9 +217,17 @@ struct Watched {
     stalled: Option<Alarm>,
     /// A guest's pass has ended while nothing comes and nothing goes.
     ended: Option<Alarm>,
+    /// The port it came to is shut, for one that can be: also a socket ends then, which the server of
+    /// the requests knows no more.
+    shut: Option<Alarm>,
 }
 
 impl Watched {
+    /// Whether its port is shut. Whoever asks is woken when that comes.
+    fn is_shut(&mut self, cx: &mut Context<'_>) -> bool {
+        { self.shut.as_mut() }.is_some_and(|shut| shut.as_mut().poll(cx).is_ready())
+    }
+
     fn progress(
         &mut self,
         cx: &mut Context<'_>,
@@ -257,6 +265,9 @@ impl AsyncRead for Watched {
         cx: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
+        if self.is_shut(cx) {
+            return Poll::Ready(Err(io::ErrorKind::ConnectionAborted.into()));
+        }
         let read = Pin::new(&mut self.stream).poll_read(cx, buffer);
         let guest = self.standing.guest_ended().filter(|_| read.is_pending());
         let Some(guest) = guest else {
@@ -279,6 +290,9 @@ impl AsyncWrite for Watched {
         cx: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
+        if self.is_shut(cx) {
+            return Poll::Ready(Err(io::ErrorKind::ConnectionAborted.into()));
+        }
         let written = Pin::new(&mut self.stream).poll_write(cx, bytes);
         self.progress(cx, written)
     }
@@ -288,6 +302,9 @@ impl AsyncWrite for Watched {
         cx: &mut Context<'_>,
         bytes: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
+        if self.is_shut(cx) {
+            return Poll::Ready(Err(io::ErrorKind::ConnectionAborted.into()));
+        }
         let written = Pin::new(&mut self.stream).poll_write_vectored(cx, bytes);
         self.progress(cx, written)
     }
@@ -318,14 +335,33 @@ pub(crate) fn start(
         Some(rule) => {
             tracing::info!("connections from outside the local network and the tailnet are closed");
             let socket = PrivateOnly::new(socket, Arc::clone(&clock), rule);
-            tokio::spawn(accept(socket, app, capacity, clock))
+            tokio::spawn(accept(socket, app, capacity, clock, None))
         }
-        None => tokio::spawn(accept(socket, app, capacity, clock)),
+        None => tokio::spawn(accept(socket, app, capacity, clock, None)),
     }
 }
 
-async fn accept<L>(mut listener: L, app: Router, capacity: Capacity, clock: Arc<dyn Clock>)
-where
+/// The same for a port that can be shut again (`crate::home`), within the private network: once
+/// `shut` nobody is taken in, and every connection that came to it ends, sockets too.
+pub(crate) fn start_until(
+    shut: CancellationToken,
+    socket: TcpListener,
+    app: Router,
+    capacity: Capacity,
+    clock: Arc<dyn Clock>,
+) {
+    let socket = PrivateOnly::new(socket, Arc::clone(&clock), private_network::accepts);
+    let taken = accept(socket, app, capacity, clock, Some(shut.clone()));
+    tokio::spawn(shut.run_until_cancelled_owned(taken));
+}
+
+async fn accept<L>(
+    mut listener: L,
+    app: Router,
+    capacity: Capacity,
+    clock: Arc<dyn Clock>,
+    shut: Option<CancellationToken>,
+) where
     L: Listener<Io = TcpStream, Addr = SocketAddr>,
 {
     let places = Places::new(capacity);
@@ -340,8 +376,9 @@ where
             place: Mutex::new(Some(place)),
             pauses: AtomicBool::new(false),
         };
-        let app = app.clone();
-        tokio::spawn(connection(stream, peer, app, standing, Arc::clone(&clock)));
+        let (app, clock) = (app.clone(), Arc::clone(&clock));
+        let served = connection(stream, peer, app, standing, clock, shut.clone());
+        tokio::spawn(served);
     }
 }
 
@@ -373,6 +410,7 @@ async fn connection(
     app: Router,
     standing: Standing,
     clock: Arc<dyn Clock>,
+    shut: Option<CancellationToken>,
 ) {
     // Node's servers send small writes at once; held back, each would wait for
     // the answer to the one before it. A socket that refuses is served as is.
@@ -404,22 +442,29 @@ async fn connection(
         .header_read_timeout(NEXT_HEAD)
         .max_buf_size(BUFFER);
     let silent = clock.sleep(first_head);
+    let ends = shut.clone().unwrap_or_default();
     let stream = Watched {
         stream,
         standing,
         clock,
         stalled: None,
         ended: None,
+        shut: shut.map(|shut| -> Alarm { Box::pin(shut.cancelled_owned()) }),
     };
     let served = http
         .serve_connection(TokioIo::new(stream), service)
         .with_upgrades();
     let mut served = std::pin::pin!(served);
-    let ended = tokio::select! {
-        ended = &mut served => ended,
-        () = heard.notified() => served.await,
-        // Dropping the connection closes it.
-        () = silent => return,
+    let served = async {
+        tokio::select! {
+            ended = &mut served => Some(ended),
+            () = heard.notified() => Some(served.await),
+            () = silent => None,
+        }
+    };
+    // Dropping the connection closes it, with the request that it is at.
+    let Some(Some(ended)) = ends.run_until_cancelled(served).await else {
+        return;
     };
     if let Err(error) = ended {
         tracing::debug!(%peer, %error, "a connection ended");

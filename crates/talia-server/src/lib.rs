@@ -12,6 +12,7 @@ mod features;
 mod front;
 pub mod help;
 pub mod hints;
+mod home;
 pub mod launcher;
 pub mod listing;
 pub mod logfile;
