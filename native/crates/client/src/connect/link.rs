@@ -223,6 +223,8 @@ const NOT_OVER_TAILSCALE: &str = "The machine did not answer over Tailscale, so 
     on again.";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
+const NO_HOME: &str = "The server on this machine cannot do that. Update it, or start it without an \
+    address of its own to listen on.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
 const NOT_CLOSED: &str = "The machine did not confirm that its tunnel is closed.";
 /// Where a person takes a machine out of the account ([`Failure::listed`]).
@@ -334,7 +336,7 @@ pub(crate) async fn state(keys: &Keys) -> Known {
         // An older server has no such route, or answers with its page.
         Err(Not::Said(StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _)) => Known::Old,
         Ok(body) => match serde_json::from_slice(&body) {
-            Ok(state) => Known::Read(LinkState::heard(state, !keys.is_plain())),
+            Ok(state) => Known::Read(Box::new(LinkState::heard(state, !keys.is_plain()))),
             Err(_) if body.trim_ascii_start().starts_with(b"<") => Known::Old,
             Err(_) => unreadable(&Not::Heard("The answer cannot be read.".to_owned())),
         },
@@ -347,28 +349,65 @@ fn preferences_request(publishes: bool, holds: bool) -> Value {
     json!({"publishAgentActivity": publishes, "holdWebhooksWhileOffline": holds})
 }
 
-/// Turns on or off that the service keeps webhook requests while the machine is away. Gives how the
-/// machine stands since.
-async fn hold(keys: &Keys, on: bool) -> Result<LinkState, Failure> {
-    // Asked now: whether it publishes may have changed since the page was drawn.
-    let publishes = match state(keys).await {
-        Known::Read(state) if state.is_on() => state.publish_agent_activity,
-        Known::Read(_) => return Err(Failure::new(NO_TUNNEL)),
-        Known::Failed(why) => return Err(Failure::new(why)),
-        Known::Old | Known::Unread => return Err(Failure::new(NO_HOLD)),
+/// Talia's own alone: both of the others stay as they are.
+fn at_home_request(on: bool) -> Value {
+    json!({"accountDevicesAtHome": on})
+}
+
+/// What the machine keeps for its link and a switch of its own changes.
+#[derive(Clone, Copy)]
+enum Kept {
+    /// The service keeps webhook requests while the machine is away.
+    Webhooks,
+    /// The devices of the account get in at home without the tunnel.
+    AtHome,
+}
+
+impl Kept {
+    /// What it is on a machine that stands so.
+    fn of(self, state: &LinkState) -> Option<bool> {
+        match self {
+            Self::Webhooks => state.hold_webhooks_while_offline,
+            Self::AtHome => state.account_devices_at_home,
+        }
+    }
+
+    /// What is said of a machine that knows nothing of it.
+    fn unknown(self) -> Failure {
+        Failure::new(match self {
+            Self::Webhooks => NO_HOLD,
+            Self::AtHome => NO_HOME,
+        })
+    }
+}
+
+/// Turns it on or off. Gives how the machine stands since.
+async fn keep(keys: &Keys, what: Kept, on: bool) -> Result<LinkState, Failure> {
+    let failed = "Could not update environment cloud preferences";
+    let wanted = match what {
+        // The port is shut also where it cannot be read how the machine stands.
+        Kept::AtHome if !on => at_home_request(on),
+        // Asked now: whether it publishes may have changed since the page was drawn.
+        _ => match (state(keys).await, what) {
+            (Known::Read(state), Kept::Webhooks) if state.is_on() => {
+                preferences_request(state.publish_agent_activity, on)
+            }
+            (Known::Read(state), Kept::AtHome) if state.is_on() => at_home_request(on),
+            (Known::Read(_), _) => return Err(Failure::new(NO_TUNNEL)),
+            (Known::Failed(why), _) => return Err(Failure::new(why)),
+            (Known::Old | Known::Unread, _) => return Err(what.unknown()),
+        },
     };
-    let what = "Could not update environment cloud preferences";
-    let wanted = preferences_request(publishes, on);
     let keys = &keys.pinned();
     let answer = machine(keys, "/api/connect/preferences", Some(&wanted)).await;
-    let answer = answer.map_err(|not| not.failure(what))?;
+    let answer = answer.map_err(|not| not.failure(failed))?;
     let state: LinkState = serde_json::from_slice(&answer)
-        .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(what))?;
+        .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(failed))?;
     // One that does not know the setting says yes all the same.
-    if state.hold_webhooks_while_offline == Some(on) {
+    if what.of(&state) == Some(on) {
         Ok(state.heard(!keys.is_plain()))
     } else {
-        Err(Failure::new(NO_HOLD))
+        Err(what.unknown())
     }
 }
 
@@ -544,6 +583,8 @@ pub enum Ask {
     },
     /// Whether the service keeps webhook requests while the machine is away.
     Hold { on: bool },
+    /// Whether the devices of the account get to the machine at home without the tunnel.
+    AtHome { on: bool },
 }
 
 impl std::fmt::Debug for Ask {
@@ -557,6 +598,7 @@ impl std::fmt::Debug for Ask {
             } => out.write_str("Switch(true, unencrypted)"),
             Self::Switch { on, .. } => write!(out, "Switch({on})"),
             Self::Hold { on } => write!(out, "Hold({on})"),
+            Self::AtHome { on } => write!(out, "AtHome({on})"),
         }
     }
 }
@@ -566,7 +608,7 @@ impl std::fmt::Debug for Ask {
 pub enum Heard {
     State(Known),
     Told(Told),
-    /// How the machine stands after an [`Ask::Hold`].
+    /// How the machine stands after an [`Ask::Hold`] or an [`Ask::AtHome`].
     Held(Result<LinkState, Failure>),
 }
 
@@ -586,7 +628,11 @@ pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + '
             return;
         }
         Ask::Hold { on } => {
-            tokio::spawn(async move { hear(Heard::Held(hold(&keys, on).await)) });
+            tokio::spawn(async move { hear(Heard::Held(keep(&keys, Kept::Webhooks, on).await)) });
+            return;
+        }
+        Ask::AtHome { on } => {
+            tokio::spawn(async move { hear(Heard::Held(keep(&keys, Kept::AtHome, on).await)) });
             return;
         }
         Ask::Switch {

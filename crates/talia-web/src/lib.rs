@@ -51,8 +51,8 @@ use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
-    AlwaysOn, BodyDeadline, DevWeb, Environment, EnvironmentCapabilities, Feature, Need, Phase,
-    Registry, RpcRequest, ServerOptions, ServerUpdates, Want, route_of,
+    ACCOUNT_ONLY, AlwaysOn, BodyDeadline, DevWeb, Environment, EnvironmentCapabilities, Feature,
+    Need, Phase, Registry, RpcRequest, ServerOptions, ServerUpdates, ViaHome, Want, route_of,
 };
 use talia_auth::SessionCheck;
 use talia_documents::{DocumentText, Reader};
@@ -232,9 +232,16 @@ impl Web {
             .await
     }
 
-    async fn describe(&self) -> Reply {
+    /// `at_home`: at the port that is open for the devices of the account alone. An app stops there
+    /// before it sends a pairing code or a token, which nothing would encrypt.
+    async fn describe(&self, at_home: bool) -> Reply {
         let json = match self.descriptor.told().await {
-            Ok(descriptor) => talia_json::to_vec(&descriptor).map_err(Into::into),
+            Ok(mut descriptor) => {
+                if at_home {
+                    descriptor[ACCOUNT_ONLY] = true.into();
+                }
+                talia_json::to_vec(&descriptor).map_err(Into::into)
+            }
             Err(error) => Err(error),
         };
         match json {
@@ -297,7 +304,9 @@ impl Web {
             return Reply::empty(StatusCode::SERVICE_UNAVAILABLE);
         }
         if read && raw == "/.well-known/t3/environment" {
-            return self.describe().await;
+            return self
+                .describe(parts.extensions.get::<ViaHome>().is_some())
+                .await;
         }
         if read && raw.starts_with(assets::ROUTE) {
             let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();

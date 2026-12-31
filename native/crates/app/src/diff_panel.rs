@@ -7,6 +7,7 @@ use rune::{El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
@@ -22,7 +23,7 @@ use crate::diff_tree;
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::menu_opened;
 use crate::pane_view;
 
@@ -78,22 +79,22 @@ fn scope_words(main: &Main, turns: &[Turn]) -> String {
 
 /// A button of the header that is only a sign.
 fn sign(look: &Look, key: &'static str, label: &str, which: &'static Icon) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(which, label)
+        .icon_size(14.0)
         .help(label)
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(which, 14.0).color(look.muted))
+        .build(look.paint())
+        .key(key)
 }
 
 /// The same for a switch.
 fn switch(look: &Look, key: &'static str, label: &str, which: &'static Icon, on: bool) -> El {
-    let button = sign(look, key, label, which).checked(on);
-    if on { button.fill(look.hover) } else { button }
+    IconButton::new(which, label)
+        .icon_size(14.0)
+        .help(label)
+        .on(on)
+        .build(look.paint())
+        .key(key)
+        .checked(on)
 }
 
 /// "Diff layout": the two views side by side, as one switch.
@@ -578,23 +579,15 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(text(words).font(TINY).color(look.muted))
         }
         Phase::Failed(reason) => {
-            let again = el()
+            let again = Button::new("Try again")
+                .variant(Variant::Outline)
+                .build(look.paint())
                 .key("diff-again")
-                .role("button")
-                .focusable(true)
-                .label("Try again")
-                .h(28.0)
-                .px(12.0)
-                .radius(8.0)
-                .border(1.0, look.edge)
-                .center()
-                .hover_fill(look.hover)
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.refresh_diff();
                     }
-                })
-                .child(text("Try again").font(TINY_MEDIUM).color(look.text));
+                });
             says(look, "Couldn't load this diff", Some(reason.clone()))
                 .child(el().h(4.0))
                 .child(again)
@@ -606,23 +599,15 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             } else {
                 format!("{tests} test files hidden")
             };
-            let show = el()
+            let show = Button::new("Show test files")
+                .variant(Variant::Outline)
+                .build(look.paint())
                 .key("diff-show-tests")
-                .role("button")
-                .focusable(true)
-                .label("Show test files")
-                .h(28.0)
-                .px(12.0)
-                .radius(8.0)
-                .border(1.0, look.edge)
-                .center()
-                .hover_fill(look.hover)
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.toggle_hide_tests();
                     }
-                })
-                .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
+                });
             says(look, &words, None).child(el().h(4.0)).child(show)
         }
         // As the web app: nothing was read, which says nothing about changes.
@@ -838,17 +823,12 @@ fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
         shown
     };
     let path = entry.path.clone();
-    let copy = el()
+    let copy = IconButton::new(&icons::COPY, "Copy file path")
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
         .key(format!("file-copy:{index}"))
-        .role("button")
-        .focusable(true)
-        .label("Copy file path")
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .hover_fill(look.hover)
-        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(path.clone()))
-        .child(icon(&icons::COPY, 12.0).color(look.muted));
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(path.clone()));
     row()
         .key(format!("file:{index}"))
         .role("button")

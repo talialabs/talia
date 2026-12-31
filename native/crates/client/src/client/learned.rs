@@ -132,6 +132,12 @@ impl Learning {
         }
     }
 
+    /// Whether the machine tells it for the devices of its account alone: no session of a pairing
+    /// counts there.
+    fn is_account_only(&self, origin: &str) -> bool {
+        { self.told.iter() }.any(|one| one.origin == origin && one.account_only)
+    }
+
     fn has(&self, origin: &str) -> bool {
         self.ways.iter().any(|one| one.found.origin == origin)
     }
@@ -172,7 +178,9 @@ impl Worker {
     /// and those about which the person is asked. With an account that is there for the others.
     pub(super) fn beside(&self, own: &[Route]) -> Vec<Beside> {
         let learning = &self.ways.learning;
-        let learned = { learning.ways.iter() }.filter(|one| giver(own, one).is_some());
+        let learned = { learning.ways.iter() }.filter(|one| {
+            giver(own, one).is_some() && !learning.is_account_only(&one.found.origin)
+        });
         let mut all: Vec<Beside> = learned
             .map(|one| Beside {
                 found: one.found.clone(),
@@ -180,7 +188,7 @@ impl Worker {
             })
             .collect();
         if !over_account(own) {
-            let asked = learning.told.iter().filter(|found| found.asks());
+            let asked = { learning.told.iter() }.filter(|one| one.asks() && !one.account_only);
             for found in asked.filter(|found| !learning.has(&found.origin)) {
                 all.push(Beside {
                     found: found.clone(),
@@ -341,7 +349,8 @@ impl Worker {
         let is_own = |origin: &str| own.iter().any(|way| same_address(way.saved(), origin));
         let waits = |found: &Found| found.asks() && !self.ways.unencrypted.allowed;
         { learning.told.iter() }
-            .filter(|found| !waits(found) && !learning.has(&found.origin) && !is_own(&found.origin))
+            .filter(|found| !waits(found) && !found.account_only)
+            .filter(|found| !learning.has(&found.origin) && !is_own(&found.origin))
             .collect()
     }
 

@@ -24,7 +24,7 @@ use talia_prims::DateTimeUtc;
 use crate::answer;
 use crate::check::TicketUse;
 use crate::connect_right::ConnectRight;
-use crate::core::{Descriptor, Issued, Verified, replayed};
+use crate::core::{Descriptor, Issued, Verified};
 use crate::desktop;
 use crate::dpop;
 use crate::error::{AuthError, Ended};
@@ -442,6 +442,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
         None
     };
     let proven = proof.is_some();
+    let at_home = request::via_home(&parts);
     let is_outage = request.connect_outage.as_deref() == Some("1");
     let answered = async {
         let auth = service.opened(FAILED)?;
@@ -462,12 +463,15 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 let outlasted = outlasted(&service, auth, token, proof).await;
                 outlasted.map(|(issued, left, now)| {
                     ends_in = Some(left / 1000);
-                    (Some(issued), now)
+                    (Ok(issued), now)
                 })
+            } else if at_home {
+                // Only what pairing gave renews, never a session of the account.
+                Err(AuthError::AccountOnly)
             } else {
                 auth.write(move |core, tx| {
                     let issued = core.renew_token(tx, &token, &proof)?;
-                    Ok((Some(issued), core.now()))
+                    Ok((Ok(issued), core.now()))
                 })
                 .await
             }
@@ -485,7 +489,8 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 .write(move |core, tx| {
                     let code = request.subject_token.as_str();
                     let requested = requested.as_deref();
-                    let issued = core.pair_token(tx, code, client, requested, proof.as_ref())?;
+                    let issued =
+                        core.pair_token(tx, code, client, requested, proof.as_ref(), at_home)?;
                     Ok((issued, core.now()))
                 })
                 .await;
@@ -506,9 +511,9 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             }
             service.refuse(&error, FAILED)
         };
-        let (issued, now): (Option<Issued>, _) = issued.map_err(refused)?;
+        let (issued, now): (Result<Issued, AuthError>, _) = issued.map_err(refused)?;
         // The write is kept, and with it the code spent; the answer is no.
-        let issued = issued.ok_or_else(|| refused(replayed()))?;
+        let issued = issued.map_err(refused)?;
         BodyDeadline::vouch_for(&parts.extensions);
         if proven {
             auth.core.prune_proofs();
@@ -591,7 +596,12 @@ async fn ticket(service: Arc<Service>, parts: Parts, usage: Option<TicketUse>) -
     let (ticket, expires_at) = service
         .opened(FAILED)?
         .core
-        .ticket(&session.id, usage, session.proof_key.as_deref())
+        .ticket(
+            &session.id,
+            usage,
+            session.proof_key.as_deref(),
+            request::via_home(&parts),
+        )
         .map_err(|error| answer::not_stored(service.refuse(&error, FAILED)))?;
     Ok(answer::not_stored(answer::ok(&Ticket {
         ticket,
@@ -641,7 +651,9 @@ struct PairingCode {
     expires_at: DateTimeUtc,
 }
 
-/// Makes a code for another device, with no more scopes than the caller has.
+/// Makes a code for another device, with no more scopes than the caller has. At the port for the
+/// devices of the account at home only one for the caller's own key: any other would let in whoever
+/// reads it on that network first.
 async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "pairing_credential_issuance_failed";
     let session = service.check(&parts).await?;
@@ -650,6 +662,10 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         return Err(answer::malformed());
     }
     service.require(&session, Scope::AccessWrite)?;
+    let is_for_a_key = request.purpose.is_none() && request.bind_to_session_key.is_some();
+    if request::via_home(&parts) && !is_for_a_key {
+        return Err(service.refuse(&AuthError::CodeForAnybody, FAILED));
+    }
     if let Some(access) = request.access {
         for scope in links::scopes_of(access) {
             service.require_to_give(&session, scope)?;

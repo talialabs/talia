@@ -1075,6 +1075,7 @@ fn nothing_that_is_written_out_shows_a_token() {
             origin: "https://studio.example".to_owned(),
             tailscale: false,
             held: false,
+            account_only: false,
         },
         own: "http://192.168.7.2:3773".to_owned(),
         pairing: "a digest".to_owned(),

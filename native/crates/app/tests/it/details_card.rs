@@ -264,15 +264,19 @@ fn an_agents_server_is_opened_and_stopped_from_the_card() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let browser = home.browser();
+    // Its servers are looked for on the whole computer, where this test may run a second time.
+    let thread = format!("one-{}", std::process::id());
     let (server, link) = tokio.block_on(async {
         let server = Talia::start(&home, 0).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
-        server.create_thread(&session, "one", "First thread").await;
+        server
+            .create_thread(&session, &thread, "First thread")
+            .await;
         let link = server.new_pairing_url(&session).await;
         (server, link)
     });
-    let (mut listener, port) = Listener::start("one");
+    let (mut listener, port) = Listener::start(&thread);
     let store = Store::in_home(&home.path().join("home"));
     let host = host_with(store, now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));

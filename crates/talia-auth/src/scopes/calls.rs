@@ -75,6 +75,16 @@ pub(crate) fn without_service() -> RpcError {
     refused(message.to_owned(), Scope::AccessWrite)
 }
 
+/// The refusal of such a call that came over the port at home, where nothing encrypts the answer: a
+/// code, a link or the address of a webhook would be good for whoever reads it there.
+pub(crate) fn unencrypted() -> RpcError {
+    let message = "This device reaches the machine over the local network, where nothing encrypts \
+                   what is sent. Access cannot be given, a webhook changed or a scheduled task \
+                   turned on that way. Do it on the machine itself, or move Talia Connect to the \
+                   top of the machine's routes and try again.";
+    refused(message.to_owned(), Scope::AccessWrite)
+}
+
 pub(crate) fn authorize(
     session: &ClientSession,
     method: &str,

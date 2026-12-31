@@ -8,7 +8,8 @@ use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_branch, pull_head, pull_review, pullwork};
 use talia_native_parts::badge::{self, Badge, Tone};
-use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -141,10 +142,11 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
         .min_h(28.0)
         .gap(8.0)
         .items_center()
+        // The buttons go under what it says where there is no room beside it.
+        .flex_wrap()
         .child(icon(&icons::PULL_REQUEST, 14.0).color(state));
     let line = if says != Row::Place {
-        // The buttons go under it where there is no room beside it.
-        line.flex_wrap().children(number(look, main, detail)).child(
+        line.children(number(look, main, detail)).child(
             row().grow(1.0).min_w(140.0).child(
                 text(detail.title.clone())
                     .font(SMALL_MEDIUM)
@@ -169,15 +171,26 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
             ),
             None => row().key("pull-repository").min_w(0.0).child(repository),
         };
-        line.child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
-            .child(repository)
-            .children(number(look, main, detail))
-            .children((detail.visibility.as_deref() == Some("private")).then(|| private(look)))
-            .child(el().grow(1.0))
+        let private = (detail.visibility.as_deref() == Some("private")).then(|| private(look));
+        line.child(
+            row()
+                .key("pull-place")
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(240.0)
+                .gap(8.0)
+                .items_center()
+                .child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
+                .child(repository.shrink())
+                .children(number(look, main, detail))
+                .children(private),
+        )
     };
     let next = (says == Row::Alone).then(|| next(look, main, page, detail));
     let acts = row()
         .key("pull-does")
+        .max_w_full()
+        .flex_wrap()
         .gap(6.0)
         .items_center()
         .children(next.into_iter().flatten())
@@ -238,6 +251,7 @@ fn state(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .grow(1.0)
+                .flex_basis(0.0)
                 .min_w(180.0)
                 .children(failing)
                 .child(
@@ -245,6 +259,7 @@ fn state(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
                         .font(SMALL_MEDIUM)
                         .color(look.title)
                         .wrap()
+                        .shrink()
                         .min_w(0.0),
                 ),
         )
@@ -391,17 +406,12 @@ pub(crate) fn review(look: &Look, main: &Main) -> Option<El> {
         .child(text(term).font(SMALL_MEDIUM).color(look.title))
         .child(el().grow(1.0))
         .child(
-            row()
+            IconButton::new(&icons::CLOSE, "Close composer")
+                .size(Square::Xs)
+                .icon_size(14.0)
+                .build(look.paint())
                 .key("pull-review-close")
-                .role("button")
-                .focusable(true)
-                .label("Close composer")
-                .size(22.0, 22.0)
-                .radius(6.0)
-                .center()
-                .hover_fill(look.hover)
-                .on_press(close)
-                .child(icon(&icons::CLOSE, 12.0).color(look.muted)),
+                .on_press(close),
         );
     let shown = col()
         .key("pull-review-popover")
@@ -794,19 +804,15 @@ fn linked(look: &Look, main: &Main, linked: Threads) -> El {
     } else {
         count.to_string()
     };
-    let trigger = row()
+    let trigger = Button::new(shown)
+        .size(Size::Xs)
+        .variant(Variant::Ghost)
+        .icon(&icons::MESSAGE_SQUARE)
+        .icon_size(14.0)
+        .on(linked.listing)
+        .build(look.paint())
         .key("pull-threads")
-        .role("button")
-        .focusable(true)
-        .label(name.clone())
-        .h(26.0)
-        .px(8.0)
-        .gap(5.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::MESSAGE_SQUARE, 14.0).color(look.muted))
-        .child(text(shown).font(TINY_MEDIUM).color(look.muted));
+        .label(name);
     // Nothing to list: the press asks again.
     if count == 0 {
         let page = linked.page;
@@ -881,27 +887,22 @@ fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
             .truncate()
             .min_w(0.0),
         text("←").font(TINY).color(look.faint),
-        row()
-            .key(key.to_owned())
-            .role("button")
-            .focusable(true)
-            .label(format!(
+        link::Link::new(head.clone())
+            .name(format!(
                 "Copy {} branch: {head}",
                 pull_review::term(&detail.provider)
             ))
+            .tone(link::Tone::Muted)
+            .font(TINY)
+            .build(look.paint())
+            .key(key.to_owned())
             .min_w(0.0)
-            .h(18.0)
-            .px(6.0)
-            .radius(5.0)
-            .items_center()
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(copied.clone());
                 act(app, |main| {
                     main.notify(Notice::success("Branch name copied"));
                 });
-            })
-            .child(text(head).font(TINY).color(look.muted).truncate()),
+            }),
     ]
 }
 

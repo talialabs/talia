@@ -3663,14 +3663,17 @@ thread and the width of the list stay.
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
 - What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
-  those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
+  those that ask, those that are over, the pinned and the newest, five of each machine, or eight if so many ask or are over. It is the loading ahead of a row under the
   pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
-  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server, over a
-  metered line, or for a window that is not seen. On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
-  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden, and when the connection is lost.
-    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes.
+  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server or over a
+  metered line. For a window that is not seen or closed only those come that ask or are over, so that an answer that a notification told of
+  is there without a connection too (`idleThreadPages.ts`, which has no such limits). On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
+  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden and the thread neither asks nor is over, and when the connection is lost.
+    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes. For a window that is not seen the slow one then comes again after the others, since one that is over rarely has news.
+    A window that goes out of sight or is closed lets go of what the pointer loaded ahead: Rune does not say that the pointer left the row, and a held row keeps everything else back.
   - The limits: 40 threads and 10 MB in an hour of each machine, and 1 MB a thread, over Talia Connect too. The client counts the bytes as they were on the line, packed (`View::brought`), and with them what the
     pointer loaded ahead. A server sends a thread in one go, so what is left of one that was too large still arrives. It is counted, and nothing more is asked for until there is room for a whole thread again.
+    They are only in memory: an app that starts again counts from nothing.
 - Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
   app does not notice it either, and neither does a connection that comes back.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
@@ -5316,6 +5319,13 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   one would answer yes and hold nothing. The server takes both of its Connect preferences at once, so
   the state is read anew right before, and "publish agent activity" goes back as it was. One change
   at a time, of either switch.
+- "Local network access" (`connect/at_home.rs`) stands under that, with the tunnel on and a server that says
+  `accountDevicesAtHome`. It is shown to somebody who is not signed in too, so that they see an open port and can shut it. The
+  addresses are named there and not under "Reachable at", as no pairing link leads there (`access::is_account_only`). Where
+  the state cannot be read, the addresses that the machine told as `accountOnly` say that the port is open, and it can be shut.
+  "Network access" says that only this machine can connect when that is known (`PortAtHome`); else that it is not known.
+- Such an address is a way over the account alone (`Found::account_only`): "Pair directly" is not offered there, and what an
+  earlier pairing gave for it (`--lan`) is kept and not used, so that it does not stand before the account's own way.
 - Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing

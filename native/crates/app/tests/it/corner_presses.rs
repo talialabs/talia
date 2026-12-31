@@ -3,13 +3,17 @@
 //! that is in sight, and a second press gives back what was there. What is opened gets the
 //! keyboard; what goes away gives it back to where it was, or leaves it where it is.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, Runtime};
 use serde_json::json;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{host_with, scenes};
 use talia_native_client::Store;
+use talia_native_client::shell::ShellFold;
 use talia_native_client::tabs::{Content, Where};
+use talia_native_client::wire::ShellItem;
 
 use crate::window::main_of;
 use crate::{beside, settle};
@@ -435,4 +439,41 @@ fn beside_two_threads_the_buttons_are_of_the_one_that_is_worked_in() {
         assert_eq!(main_of(&runtime).thread_id(), Some(thread.as_str()));
     }
     assert_eq!(terminals(&runtime), [Where::Below, Where::Below]);
+}
+
+/// Of a thread whose folder is not known the button for the terminals is off. That it says so
+/// only with the pointer over it is not enough: it is read aloud.
+#[test]
+fn why_there_is_no_terminal_is_read_aloud_at_its_button() {
+    let mut runtime = crate::scene("tools");
+    let said = |runtime: &mut Runtime<App>| {
+        let nodes = runtime.accessibility_tree().nodes;
+        let mut all = nodes.iter().map(|(_, node)| node);
+        let found = all.find(|node| node.label() == Some("Toggle terminal drawer"));
+        let said = found.expect("the button").description().unwrap_or_default();
+        said.to_owned()
+    };
+    assert!(!said(&mut runtime).contains("unavailable"));
+    let at = "2026-03-01T10:00:00Z";
+    let item = json!({"kind": "snapshot", "snapshot": {
+        "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+        "projects": [{"id": "p1", "title": "Lighthouse", "workspaceRoot": ""}],
+        "threads": [{
+            "id": "t1", "projectId": "p1", "title": "Fog signal starts too late",
+            "status": "completed",
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "createdAt": at, "updatedAt": at,
+        }],
+    }});
+    let mut fold = ShellFold::default();
+    fold.apply(serde_json::from_value::<ShellItem>(item).expect("a snapshot"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        view.shell = Arc::new(fold.view());
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(said(&mut runtime), "Terminal drawer is unavailable");
 }

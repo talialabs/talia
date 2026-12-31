@@ -5,7 +5,7 @@ use rune_kit::TextArea;
 use rune_kit::diff::Annotation;
 use serde_json::Value;
 use talia_native_client::review::{self, Record};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
@@ -74,22 +74,17 @@ pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
 /// A comment that is in the message: a tinted strip, whose bin shows under the pointer.
 fn kept(look: &Look, record: &Record) -> El {
     let id = record.context_id.clone();
-    let delete = row()
+    let delete = IconButton::new(&icons::TRASH, "Delete comment")
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
         .key(format!("comment-delete:{id}"))
-        .role("button")
-        .focusable(true)
-        .label("Delete comment")
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.delete_line_comment(&id);
             }
-        })
-        .child(icon(&icons::TRASH, 13.0).color(look.muted));
+        });
     row()
         .key(format!("diff-comment:{}", record.context_id))
         .hover_group()

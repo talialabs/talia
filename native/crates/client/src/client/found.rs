@@ -32,9 +32,14 @@ fn withhold(event: &mut Value) {
         && let Some(part) = event[part].as_object_mut()
     {
         let taken = part.remove(ENDPOINTS);
+        let all = taken.as_ref().and_then(Value::as_array);
         // The page says so, and not that there are none.
-        if taken.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty())) {
-            part.insert(network::WITHHELD.to_owned(), true.into());
+        for one in all.into_iter().flatten() {
+            let what = match crate::access::is_account_only(one) {
+                true => network::AT_HOME_WITHHELD,
+                false => network::WITHHELD,
+            };
+            part.insert(what.to_owned(), true.into());
         }
     }
 }
@@ -55,9 +60,12 @@ impl Worker {
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
             let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
-            let direct = direct.find(|one| one.found.origin == found.origin);
+            // What pairing gave is worth nothing at an address for the account alone.
+            let takes_paired = !told.is_account_only(&found.origin);
+            let direct = direct.find(|one| takes_paired && one.found.origin == found.origin);
+            let learned = self.learned_at(&own, found).filter(|_| takes_paired);
             // What needs no account goes before.
-            let way = match (&machine, direct, self.learned_at(&own, found)) {
+            let way = match (&machine, direct, learned) {
                 (Some(machine), Some(direct), _) => Route::direct(direct, machine, yes),
                 (_, _, Some(learned)) => learned,
                 (Some(machine), None, None) => Route::found(found, machine, yes),
@@ -301,12 +309,18 @@ mod tests {
     #[test]
     fn every_item_that_names_addresses_is_withheld() {
         let all = json!([{"httpBaseUrl": "http://192.0.2.10:4773/", "kind": "lan"}]);
+        let mut at_home = all.clone();
+        at_home[0]["accountOnly"] = true.into();
         for (kind, part) in [("snapshot", "config"), ("discoveryUpdated", "payload")] {
             let of = |inner: Value| json!({"type": kind, part: inner});
             for (told, left) in [
                 (
                     json!({ENDPOINTS: all, "x": 1}),
                     json!({"x": 1, network::WITHHELD: true}),
+                ),
+                (
+                    json!({ENDPOINTS: at_home, "x": 1}),
+                    json!({"x": 1, network::AT_HOME_WITHHELD: true}),
                 ),
                 (json!({ENDPOINTS: [], "x": 1}), json!({"x": 1})),
                 (json!({"x": 1}), json!({"x": 1})),

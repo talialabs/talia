@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use talia_app::{
-    AlwaysOn, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions,
-    Want,
+    AlwaysOn, Environment, EnvironmentCapabilities, Feature, HomeDoor, HomeWish, Need, Phase,
+    Registry, ServerOptions, Want,
 };
 use talia_auth::{ConnectCodes, ConnectOutage, ConnectRights, SessionCheck};
 use talia_kernel::{Env, RelayHooks, SettingsReader};
@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 use crate::asked::Asked;
 use crate::client::{self, Clients};
 use crate::files::Files;
+use crate::home::AtHome;
 use crate::hooks::Hooks;
 use crate::http;
 use crate::internet::{self, Internet};
@@ -132,7 +133,7 @@ impl AlwaysOn for Shared {
 
 fn clients(
     asked: &Arc<Asked>,
-    (auth, rights): (Need<dyn SessionCheck>, Want<dyn ConnectRights>),
+    (auth, rights, home): (Need<dyn SessionCheck>, Want<dyn ConnectRights>, Arc<AtHome>),
     port: u16,
     lent: Arc<Lent>,
     outside: Option<Arc<dyn Outside>>,
@@ -164,6 +165,8 @@ fn clients(
         afresh,
         outage: crate::outage::Question::default(),
         preferring: tokio::sync::Mutex::default(),
+        shuts: Arc::default(),
+        home,
         here,
         service,
     })
@@ -213,6 +216,8 @@ impl Feature for ConnectFeature {
                 None
             }
         };
+        let home = Arc::new(AtHome::new(app.wants::<dyn HomeDoor>()));
+        app.provides::<dyn HomeWish>(home.clone());
         let shared = Shared::default();
         http::register(app, &shared);
         client::register(app, &shared);
@@ -226,7 +231,8 @@ impl Feature for ConnectFeature {
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {
             let (state_dir, port) = (started.get().state_dir.clone(), started.get().port);
-            let (auth, lent) = ((auth.clone(), rights.clone()), Arc::clone(to_lend.get()));
+            let auth = (auth.clone(), rights.clone(), Arc::clone(&home));
+            let lent = Arc::clone(to_lend.get());
             let outside = outside.clone();
             let base_dir = started.get().base_dir.clone();
             let service = service.clone();
@@ -290,7 +296,9 @@ impl Feature for ConnectFeature {
                 let run = tokio::spawn(async move {
                     let watched = async { tokio::join!(clients.reach.watch(), waker.watch()) };
                     let stop = token.clone();
-                    tokio::join!(keeper.keep(token), stop.run_until_cancelled(watched));
+                    let (files, clock) = (&clients.asked.files, clients.asked.env.clock.as_ref());
+                    let home = clients.home.watch(files, clock, token.clone());
+                    tokio::join!(keeper.keep(token), stop.run_until_cancelled(watched), home);
                 });
                 *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
                 Ok(())

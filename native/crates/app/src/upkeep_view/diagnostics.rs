@@ -464,7 +464,11 @@ fn traces(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let data = query.data.as_ref();
     let checked = figures::checked(data.map(|one| one.read_at.as_str()), now);
     let actions = vec![
-        faint(look, "traces-checked", checked),
+        // It gives way where the line is full, not the button at the end.
+        faint(look, "traces-checked", checked)
+            .truncate()
+            .shrink()
+            .min_w(0.0),
         button(
             look,
             "open-logs".to_owned(),

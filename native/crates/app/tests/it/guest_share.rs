@@ -894,3 +894,11 @@ fn labs_says_what_guest_links_need() {
             .is_none()
     );
 }
+
+/// Whoever reads the link on that network could use it first.
+#[test]
+fn no_link_is_made_over_the_port_at_home() {
+    let runtime = scene("guest-link-at-home");
+    assert!(words(&runtime).contains(talia_native_client::guest_share::UNENCRYPTED));
+    assert!(disabled(&runtime, "guest-create") && !disabled(&runtime, "guest-cancel"));
+}

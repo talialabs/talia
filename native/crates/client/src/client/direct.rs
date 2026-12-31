@@ -67,8 +67,10 @@ impl Worker {
         }
         let found = self.ways.told.all().find(|one| one.origin == origin);
         let waits = |found: &Found| found.asks() && !self.ways.unencrypted.allowed;
-        // The person said no meanwhile, or it is not told any more.
-        let Some(found) = found.filter(|found| !waits(found)).cloned() else {
+        // The person said no meanwhile, or it is not told any more, or for the account alone.
+        let takes_paired = !self.ways.told.is_account_only(origin);
+        let found = found.filter(|found| takes_paired && !waits(found));
+        let Some(found) = found.cloned() else {
             return;
         };
         let mut routes = self.gate.routes().iter();
