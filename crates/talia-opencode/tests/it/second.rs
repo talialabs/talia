@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 use talia_model::*;
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, Disposition, EnsureThread,
-    InterruptTurn, McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget,
+    AdapterEvent, ContinuationRequest, Continuations, Disposition, EnsureThread, InterruptTurn,
+    McpSession, McpSessions, McpTools, ReportedEvents, RequestResponse, RollbackTarget,
     RollbackThread, Secret, SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
 };
 use tokio::sync::{Notify, broadcast, mpsc};
@@ -392,7 +392,7 @@ exec /usr/bin/tail -f /dev/null
 pub struct Second {
     server: Server,
     runtime: Arc<dyn SessionRuntime>,
-    events: AdapterEvents,
+    events: ReportedEvents,
     /// The runs it asked for.
     offers: mpsc::UnboundedReceiver<ContinuationRequest>,
     thread: ProviderThread,

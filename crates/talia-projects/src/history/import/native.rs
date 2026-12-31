@@ -121,7 +121,8 @@ impl Native {
         let read = async {
             let session = adapter.open_session(input).await.map_err(cause)?;
             let runtime = opened.insert(session.runtime);
-            // An adapter that reports while it reads must not be left waiting.
+            // Nobody wants what the adapter reports while it reads, and its queue has no limit:
+            // unread, it would grow with the history.
             let mut events = session.events;
             tokio::spawn(async move { while events.recv().await.is_some() {} });
             runtime

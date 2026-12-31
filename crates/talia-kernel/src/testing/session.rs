@@ -47,10 +47,10 @@ impl FakeSession {
         thread: ProviderThread,
     ) -> (
         Self,
-        mpsc::Sender<Result<AdapterEvent, AdapterError>>,
-        AdapterEvents,
+        mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>,
+        ReportedEvents,
     ) {
-        let (send, receive) = mpsc::channel(64);
+        let (send, receive) = mpsc::unbounded_channel();
         let calls = Mutex::default();
         let session = Self {
             session,
