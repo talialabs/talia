@@ -124,6 +124,7 @@ fn ssh_that_ends_waits_for_the_way_before_it() {
 /// Its address was away, as when Tailscale is off, and SSH carries the machine.
 #[test]
 fn from_ssh_it_goes_back_to_the_address_without_a_break() {
+    talia_native_client::tailscale_has(&[]);
     let (_stage, door, _ssh, origin, mut runtime) = with_ssh();
     goes_away(&mut runtime, &door);
     passes(3_000);
@@ -132,7 +133,9 @@ fn from_ssh_it_goes_back_to_the_address_without_a_break() {
     main.draft.insert("half a message");
 
     door.opens();
-    runtime.state.woke(talia_native_client::Wake::Network);
+    // The system says nothing of it and nobody presses anything. By itself the app would look only
+    // after a minute, which is longer than this waits.
+    talia_native_client::tailscale_has(&[[100, 64, 0, 1].into()]);
     let broke = Cell::new(false);
     until(&mut runtime, "its own way", |runtime| {
         let way = over(runtime);

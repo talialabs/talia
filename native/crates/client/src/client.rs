@@ -34,6 +34,8 @@ use silence::{Doubt, Spares};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
+#[cfg(feature = "testing")]
+pub use ways::tailscale_has;
 use ways::{Came, Ways};
 
 use std::collections::{BTreeMap, HashMap};
@@ -1044,7 +1046,7 @@ impl Worker {
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
                 () = at(settling) => self.publish_shell(),
-                () = tokio::time::sleep_until(look) => if self.ways.tailscale.is_new() {
+                () = tokio::time::sleep_until(look) => if self.ways.has_tailscale_back() {
                     return Ok(connection::Event::RetryNow);
                 },
             }

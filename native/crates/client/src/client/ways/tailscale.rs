@@ -8,7 +8,8 @@ use std::net::IpAddr;
 use super::*;
 use crate::transport;
 
-/// While somebody uses the app. Hidden it is done with the look of each minute.
+/// While somebody uses the app. Hidden it is done with the look of each minute. Where there is no
+/// connection it is done every ten seconds either way, with the clocks (`LOOK_EVERY`).
 pub(super) const READ_EVERY: Duration = Duration::from_secs(10);
 
 pub(in crate::client) struct Tailscale {
@@ -18,12 +19,35 @@ pub(in crate::client) struct Tailscale {
     had: Option<Vec<IpAddr>>,
 }
 
+fn numbers_here() -> Vec<IpAddr> {
+    #[cfg(feature = "testing")]
+    if let Some(numbers) = &*made_up() {
+        return numbers.clone();
+    }
+    transport::tailscales_numbers()
+}
+
+#[cfg(feature = "testing")]
+fn made_up() -> std::sync::MutexGuard<'static, Option<Vec<IpAddr>>> {
+    static MADE_UP: std::sync::Mutex<Option<Vec<IpAddr>>> = std::sync::Mutex::new(None);
+    MADE_UP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// For a test of the app: every client of this program takes these for the numbers that Tailscale
+/// gave this computer.
+#[cfg(feature = "testing")]
+pub fn tailscale_has(numbers: &[IpAddr]) {
+    *made_up() = Some(numbers.to_vec());
+}
+
 impl Default for Tailscale {
     fn default() -> Self {
         // What the computer has that runs the tests changes none of them.
         let numbers: Box<dyn Fn() -> Vec<IpAddr> + Send> = match cfg!(test) {
             true => Box::new(Vec::new),
-            false => Box::new(transport::tailscales_numbers),
+            false => Box::new(numbers_here),
         };
         Self { numbers, had: None }
     }

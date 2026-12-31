@@ -10,8 +10,9 @@
 //! what is forwarded.
 //!
 //! Upstream looks at a way that stays silent less and less, down to every half an hour. Here that is so
-//! only while the app is hidden: whoever uses it is back on the better way within two minutes, and at
-//! once where it was away because Tailscale was off on this computer.
+//! only while the app is hidden, and for an address at home, which comes back with a change of network:
+//! else whoever uses it is back on the better way within two minutes, and at once where it was away
+//! because Tailscale was off on this computer.
 
 use std::collections::HashMap;
 
@@ -28,6 +29,8 @@ use crate::store::Direct;
 
 mod tailscale;
 
+#[cfg(feature = "testing")]
+pub use tailscale::tailscale_has;
 use tailscale::{READ_EVERY, Tailscale};
 
 /// `BETTER_ROUTE_CHECK_INTERVAL_MS`.
@@ -37,6 +40,9 @@ pub(super) const LONGEST_SILENCE: Duration = Duration::from_secs(30 * 60);
 /// While somebody uses the app no silence is waited out for longer. With a look each minute that is every
 /// second one, however long the last took to find nobody.
 const LONGEST_IN_USE: Duration = Duration::from_secs(90);
+/// Tailscale may have its number a moment before it gets through: so long after a new one it is looked
+/// a second time.
+const GETS_THROUGH: Duration = Duration::from_secs(15);
 /// `BETTER_ROUTE_COOLDOWN_MS`.
 const COOL_DOWN: Duration = Duration::from_secs(5 * 60);
 /// `BACKOFF_RESET_AFTER_MS`: a connection that ends sooner says something about its way.
@@ -87,19 +93,43 @@ struct Silence {
     since: Instant,
     /// How often in a row.
     failures: u32,
-    /// Somebody was there, and it came to nothing. Each time that is asked anew the sign-in is sent.
-    answered: bool,
+    why: Why,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Why {
+    Silent,
+    /// The machine was there, and no connection came of it: it may just be starting.
+    Failed,
+    /// It says no, and would again. Each time that is asked anew the sign-in may be sent.
+    Refused,
+}
+
+impl Why {
+    const fn of(why: &Unopened) -> Self {
+        match why {
+            Unopened::SignIn(_)
+            | Unopened::OtherServer
+            | Unopened::OtherVersion(_)
+            | Unopened::Blocked(..)
+            | Unopened::Unapproved(_) => Self::Refused,
+            Unopened::Failed(_)
+            | Unopened::NothingThere
+            | Unopened::OwnPort
+            | Unopened::TunnelOff => Self::Failed,
+        }
+    }
 }
 
 impl Silence {
-    /// It is not looked at until then: longer each time, but where nobody answered no longer than this.
+    /// It is not looked at until then: longer each time, but no longer than this unless it was refused.
     fn until(&self, at_most: Duration) -> Instant {
         let wait = LOOK_AFTER * 2_u32.saturating_pow(self.failures);
         let wait = wait.min(LONGEST_SILENCE);
         self.since
-            + match self.answered {
-                true => wait,
-                false => wait.min(at_most),
+            + match self.why {
+                Why::Refused => wait,
+                Why::Silent | Why::Failed => wait.min(at_most),
             }
     }
 }
@@ -119,6 +149,8 @@ pub(super) struct Ways {
     pub(super) tailscale: Tailscale,
     /// When its numbers are read next.
     read_at: Option<Instant>,
+    /// When it is looked a second time after a new one ([`GETS_THROUGH`]).
+    second_at: Option<Instant>,
     looking: Option<Looking>,
     /// It was to be looked while that was under way: what is new by then is looked at after it.
     look_again: bool,
@@ -247,7 +279,16 @@ impl Ways {
 
     /// When [`Worker::mind_tailscale`] has something to do.
     pub(super) fn read_when(&self) -> Option<Instant> {
-        self.read_at
+        self.read_at.into_iter().chain(self.second_at).min()
+    }
+
+    /// Whether Tailscale came back on this computer since this was last asked.
+    pub(super) fn has_tailscale_back(&mut self) -> bool {
+        let is_back = self.tailscale.is_new();
+        if is_back {
+            self.second_at = Some(Instant::now() + GETS_THROUGH);
+        }
+        is_back
     }
 
     /// The app is hidden, or seen again.
@@ -415,8 +456,8 @@ impl Worker {
         self.ways.ready = None;
         self.ways.looking = None;
         self.ways.looked = Some(Instant::now());
-        // What was there before says nothing of when it comes back.
-        self.ways.tailscale.is_new();
+        // From now on it counts what is new. One that came during the attempt may not have got through.
+        self.ways.has_tailscale_back();
         self.look_later();
         self.publish_way();
         // It came before better ones, which may be there again.
@@ -446,13 +487,34 @@ impl Worker {
         self.ways.look_at = better.then(|| now + LOOK_AFTER);
         let reads = better && !self.ways.hidden;
         self.ways.read_at = reads.then(|| self.ways.read_at.unwrap_or(now + READ_EVERY));
+        self.ways.second_at.take_if(|_| !better);
     }
 
-    /// Looks at once when Tailscale is back on this computer.
+    /// Looks at once when Tailscale is back on this computer, and once more a moment later.
     pub(super) fn mind_tailscale(&mut self) {
-        self.ways.read_at = Some(Instant::now() + READ_EVERY);
-        if self.ways.tailscale.is_new() {
-            self.look_anew();
+        let now = Instant::now();
+        self.ways.read_at = (!self.ways.hidden).then(|| now + READ_EVERY);
+        if self.ways.has_tailscale_back() {
+            // What began before that says nothing any more.
+            self.ways.looking = None;
+            self.look_past_silence();
+        } else if self.ways.second_at.take_if(|at| *at <= now).is_some()
+            && self.ways.looking.is_none()
+        {
+            self.look_past_silence();
+        }
+    }
+
+    /// Looks at what did not answer too, but not at what refused. A better way that is open already is
+    /// kept.
+    fn look_past_silence(&mut self) {
+        self.doubt_name();
+        self.ways
+            .silent
+            .retain(|_, silence| silence.why == Why::Refused);
+        self.ways.learning.hurry();
+        if self.ways.ready.is_none() {
+            self.look(false);
         }
     }
 
@@ -519,7 +581,8 @@ impl Worker {
         self.look_at_silent(all, self.ways.longest());
     }
 
-    /// The same, with those too that nobody has answered at for so long.
+    /// The same, with those too that nobody has answered at for so long. An address at home has the
+    /// long waits, and so has one that waits for the person's yes.
     fn look_at_silent(&mut self, all: bool, at_most: Duration) {
         self.look_later();
         if self.waits_for_list() {
@@ -541,6 +604,10 @@ impl Worker {
             .filter(|(_, route)| {
                 let cooled = ways.cooled.get(route.saved());
                 let silent = ways.silent.get(route.saved());
+                let at_most = match route.is_at_home() {
+                    true => LONGEST_SILENCE,
+                    false => at_most,
+                };
                 let silent = silent.map(|silence| silence.until(at_most));
                 { cooled.copied().into_iter().chain(silent) }.all(|until| until <= now)
             })
@@ -553,7 +620,7 @@ impl Worker {
         let asked: Vec<_> = { self.waiting().into_iter() }
             .filter(|route| {
                 let silent = ways.silent.get(route.saved());
-                silent.is_none_or(|silence| silence.until(at_most) <= now)
+                silent.is_none_or(|silence| silence.until(LONGEST_SILENCE) <= now)
             })
             .map(ask)
             .collect();
@@ -580,7 +647,7 @@ impl Worker {
         let waiting = self.waiting();
         for (saved, there) in there {
             if !there {
-                self.note_silent(saved, false);
+                self.note_silent(saved, Why::Silent);
             } else if self.ways.unencrypted.answers.is_none()
                 && waiting.iter().any(|route| route.saved() == saved)
             {
@@ -590,13 +657,14 @@ impl Worker {
         }
     }
 
-    /// It is not looked at for a while ([`Silence::until`]).
-    fn note_silent(&mut self, saved: String, answered: bool) {
+    /// It is not looked at for a while ([`Silence::until`]). The count begins anew once it answers.
+    fn note_silent(&mut self, saved: String, why: Why) {
         let before = self.ways.silent.get(&saved);
+        let before = before.filter(|before| before.why != Why::Silent || why == Why::Silent);
         let silence = Silence {
             since: Instant::now(),
             failures: before.map_or(0, |silence| silence.failures) + 1,
-            answered,
+            why,
         };
         self.ways.silent.insert(saved, silence);
     }
@@ -630,7 +698,11 @@ impl Worker {
                 }
                 continue;
             }
-            self.note_silent(saved.clone(), came.is_some());
+            let why = match &came {
+                Some(Err(why)) => Why::of(why),
+                Some(Ok(_)) | None => Why::Silent,
+            };
+            self.note_silent(saved.clone(), why);
             if let Some(Err(Unopened::SignIn(_))) = came {
                 for saved in self.lose_refused(vec![saved]) {
                     self.note_refused(saved);
@@ -653,8 +725,8 @@ impl Worker {
         let ready = ready.filter(|(landed, _)| self.gate.has(&landed.route));
         let Some((landed, since)) = ready else {
             // While the app is hidden this is all that notices it.
-            match self.ways.tailscale.is_new() {
-                true => self.look_anew(),
+            match self.ways.has_tailscale_back() {
+                true => self.look_past_silence(),
                 false => self.look(false),
             }
             return Ok(());

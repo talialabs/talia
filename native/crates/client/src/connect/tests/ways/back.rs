@@ -129,6 +129,27 @@ impl Outage {
     }
 }
 
+impl Outage {
+    /// Tailscale goes and comes back while nothing is sent, and stays for longer than it takes to
+    /// be trusted.
+    async fn goes_there_and_back(&mut self) {
+        self.is_on.send_replace(false);
+        self.both.door.open.send_replace(false);
+        self.both.over(self.farther).await;
+        self.both.door.open.send_replace(true);
+        self.is_on.send_replace(true);
+        passes(10).await;
+        let own = self.both.door.origin.clone();
+        self.both.over(&own).await;
+        for number in 0..4 {
+            passes(10).await;
+            // An answer shows that the connection lives, before more time passes.
+            self.sends(number, "a-sign-of-life");
+            self.is_answered(number).await;
+        }
+    }
+}
+
 /// Until it is so, which takes a moment.
 async fn waits(what: &str, done: impl Fn() -> bool) {
     let done = async {
@@ -150,6 +171,18 @@ async fn passes(seconds: u64) {
 #[tokio::test]
 async fn from_ssh_it_goes_back_to_tailscale_and_nothing_is_lost_or_doubled() {
     let story = async { Outage::begin(SSH).await.goes_and_comes_back().await };
+    LocalSet::new().run_until(story).await;
+}
+
+#[tokio::test]
+async fn it_goes_back_a_second_time_from_the_same_ssh() {
+    let story = async {
+        let mut outage = Outage::begin(SSH).await;
+        outage.both.stage.there.confirms.send_replace(true);
+        for _ in 0..2 {
+            outage.goes_there_and_back().await;
+        }
+    };
     LocalSet::new().run_until(story).await;
 }
 
