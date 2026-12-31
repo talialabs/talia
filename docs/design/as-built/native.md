@@ -986,9 +986,26 @@ with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
 - What only the user can do is `client/src/background/action.rs` (what is read of the
-  agent's words, and what is left out) and `app/src/action_view.rs`. "Done"
-  (`Main::say_done`) is a message of its own: it takes nothing out of the field and
-  puts nothing back into it. It hides the mark by its task and time (`Done` in
+  agent's words, and what is left out), `app/src/app/to_do.rs` and
+  `app/src/action_view.rs`. For the pill it is one more question (request
+  `to-do:<thread>:<task>`): it stands in the ring of `pill_asks.rs`, last, and its
+  field, files, keys, dictation and draft are those of an answer. A question or an
+  approval goes in front of it unless its answer has been begun; one that was gone to by
+  hand stays in front of those that waited then. Closed, it makes way
+  for them also then. All else that runs
+  is folded under it. What is written goes as `About: <action>` and the words, a
+  plain message with no `doneTaskIds`: any server takes it, and the mark stays the
+  agent's to take down. The card says that it went (`Told`) until the task is marked
+  anew. A message that does not arrive puts its words back into that field. Marked
+  anew while one writes, the words stay and a press on its way is not heard.
+  Side chats and subagents have no pill, and so no card: their own field is there.
+  Until the server's list and the thread are here (a restart), what is written about a
+  thing that is not in the list is kept (`knows_to_do`). The half answer says which tasks
+  waited for it (`waited`, on the disk too): the words stay when one of them ends. An event of the server leaves
+  out since when a task is marked, its lists have it: `background::stamp` puts it back,
+  else each turn of the agent would look like a new mark.
+- "Done" (`Main::say_done`) is a message of its own: it takes along what is written
+  on the card, and nothing out of the message's field. It hides the mark by its task and time (`Done` in
   `app/src/app/background.rs`), so one set anew shows. A server that does not know
   `doneTaskIds` leaves the mark to the agent: it is shown again if it is still there
   when the turn with the message is over. The sidebar shows what the server says.
@@ -2492,6 +2509,11 @@ counted from its lines, not measured (scene `usage-pointed`).
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
   opens the Usage page at its limits; "Hide until it resets" is kept in `hidden-limits` of the app's
   folder. There is no notice over the message field any more, nor its "Switch to".
+  Its cross has a place of its own, so the figures are read also with the pointer on it. Its room (always 36
+  high) comes and goes only while the pointer is not at work in the thread list and no menu of it is open
+  (`low_limits::Room`), or a server's answer would put another row under a press: until then a new one waits, and
+  one that is over leaves its room empty. Still for 5 s, a key, or another window in front: it is not at
+  work; a wheel or a held press is work. Right after the change the list takes no press (`Guard::foot`).
 - `/usage-limits` is the app's own command where something is known of the provider's
   limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
   `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
@@ -4869,6 +4891,19 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   which the system frees when the watcher ends. A start that finds no app running and this file locked waits (three minutes
   at most) and then becomes, by `exec`, the version under the app's name. What the watcher starts has the first argument
   `--started-by-update` and does not wait.
+- **One icon in a Mac's Dock.** An app that starts while another of the same bundle is still counted gets an icon of its own, and
+  the kept one stays without its dot; it outlives later updates. So on a Mac the start by the person ends at once and a plain
+  process of the program waits in its place (`swap::wait_apart`, `TALIA_WAITS_FOR_UPDATE`). It never becomes the app: it hands over
+  to the one that runs or has macOS open one, so that window, dot and permissions are talia's; only when `open` fails does it
+  go on itself. It ends when the console is not this user's (a sign-out, or another user in front). The watcher starts a version only
+  when `lsappinfo` had no talia, and no start made way (`pressed`), for a second: the Dock hears later that one has ended (a
+  second icon at 0.4 s on macOS 26). It uses `open` without `-n`: a press in the last moment is then taken for the app, ends and
+  leaves its mark, and the version is started again. Where another app stays for five seconds, or that happened three
+  times, it starts beside it all the same. What it starts last, after a refusal or the way back, it stays for until that app
+  holds `running.lock` (15 s at most). In a Mac's terminal a start during an update answers 0 at once, whatever comes of it.
+  Tried on macOS 15, 26 and 27: the first press on the
+  icon during an update made a second one each time (four Macs of four); stand-ins started right after the quit 17 of 90, once gone 0 of 90.
+  `mac-update-trial` presses the icon, in an update and in one that is undone, and counts. A link opened in those seconds is not handed on.
 - A new version that **ends well** without having shown its window (it handed over to an app from another place, or was quit
   within two seconds) is undecided: nothing is swapped back or noted, and its next two starts decide. On a Mac `open -W`
   succeeds after a crash too, so there the app leaves a file `left` to say that it ended well.

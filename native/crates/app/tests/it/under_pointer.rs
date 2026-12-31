@@ -117,10 +117,14 @@ fn the_buttons_of_a_card_take_the_place_of_its_time_at_once() {
 #[test]
 fn the_pin_of_a_card_is_crossed_under_the_pointer_and_takes_it_off() {
     let mut runtime = listed();
-    let signs = |runtime: &Runtime<App>| -> Vec<f32> {
+    // The line it is in is drawn as it rests and as it is under the pointer, one of them seen: what
+    // is seen of the pin, and of the crossed one.
+    let signs = |runtime: &Runtime<App>| -> [f32; 2] {
         let all = parts(runtime, "t28").into_iter();
         let all = all.filter(|one| one.path.contains("/unpin/") && one.rect[2] < 13.0);
-        all.map(|one| one.opacity).collect()
+        let all: Vec<f32> = all.map(|one| one.opacity).collect();
+        assert_eq!(all.len(), 4, "{all:?}");
+        [all[0] + all[2], all[1] + all[3]]
     };
     let all = parts(&runtime, "t28");
     let pin = all.iter().find(|one| one.path.ends_with("/unpin"));
