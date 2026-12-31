@@ -45,6 +45,7 @@ pub(in crate::client) fn worker() -> (
         details: Arc::default(),
         catalog: Arc::default(),
         branches: Arc::default(),
+        brought: Default::default(),
     });
     let (events, said) = mpsc::unbounded_channel();
     let worker = Worker {
@@ -67,6 +68,8 @@ pub(in crate::client) fn worker() -> (
         front: None,
         watched: Vec::new(),
         ahead: Vec::new(),
+        asked_ahead: Default::default(),
+        brought: 0,
         threads: Vec::new(),
         checkouts: Vec::new(),
         run: None,

@@ -24,8 +24,8 @@ mod ways;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
-pub use opened::Beside;
 use opened::Opened;
+pub use opened::{Beside, Brought};
 use outbox::{Outbox, Wrote};
 use run::Run;
 pub use run::{RunView, Script};
@@ -38,9 +38,10 @@ pub use ways::InUse;
 pub use ways::tailscale_has;
 use ways::{Came, Ways};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use futures_util::StreamExt as _;
@@ -450,6 +451,7 @@ pub struct View {
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
     pub branches: Arc<(String, Vec<Ref>)>,
+    pub brought: Brought,
 }
 
 /// How it is with the addresses at home that the server told itself and that nothing encrypts
@@ -594,6 +596,7 @@ impl Client {
             details: Arc::default(),
             catalog: Arc::default(),
             branches: Arc::default(),
+            brought: Brought::default(),
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let signs = Signs::default();
@@ -611,6 +614,8 @@ impl Client {
             front: None,
             watched: Vec::new(),
             ahead: Vec::new(),
+            asked_ahead: HashSet::new(),
+            brought: 0,
             threads: Vec::new(),
             checkouts: Vec::new(),
             run: None,
@@ -775,6 +780,10 @@ struct Worker {
     watched: Vec<String>,
     /// Those that may be opened next.
     ahead: Vec<String>,
+    /// What was asked for them on this socket.
+    asked_ahead: HashSet<RequestId>,
+    /// How many bytes came for it, on any.
+    brought: u64,
     threads: Vec<Opened>,
     /// The folders of the threads that are followed.
     checkouts: Vec<Checkout>,
@@ -824,6 +833,8 @@ struct Link {
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
+    /// [`Cut::unpacked`], and how much of it was looked at.
+    unpacked: (Arc<AtomicU64>, u64),
 }
 
 /// The folder whose changes are followed.
@@ -1263,6 +1274,7 @@ impl Worker {
         let conversation = Conversation::new(capabilities.ws_ack_window);
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
+        link.unpacked.0 = Arc::clone(&cut.unpacked);
         self.installation = capabilities.server_installation;
         let ended = self.converse(&mut link, &mut incoming).await;
         // One that was closed was reached for that, and one that this app gave up may live.
@@ -1437,7 +1449,12 @@ impl Worker {
         match frame {
             Some(Ok(Frame::Text(text))) => {
                 self.settle_doubt(link, None);
-                self.receive(link, &text).await
+                let bytes = link.bytes_of(&text);
+                let about = link.conversation.about(&text);
+                self.count_ahead(about, bytes);
+                let received = self.receive(link, &text).await;
+                self.tell_brought(link.conversation.is_amid());
+                received
             }
             Some(Ok(Frame::Close(_))) | None => {
                 Err(self.broke(link, "The server closed the connection.".to_owned()))
@@ -1770,6 +1787,18 @@ impl Link {
             fell_silent: false,
             follows_output: false,
             pages,
+            unpacked: (Arc::default(), 0),
+        }
+    }
+
+    /// How long the message was on the line that came just now.
+    fn bytes_of(&mut self, text: &str) -> u64 {
+        let (count, seen) = &mut self.unpacked;
+        let now = count.load(Ordering::Relaxed);
+        match now - std::mem::replace(seen, now) {
+            // It came as it is.
+            0 => text.len() as u64,
+            packed => packed,
         }
     }
 
