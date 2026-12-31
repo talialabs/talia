@@ -425,36 +425,48 @@ impl Main {
             (self.conversation.pictures).retain(|id, _| id.starts_with(ours));
             self.forget_viewed();
         }
+        let of = |item: &Arc<Item>| match &item.kind {
+            Kind::User { attachments, .. } => Some(attached::attached(attachments)),
+            Kind::Question(asked) => Some(attached::attached(&asked.files)),
+            _ => None,
+        };
         // Also those of the side chats, which hang on this thread.
         let beside = self.side_views().flat_map(|view| view.items.iter());
+        let beside: Vec<_> = beside.filter_map(of).flatten().collect();
+        let shown_beside: HashSet<String> = beside.iter().map(|one| one.id.clone()).collect();
         let shared = thread.shared.iter();
         let guests = shared.flat_map(|share| share.waiting.iter());
-        let wanted: Vec<String> = { thread.items.iter().chain(beside) }
-            .filter_map(|item| match &item.kind {
-                Kind::User { attachments, .. } => Some(attached::attached(attachments)),
-                Kind::Question(asked) => Some(attached::attached(&asked.files)),
-                _ => None,
-            })
-            .chain(guests.map(|message| attached::attached(&message.attachments)))
-            .flatten()
+        let wanted: Vec<String> = { thread.items.iter().filter_map(of).flatten() }
+            .chain(beside)
+            .chain(guests.flat_map(|message| attached::attached(&message.attachments)))
             .filter(|one| one.picture && !self.conversation.pictures.contains_key(&one.id))
             .map(|one| one.id)
             .collect();
         for id in wanted.into_iter().rev() {
+            // A side chat of a fork shows what the thread has: once is enough.
+            if self.conversation.pictures.contains_key(&id) {
+                continue;
+            }
             // One that could not be reached is on the screen already.
-            let is_seen = self.seen().sees(&attached_key(&id));
+            let name = attached_key(&id);
+            let is_seen = self.seen().sees(&name);
+            let from_side = shown_beside.contains(&id).then_some("a side chat");
             (self.conversation.pictures).insert(id.clone(), Loaded::Waiting);
-            if is_seen {
+            if is_seen && !self.holds_back(from_side, &name) {
                 self.load_picture(id);
             }
         }
     }
 
     /// The pictures of a sent message are on screen: those that were not asked for are now.
-    pub(crate) fn want_sent_pictures(&mut self, ids: &[String]) {
+    /// `beside` names the side chat or subagent that shows them, none in the conversation.
+    pub(crate) fn want_sent_pictures(&mut self, beside: Option<&str>, ids: &[String]) {
         for id in ids {
-            self.seen_mut().look_at(&attached_key(id));
-            if let Some(Loaded::Waiting) = self.conversation.pictures.get(id) {
+            let name = attached_key(id);
+            self.seen_mut().look_at(&name);
+            if let Some(Loaded::Waiting) = self.conversation.pictures.get(id)
+                && !self.holds_back(beside, &name)
+            {
                 self.load_picture(id.clone());
             }
         }
