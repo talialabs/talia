@@ -214,10 +214,15 @@ fn quick_presses_before_the_list_comes_share_a_terminal() {
     press(&mut runtime, "run-action");
     let (two, was_there) = last(&runtime);
     assert!(!was_there && two != one, "{two}");
-    // Over another connection it is not known any more what the first one does.
+    // Over another connection the list before holds until the new one is there.
     list_says(&mut runtime, News::Again);
     press(&mut runtime, "run-action");
-    assert_eq!(last(&runtime), (two, true));
+    assert_eq!(last(&runtime), (two.clone(), true));
+    let both = json!({"type": "snapshot", "terminals": [listed(&one, false), listed(&two, true)]});
+    list_says(&mut runtime, News::Values(vec![both]));
+    list_says(&mut runtime, News::Again);
+    press(&mut runtime, "run-action");
+    assert_eq!(last(&runtime), (one, true));
 }
 
 /// Nobody ever hears then whether a command still runs there.
