@@ -1432,6 +1432,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         }),
         no_repository: false,
         details: Arc::default(),
+        brought: Default::default(),
     });
     app.screen = Screen::Main(Box::new(main));
 }
