@@ -521,10 +521,10 @@ async fn a_proof_is_good_for_one_question() {
         let (_, token) = stage.gets_in().await;
         let proof = stage.proof(&stage.phone);
         stage.is_out(false);
-        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        let answer = stage.sends(asks(&token, &proof, true)).await;
         assert_eq!(answer.status, 409, "{}", answer.body);
         stage.is_out(true);
-        let answer = stage.server.send(asks(&token, &proof, true)).await;
+        let answer = stage.sends(asks(&token, &proof, true)).await;
         assert_eq!(answer.status, 401, "{}", answer.body);
         assert_eq!(stage.asked(), 1);
     }
@@ -994,7 +994,7 @@ async fn a_proof_for_something_else_is_no_proof() {
         let (_, token) = stage.gets_in().await;
         for line in [("GET", "/oauth/token"), ("POST", "/api/auth/session")] {
             let proof = stage.phone.proof(&stage.server, &stage.id(), line, None);
-            let answer = stage.server.send(asks(&token, &proof, true)).await;
+            let answer = stage.sends(asks(&token, &proof, true)).await;
             assert_eq!(answer.status, 401, "{line:?}: {}", answer.body);
         }
         assert_eq!(stage.asked(), 0);
