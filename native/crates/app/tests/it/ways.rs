@@ -281,7 +281,14 @@ fn a_file_goes_aside_with_its_prompt_once_it_is_up() {
     stash(&mut runtime);
     assert_eq!(draft(&runtime), "<notes.txt> with notes");
     assert_eq!(main_of(&runtime).files().len(), 1);
-    // The cross of its row asks, and says that the file goes too.
+}
+
+#[test]
+fn the_cross_of_a_stashed_prompt_asks_and_says_what_goes_with_it() {
+    let mut runtime = scene("tools");
+    let upload = attaching(&mut runtime);
+    writing(&mut runtime, "with notes");
+    reply(&mut runtime, upload, Ok(Value::Null));
     stash(&mut runtime);
     runtime.click("stash-badge");
     settle(&mut runtime);
