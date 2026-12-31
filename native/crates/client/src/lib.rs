@@ -279,7 +279,9 @@ pub use client::{
 pub use keys::{Route, Shut};
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Added, Adopted, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault};
+pub use store::{
+    Added, Adopted, Dropped, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault,
+};
 pub use transport::Trust;
 
 /// `text` with each run of white space as one space, as a web page draws it.

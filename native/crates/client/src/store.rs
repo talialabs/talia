@@ -29,6 +29,8 @@ pub(crate) mod connect;
 /// What this device was given at other addresses of the account's machines. A child for the same
 /// reason.
 mod direct;
+/// What went from the account. A child for the same reason.
+mod dropped;
 /// Connections that wait for the next request. A child, as `keys` alone uses them.
 mod idle;
 /// The one place that sends the token. A child of this module, so that it can read it.
@@ -46,6 +48,7 @@ mod unencrypted;
 mod ways;
 
 pub(crate) use direct::{Direct, DirectWays};
+pub use dropped::Dropped;
 pub(crate) use learned::Learned;
 pub use of_account::{Adopted, Left};
 pub use ways::Added;

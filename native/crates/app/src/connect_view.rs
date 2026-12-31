@@ -853,7 +853,7 @@ fn question(look: &Look, id: &str, label: &str, going: bool) -> El {
         ))
         .child(small(
             look,
-            "Talia Connect access will be revoked, any managed tunnel will be removed, and a host space will become available. Local connections on your devices are not changed.",
+            "Talia Connect access will be revoked, any managed tunnel will be removed, and a host space will become available. It leaves this app too, unless it has a connection of its own here. Local connections on your devices are not changed.",
         ))
         .child(
             row()
