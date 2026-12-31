@@ -249,8 +249,6 @@ impl Main {
             self.background.done.push(done);
         }
         self.notice = self.field_says(&thread);
-        self.stay();
-        tx.scroll_to_bottom(self.scroll_key());
         self.record_branch();
         self.message_sent_off(&thread);
         // A "Done" alone has nothing that somebody wrote.
@@ -258,6 +256,7 @@ impl Main {
             self.sending(&thread, &message);
         }
         self.show_sent(&thread, &message);
+        self.follow_sent(tx);
         self.act(Action::Send { thread, message });
         self.settle_requests();
         self.follow_background();

@@ -210,6 +210,30 @@ fn done_is_a_message_and_the_mark_goes_at_once() {
     assert_eq!(asks(&runtime).as_deref(), Some(MOVE));
 }
 
+/// As every message that is sent: it does not run in from below.
+#[test]
+fn done_stands_in_its_place_in_the_first_frame() {
+    let mut runtime = scene_in("action", (1_000.0, 560.0), crate::goes_on);
+    if runtime.find("action-done").is_none() {
+        runtime.click("pill-line");
+        settle(&mut runtime);
+    }
+    rest(&mut runtime);
+    runtime.click("action-done");
+    let message = sent(&runtime).pop().expect("a message");
+    let stands = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let words = all.find(|one| one.text.as_deref() == Some(message.text.as_str()));
+        let words = words.expect("its words");
+        (words.rect[1], words.opacity * words.layer_opacity)
+    };
+    let (top, seen) = stands(&runtime);
+    assert!(seen > 0.99, "at {seen}");
+    settle(&mut runtime);
+    let (rests, _) = stands(&runtime);
+    assert!((top - rests).abs() < 0.75, "from {top} to {rests}");
+}
+
 /// While a turn runs it goes into it or behind it, as the setting has it for every message.
 #[test]
 fn during_a_turn_it_goes_as_any_message() {

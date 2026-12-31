@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx, el};
 use talia_native_client::time::Millis;
+use talia_native_parts::dialog::Act;
 
 use crate::app::updater::versions::Stands;
 use crate::app::{App, Main, shortcuts};
@@ -331,6 +332,12 @@ pub(crate) fn meant(
             act(app, tx);
         }
     }
+}
+
+/// What a question over the window does when it is agreed to. Beside what every [`Act`] has, the
+/// second of two quick presses at one place does not press it, as with [`meant`].
+pub(crate) fn act(key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> Act {
+    Act::when(key, words, is_meant, press)
 }
 
 /// A press of a button that asks first and does it on the second. From the pointer neither is

@@ -91,6 +91,7 @@ pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod in_use;
+pub mod internet;
 pub mod issue_links;
 mod issue_watch;
 pub mod issues;
@@ -519,6 +520,8 @@ pub struct App {
     pub(crate) rows: talia_native_parts::list::Rows,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
+    /// Whether the internet answers over it.
+    pub internet: internet::State,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
     /// The update of this app itself.
@@ -949,6 +952,8 @@ pub struct Aside {
     pub opening: Option<workflows::Opening>,
     /// Under a message that went to another model or effort than the one before it.
     pub switch: Option<model_switch::Note>,
+    /// Of a sent message: it takes so long to arrive that its row says so.
+    pub slow: bool,
 }
 
 impl PartialEq for Aside {
@@ -977,6 +982,7 @@ impl PartialEq for Aside {
             && self.child == other.child
             && self.opening == other.opening
             && self.switch == other.switch
+            && self.slow == other.slow
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -1105,6 +1111,7 @@ impl App {
             page_turns: page_turns::PageTurns::default(),
             rows: talia_native_parts::list::Rows::default(),
             network: None,
+            internet: internet::State::default(),
             dragging: drag::State::default(),
             sweep: None,
             second: second_machine::State::default(),
@@ -1141,6 +1148,8 @@ impl App {
         self.black = self.dark == Some(false) && look_settings::black_chrome(device);
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
+            // The light one hardly dims a black window (`:root.black-chrome` of the web app's sheet).
+            looks[0].kit.c.scrim = looks[1].kit.c.scrim;
         }
         self.restyles += 1;
         for look in &mut looks {
@@ -1761,6 +1770,7 @@ pub fn setup(app: &mut App, waker: Waker) {
     app.updater.versions.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
     app.icons.set_waker(waker.clone());
+    app.internet.heard.on_change(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -1800,6 +1810,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if app.last_work.begun() {
         return false;
     }
+    app.news.places.over();
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }
@@ -1904,6 +1915,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.usage_tick(now);
     changed |= app.limits_tick(now, tx);
     changed |= app.ssh_tick(tx);
+    // After every connection was heard, and before their notices look at the time.
+    changed |= app.tend_internet();
+    if let Some(due) = app.internet_due() {
+        tx.wake_at_unix_key(internet::WAKE, due);
+    }
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {
         app.follow_pull_media();
@@ -2113,6 +2129,7 @@ impl Main {
         wakes.at(pullwork::WAKE, self.preview_tick(now));
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
         wakes.at(REWIND, self.rewind_clock(now));
+        wakes.at(on_its_way::WAKE, self.sent_due());
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.found_light_tick(now);
