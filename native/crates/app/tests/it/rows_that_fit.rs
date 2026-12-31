@@ -368,3 +368,170 @@ fn a_question_of_an_action_moves_no_button() {
     reach(&mut runtime, "pull-do:close");
     assert!(sent(&runtime).is_empty());
 }
+
+/// The runs of the list, each with its words: the name, its state and its age.
+fn runs(runtime: &Runtime<App>) -> Vec<Vec<(String, [f32; 4], bool)>> {
+    ["ship", "release", "nightly", "triage", "docs"]
+        .map(|run| apart(runtime, &format!("workflow-row-run:r-{run}")))
+        .into()
+}
+
+#[test]
+fn a_run_is_called_by_its_whole_name_where_there_is_room() {
+    for size in [WIDE, NARROW] {
+        let runtime = sized("workflows", size);
+        for said in runs(&runtime) {
+            let [name, state, age] = &said[..] else {
+                panic!("a name, a state and an age: {said:?}");
+            };
+            assert!(!state.2 && !age.2, "{said:?}");
+            if size == WIDE {
+                assert!(!name.2, "the whole name: {said:?}");
+            } else {
+                assert!(!name.2 || name.1[2] >= 90.0, "a name to read: {said:?}");
+            }
+        }
+    }
+    // A wide page gives some of its room to the list.
+    let long = "Look over all that changed in the catalogue of lamps";
+    let mut runtime = sized("workflows", (1800.0, 800.0));
+    let mut list = talia_native::workflows_scenes::list();
+    for run in list["runs"].as_array_mut().expect("runs") {
+        run["title"] = long.into();
+    }
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").set_workflows(&[list]);
+    });
+    settle(&mut runtime);
+    for said in runs(&runtime) {
+        assert!(said[0].0 == long && !said[0].2, "{said:?}");
+    }
+}
+
+#[test]
+fn what_a_step_left_is_called_by_its_whole_name() {
+    let whole = |runtime: &Runtime<App>, words: &str| {
+        let found: Vec<_> = { runtime.elements().into_iter() }
+            .filter(|one| one.text.as_deref() == Some(words))
+            .map(|one| (one.rect, one.text_cut))
+            .collect();
+        assert!(!found.is_empty(), "{words} is not said");
+        assert!(found.iter().all(|one| !one.1), "{words}: {found:?}");
+    };
+    // Under a question: the steps that the run went through.
+    let mut runtime = sized("workflows-question", WIDE);
+    let mut run = talia_native::workflows_scenes::release();
+    run["steps"][0]["name"] = "notes-of-the-release".into();
+    runtime.update(|app, _| app.main_mut().expect("main").set_workflow_detail(&run));
+    settle(&mut runtime);
+    whole(&runtime, "notes-of-the-release");
+    // In a run: the names of a step's values.
+    let mut runtime = sized("workflows", WIDE);
+    let mut run = talia_native::workflows_scenes::ship();
+    run["steps"][1]["result"] = json!({"pagesOfTheCatalogue": 12, "warnings": 0});
+    runtime.update(|app, _| app.main_mut().expect("main").set_workflow_detail(&run));
+    settle(&mut runtime);
+    runtime.click("workflow-step:build");
+    settle(&mut runtime);
+    whole(&runtime, "pagesOfTheCatalogue");
+}
+
+/// The page of workflows is as wide as this, beside the list of threads.
+fn page_of(name: &str, wide: f32) -> Runtime<App> {
+    let runtime = sized(name, (1200.0, 800.0));
+    let beside = 1200.0 - keyed(&runtime, "workflows-columns")[2];
+    let runtime = sized(name, (wide + beside, 800.0));
+    assert!((keyed(&runtime, "workflows-columns")[2] - wide).abs() < 1.0);
+    runtime
+}
+
+#[test]
+fn a_long_name_leaves_room_for_what_is_said_of_it() {
+    let words = |runtime: &Runtime<App>, inside: &str, words: &str| {
+        { runtime.elements().into_iter() }
+            .find(|one| one.path.contains(inside) && one.text.as_deref() == Some(words))
+            .unwrap_or_else(|| panic!("{words} is not in {inside}"))
+            .rect
+    };
+    // What each had before the names could grow, or 180.
+    for (wide, under_question, in_card) in [
+        (724.0, 150.0, 130.0),
+        (800.0, 178.0, 178.0),
+        (1104.0, 178.0, 178.0),
+    ] {
+        let mut runtime = page_of("workflows-question", wide);
+        let mut run = talia_native::workflows_scenes::release();
+        let name = "notes-of-the-release-of-the-foghorn";
+        run["steps"][0]["name"] = name.into();
+        runtime.update(|app, _| app.main_mut().expect("main").set_workflow_detail(&run));
+        settle(&mut runtime);
+        let (called, came) = (
+            words(&runtime, "/workflow-evidence/", name),
+            words(&runtime, "/workflow-evidence/", "3 fixes"),
+        );
+        assert!(called[2] >= 95.0, "{wide}: {called:?}");
+        assert!(came[2] >= under_question, "{wide}: {came:?}");
+        assert!(
+            called[0] + called[2] <= came[0],
+            "{wide}: {called:?} {came:?}"
+        );
+
+        let mut runtime = page_of("workflows", wide);
+        let mut run = talia_native::workflows_scenes::ship();
+        let (label, value) = (
+            "pagesOfTheCatalogueOfTheLampsHere",
+            "All of its pages were looked at, and none of them has a lamp that is not sold.",
+        );
+        run["steps"][1]["result"] = json!({label: value, "warnings": 0});
+        runtime.update(|app, _| app.main_mut().expect("main").set_workflow_detail(&run));
+        settle(&mut runtime);
+        runtime.click("workflow-step:build");
+        settle(&mut runtime);
+        let (called, came) = (
+            words(&runtime, "/workflow-card/", label),
+            words(&runtime, "/workflow-card/", value),
+        );
+        assert!(called[2] >= 95.0, "{wide}: {called:?}");
+        assert!(came[2] >= in_card, "{wide}: {came:?}");
+        assert!(
+            called[0] + called[2] <= came[0],
+            "{wide}: {called:?} {came:?}"
+        );
+    }
+}
+
+#[test]
+fn a_step_without_a_remark_has_the_room_of_its_line() {
+    let mut runtime = sized("workflows", WIDE);
+    let mut run = talia_native::workflows_scenes::ship();
+    let name = "look-over-all-of-the-lamp-prices";
+    run["steps"][1]["name"] = name.into();
+    run["steps"][1]["result"] = Value::Null;
+    runtime.update(|app, _| app.main_mut().expect("main").set_workflow_detail(&run));
+    settle(&mut runtime);
+    let said = apart(&runtime, &format!("workflow-step:{name}"));
+    let called = { said.iter() }.find(|one| one.0 == name).expect("its name");
+    assert!(!called.2 && called.1[2] > 200.0, "{said:?}");
+}
+
+#[test]
+fn a_run_that_goes_on_moves_no_name_and_a_long_state_is_said_in_its_hint() {
+    let mut runtime = sized("workflows", WIDE);
+    let mut on = |step: &str| {
+        let mut list = talia_native::workflows_scenes::list();
+        list["runs"][0]["progress"]["step"]["name"] = step.into();
+        runtime.update(|app, _| app.main_mut().expect("main").set_workflows(&[list]));
+        settle(&mut runtime);
+        let hint = { runtime.elements().into_iter() }
+            .find(|one| one.text.as_deref() == Some(step))
+            .and_then(|one| one.help);
+        let states: Vec<f32> = runs(&runtime).iter().map(|said| said[1].1[0]).collect();
+        (states, hint.filter(|hint| !hint.is_empty()))
+    };
+    let long = "wait for the harbour master and the pilot";
+    let (wide, hint) = on(long);
+    assert_eq!(hint.as_deref(), Some(long));
+    let (after, hint) = on("review");
+    assert_eq!(after, wide, "nothing moves back");
+    assert_eq!(hint, None);
+}
