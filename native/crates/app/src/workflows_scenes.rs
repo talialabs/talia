@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::store::Machine;
 use talia_native_client::thread::Kind;
 use talia_native_client::workflows::about;
@@ -11,7 +12,7 @@ use talia_native_client::workflows::tool::Workflow;
 use crate::app::pages::Page;
 use crate::app::workflows::Scope;
 use crate::app::{App, Main};
-use crate::{issues_scenes, pulls_scenes, settings_scenes};
+use crate::{beside_scenes, issues_scenes, pulls_scenes, settings_scenes};
 
 /// A time of the scenes' day, `hh:mm:ss` before their noon.
 fn at(time: &str) -> String {
@@ -248,6 +249,23 @@ pub fn page(app: &mut App, dark: bool, picked: Option<(&str, Value)>) {
     if let Some((run, detail)) = picked {
         pick(main, run, &detail);
     }
+}
+
+/// The page on "Desk", with "Tower" connected beside it, which has workflows too.
+pub fn servers(app: &mut App, dark: bool) {
+    page(app, dark, None);
+    let mut other = beside_scenes::taken(app);
+    other.view.connection = Connection::Connected { failures: 0 };
+    page(app, dark, Some(("r-ship", ship())));
+    if let Some(main) = app.main_mut() {
+        main.environment = "Desk".into();
+    }
+    app.machines.known = vec![
+        beside_scenes::known("env-desk", "Desk"),
+        beside_scenes::known("env-tower", "Tower"),
+    ];
+    app.machines.current = Some("env-desk".to_owned());
+    app.machines.hold_screen("env-tower", other);
 }
 
 /// What the page lists.
