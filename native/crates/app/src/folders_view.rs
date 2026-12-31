@@ -129,8 +129,10 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .expanded(folder.open)
         // The line's, so that the count makes way also while the pointer is on the button.
         .group_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            app.turn_folder(&toggled, !toggled.open);
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if sidebar::line_counts(app, tx) {
+                app.turn_folder(&toggled, !toggled.open);
+            }
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.open_folder_menu(&menu, at);
@@ -187,7 +189,11 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             .label(format!("New thread in {name}"))
             .hover_fill(look.hover)
             .child(icon(&icons::PLUS, 14.0).color(look.muted))
-            .on_press(move |app: &mut App, tx: &mut Tx| app.new_in_folder(&folder, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if sidebar::line_counts(app, tx) {
+                    app.new_in_folder(&folder, tx);
+                }
+            })
     };
     // Over the count, left of the chevron.
     let over = row()
@@ -299,7 +305,11 @@ pub(crate) fn more(look: &Look, folder: &Arc<Folder>) -> El {
             .press_on_return()
             .label(words.clone())
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| app.toggle_folder_all(&key))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if sidebar::line_counts(app, tx) {
+                    app.toggle_folder_all(&key);
+                }
+            })
             .child(text(words).font(TINY).color(look.faint)),
     )
 }
@@ -456,6 +466,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         let place = row().key("corner").min_w(32.0).h(20.0);
         place.items_center().justify_end().child(end)
     };
+    let said = sidebar::said_at_end(thread, when, actions.is_some().then_some(pointed));
     let top = match actions {
         Some(actions) => {
             let buttons = top.clone().child(ends(actions));
@@ -487,7 +498,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .pr(10.0)
         .justify_center()
         .child(sidebar::at_work(lines, whole, shown));
-    sidebar::surface(look, body, it, sidebar::said_at_end(thread, when))
+    sidebar::surface(look, body, it, said)
 }
 
 /// The open menu of a folder, over the window.

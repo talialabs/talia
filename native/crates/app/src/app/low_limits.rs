@@ -2,8 +2,9 @@
 //! hidden (`SidebarUsageLimitWarning.tsx`).
 
 use std::cell::Cell;
+use std::rc::Rc;
 
-use rune::{Tx, WakeKey};
+use rune::{El, ScrollPos, ScrollSource, Tx, WakeKey};
 use talia_native_client::hidden_limits::hides;
 use talia_native_client::limits::{Tight, tightest};
 use talia_native_client::time::Millis;
@@ -13,6 +14,8 @@ use super::{App, Main};
 
 /// A pointer that has not moved for this long is only left lying there: it presses nothing unseen.
 const RESTS: Millis = 5_000;
+/// How soon a press that is still held is looked at again: nothing says that it was let go.
+const HELD: Millis = 100;
 const WAKE: WakeKey = WakeKey::new(300);
 
 /// The warning's room at the foot of the thread list. It is made and given back only while nobody
@@ -22,32 +25,65 @@ const WAKE: WakeKey = WakeKey::new(300);
 pub(crate) struct Room {
     /// How far the list reaches from the left; 0 while it is not drawn.
     wide: Cell<f32>,
-    /// Where the pointer was moved to or pressed last, from the left, and when. None once a key was
-    /// pressed after that: the hands are on the keyboard.
-    pointer: Cell<Option<(f32, Millis)>>,
+    /// Where the pointer is, from the left.
+    x: Cell<f32>,
+    /// When it was last moved, pressed or used to scroll. None once a key was pressed after that:
+    /// the hands are on the keyboard.
+    used: Cell<Option<Millis>>,
+    /// A press that began in the list goes on, wherever it was carried.
+    held: Cell<bool>,
+    /// The list was scrolled by hand since the clock was last looked at.
+    scrolled: Cell<bool>,
     kept: Cell<bool>,
     /// The room is to change once it may.
     waits: Cell<bool>,
 }
 
 impl Room {
-    /// The pointer moved or pressed. True where the list may have waited for just that.
-    pub(crate) fn pointed(&self, x: f32, now: Millis) -> bool {
-        self.pointer.set(Some((x, now)));
-        self.waits.get() && x >= self.wide.get()
+    /// The pointer moved, `pressing` or not. True where the list may have waited for just that.
+    pub(crate) fn pointed(&self, x: f32, pressing: bool, now: Millis) -> bool {
+        self.x.set(x);
+        self.used.set(Some(now));
+        if !pressing {
+            self.held.set(false);
+        }
+        self.waits.get() && !self.held.get() && x >= self.wide.get()
+    }
+
+    /// A press begins.
+    pub(crate) fn pressed(&self, x: f32, now: Millis) {
+        self.x.set(x);
+        self.used.set(Some(now));
+        self.held.set(x < self.wide.get());
+    }
+
+    /// `viewport`, the list's own: a wheel turns there under a pointer that stands still.
+    pub(crate) fn hears_scrolling(self: &Rc<Self>, viewport: El) -> El {
+        let room = Rc::clone(self);
+        viewport.chain_scroll_offset(move |at: ScrollPos| {
+            if matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum) {
+                room.scrolled.set(true);
+            }
+        })
     }
 
     /// A key was pressed. True where the list may have waited for that.
     pub(crate) fn typed(&self) -> bool {
-        self.pointer.set(None);
+        self.used.set(None);
+        self.scrolled.set(false);
         self.waits.get()
     }
 
     /// Until when the pointer counts as being about to press in the list.
     fn until(&self, now: Millis) -> Option<Millis> {
-        let (x, moved) = self.pointer.get()?;
-        let due = moved + RESTS;
-        (x < self.wide.get() && now < due).then_some(due)
+        if self.scrolled.take() {
+            self.used.set(Some(now));
+        }
+        if self.held.get() {
+            return Some(now + HELD);
+        }
+        let due = self.used.get()? + RESTS;
+        (self.x.get() < self.wide.get() && now < due).then_some(due)
     }
 
     /// The list is not drawn. Drawn again it has the room that it needs then.
@@ -62,6 +98,11 @@ pub(super) fn tick(app: &App, now: Millis, tx: &mut Tx) -> bool {
     let Some(main) = app.main().filter(|_| room.wide.get() > 0.0) else {
         return false;
     };
+    if room.held.get() && !tx.pressing() {
+        // Let go of just now.
+        room.held.set(false);
+        room.used.set(Some(now));
+    }
     if app.list_menu_is_open(main) {
         // What closes it draws the list.
         return false;
@@ -94,7 +135,11 @@ impl App {
         let new = room.wide.replace(wide) == 0.0;
         let busy = !self.away && room.until(self.time()).is_some();
         if new || !(busy || self.list_menu_is_open(main)) {
-            room.kept.set(wanted);
+            let kept = room.kept.replace(wanted);
+            // The whole list stands elsewhere now: a press on its way there was meant for another row.
+            if !new && kept != wanted {
+                main.list_slid(self.time());
+            }
         }
         room.waits.set(room.kept.get() != wanted);
         room.kept.get()

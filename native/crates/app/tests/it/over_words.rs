@@ -406,6 +406,185 @@ fn no_row_moves_under_its_open_menu() {
     assert!(runtime.find("low-limit").is_some());
 }
 
+/// The menu of what is at `place` is open, a limit gets low, and Escape closes the menu.
+fn under_a_menu(runtime: &mut Runtime<App>, place: [f32; 4]) {
+    assert!(runtime.find("low-limit").is_none());
+    let [x, y, width, height] = place;
+    runtime.secondary_down(x + width / 2.0, y + height / 2.0);
+    runtime.secondary_up(x + width / 2.0, y + height / 2.0);
+    settle(runtime);
+    let menu = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.role == "menuitem" && !one.exiting)
+    };
+    assert!(menu(runtime));
+    let before = rows(runtime);
+    away(runtime);
+    used(runtime, 86);
+    passes(runtime, 60.0);
+    assert!(runtime.find("low-limit").is_none(), "the menu is open");
+    assert_eq!(rows(runtime), before);
+    runtime.key(KeyEvent::from(Key::Escape));
+    passes(runtime, 0.1);
+    assert!(!menu(runtime));
+    assert!(runtime.find("low-limit").is_some());
+}
+
+#[test]
+fn no_row_moves_under_the_open_menu_of_a_group() {
+    let mut runtime = scene_timed("thread-groups", goes_on);
+    let mut all = runtime.elements().into_iter();
+    let heading = all.find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"));
+    under_a_menu(&mut runtime, heading.expect("the heading").rect);
+}
+
+#[test]
+fn no_row_moves_under_the_open_menu_of_a_folder() {
+    let mut runtime = scene_timed("folders", goes_on);
+    let folder = found(&runtime, "folder");
+    under_a_menu(&mut runtime, folder.rect);
+}
+
+/// The window's own wake lets the warning come: here nothing looks at the clock but what was asked
+/// for. A time of day is asked for, so this clock is the real one, and goes on with [`later`].
+#[test]
+fn the_window_is_woken_for_the_warning_that_waits() {
+    let clock = || talia_native::clock() + goes_on() - scenes::NOW;
+    let mut runtime = scene_timed("limits", clock);
+    over(&mut runtime, 760.0);
+    used(&mut runtime, 86);
+    passes(&mut runtime, 0.0);
+    assert!(runtime.find("low-limit").is_none(), "it waits");
+    let next = runtime.next_wake();
+    let rests = std::time::Duration::from_secs(5);
+    assert!(next.is_some_and(|next| next <= rests), "{next:?}");
+    later(5.5);
+    runtime.frame(5.5);
+    settle(&mut runtime);
+    assert!(runtime.find("low-limit").is_some());
+}
+
+#[test]
+fn a_wheel_over_the_list_is_work_in_it() {
+    let mut runtime = scene_timed("limits", goes_on);
+    // More of them than the window has room for.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let threads = &mut Arc::make_mut(&mut view.shell).threads;
+    let more: Vec<_> = { 0..12 }
+        .flat_map(|round| threads.clone().into_iter().map(move |row| (round, row)))
+        .map(|(round, row)| {
+            let mut row = (*row).clone();
+            row.id = format!("{}-{round}", row.id);
+            Arc::new(row)
+        })
+        .collect();
+    threads.extend(more);
+    main.show_at_once(view);
+    settle(&mut runtime);
+    over(&mut runtime, 400.0);
+    used(&mut runtime, 86);
+    passes(&mut runtime, 4.0);
+    let before = rows(&runtime);
+    for by in [-120.0, 120.0] {
+        runtime.wheel(120.0, 400.0, by);
+        settle(&mut runtime);
+        if rows(&runtime) != before {
+            break;
+        }
+    }
+    assert_ne!(rows(&runtime), before, "it scrolls");
+    passes(&mut runtime, 4.0);
+    assert!(runtime.find("low-limit").is_none(), "it scrolled since");
+    passes(&mut runtime, 5.5);
+    assert!(runtime.find("low-limit").is_some());
+}
+
+#[test]
+fn a_press_that_is_held_is_work_in_the_list() {
+    let (mut runtime, _) = waits();
+    runtime.pointer_down(120.0, 760.0);
+    passes(&mut runtime, 20.0);
+    // A server's answer draws the list meanwhile.
+    used(&mut runtime, 87);
+    assert!(runtime.find("low-limit").is_none(), "it is held");
+    runtime.pointer_up(120.0, 760.0);
+    passes(&mut runtime, 0.1);
+    passes(&mut runtime, 4.0);
+    assert!(
+        runtime.find("low-limit").is_none(),
+        "it was let go just now"
+    );
+    passes(&mut runtime, 1.5);
+    assert!(runtime.find("low-limit").is_some());
+}
+
+#[test]
+fn no_row_takes_a_press_right_after_the_warning_moved_it() {
+    let (mut runtime, _) = waits();
+    runtime.state.shift_guard = true;
+    let open = main_of(&runtime).thread_id().map(str::to_owned);
+    let order = main_of(&runtime).listed_order();
+    let other = { order.into_iter() }.find(|id| Some(id) != open.as_ref());
+    let other = other.expect("another thread");
+    let end = format!("/{other}/card");
+    let card = { runtime.elements().into_iter() }.find(|one| one.path.ends_with(&end));
+    let card = card.expect("its row").path;
+    away(&mut runtime);
+    assert!(runtime.find("low-limit").is_some());
+    runtime.click(&card);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), open.as_deref());
+    later(0.6);
+    runtime.click(&card);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some(other.as_str()));
+}
+
+/// What is drawn at the end of a row's first line is not read out where the buttons take its place:
+/// the row says it, and says it once.
+#[test]
+fn a_row_says_what_its_buttons_take_the_place_of() {
+    const SYNCS: &str = ", Waiting to sync with its environment";
+    let mut runtime = scene("limits");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let id = main.listed_order().into_iter().next().expect("a thread");
+    let name = |runtime: &Runtime<App>| {
+        let end = format!("/{id}/card");
+        let card = { runtime.elements().into_iter() }.find(|one| one.path.ends_with(&end));
+        card.and_then(|one| one.accessible_name).expect("its name")
+    };
+    let aged = name(&runtime);
+    let (rest, age) = aged.rsplit_once(", ").expect("an age at its end");
+    assert!(
+        age.starts_with(|first: char| first.is_ascii_digit()) || age == "now",
+        "{aged}"
+    );
+
+    let hold = |runtime: &mut Runtime<App>, mods| {
+        runtime.update(move |app, tx| {
+            app.hold_modifiers(mods, tx);
+            app.hints_due(app.time() + 1_000);
+        });
+        settle(runtime);
+    };
+    // The keys of the row stand there instead of its buttons, and the corner is read out itself.
+    hold(&mut runtime, crate::keyboard::primary());
+    assert!(runtime.state.row_hint("", &id).is_some());
+    assert_eq!(name(&runtime), rest);
+    hold(&mut runtime, rune::Mods::default());
+    assert_eq!(name(&runtime), aged);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let threads = &mut Arc::make_mut(&mut view.shell).threads;
+    let row = threads.iter_mut().find(|row| row.id == id);
+    Arc::make_mut(row.expect("its line")).pending = true;
+    main.show_at_once(view);
+    settle(&mut runtime);
+    assert_eq!(name(&runtime), format!("{rest}{SYNCS}"));
+}
+
 #[test]
 fn the_warning_neither_comes_nor_goes_while_the_pointer_is_on_the_list() {
     let mut runtime = scene("limits");

@@ -106,8 +106,10 @@ fn one(
         .w(20.0)
         .fill(look.raised)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.server_mut(&of) {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if sidebar::line_counts(app, tx)
+                && let Some(main) = app.server_mut(&of)
+            {
                 main.discard_draft(&id);
             }
         });
@@ -161,6 +163,9 @@ fn one(
         .fill(fill)
         .hover_fill(hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
+            if !sidebar::line_counts(app, tx) {
+                return;
+            }
             app.open_there(&of_open, tx, |main| main.open_row(&open));
             composer::focus_shown(app, tx);
         })

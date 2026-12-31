@@ -267,8 +267,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(first)
         .children(second)
         .child(short.unwrap_or_else(|| {
-            app.rows
-                .viewport(moved(col().key("thread-list")), [INSET, 0.0])
+            let viewport = moved(col().key("thread-list"));
+            let viewport = app.rows.viewport(viewport, [INSET, 0.0]);
+            app.low_limit_room
+                .hears_scrolling(viewport)
                 .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
                     app.carry_over(hover.point().is_some(), tx);
                     app.aim_in_cards();
@@ -1189,6 +1191,12 @@ pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> boo
     tx.press_point().is_none() || pointer_counts(app, server, thread)
 }
 
+/// The same for a line of the list that is no thread of a server: a heading, a draft.
+pub(crate) fn line_counts(app: &App, tx: &Tx) -> bool {
+    let stands = |main: &Main| main.list_stands(app.time());
+    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(stands)
+}
+
 /// The same for what is known to come from the pointer: Rune does not say where a drag began.
 fn pointer_counts(app: &App, server: &Arc<str>, thread: &str) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
@@ -1532,6 +1540,10 @@ fn card(
         (actions(look, server, thread, snoozable, draft), when)
     });
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
+    let ends = layout.time_in_corner() || layout.hides(Item::Time);
+    let when = if layout.hides(Item::Time) { "" } else { when };
+    let offered = pointed.as_ref().map(|(_, when)| *when);
+    let said = said_at_end(thread, when, offered.filter(|_| ends));
     let pieces = Pieces {
         thread,
         environment,
@@ -1552,7 +1564,7 @@ fn card(
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
     let lines = at_work(lines, whole, shown);
     let body = col().min_h(height).px(10.0).py(8.0).child(lines);
-    surface(look, body, it, said_at_end(thread, when))
+    surface(look, body, it, said)
 }
 
 /// What a row shows. While its agent works it is 70 % there, and whole under the pointer: there is
@@ -1612,9 +1624,18 @@ pub(crate) fn folder_lines(
     row_layout_view::folder_lines(look, layout, marks, outline, pieces)
 }
 
-/// The words of a row's corner beside its state, which the row says itself.
-pub(crate) fn said_at_end<'a>(thread: &ThreadRow, when: &'a str) -> &'a str {
-    if thread.pending { SYNCS } else { when }
+/// The words of a row's corner beside its state, which the row says itself where its buttons are
+/// `offered` in the corner's place. Elsewhere the corner is read out as it is drawn.
+pub(crate) fn said_at_end<'a>(
+    thread: &ThreadRow,
+    when: &'a str,
+    offered: Option<Pointed>,
+) -> &'a str {
+    match offered {
+        None | Some(Pointed::Never) => "",
+        Some(_) if thread.pending => SYNCS,
+        Some(_) => when,
+    }
 }
 
 const SYNCS: &str = "Waiting to sync with its environment";

@@ -20,7 +20,7 @@ use crate::app::thread_groups::Beside;
 use crate::app::thread_groups::{Asks, Grouping, Head};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::sidebar::{ThreadDrag, draggable, faint, takes_place};
+use crate::sidebar::{ThreadDrag, draggable, faint, line_counts, takes_place};
 use crate::{composer, glance_view, group_icon_view, icons};
 
 /// The height of a group's heading in the list.
@@ -113,7 +113,11 @@ fn title(app: &App, look: &Look, head: &Arc<Head>, threads: &[Listed]) -> El {
         .expanded(!head.closed)
         // The line's, so that the count makes way also while the pointer is on the menu's button.
         .group_fill(look.hover)
-        .on_press(move |app: &mut App| app.turn_group(&turned))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if line_counts(app, tx) {
+                app.turn_group(&turned);
+            }
+        })
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, group.clone())));
         })

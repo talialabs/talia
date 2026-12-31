@@ -547,7 +547,7 @@ pub struct App {
     pub(crate) spread: spread::State,
     /// The low limits the thread list no longer warns of.
     hidden_limits: Vec<Hidden>,
-    pub(crate) low_limit_room: low_limits::Room,
+    pub(crate) low_limit_room: Rc<low_limits::Room>,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -1004,7 +1004,7 @@ impl App {
             short: short_list::State::default(),
             spread: spread::State::default(),
             hidden_limits: store.hidden_limits(),
-            low_limit_room: low_limits::Room::default(),
+            low_limit_room: Rc::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             connect: connect::State::default(),
