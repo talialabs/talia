@@ -34,10 +34,11 @@ const BY_ITSELF: &str = "open-in-editors";
 const ACTIONS: &str = "git-menu";
 const OPTIONS: &str = "git-options";
 
-/// Shows or puts away the list of editors.
-fn toggle_editors(app: &mut App) {
+/// Shows or puts away the list of editors, for the button with the key `from`.
+fn toggle_editors(app: &mut App, from: &'static str) {
     if let Some(main) = app.main_mut() {
-        main.commits.editors_open = !main.commits.editors_open;
+        let commits = &mut main.commits;
+        commits.editors_open = commits.editors_open.is_none().then_some(from);
         // One list at a time, so that Escape closes the one that was opened last.
         main.close_git_menus();
     }
@@ -45,7 +46,7 @@ fn toggle_editors(app: &mut App) {
 
 fn close_editors(app: &mut App) {
     if let Some(main) = app.main_mut() {
-        main.commits.editors_open = false;
+        main.commits.editors_open = None;
     }
 }
 
@@ -64,11 +65,11 @@ fn end(look: &Look, key: &str, name: String, sign: &'static Icon) -> El {
 }
 
 /// What opens the list of editors at the end of a row.
-fn chooser(look: &Look, main: &Main, key: &str) -> El {
+fn chooser(look: &Look, main: &Main, key: &'static str) -> El {
     end(look, key, "Choose editor".to_owned(), &icons::CHEVRON_DOWN).opens_menu(
-        main.commits.editors_open,
+        main.commits.editors_open.is_some(),
         EDITORS,
-        |app, _| toggle_editors(app),
+        move |app, _| toggle_editors(app, key),
         close_editors,
     )
 }
@@ -84,9 +85,9 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         .role("button")
         .focusable(true)
         .opens_menu(
-            main.commits.editors_open,
+            main.commits.editors_open.is_some(),
             EDITORS,
-            |app, _| toggle_editors(app),
+            |app, _| toggle_editors(app, "environment"),
             close_editors,
         )
         .label(format!("Run on: {}", main.environment))
@@ -157,9 +158,9 @@ pub fn open_in(look: &Look, main: &Main) -> El {
     let name = match preferred {
         Some(_) => name.on_press(open_preferred),
         None => name.opens_menu(
-            main.commits.editors_open,
+            main.commits.editors_open.is_some(),
             EDITORS,
-            |app, _| toggle_editors(app),
+            |app, _| toggle_editors(app, "open-in"),
             close_editors,
         ),
     };
@@ -173,10 +174,7 @@ pub fn open_in(look: &Look, main: &Main) -> El {
 /// "Open in …" and all the editors, under the environment's row. Where they end their group, the
 /// card's line stands under them.
 pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
-    if !main.commits.editors_open {
-        return None;
-    }
-    let opener = Opener::card(if ends { BY_MACHINE } else { BY_ITSELF });
+    let opener = Opener::card(main.commits.editors_open?);
     let line = |key: String, row: Row, words: &str, editor: Option<&'static str>| {
         row.icon(&icons::CODE)
             .build(look.paint())
@@ -470,7 +468,8 @@ fn initialize(look: &Look, main: &Main) -> El {
         })
 }
 
-/// One row of the list, which `opener` opened.
+/// One row of the list, which `opener` opened and has the keyboard again after it. A dialog that the
+/// row opens takes it from there, and gives it back there.
 fn choice(
     look: &Look,
     key: &'static str,
@@ -489,24 +488,13 @@ fn choice(
         Some(why) => line.off(why).build(look.paint()),
         None => line
             .build(look.paint())
-            .on_press(does(opener.clone(), choose)),
+            .on_press(and_back(opener.clone(), move |app| {
+                if let Some(main) = app.main_mut() {
+                    choose(main);
+                }
+            })),
     };
     line.key(key).label(item.label.clone())
-}
-
-/// What a row does. The keyboard goes back to what opened the list, unless a dialog takes it.
-fn does(opener: Opener, choose: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) {
-    move |app, tx| {
-        let Some(main) = app.main_mut() else {
-            return;
-        };
-        choose(main);
-        let commits = &main.commits;
-        let asks = commits.question.is_some() || commits.dialog.is_some();
-        if !asks && main.publish.dialog.is_none() {
-            opener.after_keys(app, tx);
-        }
-    }
 }
 
 /// "Git actions", of the thread's folder or of a listed repository: each acts on `cwd`. `more` are

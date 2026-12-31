@@ -929,7 +929,7 @@ impl Main {
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;
-        self.commits.editors_open = false;
+        self.commits.editors_open = None;
         self.close_file_head();
         self.disarm_pulls();
         self.threads.menu = None;

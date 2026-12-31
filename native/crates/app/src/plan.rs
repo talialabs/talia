@@ -13,7 +13,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::opened::menu_opened;
+use crate::opened::{menu_opened, opened};
 use crate::rows::{self, Shown};
 
 /// The key of the path's field.
@@ -168,6 +168,7 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
             })
             .build(&look.kit)
             .key(PATH);
+        let field = opened(field, PATH);
         let error = save.error.as_ref().map(|words| {
             col()
                 .role("alert")
@@ -238,13 +239,13 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
             }
         }))
     });
+    // The dialog takes the keyboard from the button, into its field, and gives it back there.
     let save = main.can_save_plan().then(|| {
-        entry("plan-save-entry", "Save to workspace").on_press(|app: &mut App, tx: &mut Tx| {
+        entry("plan-save-entry", "Save to workspace").on_press(and_back(opener.clone(), |app| {
             if let Some(main) = app.main_mut() {
                 main.ask_where_to_save_plan();
-                tx.focus(PATH, true);
             }
-        })
+        }))
     });
     let scrim = crate::floats::scrim("plan-scrim", anchor.clone(), close);
     let at = At {

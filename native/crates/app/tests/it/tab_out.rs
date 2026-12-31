@@ -4,8 +4,9 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
-use talia_native::{SIZE, issues_scenes, scenes};
+use talia_native::{SIZE, diff_scenes, issues_scenes, scenes};
 
+use crate::commits::{on_main, status};
 use crate::{scene_in, settle};
 
 const LOW: (f32, f32) = (1000.0, 560.0);
@@ -470,6 +471,15 @@ fn the_keys_open_a_menu_and_go_back_to_its_button() {
             arrows: true,
             chooses: false,
         },
+        // The same list from the name beside that button.
+        ByKeys {
+            scene: "details-editors",
+            first: &[],
+            opener: "environment",
+            list: "editors",
+            arrows: true,
+            chooses: false,
+        },
         ByKeys {
             scene: "plan",
             first: &[],
@@ -535,4 +545,133 @@ fn the_keys_open_a_menu_and_go_back_to_its_button() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn stroke(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// The button with this key has the keyboard, and `key` opens its menu.
+fn by_key(runtime: &mut Runtime<App>, opener: &'static str, key: Key) {
+    runtime.update(move |_, tx| tx.focus(opener, true));
+    settle(runtime);
+    stroke(runtime, key);
+}
+
+/// Opening Git's menu asks for the folder's state, so its rows are switched on and off just
+/// afterwards. A Return then does what the row says that had the keyboard, or nothing.
+#[test]
+fn the_keyboard_stays_on_its_row_when_the_folder_changes_under_the_menu_of_git() {
+    let own_remote_gone = || {
+        let mut gone = on_main(true, 1);
+        gone["local"]["hasPrimaryRemote"] = false.into();
+        gone
+    };
+    // What the folder was like, the key that opens the menu, the row it begins at, what the
+    // folder is like then.
+    let cases = [
+        // More can be done, so that another row is the last one of use, and less.
+        (
+            on_main(true, 0),
+            Key::Up,
+            "git-commit-push",
+            on_main(true, 1),
+        ),
+        (on_main(true, 1), Key::Up, "git-create", on_main(true, 0)),
+        // The first one is switched off.
+        (on_main(true, 1), Key::Down, "git-commit", on_main(false, 1)),
+        (on_main(true, 1), Key::Down, "git-commit", own_remote_gone()),
+    ];
+    for (before, key, row, then) in cases {
+        let mut runtime = at("git", SIZE);
+        status(&mut runtime, before);
+        by_key(&mut runtime, "git-options", key);
+        assert!(held(&runtime).ends_with(row), "{}", held(&runtime));
+        status(&mut runtime, then);
+        assert!(held(&runtime).ends_with(row), "{}", held(&runtime));
+    }
+
+    // Its row goes: the keyboard is on none, and Down begins at the first.
+    let mut runtime = at("git", SIZE);
+    status(&mut runtime, on_main(true, 1));
+    by_key(&mut runtime, "git-options", Key::Up);
+    assert!(held(&runtime).ends_with("git-create"));
+    status(&mut runtime, own_remote_gone());
+    let at = held(&runtime);
+    assert!(at.contains("git-menu/") && !at.contains("git-c"), "{at}");
+    stroke(&mut runtime, Key::Enter);
+    let main = runtime.state.main().expect("a screen");
+    assert!(!main.git_busy() && main.commits.dialog.is_none());
+    assert!(main.commits.question.is_none());
+    stroke(&mut runtime, Key::Down);
+    assert!(held(&runtime).ends_with("git-commit"));
+}
+
+#[test]
+fn the_keyboard_stays_on_back_when_the_commits_arrive() {
+    let mut runtime = at("panel", SIZE);
+    by_key(&mut runtime, "diff-scope", Key::Enter);
+    runtime.update(|_, tx| tx.focus_in("diff-menu", "scope:commits", true));
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Enter);
+    assert!(held(&runtime).ends_with("commits:back"));
+    runtime.update(|app, _| diff_scenes::answer_commits(app.main_mut().expect("a screen")));
+    settle(&mut runtime);
+    assert!(runtime.find("commits-said").is_none());
+    assert!(held(&runtime).ends_with("commits:back"));
+    // And it goes on from there.
+    stroke(&mut runtime, Key::Down);
+    assert!(held(&runtime).contains("diff-menu/") && !held(&runtime).ends_with("commits:back"));
+}
+
+/// A row that opens a dialog: Escape gives the keyboard back to the button of the menu.
+#[test]
+fn a_dialog_that_a_menu_opened_gives_the_keyboard_back_to_the_button_of_the_menu() {
+    for (scene, opener, list, row, dialog) in [
+        (
+            "git",
+            "git-options",
+            "git-menu",
+            "git-commit",
+            "commit-submit",
+        ),
+        // On the default branch it asks first.
+        (
+            "git",
+            "git-options",
+            "git-menu",
+            "git-push",
+            "question-abort",
+        ),
+        (
+            "plan",
+            "plan-menu:proposed",
+            "plan-actions",
+            "plan-save-entry",
+            "plan-confirm",
+        ),
+    ] {
+        let mut runtime = at(scene, SIZE);
+        if scene == "git" {
+            status(&mut runtime, on_main(true, 1));
+        }
+        by_key(&mut runtime, opener, Key::Enter);
+        runtime.update(move |_, tx| tx.focus_in(list, row, true));
+        settle(&mut runtime);
+        stroke(&mut runtime, Key::Enter);
+        assert!(runtime.find(dialog).is_some(), "{row}");
+        // It has the keyboard, and a plan's is in its field.
+        assert!(!held(&runtime).ends_with(opener), "{row}");
+        if scene == "plan" {
+            assert!(held(&runtime).ends_with("plan-path"), "{}", held(&runtime));
+        }
+        stroke(&mut runtime, Key::Escape);
+        assert!(runtime.find(dialog).is_none(), "{row}");
+        assert!(
+            held(&runtime).ends_with(opener),
+            "{row}: {}",
+            held(&runtime)
+        );
+    }
 }

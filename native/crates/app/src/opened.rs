@@ -52,7 +52,6 @@ pub(crate) fn menu_opened(tx: &mut Tx, list: &str, up: bool) {
     let ring = tx.by_keys();
     if up {
         tx.focus_in(list, UP, ring);
-        tx.scroll_into_view_in(list, UP);
     } else {
         tx.focus_next_in(list, ring);
     }

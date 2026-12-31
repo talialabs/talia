@@ -79,6 +79,9 @@ struct Page {
     rare: bool,
     /// The rows lie in the page, under what opened them.
     lies: bool,
+    /// Rows that come and go, are switched off and are chosen while the menu is open: the key,
+    /// whether it is off, whether it is chosen.
+    news: Option<Vec<(&'static str, bool, bool)>>,
     /// Where a right press opened it.
     point: Option<[f32; 2]>,
     pressed: Vec<&'static str>,
@@ -166,6 +169,17 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             off(LONG, "long.off"),
         ];
     }
+    if let Some(news) = &page.news {
+        let row = |&(key, off, chosen): &(&'static str, bool, bool)| match off {
+            true => Row::new(key).off(WHY).build(paint).key(key),
+            false => press(Row::choice(key, chosen), key),
+        };
+        rows = news.iter().map(row).collect();
+        if page.lies {
+            let list = menu::inside(rows).key("panel").label("What to do");
+            return around.child(list.w(200.0)).child(popover::layer());
+        }
+    }
     if page.lies {
         // As the list of a branch's commits: a row with what leads elsewhere beside it.
         let beside = el().size(40.0, 28.0).focusable(true).role("menuitem");
@@ -235,6 +249,7 @@ fn window_of(theme: &str, size: (f32, f32)) -> Runtime<Page> {
             all_off: false,
             rare: false,
             lies: false,
+            news: None,
             point: None,
             pressed: Vec::new(),
             behind: 0,
@@ -731,4 +746,149 @@ fn a_line_that_only_says_something_wraps_and_a_row_that_leads_on_has_an_arrow() 
     let end = leads.rect[0] + leads.rect[2] - values::MENU_ROW_PAD + values::MENU_LEADS_PULL;
     let at = arrow.rect[0] + arrow.rect[2];
     assert!((at - end).abs() < 0.02, "{at} instead of {end}");
+}
+
+type News = Vec<(&'static str, bool, bool)>;
+
+/// The menu with `before`, the keyboard on `on`, and then `after` in its place.
+fn after(lies: bool, before: News, on: &str, after: News) -> Runtime<Page> {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        (page.lies, page.news) = (lies, Some(before));
+    });
+    runtime.update(|_, tx| tx.focus_in("panel", on, true));
+    rest(&mut runtime);
+    assert_eq!(held(&runtime).as_deref(), Some(on));
+    change(&mut runtime, |page| page.news = Some(after));
+    runtime
+}
+
+#[test]
+fn the_keyboard_stays_on_its_row_while_the_others_change() {
+    let (on, off, chosen) = (false, true, true);
+    let cases: [(News, &str, News); 6] = [
+        // The last one that can be used is another one.
+        (
+            vec![("a", on, false), ("b", off, false), ("c", off, false)],
+            "a",
+            vec![("a", on, false), ("b", on, false), ("c", on, false)],
+        ),
+        (
+            vec![("a", on, false), ("b", on, false), ("c", on, false)],
+            "c",
+            vec![("a", on, false), ("b", on, false), ("c", off, false)],
+        ),
+        // There is only one, and more arrive around it.
+        (
+            vec![("b", on, false)],
+            "b",
+            vec![("a", on, false), ("b", on, false), ("c", on, false)],
+        ),
+        // Another one is chosen, then none, and the keyboard was on the chosen one.
+        (
+            vec![("a", on, chosen), ("b", on, false)],
+            "a",
+            vec![("a", on, false), ("b", on, chosen)],
+        ),
+        (
+            vec![("a", on, chosen), ("b", on, false)],
+            "a",
+            vec![("a", on, false), ("b", on, false)],
+        ),
+        (
+            vec![("a", on, false), ("b", on, false)],
+            "a",
+            vec![("a", on, chosen), ("b", on, false)],
+        ),
+    ];
+    for lies in [false, true] {
+        for (before, key, then) in cases.clone() {
+            let case = format!("{key}, lies: {lies}: {before:?} and then {then:?}");
+            let runtime = after(lies, before, key, then);
+            assert_eq!(held(&runtime).as_deref(), Some(key), "{case}");
+            assert!(found(&runtime, key).focus_visible, "{case}");
+        }
+    }
+}
+
+/// Never on the next one, which may do more: a Return that was on its way presses nothing.
+#[test]
+fn where_the_row_of_the_keyboard_goes_it_rests_on_none_and_the_arrows_begin_anew() {
+    let row = |key, chosen| (key, false, chosen);
+    let all = || vec![row("a", false), row("b", false), row("c", false)];
+    let resting = |lies, before, on, after_it| {
+        let mut runtime = after(lies, before, on, after_it);
+        for key in ["a", "b", "c"] {
+            assert_ne!(held(&runtime).as_deref(), Some(key), "lies: {lies}");
+        }
+        stroke(&mut runtime, Key::Enter);
+        stroke(&mut runtime, Key::Text(" ".into()));
+        assert!(runtime.state.pressed.is_empty(), "lies: {lies}");
+        runtime
+    };
+    for lies in [false, true] {
+        let two = || vec![row("a", false), row("c", false)];
+        for (key, to) in [
+            (Key::Down, "a"),
+            (Key::Home, "a"),
+            (Key::Up, "c"),
+            (Key::End, "c"),
+        ] {
+            let mut runtime = resting(lies, all(), "b", two());
+            stroke(&mut runtime, key);
+            assert_eq!(held(&runtime).as_deref(), Some(to), "lies: {lies}");
+            assert!(found(&runtime, to).focus_visible);
+        }
+
+        // It begins at the chosen one, as when the menu opens.
+        let mut runtime = resting(lies, all(), "a", vec![row("b", false), row("c", true)]);
+        stroke(&mut runtime, Key::Down);
+        assert_eq!(held(&runtime).as_deref(), Some("c"), "lies: {lies}");
+
+        // Nothing is left, and then rows are there again.
+        let mut runtime = resting(lies, all(), "b", Vec::new());
+        change(&mut runtime, |page| page.news = Some(vec![row("a", false)]));
+        stroke(&mut runtime, Key::Enter);
+        assert!(runtime.state.pressed.is_empty());
+        stroke(&mut runtime, Key::Down);
+        assert_eq!(held(&runtime).as_deref(), Some("a"), "lies: {lies}");
+    }
+}
+
+/// One goes that the keyboard has just left, or that led to another list in the same menu.
+#[test]
+fn the_keyboard_that_was_sent_elsewhere_stays_there_as_its_old_row_goes() {
+    let row = |key, chosen| (key, false, chosen);
+    let all = || vec![row("a", false), row("b", false), row("c", false)];
+    for lies in [false, true] {
+        let mut runtime = after(lies, all(), "b", all());
+        stroke(&mut runtime, Key::Down);
+        change(&mut runtime, |page| {
+            page.news = Some(vec![row("a", false), row("c", false)]);
+        });
+        assert_eq!(held(&runtime).as_deref(), Some("c"), "lies: {lies}");
+
+        for (chosen, to) in [(false, "d"), (true, "e")] {
+            let mut runtime = after(lies, all(), "b", all());
+            runtime.update(move |page, tx| {
+                page.news = Some(vec![row("d", false), row("e", chosen)]);
+                tx.focus_next_in("panel", true);
+            });
+            rest(&mut runtime);
+            assert_eq!(held(&runtime).as_deref(), Some(to), "lies: {lies}");
+        }
+    }
+}
+
+#[test]
+fn a_menu_that_closes_leaves_the_keyboard_where_it_was_sent() {
+    let mut runtime = window("light");
+    runtime.update(|_, tx| tx.focus("icon", true));
+    rest(&mut runtime);
+    runtime.update(|page, tx| {
+        page.open = false;
+        tx.focus("opener", true);
+    });
+    rest(&mut runtime);
+    assert_eq!(held(&runtime).as_deref(), Some("opener"));
 }

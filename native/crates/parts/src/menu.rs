@@ -9,6 +9,13 @@
 //!
 //! The keys begin at the row that is chosen, which is in sight as the menu opens, or else at the
 //! first that is not off: there `Tx::focus_next_in` leads. A menu that Up opens begins at [`UP`].
+//!
+//! Rows may come, go and change while the menu is open. Rune holds the keyboard by the path of what
+//! has it, so nothing here puts a box round a row for what that row is just now. Where the row with
+//! the keyboard goes, the keyboard rests in the menu on no row, and the arrows begin anew.
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
@@ -21,11 +28,14 @@ use crate::values::{
     MENU_RULE_SIDE, MENU_TEXT, MENU_WIDE,
 };
 
-/// The box round the row at which the keys begin when Up opens the menu: the chosen one, or else the
-/// last that is not off, or the last where all are.
+/// Where the keys begin when Up opens the menu. It hands the keyboard on to the chosen row, or else to
+/// the last that is not off, or to the last where all are.
 pub const UP: &str = "menu-up";
 
-/// What scrolls.
+/// Where the keyboard rests when its row has gone.
+const ANEW: &str = "menu-anew";
+
+/// The box of the rows, which scrolls in a menu that floats.
 const ROWS: &str = "menu-rows";
 
 /// The panel with its rows. It has the keyboard's group, and no key, name or width yet: the least
@@ -35,18 +45,17 @@ const ROWS: &str = "menu-rows";
 pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator<Item = El>) -> El {
     // By the row and not by what scrolls: a list that takes the place of another one in the same
     // menu, or whose rows come later, has its chosen row in sight too.
-    let in_sight =
-        |row: El| row.on_mount(|_: &mut A, tx: &mut Tx| tx.scroll_into_view_in(ROWS, UP));
+    let in_sight = |row: El, key: String| {
+        row.on_mount(move |_: &mut A, tx: &mut Tx| tx.scroll_into_view_in(ROWS, key.as_str()))
+    };
     let (rows, first) = begun(rows, in_sight);
-    let rows = col()
-        .key(ROWS)
+    let rows = rows
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .padding(MENU_PAD)
-        .children(rows);
+        .padding(MENU_PAD);
     still::<A>(paint, at, "menu")
         .focus_group()
         .focus_group_active(first)
@@ -61,30 +70,91 @@ pub fn menu<A: 'static>(paint: Paint, at: At, high: f32, rows: impl IntoIterator
 /// panel, and the keyboard's group is the same. The place sets its key, its name and its room.
 #[must_use]
 pub fn inside(rows: impl IntoIterator<Item = El>) -> El {
-    let (rows, first) = begun(rows, |row| row);
+    let (rows, first) = begun(rows, |row, _| row);
     col()
         .role("menu")
         .focus_group()
         .focus_group_active(first)
-        .children(rows)
+        .child(rows)
 }
 
-/// The rows, of which one is in the box [`UP`], and the key of the one that Down and Return begin
-/// at, which is empty where there is none. The chosen one goes through `chosen`.
-fn begun(rows: impl IntoIterator<Item = El>, chosen: impl FnOnce(El) -> El) -> (Vec<El>, String) {
-    let mut rows: Vec<El> = rows.into_iter().collect();
+/// The box with the rows, [`UP`] and [`ANEW`], and the key of the row that Down and Return begin at,
+/// which is empty where there is none. The chosen one goes through `chosen`, with its key.
+fn begun(
+    rows: impl IntoIterator<Item = El>,
+    chosen: impl FnOnce(El, String) -> El,
+) -> (El, String) {
+    let mut rows: Vec<El> = rows.into_iter().map(rests_where_it_goes).collect();
     let on = rows.iter().position(|one| row_in(one).cold.focus.selected);
     let reached = |one: &El| row_in(one).cold.focus.enabled;
     let usable = |one: &El| reached(one) && !row_in(one).cold.a11y.disabled;
+    let key = |at: Option<usize>| {
+        let key = at.and_then(|at| row_in(&rows[at]).key_ref());
+        key.unwrap_or_default().to_owned()
+    };
     let first = on.or_else(|| rows.iter().position(usable));
-    let first = first.and_then(|at| row_in(&rows[at]).key_ref().map(str::to_owned));
+    let from_top = key(first.or_else(|| rows.iter().position(reached)));
+    let first = key(first);
     let last = on.or_else(|| rows.iter().rposition(usable));
-    if let Some(at) = last.or_else(|| rows.iter().rposition(reached)) {
-        let up = std::mem::replace(&mut rows[at], el());
-        let up = if on.is_some() { chosen(up) } else { up };
-        rows[at] = col().key(UP).child(up);
+    let from_end = key(last.or_else(|| rows.iter().rposition(reached)));
+    if let Some(at) = on {
+        let row = std::mem::replace(&mut rows[at], el());
+        rows[at] = chosen(row, first.clone());
     }
-    (rows, first.unwrap_or_default())
+    let to = from_end.clone();
+    let up = place(UP).on_focus_change_any(move |focused, tx: &mut Tx| {
+        if focused {
+            begins_at(&to, tx.focus_visible(), tx);
+        }
+    });
+    let anew = place(ANEW).on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
+        let to = match event.key {
+            Key::Down | Key::Home => &from_top,
+            Key::Up | Key::End => &from_end,
+            _ => return false,
+        };
+        begins_at(to, true, tx);
+        true
+    });
+    (col().key(ROWS).children(rows).child(up).child(anew), first)
+}
+
+fn begins_at(row: &str, ring: bool, tx: &mut Tx) {
+    if !row.is_empty() {
+        tx.focus_in(ROWS, row, ring);
+        tx.scroll_into_view_in(ROWS, row);
+    }
+}
+
+/// Where the keyboard can be in the menu and on no row, so that Return presses nothing. It takes no
+/// room, no arrow, no Tab and no press.
+fn place(key: &'static str) -> El {
+    el().key(key)
+        .size(1.0, 1.0)
+        .mt(-1.0)
+        .focusable(true)
+        .tab_index(-1)
+        .focus_group_item(false)
+        .focus_ring(0.0, 0.0, Color::TRANSPARENT)
+        .a11y_hidden()
+}
+
+/// Rune gives the keyboard of a row that goes to the next one, which may do more than that did: a
+/// Return that was on its way would press it. So the keyboard rests at [`ANEW`].
+fn rests_where_it_goes(row: El) -> El {
+    // The frame in which the keyboard left the row. It goes in the same one if the row does.
+    let left = Rc::new(Cell::new(None));
+    let gone = Rc::clone(&left);
+    row.on_focus_within_change_any(move |within, tx: &mut Tx| {
+        left.set((!within).then(|| tx.frame_id()));
+        tx.live_only();
+    })
+    .on_unmount_any(move |tx: &mut Tx| {
+        // Not where the menu goes, or where the keyboard was sent elsewhere.
+        if gone.get() == Some(tx.frame_id()) && tx.focus_within(ROWS) {
+            tx.focus_in(ROWS, ANEW, tx.focus_visible());
+        }
+    })
 }
 
 /// The row itself, or the first in a box that holds one with something beside it.
