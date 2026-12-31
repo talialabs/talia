@@ -1,6 +1,7 @@
 //! What of the window moves although nobody pressed anything, decided in one place: the list of
 //! threads ([`list_motion`]), the messages over the window, and the offer to undo.
-//! Everything else that a server says or a timer brings lands at once.
+//! Everything else that a server says or a timer brings lands at once, and so does all that a
+//! message changes when it is sent.
 //!
 //! [`list_motion`]: super::list_motion
 
@@ -24,6 +25,8 @@ pub(crate) enum Place {
 pub(crate) struct News {
     pub places: talia_native_parts::news::News<Place>,
     drawn: RefCell<Drawn>,
+    /// The messages that were on their way when it was drawn last.
+    sent: RefCell<Vec<String>>,
 }
 
 /// What stood on the window when it was drawn last.
@@ -47,6 +50,16 @@ impl Drawn {
 pub(crate) fn drawing(app: &App) {
     app.news.places.begin();
     app.news.drawn.replace(Drawn::of(app));
+    // A row that unfolds would not show its words for a tenth of a second, and the server's news of
+    // the turn would cut it short: the message stands, the field is empty and small, in one frame.
+    let sent = app.main().map_or_else(Vec::new, |main| {
+        main.sent_messages().map(str::to_owned).collect()
+    });
+    let before = app.news.sent.replace(sent);
+    let sent = app.news.sent.borrow();
+    if sent.iter().any(|one| !before.contains(one)) {
+        app.news.places.hold();
+    }
 }
 
 /// At the end of what the window heard: messages and offers that came or went by themselves move.

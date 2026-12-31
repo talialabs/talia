@@ -4,11 +4,13 @@
 
 use std::sync::Arc;
 
+use rune::{Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::attached::words;
+use talia_native_client::devices;
 use talia_native_client::events::Author;
 use talia_native_client::send::Outgoing;
-use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ThreadView};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
@@ -17,9 +19,24 @@ use super::Main;
 /// How the ids of the pictures of such a message begin.
 pub(super) const PICTURE: &str = "sending:";
 
+/// Three dots say that a message is still on its way, once it is for so long: a server near by has
+/// shown it by then, and they would only flash.
+const DOTS: Millis = 300;
+
+pub(super) const WAKE: WakeKey = WakeKey::new(300);
+
+/// What the server calls the row of a message (`userTurnItem` in `IdAllocator.ts`). Ours has the
+/// same name from the start, so that the server's is the same row and nothing on the screen is
+/// taken away and put back. By another name the message would still be found, by its own id.
+fn row_id(message: &str) -> String {
+    format!("turn-item:message:{}", devices::component(message))
+}
+
 struct Sent {
     thread: String,
-    /// Its row, under the message's id.
+    /// The id of the message itself.
+    message: String,
+    /// Its row, under the id the server gives it.
     item: Arc<Item>,
     /// The ids its pictures are shown under, in their order.
     pictures: Vec<String>,
@@ -28,17 +45,45 @@ struct Sent {
     /// Where the server put it in its log, once it has answered.
     sequence: Option<i64>,
     answered: bool,
+    /// It takes so long that its row says so.
+    slow: bool,
 }
 
-/// In the order they were sent.
 #[derive(Default)]
-pub struct State(Vec<Sent>);
+pub struct State {
+    /// In the order they were sent.
+    sent: Vec<Sent>,
+    /// Those that stand in the conversation as the server's own, whose turn it has not told of.
+    begin: Vec<Begins>,
+}
+
+/// The server's row of a message can come before the turn that the message starts.
+struct Begins {
+    thread: String,
+    message: String,
+}
+
+impl Begins {
+    fn waits(&self, view: &ThreadView) -> bool {
+        let mut items = view.items.iter();
+        let item = items.find(|item| item.message.as_deref() == Some(&*self.message));
+        let told = |run: &str| {
+            let mut runs = view.runs.iter();
+            runs.any(|one| {
+                one.id == run && (one.status != RunStatus::Held || one.completed.is_some())
+            })
+        };
+        item.is_some_and(|item| !item.run.as_deref().is_some_and(told))
+    }
+}
 
 impl State {
     /// Takes out what `view` shows by now, with the server's pictures that stand for its own.
     fn settle(&mut self, view: &ThreadView) -> Vec<(String, Option<String>)> {
         let mut pictures = Vec::new();
-        self.0.retain_mut(|sent| {
+        self.begin
+            .retain(|one| one.thread != view.id || one.waits(view));
+        self.sent.retain_mut(|sent| {
             if sent.thread != view.id {
                 return true;
             }
@@ -54,6 +99,15 @@ impl State {
             if item.is_none() && !queued && (starting || !read) {
                 sent.queued &= !starting;
                 return true;
+            }
+            if item.is_some_and(|item| matches!(item.kind, Kind::User { steer: None, .. })) {
+                let begins = Begins {
+                    thread: sent.thread.clone(),
+                    message: sent.message.clone(),
+                };
+                if begins.waits(view) {
+                    self.begin.push(begins);
+                }
             }
             let theirs = match item.map(|item| &item.kind) {
                 Some(Kind::User { attachments, .. }) => attachments.as_slice(),
@@ -71,9 +125,32 @@ impl State {
 }
 
 impl Main {
+    /// Whether the row `id` is a message of this screen's that the server has not shown for so long
+    /// that the row says it.
+    pub(crate) fn is_slow_to_arrive(&self, id: &str) -> bool {
+        let mut all = self.on_its_way.sent.iter();
+        all.any(|sent| sent.slow && sent.item.id == id)
+    }
+
+    /// The messages that are on their way, wherever they go.
+    pub(crate) fn sent_messages(&self) -> impl Iterator<Item = &str> {
+        self.on_its_way
+            .sent
+            .iter()
+            .map(|sent| sent.message.as_str())
+    }
+
     /// Whether the row `id` is a message of this screen's that the server has not shown yet.
     pub(crate) fn is_on_its_way(&self, id: &str) -> bool {
-        self.on_its_way.0.iter().any(|sent| sent.item.id == id)
+        self.on_its_way.sent.iter().any(|sent| sent.item.id == id)
+    }
+
+    /// Whether a message was sent to `thread`, or a compaction with one, and the server has not
+    /// told of the turn that it starts.
+    pub(crate) fn is_starting_turn(&self, thread: &str) -> bool {
+        let State { sent, begin } = &self.on_its_way;
+        sent.iter().any(|sent| sent.thread == thread)
+            || begin.iter().any(|one| one.thread == thread)
     }
 
     /// Shows `message` in `thread` from now on. Its `id` is what the server's row is told by.
@@ -106,7 +183,7 @@ impl Main {
             Some(file)
         }));
         let item = Item {
-            id: message.id.clone(),
+            id: row_id(&message.id),
             run: None,
             status: if steers {
                 Status::Running
@@ -129,28 +206,42 @@ impl Main {
             },
             message: Some(message.id.clone()),
         };
-        self.on_its_way.0.push(Sent {
+        self.on_its_way.sent.push(Sent {
             thread: thread.to_owned(),
+            message: message.id.clone(),
             item: Arc::new(item),
             pictures,
             queued,
             sequence: None,
             answered: false,
+            slow: false,
         });
         self.refold_sent(thread);
+    }
+
+    /// The conversation shows the message that is sent now: at once where its end is in sight, and
+    /// from further up it runs there.
+    pub(super) fn follow_sent(&mut self, tx: &mut Tx) {
+        self.stay();
+        let timeline = self.scroll_key();
+        if self.navigate.away {
+            tx.scroll_to_bottom(timeline);
+        } else {
+            tx.scroll_to_bottom_instant(timeline);
+        }
     }
 
     /// A message sent to the thread now could reach the server before one that still sends its
     /// pictures there: it waits, as the web app blocks a send for that long.
     pub(super) fn would_overtake(&self, thread: &str) -> bool {
-        let mut all = self.on_its_way.0.iter();
+        let mut all = self.on_its_way.sent.iter();
         all.any(|sent| sent.thread == thread && !sent.pictures.is_empty() && !sent.answered)
     }
 
     /// The server has it. Its row may still be on the way.
     pub(super) fn sent_answered(&mut self, thread: &str, id: &str, sequence: Option<i64>) {
-        let mut all = self.on_its_way.0.iter_mut();
-        if let Some(sent) = all.find(|sent| sent.item.id == id) {
+        let mut all = self.on_its_way.sent.iter_mut();
+        if let Some(sent) = all.find(|sent| sent.message == id) {
             sent.sequence = sequence;
             sent.answered = true;
             self.refold_sent(thread);
@@ -160,8 +251,8 @@ impl Main {
     /// The server did not take it: it goes, and the field has the words again.
     pub(super) fn sent_gone(&mut self, thread: &str, id: &str) {
         let mut gone = Vec::new();
-        self.on_its_way.0.retain_mut(|sent| {
-            let it = sent.item.id == id;
+        self.on_its_way.sent.retain_mut(|sent| {
+            let it = sent.message == id;
             if it {
                 gone.append(&mut sent.pictures);
             }
@@ -175,9 +266,9 @@ impl Main {
 
     /// None of the thread's is on its way any more.
     pub(super) fn forget_sent(&mut self, thread: &str) {
-        let ids: Vec<String> = { self.on_its_way.0.iter() }
+        let ids: Vec<String> = { self.on_its_way.sent.iter() }
             .filter(|sent| sent.thread == thread)
-            .map(|sent| sent.item.id.clone())
+            .map(|sent| sent.message.clone())
             .collect();
         for id in ids {
             self.sent_gone(thread, &id);
@@ -197,7 +288,7 @@ impl Main {
 
     /// The rows of the messages that are on their way into `thread`'s conversation.
     pub(crate) fn sent_rows<'a>(&'a self, thread: &'a str) -> impl Iterator<Item = Row> + 'a {
-        let sent = self.on_its_way.0.iter();
+        let sent = self.on_its_way.sent.iter();
         let here = sent.filter(move |sent| sent.thread == thread && !sent.queued);
         here.map(|sent| Row::Item(Arc::clone(&sent.item)))
     }
@@ -207,22 +298,28 @@ impl Main {
         &'a self,
         thread: &'a str,
     ) -> impl Iterator<Item = (&'a str, &'a str, usize)> {
-        let sent = self.on_its_way.0.iter();
+        let sent = self.on_its_way.sent.iter();
         let here = sent.filter(move |sent| sent.thread == thread && sent.queued);
         here.filter_map(|sent| match &sent.item.kind {
             Kind::User {
                 text, attachments, ..
-            } => Some((sent.item.id.as_str(), text.as_str(), attachments.len())),
+            } => Some((sent.message.as_str(), text.as_str(), attachments.len())),
             _ => None,
         })
     }
 
-    /// Gives those that have none the time they were sent at: a handler knows no time.
+    /// Gives those that have none the time they were sent at, as a handler knows no time, and
+    /// finds those that take long.
     pub(super) fn stamp_sent(&mut self, now: Millis) -> bool {
         let mut threads = Vec::new();
-        for sent in &mut self.on_its_way.0 {
-            if sent.item.started.is_none() {
+        for sent in &mut self.on_its_way.sent {
+            let Some(at) = sent.item.started else {
                 Arc::make_mut(&mut sent.item).started = Some(now);
+                threads.push(sent.thread.clone());
+                continue;
+            };
+            if !sent.slow && now >= at + DOTS {
+                sent.slow = true;
                 threads.push(sent.thread.clone());
             }
         }
@@ -230,6 +327,14 @@ impl Main {
             self.refold_sent(thread);
         }
         !threads.is_empty()
+    }
+
+    /// When the next of them takes long.
+    pub(super) fn sent_due(&self) -> Option<Millis> {
+        let waits = self.on_its_way.sent.iter().filter(|sent| !sent.slow);
+        waits
+            .filter_map(|sent| Some(sent.item.started? + DOTS))
+            .min()
     }
 
     pub(super) fn refold_sent(&mut self, thread: &str) {

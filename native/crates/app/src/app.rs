@@ -951,6 +951,8 @@ pub struct Aside {
     pub opening: Option<workflows::Opening>,
     /// Under a message that went to another model or effort than the one before it.
     pub switch: Option<model_switch::Note>,
+    /// Of a sent message: it takes so long to arrive that its row says so.
+    pub slow: bool,
 }
 
 impl PartialEq for Aside {
@@ -979,6 +981,7 @@ impl PartialEq for Aside {
             && self.child == other.child
             && self.opening == other.opening
             && self.switch == other.switch
+            && self.slow == other.slow
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -1804,6 +1807,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if app.last_work.begun() {
         return false;
     }
+    app.news.places.over();
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }
@@ -2122,6 +2126,7 @@ impl Main {
         wakes.at(pullwork::WAKE, self.preview_tick(now));
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
         wakes.at(REWIND, self.rewind_clock(now));
+        wakes.at(on_its_way::WAKE, self.sent_due());
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.found_light_tick(now);

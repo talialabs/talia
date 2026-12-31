@@ -23,10 +23,14 @@ each value stands the file and the line it is from. The colours are the app's (`
 ## What moves, and when
 
 - What the person does (a press, a key, the pointer) moves by itself.
+- One exception: sending a message (`News::hold`). In its first frame the words stand in the
+  conversation, whole, and the field is empty and small. A row that unfolds shows no words for a
+  tenth of a second, and the server's news of the turn would cut it short. Only a conversation that
+  was read further up runs to its end.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
-- One exception: a surface that changes its size (`surface.rs`) glides also on a server's news, as
+- Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
   and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words

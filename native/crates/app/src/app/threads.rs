@@ -883,8 +883,7 @@ impl Main {
         self.doubts.remove(&id);
         self.forget_gone_draft(&id);
         self.threads.menu = None;
-        self.stay();
-        tx.scroll_to_bottom(self.scroll_key());
+        self.follow_sent(tx);
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;

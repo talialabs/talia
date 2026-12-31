@@ -728,7 +728,12 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     } else {
         ("Send", &icons::SEND)
     };
-    let send = takes_the_place(round(look, "send", name, sign, can), main, "send");
+    // Stop comes in its place as soon as the server has started the turn: until then it keeps its
+    // look, and does not turn grey for a moment between the two.
+    let starting = { main.thread_id() }.is_some_and(|id| main.is_starting_turn(id));
+    let starts = !has_words && !editing && connected && starting;
+    let send = round_as(look, "send", name, sign, can, can || starts);
+    let send = takes_the_place(send, main, "send");
     let send = match blocked.or(held) {
         Some(why) => send.help(why),
         None if main.asks_commands() => send.help("Waiting for this project's worktree commands."),
@@ -865,11 +870,26 @@ fn takes_the_place(button: El, main: &Main, key: &str) -> El {
 }
 
 fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool) -> El {
+    round_as(look, key, name, sign, on, on)
+}
+
+/// `on`: it can be pressed. `filled`: it looks like it.
+fn round_as(
+    look: &Look,
+    key: &str,
+    name: &str,
+    sign: &'static rune::Icon,
+    on: bool,
+    filled: bool,
+) -> El {
     // A style has a send button of its own; the Standard one is the words' color, filled.
-    let pill = look.finishes.filter(|_| on).map(|finishes| finishes.pill);
+    let pill = look
+        .finishes
+        .filter(|_| filled)
+        .map(|finishes| finishes.pill);
     let (fill, ink) = match pill {
         Some(pill) => (pill.middle(), pill.ink.unwrap_or(look.text)),
-        None if on => (look.text, look.raised),
+        None if filled => (look.text, look.raised),
         None => (look.code, look.muted),
     };
     let button = el()
