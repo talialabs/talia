@@ -5,8 +5,10 @@
 //! and, on Linux and macOS, serves only processes of this user; it takes at most
 //! [`MOST_CONNECTIONS`] at once. The token goes to the server that gave it and to no other. It ends
 //! when the caller drops its sender: when it is stopped, when the session is over, and with the
-//! client. Over Talia Connect it also ends by itself when the person signs out. A dropped connection does not end it:
-//! what comes meanwhile waits for the server as long as it may take to reach it ([`CONNECT_TIMEOUT`]).
+//! client. Over Talia Connect it also ends by itself when the person signs out. A dropped connection
+//! does not end it: what comes meanwhile waits for the server as long as it may take to reach it
+//! ([`CONNECT_TIMEOUT`]), unless the program gives up before
+//! it has said anything.
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -123,25 +125,16 @@ struct Server {
 }
 
 impl Server {
-    /// A socket to `port` of the server's machine, and what it goes over: it ends with that,
-    /// whatever other way there is by then. A connection that is on its way back is waited for.
+    /// A socket to `port` of the server's machine, and what it goes over
+    /// ([`Keys::socket_when_connected`]).
     async fn dial(&self, port: u16) -> Result<(Socket, Keys), Undialled> {
         let path = format!("/api/preview/tunnel?port={port}");
-        let opening = async {
-            let _ = self.keys.connected().await;
-            let keys = self.keys.pinned();
-            let opened = tokio::select! {
-                opened = keys.socket(&path, true) => opened,
-                () = keys.over() => return Err(Undialled::Unreachable),
-            };
-            match opened {
-                Ok(socket) => Ok((socket, keys)),
-                Err(Unopened::NothingThere) => Err(Undialled::Refused),
-                Err(_) => Err(Undialled::Unreachable),
-            }
-        };
-        let opened = tokio::time::timeout(CONNECT_TIMEOUT, opening).await;
-        opened.unwrap_or(Err(Undialled::Unreachable))
+        let opening = self.keys.socket_when_connected(&path, true);
+        match tokio::time::timeout(CONNECT_TIMEOUT, opening).await {
+            Ok(Ok(opened)) => Ok(opened),
+            Ok(Err(Unopened::NothingThere)) => Err(Undialled::Refused),
+            Ok(Err(_)) | Err(_) => Err(Undialled::Unreachable),
+        }
     }
 
     /// Whether the server's loopback is this one: a nonce is sent through the tunnel to a probe
@@ -330,12 +323,27 @@ async fn serve(
     if !own_connection(client, listener).await {
         return;
     }
-    let Ok((socket, over)) = server.dial(port).await else {
+    let dialled = tokio::select! {
+        dialled = server.dial(port) => dialled,
+        // It holds no place then, and is not served later.
+        () = gave_up(&connection) => return,
+    };
+    let Ok((socket, over)) = dialled else {
         return;
     };
     tokio::select! {
         () = carry(connection, socket, None) => {}
         () = over.over() => {}
+    }
+}
+
+/// Waits until the program at the other end has closed its side with nothing left to be passed on.
+/// One that said something and hung up is not told from one that only has no more to say, so what it
+/// said still goes there. Reads nothing of it.
+pub(crate) async fn gave_up(connection: &TcpStream) {
+    // The end, or an error, comes only once all before it is read.
+    if let Ok(1..) = connection.peek(&mut [0]).await {
+        std::future::pending::<()>().await;
     }
 }
 
@@ -492,6 +500,120 @@ fn lsof_owner(output: &str, client: SocketAddr, listener: SocketAddr) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Route;
+    use crate::store::Session;
+    use crate::store::keys::Gate;
+    use crate::transport::Trust;
+
+    fn way_to(listener: &TcpListener) -> Route {
+        let origin = format!("http://{}", listener.local_addr().expect("an address"));
+        let session = Session {
+            origin: origin.clone(),
+            environment_id: "mine".to_owned(),
+            label: "A box".to_owned(),
+            token: "made-up".into(),
+        };
+        Route::paired(&origin, session)
+    }
+
+    async fn listens() -> TcpListener {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await;
+        listener.expect("a port")
+    }
+
+    /// Reads a request to its end.
+    async fn asked(connection: &mut TcpStream) {
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(connection.read_u8().await.expect("a request"));
+        }
+    }
+
+    /// Says who it is, and then opens the socket on the same connection.
+    async fn serves_one(listener: TcpListener) {
+        let (mut connection, _) = listener.accept().await.expect("a connection");
+        asked(&mut connection).await;
+        let body = r#"{"environmentId":"mine","label":"A box"}"#;
+        let length = body.len();
+        let answer = format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n{body}");
+        let said = connection.write_all(answer.as_bytes()).await;
+        said.expect("said");
+        let socket = tokio_tungstenite::accept_async(connection).await;
+        socket.expect("a socket");
+    }
+
+    /// Asks for a socket as a program's connection does.
+    fn dials(gate: &Gate) -> tokio::task::JoinHandle<bool> {
+        let server = Server { keys: gate.keys() };
+        tokio::spawn(async move { server.dial(3000).await.is_ok() })
+    }
+
+    /// As after sleep: the app holds a connection that is dead, and hears of it a moment later.
+    #[tokio::test]
+    async fn what_was_begun_over_a_way_that_is_dead_goes_on_over_the_next_one() {
+        for hangs_up in [false, true] {
+            let (dead, there) = (listens().await, listens().await);
+            let (first, next) = (way_to(&dead), way_to(&there));
+            let mut gate = Gate::by(first.clone(), vec![next.clone()], Trust::default());
+            gate.open(first);
+            let dialled = dials(&gate);
+            let (mut held, _) = dead.accept().await.expect("it tries the first");
+            if hangs_up {
+                drop(held);
+                // That it comes again says that it has seen the failure, before the app has.
+                let again = tokio::time::timeout(CONNECT_TIMEOUT, dead.accept()).await;
+                (held, _) = again.expect("in time").expect("it tries once more");
+            }
+            let serves = tokio::spawn(serves_one(there));
+            gate.close();
+            gate.open(next);
+            assert!(dialled.await.expect("an end"), "hangs up: {hangs_up}");
+            serves.await.expect("it was asked");
+            drop(held);
+        }
+    }
+
+    /// It was only that one connection, or the machine behind a proxy or a tunnel was away.
+    #[tokio::test]
+    async fn a_way_that_fails_once_is_tried_again() {
+        for says in ["", "502 Bad Gateway", "530 <none>"] {
+            let there = listens().await;
+            let route = way_to(&there);
+            let mut gate = Gate::by(route.clone(), Vec::new(), Trust::default());
+            gate.open(route);
+            let dialled = dials(&gate);
+            let (mut connection, _) = there.accept().await.expect("a connection");
+            asked(&mut connection).await;
+            if !says.is_empty() {
+                let answer = format!("HTTP/1.1 {says}\r\nContent-Length: 0\r\n\r\n");
+                let said = connection.write_all(answer.as_bytes()).await;
+                said.expect("said");
+            }
+            drop(connection);
+            let serves = tokio::spawn(serves_one(there));
+            assert!(dialled.await.expect("an end"), "{says}");
+            serves.await.expect("it was asked");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_program_that_gave_up_is_not_waited_for() {
+        let listener = listens().await;
+        let address = listener.local_addr().expect("an address");
+        let program = TcpStream::connect(address).await.expect("a connection");
+        let (connection, client) = listener.accept().await.expect("the same");
+        // There is no connection to the server, and none comes.
+        let gate = Gate::by(way_to(&listener), Vec::new(), Trust::default());
+        let server = Arc::new(Server { keys: gate.keys() });
+        let began = tokio::time::Instant::now();
+        let serves = tokio::spawn(serve(server, connection, client, address, 3000));
+        // Whose it is has been looked up by then.
+        tokio::time::sleep(FIRST_WAIT).await;
+        assert!(!serves.is_finished(), "it is there, and waits");
+        drop(program);
+        serves.await.expect("an end");
+        assert!(began.elapsed() < CONNECT_TIMEOUT);
+    }
 
     fn end(port: u16) -> SocketAddr {
         SocketAddr::from((Ipv4Addr::LOCALHOST, port))

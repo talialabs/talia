@@ -504,7 +504,7 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         .child(press)
         .children(
             // A forward that stands can be stopped, whether another can be made or not.
-            (main.can_forward() || main.forwarded_to(port).is_some())
+            (main.can_forward() || main.forwarded_to(port).is_some() || main.is_forwarding(port))
                 .then(|| forward_button(look, main, port, &address)),
         )
         .children(
@@ -524,8 +524,13 @@ fn at_end(name: impl Into<String>, sign: &'static Icon) -> IconButton {
 
 fn forward_button(look: &Look, main: &Main, port: u16, address: &str) -> El {
     let local = main.forwarded_to(port);
-    let waiting = main.forwarding();
+    let is_begun = main.is_forwarding(port);
     let (name, help, ink) = match local {
+        None if is_begun => (
+            format!("Stop forwarding {address}"),
+            "Forwarding to this machine. Click to stop.".to_owned(),
+            None,
+        ),
         Some(local) => (
             format!("Stop forwarding {address}"),
             format!("Forwarded to localhost:{local} on this machine. Click to stop."),
@@ -537,28 +542,23 @@ fn forward_button(look: &Look, main: &Main, port: u16, address: &str) -> El {
             None,
         ),
     };
-    let mut button = at_end(name, &icons::PLUG)
-        .help(help)
-        .loading(waiting == Some(port))
-        .disabled(waiting.is_some());
+    // While it is being made a press gives it up.
+    let mut button = at_end(name, &icons::PLUG).help(help).turning(is_begun);
     if let Some(ink) = ink {
         button = button.icon_color(ink);
     }
-    let button = button
+    button
         .build(look.paint())
         .key("forward-server")
-        .checked(local.is_some());
-    if waiting.is_some() {
-        return button;
-    }
-    button.on_press(move |app: &mut App| {
-        let Some(main) = app.main_mut() else { return };
-        if main.forwarded_to(port).is_some() {
-            main.stop_forwarding(port);
-        } else {
-            main.forward_port(port, None);
-        }
-    })
+        .checked(local.is_some())
+        .on_press(move |app: &mut App| {
+            let Some(main) = app.main_mut() else { return };
+            if main.forwarded_to(port).is_some() || main.is_forwarding(port) {
+                main.stop_forwarding(port);
+            } else {
+                main.forward_port(port, None);
+            }
+        })
 }
 
 fn stop_button(look: &Look, main: &Main, pid: u32, port: u16, address: &str) -> El {
