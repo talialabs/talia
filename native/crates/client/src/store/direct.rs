@@ -215,6 +215,13 @@ impl Store {
         self.write_direct(&mut all)
     }
 
+    /// [`Store::has_direct`] for whoever is about to say that the machine goes: also where that is
+    /// not known.
+    #[must_use]
+    pub fn may_have_direct(&self, environment_id: &str, account: &str) -> bool {
+        self.has_direct(environment_id, account).unwrap_or(true)
+    }
+
     /// Whether the machine was paired directly over this account.
     pub(super) fn has_direct(&self, environment_id: &str, account: &str) -> io::Result<bool> {
         let all = self.all_direct()?;

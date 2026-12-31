@@ -162,6 +162,15 @@ comes through it: the scenario sends the headers a tunnel would.
 Upstream's writer keeps one of two writes of a thing that wait for it together.
 A scenario where that happens says why in `uncounted`: the state at the end and
 the kinds of events are then compared, not their number (`lib/run/uncounted.mjs`).
+That lets much through: a state in between that is wrong, every event stored twice,
+events that lost their run. So it is only for a writer that merges; for one event
+more or less, name that event with a rule of its own, as the next two do.
+
+Muse's adapter reports the thread `idle` when it opened a session, and only a run that
+listens by then stores it: seldom, and on a busy machine now and then. talia hands the report on
+in the same way (`publish` in `crates/talia-sessions/src/subscribers.rs`). A scenario where that
+happens says why in `toldAsOpened`. That one report is then left out on both sides, with the
+numbers after it counted without it (`lib/run/opening.mjs`, tried in `opening.test.mjs`).
 
 A Stop that ends an agent's process has two writers for the end of a command it cuts off:
 the adapter, and the release of the session. A scenario where that happens says why in

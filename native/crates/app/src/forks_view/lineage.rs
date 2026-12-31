@@ -8,6 +8,7 @@ use talia_native_client::thread::agent::{State as Doing, elapsed_compact};
 use talia_native_client::thread::agent_model::Speed;
 use talia_native_client::thread::panel::Target;
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::agent_sign::{self, Kept};
 use crate::app::forks::{Agent, Agents, Card, Group, Line, Merge, Parent, Section};
@@ -65,22 +66,19 @@ fn head(look: &Look, section: &Section, thread: Option<&str>) -> El {
         } else {
             "Open subagents in panel"
         };
-        el().key("lineage-panel")
-            .role("button")
-            .focusable(true)
-            .label(words)
+        IconButton::new(&icons::PANEL_RIGHT, words)
+            .variant(Variant::GhostMuted)
+            .icon_size(14.0)
             .help(words)
+            .on(open)
+            .build(look.paint())
+            .key("lineage-panel")
             .expanded(open)
-            .size(28.0, 28.0)
-            .radius(7.0)
-            .center()
-            .hover_fill(look.hover)
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_lineage_panel();
                 }
             })
-            .child(icon(&icons::PANEL_RIGHT, 14.0).color(look.muted))
     });
     row().child(heading).children(panel).children(actions)
 }
@@ -99,22 +97,15 @@ fn dots(look: &Look, thread: &str, open: bool, busy: bool) -> El {
                 main.close_lineage_actions();
             }
         });
-    let button = el()
+    let button = IconButton::new(&icons::DOTS, "Lineage actions")
+        .variant(Variant::GhostMuted)
+        .icon_size(14.0)
+        .on(open)
+        .unavailable(busy)
+        .build(look.paint())
         .key("lineage-actions")
-        .role("button")
-        .focusable(true)
-        .label("Lineage actions")
         .expanded(open)
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .child(icon(&icons::DOTS, 14.0).color(look.muted))
         .child(gone);
-    let button = if busy {
-        button.aria_disabled(true).opacity(0.45)
-    } else {
-        button.hover_fill(look.hover)
-    };
     let menu = Menu::new(ACTIONS).trigger(button).open(open);
     let menu = if busy {
         menu
@@ -448,29 +439,22 @@ fn stop(look: &Look, agents: &Agents, one: &Agent, target: Target, stopping: boo
         Target::Workflow { .. } => ("Stop entire workflow".to_owned(), "Stop entire workflow"),
         _ => (format!("Stop subagent {}", one.title), "Stop subagent"),
     };
-    let sign = if stopping {
-        look.spinner(12.0, look.muted)
-    } else {
-        icon(&icons::STOP, 12.0).color(look.muted)
-    };
-    let button = el()
-        .key(format!("agent-stop:{}", one.key))
-        .role("button")
-        .focusable(true)
-        .label(name)
+    let button = IconButton::new(&icons::STOP, name)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(12.0)
         .help(help)
-        .size(24.0, 24.0)
-        .radius(7.0)
-        .center()
-        .mr(4.0)
-        .child(sign);
+        .unavailable(agents.busy)
+        .loading(stopping)
+        .build(look.paint())
+        .key(format!("agent-stop:{}", one.key))
+        .mr(4.0);
     if agents.busy {
-        return button.aria_disabled(true).opacity(0.45);
+        return button;
     }
     let thread = one.thread.clone().unwrap_or_default();
     button
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.stop_agent(&thread, &target);
@@ -678,26 +662,20 @@ fn back(look: &Look, merge: &Merge) -> El {
     } else {
         "Complete a run in this fork before merging it back".to_owned()
     };
-    let sign = if merge.busy {
-        &icons::RUNNING
-    } else {
-        &icons::MERGE
-    };
-    let button = el()
-        .key("merge-back")
-        .role("button")
-        .focusable(true)
-        .label(label)
+    let button = IconButton::new(&icons::MERGE, label)
+        .size(Square::Xs)
+        .variant(Variant::GhostMuted)
+        .icon_size(12.0)
         .help(help)
-        .size(24.0, 24.0)
-        .radius(7.0)
-        .center()
-        .mr(4.0)
-        .child(icon(sign, 12.0).color(look.muted));
+        .unavailable(!merge.ready)
+        .loading(merge.busy)
+        .build(look.paint())
+        .key("merge-back")
+        .mr(4.0);
     if !merge.ready || merge.busy {
-        return button.aria_disabled(true).opacity(0.45);
+        return button;
     }
-    button.hover_fill(look.hover).on_press(|app: &mut App| {
+    button.on_press(|app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.merge_back();
         }

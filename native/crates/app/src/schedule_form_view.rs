@@ -14,6 +14,7 @@ use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{UNENCRYPTED, WITHOUT_CONNECT};
+use talia_native_parts::choices::{Chips, Choice, Segmented};
 
 use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
@@ -539,39 +540,12 @@ fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
 }
 
 /// One of a few ways, side by side.
-fn choice(
-    look: &Look,
-    key: &str,
-    words: &str,
-    on: bool,
-    press: impl Fn(&mut Main) + 'static,
-) -> El {
-    let one = row()
-        .key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(words.to_owned())
-        .checked(on)
-        .h(28.0)
-        .px(10.0)
-        .radius(7.0)
-        .border(1.0, look.line)
-        .items_center()
-        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(if on {
-            look.text
-        } else {
-            look.muted
-        }))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                press(main);
-            }
-        });
-    if on {
-        one.fill(look.hover)
-    } else {
-        one.hover_fill(look.hover)
-    }
+fn choice(key: &str, words: &str, on: bool, press: impl Fn(&mut Main) + 'static) -> Choice {
+    Choice::new(key, words, on).on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            press(main);
+        }
+    })
 }
 
 /// The command that decides whether a timed run starts. A webhook's runs are not asked about.
@@ -597,15 +571,14 @@ fn workspace(look: &Look, editor: &Editor) -> El {
         (Place::Worktree, "task-form-worktree", "New worktree"),
         (Place::Existing, "task-form-existing", "Specific checkout"),
     ];
-    let buttons = row()
-        .gap(6.0)
-        .flex_wrap()
-        .children(ways.map(|(place, key, words)| {
-            choice(look, key, words, editor.form.place == place, move |main| {
+    let ways = Segmented::new("task-form-places", "Workspace")
+        .fill()
+        .choices(ways.map(|(place, key, words)| {
+            choice(key, words, editor.form.place == place, move |main| {
                 main.choose_task_place(place);
             })
         }));
-    let all = labelled(look, "Workspace", buttons);
+    let all = labelled(look, "Workspace", ways.build(look.paint()));
     match editor.form.place {
         Place::Checkout => all,
         Place::Worktree => {
@@ -644,21 +617,20 @@ fn schedule(
         (Mode::Interval, "task-form-interval", "Every interval"),
         (Mode::Webhook, "task-form-webhook", "On webhook"),
     ];
-    let buttons = row()
-        .gap(6.0)
-        .flex_wrap()
-        .children(ways.map(|(mode, key, words)| {
-            choice(look, key, words, editor.form.mode == mode, move |main| {
+    let ways = Segmented::new("task-form-kinds", "Schedule")
+        .fill()
+        .choices(ways.map(|(mode, key, words)| {
+            choice(key, words, editor.form.mode == mode, move |main| {
                 main.choose_task_mode(mode);
             })
         }));
-    let all = labelled(look, "Schedule", buttons);
+    let all = labelled(look, "Schedule", ways.build(look.paint()));
     let narrow = |field: El| col().w(160.0).child(field);
     match editor.form.mode {
         Mode::Time => {
-            let days = row().gap(4.0).flex_wrap().children(DAY_ORDER.map(|day| {
+            let days = Chips::new("task-form-days", "Days to run").choices(DAY_ORDER.map(|day| {
                 let key = format!("task-form-day-{day}");
-                choice(look, &key, DAYS[day], editor.form.days[day], move |main| {
+                choice(&key, DAYS[day], editor.form.days[day], move |main| {
                     main.toggle_task_day(day);
                 })
             }));
@@ -671,7 +643,7 @@ fn schedule(
                 .items_center()
                 .child(narrow(input(look, editor, Field::Time, "Run at", "09:00")))
                 .children(zone.map(|zone| hint(look, zone)));
-            all.child(labelled(look, "Days", days))
+            all.child(labelled(look, "Days", days.build(look.paint())))
                 .child(labelled(look, "Run at", time))
         }
         Mode::Once => all.child(labelled(

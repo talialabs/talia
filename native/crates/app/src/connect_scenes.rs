@@ -120,6 +120,7 @@ pub(crate) fn has_tunnels(app: &mut App, used: usize, limit: usize) {
     app.connect.roster = Arc::new(Roster {
         sign_in: Some(SIGN_IN.to_owned()),
         machines: machines.collect(),
+        unusable: Vec::new(),
         tunnels: Some(limit),
         apps: None,
         asking: false,
@@ -181,6 +182,7 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
                 Reach::Offline { why: None },
             ),
         ],
+        unusable: Vec::new(),
         tunnels: Some(5),
         apps: Some(Apps {
             confirmed: true,

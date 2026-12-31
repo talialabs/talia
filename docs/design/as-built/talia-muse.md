@@ -62,6 +62,8 @@ agent is `parity/fake-muse`; scenarios 66 to 68.
 - Scenarios 66 (turns), 67 (failures and a restart) and 68 (a title and the
   limits) play the same against upstream and talia with the scripted agent.
   Nothing was tried with a real Muse.
+  In 67 one event is left out where a session is opened anew (`toldAsOpened`):
+  whether the run hears it open is chance on both sides.
 
 ## Missing
 

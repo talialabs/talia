@@ -227,23 +227,32 @@ impl Account {
     /// # Errors
     /// When nobody is signed in, or the service does not answer or says no.
     pub async fn machines(&self) -> Result<Vec<Linked>, Refusal> {
+        Ok(self.listed().await?.0)
+    }
+
+    /// The account's machines, and the ids of those whose address is not to be used: they are left
+    /// out, not the others with them, and are in the account all the same.
+    pub(super) async fn listed(&self) -> Result<(Vec<Linked>, Vec<String>), Refusal> {
         let turn = self.signed_in()?;
         let inner = self.inner();
         let body = { inner.as_account(turn, Method::GET, "/v1/environments", None) }.await?;
         let listed: Listed = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
         let place = &inner.asker.place;
-        // One whose address is not to be used is left out, not the others with it.
-        Ok({ listed.environments.into_iter() }
-            .filter_map(|record| {
-                Some(Linked {
-                    origin: place.machine(&record.endpoint.http_base_url)?,
-                    tunnel: record.endpoint.provider_kind == "cloudflare_tunnel",
-                    environment_id: record.environment_id,
-                    label: crate::one_line(&record.label),
-                    linked_at: millis(&record.linked_at),
-                })
-            })
-            .collect())
+        let (mut machines, mut unusable) = (Vec::new(), Vec::new());
+        for record in listed.environments {
+            let Some(origin) = place.machine(&record.endpoint.http_base_url) else {
+                unusable.push(record.environment_id);
+                continue;
+            };
+            machines.push(Linked {
+                origin,
+                tunnel: record.endpoint.provider_kind == "cloudflare_tunnel",
+                environment_id: record.environment_id,
+                label: crate::one_line(&record.label),
+                linked_at: millis(&record.linked_at),
+            });
+        }
+        Ok((machines, unusable))
     }
 
     /// How many tunnels the account may have. Only to be shown: whether there is a place for one
@@ -391,7 +400,7 @@ impl Inner {
         body: Option<&Value>,
     ) -> Result<Bytes, Refusal> {
         let address = format!("{}{path}", self.asker.place.service);
-        let trust = &self.asker.trust;
+        let trust = &self.asker.trust();
         self.introduce(turn).await?;
         let mut token = self.token(turn, None).await?;
         let key = self.key().await;
@@ -460,7 +469,7 @@ impl Inner {
                 token: Some(&token),
             };
             let sent = body.map_or(Sent::Nothing, Sent::Json);
-            let answer = ask(&self.asker.trust, Method::POST, &address, by, sent).await;
+            let answer = ask(&self.asker.trust(), Method::POST, &address, by, sent).await;
             self.same(turn)?;
             let answer = answer.map_err(super::web::NoAnswer::of_service)?;
             if answer.is_yes() {
@@ -519,7 +528,7 @@ impl Inner {
             };
             self.same(turn)?;
             let sent = Sent::Form(&fields);
-            let answer = ask(&self.asker.trust, Method::POST, &address, by, sent).await;
+            let answer = ask(&self.asker.trust(), Method::POST, &address, by, sent).await;
             self.same(turn)?;
             let answer = answer.map_err(super::web::NoAnswer::of_service)?;
             if answer.is_yes() {

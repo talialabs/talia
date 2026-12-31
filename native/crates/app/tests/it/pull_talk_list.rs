@@ -223,3 +223,34 @@ fn a_conversation_that_was_not_read_offers_retry() {
     );
     assert!(says(&runtime, "No comments yet."));
 }
+
+#[test]
+fn the_filter_is_opened_set_and_left_with_the_keys_alone() {
+    for press in [Key::Text(" ".to_owned()), Key::Enter] {
+        let mut runtime = shown();
+        // Scrolled to with the mouse, and closed by a press beside the menu.
+        reach(&mut runtime, "pull-talk-filter");
+        reach(&mut runtime, "pull-talk-filter");
+        assert!(!here(&runtime, "pull-talk-menu"));
+        runtime.update(|_, tx| tx.focus("pull-talk-filter", false));
+        settle(&mut runtime);
+        let held = |runtime: &Runtime<App>| {
+            let held = runtime.elements().into_iter().find(|one| one.focused);
+            held.and_then(|one| one.key)
+        };
+        let stroke = |runtime: &mut Runtime<App>, key: &Key| {
+            runtime.key(KeyEvent::from(key.clone()));
+            settle(runtime);
+        };
+        stroke(&mut runtime, &press);
+        assert_eq!(held(&runtime).as_deref(), Some("pull-talk-bots"));
+        for bots in [true, false] {
+            stroke(&mut runtime, &press);
+            assert_eq!(main_of(&runtime).pull_talk_filter().bots, bots);
+        }
+        assert!(here(&runtime, "pull-talk-menu"));
+        stroke(&mut runtime, &Key::Escape);
+        assert!(!here(&runtime, "pull-talk-menu"));
+        assert_eq!(held(&runtime).as_deref(), Some("pull-talk-filter"));
+    }
+}

@@ -308,6 +308,41 @@ fn a_profile_that_is_there_gets_them_and_stays_as_it_is() {
     assert_eq!(trial.profiles(), before);
 }
 
+/// As in the web app, whose choices are buttons: the arrows only go along.
+#[test]
+fn an_arrow_does_not_choose_whose_cookies_are_replaced() {
+    let mut trial = trial();
+    trial.press("browser-profile-new-trigger");
+    trial.press("browser-profile-blank");
+    let id = trial.profiles()[0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    trial.chooses_helium();
+    let chosen = |trial: &Trial| {
+        let tree = trial.runtime.accessibility_tree();
+        let name = trial.element("browser-import-into-new").expect("the card");
+        let name = name.accessible_name.expect("its name");
+        let node = { tree.nodes.iter() }.find(|(_, node)| node.label() == Some(name.as_str()));
+        format!("{:?}", node.expect("its node").1.toggled()) == "Some(True)"
+    };
+    assert!(chosen(&trial));
+    let new = "browser-import-into-new";
+    trial.runtime.update(|_, tx| tx.focus(new, true));
+    settle(&mut trial.runtime);
+    // Over the default profile, which stands between them.
+    for _ in 0..2 {
+        trial.runtime.key(KeyEvent::from(Key::Down));
+        settle(&mut trial.runtime);
+    }
+    let other = format!("browser-import-into:{id}");
+    assert!(trial.element(&other).expect("the other card").focused);
+    assert!(chosen(&trial));
+    trial.runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut trial.runtime);
+    assert!(!chosen(&trial));
+}
+
 #[test]
 fn a_store_that_does_not_open_leaves_no_profile_behind() {
     let mut trial = trial();

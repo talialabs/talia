@@ -318,6 +318,26 @@ fn a_network_that_changes_during_a_try_begins_another_one_and_the_waits() {
     assert_eq!(machines.sign_ins(), tries + 2);
 }
 
+/// The system says nothing where only the router lost the internet.
+#[test]
+fn an_internet_that_is_back_has_it_tried_at_once() {
+    let (machines, mut runtime, id) = unasked();
+    machines.fails(NO_ROUTE);
+    drops(&machines, &mut runtime, &id);
+    fail(&mut runtime, &id, 4);
+    let tries = machines.sign_ins();
+    let heard = runtime.state.internet.heard.clone();
+    heard.new_network();
+    heard.lose();
+    some_frames(&mut runtime);
+    assert_eq!(machines.sign_ins(), tries);
+    let place = url::Url::parse("https://service.example.com").expect("an address");
+    heard.answered(&place);
+    until(&mut runtime, "a try at once", |_| {
+        machines.sign_ins() > tries
+    });
+}
+
 #[test]
 fn the_button_makes_a_new_connection_at_once() {
     let (machines, mut runtime, id) = unasked();

@@ -453,14 +453,16 @@ impl StandIn {
             header["typ"] == "dpop+jwt" && header["alg"] == "ES256" && jwk["d"].is_null(),
             says["htm"] == asked.method.as_str(),
             says["htu"] == format!("{origin}{}", asked.path),
-            // A server that is none of these looks at the real time.
-            says["iat"]
-                .as_i64()
-                .is_some_and(|made| (made - now).abs() < 30),
+            says["iat"].is_i64(),
             says["ath"].as_str().map(str::to_owned) == token.map(hashed),
         ];
         if looks.contains(&false) {
             return Err(format!("{looks:?}: {says}"));
+        }
+        // A server that is none of these looks at the real time.
+        let made = says["iat"].as_i64().unwrap_or_default();
+        if (made - now).abs() >= 30 {
+            return Err(OUT_OF_TIME.to_owned());
         }
         let once = says["jti"].as_str().unwrap_or_default().to_owned();
         let mut good = self.good.lock().expect("good");
@@ -965,6 +967,11 @@ impl StandIn {
     }
 
     fn turns_down(&self, why: &str) -> Said {
+        // As a machine says it (`talia-auth`, `dpop.rs`): that is about the proof, and what it was sent
+        // with may be good.
+        if why == OUT_OF_TIME {
+            return unproven();
+        }
         let (status, mut body) = refused(why);
         if let Some(over) = *self.over.lock().expect("why") {
             body["credentialFailureReason"] = over.into();
@@ -1023,7 +1030,10 @@ impl StandIn {
                 None => return None,
             }
         };
-        let proven = self.proven(origin, asked, None).ok();
+        let proven = match self.proven(origin, asked, None) {
+            Err(why) if key.is_some() => return Some(self.turns_down(&why)),
+            proven => proven.ok(),
+        };
         let Some(key) = key.filter(|key| proven.as_ref() == Some(key)) else {
             return Some(self.turns_down("another key, or it was taken away"));
         };
@@ -1286,6 +1296,9 @@ pub fn unlinked() -> Value {
         "linkableHere": true, "holdWebhooksWhileOffline": false,
     })
 }
+
+/// Why a proof is not taken that was made too long ago, or is of a time to come.
+const OUT_OF_TIME: &str = "a proof of another time";
 
 /// The proof is not taken, whatever it was sent with.
 pub fn unproven() -> Said {
