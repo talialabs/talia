@@ -757,6 +757,11 @@ impl Main {
         (self.forks.side.chats.values()).filter_map(|chat| chat.view.as_ref())
     }
 
+    /// The rows of all side chats and subagents that were read.
+    pub(in crate::app) fn every_side_row(&self) -> impl Iterator<Item = &Row> {
+        self.forks.side.chats.values().flat_map(|chat| &chat.rows)
+    }
+
     /// The rows of a side chat, with what is open in its pane.
     fn side_rows(&mut self, thread: &str) {
         self.settle_side_ask(thread);
@@ -786,6 +791,7 @@ impl Main {
             chat.rows = rows;
             state.revision += 1;
         }
+        self.follow_links();
         self.ask_side_steps(thread);
     }
 

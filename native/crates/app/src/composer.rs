@@ -141,7 +141,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
     let thread = main.thread_id().unwrap_or_default();
-    let signs = Rc::new(main.attached_signs(look, thread));
+    let signs = Rc::new(main.attached_signs(look, thread, &main.draft));
     let pictures = Rc::clone(&signs);
     let field = TextArea::new(&main.draft)
         .label("Message")

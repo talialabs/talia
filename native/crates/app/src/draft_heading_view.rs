@@ -399,10 +399,7 @@ impl App {
 fn project_row(app: &App, look: &Look, main: &Main, line: Line, on: bool) -> El {
     let key = row_key(app, &line);
     let (server, id) = &line.stands;
-    let sign = match app.server_screen(server) {
-        Some(screen) => project_icon::of(look, screen, id, 16.0),
-        None => col().size(16.0, 16.0),
-    };
+    let sign = project_icon::on(app, look, server, id, 16.0);
     let said = match &line.away {
         Some((_, where_)) => format!("{}, {where_}", line.name),
         None => line.name.clone(),

@@ -4,11 +4,14 @@
 dir='DIR'
 line='SELF'
 for word; do line="$line	$word"; done
-printf '%s\n' "$line" >>"$dir/calls"
+# A test goes on as soon as it reads of a call. So `show` and `reset-failed` are told once they have looked or
+# done their work: what the test changes then is for the next call, and what it asks finds the work done.
+tell() { printf '%s\n' "$line" >>"$dir/calls"; }
 for what in SELF "$2"; do
-  [ -e "$dir/fail/hang-$what" ] && kill -STOP $$
+  [ -e "$dir/fail/hang-$what" ] && { tell; kill -STOP $$; }
 done
 if [ 'SELF' = systemd-run ]; then
+  tell
   [ -e "$dir/fail/run" ] && exit 1
   if [ -e "$dir/fail/oom-policy" ]; then
     for word; do case $word in --property=OOMPolicy=*) exit 1 ;; esac; done
@@ -18,15 +21,22 @@ if [ 'SELF' = systemd-run ]; then
   [ "$1" = true ] && exit 0
   exec "$@"
 fi
-[ -e "$dir/fail/$2" ] && { echo 'scripted failure' >&2; exit 1; }
+[ -e "$dir/fail/$2" ] && { tell; echo 'scripted failure' >&2; exit 1; }
 case $2 in
   show)
+    said='LoadState=not-found
+ActiveState=inactive
+Result=success
+'
     if [ -s "$dir/units/$3" ]; then
-      while read -r property; do printf '%s\n' "$property"; done <"$dir/units/$3"
-    else
-      printf 'LoadState=not-found\nActiveState=inactive\nResult=success\n'
-    fi ;;
-  kill) [ -e "$dir/on-kill" ] && . "$dir/on-kill" ;;
-  reset-failed) : >"$dir/units/$3" ;;
+      said=
+      while read -r property; do said="$said$property
+"; done <"$dir/units/$3"
+    fi
+    tell
+    printf '%s' "$said" ;;
+  kill) tell; [ -e "$dir/on-kill" ] && . "$dir/on-kill" ;;
+  reset-failed) : >"$dir/units/$3"; tell ;;
+  *) tell ;;
 esac
 exit 0
