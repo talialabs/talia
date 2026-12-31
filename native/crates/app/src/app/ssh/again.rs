@@ -18,8 +18,8 @@ use talia_native_client::ssh::{self, Again, Link, SshError};
 use talia_native_client::time::Millis;
 use talia_native_client::{Signs, Wake};
 
-use super::super::{App, Main};
 use super::super::notices::Notice;
+use super::super::{App, Main};
 use super::{Behind, Purpose, State};
 
 /// No wait is longer. One that is, is of a clock that was set back.
