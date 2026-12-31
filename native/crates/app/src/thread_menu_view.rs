@@ -4,17 +4,18 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::dialog::Dialog;
 
 use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::project_setup_view::icon as project_icon;
 use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
@@ -549,9 +550,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     .truncate(),
             )
     });
+    let close = move |app: &mut App| {
+        if let Some(main) = app.server_mut(&closed) {
+            main.close_move();
+        }
+    };
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
         .disabled(pending)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -563,7 +568,6 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .key("move-cancel");
     let confirm = Button::new(if pending { "Saving…" } else { go })
         .variant(Variant::Default)
-        .size(Size::Xs)
         .disabled(pending || chosen.is_none())
         .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
@@ -578,67 +582,22 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         confirm
     };
-    let card = col()
-        .key("move-dialog")
-        .role("dialog")
-        .label(title)
-        .w(480.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, move |app: &mut App| {
-            if let Some(main) = app.server_mut(&closed) {
-                main.close_move();
-            }
-        })
-        .child(
-            col()
-                .gap(4.0)
-                .child(text(title).font(TITLE).color(look.text))
-                .child(text(said).font(SMALL).color(look.muted).wrap()),
-        )
-        .children((!scratch).then_some(search))
-        .children(source.filter(|_| !scratch))
-        .children((!scratch).then(|| {
-            if empty {
-                row()
-                    .key("move-empty")
-                    .role("status")
-                    .child(text("No matching projects.").font(SMALL).color(look.muted))
-            } else {
-                list
-            }
-        }))
-        .children(moving.error.as_ref().map(|error| {
-            col()
-                .key("move-error")
-                .role("alert")
-                .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
-        }))
-        // By key: the list, the empty line and an error come and go above it.
-        .child(
-            row()
-                .key("move-actions")
-                .gap(8.0)
-                .child(rune::el().grow(1.0))
-                .child(cancel)
-                .child(confirm),
-        );
+    let list = if empty {
+        row()
+            .key("move-empty")
+            .role("status")
+            .child(text("No matching projects.").font(SMALL).color(look.muted))
+    } else {
+        list
+    };
+    let body = std::iter::once(search).chain(source).chain([list]);
     layer.push(
-        col()
-            .key("move-question")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .px(24.0)
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Dialog::new("move-question", "move-dialog", title, close)
+            .words(said)
+            .closes_outside(true)
+            .body(body.filter(|_| !scratch))
+            .error(moving.error.clone())
+            .foot([cancel, confirm])
+            .build(look.paint()),
     );
 }
