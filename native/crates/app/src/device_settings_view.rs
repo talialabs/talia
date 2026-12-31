@@ -282,7 +282,7 @@ fn details(look: &Look, main: &Main, tool: Tool, versions: Option<&Value>) -> El
             look,
             &format!("{}-check", tool.wire()),
             label,
-            ButtonVariant::Contrast,
+            ButtonVariant::Outline,
             busy,
             Main::check_device_versions,
         )

@@ -23,10 +23,14 @@ each value stands the file and the line it is from. The colours are the app's (`
 ## What moves, and when
 
 - What the person does (a press, a key, the pointer) moves by itself.
+- One exception: sending a message (`News::hold`). In its first frame the words stand in the
+  conversation, whole, and the field is empty and small. A row that unfolds shows no words for a
+  tenth of a second, and the server's news of the turn would cut it short. Only a conversation that
+  was read further up runs to its end.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
-- One exception: a surface that changes its size (`surface.rs`) glides also on a server's news, as
+- Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
   and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
@@ -57,15 +61,14 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings and of the sidebar and its lists are done, 434 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
+  406 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
-- Choices of which one is on (the schedule form's days and kinds) are no buttons on the web but a
-  toggle group. They wait for a part of their own.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.
@@ -82,7 +85,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Still by hand on purpose, beside whole rows and cards: what a thread's row shows under the pointer
   (Snooze, Settle, Unpin, Discard draft), which on the web is a kind of its own without a ground; signs
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
-  the project filter, which shows the projects' own icons.
+  the project filter, which shows the projects' own icons; the heads of code blocks and
+  the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
+  lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## Badges and keys
@@ -99,6 +104,111 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - `Keys::new` takes a cap for each key, as `shortcuts::page::caps` writes them, or a whole binding for one cap.
   A screen reader hears one name for them all, with the signs of a Mac as words, and not the caps again.
 - Boxes and colours are measured: `tests/web/badges.json`, by `tools/parts-video/web-badges.mjs`.
+
+## One of a few, several of a few
+
+`Segmented` (one is on), `Chips` (several can be) and `ChoiceCard` (one with a picture or a sentence).
+
+- What each is to who hears the screen, and what the keys do, is `rune-headless`'s: radios in their group
+  or checkboxes, one stop for Tab, then the arrows, Home and End. As in the web app the arrows choose
+  among cards (`no_focus_follows()` stops that), and among segments and chips they only go, and Space
+  and Enter choose. `arrows_choose()` is for segments whose choice only shows something: an arrow
+  passes over all that lie between.
+- Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
+  box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
+- Without room they go on to a next line, and longer words wrap; nothing is cut.
+- One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
+  segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
+- The kit's `SegmentedControl` is left in seven files, and radios by hand in more: the numbers of
+  `choice` in `crates/app/tests/it/by_hand.txt`.
+
+## Menus and selects
+
+`menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list
+under it is a `menu` of choices. The app had 93 of the four signs of a menu made by hand (the roles of a list and
+of its rows) in 35 files on 31 December 2026, and no two areas agreed:
+
+| | by hand | the part |
+|---|---|---|
+| height of a row | 28, 30, or what its words and room made of it | 28 |
+| corners, panel and row | 10 or 12, 6 or 7 | 12 and 8 |
+| words | 12 at weight 500, or 13 at 400 | 13 at 400 |
+| what is chosen | a tick at the end or at the start, a ground, a strip, a sign of its own | one of several: a ground. On or off by itself: a tick at the start |
+| the keys | arrows in some, nothing in others | the arrows round, Home, End, first letters, Return, Space |
+| the mark | one of the pointer and another of the keys | one for both |
+| headings, lines between groups | 22 or 24 high; in few | 28 high; `heading`, `separator` |
+| what takes something away | red in one place | `destroys` |
+| what is switched off | a reason in one place | `off` asks for the reason |
+| the keys that do the same | in one place | `keys` |
+
+- The numbers and colours are measured on refurnish's menu and select in a browser: `tests/web/menus.json`, by
+  `tools/parts-video/web-menus.mjs`. Different on purpose: the panel is not of glass, as every
+  popover here, and a select's ring is that of the other parts.
+- It is there at once and gone at once, as in the web app.
+- The place says what a press does, what closes the menu and where the keyboard goes then: in the app
+  `Left::closes_to`, which gives it back to what opened the menu.
+- A menu that takes the keyboard as it opens asks for it in the press, by the app's
+  `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
+  keyboard there, and later nobody knows that any more.
+- Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
+  a list, and a row that opens a second menu, have no part yet.
+- `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
+  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  do not have this look yet.
+
+## Dialogs
+
+The app had 78 cards with the role of a dialog or a question made by hand on 31 December 2026, in
+these forms:
+
+| form | what differed among them | the part |
+|---|---|---|
+| a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
+| a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
+| a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
+| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+
+- `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
+  lowers the numbers. The first six files are moved, the rest follows by area.
+- The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
+  cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
+  keyboard, heard or not: the next space somebody types would press it.
+- What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
+
+  | | heard after |
+  |---|---|
+  | a mouse that moves on the button | 200 ms, when the card is open |
+  | a mouse at rest there, a finger | 500 ms (the system's double click, at most 1 s) |
+  | a key, what reads the screen aloud | at once |
+
+  The web hears all at once. A press that is not heard dims the button for a moment and is never done
+  later. `tests/dialog.rs` measures it.
+- In the app an act is made with `keys::act`: nor does it hear the second of two quick presses at one
+  place (700 ms, or the system's double click where that is longer). So who pressed too early with a
+  mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
+  early one. A place needs no clock of its own for that.
+- **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
+  700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
+  long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
+  only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
+  has none there that matters. Today: "Delete the worktree too?" and "Quit and lose changes?".
+- The key of an act is the only one of that name in the window: its guard is kept by it.
+- `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
+  (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
+  act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
+  leave it going on behind, or do nothing until it is over. An error comes into sight where the window
+  is low. `Dialog::plain` is a body with its own room and scrolling,
+  `Dialog::untitled` says the title and does not draw it.
+- What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
+  words, as it can be the name of a thread.
+- A press beside a dialog closes it only where `closes_outside` says so: not where something typed
+  would be lost. A question never.
+- The boxes are measured on refurnish's own in a browser: `tests/web/dialog.json`, by
+  `tools/parts-video/web-dialog.mjs`. On purpose other than there: a narrow window keeps the card in
+  the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
+  the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
+  dark window and under black chrome.
 
 ## A new part
 

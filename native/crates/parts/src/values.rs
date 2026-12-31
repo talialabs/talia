@@ -624,12 +624,295 @@ pub const KEY_GAP: f32 = 4.0;
 /// `refurnish, apps/web/src/components/ui/kbd.tsx:19`
 pub const KEY_GROUND: f32 = 0.07;
 
+// A menu, and the list of a select.
+
+/// Between the edge of the panel and its rows.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:80`
+pub const MENU_PAD: f32 = 4.0;
+
+/// The least width of a menu.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:74`
+pub const MENU_WIDE: f32 = 160.0;
+
+/// Left and right in a row.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ROW_PAD: f32 = 8.0;
+
+/// Over and under the words of a row, which grows with them.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ROW_HIGH: f32 = 4.0;
+
+/// Between the icon, the words and what is at the end of a row.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_GAP: f32 = 8.0;
+
+/// The icon of a row, and the column of its tick.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ICON: f32 = 16.0;
+
+/// How much is seen of that icon.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:156`
+pub const MENU_ICON_SEEN: f32 = 0.8;
+
+/// The size of a row's words, `text-body`.
+///
+/// `refurnish, apps/web/src/index.css:3064`
+pub const MENU_TEXT: f32 = 13.0;
+
+/// The size of a heading and of the keys at the end, `text-meta`.
+///
+/// `refurnish, apps/web/src/index.css:3062`
+pub const MENU_HEAD_TEXT: f32 = 11.0;
+
+/// How far the keys at the end stand apart, as a part of their size.
+///
+/// `Tailwind 4.3.3, theme.css:389`
+pub const MENU_KEYS_APART: f32 = 0.1;
+
+/// Beside the line between two groups.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:327`
+pub const MENU_RULE_SIDE: f32 = 8.0;
+
+/// Over and under that line.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:327`
+pub const MENU_RULE_HIGH: f32 = 4.0;
+
+/// Left and right in the button of a select.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:40`
+pub const SELECT_PAD: f32 = 10.0;
+
+/// Between its words and its arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:24`
+pub const SELECT_GAP: f32 = 8.0;
+
+/// Its arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_ARROW: f32 = 14.0;
+
+/// How much is seen of the arrow.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_ARROW_SEEN: f32 = 0.7;
+
+/// The arrow is this much nearer to the edge.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:66`
+pub const SELECT_PULL: f32 = 4.0;
+
+/// The least width of that button.
+///
+/// `refurnish, apps/web/src/components/ui/select.tsx:33`
+pub const SELECT_WIDE: f32 = 144.0;
+
 // A button.
 
 /// An icon in a button is drawn this much nearer to what is on its two sides.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
+
+// A few choices side by side: one of them in a track, or several as chips.
+
+/// The corner of the track.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENTS: f32 = 9.0;
+
+/// Between two of them, and around them with the track's line.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:36`
+pub const SEGMENT_GAP: f32 = 2.0;
+
+/// One of them, in a track as high as a button.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_HIGH: f32 = 24.0;
+
+/// Beside its words, without its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:23`
+pub const SEGMENT_PAD: f32 = 10.0;
+
+/// How much of the input colour the track has.
+///
+/// `refurnish, apps/web/src/components/ui/toggle-group.tsx:33`
+pub const SEGMENT_TRACK: f32 = 0.4;
+
+/// How much of the chosen one's ground another has under the pointer.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER: f32 = 0.55;
+
+/// In a dark window: how much of the input colour.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_OVER_DARK: f32 = 0.32;
+
+/// The same of the chosen one.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_ON_DARK: f32 = 0.72;
+
+/// The shadow of the chosen one, `shadow-xs`: how far down.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_DOWN: f32 = 1.0;
+
+/// How soft.
+///
+/// `Tailwind 4.3.3, theme.css:407`
+pub const SEGMENT_SOFT: f32 = 2.0;
+
+/// And how dark.
+///
+/// `refurnish, apps/web/src/components/ui/toggle.tsx:32`
+pub const SEGMENT_INK: f32 = 0.1;
+
+/// Between two chips.
+///
+/// `apps/web/src/components/ui/toggle-group.tsx:38`
+pub const CHIP_GAP: f32 = 4.0;
+
+/// Beside the words of a chip, with its line.
+///
+/// `apps/web/src/components/ui/toggle.tsx:24`
+pub const CHIP_PAD: f32 = 6.0;
+
+// A card that is one choice.
+
+/// How high it is at least.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_HIGH: f32 = 44.0;
+
+/// Between its sign, its words and its tick.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_GAP: f32 = 10.0;
+
+/// Beside what is in it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_WIDE: f32 = 12.0;
+
+/// Over and under it.
+///
+/// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
+pub const CHOICE_PAD_HIGH: f32 = 8.0;
+
+// A dialog, and a question.
+
+/// It comes and goes, with the ground behind it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog-styles.ts:11`
+pub const DIALOG: f32 = 0.2;
+
+/// How small it is before it comes, and after it went.
+///
+/// `refurnish, apps/web/src/components/ui/dialog-styles.ts:11`
+pub const DIALOG_SMALLER: f32 = 0.98;
+
+/// How wide a dialog is, unless its place says otherwise.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:173`
+pub const DIALOG_WIDE: f32 = 480.0;
+
+/// How wide a question is.
+///
+/// `refurnish, apps/web/src/components/ui/alert-dialog.tsx:69`
+pub const QUESTION_WIDE: f32 = 400.0;
+
+/// Its corner: `rounded-2xl`, which is `--radius` and 8.
+///
+/// `refurnish, apps/web/src/index.css:1339`
+pub const DIALOG_ROUND: f32 = 16.0;
+
+/// How far it keeps inside the window.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:127`
+pub const DIALOG_MARGIN: f32 = 16.0;
+
+/// The room around what is in it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:235`
+pub const DIALOG_PAD: f32 = 16.0;
+
+/// Between its heading and the words under it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:235`
+pub const DIALOG_GAP: f32 = 6.0;
+
+/// Under the heading, where a body comes.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:235`
+pub const DIALOG_UNDER: f32 = 8.0;
+
+/// Over a body under a heading.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:294`
+pub const DIALOG_OVER: f32 = 4.0;
+
+/// Between the pieces of a body.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:294`
+pub const DIALOG_APART: f32 = 16.0;
+
+/// A body that goes on fades out over this much of its edge.
+///
+/// `refurnish, apps/web/src/components/ui/scroll-area.tsx:72`
+pub const DIALOG_FADE: f32 = 24.0;
+
+/// Over and under the buttons in its foot.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:255`
+pub const DIALOG_FOOT: f32 = 12.0;
+
+/// Between those buttons.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:254`
+pub const DIALOG_FOOT_GAP: f32 = 8.0;
+
+/// The cross, from the top and from the side.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:187`
+pub const DIALOG_CROSS: f32 = 8.0;
+
+/// The size of its heading, `text-title`.
+///
+/// `refurnish, apps/web/src/index.css:3066`
+pub const DIALOG_TITLE: f32 = 15.0;
+
+/// How high a line of the heading is.
+///
+/// `refurnish, apps/web/src/index.css:3067`
+pub const DIALOG_TITLE_LINE: f32 = 20.0;
+
+/// The size of the words under it, `text-body`.
+///
+/// `refurnish, apps/web/src/index.css:3064`
+pub const DIALOG_WORDS: f32 = 13.0;
+
+/// How high a line of those words is.
+///
+/// `refurnish, apps/web/src/index.css:3065`
+pub const DIALOG_WORDS_LINE: f32 = 18.0;
+
+/// The words of a question scroll when they are higher than this.
+///
+/// `refurnish, apps/web/src/components/ui/alert-dialog.tsx:137`
+pub const QUESTION_HIGH: f32 = 384.0;
 
 // Words alone that are pressed.
 
@@ -936,4 +1219,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 5a837b2ac65d36fccef5c3fa431c0e897174f8225b0590daf978f52f7f754183
+// 29a5d1330bbd2da90e6c11a7bdcad181535e93a7350a8185e25e898fb4e4c53c

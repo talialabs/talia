@@ -9,6 +9,7 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::threads::Mode;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::small_menu::Act;
 use crate::app::threads::{self, Draft};
@@ -633,33 +634,22 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
 pub(crate) fn compacts(look: &Look, main: &Main) -> El {
     let reason = main.compact_unavailable();
     let words = reason.unwrap_or("Compact context");
-    let ink = if reason.is_some() {
-        look.faint
-    } else {
-        look.muted
-    };
-    let button = row()
-        .key("compact")
-        .role("button")
-        .label(words)
+    let button = IconButton::new(&icons::MINIMIZE, words)
+        .size(Square::Xs)
+        .variant(Variant::Secondary)
+        .icon_size(13.0)
+        .icon_color(look.muted)
         .help(words)
-        .help_above()
-        .w(24.0)
-        .h(24.0)
-        .radius(6.0)
-        .items_center()
-        .justify_center()
-        .fill(look.text.alpha(0.06))
-        .child(icon(&icons::MINIMIZE, 13.0).color(ink));
+        .disabled(reason.is_some())
+        .build(look.paint())
+        .key("compact")
+        .help_above();
     if reason.is_some() {
-        return button.disabled(true);
+        return button;
     }
     // It asks the agent for work: the second press of a double one is not another. It stands in the
     // card that may float over the window, so a key is taken there too.
-    button
-        .focusable(true)
-        .hover_fill(look.text.alpha(0.1))
-        .on_press(crate::keys::meant_for(Main::compact))
+    button.on_press(crate::keys::meant_for(Main::compact))
 }
 
 /// What is in the card while that lies over the window.

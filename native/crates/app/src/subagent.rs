@@ -337,21 +337,16 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
     };
     let key = key.to_owned();
     row().pb(8.0).child(
-        row()
+        Button::new(words)
+            .size(Size::Xs)
+            .variant(Variant::GhostMuted)
+            .trailing(&icons::CHEVRON_DOWN)
+            .icon_size(12.0)
+            .build(look.paint())
             .key("more")
-            .h(24.0)
-            .ml(24.0)
-            .px(6.0)
-            .gap(4.0)
-            .items_center()
-            .radius(6.0)
-            .role("button")
-            .focusable(true)
-            .label(words.as_str())
+            // Its words stand under those of the lines.
+            .ml(22.0)
             .expanded(open)
-            .hover_fill(look.hover)
-            .child(text(words).font(TINY).color(look.muted))
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key)),
     )
 }
@@ -365,17 +360,12 @@ pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
         "Awaiting Input"
     };
     let thread = asking.thread.clone();
-    let open = row()
+    let open = Button::new("Open")
+        .size(Size::Sm)
+        .variant(Variant::Ghost)
+        .build(look.paint())
         .key("answer-there")
-        .h(28.0)
-        .px(10.0)
-        .items_center()
-        .radius(8.0)
-        .role("button")
-        .focusable(true)
         .label(format!("Open {}", asking.title))
-        .hover_fill(look.hover)
-        .child(text("Open").font(SMALL_MEDIUM).color(look.text))
         .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -494,16 +484,10 @@ fn open_parent(look: &Look, parent: String, tight: bool) -> El {
             .help(label)
             .build(look.paint())
     } else {
-        row()
-            .h(28.0)
-            .px(10.0)
-            .items_center()
-            .radius(8.0)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .hover_fill(look.hover)
-            .child(text(label).font(SMALL_MEDIUM).color(look.text))
+        Button::new(label)
+            .size(Size::Sm)
+            .variant(Variant::Ghost)
+            .build(look.paint())
     };
     button.key("open-parent").on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {

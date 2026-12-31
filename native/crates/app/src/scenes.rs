@@ -280,6 +280,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-dark", |app| {
         workflows_scenes::page(app, true, Some(("r-ship", workflows_scenes::ship())));
     }),
+    ("workflows-servers", |app| {
+        workflows_scenes::servers(app, false)
+    }),
     ("workflows-paused", |app| {
         workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
     }),

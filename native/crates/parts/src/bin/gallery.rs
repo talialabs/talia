@@ -25,7 +25,8 @@ use talia_native_parts::news::News;
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::surface::Surface;
 use talia_native_parts::values::{
-    CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, INPUT, INPUT_DARK, RED, RED_DARK, ROW_HIGH, glide,
+    CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, INPUT, INPUT_DARK, RED, RED_DARK, ROW_HIGH, SCRIM,
+    SCRIM_DARK, glide,
 };
 use talia_native_parts::{Paint, checkbox, fold, list, notice, switch};
 
@@ -116,7 +117,8 @@ impl Gallery {
             fg: colors[2],
             accent: color("#1b4ed8"),
         });
-        // As the app dresses its boxes (`look.rs`).
+        // As the app has it (`look.rs`), and as it dresses its boxes.
+        kit.c.scrim = Color::BLACK.alpha(if dark { SCRIM_DARK } else { SCRIM });
         checkbox::dress(&mut kit, colors[2], colors[1], colors[4]);
         Self {
             kit,
@@ -571,6 +573,10 @@ fn host(dark: bool, threads: Value, switches: Value, messages: Value) -> Host<Ga
             ("buttons", |page| page.shown = Shown::Buttons),
             ("badges", |page| page.shown = Shown::Badges),
         ],
+        poll: Some(|page, _, _| {
+            page.news.over();
+            false
+        }),
         ..AppSpec::new("parts", size, || unreachable!("the state is given"), view)
     };
     Host::new_with(spec, move || {

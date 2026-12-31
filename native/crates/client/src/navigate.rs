@@ -298,14 +298,24 @@ const PREVIEW_MAX: usize = 1_500;
 /// are no words.
 #[must_use]
 pub fn preview(markdown: &str) -> Option<String> {
-    let cut = markdown.char_indices().nth(PREVIEW_MAX);
-    let markdown = cut.map_or(markdown, |(end, _)| &markdown[..end]);
-    Some(plain_text(markdown)).filter(|line| !line.is_empty())
+    previewed(markdown, false)
 }
 
-/// The words Markdown shows, on one line (`markdownPlainText`).
+fn previewed(markdown: &str, tags: bool) -> Option<String> {
+    let cut = markdown.char_indices().nth(PREVIEW_MAX);
+    let markdown = cut.map_or(markdown, |(end, _)| &markdown[..end]);
+    Some(words_of(markdown, tags)).filter(|line| !line.is_empty())
+}
+
+/// The words Markdown shows, on one line (`markdownPlainText`). A tag is no word of an answer, as in
+/// the web app; the words of a question are [`crate::question_words`].
 #[must_use]
 pub fn plain_text(markdown: &str) -> String {
+    words_of(markdown, false)
+}
+
+/// `tags`: a tag is its letters (`escapeHtml`).
+fn words_of(markdown: &str, tags: bool) -> String {
     let options = Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
@@ -316,6 +326,7 @@ pub fn plain_text(markdown: &str) -> String {
         match event {
             Event::Start(Tag::Paragraph) => words.push(' '),
             Event::Text(text) | Event::Code(text) => words.push_str(&text),
+            Event::Html(text) | Event::InlineHtml(text) if tags => words.push_str(&text),
             Event::TaskListMarker(done) => words.push_str(if done { " [x] " } else { " [ ] " }),
             Event::SoftBreak
             | Event::HardBreak
@@ -345,7 +356,7 @@ pub fn user_preview(text: &str) -> Option<String> {
     for (range, name) in chips.into_iter().rev() {
         plain.replace_range(range, &name);
     }
-    preview(&single_tildes_kept(&plain))
+    previewed(&single_tildes_kept(&plain), true)
 }
 
 /// A lone `~` is a tilde in what a user writes (`singleTilde: false`), not the start of struck

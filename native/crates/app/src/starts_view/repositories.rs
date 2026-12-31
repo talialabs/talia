@@ -102,7 +102,8 @@ pub(super) fn menu(look: &Look, main: &Main, draft: &Draft, frame: El) -> El {
             )
             .role("menuitemcheckbox")
             .child(words(look, &one.name))
-            .children(inside.map(|inside| dim(look, inside)))
+            // A long folder leaves the name and the tick their room.
+            .children(inside.map(|inside| dim(look, inside).max_w(140.0).truncate()))
             .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
             .on_press(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {

@@ -1,7 +1,7 @@
 //! Settings, "Environments" (the web app's `/settings/connections`): this app's own, then every
 //! saved server with what can be done to it, and "Add environment".
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::failure::Failure;
@@ -9,6 +9,7 @@ use talia_native_client::machines_map::node_id;
 use talia_native_client::offline::details::advice;
 use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::access_view::granted;
 use crate::app::connect::is_of_account;
@@ -67,46 +68,32 @@ fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
     } else {
         list(look, app, main)
     };
-    col().gap(8.0).child(head).child(body)
+    // Once for all machines, over the map as over the list.
+    let here = app.network_said().map(|said| {
+        let line = |words: String, ink| text(words).font(TINY).color(ink).wrap();
+        col()
+            .key("network-trouble")
+            .role("status")
+            .label(said.headline.as_str())
+            .px(4.0)
+            .gap(2.0)
+            .child(line(said.headline, look.text))
+            .children(said.advice.map(|advice| line(advice, look.muted)))
+    });
+    col().gap(8.0).child(head).children(here).child(body)
 }
 
 /// "Map" and "List": the one that is shown is marked.
 fn ways_to_see(look: &Look, as_map: bool) -> El {
     let one = |key: &str, words: &str, shown: bool, as_list: bool| {
-        el().key(key.to_owned())
-            .role("radio")
-            .label(words.to_owned())
-            .focusable(true)
-            .press_on_return()
-            .checked(shown)
-            .h(24.0)
-            .px(10.0)
-            .center()
-            .radius(6.0)
-            .fill(if shown {
-                look.hover
-            } else {
-                Color::TRANSPARENT
-            })
-            .hover_fill(look.hover)
+        Choice::new(key, words, shown)
             .on_press(move |app: &mut App| app.machines.map.as_list = as_list)
-            .child(text(words.to_owned()).font(TINY).color(if shown {
-                look.text
-            } else {
-                look.muted
-            }))
     };
-    row()
-        .key("environments-view")
-        .role("radiogroup")
-        .label("Show environments as")
-        .focus_group()
-        .padding(1.0)
-        .gap(2.0)
-        .radius(7.0)
-        .border(1.0, look.line)
-        .child(one("environments-as-map", "Map", as_map, false))
-        .child(one("environments-as-list", "List", !as_map, true))
+    Segmented::new("environments-view", "Show environments as")
+        .arrows_choose()
+        .choice(one("environments-as-map", "Map", as_map, false))
+        .choice(one("environments-as-list", "List", !as_map, true))
+        .build(look.paint())
 }
 
 /// What the list has of one machine, for its details on the map. `id` is that of the node.
@@ -202,8 +189,12 @@ fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) 
     let label = screen.environment.as_str();
     let open = screen.shows_details();
     let given_up = matches!(screen.standing(), Connection::Blocked { .. });
+    // What to do about this computer's network stands over all machines.
+    let of_here = screen.lacks_network();
     let (headline, ink) = if why.awaits_approval() {
         (awaiting(label), look.text)
+    } else if of_here {
+        (headline(label, why), look.muted)
     } else {
         (headline(label, why), look.failed)
     };
@@ -212,7 +203,7 @@ fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) 
         .gap(2.0)
         .child(text(headline).font(TINY).color(ink).wrap())
         // The opened details begin with it.
-        .children((!open).then(|| {
+        .children((!open && !of_here).then(|| {
             text(advice(label, why, given_up))
                 .font(TINY)
                 .color(look.muted)
