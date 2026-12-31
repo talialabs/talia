@@ -12,8 +12,9 @@ use talia_contracts::{
 };
 use talia_kernel::ProviderSnapshot;
 use talia_model::{RunId, ThreadId, TurnItem};
-use talia_store::rusqlite::{Connection, OptionalExtension};
-use talia_timeline::{Item, VisibleItem};
+use talia_store::Json;
+use talia_store::rusqlite::{Connection, OptionalExtension, Params};
+use talia_timeline::{Item, VisibleItem, item};
 
 use super::cards;
 use super::links::regex;
@@ -204,6 +205,72 @@ fn is_blank(text: &str) -> bool {
     talia_prims::js::trim(text).is_empty()
 }
 
+/// The items a statement gives the `payload_json` of, by their ids.
+fn items_by_id(
+    conn: &Connection,
+    sql: &str,
+    params: impl Params,
+) -> Result<HashMap<String, Item>, SearchError> {
+    let mut statement = conn.prepare_cached(sql)?;
+    let items = statement.query_map(params, |row| {
+        let Json(item) = row.get::<_, Json<TurnItem>>(0)?;
+        Ok((item::id(&item).as_str().to_owned(), Item::new(item)))
+    })?;
+    Ok(items.collect::<Result<_, _>>()?)
+}
+
+/// Puts what find reads in the place of the stand-ins that
+/// [`talia_timeline::read::history_projection`] gives. What commands printed,
+/// what was thought and what was edited is most of a long thread and none of
+/// it is searched, so it stays unread. A tool's output is read only in a run
+/// whose empty reply it may hide.
+fn read_in_full(
+    conn: &Connection,
+    visible: &mut [VisibleItem],
+    sources: &str,
+) -> Result<(), SearchError> {
+    fn put(visible: &mut [VisibleItem], full: &HashMap<String, Item>) {
+        for row in visible {
+            if let Some(item) = full.get(item::id(&row.item).as_str()) {
+                row.item = item.clone();
+            }
+        }
+    }
+    let shown = items_by_id(
+        conn,
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items
+           INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
+         WHERE thread_id IN (SELECT value FROM json_each(?1))
+           AND type IN ('user_message', 'assistant_message', 'proposed_plan',
+             'user_input_request', 'compaction')",
+        [sources],
+    )?;
+    put(visible, &shown);
+    let empty_replies: HashSet<&str> = visible
+        .iter()
+        .filter_map(|row| match &*row.item {
+            TurnItem::AssistantMessage(message) if is_blank(&message.text) => {
+                message.run_id.as_ref().map(RunId::as_str)
+            }
+            _ => None,
+        })
+        .collect();
+    if empty_replies.is_empty() {
+        return Ok(());
+    }
+    let runs = talia_json::to_string(&empty_replies.into_iter().collect::<Vec<_>>())?;
+    let tools = items_by_id(
+        conn,
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items
+           INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
+         WHERE thread_id IN (SELECT value FROM json_each(?1)) AND type = 'dynamic_tool'
+           AND run_id IN (SELECT value FROM json_each(?2))",
+        [sources, &runs],
+    )?;
+    put(visible, &tools);
+    Ok(())
+}
+
 /// The visible rows find searches: messages, plans and answered question
 /// cards.
 fn rows(visible: &[VisibleItem], none_selected: Option<&str>) -> Vec<Row> {
@@ -332,14 +399,15 @@ pub(crate) fn load(
             rows: Rows::Kept(previous),
         });
     }
-    let projection = talia_timeline::read::projection(conn, thread_id)?;
+    let mut visible = talia_timeline::read::history_projection(conn, thread_id)?.visible_turn_items;
     let mut sources = vec![thread_id.as_str().to_owned()];
-    for row in &projection.visible_turn_items {
+    for row in &visible {
         let source = row.source_thread_id.as_str();
         if !sources.iter().any(|known| known == source) {
             sources.push(source.to_owned());
         }
     }
+    read_in_full(conn, &mut visible, &talia_json::to_string(&sources)?)?;
     let label = input.none_selected_label.as_deref();
     Ok(Loaded {
         sequence: revision(conn, &sources)?,
@@ -347,7 +415,7 @@ pub(crate) fn load(
         skills,
         key,
         sources,
-        rows: Rows::Read(rows(&projection.visible_turn_items, label)),
+        rows: Rows::Read(rows(&visible, label)),
     })
 }
 
