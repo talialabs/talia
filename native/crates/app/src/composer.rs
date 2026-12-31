@@ -882,7 +882,10 @@ fn round_as(
     filled: bool,
 ) -> El {
     // A style has a send button of its own; the Standard one is the words' color, filled.
-    let pill = look.finishes.filter(|_| filled).map(|finishes| finishes.pill);
+    let pill = look
+        .finishes
+        .filter(|_| filled)
+        .map(|finishes| finishes.pill);
     let (fill, ink) = match pill {
         Some(pill) => (pill.middle(), pill.ink.unwrap_or(look.text)),
         None if filled => (look.text, look.raised),

@@ -200,16 +200,10 @@ fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
     let mut runtime = scene("tools");
     let message = send(&mut runtime, "Light the lamp");
     assert!(!message.id.is_empty());
-    assert_eq!(
-        said(main_of(&runtime)),
-        [mine(&message, "Light the lamp")]
-    );
+    assert_eq!(said(main_of(&runtime)), [mine(&message, "Light the lamp")]);
     // The server has it, and has not yet told of it: it stays.
     accepted(&mut runtime, "t1", &message, 7);
-    assert_eq!(
-        said(main_of(&runtime)),
-        [mine(&message, "Light the lamp")]
-    );
+    assert_eq!(said(main_of(&runtime)), [mine(&message, "Light the lamp")]);
     server_says(&mut runtime, |view| row_of(view, "theirs", &message));
     assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
 }
@@ -271,10 +265,7 @@ fn a_message_whose_turn_is_about_to_start_stays() {
         facts.sequence = 7;
         facts.starting_messages = vec![id];
     });
-    assert_eq!(
-        said(main_of(&runtime)),
-        [mine(&message, "Light the lamp")]
-    );
+    assert_eq!(said(main_of(&runtime)), [mine(&message, "Light the lamp")]);
     server_says(&mut runtime, |view| {
         Arc::make_mut(&mut view.rewind).starting_messages.clear();
         row_of(view, "theirs", &message);

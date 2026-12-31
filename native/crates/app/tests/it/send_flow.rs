@@ -117,13 +117,16 @@ impl Film {
         let first = *self.first.get_or_insert(stands);
         let same = |one: f32, other: f32| (one - other).abs() < STANDS;
         assert!(same(first.row_high, stands.row_high), "{frame}: {stands:?}");
-        let mut places = (first.field.iter().zip(stands.field))
-            .chain(first.button.iter().zip(stands.button));
+        let mut places =
+            (first.field.iter().zip(stands.field)).chain(first.button.iter().zip(stands.button));
         assert!(
             places.all(|(one, other)| same(*one, other)),
             "frame {frame}: {stands:?} after {first:?}"
         );
-        assert_eq!(first.fill, stands.fill, "frame {frame}: the button's colour");
+        assert_eq!(
+            first.fill, stands.fill,
+            "frame {frame}: the button's colour"
+        );
         self.follow(&all);
     }
 
@@ -225,7 +228,10 @@ fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
         let id = format!("turn-item:message:{}", component(&message.id));
         row_of(thread, &id, message);
         let mut runs = thread.runs.to_vec();
-        if runs.last().is_none_or(|run| run.status != RunStatus::Running) {
+        if runs
+            .last()
+            .is_none_or(|run| run.status != RunStatus::Running)
+        {
             let run = RunTimes {
                 id: "sent".into(),
                 status: RunStatus::Running,

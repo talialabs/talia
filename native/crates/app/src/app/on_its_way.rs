@@ -288,7 +288,9 @@ impl Main {
     /// When the next of them takes long.
     pub(super) fn sent_due(&self) -> Option<Millis> {
         let waits = self.on_its_way.0.iter().filter(|sent| !sent.slow);
-        waits.filter_map(|sent| Some(sent.item.started? + DOTS)).min()
+        waits
+            .filter_map(|sent| Some(sent.item.started? + DOTS))
+            .min()
     }
 
     pub(super) fn refold_sent(&mut self, thread: &str) {
