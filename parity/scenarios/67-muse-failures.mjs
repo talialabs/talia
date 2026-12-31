@@ -9,7 +9,7 @@ export default {
   priority: 3,
   ...MUSE,
   // Against itself upstream differed in 12 of 80 runs on a busy machine, by this one event.
-  uncounted: "what the thread of a turn is at its end is only stored while its run is the current one, and the end of the run races that",
+  toldAsOpened: "after the crash and after the restart Muse's session is opened anew, and whether the run listens by then is chance",
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

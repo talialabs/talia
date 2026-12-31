@@ -7,6 +7,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # Two at a time, four servers: more would tell a busy runner from an idle one.
 play() { parity/run "$@" --known --talia "$talia" --no-write --verbose --keep; }
 talia=$1 records=$2
+# What a comparison leaves out, and that it leaves out no more.
+node --test parity/lib/run/*.test.mjs || exit 1
 log=$(mktemp)
 play --all --shard "${3:-1/1}" --jobs 2 --dump "$records" | tee "$log" && exit 0
 failed=$(grep -oE '^[0-9]{2}-[a-z0-9-]+ +FAIL' "$log" | cut -d' ' -f1 | sort -u)
