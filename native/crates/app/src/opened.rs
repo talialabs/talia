@@ -4,7 +4,7 @@
 //! (Rune's `autofocus` speaks to dialogs alone.)
 
 use rune::{El, Tx};
-use talia_native_parts::menu::UP;
+use talia_native_parts::menu::{DOWN, UP};
 
 use crate::app::App;
 use crate::app::comment_help::Field;
@@ -50,9 +50,5 @@ pub(crate) fn opened(field: El, key: impl Into<String>) -> El {
 /// press knows that.
 pub(crate) fn menu_opened(tx: &mut Tx, list: &str, up: bool) {
     let ring = tx.by_keys();
-    if up {
-        tx.focus_in(list, UP, ring);
-    } else {
-        tx.focus_next_in(list, ring);
-    }
+    tx.focus_in(list, if up { UP } else { DOWN }, ring);
 }

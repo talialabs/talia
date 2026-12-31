@@ -164,6 +164,12 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
   without the panel. `note` is a line that only says something, as while the rows are on their way.
   `leads` puts an arrow at the end of a row whose list takes this one's place. A row may stand in a
   `row()` with something beside it, as a link: the keys go to both.
+- Rows may come, go and change while the menu is open, and the keyboard stays on its row. Rune holds it
+  by the path of what has it: never put a box round a row for what the row is just now. Where that row
+  goes, the keyboard rests in the menu on no row, so that a Return on its way presses nothing, and the
+  arrows begin anew. Give a row the same key for as long as it does the same.
+- A row that opens a dialog uses `and_back` too: the dialog takes the keyboard from the button and gives it
+  back there.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.

@@ -840,6 +840,11 @@ fn where_the_row_of_the_keyboard_goes_it_rests_on_none_and_the_arrows_begin_anew
             assert!(found(&runtime, to).focus_visible);
         }
 
+        // The last one goes, and the only one before it may do more.
+        let mut runtime = resting(lies, two(), "c", vec![row("a", false)]);
+        stroke(&mut runtime, Key::Up);
+        assert_eq!(held(&runtime).as_deref(), Some("a"), "lies: {lies}");
+
         // It begins at the chosen one, as when the menu opens.
         let mut runtime = resting(lies, all(), "a", vec![row("b", false), row("c", true)]);
         stroke(&mut runtime, Key::Down);
@@ -872,7 +877,7 @@ fn the_keyboard_that_was_sent_elsewhere_stays_there_as_its_old_row_goes() {
             let mut runtime = after(lies, all(), "b", all());
             runtime.update(move |page, tx| {
                 page.news = Some(vec![row("d", false), row("e", chosen)]);
-                tx.focus_next_in("panel", true);
+                tx.focus_in("panel", menu::DOWN, true);
             });
             rest(&mut runtime);
             assert_eq!(held(&runtime).as_deref(), Some(to), "lies: {lies}");

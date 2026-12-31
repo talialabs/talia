@@ -8,7 +8,7 @@
 //! place's to say; so is what a press of a row does.
 //!
 //! The keys begin at the row that is chosen, which is in sight as the menu opens, or else at the
-//! first that is not off: there `Tx::focus_next_in` leads. A menu that Up opens begins at [`UP`].
+//! first that is not off: [`DOWN`]. A menu that Up opens begins at [`UP`].
 //!
 //! Rows may come, go and change while the menu is open. Rune holds the keyboard by the path of what
 //! has it, so nothing here puts a box round a row for what that row is just now. Where the row with
@@ -31,6 +31,10 @@ use crate::values::{
 /// Where the keys begin when Up opens the menu. It hands the keyboard on to the chosen row, or else to
 /// the last that is not off, or to the last where all are.
 pub const UP: &str = "menu-up";
+
+/// The same where anything else opens it, or a row puts another list in the place of its own: the
+/// chosen row, or else the first that is not off, or the first where all are.
+pub const DOWN: &str = "menu-down";
 
 /// Where the keyboard rests when its row has gone.
 const ANEW: &str = "menu-anew";
@@ -78,7 +82,7 @@ pub fn inside(rows: impl IntoIterator<Item = El>) -> El {
         .child(rows)
 }
 
-/// The box with the rows, [`UP`] and [`ANEW`], and the key of the row that Down and Return begin at,
+/// The box with the rows and the places [`UP`], [`DOWN`] and [`ANEW`], and the key of the row that Down and Return begin at,
 /// which is empty where there is none. The chosen one goes through `chosen`, with its key.
 fn begun(
     rows: impl IntoIterator<Item = El>,
@@ -101,22 +105,22 @@ fn begun(
         let row = std::mem::replace(&mut rows[at], el());
         rows[at] = chosen(row, first.clone());
     }
-    let to = from_end.clone();
-    let up = place(UP).on_focus_change_any(move |focused, tx: &mut Tx| {
-        if focused {
-            begins_at(&to, tx.focus_visible(), tx);
-        }
-    });
-    let anew = place(ANEW).on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
-        let to = match event.key {
-            Key::Down | Key::Home => &from_top,
-            Key::Up | Key::End => &from_end,
-            _ => return false,
-        };
-        begins_at(to, true, tx);
-        true
-    });
-    (col().key(ROWS).children(rows).child(up).child(anew), first)
+    let place = |key| place(key, from_top.clone(), from_end.clone());
+    let hands_on = |key, to: &String| {
+        let to = to.clone();
+        place(key).on_focus_change_any(move |focused, tx: &mut Tx| {
+            if focused {
+                begins_at(&to, tx.focus_visible(), tx);
+            }
+        })
+    };
+    // Rune gives the keyboard of the last row that goes to the first of them.
+    let places = [
+        place(ANEW),
+        hands_on(DOWN, &from_top),
+        hands_on(UP, &from_end),
+    ];
+    (col().key(ROWS).children(rows).children(places), first)
 }
 
 fn begins_at(row: &str, ring: bool, tx: &mut Tx) {
@@ -126,9 +130,9 @@ fn begins_at(row: &str, ring: bool, tx: &mut Tx) {
     }
 }
 
-/// Where the keyboard can be in the menu and on no row, so that Return presses nothing. It takes no
-/// room, no arrow, no Tab and no press.
-fn place(key: &'static str) -> El {
+/// Where the keyboard can be in the menu and on no row, so that Return presses nothing: only the
+/// arrows, Home and End lead on. It takes no room, no Tab and no press.
+fn place(key: &'static str, from_top: String, from_end: String) -> El {
     el().key(key)
         .size(1.0, 1.0)
         .mt(-1.0)
@@ -137,20 +141,31 @@ fn place(key: &'static str) -> El {
         .focus_group_item(false)
         .focus_ring(0.0, 0.0, Color::TRANSPARENT)
         .a11y_hidden()
+        .on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
+            let to = match event.key {
+                Key::Down | Key::Home => &from_top,
+                Key::Up | Key::End => &from_end,
+                _ => return false,
+            };
+            begins_at(to, true, tx);
+            true
+        })
 }
 
 /// Rune gives the keyboard of a row that goes to the next one, which may do more than that did: a
 /// Return that was on its way would press it. So the keyboard rests at [`ANEW`].
 fn rests_where_it_goes(row: El) -> El {
-    // The frame in which the keyboard left the row. It goes in the same one if the row does.
+    // The frame in which the keyboard left the row, and was not sent to where a list begins. The row
+    // goes in the same one if it does.
     let left = Rc::new(Cell::new(None));
     let gone = Rc::clone(&left);
     row.on_focus_within_change_any(move |within, tx: &mut Tx| {
-        left.set((!within).then(|| tx.frame_id()));
+        let sent = tx.focus_within(UP) || tx.focus_within(DOWN);
+        left.set((!within && !sent).then(|| tx.frame_id()));
         tx.live_only();
     })
     .on_unmount_any(move |tx: &mut Tx| {
-        // Not where the menu goes, or where the keyboard was sent elsewhere.
+        // Not where the menu goes, or where the keyboard was sent out of it.
         if gone.get() == Some(tx.frame_id()) && tx.focus_within(ROWS) {
             tx.focus_in(ROWS, ANEW, tx.focus_visible());
         }
