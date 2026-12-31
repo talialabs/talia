@@ -389,22 +389,27 @@ fn one_with_a_reason_is_reached_and_says_it_but_is_not_chosen() {
     for key in ["segment-1", "chip-1", "card-1"] {
         let one = found(&runtime, key);
         assert!(one.disabled && one.focusable, "{key}");
-        assert!((one.layer_opacity - values::DIMMED).abs() < 0.01, "{key}");
+        assert!((one.opacity - values::DIMMED).abs() < 0.01, "{key}");
         runtime.click(key);
         rest(&mut runtime);
     }
     for key in ["segment-1", "chip-1"] {
         assert_eq!(found(&runtime, key).help.as_deref(), Some(WHY), "{key}");
     }
+    let page = &runtime.state;
+    assert_eq!((page.on, page.card), (Some(0), Some(0)));
+    assert_eq!(page.chips, [true, false, false]);
+
+    // The keyboard, in a window where no press has taken it anywhere.
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.unavailable = true);
     press(&mut runtime, Key::Tab);
     press(&mut runtime, Key::Right);
     assert_eq!(at(&runtime).as_deref(), Some("segment-1"));
     for key in [Key::Text(" ".into()), Key::Enter] {
         press(&mut runtime, key);
     }
-    let page = &runtime.state;
-    assert_eq!((page.on, page.card), (Some(0), Some(0)));
-    assert_eq!(page.chips, [true, false, false]);
+    assert_eq!(runtime.state.on, Some(0));
     // And the next one is still reached.
     press(&mut runtime, Key::Right);
     assert_eq!(runtime.state.on, Some(2));

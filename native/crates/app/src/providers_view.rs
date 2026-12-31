@@ -11,7 +11,6 @@ use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
-use talia_native_parts::values;
 
 use crate::agent_sign;
 use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text, is_run};
