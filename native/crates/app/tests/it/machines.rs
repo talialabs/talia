@@ -202,7 +202,7 @@ fn two_servers_are_switched_between_and_removed() {
     settle(&mut runtime);
     assert_eq!(store.machines().len(), 2);
     forget(&mut runtime, &id_b);
-    assert_eq!(store.machines().len(), 1);
+    until(&mut runtime, "it is gone", |_| store.machines().len() == 1);
     assert!(runtime.state.machines.parked(&id_b).is_none());
     assert_eq!(open(&runtime), Some("one"));
 
@@ -210,7 +210,7 @@ fn two_servers_are_switched_between_and_removed() {
     forget(&mut runtime, &id_a);
     assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
     assert!(runtime.find("cancel-pairing").is_none());
-    assert_eq!(store.load(), None);
+    until(&mut runtime, "none is saved", |_| store.load().is_none());
     drop(runtime);
     tokio.block_on(a.kill());
 }
@@ -371,7 +371,7 @@ fn a_late_answer_does_not_bring_a_removed_server_back() {
     settle(&mut runtime);
     runtime.click("cancel-pairing");
     forget(&mut runtime, &id_b);
-    assert_eq!(store.machines().len(), 1);
+    until(&mut runtime, "it is gone", |_| store.machines().len() == 1);
     assert_eq!(runtime.state.machines.asking(), 1);
     b.go_on();
     until(&mut runtime, "the late answer", |runtime| {
@@ -588,7 +588,11 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
         read();
         runtime.click(answer);
     }
-    let now = store.load().expect("a session").origin;
+    let origin = || store.load().expect("a session").origin;
+    until(&mut runtime, "the new address is saved", |_| {
+        origin() != was
+    });
+    let now = origin();
     assert!(now.starts_with("http://localhost:"), "{now}");
     assert_eq!(store.machines().len(), 1);
     until(&mut runtime, "the server at its new address", |runtime| {

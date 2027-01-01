@@ -36,7 +36,8 @@ pub const UP: &str = "menu-up";
 /// chosen row, or else the first that is not off, or the first where all are.
 pub const DOWN: &str = "menu-down";
 
-/// Where the keyboard rests when its row has gone.
+/// Where the keyboard rests when its row has gone, or while there are no rows. It is the one of the
+/// three where a person can be, so a screen reader finds it, with a name.
 const ANEW: &str = "menu-anew";
 
 /// The box of the rows, which scrolls in a menu that floats.
@@ -82,8 +83,8 @@ pub fn inside(rows: impl IntoIterator<Item = El>) -> El {
         .child(rows)
 }
 
-/// The box with the rows and the places [`UP`], [`DOWN`] and [`ANEW`], and the key of the row that Down and Return begin at,
-/// which is empty where there is none. The chosen one goes through `chosen`, with its key.
+/// The box with the rows and the places [`UP`], [`DOWN`] and [`ANEW`], and the key of the row that
+/// Down and Return begin at, which is empty where there is none. The chosen one goes through `chosen`, with its key.
 fn begun(
     rows: impl IntoIterator<Item = El>,
     chosen: impl FnOnce(El, String) -> El,
@@ -108,15 +109,17 @@ fn begun(
     let place = |key| place(key, from_top.clone(), from_end.clone());
     let hands_on = |key, to: &String| {
         let to = to.clone();
-        place(key).on_focus_change_any(move |focused, tx: &mut Tx| {
+        let place = place(key).a11y_hidden();
+        place.on_focus_change_any(move |focused, tx: &mut Tx| {
             if focused {
-                begins_at(&to, tx.focus_visible(), tx);
+                let to = if to.is_empty() { ANEW } else { &to };
+                begins_at(to, tx.focus_visible(), tx);
             }
         })
     };
     // Rune gives the keyboard of the last row that goes to the first of them.
     let places = [
-        place(ANEW),
+        place(ANEW).role("group").label("Menu"),
         hands_on(DOWN, &from_top),
         hands_on(UP, &from_end),
     ];
@@ -140,7 +143,6 @@ fn place(key: &'static str, from_top: String, from_end: String) -> El {
         .tab_index(-1)
         .focus_group_item(false)
         .focus_ring(0.0, 0.0, Color::TRANSPARENT)
-        .a11y_hidden()
         .on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
             let to = match event.key {
                 Key::Down | Key::Home => &from_top,

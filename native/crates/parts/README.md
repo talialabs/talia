@@ -193,6 +193,8 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
   by the path of what has it: never put a box round a row for what the row is just now. Where that row
   goes, the keyboard rests in the menu on no row, so that a Return on its way presses nothing, and the
   arrows begin anew. Give a row the same key for as long as it does the same.
+  A screen reader says "Menu" there; the places where the keys begin only hand the keyboard on, and it
+  never meets them.
 - A row that opens a dialog uses `and_back` too: the dialog takes the keyboard from the button and gives it
   back there.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's

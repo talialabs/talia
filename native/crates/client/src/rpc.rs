@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
+use crate::own_words;
 use crate::refusals;
 
 /// Named in the server's list of signed-in devices, which reads the system from it.
@@ -225,8 +226,9 @@ fn named(frame: &str) -> Option<RequestId> {
 /// What an error says: its own `message`, or the words for its fields. Only of the few whose
 /// fields are read elsewhere ([`refusals::read`]) it is their JSON.
 pub(crate) fn said(value: &Value) -> String {
+    let value = &own_words::renamed(value);
     if let Some(text) = value.as_str().or_else(|| value["message"].as_str()) {
-        return text.to_owned();
+        return own_words::said(text).into_owned();
     }
     let tag = value["_tag"].as_str().unwrap_or_default();
     if refusals::read(value) {
@@ -263,7 +265,7 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
             }
             // Why a linked thread could not be read is in its other fields.
             let text = match tag == crate::linked::NOT_READ {
-                true => talia_json::stringify(error),
+                true => talia_json::stringify(&own_words::renamed(error)),
                 false if of_no_thread(error) => crate::thread::GONE.to_owned(),
                 false => said(error),
             };

@@ -860,6 +860,44 @@ fn where_the_row_of_the_keyboard_goes_it_rests_on_none_and_the_arrows_begin_anew
     }
 }
 
+/// A screen reader never meets the two places that only hand the keyboard on, and it has words for
+/// the one where the keyboard rests.
+#[test]
+fn a_screen_reader_meets_a_place_without_a_row_only_where_the_keyboard_can_rest() {
+    let all = || vec![("a", false, false), ("b", false, false)];
+    let says = |runtime: &Runtime<Page>, what: &str| {
+        let tree = runtime.accessibility_tree();
+        let met = |key| { tree.nodes.iter() }.any(|(_, node)| node.author_id() == Some(key));
+        assert!(met("panel"), "{what}");
+        for key in [menu::UP, menu::DOWN] {
+            assert!(there(runtime, key) && !met(key), "{key}, {what}");
+        }
+        let on = { tree.nodes.iter() }.find(|(id, _)| *id == tree.focus);
+        let (_, on) = on.unwrap_or_else(|| panic!("the keyboard is nowhere, {what}"));
+        on.label().map(str::to_owned)
+    };
+    for lies in [false, true] {
+        let runtime = after(lies, all(), "b", all());
+        assert_eq!(says(&runtime, "on a row").as_deref(), Some("b"));
+
+        let mut runtime = after(lies, all(), "b", vec![("a", false, false)]);
+        assert_eq!(says(&runtime, "its row went").as_deref(), Some("Menu"));
+        stroke(&mut runtime, Key::Down);
+        assert_eq!(says(&runtime, "and on").as_deref(), Some("a"));
+
+        // A list without rows, opened by either key.
+        for place in [menu::UP, menu::DOWN] {
+            let mut runtime = after(lies, all(), "b", all());
+            runtime.update(move |page, tx| {
+                page.news = Some(Vec::new());
+                tx.focus_in("panel", place, true);
+            });
+            rest(&mut runtime);
+            assert_eq!(says(&runtime, "no rows").as_deref(), Some("Menu"));
+        }
+    }
+}
+
 /// One goes that the keyboard has just left, or that led to another list in the same menu.
 #[test]
 fn the_keyboard_that_was_sent_elsewhere_stays_there_as_its_old_row_goes() {

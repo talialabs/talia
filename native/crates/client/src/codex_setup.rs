@@ -4,6 +4,8 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::own_words;
+
 pub const SUBSCRIBE: &str = "provider.install.subscribe";
 pub const START: &str = "provider.install.start";
 pub const CANCEL: &str = "provider.install.cancel";
@@ -94,7 +96,7 @@ impl Install {
             installed: text("installedVersion"),
             path: text("executablePath"),
             source: text("source"),
-            message: text("message"),
+            message: text("message").map(|text| own_words::said(&text).into_owned()),
         }
     }
 
