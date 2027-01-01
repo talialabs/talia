@@ -1122,7 +1122,10 @@ impl Worker {
                     | Action::LoadOlder
                     | Action::LoadOlderOf(_) => {}
                     // The attempt may have begun before there was anything to reach.
-                    Action::RetryNow => woken = true,
+                    Action::RetryNow => {
+                        self.hears_press();
+                        woken = true;
+                    }
                     Action::Ways(ways) => if self.change_ways(ways) {
                         opened.set(self.dial());
                     },

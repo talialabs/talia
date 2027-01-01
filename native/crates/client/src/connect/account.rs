@@ -21,6 +21,7 @@ use tokio::task::AbortHandle;
 use super::computer::Computer;
 use super::device::{DeviceKey, TURN};
 use super::proof::Key;
+use super::reads::{Entry, Wish};
 use super::refusal::{Kind, Refusal, Shut};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
@@ -73,8 +74,6 @@ pub(super) struct Inner {
     pub(super) outage: outage::Outage,
     /// The files could not be read, so nobody knows whether somebody is signed in.
     unread: AtomicBool,
-    /// The sign-in in which the Keychain did not give what opens the account.
-    keychain_refused: Mutex<Option<u64>>,
     turn: watch::Sender<u64>,
     /// Held while the token is read or renewed: once at a time.
     live: tokio::sync::Mutex<Option<Live>>,
@@ -237,7 +236,6 @@ impl Account {
             requests: Mutex::default(),
             outage: outage::Outage::default(),
             unread: AtomicBool::new(false),
-            keychain_refused: Mutex::default(),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
             device,
@@ -510,6 +508,7 @@ impl Inner {
             *lock(&self.roster) = roster::Kept::default();
             *lock(&self.requests) = requests::Kept::default();
             self.outage.signed_out();
+            self.device.reads().forget();
             self.put(state);
             true
         });
@@ -738,10 +737,11 @@ impl Inner {
     ) -> Result<String, Refusal> {
         let account = Account(Arc::clone(self));
         let refused = refused.map(str::to_owned);
+        let (_waits, wish) = self.device.reads().wish();
         let (tell, told) = tokio::sync::oneshot::channel();
         account.job(|inner| async move {
             account_read(&inner).await;
-            let _ = tell.send(inner.fresh(turn, refused.as_deref()).await);
+            let _ = tell.send(inner.fresh(turn, refused.as_deref(), wish).await);
         });
         told.await.unwrap_or_else(|_| Err(Refusal::silent()))
     }
@@ -765,24 +765,9 @@ impl Inner {
         told.await.unwrap_or_else(|_| Err(Refusal::silent()))
     }
 
-    fn could_not_read(&self, error: &Trouble) -> Refusal {
+    fn unread(error: &Trouble) -> Refusal {
         let words = format!("The Talia Connect sign-in could not be read: {error}");
-        Refusal::unread(&self.store, error, words)
-    }
-
-    /// What came of opening a machine in this sign-in. Once the Keychain said no, nothing that runs
-    /// by itself asks it again in this sign-in.
-    pub(super) fn opened<T>(&self, turn: u64, given: &Result<T, Refusal>) {
-        let mut refused = lock(&self.keychain_refused);
-        match given {
-            Ok(_) => *refused = None,
-            Err(no) if no.by_keychain => *refused = Some(turn),
-            Err(_) => {}
-        }
-    }
-
-    pub(super) fn keychain_refused(&self, turn: u64) -> bool {
-        *lock(&self.keychain_refused) == Some(turn)
+        Refusal::new(Kind::Later, words)
     }
 
     /// Whether the sign-in is still the one in the file. If not, it is over here as well.
@@ -790,7 +775,7 @@ impl Inner {
         self.same(turn)?;
         let (store, name) = (self.store.clone(), self.asker.place.name());
         let kept = blocking(move || store.connect_sign_in(&name)).await;
-        let kept = kept.map_err(|error| self.could_not_read(&error))?;
+        let kept = kept.map_err(|error| Self::unread(&error))?;
         if guard.is_none() && self.is_unread() {
             return self.read_late(turn, guard, kept);
         }
@@ -824,8 +809,12 @@ impl Inner {
         Ok(())
     }
 
-    async fn fresh(&self, turn: u64, refused: Option<&str>) -> Result<String, Refusal> {
+    async fn fresh(&self, turn: u64, refused: Option<&str>, wish: Wish) -> Result<String, Refusal> {
         let mut guard = self.live.lock().await;
+        // The one before may have waited for the person for longer than anybody waits for this one.
+        if wish.is_over() {
+            return Err(Refusal::silent());
+        }
         self.known(turn, &mut guard).await?;
         let Some(live) = guard.as_mut() else {
             return Err(Refusal::signed_out());
@@ -849,6 +838,7 @@ impl Inner {
         // second reads what the first one got.
         let (store, name) = (self.store.clone(), self.asker.place.name());
         let (at, unsaved, ours) = (name.clone(), live.unsaved, live.kept.clone());
+        let device = self.device.clone();
         let read = blocking(move || {
             let held = store.hold_connect(TURN)?;
             let kept = match store.connect_sign_in(&at) {
@@ -856,10 +846,14 @@ impl Inner {
                 Err(Trouble::Damaged) if unsaved => Some(ours),
                 kept => kept?,
             };
-            let read = if unsaved { None } else { held.tokens(&at)? };
+            let read = || held.tokens(&at);
+            let read = match unsaved {
+                true => None,
+                false => { device.reads() }.read_for(&wish, &store, Entry::SignIn, read)?,
+            };
             Ok((held, kept, read))
         });
-        let (held, kept, read) = read.await.map_err(|error| self.could_not_read(&error))?;
+        let (held, kept, read) = read.await.map_err(|error| Self::unread(&error))?;
         // Until `held` goes nobody else changes it, so what is written or forgotten below is ours.
         if kept.as_ref().map(|kept| &kept.id) != Some(&live.kept.id) {
             return Err(self.changed(turn, &mut guard, kept.as_ref(), None));

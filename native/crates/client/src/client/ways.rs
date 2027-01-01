@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use super::learned::{Learning, Tended};
 use super::silence::Dialed;
 use super::*;
-use crate::connect::Yes;
+use crate::connect::{Machine, Yes};
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
 use crate::store::Direct;
@@ -46,12 +46,18 @@ const GETS_THROUGH: Duration = Duration::from_secs(15);
 /// `BETTER_ROUTE_COOLDOWN_MS`.
 const COOL_DOWN: Duration = Duration::from_secs(5 * 60);
 /// The way over the account broke again within this time: it may hold for a while each time, and each
-/// break costs what was under way. It is set aside for [`COOL_DOWN`], and twice as long with each
-/// further break, up to [`LONGEST_SILENCE`].
+/// break costs what was under way. Nothing goes over to it by itself for [`COOL_DOWN`], and for twice as
+/// long with each further break, up to [`LONGEST_SILENCE`]. What is tried when there is no connection
+/// keeps its order.
 const BROKE_AGAIN: Duration = Duration::from_secs(10 * 60);
 /// So long is at least between two tries of the way over the account, however often somebody presses
 /// or the network changes: each asks the account service.
 const ACCOUNT_GAP: Duration = Duration::from_secs(5);
+/// A look that the clock makes tries the account so much later, and up to [`SPREAD`] more: after an
+/// outage all apps began to count at the same moment. With both the next try is still due at the second
+/// look after it.
+const NOT_BEFORE: Duration = Duration::from_secs(3);
+const SPREAD: Duration = Duration::from_secs(17);
 /// `BACKOFF_RESET_AFTER_MS`: a connection that ends sooner says something about its way.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
 /// While something is under way that must not be cut off, it is looked again this often whether it
@@ -145,6 +151,15 @@ impl Silence {
     }
 }
 
+/// Between 0 and 1.
+struct Random(fn() -> f64);
+
+impl Default for Random {
+    fn default() -> Self {
+        Self(fraction)
+    }
+}
+
 /// What is known of the ways, by the address they are saved under.
 #[derive(Default)]
 pub(super) struct Ways {
@@ -168,10 +183,9 @@ pub(super) struct Ways {
     tried: Option<Instant>,
     /// It is tried again then, also when that try is still under way ([`ACCOUNT_GAP`]).
     try_at: Option<Instant>,
-    /// It is tried once the look that is under way has found no better way.
-    try_next: bool,
-    /// The person asked for it since it was last tried.
-    pressed: bool,
+    /// It is tried so long after the look that is under way, where that finds no better way.
+    try_next: Option<Duration>,
+    random: Random,
     broke: Option<Broke>,
     /// It was to be looked while that was under way: what is new by then is looked at after it.
     look_again: bool,
@@ -224,7 +238,7 @@ impl Drop for Trying {
 /// How often in a row the way over the account broke, with no longer than [`BROKE_AGAIN`] between.
 struct Broke {
     times: u32,
-    /// Since when it is used again, which is the last break where it was not set aside.
+    /// From when it is gone over to again, which is the last break where it was not set aside.
     from: Instant,
 }
 
@@ -303,9 +317,9 @@ impl Ways {
         { cooled.copied().into_iter().chain(silent) }.all(|until| until <= now)
     }
 
-    /// For how long the way over the account is set aside, which broke. `cool`: what a short
-    /// connection alone says of that.
-    fn account_broke(&mut self, cool: Option<Duration>) -> Option<Duration> {
+    /// The way over the account broke, and is set aside. `cool`: for how long a short connection alone
+    /// does that.
+    fn account_broke(&mut self, cool: Option<Duration>) {
         let now = Instant::now();
         let before = { self.broke.as_ref() }.filter(|before| now < before.from + BROKE_AGAIN);
         let times = before.map_or(1, |before| before.times + 1);
@@ -313,10 +327,8 @@ impl Ways {
             let longer = COOL_DOWN * 2_u32.saturating_pow(times - 2);
             longer.min(LONGEST_SILENCE)
         });
-        let cool = cool.max(longer);
-        let from = now + cool.unwrap_or_default();
+        let from = now + cool.max(longer).unwrap_or_default();
         self.broke = Some(Broke { times, from });
-        cool
     }
 
     /// The device may be on another network by now.
@@ -330,7 +342,7 @@ impl Ways {
             }
             _ => self.trying = None,
         }
-        self.try_next = false;
+        self.try_next = None;
         self.looking = None;
         self.look_again = false;
         self.ready = None;
@@ -553,8 +565,7 @@ impl Worker {
         self.ways.looking = None;
         self.ways.trying = None;
         self.ways.try_at = None;
-        self.ways.try_next = false;
-        self.ways.pressed = false;
+        self.ways.try_next = None;
         self.ways.looked = Some(Instant::now());
         // From now on it counts what is new. One that came during the attempt may not have got through.
         self.ways.has_tailscale_back();
@@ -651,10 +662,12 @@ impl Worker {
     }
 
     /// The person presses "Retry now" or puts the ways in another order: what was held against the
-    /// way over the account does not count any more, and the Keychain may be asked for it once.
+    /// way over the account does not count any more, and the Keychain may be asked once more.
     pub(super) fn hears_press(&mut self) {
-        self.ways.pressed = true;
         self.ways.broke = None;
+        for machine in self.gate.routes().iter().filter_map(Route::over_account) {
+            machine.hears_press();
+        }
         if let Some(account) = self.account_way().map(str::to_owned) {
             self.ways.cooled.remove(&account);
         }
@@ -673,7 +686,7 @@ impl Worker {
         let is_due = { ways.looked }.is_none_or(|at| at.elapsed() >= LOOK_AFTER);
         let is_under_way = ways.looking.is_some() || ways.trying.is_some() || ways.ready.is_some();
         if ways.look_at.is_some() && is_due && !is_under_way && !self.waits_for_list() {
-            self.look_at_silent(Duration::ZERO);
+            self.look_at_silent(Duration::ZERO, Duration::ZERO);
         }
     }
 
@@ -691,12 +704,19 @@ impl Worker {
     /// Upstream leaves the account's out (`unchecked`), and then stays on a way behind it until that
     /// one breaks.
     pub(super) fn look(&mut self) {
-        self.look_at_silent(self.ways.longest());
+        self.look_at_silent(self.ways.longest(), Duration::ZERO);
+    }
+
+    /// The same, because it is time and for no other reason.
+    fn look_by_the_clock(&mut self) {
+        let wait = NOT_BEFORE + SPREAD.mul_f64((self.ways.random.0)());
+        self.look_at_silent(self.ways.longest(), wait);
     }
 
     /// The same, with those too that nobody has answered at for so long. An address at home has the
-    /// long waits, and so has one that waits for the person's yes.
-    fn look_at_silent(&mut self, at_most: Duration) {
+    /// long waits, and so has one that waits for the person's yes. The way over the account has the
+    /// usual ones, as it asks the service, and is tried `wait` after the others.
+    fn look_at_silent(&mut self, at_most: Duration, wait: Duration) {
         self.look_later();
         if self.waits_for_list() {
             return;
@@ -706,11 +726,21 @@ impl Worker {
             return;
         }
         self.ways.look_again = false;
+        if self.ways.trying.is_none() {
+            // This look decides it anew.
+            self.ways.try_at = None;
+        }
         let at = self.places_before();
         let now = Instant::now();
         let ways = &self.ways;
         let tries: Vec<_> = { self.gate.routes().iter().enumerate().take(at) }
             .filter(|(_, route)| route.account().is_none() && ways.is_ripe(route, at_most))
+            .filter(|(_, route)| {
+                // One that the machine told can need the Keychain as the account's does.
+                { route.over_account() }.is_none_or(|machine| {
+                    !machine.waits_for_a_press() && !machine.is_keychain_asked()
+                })
+            })
             .map(|(at, route)| (route.saved().to_owned(), self.gate.preflight(at)))
             .collect();
         let ask = |route: Route| (route.saved().to_owned(), self.gate.is_there(&route));
@@ -725,13 +755,13 @@ impl Worker {
             .chain(asked.iter().map(|(saved, _)| saved))
             .cloned()
             .collect();
-        let tries_account = self.may_try_account(at_most);
+        let tries_account = self.may_try_account(at_most.max(LONGEST_IN_USE));
         if at.is_empty() {
             if tries_account {
-                self.try_account();
+                self.try_account_after(wait);
             }
         } else {
-            self.ways.try_next = tries_account;
+            self.ways.try_next = tries_account.then_some(wait);
             self.ways.looked = Some(now);
             let tries = tries
                 .into_iter()
@@ -755,17 +785,35 @@ impl Worker {
             let Some(machine) = route.account() else {
                 return false;
             };
+            let is_aside = { ways.broke.as_ref() }.is_some_and(|broke| broke.from > Instant::now());
             ways.trying.is_none()
                 && (at < before || ways.doubts_any() && active != Some(at))
                 && ways.is_ripe(route, at_most)
-                // The Keychain said no, and may ask the person each time.
-                && (ways.pressed || !machine.waits_for_a_press())
+                && !is_aside
+                && !machine.waits_for_a_press()
         })
+    }
+
+    fn try_account_after(&mut self, wait: Duration) {
+        match wait.is_zero() {
+            true => self.try_account(),
+            false => self.ways.try_at = Some(Instant::now() + wait),
+        }
+    }
+
+    fn is_keychain_asked(&self) -> bool {
+        let mut all = self.gate.routes().iter().filter_map(Route::account);
+        all.any(Machine::is_keychain_asked)
     }
 
     /// Tries the way over the account beside the connection, and beside the looks at the others.
     fn try_account(&mut self) {
         let now = Instant::now();
+        if self.is_keychain_asked() {
+            // The person may answer any moment.
+            self.ways.try_at = Some(now + ACCOUNT_GAP);
+            return;
+        }
         let next = self.ways.tried.map(|at| at + ACCOUNT_GAP);
         if let Some(next) = next.filter(|next| *next > now) {
             self.ways.try_at = Some(next);
@@ -781,11 +829,14 @@ impl Worker {
         self.ways.tried = Some(now);
         self.ways.looked = Some(now);
         self.ways.try_at = None;
-        self.ways.pressed = false;
     }
 
     /// [`Ways::try_at`] has come. What is still under way began before something changed.
     pub(super) fn try_account_again(&mut self) {
+        if self.ways.trying.is_some() && self.is_keychain_asked() {
+            self.ways.try_at = Some(Instant::now() + ACCOUNT_GAP);
+            return;
+        }
         self.ways.try_at = None;
         self.ways.trying = None;
         if self.ways.ready.is_none() && self.may_try_account(self.ways.longest()) {
@@ -795,6 +846,12 @@ impl Worker {
 
     /// What came of [`Worker::try_account`].
     pub(super) fn account_tried(&mut self, saved: String, came: Option<Result<Landed, Unopened>>) {
+        if let Some(Ok(landed)) = &came
+            && !self.gate.has(&landed.route)
+        {
+            // Of a sign-in that is over.
+            return;
+        }
         let is_there = matches!(came, Some(Ok(_)));
         let at = place_of(&self.gate, &saved);
         let is_wanted = at.is_some_and(|at| at < self.places_before()) || self.ways.doubts_any();
@@ -850,14 +907,16 @@ impl Worker {
     pub(super) fn looked(&mut self, looked: Looked, there: There) {
         self.take_looked(looked);
         self.take_there(there);
-        let tries_account = std::mem::take(&mut self.ways.try_next);
+        let next = self.ways.try_next.take();
         if self.ways.ready.is_some() {
             return;
         }
         if self.ways.look_again {
             self.look();
-        } else if tries_account && self.may_try_account(self.ways.longest()) {
-            self.try_account();
+        } else if let Some(wait) = next
+            && self.may_try_account(self.ways.longest())
+        {
+            self.try_account_after(wait);
         }
     }
 
@@ -902,7 +961,7 @@ impl Worker {
             // While the app is hidden this is all that notices it.
             match self.ways.has_tailscale_back() {
                 true => self.look_past_silence(),
-                false => self.look(),
+                false => self.look_by_the_clock(),
             }
             return Ok(());
         };
@@ -910,7 +969,7 @@ impl Worker {
         let fresh = now.duration_since(since) < KEPT_READY;
         match (self.is_asking(link), fresh) {
             (false, true) => return Err(Ended::Switch(Box::new(landed))),
-            (false, false) => self.look(),
+            (false, false) => self.look_by_the_clock(),
             (true, true) => {
                 self.ways.ready = Some((landed, since));
                 self.ways.look_at = Some(now + STILL_BUSY);
@@ -944,9 +1003,9 @@ impl Worker {
         };
         let route = &self.gate.routes()[at];
         let (saved, is_account) = (route.saved().to_owned(), route.account().is_some());
-        let mut cool = (held < STABLE_AFTER && again).then_some(COOL_DOWN);
+        let cool = (held < STABLE_AFTER && again).then_some(COOL_DOWN);
         if is_account {
-            cool = self.ways.account_broke(cool);
+            self.ways.account_broke(cool);
         }
         if let Some(cool) = cool {
             self.ways.cooled.insert(saved, Instant::now() + cool);

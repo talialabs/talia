@@ -7,8 +7,6 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 use crate::failure::{Cause, Class, Code, Failure, Hop, Stop, write_shown};
-use crate::store::Store;
-use crate::store::connect::Trouble;
 
 const NETWORK: &str = "Your DNS or firewall may be blocking Talia Connect. Try another network, such as a different Wi-Fi or mobile data.";
 
@@ -85,8 +83,6 @@ pub struct Refusal {
     pub(super) shut: Option<Shut>,
     /// None: it says nothing of that, as the answer of something in between.
     pub(super) heard: Option<Heard>,
-    /// The Keychain did not give something, and may ask the person when it is asked again.
-    pub(super) by_keychain: bool,
     /// Where it failed and why.
     stop: Stop,
     /// For whoever approves this device.
@@ -123,7 +119,6 @@ impl Refusal {
             full: None,
             shut: None,
             heard: None,
-            by_keychain: false,
             stop: Stop::at(Hop::Device),
             code: None,
         }
@@ -131,14 +126,6 @@ impl Refusal {
 
     pub(super) fn at(self, stop: Stop) -> Self {
         Self { stop, ..self }
-    }
-
-    /// Something of `store` could not be read.
-    pub(super) fn unread(store: &Store, error: &Trouble, words: String) -> Self {
-        Self {
-            by_keychain: store.asks() && matches!(error, Trouble::Io(_)),
-            ..Self::new(Kind::Later, words)
-        }
     }
 
     /// The service is out, as far as this device can see.

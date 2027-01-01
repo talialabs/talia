@@ -6546,12 +6546,19 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   (`Worker::try_account`), at the pace of the others: every second minute in use, up to half an hour when hidden or
   refused, at once with "Retry now". Each try asks the account service and can take most of a minute. So it is made only
   after a look that found no other better way, runs beside the later looks and holds nothing back, and there are at least
-  5 s between two (`ACCOUNT_GAP`), however often somebody presses or the network changes.
-  - Once the Keychain refused what opens the account, no look asks it again in that sign-in
-    (`Machine::waits_for_a_press`), until "Retry now" or a new order of the routes.
-  - Where it breaks again within ten minutes of the last break or of being used again, it is set aside for five minutes,
-    and twice as long with each further break, up to half an hour, also when it held for a while each time
-    (`BROKE_AGAIN`): each break costs what was under way. "Retry now" and a new order take that back.
+  5 s between two (`ACCOUNT_GAP`), however often somebody presses or the network changes. After a look that the clock
+  makes it begins 3 to 20 s later (`SPREAD`), as after an outage all apps began to count at the same moment. The window
+  that is seen again hurries the others and not this one.
+  - The Keychain may ask the person each time. Once it refused something for the account or this device's key, no look
+    goes where it would be asked again (`Machine::waits_for_a_press`; the addresses the machine told too, where the
+    account opens them), until "Retry now", a new order of the routes or a new sign-in. That is noted where the read is
+    made (`connect/reads.rs`), as the dialog can stand there for longer than a try has time. While it does, no other try
+    begins, and who waited behind it or has given up does not ask once more.
+  - Where it breaks again within ten minutes of the last break or of being gone over to again, nothing goes over to it by
+    itself for five minutes, and for twice as long with each further break, up to half an hour, also when it held for a
+    while each time (`BROKE_AGAIN`): each break costs what was under way. "Retry now" and a new order take that back.
+    What is tried without a connection keeps its order: there it may be the only one that works, and only a connection
+    that ended within 30 s puts it behind the others, as any way.
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that

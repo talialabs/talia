@@ -177,6 +177,14 @@ impl Route {
         }
     }
 
+    /// The same, also at an address that the machine told itself.
+    pub(crate) fn over_account(&self) -> Option<&Machine> {
+        match &self.way {
+            Way::Connect(machine) => Some(machine),
+            _ => None,
+        }
+    }
+
     pub(crate) fn via(&self) -> Via {
         self.account().map_or(Via::Direct, |_| Via::Connect)
     }

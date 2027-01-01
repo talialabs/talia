@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use hyper::body::Bytes;
@@ -685,6 +685,18 @@ async fn an_app_that_may_not_use_the_keychain_ends_no_sign_in_that_is_there() {
     assert_eq!(look(), before);
 }
 
+/// The same machine in a sign-in and in the next one.
+pub(crate) async fn machine_of_two_sign_ins() -> (impl Sized, Machine, Machine) {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let before = account.machine(MACHINE).expect("signed in");
+    account.sign_out();
+    assert!(finish(&account, PATIENCE).await);
+    stage.sign_in(&account).await;
+    let now = account.machine(MACHINE).expect("signed in again");
+    ((stage, account), before, now)
+}
+
 /// A Keychain of a test's own.
 #[derive(Debug, Default)]
 struct Ring(Mutex<BTreeMap<String, String>>, AtomicBool);
@@ -709,44 +721,125 @@ impl Vault for Ring {
     }
 }
 
-/// The same, which gives nothing any more once it is told so, and how often it was asked since.
+/// The same with a person who is asked each time, from `asks` on.
 #[derive(Debug, Default)]
-struct Refusing(Ring, AtomicBool, AtomicUsize);
+pub(crate) struct Person {
+    ring: Ring,
+    asks: AtomicBool,
+    asked: AtomicUsize,
+    says_yes: AtomicBool,
+    /// They do not answer as long as this is so.
+    thinks: Mutex<bool>,
+    answers: Condvar,
+}
 
-impl Vault for Refusing {
+impl Vault for Person {
     fn get(&self, account: &str) -> std::io::Result<Option<String>> {
-        if self.1.load(Ordering::SeqCst) {
-            self.2.fetch_add(1, Ordering::SeqCst);
-            return Err(std::io::Error::other("Denied"));
+        if self.asks.load(Ordering::SeqCst) {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            let thinks = self.thinks.lock().expect("the person");
+            drop(self.answers.wait_while(thinks, |thinks| *thinks));
+            if !self.says_yes.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("Denied"));
+            }
         }
-        self.0.get(account)
+        self.ring.get(account)
     }
 
     fn set(&self, account: &str, token: &str) -> std::io::Result<()> {
-        self.0.set(account, token)
+        self.ring.set(account, token)
     }
 
     fn delete(&self, account: &str) -> std::io::Result<bool> {
-        self.0.delete(account)
+        self.ring.delete(account)
     }
 }
 
-/// A machine of an account whose Keychain has just refused, and how often that was asked.
-pub(crate) async fn machine_behind_a_keychain() -> (impl Sized, Machine, impl Fn() -> usize) {
+impl Person {
+    pub(crate) fn times(&self) -> usize {
+        self.asked.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn thinks(&self, thinks: bool) {
+        *self.thinks.lock().expect("the person") = thinks;
+        self.answers.notify_all();
+    }
+
+    pub(crate) async fn is_asked(&self, times: usize) {
+        holds(|| self.times() >= times).await;
+    }
+}
+
+/// Waits until this is so.
+pub(crate) async fn holds(so: impl Fn() -> bool) {
+    let waiting = async {
+        while !so() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, waiting).await.expect("so");
+}
+
+/// A machine of an account whose Keychain asks the person from now on. Nothing of it is in memory, as
+/// after a start.
+async fn behind_a_keychain() -> (Stage, Account, Machine, Arc<Person>) {
     let stage = Stage::new().await;
-    let ring = Arc::new(Refusing::default());
-    let store = || { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let person = Arc::new(Person::default());
+    let store = || { stage.store() }.kept_in(Arc::clone(&person) as Arc<dyn Vault>);
     let account = stage.app_with(store(), &[0]).await;
     stage.sign_in(&account).await;
     drop(account);
-    // Nothing of it is in memory after another start.
     let account = stage.app_with(store(), &[0]).await;
-    ring.1.store(true, Ordering::SeqCst);
+    person.asks.store(true, Ordering::SeqCst);
     let machine = account.machine(MACHINE).expect("signed in");
-    assert!(machine.pass().await.is_err(), "the Keychain refuses");
-    let asked = move || ring.2.load(Ordering::SeqCst);
-    assert!(asked() > 0);
-    ((stage, account), machine, asked)
+    (stage, account, machine, person)
+}
+
+pub(crate) async fn machine_behind_a_keychain() -> (impl Sized, Machine, Arc<Person>) {
+    let (stage, account, machine, person) = behind_a_keychain().await;
+    ((stage, account), machine, person)
+}
+
+/// The dialog can stand there for longer than anything waits for it.
+#[tokio::test]
+async fn what_the_person_says_after_the_try_is_over_counts() {
+    for (has_key, says_yes) in [(false, false), (true, false), (true, true)] {
+        let (_stage, account, machine, person) = behind_a_keychain().await;
+        if has_key {
+            person.asks.store(false, Ordering::SeqCst);
+            let key = account.inner().key().await;
+            assert!(key.is_ok());
+            person.asks.store(true, Ordering::SeqCst);
+        }
+        person.says_yes.store(says_yes, Ordering::SeqCst);
+        person.thinks(true);
+        let tries = || {
+            let machine = machine.clone();
+            tokio::spawn(async move { machine.pass().await.is_ok() })
+        };
+        let first = tries();
+        person.is_asked(1).await;
+        tokio::time::pause();
+        tokio::time::advance(super::machine::PATIENCE * 2).await;
+        assert!(!first.await.expect("no panic"), "its time is over");
+        tokio::time::resume();
+        assert!(machine.is_keychain_asked() && !machine.waits_for_a_press());
+
+        // One that gives up too, and one that still waits when the person answers.
+        let gone = tries();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        gone.abort();
+        let _ = gone.await;
+        let waits = tries();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        person.thinks(false);
+        assert_eq!(waits.await.expect("no panic"), says_yes);
+        holds(|| !machine.is_keychain_asked()).await;
+        assert_eq!(person.times(), 1, "{has_key} {says_yes}");
+        assert_eq!(machine.waits_for_a_press(), !says_yes);
+        machine.hears_press();
+        assert!(!machine.waits_for_a_press());
+    }
 }
 
 #[tokio::test]
