@@ -123,14 +123,26 @@ fn many_projects(runtime: &mut Runtime<App>) {
 #[track_caller]
 pub(crate) fn tab_goes_on(runtime: &mut Runtime<App>, name: &str) {
     let (button, list) = (format!("{name}-trigger"), format!("{name}-content"));
+    tab_goes_on_from(runtime, (&button, &list), |runtime| {
+        press(runtime, KeyEvent::from(Key::Enter));
+    });
+}
+
+/// The same for a list with a key of its own. `open` opens it from its button, which has the keyboard,
+/// and gives that to the list.
+#[track_caller]
+pub(crate) fn tab_goes_on_from(
+    runtime: &mut Runtime<App>,
+    (button, list): (&str, &str),
+    open: impl Fn(&mut Runtime<App>),
+) {
     let held = |runtime: &Runtime<App>| {
         let held = runtime.elements().into_iter().find(|one| one.focused);
         held.map(|one| one.path).unwrap_or_default()
     };
     let on_button = |runtime: &mut Runtime<App>| {
-        let button = button.clone();
         runtime.update(|_, tx| {
-            tx.scroll_into_view(button.clone());
+            tx.scroll_into_view(button.to_owned());
             tx.focus(button, true);
         });
         settle(runtime);
@@ -138,17 +150,17 @@ pub(crate) fn tab_goes_on(runtime: &mut Runtime<App>, name: &str) {
     let tab = |shift: bool| with(Key::Tab, shift, false, false);
     on_button(runtime);
     let at = held(runtime);
-    assert!(at.ends_with(&button), "{at}");
+    assert!(at.ends_with(button), "{at}");
     press(runtime, tab(false));
     let next = held(runtime);
-    assert!(!next.is_empty() && next != at, "{name}: {next}");
+    assert!(!next.is_empty() && next != at, "{button}: {next}");
     for (shift, to) in [(false, &next), (true, &at)] {
         on_button(runtime);
-        press(runtime, KeyEvent::from(Key::Enter));
-        assert!(runtime.find(&list).is_some(), "{name} does not open");
+        open(runtime);
+        assert!(runtime.find(list).is_some(), "{button} does not open it");
         press(runtime, tab(shift));
-        assert!(runtime.find(&list).is_none(), "{name} is still open");
-        assert_eq!(&held(runtime), to, "{name}, Shift: {shift}");
+        assert!(runtime.find(list).is_none(), "{button}: still open");
+        assert_eq!(&held(runtime), to, "{button}, Shift: {shift}");
     }
 }
 

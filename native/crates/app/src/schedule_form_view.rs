@@ -462,6 +462,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         .fits(Fits {
             words: lists::title,
             typed: lists::in_title,
+            apart: false,
         })
         .wide(THREADS)
         .off(off)

@@ -385,6 +385,7 @@ fn menu(look: &Look, app: &App, main: &Main, page: Page, part: Part, all: Vec<Li
             .fits(Fits {
                 words: lists::name,
                 typed: lists::in_name,
+                apart: false,
             })
             .wide(WIDE)
             .on_close(move |app: &mut App, tx| close_back(app, part, tx))

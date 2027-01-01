@@ -78,6 +78,9 @@ pub struct Fits {
     pub words: fn(&str) -> String,
     /// What is looked for in them: a row that has all of these fits.
     pub typed: fn(&str) -> Vec<String>,
+    /// All of these have to be in the row's own words, or all in those under them, or all in what
+    /// [`Choice::also`] adds. Otherwise the three are one text.
+    pub apart: bool,
 }
 
 impl Default for Fits {
@@ -86,6 +89,7 @@ impl Default for Fits {
         Self {
             words: str::to_lowercase,
             typed: |typed| vec![typed.to_lowercase()],
+            apart: false,
         }
     }
 }
@@ -198,8 +202,8 @@ struct Rows {
 struct Known {
     id: String,
     /// What it is found by, and that as it is compared, once something is typed.
-    said: String,
-    words: OnceCell<String>,
+    said: Vec<String>,
+    words: OnceCell<Vec<String>>,
     off: bool,
     chosen: bool,
 }
@@ -217,8 +221,14 @@ impl Rows {
         let typed = (self.fits.typed)(search.query());
         let fits = |at: &usize| {
             let row = &self.rows[*at];
-            let words = row.words.get_or_init(|| (self.fits.words)(&row.said));
-            typed.iter().all(|typed| words.contains(typed))
+            let alike = || {
+                row.said
+                    .iter()
+                    .map(|said| (self.fits.words)(said))
+                    .collect()
+            };
+            let mut words = row.words.get_or_init(alike).iter();
+            words.any(|words| typed.iter().all(|typed| words.contains(typed)))
         };
         (0..self.rows.len()).filter(fits).collect()
     }
@@ -552,12 +562,20 @@ impl<A: Hears> Searched<A> {
     }
 
     fn rows(&self) -> Rc<Rows> {
-        let known = |one: &Choice| Known {
-            id: one.id.clone(),
-            said: format!("{} {}", one.row.said(), one.also),
-            words: OnceCell::new(),
-            off: one.row.is_off(),
-            chosen: one.row.is_chosen(),
+        let apart = self.fits.apart;
+        let known = |one: &Choice| {
+            let [words, second] = one.row.said();
+            let said = [words, second, &one.also];
+            Known {
+                id: one.id.clone(),
+                said: match apart {
+                    true => said.map(str::to_owned).into(),
+                    false => vec![said.join(" ")],
+                },
+                words: OnceCell::new(),
+                off: one.row.is_off(),
+                chosen: one.row.is_chosen(),
+            }
         };
         Rc::new(Rows {
             key: self.key.clone(),

@@ -362,6 +362,7 @@ impl Offered<'_> {
         .fits(Fits {
             words: lists::label,
             typed: lists::in_label,
+            apart: true,
         })
         .owned(move |row| own_machine(&of, row))
         .hint(self.hint)

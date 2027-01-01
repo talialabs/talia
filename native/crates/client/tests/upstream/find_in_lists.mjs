@@ -1,6 +1,6 @@
 // Writes expected/find_in_lists.json: what the lists of the web app find, by its own code, for made-up
 // words and queries: the titles of threads, the names in the sentence over the settings, and the
-// models and voices, which Base UI filters.
+// models and voices, which Base UI filters, the name and the id each by itself.
 // Needs `. scripts/upstream-env.sh`, then `node find_in_lists.mjs`.
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -47,5 +47,23 @@ const cases = WORDS.flatMap((words) =>
     label: filter.contains(words, query.trim()),
   })),
 );
-const lines = cases.map((one) => JSON.stringify(one)).join(",\n");
-writeFileSync(new URL("expected/find_in_lists.json", import.meta.url), `[\n${lines}\n]\n`);
+// `CatalogCombobox.tsx`, its `filter`.
+const ROWS = [
+  ["Flash v2", "eleven_flash_v2"],
+  ["Ara", "ara"],
+  ["Grok TTS", "grok-tts"],
+  ["Gr\u00fc\u00df Gott", "voice42"],
+  ["GPT-4o mini TTS (2025-12-15)", "openai/gpt-4o-mini-tts-2025-12-15"],
+];
+const ASKED = [
+  "v2 eleven", "v2", "flash v2", "flash_v2", "eleven flash", "flash v2 eleven", ".", "-", "_", "..", "--", ". .", "\u2019", "ara ara",
+  "ara", "tts grok", "grok-", "grok tts", "gott voice", "gott", "voice42", "tts openai", "openai gpt", "mini-tts", "(2025",
+];
+const rows = ROWS.flatMap(([name, id]) =>
+  ASKED.map((query) => ({ name, id, query, found: filter.contains(name, query) || filter.contains(id, query) })),
+);
+const lines = (all) => all.map((one) => JSON.stringify(one)).join(",\n");
+writeFileSync(
+  new URL("expected/find_in_lists.json", import.meta.url),
+  `{"words":[\n${lines(cases)}\n],"rows":[\n${lines(rows)}\n]}\n`,
+);

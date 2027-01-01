@@ -392,10 +392,9 @@ impl Row {
         }
     }
 
-    /// What is looked for when something is typed over the list.
-    pub(crate) fn said(&self) -> String {
-        let second = self.second.as_deref().unwrap_or_default();
-        format!("{} {second}", self.words)
+    /// Its words and those under them.
+    pub(crate) fn said(&self) -> [&str; 2] {
+        [&self.words, self.second.as_deref().unwrap_or_default()]
     }
 
     pub(crate) fn is_off(&self) -> bool {

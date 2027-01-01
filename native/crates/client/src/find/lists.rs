@@ -38,7 +38,8 @@ pub fn in_name(query: &str) -> Vec<String> {
 }
 
 /// A name or an id in a list that Base UI filters (`useComboboxFilter`): without case and accents, and
-/// one sign or space is as good as another, so that "multilingual v2" finds "multilingual_v2".
+/// one sign or space is as good as another, so that "multilingual v2" finds "multilingual_v2". To be
+/// asked each by itself: a "." alone finds what has a sign or a space in its name or in its id.
 #[must_use]
 pub fn label(words: &str) -> String {
     let category = CodePointMapData::<GeneralCategory>::new();
@@ -93,10 +94,24 @@ mod tests {
         label: bool,
     }
 
+    #[derive(Deserialize)]
+    struct Row {
+        name: String,
+        id: String,
+        query: String,
+        found: bool,
+    }
+
+    #[derive(Deserialize)]
+    struct Recorded {
+        words: Vec<Case>,
+        rows: Vec<Row>,
+    }
+
     /// The answers of the web app's own code: `tests/upstream/find_in_lists.mjs`.
     #[test]
     fn what_is_found_is_what_the_web_app_finds() {
-        let all: Vec<Case> = serde_json::from_str(include_str!(
+        let Recorded { words: all, rows } = serde_json::from_str(include_str!(
             "../../tests/upstream/expected/find_in_lists.json"
         ))
         .expect("the recorded answers");
@@ -114,6 +129,19 @@ mod tests {
                 }
             }
         }
-        assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+        for Row {
+            name,
+            id,
+            query,
+            found,
+        } in &rows
+        {
+            let is = [name, id].map(|words| has(label(words), in_label(query)));
+            if is.contains(&true) != *found {
+                wrong.push(format!("{query:?} in {name:?} or {id:?}: {is:?}"));
+            }
+        }
+        assert!(all.len() > 100 && rows.len() > 100, "the recorded answers");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

@@ -55,6 +55,8 @@ struct Page {
     /// What the list said of itself.
     lists: i32,
     by_word: bool,
+    /// And all of them in the same of a row's words.
+    apart: bool,
 }
 
 impl Hears for Page {
@@ -114,6 +116,7 @@ fn list(page: &Page) -> [El; 2] {
                 let typed = typed.to_lowercase();
                 typed.split(' ').map(str::to_owned).collect()
             },
+            apart: page.apart,
         })
     } else {
         list
@@ -202,6 +205,7 @@ fn window(theme: &str) -> Runtime<Page> {
             taken: Vec::new(),
             lists: 0,
             by_word: false,
+            apart: false,
         }
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
@@ -616,6 +620,31 @@ fn the_place_says_what_fits() {
     types(&mut runtime, "PIER tid");
     rest(&mut runtime);
     assert_eq!(rows(&runtime), ["second"]);
+}
+
+/// Its words, those under them and what else it is found by are then three texts, and not one.
+#[test]
+fn a_list_may_ask_each_of_the_words_of_a_row_by_itself() {
+    let cases: [(&str, &[&str]); 6] = [
+        ("PIER tid", &[]),
+        ("pier the", &["second"]),
+        ("tides", &["second"]),
+        ("fog horn", &["off"]),
+        ("signal horn", &[]),
+        ("horn", &["chosen", "off"]),
+    ];
+    for (typed, fit) in cases {
+        let mut runtime = window("light");
+        change(&mut runtime, |page| {
+            page.by_word = true;
+            page.apart = true;
+        });
+        runtime.click("opener");
+        rest(&mut runtime);
+        types(&mut runtime, typed);
+        rest(&mut runtime);
+        assert_eq!(rows(&runtime), fit, "{typed}");
+    }
 }
 
 /// Wherever it is drawn, with rows and without: the app counts it, and there is a list on the screen.

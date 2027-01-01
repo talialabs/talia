@@ -243,7 +243,8 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   letter takes the row that fits all of them.
 - A row is a menu's `Row` in a `Choice` with an id. It is found by its words, those under them, and what
   `also` adds. `fits` says how, and the web app's lists differ in that: take the rule of the list's own code there
-  from `talia_native_client::find::lists`, whose answers are recorded from the web app's.
+  from `talia_native_client::find::lists`, whose answers are recorded from the web app's. `apart` is for a list
+  that asks each of the three by itself: "v2 eleven" then does not find "Flash v2" with the id "eleven_flash_v2".
 - Only the rows in sight are made, as the window is laid out: with 1,000 rows a letter is there in a few
   milliseconds. So a page's handlers do not get their machine with the page: say
   `.owned(move |row| own_machine(&server, row))`, unless what the list does names the server itself.
