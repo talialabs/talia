@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use talia_native_client::browser::stream::Seen;
-use talia_native_client::browser_settings::ON_THIS_COMPUTER;
+use talia_native_client::browser_settings::{ON_THIS_COMPUTER, profiles};
 use talia_native_client::{Action, Event, News};
 
 use crate::app::{App, Server};
@@ -92,6 +92,21 @@ pub fn devices(app: &mut App, dark: bool) {
         "zoomFactor": 0.9, "colorScheme": "dark",
     });
     event(app, "resized", json!({"snapshot": snapshot}));
+}
+
+/// The tab is of a profile that somebody made, with a long name.
+pub fn profile(app: &mut App, dark: bool) {
+    browser_scenes::page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let made = json!([{"id": "p-1", "name": "The harbour office and its visitors", "kind": "persistent"}]);
+        main.keep_preference(profiles::PROFILES, made);
+    }
+    let snapshot = json!({
+        "tabId": "tab-1", "runtime": "server", "canGoBack": true, "canGoForward": false,
+        "navStatus": {"_tag": "Success", "url": "http://localhost:5173/", "title": "Beacon"},
+        "profileId": "p-1",
+    });
+    event(app, "navigated", json!({"snapshot": snapshot}));
 }
 
 /// A tab that ran in this computer's web engine, which has no sandbox for it any more.

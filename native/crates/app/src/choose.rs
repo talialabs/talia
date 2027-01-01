@@ -3,16 +3,16 @@
 //! is not shown.
 
 use rune::{
-    Align, El, FocusGroupAxis, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextStyle, Tx,
-    col, el, icon, row, text,
+    Align, El, FocusGroupAxis, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el,
+    icon, row, text,
 };
 use rune_kit::{ScrollBar, ScrollBarStyle};
 use talia_native_client::catalog::MODES;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
+use talia_native_parts::badge::{Badge, Size, Tone};
 use talia_native_parts::popover;
-use talia_native_parts::values;
 
 use crate::agent_sign::Account;
 use crate::app::model_picker::Whose;
@@ -197,17 +197,11 @@ const UNAVAILABLE: f32 = 78.0;
 
 /// A small word in a frame (`Badge`, outlined).
 pub(crate) fn tag(look: &Look, words: &str) -> El {
-    row()
-        .h(16.0)
-        .px(4.0)
-        .radius(values::BADGE)
-        .shrink_by(0.0)
-        .items_center()
-        .border(1.0, look.line)
-        .child(text(words.to_owned()).font(TAG).color(look.muted))
+    Badge::new(words)
+        .tone(Tone::Outline)
+        .size(Size::Small)
+        .build(look.paint())
 }
-
-const TAG: TextStyle = TextStyle::new(10.0, 500.0);
 
 /// Whether the program does not have this model now, which only the server can say.
 fn is_unavailable(main: &Main, one: &ModelSelection) -> bool {

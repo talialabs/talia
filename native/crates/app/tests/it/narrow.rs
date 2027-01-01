@@ -1321,6 +1321,28 @@ fn an_address_is_read_with_the_largest_text() {
     }
 }
 
+/// A tab that names its profile has the address on a line of its own sooner, with the name before it.
+#[test]
+fn an_address_beside_a_long_profile_is_read_too() {
+    for size in [LARGE_TEXT, SMALLEST, (900.0, 860.0), (1100.0, 860.0)] {
+        let runtime = sized("browser-profile", size);
+        let place = |key: &str| place_of(&runtime, "browser-profile", key);
+        let (row, field) = (place("browser-row"), place("browser-field"));
+        let profile = place("browser-profile");
+        assert!(field[2] >= 100.0, "{size:?}: {field:?}");
+        for other in ["browser-moves", "browser-float-button"] {
+            let other = place(other);
+            assert!(holds(row, other), "{size:?}: {other:?} leaves {row:?}");
+            assert!(!over(field, other) && !over(profile, other), "{other:?}");
+        }
+        assert!(
+            holds(row, field) && holds(row, profile),
+            "{size:?}: {row:?}"
+        );
+        assert!(!over(field, profile), "{field:?} and {profile:?}");
+    }
+}
+
 #[test]
 fn small_pages_keep_their_words_in_the_smallest_window() {
     for size in [SMALLEST, LARGE_TEXT] {

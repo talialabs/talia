@@ -1,13 +1,14 @@
 //! The model browser on Settings → Voice (`SpeechModelBrowser`): search, the languages and the
 //! order, and what a row says of its model (`ModelBenchmarks`, the badges).
 
-use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Icon, ScrollSpec, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::dictation::browser::{
     Role, Sort, Tier, decimal, language_label, order_languages,
 };
 use talia_native_client::dictation::{Model, Models};
 use talia_native_client::pull_edit::fold;
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
@@ -245,19 +246,14 @@ pub fn region(look: &Look, rows: Vec<El>) -> El {
 }
 
 fn badge(look: &Look, sign: &'static Icon, key: &str, words: &str, means: &str) -> El {
-    row()
+    Badge::new(words)
+        .tone(Tone::Outline)
+        .icon(sign)
+        .help(means)
+        .build(look.paint())
         .key(key.to_owned())
         .role("status")
         .label(format!("{words}: {means}"))
-        .help(means.to_owned())
-        .gap(4.0)
-        .px(6.0)
-        .h(18.0)
-        .radius(6.0)
-        .border(1.0, look.line)
-        .items_center()
-        .child(icon(sign, 12.0).color(look.muted))
-        .child(text(words.to_owned()).font(TINY).color(look.muted).nowrap())
 }
 
 /// What a model is good for, beside its name.

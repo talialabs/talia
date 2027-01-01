@@ -202,7 +202,10 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     typed(&mut runtime, "k");
     assert!(says(&runtime, "Stop 1 of 2"));
     reach(&mut runtime, "pull-stop-list");
-    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
+    assert!(says(
+        &runtime,
+        "Stop 1: The lamp keeps its state, look closely, read"
+    ));
     reach(&mut runtime, "pull-stop:1");
     // Choosing a stop closes the list again.
     assert!(runtime.find("pull-stop:1").is_none());
@@ -210,7 +213,10 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Summary);
     reach(&mut runtime, "pull-tab-guide");
     reach(&mut runtime, "pull-stop-list");
-    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
+    assert!(says(
+        &runtime,
+        "Stop 1: The lamp keeps its state, look closely, read"
+    ));
 }
 
 #[test]
@@ -219,8 +225,17 @@ fn a_wide_tab_keeps_the_stops_beside_and_the_notes_in_a_column() {
     assert!(says(&runtime, "0 of 2 read"));
     assert!(runtime.find("pull-stop-list").is_none());
     assert!(runtime.find("pull-notes-beside").is_some());
+    let named = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let stop = all.find(|one| one.key.as_deref() == Some(key));
+        stop.and_then(|one| one.accessible_name).unwrap_or_default()
+    };
+    let first = named(&runtime, "pull-stop:0");
+    assert!(first.ends_with(", look closely"), "{first}");
     reach(&mut runtime, "pull-stop:1");
     assert!(says(&runtime, "1 of 2 read"));
+    let first = named(&runtime, "pull-stop:0");
+    assert!(first.ends_with(", look closely, read"), "{first}");
     assert!(says(&runtime, "Stop 2 of 2"));
     typed(&mut runtime, "k");
     assert!(says(&runtime, "Stop 1 of 2"));
