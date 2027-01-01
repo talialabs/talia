@@ -11,6 +11,7 @@
 
 use std::rc::Rc;
 
+use rune::memo::layout_with;
 use rune::{
     Align, AutoComplete, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextEdit, Tx,
     col, el, icon, row, text,
@@ -21,7 +22,7 @@ use crate::Paint;
 use crate::menu::{Row, font};
 use crate::popover::{At, EDGE, scrim_back, still};
 use crate::values::{
-    FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, SEARCHED_FIELD, SEARCHED_HIGH, SEARCHED_NONE,
+    FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, MENU_WIDE, SEARCHED_FIELD, SEARCHED_HIGH, SEARCHED_NONE,
     SEARCHED_NONE_LINE, SEARCHED_OVER, SEARCHED_SAID_HIGH, SEARCHED_SAID_LINE, SEARCHED_SAID_SIDE,
     SEARCHED_SIDE, SEARCHED_SIGN, SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN, SEARCHED_TEXT,
     SEARCHED_UNDER, SEARCHED_UP, SEARCHED_WORDS,
@@ -238,6 +239,7 @@ impl<A: Hears> Searched<A> {
         self
     }
 
+    /// Without it the list is as wide as its rows, and at least as its button.
     #[must_use]
     pub fn wide(mut self, wide: f32) -> Self {
         self.wide = Some(wide);
@@ -427,7 +429,11 @@ impl<A: Hears> Searched<A> {
             .children(said);
         let panel = match self.wide {
             Some(wide) => panel.w(wide),
-            None => panel,
+            // Its field has no width of its own, and one without any cannot have the keyboard.
+            None => {
+                let anchor = layout_with(button, |rect| rect[2].to_bits()).map(f32::from_bits);
+                panel.min_w(anchor.unwrap_or_default().max(MENU_WIDE))
+            }
         };
         let beside = move |app: &mut A, tx: &mut Tx| close(app, tx);
         [scrim_back(format!("{key}-scrim"), button, beside), panel]

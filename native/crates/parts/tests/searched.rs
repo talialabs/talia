@@ -110,6 +110,9 @@ fn list(page: &Page) -> [El; 2] {
     list.build(paint(page), &page.search, "opener")
 }
 
+/// Wider than the rows under it.
+const BUTTON: f32 = 220.0;
+
 fn under(page: &Page) -> El {
     let choices = ["Harbour", "Lamp"].map(|name| Choice::new(name, Row::choice(name, false)));
     let button = select::button(paint(page), "Harbour", page.search.is_open(), page.off);
@@ -118,7 +121,7 @@ fn under(page: &Page) -> El {
     })
     .off(page.off)
     .on_take(|page, id, _| page.taken.push(id.to_owned()))
-    .under(paint(page), &page.search, button.label("Where"));
+    .under(paint(page), &page.search, button.label("Where").w(BUTTON));
     let list = list.map(|list| popover::float("floated", list));
     col()
         .w_full()
@@ -552,6 +555,8 @@ fn the_button_of_the_part_opens_it_closes_it_and_has_the_keyboard_after() {
     runtime.click("own-trigger");
     rest(&mut runtime);
     assert_eq!(found(&runtime, "own-trigger").expanded, Some(true));
+    // Nobody said how wide the list is: there is room to type all the same.
+    assert_eq!(found(&runtime, "own-content").rect[2], BUTTON);
     // What is typed into is inside of the field.
     let held = { runtime.elements().into_iter() }.find(|one| one.focused);
     let held = held.expect("the keyboard is somewhere").path;

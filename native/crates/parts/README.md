@@ -236,6 +236,8 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   In the app it says `Left::closes_when_left` too, for Tab.
 - Where nothing else says whether the list is open, the `Search` does: `under` takes the button, opens and
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
+- `wide` sets its width. Without it the list is as wide as its rows, and at least as its button, as in the web app:
+  the field has no width of its own, and one without any cannot have the keyboard.
 - For few rows the web app has a menu without a field: take `menu::menu`.
 
 ## Dialogs
