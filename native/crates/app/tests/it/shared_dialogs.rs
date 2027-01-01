@@ -1,14 +1,16 @@
 //! The dialogs made of the shared part: a press beside one, and a window that is very small. What the
 //! part itself does is proved in `talia-native-parts`.
 
-use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, PhysicalKeyCode, Runtime};
 use talia_native::app::issues::IssueViews;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
+use talia_native::connect_switch_scenes::may_everything;
 use talia_native::scenes;
+use talia_native_client::first_run::Look;
 
 use crate::double_press::{middle, press, wait};
-use crate::held_keys::has_the_keyboard;
+use crate::held_keys::{ENTER, has_the_keyboard, hit};
 use crate::starts::press_beside;
 use crate::{FRAME, scene, scene_in, settle};
 
@@ -368,6 +370,36 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "browser-import",
             ["browser-import-error", "browser-import-start"],
         ),
+        (
+            "generators-remove",
+            "remove-generator",
+            ["generator-keep", "generator-remove-confirm"],
+        ),
+        (
+            "appearance-package-remove",
+            "remove-themes",
+            ["theme-leaving-cancel", "theme-leaving-remove"],
+        ),
+        (
+            "pull-stack-question",
+            "stack-question",
+            ["stack-cancel", "stack-confirm"],
+        ),
+        (
+            "access-tailscale-setup",
+            "tailscale-question",
+            ["tailscale-no", "tailscale-yes"],
+        ),
+        (
+            "access-tailscale-refused",
+            "tailscale-question",
+            ["tailscale-question-error", "tailscale-yes"],
+        ),
+        (
+            "access-tailscale-disable",
+            "tailscale-question",
+            ["tailscale-no", "tailscale-yes"],
+        ),
     ] {
         crate::still::forget();
         let runtime = scene_in(name, small, || scenes::NOW);
@@ -497,7 +529,7 @@ fn no_icon_and_no_color_is_cut_off_in_a_narrow_window() {
                 let key = one.key.as_deref().unwrap_or_default();
                 let grid = ["icon-grid/", "emoji-grid/"];
                 let in_grid = grid.iter().any(|grid| one.path.contains(grid));
-                one.role == "button" && (key.starts_with("color-") || in_grid)
+                one.role == "radio" && (key.starts_with("color-") || in_grid)
             };
             let cells: Vec<&ElementInfo> = all.iter().filter(cells).collect();
             assert!(cells.len() > 20, "{tab} in {wide}: {}", cells.len());
@@ -579,4 +611,276 @@ fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
         crate::threads::say_to(&mut runtime, yes);
         assert!(crate::window::actions(&runtime).len() > before, "{name}");
     }
+}
+
+/// Each says no by Return and by Escape, goes with its page, and a press beside it does nothing.
+#[test]
+fn what_removes_or_closes_something_in_the_settings_goes_with_its_page() {
+    let open = |name: &str| {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        // That of the themes by its button: its scene has a fan of variants open behind it, which no
+        // press leaves open, and the keyboard is elsewhere then.
+        if name == "appearance-package" {
+            crate::appearance::click(&mut runtime, "theme-remove-collection-reef");
+        }
+        runtime
+    };
+    for (name, card, no) in [
+        ("generators-remove", "remove-generator", "generator-keep"),
+        (
+            "appearance-package",
+            "remove-themes",
+            "theme-leaving-cancel",
+        ),
+        (
+            "access-tailscale-disable",
+            "tailscale-question",
+            "tailscale-no",
+        ),
+    ] {
+        for key in [Key::Enter, Key::Escape] {
+            let mut runtime = open(name);
+            assert!(seen(&runtime, card).is_some(), "{name}");
+            assert!(has_the_keyboard(&runtime, no), "{name}");
+            press_beside(&mut runtime);
+            assert!(seen(&runtime, card).is_some(), "{name}: it was lost");
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+            assert!(seen(&runtime, card).is_none(), "{name}: it stays");
+        }
+        let mut runtime = open(name);
+        let page = crate::window::main_of(&runtime).settings_page();
+        for page in [Some(Page::General), page] {
+            let page = page.expect("the page of the scene");
+            runtime.update(move |app, _| {
+                app.main_mut().expect("the main screen").open_settings(page);
+            });
+            settle(&mut runtime);
+            assert!(seen(&runtime, card).is_none(), "{name}: on {page:?}");
+        }
+    }
+}
+
+/// It ends the way of every device that uses the address.
+#[test]
+fn the_second_press_on_the_switch_of_tailscale_closes_no_address() {
+    let mut runtime = scene("access-tailscale-on");
+    runtime.update(|_, tx| tx.scroll_into_view("tailscale-switch"));
+    settle(&mut runtime);
+    runtime.click("tailscale-switch");
+    runtime.frame(FRAME);
+    runtime.click("tailscale-yes");
+    settle(&mut runtime);
+    assert!(runtime.state.tailnet.question().is_some());
+    assert!(has_the_keyboard(&runtime, "tailscale-no"));
+    crate::threads::say_to(&mut runtime, "tailscale-yes");
+    assert!(runtime.state.tailnet.question().is_none());
+}
+
+/// Another port is not lost by a press beside the question; the one that is offered is no loss.
+#[test]
+fn a_press_beside_the_question_of_tailscale_loses_no_port_that_was_typed() {
+    for typed in [false, true] {
+        crate::still::forget();
+        let mut runtime = scene("access-tailscale-setup");
+        if typed {
+            runtime.click("tailscale-port");
+            runtime.key(KeyEvent::from(Key::End));
+            runtime.key(KeyEvent::from(Key::Text("1".to_owned())));
+            settle(&mut runtime);
+        }
+        press_beside(&mut runtime);
+        assert_eq!(seen(&runtime, "tailscale-question").is_some(), typed);
+    }
+}
+
+/// The question about Tailscale is on this computer's page alone: the page of another machine takes it
+/// away, and it does not come up by itself when this one's is there again.
+#[test]
+fn the_question_of_tailscale_goes_with_its_machine() {
+    let mut runtime = scene("light");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "access-tailscale-setup")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env-here");
+        app.show_as_own();
+    });
+    settle(&mut runtime);
+    assert!(seen(&runtime, "tailscale-question").is_some());
+    for (machine, about) in [("env-far", Some("env-far")), ("env-here", None)] {
+        runtime.update(move |app, _| app.open_settings_of(machine, Page::Access));
+        settle(&mut runtime);
+        let main = crate::window::main_of(&runtime);
+        assert_eq!(main.settings_page(), Some(Page::Access));
+        assert_eq!(main.settings_about(), about);
+        assert!(seen(&runtime, "tailscale-question").is_none(), "{machine}");
+        assert!(runtime.state.tailnet.question().is_none(), "{machine}");
+    }
+    // The page asks anew what may be done here, and shows the switch once the server has said.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        may_everything(main, "loopback-browser");
+    });
+    settle(&mut runtime);
+    assert!(seen(&runtime, "tailscale-switch").is_some());
+    assert!(seen(&runtime, "tailscale-question").is_none());
+}
+
+/// `tailscale` answers what was asked about the usual port.
+fn tailscale_says(runtime: &mut Runtime<App>, look: &Look) {
+    let look = look.clone();
+    runtime.update(move |app, _| app.tailscale_says(443, look));
+    runtime.frame(FRAME);
+    assert!(!is_looking(runtime), "the answer was not heard");
+}
+
+fn is_looking(runtime: &Runtime<App>) -> bool {
+    { runtime.state.tailnet.question() }.is_some_and(|question| question.checking())
+}
+
+/// The server can be published at the usual port.
+fn is_free() -> Look {
+    Look {
+        address: Some("https://box.example.ts.net".to_owned()),
+        ..Look::default()
+    }
+}
+
+/// The ring goes to the button that says yes, also while that is at work.
+fn tab_to_yes(runtime: &mut Runtime<App>) {
+    for _ in 0..10 {
+        if has_the_keyboard(runtime, "tailscale-yes") {
+            return;
+        }
+        hit(runtime, PhysicalKeyCode::Tab, false);
+    }
+    panic!("Tab never reaches the button");
+}
+
+/// Return in the field looks at the port, also where that was done and the button says what it does.
+#[test]
+fn return_in_the_port_of_tailscale_opens_nothing() {
+    let refused = Look {
+        refused: Some("Tailscale Funnel is on for port 443.".to_owned()),
+        ..Look::default()
+    };
+    for (name, look) in [
+        ("access-tailscale-setup", is_free()),
+        ("access-tailscale-refused", refused),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        runtime.click("tailscale-port");
+        settle(&mut runtime);
+        for pause in [0.0, 0.1, 0.5, 1.2] {
+            wait(&mut runtime, pause);
+            hit(&mut runtime, ENTER, false);
+            assert!(is_looking(&runtime), "{name}: after {pause} s");
+            // Once more while it looks, and held until long after the answer.
+            hit(&mut runtime, ENTER, false);
+            assert!(is_looking(&runtime), "{name}: after {pause} s");
+            tailscale_says(&mut runtime, &look);
+            for _ in 0..15 {
+                wait(&mut runtime, 0.1);
+                hit(&mut runtime, ENTER, true);
+            }
+            let asks = runtime.state.tailnet.question().is_some();
+            assert!(asks, "{name}: after {pause} s");
+            assert!(!is_looking(&runtime), "{name}: a held key looks again");
+            assert!(runtime.state.tailnet.problem().is_none(), "{name}");
+        }
+    }
+}
+
+/// "Check" becomes "Restart and enable" under the ring: a key that stays down does not press that, nor
+/// does a second one at once. One that comes when it can have been read does.
+#[test]
+fn return_held_on_check_opens_nothing() {
+    for repeat in [true, false] {
+        crate::still::forget();
+        let mut runtime = scene("access-tailscale-refused");
+        tab_to_yes(&mut runtime);
+        hit(&mut runtime, ENTER, false);
+        assert!(is_looking(&runtime));
+        // "Check" itself hears one that comes right after a no.
+        let no = Look {
+            refused: Some("Tailscale Funnel is on for port 443.".to_owned()),
+            ..Look::default()
+        };
+        tailscale_says(&mut runtime, &no);
+        hit(&mut runtime, ENTER, false);
+        assert!(is_looking(&runtime), "Check did not hear it");
+        tailscale_says(&mut runtime, &is_free());
+        let ready = |runtime: &Runtime<App>| {
+            { runtime.state.tailnet.question() }.is_some_and(|question| question.is_ready())
+        };
+        assert!(ready(&runtime));
+        assert!(has_the_keyboard(&runtime, "tailscale-yes"));
+        for _ in 0..if repeat { 20 } else { 3 } {
+            hit(&mut runtime, ENTER, repeat);
+            assert!(ready(&runtime), "held: {repeat}");
+            wait(&mut runtime, 0.1);
+        }
+        wait(&mut runtime, 1.2);
+        hit(&mut runtime, ENTER, false);
+        assert!(runtime.state.tailnet.question().is_none(), "never heard");
+    }
+}
+
+/// The answer to a question that was closed is no yes to the one that was opened after it.
+#[test]
+fn an_answer_of_tailscale_that_comes_late_opens_nothing() {
+    let mut runtime = scene("access-tailscale-off");
+    runtime.update(|_, tx| tx.scroll_into_view("tailscale-switch"));
+    settle(&mut runtime);
+    let open = |runtime: &mut Runtime<App>| {
+        runtime.click("tailscale-switch");
+        runtime.frame(FRAME);
+        assert!(is_looking(runtime));
+    };
+    open(&mut runtime);
+    runtime.update(|app, _| app.close_tailnet_question());
+    runtime.frame(FRAME);
+    // Nobody asks any more.
+    tailscale_says(&mut runtime, &is_free());
+    assert!(runtime.state.tailnet.question().is_none());
+    wait(&mut runtime, 1.2);
+
+    open(&mut runtime);
+    runtime.update(|app, _| app.close_tailnet_question());
+    wait(&mut runtime, 1.2);
+    open(&mut runtime);
+    tab_to_yes(&mut runtime);
+    tailscale_says(&mut runtime, &is_free());
+    hit(&mut runtime, ENTER, false);
+    assert!(runtime.state.tailnet.question().is_some(), "at once");
+    // The answer to the second one changes nothing any more.
+    tailscale_says(&mut runtime, &is_free());
+    hit(&mut runtime, ENTER, false);
+    assert!(runtime.state.tailnet.question().is_some(), "at the second");
+    assert!(runtime.state.tailnet.problem().is_none());
+}
+
+/// That threads are interrupted stands last in it, under the edge of a low window.
+#[test]
+fn a_low_window_says_that_the_question_of_tailscale_goes_on() {
+    let bar = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        let mut bars = all.filter(|one| one.key.as_deref() == Some("thumb"));
+        let found = bars.find(|one| one.path.contains("tailscale-question-body-scroll-area"));
+        found.map(|one| one.rect)
+    };
+    let runtime = scene_in("access-tailscale-setup", (700.0, 320.0), || scenes::NOW);
+    let [_, y, _, high] = seen(&runtime, "tailscale-question-body")
+        .expect("what scrolls")
+        .rect;
+    let last = seen(&runtime, "tailscale-restarts").expect("the last of it");
+    assert!(last.rect[1] + last.rect[3] > y + high, "all of it is seen");
+    let [_, top, wide, long] = bar(&runtime).expect("a bar");
+    assert!(wide > 0.0 && long > 0.0 && long < high);
+    assert!(top >= y && top + long <= y + high);
 }

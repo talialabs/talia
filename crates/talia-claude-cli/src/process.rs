@@ -272,30 +272,11 @@ pub fn kill_marked(marker: &str) {
         talia_mac::end_marked(&line);
         return;
     }
-    let wanted = line.into_bytes();
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Some(pid) = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.parse::<u32>().ok())
-        else {
-            continue;
-        };
-        if pid == std::process::id() {
-            continue;
-        }
-        let Ok(environ) = std::fs::read(entry.path().join("environ")) else {
-            continue;
-        };
-        if environ.split(|byte| *byte == 0).any(|line| line == wanted)
-            && let Some(pid) = pid_of(pid)
-        {
+    talia_prims::marks::each(&line, |pid, _| {
+        if let Some(pid) = Pid::from_raw(pid) {
             let _ = kill_process(pid, Signal::KILL);
         }
-    }
+    });
 }
 
 struct Running {

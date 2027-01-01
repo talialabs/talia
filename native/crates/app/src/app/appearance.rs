@@ -94,8 +94,10 @@ impl Main {
     /// A question about a theme or a saved view that is no longer drawn, because its page went from
     /// under it, is not there to be answered later. True when one was taken away.
     pub(crate) fn drop_unseen_questions(&mut self) -> bool {
-        let theme = self.settings_page() != Some(Page::Appearance)
-            && self.appearance.imports.removing.take().is_some();
+        let theme = self.settings_page() != Some(Page::Appearance) && {
+            let one = self.appearance.imports.removing.take().is_some();
+            one | self.appearance.packages.leaving.take().is_some()
+        };
         let issues = self.drop_unseen_view::<IssueViews>();
         let pulls = self.drop_unseen_view::<PullViews>();
         theme || issues || pulls

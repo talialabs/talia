@@ -1,41 +1,27 @@
 //! The dialog that chooses a project's icon: the web app's `ProjectIconPickerDialog`.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::project_setup::icon::{self as rules, Chosen};
 use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
 use talia_native_parts::button::Variant;
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::picks::{Pick, Picks};
 use talia_native_parts::values;
 
 use super::icon::{chosen, drawing, names, shade};
 use crate::app::project_setup::picker::{Picker, Tab};
 use crate::app::{App, Main};
-use crate::group_icon_view::in_lines;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{button, over_window};
 
-/// As many as there are in a row where there is room.
-const COLUMNS: usize = 8;
-const CELL: f32 = 40.0;
-const BETWEEN: f32 = 6.0;
 const WIDTH: f32 = 420.0;
 /// The dialog's room and its line, on both sides.
 const INSIDE: f32 = 2.0 * (values::DIALOG_PAD + 1.0);
 
-/// How much room there is across in the dialog, in a window so wide.
-fn inside(window: (f32, f32)) -> f32 {
+/// How wide the place for the icons is.
+fn room(window: (f32, f32)) -> f32 {
     WIDTH.min(window.0 - 2.0 * values::DIALOG_MARGIN) - INSIDE
-}
-
-/// How many cells stand in a row of a window so wide.
-fn columns(window: (f32, f32)) -> usize {
-    let wide = inside(window);
-    let fits = |count: &usize| {
-        let cells = (0..*count).map(|_| CELL + BETWEEN).sum::<f32>();
-        cells - BETWEEN <= wide
-    };
-    (1..=COLUMNS).rev().find(fits).unwrap_or(1)
 }
 
 pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
@@ -134,69 +120,37 @@ fn section(look: &Look, words: &str) -> El {
     text(words.to_owned()).font(TINY).color(look.faint)
 }
 
-/// A column that scrolls, with the height the window leaves.
-fn scrolled(key: &'static str, window: (f32, f32), rows: Vec<El>) -> El {
+/// A place that scrolls, with the height the window leaves.
+fn scrolled(key: &'static str, window: (f32, f32), inside: El) -> El {
     let height = (window.1 - 360.0).clamp(160.0, 260.0);
     col()
         .key(key)
         .h(height)
-        .gap(8.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .children(rows)
+        .child(inside)
 }
 
-/// The icons of these names that there are, so many in a row.
-fn grid(
-    look: &Look,
-    picker: &Picker,
-    key: &str,
-    names: &[&'static str],
-    columns: usize,
-) -> Vec<El> {
-    names
-        .chunks(columns)
-        .enumerate()
-        .map(|(index, chunk)| {
-            let cells = chunk.iter().filter_map(|&name| {
-                let drawn = drawing(name)?;
-                let on = picker.name == name;
-                let tint = if on {
-                    shade(look, &picker.color)
-                } else {
-                    look.muted
-                };
-                let label = spoken(name);
-                let cell = col()
-                    .key(format!("icon-{name}"))
-                    .role("button")
-                    .focusable(true)
-                    .label(label.clone())
-                    .help(label)
-                    .checked(on)
-                    .w(CELL)
-                    .h(CELL)
-                    .center()
-                    .radius(9.0)
-                    .child(rune::icon(drawn, 18.0).color(tint))
-                    .on_press(move |app: &mut App| {
-                        if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
-                            name.clone_into(&mut picker.name);
-                        }
-                    });
-                Some(if on {
-                    cell.fill(look.hover)
-                } else {
-                    cell.hover_fill(look.hover)
-                })
-            });
-            row()
-                .key(format!("{key}-{index}"))
-                .gap(BETWEEN)
-                .children(cells)
-        })
-        .collect()
+/// The icons of these names that there are.
+fn picks(look: &Look, picker: &Picker, names: &[&'static str]) -> Vec<Pick> {
+    let all = names.iter().filter_map(|&name| {
+        let drawn = drawing(name)?;
+        let on = picker.name == name;
+        let tint = if on {
+            shade(look, &picker.color)
+        } else {
+            look.muted
+        };
+        let face = rune::icon(drawn, 18.0).color(tint);
+        let one = Pick::new(format!("icon-{name}"), spoken(name), face, on);
+        Some(one.on_press(move |app: &mut App| {
+            if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
+                name.clone_into(&mut picker.name);
+            }
+        }))
+    });
+    all.collect()
 }
 
 /// `folder-code` as `Folder Code`.
@@ -270,15 +224,12 @@ fn icons_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
         query_lens,
         |_| {},
     );
-    let columns = columns(window);
-    let mut rows = Vec::new();
-    match rules::search(names(), &picker.query.text) {
-        Some(found) if found.is_empty() => {
-            rows.push(text("No icons found.").font(SMALL).color(look.muted));
-        }
+    let all = Picks::new("icon-picks", "Icon", room(window));
+    let inside = match rules::search(names(), &picker.query.text) {
+        Some(found) if found.is_empty() => text("No icons found.").font(SMALL).color(look.muted),
         Some(found) => {
             let found: Vec<&'static str> = found.iter().filter_map(|name| known(name)).collect();
-            rows.extend(grid(look, picker, "found", &found, columns));
+            all.picks(picks(look, picker, &found)).build(look.paint())
         }
         None => {
             // A saved or picked icon outside the sections stays visible at the top.
@@ -298,60 +249,35 @@ fn icons_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
                     current.push(name);
                 }
             }
+            let mut all = all;
             if !current.is_empty() {
-                rows.push(section(look, "Current"));
-                rows.extend(grid(look, picker, "current", &current, columns));
+                all = all.part("Current", picks(look, picker, &current));
             }
             for (words, names) in ICON_CATEGORIES {
-                rows.push(section(look, words));
-                rows.extend(grid(look, picker, words, names, columns));
+                all = all.part(*words, picks(look, picker, names));
             }
+            all.build(look.paint())
         }
-    }
+    };
     col()
         .gap(10.0)
         .child(search)
-        .child(scrolled("icon-grid", window, rows))
+        .child(scrolled("icon-grid", window, inside))
 }
 
 fn emoji_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
-    let columns = columns(window);
-    let mut rows = Vec::new();
-    for (words, all) in EMOJI_CATEGORIES {
-        rows.push(section(look, words));
-        for (index, chunk) in all.chunks(columns).enumerate() {
-            let cells = chunk.iter().map(|&(emoji, name)| {
-                let on = picker.emoji == emoji;
-                let cell = col()
-                    .key(format!("emoji-{name}"))
-                    .role("button")
-                    .focusable(true)
-                    .label(name)
-                    .help(name)
-                    .checked(on)
-                    .w(CELL)
-                    .h(CELL)
-                    .center()
-                    .radius(9.0)
-                    .child(text(emoji).font(TITLE).color(look.text))
-                    .on_press(move |app: &mut App| {
-                        if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
-                            picker.pick_emoji(emoji);
-                        }
-                    });
-                if on {
-                    cell.fill(look.hover)
-                } else {
-                    cell.hover_fill(look.hover)
+    let mut all = Picks::new("emoji-picks", "Emoji", room(window));
+    for (words, listed) in EMOJI_CATEGORIES {
+        let listed = listed.iter().map(|&(emoji, name)| {
+            let face = text(emoji).font(TITLE).color(look.text);
+            let on = picker.emoji == emoji;
+            Pick::new(format!("emoji-{name}"), name, face, on).on_press(move |app: &mut App| {
+                if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
+                    picker.pick_emoji(emoji);
                 }
-            });
-            rows.push(
-                row()
-                    .key(format!("{words}-{index}"))
-                    .gap(BETWEEN)
-                    .children(cells),
-            );
-        }
+            })
+        });
+        all = all.part(*words, listed);
     }
     let written = picker.custom.text.trim();
     let wrong = !written.is_empty() && rules::first_emoji(written).is_none();
@@ -364,7 +290,7 @@ fn emoji_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
     );
     col()
         .gap(8.0)
-        .child(scrolled("emoji-grid", window, rows))
+        .child(scrolled("emoji-grid", window, all.build(look.paint())))
         .child(section(look, "Or paste any emoji"))
         .child(field)
         .children(wrong.then(|| text("That is not an emoji.").font(TINY).color(look.failed)))
@@ -392,36 +318,20 @@ fn monogram_pane(look: &Look, picker: &Picker) -> El {
 
 fn colors(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
     let dots = COLORS.iter().map(|&(value, words, _, swatch, _)| {
-        let on = picker.color == value;
-        let dot = col()
-            .key(format!("color-{value}"))
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .help(words)
-            .checked(on)
-            .size(20.0, 20.0)
-            .radius(10.0)
-            .center()
-            .child(
-                el().size(14.0, 14.0)
-                    .radius(7.0)
-                    .fill(rune::Color::srgb(swatch)),
-            )
-            .on_press(move |app: &mut App| {
-                if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
-                    value.clone_into(&mut picker.color);
-                }
-            });
-        if on {
-            dot.border(1.5, look.text)
-        } else {
-            dot.hover_fill(look.hover)
-        }
+        let (key, on) = (format!("color-{value}"), picker.color == value);
+        Pick::color(key, words, Color::srgb(swatch), on).on_press(move |app: &mut App| {
+            if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
+                value.clone_into(&mut picker.color);
+            }
+        })
     });
     col()
         .key("icon-colors")
         .gap(6.0)
         .child(section(look, "Color"))
-        .child(in_lines(dots.collect(), (20.0, 2.0), inside(window)))
+        .child(
+            Picks::colors("icon-color", "Icon color", room(window))
+                .picks(dots)
+                .build(look.paint()),
+        )
 }

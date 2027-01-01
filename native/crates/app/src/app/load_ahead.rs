@@ -3,6 +3,11 @@
 //! picture and not an empty page. Soon after the pointer has left it is let go; an open one is
 //! followed for itself.
 //!
+//! Two ways of opening one have no pointer on its row by then, and keep it loaded for as long as
+//! they last: its menu ("Open to the side"), and a drag into the panes. In the palette it is the
+//! row that Return opens, once that has stayed the same for as long as a pointer rests. The web app
+//! does none of the three, and shows an empty page.
+//!
 //! Each of them is a stream of the server's, so they are [`MOST`] at the most, and a list that is
 //! scrolled under a pointer that rests loads nothing.
 
@@ -13,11 +18,13 @@ use talia_native_client::client::Action;
 use talia_native_client::thread::Older;
 use talia_native_client::time::Millis;
 
-use super::App;
 use super::likely_next::{is_connected, is_there};
+use super::palette::{Command, Standing};
+use super::{App, Main};
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(274);
 const LIKELY: WakeKey = WakeKey::new(275);
+const LIT: WakeKey = WakeKey::new(305);
 
 /// `INTENT_DELAY_MS`.
 const REST: Millis = 150;
@@ -36,6 +43,20 @@ pub(crate) struct Ahead {
     held: Vec<Held>,
     /// The servers were told of some.
     told: bool,
+    /// What is held though the pointer is not on its row.
+    kept: Option<Row>,
+    lit: Lit,
+}
+
+/// The row of the palette that Return runs.
+#[derive(Default)]
+struct Lit {
+    /// What the rows were made of when this was last looked at.
+    of: Option<Standing>,
+    /// When it has stayed so for long enough.
+    due: Option<Millis>,
+    /// The thread that it opens.
+    thread: Option<Row>,
 }
 
 /// The row under the pointer.
@@ -87,10 +108,33 @@ impl Ahead {
         self.held.drain(..more);
     }
 
+    /// Holds `row` until this is called with another.
+    fn keep(&mut self, row: Option<Row>, now: Millis) {
+        if let Some(row) = &row {
+            if self.held(row).is_none() {
+                self.hold(row.clone(), now);
+            }
+            if let Some(one) = self.held(row) {
+                one.until = None;
+            }
+        }
+        if self.kept == row {
+            return;
+        }
+        let Some(left) = std::mem::replace(&mut self.kept, row) else {
+            return;
+        };
+        let pointed = self.over.as_ref().is_some_and(|over| over.row == left);
+        if !pointed && let Some(one) = self.held(&left) {
+            one.until = Some(now + LET_GO);
+        }
+    }
+
     /// Rune says of no pointer that it left a row when the window goes out of sight, and a row that is
     /// held would keep everything else back until the window is seen again.
     pub(super) fn let_go(&mut self) {
         self.over = None;
+        self.kept = None;
         self.held.clear();
     }
 
@@ -154,9 +198,69 @@ impl App {
             .any(|one| one.problem.is_none() && !is_there(one) || one.older == Older::Loading)
     }
 
+    /// The thread that Return opens in the palette.
+    fn lit_in_palette(&self) -> Option<Row> {
+        let main = self.main()?;
+        let listed = self.palette_rows(main, self.now);
+        let entries = listed.groups.iter().flat_map(|group| &group.entries);
+        let commands: Vec<&Command> = entries.map(|entry| &entry.command).collect();
+        let at = main.palette_lit(commands.iter().copied());
+        let (server, command) = match *commands.get(at)? {
+            Command::There(server, command) => (server.as_str(), &**command),
+            command => (self.shown_server(), command),
+        };
+        match command {
+            Command::Thread(id, _) => Some((Arc::from(server), id.clone())),
+            _ => None,
+        }
+    }
+
+    /// Looks at the palette. Its rows are not made for it at every key, only once they rest.
+    fn follow_lit(&mut self, now: Millis, tx: &mut Tx) {
+        let of = self.main().and_then(Main::palette_standing);
+        if of.is_none() {
+            self.ahead.lit = Lit::default();
+            return;
+        }
+        if self.ahead.lit.of != of {
+            self.ahead.lit.of = of;
+            self.ahead.lit.due = Some(now + REST);
+        }
+        match self.ahead.lit.due {
+            Some(due) if due <= now => {
+                self.ahead.lit.due = None;
+                self.ahead.lit.thread = self.lit_in_palette();
+            }
+            Some(due) => tx.wake_at_unix_key(LIT, due),
+            None => {}
+        }
+    }
+
+    /// A thread that is about to be opened without the pointer on its row.
+    fn kept_ahead(&self) -> Option<Row> {
+        // As in `Ahead::let_go`.
+        if self.is_hidden() {
+            return None;
+        }
+        // The press that it is carried by was the last that held one.
+        if self.is_dragging_row() {
+            return self.ahead.held.last().map(|one| one.row.clone());
+        }
+        let menu = self
+            .every_screen(self.main()?)
+            .find_map(|(server, screen)| {
+                let (row, ..) = screen.row_menu()?;
+                Some((Arc::from(server), row.id.clone()))
+            });
+        menu.or_else(|| self.ahead.lit.thread.clone())
+    }
+
     /// Begins what is to be loaded now, and lets go of what is not.
     pub(crate) fn follow_ahead(&mut self, now: Millis, tx: &mut Tx) {
         let scrolled = self.rows.scrolled_by();
+        self.follow_lit(now, tx);
+        let kept = self.kept_ahead();
+        self.ahead.keep(kept, now);
         if let Some(due) = self.ahead.tick(now, scrolled) {
             tx.wake_at_unix_key(WAKE, due);
         }
@@ -271,6 +375,24 @@ mod tests {
         ahead.tick(due, 4_500.0);
         ahead.tick(due + REST, 4_500.0);
         assert_eq!(held(&ahead), ["a"]);
+    }
+
+    #[test]
+    fn what_is_kept_stays_without_the_pointer_and_is_let_go_a_second_after() {
+        let mut ahead = Ahead::default();
+        ahead.point(row("a"), true, 0, 0.0);
+        ahead.tick(150, 0.0);
+        ahead.point(row("a"), false, 200, 0.0);
+        ahead.keep(Some(row("a")), 200);
+        assert_eq!(ahead.tick(9_000, 0.0), None);
+        assert_eq!(held(&ahead), ["a"]);
+        ahead.keep(Some(row("b")), 9_000);
+        assert_eq!(held(&ahead), ["a", "b"]);
+        ahead.keep(None, 9_500);
+        assert_eq!(ahead.tick(10_000, 0.0), Some(10_500));
+        assert_eq!(held(&ahead), ["b"]);
+        ahead.tick(10_500, 0.0);
+        assert!(held(&ahead).is_empty());
     }
 
     /// A finger has no pointer that rests or leaves.

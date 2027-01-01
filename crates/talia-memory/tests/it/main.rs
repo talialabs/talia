@@ -4,14 +4,31 @@
 use std::sync::{Arc, Barrier};
 
 /// The pools glibc has made besides the first. Each lies in 64 MB of addresses
-/// of its own, from a multiple of 64 MB on, whose beginning is in use.
+/// of its own, from a multiple of 64 MB on, whose beginning is in use and whose
+/// rest is kept closed. By its beginning alone a thread's stack can look so.
 fn pools() -> usize {
+    const SIZE: u64 = 64 << 20;
     let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
-    maps.lines()
-        .filter_map(|line| line.split_once('-'))
-        .filter(|(start, rest)| {
-            let start = u64::from_str_radix(start, 16).unwrap();
-            start % (64 << 20) == 0 && rest.contains(" rw-p ") && !rest.contains('/')
+    let maps: Vec<(u64, u64, &str)> = maps
+        .lines()
+        .filter_map(|line| {
+            let (range, rest) = line.split_once(' ')?;
+            let (start, end) = range.split_once('-')?;
+            let at = |text| u64::from_str_radix(text, 16).unwrap();
+            Some((at(start), at(end), rest))
+        })
+        .collect();
+    maps.windows(2)
+        .filter(|maps| {
+            let [(start, used, open), (next, end, closed)] = maps else {
+                return false;
+            };
+            start % SIZE == 0
+                && open.starts_with("rw-p ")
+                && !open.contains('/')
+                && next == used
+                && closed.starts_with("---p ")
+                && *end >= start + SIZE
         })
         .count()
 }

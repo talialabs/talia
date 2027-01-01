@@ -15,6 +15,7 @@ use talia_native_client::updates::continues;
 use super::everything::is_connected;
 use super::settings::Page;
 use super::{App, Main};
+use crate::keys::settled;
 
 /// The port that nobody has to name in the address, as upstream's.
 const USUAL_PORT: &str = "443";
@@ -85,6 +86,8 @@ enum Said {
 pub struct State {
     shown: Option<Shown>,
     question: Option<Question>,
+    /// The clock when the last answer about its port came.
+    answered: Option<f64>,
     /// The server is being changed.
     working: bool,
     /// It is asked why the server is not published.
@@ -105,6 +108,7 @@ impl Default for State {
         Self {
             shown: None,
             question: None,
+            answered: None,
             working: false,
             asking_why: false,
             problem: None,
@@ -174,6 +178,12 @@ impl Question {
         matches!(self, Self::On { port, checking: Some(of), .. } if port_of(port) == Ok(*of))
     }
 
+    /// Nothing was typed into it.
+    #[must_use]
+    pub fn is_as_offered(&self) -> bool {
+        !matches!(self, Self::On { port, .. } if port.text != USUAL_PORT)
+    }
+
     /// Whether "yes" does it, and does not first look at the port.
     #[must_use]
     pub fn is_ready(&self) -> bool {
@@ -194,8 +204,8 @@ impl App {
 
     /// Reads how the server is published when the page comes up and whenever the server is another,
     /// and forgets it with the page. True when there is something new to draw.
-    pub(super) fn tailnet_tick(&mut self, now: i64) -> bool {
-        let mut changed = self.hear_tailnet();
+    pub(super) fn tailnet_tick(&mut self, now: i64, clock: f64) -> bool {
+        let mut changed = self.hear_tailnet(clock);
         let open = self
             .main()
             .is_some_and(|main| main.settings_page() == Some(Page::Access));
@@ -266,7 +276,7 @@ impl App {
         self.tailnet.due
     }
 
-    fn hear_tailnet(&mut self) -> bool {
+    fn hear_tailnet(&mut self, clock: f64) -> bool {
         let said: Vec<Said> = self.tailnet.heard.try_iter().collect();
         let changed = !said.is_empty();
         let state = &mut self.tailnet;
@@ -292,6 +302,7 @@ impl App {
                     {
                         *checking = None;
                         *checked = Some((of, look));
+                        state.answered = Some(clock);
                     }
                 }
                 Said::Why(look) => {
@@ -389,6 +400,7 @@ impl App {
             self.tailnet.question = Some(Question::Off);
             return;
         }
+        self.tailnet.answered = None;
         self.tailnet.question = Some(Question::On {
             port: Box::new(TextEdit::new(USUAL_PORT)),
             checked: None,
@@ -401,6 +413,17 @@ impl App {
         self.tailnet.question = None;
     }
 
+    /// A question that was not answered on its page is not there to be answered later: not after
+    /// another page, and not after the page of another machine. True when one was taken away.
+    pub(super) fn drop_unseen_tailnet(&mut self) -> bool {
+        let seen = self.main().is_some_and(|main| {
+            // Not the shown server: a page can be about one that is not on the window.
+            let about = main.settings_about().unwrap_or(self.fronted());
+            main.settings_page() == Some(Page::Access) && self.tailnet_of(about).is_some()
+        });
+        !seen && self.tailnet.question.take().is_some()
+    }
+
     /// The field of the https port.
     pub fn tailnet_port(&mut self) -> &mut TextEdit {
         // The app's own, whichever machine the page is about.
@@ -411,7 +434,8 @@ impl App {
         }
     }
 
-    fn check_tailnet_port(&mut self) {
+    /// Asks whether the server can be published at the port in the field. Changes nothing.
+    pub(crate) fn check_tailnet_port(&mut self) {
         let Some(Question::On { port, checking, .. }) = &mut self.tailnet.question else {
             return;
         };
@@ -423,6 +447,15 @@ impl App {
             let look = local.look_at_tailnet(Some(port));
             Said::Port(port, look.unwrap_or_else(refused))
         });
+    }
+
+    /// Whether the button hears a key. Not where it has said "Restart and enable" for less than a double
+    /// click takes: the key was meant for "Check". That one only looks, and hears each.
+    #[must_use]
+    pub(crate) fn is_tailnet_answer_read(&self, clock: f64, double_click: f64) -> bool {
+        let looks = self.tailnet.question().is_some_and(|one| !one.is_ready());
+        let answered = self.tailnet.answered;
+        looks || answered.is_none_or(|since| settled(since, clock, double_click))
     }
 
     /// Yes. A port that was not looked at yet is looked at first, and the question stays.
@@ -494,6 +527,12 @@ impl App {
     pub fn show_tailnet(&mut self, shown: Shown, question: Option<Question>) {
         self.tailnet.shown = Some(shown);
         self.tailnet.question = question;
+    }
+
+    /// For tests: the program says this of `port`, as soon as the app listens again.
+    #[doc(hidden)]
+    pub fn tailscale_says(&mut self, port: u16, look: Look) {
+        self.tailnet.tell.send(Said::Port(port, look)).ok();
     }
 
     /// Whether the server says that it is there.

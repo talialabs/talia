@@ -1423,6 +1423,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .and_then(|main| themes_view::removing(app, main, dark)),
         )
         .children(notices_view::all(app, main, dark, width))
+        .child(notices_view::hears_dialogs())
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
         .children(ssh_view::strays(app))

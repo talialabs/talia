@@ -1267,6 +1267,7 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str, sta
             return;
         }
         app.row_menu_on(&of, |main, now| main.open_row_menu(&id, at, now));
+        app.follow_ahead(app.time(), tx);
     });
     let (of, id) = one();
     let row = row.on_middle_press(move |app: &mut App, tx: &mut Tx| {

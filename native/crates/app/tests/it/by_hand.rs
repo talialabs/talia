@@ -15,7 +15,8 @@ const LIST: &str = include_str!("by_hand.txt");
 
 /// What a list says: how many of a kind a file may have, by the file and the kind. The name of a file
 /// stands alone, and further in under it `kind number`. So a line that nobody changes is always
-/// between two files, and git puts changes of both together.
+/// between two files, and git puts changes of both together. Behind the number it may say why what is
+/// left stays.
 pub fn listed(list: &str) -> BTreeMap<(&str, &str), usize> {
     let mut all = BTreeMap::new();
     let mut name = None;
@@ -25,6 +26,7 @@ pub fn listed(list: &str) -> BTreeMap<(&str, &str), usize> {
             continue;
         };
         let (kind, most) = number.split_once(' ').expect("a kind and its number");
+        let most = most.split(' ').next().unwrap_or(most);
         let name = name.expect("the name of a file before its numbers");
         let before = all.insert((name, kind), most.parse().expect("a number"));
         assert!(before.is_none(), "{name} has two numbers for {kind}");
@@ -132,6 +134,13 @@ fn choices(text: &str) -> usize {
 /// The colours are made there, and the scenes are invented data.
 fn is_free(kind: &str, name: &str) -> bool {
     name.ends_with("_scenes.rs") || (kind == "colour" && name == "look.rs")
+}
+
+#[test]
+fn a_number_may_be_followed_by_why_it_stays() {
+    let all = listed("one.rs\n  dialog 2 it stands beside the page\ntwo.rs\n  corner 1\n");
+    assert_eq!(all[&("one.rs", "dialog")], 2);
+    assert_eq!(all[&("two.rs", "corner")], 1);
 }
 
 #[test]

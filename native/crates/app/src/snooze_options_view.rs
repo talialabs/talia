@@ -56,7 +56,8 @@ pub(crate) fn section(
     let menu = if lines.is_empty() {
         "Menus offer only Custom…".to_owned()
     } else {
-        format!("Menu now: {}", lines.join(" · "))
+        // A line that is full breaks behind a "·", not before it.
+        format!("Menu now: {}", lines.join("\u{a0}· "))
     };
     let menu = text(menu)
         .key("snooze-menu")
