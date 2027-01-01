@@ -503,6 +503,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue", |app| issues_scenes::open(app, false)),
     ("issue-dark", |app| issues_scenes::open(app, true)),
     ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-unread", |app| issues_scenes::one_unread(app, false)),
+    ("issue-unread-dark", |app| {
+        issues_scenes::one_unread(app, true);
+    }),
     ("issues-loading", |app| issues_scenes::loading(app, false)),
     ("issues-loading-dark", |app| {
         issues_scenes::loading(app, true)

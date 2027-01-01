@@ -286,6 +286,23 @@ pub fn unread(app: &mut App, dark: bool) {
     }
 }
 
+/// The page with an issue beside the list that cannot be read, for a long reason.
+pub fn one_unread(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let first = { main.issues.listing() }.and_then(|listing| listing.entries.first().cloned());
+    let Some(first) = first else { return };
+    main.select_issue(&first);
+    let detail = "The tracker did not answer, and nothing was read. ".repeat(12);
+    let why = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text:
+            json!({"_tag": "IssueOperationError", "operation": "detail", "detail": detail.trim()})
+                .to_string(),
+    };
+    answer(main, "issues.detail", Err(why));
+}
+
 /// A search that finds nothing.
 pub fn unmatched(app: &mut App, dark: bool) {
     loading(app, dark);
