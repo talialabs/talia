@@ -886,7 +886,7 @@ impl App {
     /// A saved server at another address gets no place unasked, and the page that asks is gone: that
     /// is said. False where nothing is to be asked.
     pub(super) fn says_it_is_saved(&mut self, session: &Session) -> bool {
-        let Some(was) = self.saved_elsewhere(session) else {
+        let Some(was) = self.gives_way(session, None) else {
             return false;
         };
         self.say(format!(

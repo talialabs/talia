@@ -20,7 +20,7 @@ use talia_native_client::{
 use super::connect::{InAccount, is_of_account};
 use super::machines::Goes;
 use super::notices::Notice;
-use super::{App, Main, Pairing};
+use super::{App, Main};
 
 /// The addresses of the ways to each server, in the order they are tried.
 pub(super) type Ways = HashMap<String, Vec<String>>;
