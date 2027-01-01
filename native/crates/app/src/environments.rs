@@ -1,9 +1,11 @@
 //! The paired servers: how each is reached, the line in the sidebar that one is not, and the
 //! question before one is removed. What is done to them is in the settings (`environments_page`).
 
+use rune::text::MiddleTruncate;
 use rune::{El, Tx, col, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::middle;
 use talia_native_parts::button::Variant;
 use talia_native_parts::dialog::Question;
 
@@ -87,6 +89,38 @@ pub(crate) fn connection_of<'a>(app: &'a App, main: &'a Main, id: &str) -> Optio
 pub(crate) fn address_of(app: &App, machine: &Machine) -> String {
     let over = app.ssh.name(&machine.environment_id);
     over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned())
+}
+
+/// How wide what follows an address is at the least: its "…", under which the whole is.
+const CUT: f32 = 12.0;
+
+/// Words that end with an address, and what more there is to say, in one line. Where the room is
+/// short, `more` goes first and then the middle of the address: its start and its port tell one from
+/// another. The whole is its tooltip, and is what is read aloud. `key` is that of the words.
+pub(crate) fn address_line(look: &Look, key: String, words: String, more: Option<&str>) -> El {
+    let small = |words: String| text(words).font(TINY).color(look.muted);
+    let first = small(words.clone()).key(key);
+    let first = match middle::tail(&words) {
+        Some(tail) => first.truncate_middle_with(MiddleTruncate {
+            tail_graphemes: Some(tail),
+            ..MiddleTruncate::default()
+        }),
+        None => first.truncate(),
+    };
+    let Some(more) = more else {
+        return first.help_when_truncated(words);
+    };
+    row()
+        .gap(3.0)
+        .help(format!("{words} · {more}"))
+        .child(first)
+        // It gives all that is missing before the address gives anything.
+        .child(
+            small(format!("· {more}"))
+                .truncate()
+                .min_w(CUT)
+                .shrink_by(1000.0),
+        )
 }
 
 /// Asked before a server is switched off with something on its screen that is kept nowhere else.

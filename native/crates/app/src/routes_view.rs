@@ -9,6 +9,7 @@ use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::App;
 use crate::app::ways_list::{Direct, Listed, NotEncrypted};
+use crate::environments::address_line;
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
@@ -134,14 +135,12 @@ fn one(
     } else {
         "found automatically"
     };
-    let shown = match own {
-        true => address.clone(),
-        false => address.as_ref().map(|address| match &unencrypted {
-            // The question below says so.
-            Some(one) if one.asks && !one.allowed => address.clone(),
-            Some(_) => format!("{address} · {came}, not encrypted"),
-            None => format!("{address} · {came}"),
-        }),
+    let note = match &unencrypted {
+        _ if own => None,
+        // The question below says so.
+        Some(one) if one.asks && !one.allowed => None,
+        Some(_) => Some(format!("{came}, not encrypted")),
+        None => Some(came.to_owned()),
     };
     let question_of_use = { unencrypted.as_ref() }
         .filter(|one| one.asks)
@@ -177,10 +176,16 @@ fn one(
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children(shown.map(|shown| {
-            let shown = text(shown).font(TINY).color(look.muted).truncate();
+        .children(address.clone().map(|address| {
+            let whole = match &note {
+                Some(note) => format!("{address} · {note}"),
+                None => address.clone(),
+            };
+            let key = format!("route-address:{saved}");
+            let shown = address_line(look, key, address, note.as_deref());
             if paired {
-                shown.help("Removed when you sign out of Talia Connect or switch accounts.")
+                let until = "Removed when you sign out of Talia Connect or switch accounts.";
+                shown.help(whole).help_row(until)
             } else {
                 shown
             }

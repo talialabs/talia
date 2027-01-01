@@ -32,10 +32,19 @@ fn reads(runtime: &Runtime<App>, words: &str) -> bool {
     all.any(|one| !one.exiting && one.text.as_deref() == Some(words))
 }
 
-/// The second line of a machine's row.
+/// The second line of a machine's row, with the version that follows it in a text of its own.
 fn state_of(runtime: &Runtime<App>, id: &str) -> String {
-    let found = element(runtime, &format!("machine-state:{id}"));
-    found.and_then(|one| one.text).unwrap_or_default()
+    let key = format!("machine-state:{id}");
+    let mut all = { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .skip_while(|one| one.key.as_deref() != Some(&*key));
+    let mut next = || all.next().and_then(|one| one.text).unwrap_or_default();
+    let (state, more) = (next(), next());
+    if more.starts_with("· ") {
+        format!("{state} {more}")
+    } else {
+        state
+    }
 }
 
 fn screen<'a>(runtime: &'a Runtime<App>, id: &str) -> &'a Main {
@@ -64,11 +73,15 @@ fn a_row_names_the_version_of_a_machine_that_is_behind_and_what_can_be_done() {
     let said = state_of(&runtime, "harbour");
     assert!(said.starts_with("Connected · "), "{said}");
     assert!(said.ends_with(&format!(" · talia {OLD}")), "{said}");
-    let help = element(&runtime, "machine-state:harbour").and_then(|one| one.help);
-    assert_eq!(
-        help.as_deref(),
-        Some(format!("Update available: talia {OLD} → {NEW}").as_str())
-    );
+    let to = format!("Update available: talia {OLD} → {NEW}");
+    let helps = |words: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| {
+            one.help
+                .is_some_and(|help| help.starts_with(&said) && help.contains(words))
+        })
+    };
+    assert!(helps(&to));
     assert_eq!(
         label(&runtime, "machine-update:harbour").as_deref(),
         Some(format!("Update Harbour to {NEW}").as_str())
@@ -117,6 +130,43 @@ fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
             assert!(x >= 0.0 && x + w <= 384.0, "{key} ends at {}", x + w);
         }
     }
+}
+
+/// Long addresses are cut in one line: none goes on to a second one or under the edge.
+#[test]
+fn a_long_address_keeps_one_line_in_a_narrow_window() {
+    let ids = ["lighthouse", "harbour", "attic", "workshop", "cellar"];
+    for (name, size) in [
+        ("machines-behind-long", (400.0, 860.0)),
+        ("machines-behind-long", (1200.0, 860.0)),
+        ("connect-routes-at-home", (400.0, 860.0)),
+    ] {
+        let runtime = scene_in(name, size, || scenes::NOW);
+        let lines: Vec<ElementInfo> = { runtime.elements().into_iter() }
+            .filter(|one| {
+                let key = one.key.as_deref().unwrap_or_default();
+                key.starts_with("machine-state:") || key.starts_with("route-address:")
+            })
+            .collect();
+        assert!(lines.len() >= 3, "{name}");
+        for one in lines {
+            let [x, _, w, h] = one.rect;
+            let key = one.key.unwrap_or_default();
+            assert!(h < 20.0, "{key} is {h} high");
+            assert!(w > 90.0, "{key} is {w} wide");
+            assert!(x + w <= size.0 - 32.0, "{key} ends at {}", x + w);
+        }
+    }
+    // What is cut is still said whole.
+    let runtime = scene_in("machines-behind-long", (400.0, 860.0), || scenes::NOW);
+    let all = ids.map(|id| state_of(&runtime, id));
+    assert!(all[0].contains(".ts.net:8443 · talia "), "{}", all[0]);
+    assert!(all[1].contains(".ts.net:8444 · talia "), "{}", all[1]);
+    // The version gives way before the address does.
+    let attic = element(&runtime, "machine-state:attic").expect("its line");
+    let wide = scene_in("machines-behind-long", (1200.0, 860.0), || scenes::NOW);
+    let there = element(&wide, "machine-state:attic").expect("its line");
+    assert!((attic.rect[2] - there.rect[2]).abs() < 1.0);
 }
 
 #[test]

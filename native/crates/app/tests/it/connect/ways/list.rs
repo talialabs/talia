@@ -89,11 +89,13 @@ pub(super) fn removes(runtime: &mut Runtime<App>, way: &str) {
     runtime.click("remove-route-confirm");
 }
 
+/// Also an address and what follows it, which are two texts in a line.
 pub(super) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
-    elements
-        .iter()
-        .any(|one| one.text.as_deref() == Some(words))
+    let texts: Vec<&str> = { elements.iter() }
+        .filter_map(|one| one.text.as_deref())
+        .collect();
+    texts.contains(&words) || { texts.windows(2) }.any(|two| two.join(" ") == words)
 }
 
 #[test]

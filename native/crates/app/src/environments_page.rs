@@ -370,17 +370,14 @@ fn entry(
         updates_view::in_row(look, id, screen, (offer.as_ref(), apart.as_ref()))
     });
     // Its version says something where it is behind.
-    let mut about = format!("{state} · {}", app.way_words(machine));
-    if let Some(offer) = &offer {
-        about = format!("{about} · {}", offer.from);
-    }
-    let about = text(about)
-        .key(format!("machine-state:{id}"))
-        .font(TINY)
-        .color(look.muted)
-        .wrap_anywhere();
+    let about = environments::address_line(
+        look,
+        format!("machine-state:{id}"),
+        format!("{state} · {}", app.way_words(machine)),
+        offer.as_ref().map(|offer| offer.from.as_str()),
+    );
     let about = match &offer {
-        Some(offer) => about.help(format!("Update available: {} → {}", offer.from, offer.to)),
+        Some(offer) => about.help_row(format!("Update available: {} → {}", offer.from, offer.to)),
         None => about,
     };
     let toggle = app.has_switch(id).then(|| {
