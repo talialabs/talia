@@ -2,7 +2,6 @@
 //! ask for more notice than it should.
 
 use rune::{Color, Runtime};
-use rune_kit::{ButtonSkin, ButtonVariant};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::pull_branch_scenes::behind;
@@ -255,8 +254,9 @@ fn the_rows_of_the_secret_providers_have_no_main_button() {
         one.unwrap_or_else(|| panic!("no {key}")).fill
     };
     let look = runtime.state.look(false);
-    let of = |kind| ButtonSkin::for_variant(&look.kit, kind).fill;
-    let (grey, main) = (of(ButtonVariant::Neutral), of(ButtonVariant::Contrast));
+    // As the parts fill `Variant::Secondary` and `Variant::Default`.
+    let paint = look.paint();
+    let (grey, main) = (paint.grounds()[0], paint.words);
     assert_ne!(grey, main);
     for key in [
         "secret-edit-work",
