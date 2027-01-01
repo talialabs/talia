@@ -352,6 +352,12 @@ impl App {
         self.connect_requests.answering.is_some()
     }
 
+    /// For a picture: the answer to the shown question is on its way.
+    pub(crate) fn show_answering(&mut self) {
+        let shown = self.connect_requests.noticed.review.clone();
+        self.connect_requests.answering = shown;
+    }
+
     /// "Not now", and Escape.
     pub(crate) fn leave_request_question(&mut self) {
         if !self.answers_a_request() {
