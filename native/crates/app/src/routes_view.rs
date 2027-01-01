@@ -169,7 +169,7 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children(address.clone().map(|address| {
+        .children(address.map(|address| {
             let whole = match &note {
                 Some(note) => format!("{address} · {note}"),
                 None => address.clone(),
