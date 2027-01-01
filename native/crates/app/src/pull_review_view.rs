@@ -170,6 +170,7 @@ pub(crate) fn host_button(look: &Look, main: &Main, arrow: bool) -> El {
         "Filter by provider: {}",
         chosen.unwrap_or_else(|| "All forges".to_owned())
     );
+    let long = words.chars().count() > "GitHub".len();
     let button = Button::new(words)
         .size(Size::Lg)
         .variant(Variant::Outline)
@@ -186,10 +187,11 @@ pub(crate) fn host_button(look: &Look, main: &Main, arrow: bool) -> El {
         // As "Sort", "Filters" and "Views" beside it.
         .fill(look.raised)
         .label(label);
-    // The name of a host gives way, "All" does not.
-    let button = if main.pulls.filter().host.is_some() {
-        let cut = crate::list_page_view::CUT;
-        button.max_w(220.0).min_w(cut).shrink()
+    // "All", "GitHub" and "GitLab" are whole, and the name of the view beside them gives way. A longer
+    // one is cut too, but keeps as much room as those.
+    let button = if long {
+        let whole = if arrow { 106.0 } else { 86.0 };
+        button.max_w(220.0).min_w(whole).shrink()
     } else {
         button
     };

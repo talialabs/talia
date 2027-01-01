@@ -33,7 +33,7 @@ const SEARCH_MIN: f32 = 224.0;
 /// Between two things of the bar.
 const APART: f32 = 8.0;
 /// A button whose name gives way keeps its signs and the first letters.
-pub(crate) const CUT: f32 = 76.0;
+pub(crate) const CUT: f32 = 72.0;
 /// How high they are, and how large "Refresh" is.
 const HIGH: f32 = 32.0;
 const AGAIN: f32 = 28.0;

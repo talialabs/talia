@@ -130,15 +130,35 @@ fn a_long_view_and_a_chosen_host_stay_in_the_smallest_window() {
 }
 
 #[test]
+fn the_name_of_a_view_gives_way_before_that_of_a_host() {
+    let host = |wide: f32| {
+        let runtime = at("pulls-narrowed", wide);
+        let name = found(&runtime, |one| {
+            one.path.contains("/pull-host") && one.text.as_deref() == Some("GitHub")
+        });
+        name[2]
+    };
+    let whole = host(1900.0);
+    for wide in [SIZE.0, 960.0, 700.0, 640.0, 400.0] {
+        assert!((host(wide) - whole).abs() < 0.5, "{wide}: {}", host(wide));
+    }
+}
+
+#[test]
 fn the_keyboard_stays_where_it_is_while_the_window_changes_its_width() {
     for (name, keys) in BARS {
         for key in keys {
             let mut runtime = at(name, SIZE.0);
-            runtime.update(|_, tx| tx.focus(key, true));
+            if key == keys[0] {
+                runtime.click(key);
+            } else {
+                runtime.update(|_, tx| tx.focus(key, true));
+            }
             settle(&mut runtime);
             let has = |runtime: &Runtime<App>| {
                 let mut all = runtime.elements().into_iter();
-                all.any(|one| one.focused && one.key.as_deref() == Some(key))
+                // The search has its key around the field.
+                all.any(|one| one.focused && one.path.split('/').any(|part| part == key))
             };
             assert!(has(&runtime), "{name}: {key}");
             for wide in [900.0, 400.0, SIZE.0] {
