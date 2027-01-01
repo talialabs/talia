@@ -304,10 +304,10 @@ const FIRST: &[(&str, Scene)] = &[
         workflows_scenes::read(app, true, "r-nightly", workflows_scenes::nightly());
     }),
     ("workflows-run-asks", |app| {
-        workflows_scenes::read(app, false, "r-release", workflows_scenes::release());
+        workflows_scenes::asks_below(app, false);
     }),
     ("workflows-run-asks-dark", |app| {
-        workflows_scenes::read(app, true, "r-release", workflows_scenes::release());
+        workflows_scenes::asks_below(app, true);
     }),
     ("workflows-question", |app| {
         workflows_scenes::question(app, false)

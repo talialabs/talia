@@ -2168,3 +2168,13 @@ fn a_button_beside_the_title_of_a_run_does_not_make_its_line_higher() {
         "{line:?} {stop:?}"
     );
 }
+
+/// The box under a line of the guide is whole, its right edge too, where the line scrolls sideways.
+#[test]
+fn the_comment_box_of_the_guide_is_not_cut_in_the_smallest_window() {
+    let scene = "pull-guide-comment";
+    let runtime = smallest(scene);
+    let excerpt = place_of(&runtime, scene, "pull-excerpt-scroll:0");
+    let card = place_of(&runtime, scene, "pull-guide-new");
+    assert!(holds(excerpt, card), "{card:?} in {excerpt:?}");
+}

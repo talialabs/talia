@@ -25,8 +25,8 @@ const GUTTER: f32 = 140.0;
 /// A letter of the code font is about this much of its size wide.
 const ADVANCE: f32 = 0.62;
 /// The cards under a line are this wide at most, so that what they offer is in sight in a narrow
-/// pane, however long the lines are.
-const CARD: f32 = 360.0;
+/// pane, however long the lines are. With its margins it fits into an excerpt in a window of 400.
+const CARD: f32 = 336.0;
 
 fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {

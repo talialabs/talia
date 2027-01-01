@@ -287,6 +287,20 @@ pub fn read(app: &mut App, dark: bool, run: &str, detail: Value) {
     }
 }
 
+/// The page of a run that another one started, opened from there, while it asks. Only so does a
+/// question stand on a run's own page: a run of the list shows its question in the place of it.
+pub fn asks_below(app: &mut App, dark: bool) {
+    page(app, dark, None);
+    let Some(main) = app.main_mut() else { return };
+    let mut all = list();
+    all["runs"][1]["parentRunId"] = "r-ship".into();
+    let mut detail = release();
+    detail["run"] = all["runs"][1].clone();
+    main.set_workflows(&[all]);
+    main.open_workflow_run("r-release");
+    main.set_workflow_detail(&detail);
+}
+
 /// The question that waits, under "Needs you".
 pub fn question(app: &mut App, dark: bool) {
     page(app, dark, None);
