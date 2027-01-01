@@ -62,10 +62,7 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let thread = { self.side_asking(request) }
-            .or_else(|| self.child_asking(request))
-            .or_else(|| self.thread_id().map(str::to_owned));
-        let Some(thread) = thread else {
+        let Some(thread) = self.asks_for(request) else {
             return;
         };
         // The same request can stand in two panes, or come into the pill once the panel it was
@@ -84,6 +81,18 @@ impl Main {
             feedback,
         });
         self.every_pane(Self::refold);
+    }
+
+    /// The thread in which this approval waits. None once it was withdrawn or answered elsewhere: the
+    /// press was for what has gone.
+    fn asks_for(&self, request: &str) -> Option<String> {
+        let own = || {
+            let waits = self.approvals().any(|one| one.request == request);
+            self.thread_id().filter(|_| waits).map(str::to_owned)
+        };
+        { self.side_asking(request) }
+            .or_else(|| self.child_asking(request))
+            .or_else(own)
     }
 
     /// Whether this approval was decided here: until the server says that this did not arrive,
@@ -126,6 +135,9 @@ impl Main {
         decision: Decision,
         key: Option<(f64, f64)>,
     ) {
+        if self.asks_for(request).is_none() {
+            return;
+        }
         if let Some((clock, wait)) = key {
             if !self.approval_settled(request, clock, wait) {
                 return;
@@ -133,11 +145,8 @@ impl Main {
             self.answered_by_key = Some(clock);
         }
         // Not that of a side chat, which has a field of its own.
-        let side = self.side_asking(request);
-        let last = self.approvals().count() + self.child_approvals().len() <= 1 && side.is_none();
-        if let Some(thread) = side {
-            self.answered_beside(&thread, request);
-        }
+        let last = self.approvals().count() + self.child_approvals().len() <= 1
+            && self.side_asking(request).is_none();
         self.compose_after = last.then(|| request.to_owned());
         self.decide(request, decision);
     }

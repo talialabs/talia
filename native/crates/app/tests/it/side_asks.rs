@@ -21,9 +21,19 @@ fn found(runtime: &Runtime<App>, key: &str) -> ElementInfo {
         .unwrap_or_else(|| panic!("no {key}"))
 }
 
+/// What has the keyboard. In a field that is the editor inside it: the field is named.
 fn held(runtime: &Runtime<App>) -> Option<String> {
     let mut all = runtime.elements().into_iter();
-    all.find(|one| one.focused).and_then(|one| one.key)
+    let held = all.find(|one| one.focused)?;
+    match held.key.as_deref() {
+        Some("input") => {
+            let mut above = held.path.rsplit('/');
+            let field =
+                above.find(|part| !["input", "scroll"].contains(part) && !part.starts_with('#'));
+            field.map(str::to_owned)
+        }
+        _ => held.key,
+    }
 }
 
 /// With time before it, so that it is not the second of two presses.
@@ -104,7 +114,10 @@ fn the_question_is_as_wide_as_the_field_and_the_field_is_its_answer() {
         assert!((card[0] - box_[0]).abs() < 0.5, "{wide}: {card:?} {box_:?}");
         assert!((card[2] - box_[2]).abs() < 0.5, "{wide}: {card:?} {box_:?}");
         assert!(card[1] + card[3] <= box_[1], "{wide}: {card:?} {box_:?}");
-        assert_eq!(field.accessible_name.as_deref(), Some("Your answer"));
+        let named = { runtime.elements().into_iter() }
+            .filter(|one| one.path.starts_with(&field.path))
+            .any(|one| one.accessible_name.as_deref() == Some("Your answer"));
+        assert!(named, "{wide}: the field says what it is for");
         // What goes on stands in the field's box.
         for key in ["side-answer", "side-attach"] {
             let one = found(&runtime, key).rect;
@@ -316,9 +329,8 @@ fn bare_keys_in_a_side_chat_decide_nothing_in_the_thread() {
 #[test]
 fn a_digit_answers_the_question_where_the_keyboard_is() {
     let picked = |runtime: &Runtime<App>| {
-        let main = main_of(runtime);
-        let side = main.side_asked(ASIDE).expect("a question").3.selected;
-        (main.answer().expect("a question").selected, side)
+        let side = main_of(runtime).side_asked(ASIDE);
+        (of_thread(runtime).1, side.expect("a question").3.selected)
     };
     let mut runtime = scene("question");
     open_aside(&mut runtime);
@@ -353,4 +365,200 @@ fn a_side_chat_that_was_closed_meanwhile_takes_no_keyboard() {
     settle(&mut runtime);
     hear(&mut runtime, &[], &json!([]));
     assert_ne!(held(&runtime).as_deref(), Some(FIELD));
+}
+
+/// A question in the thread, and this in its side chat, with a clock that goes on.
+fn beside_a_question(items: &[Value], requests: &Value) -> Runtime<App> {
+    let mut runtime = crate::scene_timed("question", crate::goes_on);
+    open_aside(&mut runtime);
+    hear(&mut runtime, items, requests);
+    runtime.frame(1.0);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What is chosen of the thread's question, and where one is in it.
+fn of_thread(runtime: &Runtime<App>) -> (usize, Vec<String>) {
+    let main = main_of(runtime);
+    let asked = main.with_pane(main.talk_pane(), |main| {
+        Some((main.ask()?.index, main.answer()?.selected))
+    });
+    asked.flatten().expect("the thread's question")
+}
+
+fn untouched(runtime: &Runtime<App>, case: &str) {
+    assert_eq!(of_thread(runtime), (0, Vec::new()), "{case}");
+    let others = answered(runtime).into_iter();
+    let others: Vec<_> = others.filter(|(thread, _)| thread != ASIDE).collect();
+    assert!(others.is_empty(), "{case}: {others:?}");
+}
+
+/// The last choice goes by itself after a moment, and its card is switched off. Another digit then
+/// is for nobody, and after a refusal it is the side chat's again.
+#[test]
+fn a_digit_while_the_answer_is_on_its_way_is_not_the_threads() {
+    let one = asked(&[("station", ["Fog", "Tides"])]);
+    let mut runtime = beside_a_question(&[one], &waits());
+    goes_to(&mut runtime, "side-choice:0");
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    crate::double_press::wait(&mut runtime, 0.5);
+    settle(&mut runtime);
+    let here = (ASIDE.to_owned(), "ask".to_owned());
+    assert_eq!(answered(&runtime), std::slice::from_ref(&here));
+    assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+    assert!(held(&runtime).is_some_and(|key| key.starts_with("side-choice:")));
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    assert_eq!(answered(&runtime).len(), 1);
+    untouched(&runtime, "on its way");
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(talia_native_client::Event::NotAnswered {
+            thread: ASIDE.to_owned(),
+            request: "ask".to_owned(),
+            feedback: None,
+            reason: "The server said no.".to_owned(),
+            maybe_arrived: false,
+        });
+    });
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Text("1".to_owned()));
+    crate::double_press::wait(&mut runtime, 0.5);
+    settle(&mut runtime);
+    assert_eq!(answered(&runtime), [here.clone(), here]);
+    untouched(&runtime, "refused");
+}
+
+/// Answered on another device, or withdrawn: what is typed next is the side chat's too.
+#[test]
+fn a_card_that_goes_by_itself_leaves_the_keyboard_in_the_side_chat() {
+    let question = (two(), waits(), "side-choice:1");
+    let (run, pending) = may();
+    for (item, requests, button) in [question, (run, pending, "approve")] {
+        let mut runtime = beside_a_question(&[item], &requests);
+        goes_to(&mut runtime, button);
+        hear(&mut runtime, &[], &json!([]));
+        assert_eq!(held(&runtime).as_deref(), Some(FIELD), "{button}");
+        // Return that was under way sends nothing.
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        stroke(&mut runtime, Key::Text("2".to_owned()));
+        untouched(&runtime, button);
+        assert_eq!(typed(&runtime), "2", "{button}");
+        assert!(answered(&runtime).is_empty(), "{button}");
+    }
+}
+
+/// With the keyboard nowhere a key is for the side chat that had it last, until the person goes to
+/// the thread.
+#[test]
+fn a_key_is_for_the_side_chat_until_the_person_goes_elsewhere() {
+    let mut runtime = beside_a_question(&[], &json!([]));
+    goes_to(&mut runtime, FIELD);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    assert_eq!(held(&runtime), None);
+    for key in ["2", "x"] {
+        stroke(&mut runtime, Key::Text(key.to_owned()));
+    }
+    untouched(&runtime, "the side chat's");
+    assert_eq!(typed(&runtime), "2x");
+
+    goes_to(&mut runtime, "message");
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).side_has_keyboard(), None);
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    assert_ne!(of_thread(&runtime), (0, Vec::new()), "the thread's");
+    assert_eq!(typed(&runtime), "2x");
+}
+
+/// Who has gone on to the next approval stays there when the one before goes.
+#[test]
+fn the_keyboard_is_not_taken_from_the_next_approval() {
+    let run = |id: &str| {
+        let what = json!({"requestId": id, "requestKind": "command", "prompt": "make"});
+        item(id, "approval_request", what)
+    };
+    let waiting = |id: &str| request(id, "command", "pending");
+    let both = json!([waiting("may"), waiting("can")]);
+    let mut runtime = asking(&[run("may"), run("can")], &both);
+    let approves: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting && one.key.as_deref() == Some("approve"))
+        .map(|one| one.path)
+        .collect();
+    assert_eq!(approves.len(), 2, "{approves:?}");
+    runtime.frame(1.0);
+    crate::no_second_approve::tab_to(&mut runtime, &approves[0]);
+    stroke(&mut runtime, Key::Enter);
+    let first = answered(&runtime);
+    assert_eq!(first.len(), 1);
+    crate::no_second_approve::tab_to(&mut runtime, &approves[1]);
+    let (gone, left) = match first[0].1.as_str() {
+        "may" => ("may", "can"),
+        _ => ("can", "may"),
+    };
+    assert_ne!(gone, left);
+    hear(&mut runtime, &[run(left)], &json!([waiting(left)]));
+    assert_eq!(held(&runtime).as_deref(), Some("approve"));
+    assert_eq!(answered(&runtime), first);
+}
+
+/// A wider answer from the menu: the keyboard was over the window as it was chosen.
+#[test]
+fn after_an_answer_of_the_menu_the_keyboard_is_in_the_side_chats_field() {
+    let (run, pending) = may();
+    let mut runtime = beside_a_question(&[run], &pending);
+    goes_to(&mut runtime, "more");
+    for key in [Key::Enter, Key::Down, Key::Enter] {
+        stroke(&mut runtime, key);
+    }
+    let here = (ASIDE.to_owned(), "may".to_owned());
+    assert_eq!(answered(&runtime), [here]);
+    hear(&mut runtime, &[], &json!([]));
+    assert_eq!(held(&runtime).as_deref(), Some(FIELD));
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    untouched(&runtime, "after the menu");
+}
+
+/// The press was for an approval that has gone: it is not sent to the open thread.
+#[test]
+fn an_approval_that_waits_nowhere_is_not_decided() {
+    let mut runtime = scene("approval");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.decide("gone", talia_native_client::requests::Decision::Accept);
+    });
+    settle(&mut runtime);
+    assert!(answered(&runtime).is_empty());
+}
+
+#[test]
+fn what_is_written_while_the_answer_is_on_its_way_is_not_lost() {
+    let one = asked(&[("station", ["Fog", "Tides"])]);
+    let mut runtime = asking(&[one], &waits());
+    goes_to(&mut runtime, FIELD);
+    enter_text(&mut runtime, "Rain");
+    goes_to(&mut runtime, "side-answer");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(answered(&runtime).len(), 1);
+    goes_to(&mut runtime, FIELD);
+    enter_text(&mut runtime, " And then?");
+    hear(&mut runtime, &[], &json!([]));
+    assert_eq!(typed(&runtime), "And then?");
+}
+
+/// In a pane that is too narrow for both words one stands over the other, whole.
+#[test]
+fn the_words_of_both_answers_are_whole_in_a_narrow_pane() {
+    let (run, pending) = may();
+    for wide in [1_280.0, 900.0, 400.0] {
+        let mut runtime = scene_in("tools", (wide, 860.0), || talia_native::scenes::NOW);
+        open_aside(&mut runtime);
+        hear(&mut runtime, std::slice::from_ref(&run), &pending);
+        for key in ["decline", "approve"] {
+            let button = found(&runtime, key).rect;
+            assert!(button[2] >= 80.0, "{wide}: {key} {button:?}");
+        }
+    }
 }

@@ -37,6 +37,9 @@ mod ask;
 /// The key of a side chat's field, before its thread.
 pub(crate) const SIDE_FIELD: &str = "side-field-";
 
+/// The key of a side chat's pane, before the thread.
+pub(crate) const SIDE_PANE: &str = "side-pane-";
+
 /// How far the web app keeps the side chat's words and field from the panel's sides.
 const INSET: f32 = 2.0 * COLUMN_PAD;
 
@@ -170,12 +173,12 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
     let look = app.look(dark);
     let within = thread.to_owned();
     let frame = col()
-        .key(format!("side-pane-{thread}"))
+        .key(format!("{SIDE_PANE}{thread}"))
         .role("group")
         .label(words.group)
-        .on_focus_within_change(move |app: &mut App, inside: bool, _: &mut Tx| {
+        .on_focus_within_change(move |app: &mut App, inside: bool, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.side_keyboard(&within, inside);
+                main.side_keyboard(&within, inside, tx);
             }
         })
         .grow(1.0)
@@ -593,6 +596,40 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     })
 }
 
+/// What is pasted into the field of a side chat. False when the field is to paste it itself.
+pub(crate) fn pasted_in(app: &mut App, content: &ClipboardContent, thread: &str) -> bool {
+    app.release_undo_keys();
+    let formatted = crate::writing_view::words_of(content);
+    let content = formatted.as_ref().unwrap_or(content);
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    // A question's answer has files of its own, beside those of the message.
+    let files = main.side_files(thread);
+    if crate::writing_view::files_of(main, content, &files)
+        || crate::writing_view::picture_of(main, content, &files)
+    {
+        return true;
+    }
+    let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
+        { main.side_field(thread) }
+            .and_then(|field| crate::writing_view::with_links(content, field))
+    });
+    // The field would find no words on the clipboard.
+    let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
+    let written = match linked {
+        Some(text) => {
+            main.paste_side_linked(thread, &text);
+            true
+        }
+        None => main.paste_side_keys(thread, content.text()),
+    };
+    if written {
+        composer::follow_lists(app, Some(thread));
+    }
+    written
+}
+
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> El {
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
@@ -600,7 +637,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     let (pasted, secret) = (thread.to_owned(), thread.to_owned());
     // A question's answer has files of its own, beside those of the message.
     let files = main.side_files(thread);
-    let (pictured, copied, dropped) = (files.clone(), files.clone(), files.clone());
+    let (pictured, dropped) = (files.clone(), files.clone());
     let mentioned = thread.to_owned();
     let given = thread.to_owned();
     // A question's answer is written here, and sent or gone on with from here.
@@ -654,34 +691,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         // A key is kept out of this field too.
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
-                app.release_undo_keys();
-                let formatted = crate::writing_view::words_of(content);
-                let content = formatted.as_ref().unwrap_or(content);
-                let Some(main) = app.main_mut() else {
-                    return false;
-                };
-                if crate::writing_view::files_of(main, content, &copied)
-                    || crate::writing_view::picture_of(main, content, &copied)
-                {
-                    return true;
-                }
-                let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
-                    { main.side_field(&secret) }
-                        .and_then(|field| crate::writing_view::with_links(content, field))
-                });
-                // The field would find no words on the clipboard.
-                let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
-                let written = match linked {
-                    Some(text) => {
-                        main.paste_side_linked(&secret, &text);
-                        true
-                    }
-                    None => main.paste_side_keys(&secret, content.text()),
-                };
-                if written {
-                    composer::follow_lists(app, Some(&secret));
-                }
-                written
+                pasted_in(app, content, &secret)
             },
         )
         .on_submit(move |app: &mut App, tx: &mut Tx| {
@@ -750,7 +760,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 .w_full()
                 .h_full(),
         )
-        .children(previous)
+        // Its place is there without it too: the field beside it would be made anew, and lose the
+        // keyboard.
+        .child(previous.unwrap_or_else(|| el().absolute(0.0, 0.0).size(0.0, 0.0)))
         .child(
             col()
                 .grow(1.0)
@@ -849,7 +861,7 @@ fn stop_words(main: &Main, thread: &str) -> &'static str {
 
 /// Stops the turn that waits for an answer. It is quieter than what sends that.
 fn stop(look: &Look, main: &Main, thread: &str) -> El {
-    let inks = (look.code, look.text);
+    let inks = (look.text.alpha(0.08), look.text);
     let button = round("side-stop", stop_words(main, thread), &icons::STOP, inks);
     let thread = thread.to_owned();
     button.on_press(crate::keys::meant(move |app, _| {

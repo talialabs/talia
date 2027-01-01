@@ -31,6 +31,9 @@ pub(crate) const LOST_CHILD: &str =
 /// The characters of a title, a label or a line that stands for more.
 const LINE: usize = 300;
 
+/// The room that "Approve" and "Decline" need.
+const ANSWER_LEAST: f32 = 84.0;
+
 /// What an approval is drawn with.
 struct Drawn<'a> {
     look: &'a Look,
@@ -39,6 +42,16 @@ struct Drawn<'a> {
     /// In the pill over the message field, which has to have stood still, else on a card of the
     /// conversation.
     in_pill: bool,
+    /// The side chat or subagent it is read in, beside something else.
+    beside: Option<&'a str>,
+}
+
+impl Drawn<'_> {
+    /// Its two answers take all of its width. Not on a card of a whole conversation, which is too
+    /// wide for that.
+    fn is_wide(&self) -> bool {
+        self.in_pill || self.beside.is_some()
+    }
 }
 
 /// The card in a conversation that has no pill: of a side chat, and of a subagent that takes no
@@ -49,6 +62,7 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
         main: shown.links,
         aside: shown.aside,
         in_pill: false,
+        beside: shown.beside,
     };
     let look = drawn.look;
     let title = row()
@@ -84,6 +98,7 @@ pub(crate) fn in_pill(look: &Look, main: &Main) -> Option<El> {
         main,
         aside: &aside,
         in_pill: true,
+        beside: None,
     };
     let whose = ask::whose(look, main, &at);
     let head = (approval.why().is_some() || !approval.app.is_empty()).then(|| {
@@ -194,7 +209,9 @@ fn asked(approval: &Approval, drawn: &Drawn, head: Option<El>) -> El {
     });
     let request = approval.request.clone();
     let gone = approval.request.clone();
-    keys::hands_on_nothing(col(), format!("approval:{}", approval.request))
+    let name = format!("approval:{}", approval.request);
+    let beside = drawn.beside.map(|thread| (thread.to_owned(), name.clone()));
+    keys::hands_on_nothing(col(), name)
         .key("approval")
         // A card built beside what is seen, or scrolled out of sight, takes no bare key.
         .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
@@ -205,7 +222,9 @@ fn asked(approval: &Approval, drawn: &Drawn, head: Option<El>) -> El {
         .on_unmount(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.approval_seen(&gone, None);
-                main.compose_beside(&gone, tx);
+            }
+            if let Some((thread, name)) = &beside {
+                ask::gone_beside(app, thread, name, tx);
             }
         })
         .role("group")
@@ -591,10 +610,10 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     let card = &drawn.aside.card;
     let lost = approval.waiting.reply == Reply::Lost;
     let off = drawn.aside.decided || lost;
-    // On a card what was pressed keeps the keyboard until the card goes: without it the next key
-    // went to the thread beside.
-    let stays = drawn.aside.decided && !drawn.in_pill;
-    let disabled = lost || drawn.aside.decided && drawn.in_pill;
+    // Beside a thread what was pressed keeps the keyboard until the card goes: one sees where it is.
+    let stays = drawn.aside.decided && drawn.beside.is_some();
+    let disabled = lost || drawn.aside.decided && drawn.beside.is_none();
+    let wide = drawn.is_wide();
     let buttons = approval.buttons();
     let request = &approval.request;
     let answer = |one: &Choose, key: &'static str, variant: Variant| {
@@ -627,13 +646,20 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             None => button,
         };
         let button = button.build(look.paint()).key(key);
-        // They are equally wide.
-        let button = button.grow(1.0).flex_basis(0.0).min_w(0.0);
-        let button = match (off, drawn.in_pill) {
-            (true, _) => button,
-            (false, true) => ask::reached(button).on_press(pill_view::once_still(act)),
-            (false, false) => ask::reached(button).on_press(act),
+        // Those are equally wide, and where a pane beside has no room for both words one stands over
+        // the other.
+        let least = if drawn.in_pill { 0.0 } else { ANSWER_LEAST };
+        let button = match wide {
+            true => button.grow(1.0).flex_basis(least),
+            false => button.shrink(),
         };
+        let button = match (wide, off, drawn.in_pill) {
+            (false, ..) => button.on_press(act).press_on_return(),
+            (true, true, _) => button,
+            (true, false, true) => ask::reached(button).on_press(pill_view::once_still(act)),
+            (true, false, false) => ask::reached(button).on_press(act),
+        };
+        let button = button.min_w(0.0);
         keys::comes(
             button,
             format!("{request}:{key}", request = approval.request),
@@ -647,9 +673,14 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             "Review diff"
         };
         Button::new(words)
-            .variant(Variant::Ghost)
-            .size(Size::Micro)
-            .on(card.diff)
+            .variant(if wide {
+                Variant::Ghost
+            } else {
+                Variant::Secondary
+            })
+            .size(if wide { Size::Micro } else { Size::Default })
+            // There its words alone say that the diff is open.
+            .on(wide && card.diff)
             .build(look.paint())
             .checked(card.diff)
             .on_press(move |app: &mut App| {
@@ -694,11 +725,14 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     // app); switched off, none of them takes the keyboard.
     let mut stops = Vec::new();
     if !off {
-        let there = [
+        let mut there = [
             ("decline", decline.is_some()),
             ("approve", primary.is_some()),
             ("more", others.is_some()),
         ];
+        if !wide {
+            there.rotate_right(1);
+        }
         stops.extend(there.iter().filter(|one| one.1).map(|one| one.0));
     }
     // Names this card alone: the same buttons can stand in another pane, or on a card above.
@@ -714,13 +748,35 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     let answers = row()
         .key(around)
         .on_key(arrows)
+        .flex_wrap()
         .items_center()
-        .gap(6.0)
-        .children(decline)
-        .children(primary)
-        .children(others);
-    let review = review.map(|review| row().justify_end().child(review));
-    col().key("decide").gap(6.0).children(review).child(answers)
+        .gap(if wide { 6.0 } else { 8.0 });
+    if wide {
+        let review = review.map(|review| row().justify_end().child(review));
+        let answers = answers.children(decline).children(primary).children(others);
+        return col().key("decide").gap(6.0).children(review).child(answers);
+    }
+    col().key("decide").child(
+        answers
+            // In a narrow pane what does not fit goes on at the right.
+            .justify_end()
+            .children(review)
+            .child(el().grow(1.0))
+            // These stay together, and go on one by one only where the card is too narrow.
+            .child(
+                row()
+                    .key("answer")
+                    .flex_wrap()
+                    .justify_end()
+                    .items_center()
+                    .gap(8.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .children(others)
+                    .children(decline)
+                    .children(primary),
+            ),
+    )
 }
 
 /// The key of the menu of an approval's other answers.

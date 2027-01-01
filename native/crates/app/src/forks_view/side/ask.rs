@@ -49,9 +49,9 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
         .children(choices.draw())
         .children(lost.then(|| ask::unheard(look, approval::LOST)))
         .children({ ask.error.as_deref() }.map(|error| ask::refused(look, error)));
-    let (gone, request) = (thread.to_owned(), asked.request.clone());
-    let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
-        .on_unmount(move |app: &mut App, tx: &mut Tx| left_beside(app, &gone, &request, tx));
+    let (gone, name) = (thread.to_owned(), format!("question:{}", asked.request));
+    let card = keys::hands_on_nothing(col(), name.clone())
+        .on_unmount(move |app: &mut App, tx: &mut Tx| left_beside(app, &gone, &name, tx));
     Some(
         pill_view::as_opened(look, card)
             .key("side-question")

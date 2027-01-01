@@ -339,6 +339,15 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     stays
 }
 
+/// Whether the keyboard has gone from the side chat that had it, on every server of the window. For
+/// every `poll`, and before a key.
+pub(crate) fn note_side(app: &mut App, tx: &Tx) -> bool {
+    app.each_on_window(|app| {
+        app.main_mut()
+            .is_some_and(|main| main.note_side_keyboard(tx))
+    })
+}
+
 /// Until Rune has done the press, or has given the caret back.
 const SETTLE: WakeKey = WakeKey::new(187);
 const SETTLES: std::time::Duration = std::time::Duration::from_millis(50);

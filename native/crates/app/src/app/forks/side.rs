@@ -51,11 +51,8 @@ pub struct State {
     deleting: Option<String>,
     /// Those whose delete is under way.
     going: HashSet<String>,
-    /// The side chat whose pane has the keyboard.
+    /// The side chat whose pane has the keyboard, or had it last ([`Main::note_side_keyboard`]).
     keyboard: Option<String>,
-    /// What was answered in a side chat that had the keyboard: the chat, and the request. Its field
-    /// has it once that is gone.
-    compose_after: Option<(String, String)>,
 }
 
 struct Making {

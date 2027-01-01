@@ -17,17 +17,10 @@ use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{ADVANCE_AFTER, Main};
-use crate::forks_view::SIDE_FIELD;
+use crate::forks_view::{SIDE_FIELD, SIDE_PANE};
 
-/// The keys of what answers in a side chat and goes with what it answers.
-const ANSWERS: [&str; 6] = [
-    "side-answer",
-    "side-previous",
-    "side-skip",
-    "approve",
-    "decline",
-    "more",
-];
+/// The parts of the window that are not over it.
+const IN_THE_WINDOW: [&str; 4] = ["main-column", "sidebar", "details-column", "corner-buttons"];
 
 pub struct Ask {
     pub request: String,
@@ -40,6 +33,8 @@ pub struct Ask {
     pub responding: bool,
     /// The answer was sent, and may have arrived.
     sent: bool,
+    /// What was in the field as the answer, or the dismissal, went.
+    went_with: String,
     pub error: Option<String>,
     /// The message that was being written.
     pub(super) kept: String,
@@ -182,8 +177,16 @@ impl Main {
         }
         let (mut left, mut undecided) = (None, None);
         if let Some(old) = chat.ask.take() {
-            let typed = written(&chat.field);
+            let mut typed = written(&chat.field);
             put(&mut chat.field, &old.kept);
+            if old.responding {
+                // What was written since the answer went is not lost: it is the message's now.
+                let since = typed.strip_prefix(&old.went_with).unwrap_or(&typed).trim();
+                if !since.is_empty() {
+                    put(&mut chat.field, &under(&old.kept, since));
+                }
+                typed.clone_from(&old.went_with);
+            }
             if old.sent && open.contains(&old.request) {
                 // It may have arrived: its card says so once it is closed.
                 let mut answers = old.answers;
@@ -236,6 +239,7 @@ impl Main {
                 answers,
                 responding: false,
                 sent: false,
+                went_with: String::new(),
                 error: None,
                 kept: message,
                 advance_at: None,
@@ -272,62 +276,70 @@ impl Main {
             })
     }
 
-    /// The side chat that is shown and has the keyboard: in its field or on its question.
+    /// The side chat that is shown and has the keyboard: in its field or on its question. Also when
+    /// what had it there is gone or switched off and the person has not gone elsewhere since: a key
+    /// is then still meant for this chat, and never for what the thread beside it asks.
     #[must_use]
     pub fn side_has_keyboard(&self) -> Option<&str> {
         let thread = self.forks.side.keyboard.as_deref()?;
-        let is_it =
-            |main: &Self| matches!(main.surface(), Some(Surface::Side(one)) if one == thread);
-        let shown = self.of_all_panes(is_it).contains(&true);
-        shown.then_some(thread)
+        let shown = self.of_all_panes(|main| main.side_shown() == Some(thread));
+        shown.contains(&true).then_some(thread)
     }
 
     /// The keyboard came into the pane of a side chat, or left it.
-    pub fn side_keyboard(&mut self, thread: &str, within: bool) {
+    pub(crate) fn side_keyboard(&mut self, thread: &str, within: bool, tx: &Tx) {
         if within {
             self.forks.side.keyboard = Some(thread.to_owned());
-        } else if self.forks.side.keyboard.as_deref() == Some(thread) {
+        } else {
+            self.note_side_keyboard(tx);
+        }
+    }
+
+    /// Whether the keyboard is still that of the side chat which had it last. Not once it is at
+    /// something else in the window, or nowhere after a press in another pane. What lies over the
+    /// window gives it back. For every `poll`, and before a key. True when it has gone.
+    pub(crate) fn note_side_keyboard(&mut self, tx: &Tx) -> bool {
+        let Some(thread) = self.forks.side.keyboard.as_deref() else {
+            return false;
+        };
+        let stays = match tx.focused_path() {
+            Some(path) => {
+                tx.focus_within(&format!("{SIDE_PANE}{thread}"))
+                    || !path.split('/').any(|part| IN_THE_WINDOW.contains(&part))
+            }
+            None => {
+                let shows = |main: &Self| main.side_shown() == Some(thread);
+                self.with_pane(self.keyboard_pane(), shows) == Some(true)
+            }
+        };
+        if !stays {
             self.forks.side.keyboard = None;
         }
+        !stays
     }
 
-    /// A question or an approval of a side chat is answered here. Was the keyboard in that chat, it
-    /// stays there ([`Self::compose_beside`]).
-    pub(in crate::app) fn answered_beside(&mut self, thread: &str, request: &str) {
-        let here = self.side_has_keyboard() == Some(thread);
-        self.forks.side.compose_after = here.then(|| (thread.to_owned(), request.to_owned()));
-    }
-
-    /// What asked in a side chat has gone from the screen. Was it answered with the keyboard there,
-    /// the chat's field has it now: without it the next letter went to the thread beside it.
-    pub(crate) fn compose_beside(&mut self, request: &str, tx: &mut Tx) {
-        let Some((thread, _)) =
-            { self.forks.side.compose_after.as_ref() }.filter(|(_, answered)| answered == request)
-        else {
-            return;
-        };
-        let thread = thread.clone();
+    /// The card of a question or an approval has gone from a side chat: answered, here or
+    /// elsewhere, or withdrawn. The chat's field has the keyboard then, if that was `on_card` or
+    /// had nothing else to be on.
+    pub(crate) fn compose_beside(&mut self, thread: &str, on_card: bool, tx: &mut Tx) {
         let waits = |kind: &Kind| match kind {
-            Kind::Question(asked) => asked.request == request && asked.waiting.pending,
-            Kind::Approval(approval) => approval.request == request && approval.waiting.pending,
+            Kind::Question(asked) => asked.waiting.pending,
+            Kind::Approval(approval) => approval.waiting.pending,
             _ => false,
         };
-        // It is only out of sight, as in a list that was scrolled.
-        if self.side_items(&thread).any(waits) {
-            return;
-        }
-        self.forks.side.compose_after = None;
-        let gone = |key: &str| key.starts_with("side-choice:") || ANSWERS.contains(&key);
-        if self.covered()
+        if self.side_has_keyboard() != Some(thread)
+            || !(on_card || tx.focused().is_none())
+            // The card is only out of sight, as in a list that was scrolled, or the next one asks.
+            || self.side_items(thread).any(waits)
+            || self.covered()
             || self.meant_for_gone()
-            // Its tab was closed meanwhile, or it takes no messages.
-            || !self.is_answered_beside(&thread)
-            || !tx.focused().is_none_or(gone)
+            // It takes no messages.
+            || !self.is_answered_beside(thread)
         {
             return;
         }
         // The second of two presses was meant for what has gone, and sends no message.
-        self.question_left(Some(&thread), tx.clock());
+        self.question_left(Some(thread), tx.clock());
         crate::pane_view::focus_now(self, tx, &format!("{SIDE_FIELD}{thread}"), true);
     }
 
@@ -443,9 +455,9 @@ impl Main {
             }
             Some(Some(answers)) => {
                 (ask.responding, ask.sent) = (true, true);
+                ask.went_with = written(&chat.field);
                 ask.error = None;
                 let thread = thread.to_owned();
-                self.answered_beside(&thread, &request);
                 self.act(Action::Answer {
                     thread,
                     request,
@@ -503,6 +515,7 @@ impl Main {
         if self.side_deleting(thread) {
             return;
         }
+        let typed = (self.side_chat(thread)).map_or_else(String::new, |chat| written(&chat.field));
         let sent = { self.side_asked(thread) }
             .is_some_and(|(asked, ..)| self.pill_answers_it(&asked.request));
         let Some(ask) = self
@@ -512,11 +525,11 @@ impl Main {
             return;
         };
         ask.responding = true;
+        ask.went_with = typed;
         ask.error = None;
         ask.advance_at = None;
         let request = ask.request.clone();
         let thread = thread.to_owned();
-        self.answered_beside(&thread, &request);
         self.act(Action::Dismiss { thread, request });
         self.refold_side();
     }

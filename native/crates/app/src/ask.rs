@@ -399,6 +399,15 @@ impl Choices<'_> {
         )
     }
 
+    /// A choice that is switched off. In a side chat it keeps the keyboard, so that one sees where
+    /// that is until the card goes or the server refuses the answer.
+    fn keeps(&self, button: El) -> El {
+        match self.side {
+            Some(_) => reached(button),
+            None => button,
+        }
+    }
+
     /// A few short choices, equally wide.
     fn side_by_side(&self) -> El {
         let (look, off) = (self.look, self.off);
@@ -418,7 +427,7 @@ impl Choices<'_> {
                         .wrap(),
                 );
             match off {
-                true => button,
+                true => self.keeps(button),
                 false => self.picks(button.hover_fill(look.text.alpha(0.19)), index, value),
             }
         });
@@ -470,7 +479,7 @@ impl Choices<'_> {
                 .child(words)
                 .children(badge.map(|keys| keycap(look, keys)));
             match off {
-                true => line,
+                true => self.keeps(line),
                 false => self.picks(line.hover_fill(look.text.alpha(0.04)), index, value),
             }
         });
@@ -896,12 +905,18 @@ pub(crate) fn left(app: &mut App, side: Option<&str>, tx: &mut Tx) {
     }
 }
 
-/// [`left`] for the card of `request` in a side chat, whose field then has the keyboard that was on
-/// the card.
-pub(crate) fn left_beside(app: &mut App, thread: &str, request: &str, tx: &mut Tx) {
+/// [`left`] for the card `name` of a question in a side chat.
+pub(crate) fn left_beside(app: &mut App, thread: &str, name: &str, tx: &mut Tx) {
     left(app, Some(thread), tx);
+    gone_beside(app, thread, name, tx);
+}
+
+/// The card `name` ([`keys::hands_on_nothing`]) has gone from a side chat, whose field then has the
+/// keyboard that was on it.
+pub(crate) fn gone_beside(app: &mut App, thread: &str, name: &str, tx: &mut Tx) {
+    let on_card = app.answering.as_deref() == Some(name);
     if let Some(main) = app.main_mut() {
-        main.compose_beside(request, tx);
+        main.compose_beside(thread, on_card, tx);
     }
 }
 
@@ -1114,7 +1129,8 @@ fn answer_digit(event: &KeyEvent, code: Option<&str>, mac: bool) -> Option<usize
     digit_of(code.strip_prefix("Digit")?)
 }
 
-/// The choice a digit is for: of the question whose field or card has the keyboard.
+/// The choice a digit is for: of the question whose field or card has the keyboard. Of a side chat's
+/// or of none while the keyboard is there ([`Main::side_has_keyboard`]).
 fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
     if let Some(thread) = main.side_has_keyboard() {
         let (_, ask, question, _) = main.side_asked(thread)?;

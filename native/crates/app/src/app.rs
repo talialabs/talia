@@ -2046,6 +2046,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
+    changed |= crate::pane_view::note_side(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
