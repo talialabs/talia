@@ -19,7 +19,7 @@ use talia_contracts::{
 use talia_fold::{
     PullRequestKey, azure_key, change_request_key, pull_request_key, pull_request_links,
 };
-use talia_kernel::PullRequestActions;
+use talia_kernel::{PullRequestActions, WATCHED_DETAIL};
 use talia_model::{PullRequestLink, Thread, ThreadId};
 use talia_prims::js;
 use talia_settlement::{Chain, resolve_chains, visible};
@@ -38,6 +38,68 @@ const PAGE: usize = 50;
 /// the pull request.
 pub(super) const CHILD_REPORT: &str =
     "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
+
+/// What a new watch says of a head whose listed checks passed, or that lists
+/// none.
+struct Early {
+    /// As the answer's `checksState` has it.
+    state: Option<&'static str>,
+    /// Whether the watch starts as one of running checks.
+    pending: bool,
+    next: String,
+}
+
+/// Unlike upstream: the summary goes by the checks the host lists, and a
+/// required one may not have begun. `detail` is the host's [`WATCHED_DETAIL`].
+/// `None` where that changes nothing.
+fn not_begun(detail: Result<Value, Value>, passing: bool) -> Option<Early> {
+    let unread = match &detail {
+        Ok(detail) => detail["requiredChecksUnread"] == true,
+        Err(_) => true,
+    };
+    if unread {
+        // Without a check there is no pass to take back, and the watch waits.
+        return passing.then(|| Early {
+            state: None,
+            pending: false,
+            next: "The checks listed on this head pass, but which checks are required could not be confirmed, so do not take it as passed: one may not have begun. Confirm it on the host before you act on it; no wake may come for checks that already pass.".to_owned(),
+        });
+    }
+    let detail = detail.ok()?;
+    let names = detail["missingRequiredChecks"].as_array()?;
+    let names: Vec<&str> = names.iter().filter_map(Value::as_str).collect();
+    if names.is_empty() {
+        return None;
+    }
+    let checks = detail["checks"].as_array();
+    let any = |is: fn(&Value) -> bool| checks.is_some_and(|checks| checks.iter().any(is));
+    // The watch does not count such a head's checks as running, and says
+    // nothing of an approval that was already missing when it began.
+    let (pending, then) = if any(|check| check["placeholder"] == true) {
+        (
+            false,
+            "Whether workflows on this head wait for a maintainer's approval could not be read, so no wake may come: check that on the host and tell the user.",
+        )
+    } else if any(|check| check["status"] == "action-required") {
+        (
+            false,
+            "Workflows on this head wait for a maintainer to approve them, and no wake comes until someone does: tell the user.",
+        )
+    } else {
+        (
+            true,
+            "End your turn; the watch wakes you when the checks have passed, when one fails, or when one does not come.",
+        )
+    };
+    Some(Early {
+        state: Some("pending"),
+        pending,
+        next: format!(
+            "Not every required check has begun on this head, so do not take it as passed. Still to come: {}. {then}",
+            names.join(", ")
+        ),
+    })
+}
 
 #[derive(Clone, Copy)]
 enum Which {
@@ -792,6 +854,7 @@ impl PullRequestTool {
         }
         let mut checks_state = None;
         let mut checks_pending = None;
+        let mut early = None;
         if watching && !was_watching {
             let actions = self
                 .actions
@@ -804,13 +867,21 @@ impl PullRequestTool {
                 "number": target.key.number,
                 "allowStale": false,
             });
-            match actions.pull_requests("summary", asked).await {
+            match actions.pull_requests("summary", asked.clone()).await {
                 Ok(read) => {
                     if let Some(state @ ("merged" | "closed")) = read["state"].as_str() {
                         return Ok(ended(result, state));
                     }
                     checks_pending = Some(read["checksState"] == "pending");
                     checks_state = read["checksState"].as_str().map(str::to_owned);
+                    if matches!(checks_state.as_deref(), None | Some("passing")) {
+                        let detail = actions.pull_requests(WATCHED_DETAIL, asked).await;
+                        early = not_begun(detail, checks_state.is_some());
+                    }
+                    if let Some(early) = &early {
+                        checks_pending = Some(early.pending);
+                        checks_state = early.state.map(str::to_owned);
+                    }
                 }
                 // Host and transport errors can recover while the watch is on.
                 Err(error) if error["_tag"] == "PullRequestOperationError" => {}
@@ -864,6 +935,9 @@ impl PullRequestTool {
                 result["next"] = "Checks already pass on this head, so no wake will come for them. Act on that now; the watch still wakes you on later changes.".into();
             }
             result["checksState"] = state.into();
+        }
+        if let Some(early) = early {
+            result["next"] = early.next.into();
         }
         if let Some(until) = snoozed {
             if result.get("next").is_none() {

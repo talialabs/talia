@@ -11,6 +11,7 @@ const EXAMPLE: &str =
     "an issue or pull request a trigger or listing gave, { threadId }, or a web address";
 
 /// One thing a run is about or touched.
+#[derive(Clone)]
 pub(crate) struct Reference {
     pub(crate) kind: &'static str,
     pub(crate) key: String,
