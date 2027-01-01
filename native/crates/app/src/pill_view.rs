@@ -565,8 +565,9 @@ fn more(
     });
     let work = main.work_face(now);
     // A notice goes before the turn, which is then the last thing in the list. Where nobody knows
-    // what still runs, nothing is said of it.
-    let behind = work.filter(|_| matches!(face.about, About::Notice(_)));
+    // what still runs, nothing is said of it. A turn that does not run yet has no step to tell of.
+    let alone = face.about == About::Work && main.waits_for_run();
+    let behind = work.filter(|_| alone || matches!(face.about, About::Notice(_)));
     if matches!(face.about, About::Notice(_)) && behind.is_none() {
         let sections = whole.into_iter().chain(others).chain(later);
         return opened(look, main, WIDEST.min(room), sections);
@@ -596,7 +597,8 @@ fn more(
 }
 
 /// What the turn does, a row for each thing. `listed`: the work whose list stands over these rows,
-/// and that needs no row again. `behind`: the turn itself, where a notice stands before it.
+/// and that needs no row again. `behind`: the turn itself, where a notice stands before it or it
+/// does not run yet.
 fn turn_rows(
     look: &Look,
     main: &Main,

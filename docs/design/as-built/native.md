@@ -445,6 +445,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
 - The room of the pill under the conversation is there with the message, not only with the turn
   (`Main::pill_comes`): else a message at the end of a thread moved up by 40 points a second time.
+- A thread is at work from the key on, as in the web app (`useLocalDispatchState`): the pill says
+  "Working", in a side chat the line under the message (`Works` in `app/on_its_way.rs`). The time
+  counts from the key to the end of the turn in this window and not by `startedAt`: the server's clock
+  can be another one, and the time would jump when it tells of the turn. "Worked for" and a turn begun
+  elsewhere have the server's time. Stop waits for the turn, as there is nothing to stop: until then
+  Escape does nothing. What waits in the queue or goes into a turn that runs begins none.
 - The first message of a new thread: from the press on, the page, the tab and the details card are the
   thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
   the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
