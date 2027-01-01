@@ -208,7 +208,6 @@ link_card.rs
   corner 1
 link_several_view.rs
   corner 1
-  small 1 the level of a link, until it is the list of all the other places
 linked_view.rs
   corner 3
 linked_view/rows.rs
