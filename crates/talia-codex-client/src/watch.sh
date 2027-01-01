@@ -132,10 +132,13 @@ while [ -n "$found" ] && [ $pass -lt 40 ] && [ "$(date +%s)" -lt $end ]; do
   sleep 0.05
   all 0
 done
-pass=0
-while [ -n "$found" ] && [ $pass -lt 200 ]; do
-  pass=$((pass + 1))
+# A process that makes way for another program shows no mark for a moment, so it is
+# over only when nothing was found three times.
+pass=0 quiet=0
+while [ $quiet -lt 3 ] && [ $pass -lt 200 ]; do
+  pass=$((pass + 1)) quiet=$((quiet + 1))
   all KILL
+  [ -z "$found" ] || quiet=0
   sleep 0.05
 done
 # The group once more, by the kernel, and with it this shell.

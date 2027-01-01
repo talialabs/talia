@@ -163,15 +163,13 @@ pub(crate) fn marked_without_proc(group: Pid, wanted: &str) -> bool {
 }
 
 fn marked_in_proc(group: Pid, wanted: &str) -> bool {
-    let wanted = wanted.as_bytes();
-    let Ok(processes) = std::fs::read_dir("/proc") else {
-        return false;
-    };
-    processes.flatten().any(|entry| {
-        group_of(&entry.path()) == Some(group.as_raw_nonzero().get())
-            && std::fs::read(entry.path().join("environ"))
-                .is_ok_and(|held| held.split(|byte| *byte == 0).any(|line| line == wanted))
-    })
+    let mut is_marked = false;
+    talia_prims::marks::each(
+        wanted,
+        |process| group_of(process) == Some(group.as_raw_nonzero().get()),
+        |_, _| is_marked = true,
+    );
+    is_marked
 }
 
 /// The process group a `/proc` entry says it is of. `getpgid` cannot be asked:

@@ -296,11 +296,23 @@ fn marked(mark: &str) -> Vec<Pid> {
     if cfg!(target_os = "macos") {
         return unwatched_on_mac(&talia_mac::marked(&line));
     }
-    let wanted = line.into_bytes();
-    processes(|folder| {
-        let environ = std::fs::read(folder.join("environ")).unwrap_or_default();
-        environ.split(|byte| *byte == 0).any(|line| line == wanted)
-    })
+    let mut found = Vec::new();
+    talia_prims::marks::each(
+        &line,
+        |_| true,
+        |pid, folder| {
+            if !watches(folder) {
+                found.extend(Pid::from_raw(pid));
+            }
+        },
+    );
+    found
+}
+
+/// Whether it is the script that watches a command.
+fn watches(process: &Path) -> bool {
+    let line = std::fs::read(process.join("cmdline")).unwrap_or_default();
+    line.split(|byte| *byte == 0).nth(3) == Some(WATCH_NAME.as_bytes())
 }
 
 /// Whether a group has a living process beside the script that watches it.
@@ -343,10 +355,6 @@ fn unwatched_on_mac(pids: &[i32]) -> Vec<Pid> {
 fn processes(wanted: impl Fn(&Path) -> bool) -> Vec<Pid> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();
-    };
-    let watches = |folder: &Path| {
-        let line = std::fs::read(folder.join("cmdline")).unwrap_or_default();
-        line.split(|byte| *byte == 0).nth(3) == Some(WATCH_NAME.as_bytes())
     };
     entries
         .flatten()

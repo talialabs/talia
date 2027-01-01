@@ -191,10 +191,14 @@ fn start<S: Default + 'static>(progress: Arc<Progress>) -> std::io::Result<mpsc:
                 // Before the answer: who has it and asks on would else take this job for one that
                 // was done while it waited for the next, and wait twice as long.
                 progress.finished();
-                match hand {
-                    Ok(Some(hand)) => hand(),
-                    Ok(None) => {}
-                    Err(_) => tracing::error!("the file watcher panicked"),
+                // An answer that nobody waits for any more is dropped there, which can panic too.
+                let handed = hand.and_then(|hand| {
+                    catch_unwind(AssertUnwindSafe(|| {
+                        hand.into_iter().for_each(|hand| hand())
+                    }))
+                });
+                if handed.is_err() {
+                    tracing::error!("the file watcher panicked");
                 }
             }
         })?;
@@ -277,6 +281,34 @@ mod tests {
             world.thread.ask(|_| Ok(())).await.unwrap();
             assert_eq!(world.thread.progress.done(), number);
         }
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_panics_when_it_is_dropped_ends_no_thread() {
+        struct Spoilt;
+        impl Drop for Spoilt {
+            fn drop(&mut self) {
+                panic!("dropped");
+            }
+        }
+        let world = world();
+        let (go_on, wait) = mpsc::channel::<()>();
+        let (begun, mut beginning) = unbounded_channel();
+        let ask = world.thread.ask(move |_| {
+            let _ = begun.send(());
+            let _ = wait.recv();
+            Ok(Spoilt)
+        });
+        let time = async {
+            beginning.recv().await.unwrap();
+            world.clock.advance(LIMIT).await;
+        };
+        let (answer, ()) = tokio::join!(ask, time);
+        assert!(answer.is_err());
+        drop(go_on);
+        let (ended, mut end) = unbounded_channel();
+        world.thread.tell(move |_| drop(Kept(ended)));
+        heard(&mut end).await;
     }
 
     #[tokio::test]

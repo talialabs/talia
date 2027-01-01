@@ -264,48 +264,6 @@ async fn read_stderr(
     let _ = done.send(true);
 }
 
-/// Whether the environment of the process in this folder of `/proc` has the line. While a process
-/// makes way for another program (`exec`) its environment is empty for a moment.
-fn carries(process: &Path, line: &[u8]) -> bool {
-    let (mut last, mut same) = (None, 0);
-    for _ in 0..1000 {
-        let Ok(environ) = std::fs::read(process.join("environ")) else {
-            return false;
-        };
-        if !environ.is_empty() {
-            return environ.split(|byte| *byte == 0).any(|held| held == line);
-        }
-        // One that has ended has no program any more.
-        if std::fs::read_link(process.join("exe")).is_err() {
-            return false;
-        }
-        // One that was started with none stays as it is. One that is being made is, for a
-        // moment, the same to look at.
-        let now = empty_at(process);
-        same = if now.is_some() && now == last {
-            same + 1
-        } else {
-            0
-        };
-        if same == 20 {
-            return false;
-        }
-        last = now;
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    false
-}
-
-/// Where the environment of a process is, when there is nothing in it.
-fn empty_at(process: &Path) -> Option<String> {
-    let stat = std::fs::read(process.join("stat")).ok()?;
-    let stat = String::from_utf8_lossy(&stat);
-    // `env_start` and `env_end` are the 50th and 51st, the name in brackets the 2nd.
-    let mut fields = stat.rsplit(')').next()?.split(' ');
-    let (start, end) = (fields.nth(48)?, fields.next()?);
-    (start != "0" && start == end).then(|| start.to_owned())
-}
-
 /// Kills every process whose environment carries the marker. It reads `/proc`,
 /// or asks a Mac ([`talia_mac`]), so it blocks.
 pub fn kill_marked(marker: &str) {
@@ -315,27 +273,15 @@ pub fn kill_marked(marker: &str) {
         talia_mac::end_marked(&line);
         return;
     }
-    let wanted = line.into_bytes();
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Some(pid) = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.parse::<u32>().ok())
-        else {
-            continue;
-        };
-        if pid == std::process::id() {
-            continue;
-        }
-        if carries(&entry.path(), &wanted)
-            && let Some(pid) = pid_of(pid)
-        {
-            let _ = kill_process(pid, Signal::KILL);
-        }
-    }
+    talia_prims::marks::each(
+        &line,
+        |_| true,
+        |pid, _| {
+            if let Some(pid) = Pid::from_raw(pid) {
+                let _ = kill_process(pid, Signal::KILL);
+            }
+        },
+    );
 }
 
 struct Running {
@@ -401,44 +347,5 @@ impl Drop for Running {
     /// A dropped query that was never closed still takes its processes with it.
     fn drop(&mut self) {
         self.kill();
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-
-    /// One that is making way for another program at that moment is found too.
-    #[test]
-    fn a_process_is_killed_also_while_it_changes_its_program() {
-        // Starts itself anew for ever, in the same process.
-        let again = r#"exec /bin/sh -c "$0" "$0""#;
-        let marker = format!("again-{}", std::process::id());
-        let mut all: Vec<_> = (0..40)
-            .map(|_| {
-                let mut one = std::process::Command::new("/bin/sh");
-                one.args(["-c", again, again]);
-                one.env_clear().env(PROCESS_MARKER, &marker);
-                one.spawn().unwrap()
-            })
-            .collect();
-        kill_marked(&marker);
-        let mut left = Vec::new();
-        for one in &mut all {
-            let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            let ended = loop {
-                match one.try_wait().unwrap() {
-                    Some(ended) => break Some(ended),
-                    None if std::time::Instant::now() > deadline => break None,
-                    None => std::thread::yield_now(),
-                }
-            };
-            if ended.and_then(|ended| ended.signal()) != Some(9) {
-                left.push(one.id());
-                let _ = one.kill();
-                let _ = one.wait();
-            }
-        }
-        assert!(left.is_empty(), "{left:?} go on");
     }
 }
