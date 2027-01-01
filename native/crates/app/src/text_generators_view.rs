@@ -1,7 +1,7 @@
 //! "Text generators" of the providers page: what is drawn. Words and order are those of the web
 //! app's `TextGeneratorsSettings`.
 
-use rune::{El, Key, KeyEvent, ScrollFade, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollFade, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
