@@ -665,3 +665,88 @@ async fn a_thread_that_is_gone_from_the_server_does_not_stay_as_it_was() {
     })
     .await;
 }
+
+/// The next thing said about a folder's status: asked for, or given up.
+async fn said_of_status(server: &mut Server, asked: &mut Vec<(String, String)>) -> String {
+    while let Some(Ok(frame)) = server.next().await {
+        let said: Value = serde_json::from_str(&frame.into_text().unwrap()).unwrap();
+        if said["_tag"] == "Request" && said["tag"] == "subscribeVcsStatus" {
+            held("subscribeVcsStatus", &said["payload"]);
+            let id = said["id"].as_str().unwrap().to_owned();
+            let cwd = said["payload"]["cwd"].as_str().unwrap().to_owned();
+            asked.push((id, cwd.clone()));
+            return format!("asked {cwd}");
+        }
+        if said["_tag"] == "Interrupt"
+            && let Some((_, cwd)) = asked.iter().find(|(id, _)| said["requestId"] == **id)
+        {
+            return format!("gave up {cwd}");
+        }
+    }
+    panic!("nothing more is said");
+}
+
+/// The folder of a new thread's page is of no thread that is followed.
+#[tokio::test]
+async fn a_folder_without_a_thread_is_followed_once_and_handed_over() {
+    const LIST: &str = "orchestration.subscribeShell";
+    let folders =
+        |all: &[&str]| Action::Folders(all.iter().map(ToString::to_string).collect::<Vec<_>>());
+    let status = |branch: &str, insertions: u64| {
+        json!({"_tag": "localUpdated", "local": {"isRepo": true, "refName": branch,
+            "workingTree": {"insertions": insertions, "deletions": 0}}})
+    };
+    let (mut worker, actions, _said) = worker();
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        let (list, _) = asked(&mut server, LIST).await;
+        let mut all = Vec::new();
+        actions.send(folders(&["/made/up"])).unwrap();
+        assert_eq!(
+            said_of_status(&mut server, &mut all).await,
+            "asked /made/up"
+        );
+        let request = all[0].0.clone();
+        chunk(&mut server, &request, json!([status("main", 7)])).await;
+        let lines = |view: &View, cwd: &str| view.folders.get(cwd).map(|one| one.insertions);
+        view.wait_for(|view| lines(view, "/made/up") == Some(7))
+            .await
+            .unwrap();
+        // It stays true, and another folder beside it does not ask for it again.
+        chunk(&mut server, &request, json!([status("side", 9)])).await;
+        view.wait_for(|view| lines(view, "/made/up") == Some(9))
+            .await
+            .unwrap();
+        actions.send(folders(&["/made/up", "/other"])).unwrap();
+        assert_eq!(said_of_status(&mut server, &mut all).await, "asked /other");
+
+        // The first message makes a thread there: its folder is followed already.
+        let row = json!({"id": "t", "projectId": "p", "title": "A thread", "status": "idle",
+            "createdAt": "2026-12-21T09:00:00.000Z", "worktreePath": "/made/up"});
+        let list_of_one = json!({"kind": "snapshot", "snapshot":
+            {"snapshotSequence": 7, "projects": [], "threads": [row]}});
+        chunk(&mut server, &list, json!([list_of_one])).await;
+        view.wait_for(|view| view.shell.thread("t").is_some())
+            .await
+            .unwrap();
+        actions.send(Action::Open(Some("t".to_owned()))).unwrap();
+        actions.send(folders(&[])).unwrap();
+        assert_eq!(
+            said_of_status(&mut server, &mut all).await,
+            "gave up /other"
+        );
+        view.wait_for(|view| view.folders.is_empty() && view.changes.is_some())
+            .await
+            .unwrap();
+        // Only when the thread is left is it given up.
+        actions.send(Action::Open(None)).unwrap();
+        assert_eq!(
+            said_of_status(&mut server, &mut all).await,
+            "gave up /made/up"
+        );
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
+}

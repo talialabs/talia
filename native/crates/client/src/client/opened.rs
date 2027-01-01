@@ -233,6 +233,10 @@ impl Worker {
             })
             .collect();
         let front = self.front.as_ref().and_then(|id| all.remove(id));
+        let folders: HashMap<String, Changes> = { self.checkouts.iter() }
+            .filter(|checkout| self.folders.contains(&checkout.cwd))
+            .filter_map(|checkout| Some((checkout.cwd.clone(), checkout.changes()?)))
+            .collect();
         let ahead = { self.threads.iter() }.filter(|one| !self.is_shown(one.fold.id()));
         let brought = Brought {
             all: self.brought,
@@ -250,6 +254,9 @@ impl Worker {
             view.thread = thread;
             view.changes = changes;
             view.details = details;
+            if *view.folders != folders {
+                view.folders = Arc::new(folders);
+            }
             if !(all.is_empty() && view.beside.is_empty()) {
                 view.beside = Arc::new(all);
             }
@@ -352,12 +359,17 @@ impl Worker {
         Ok(())
     }
 
-    /// Follows the checkouts of the threads, each folder once. Nothing happens while they stay the
-    /// same.
+    /// Follows the checkouts of the threads and the folders on the screen, each folder once.
+    /// Nothing happens while they stay the same.
     pub(super) async fn subscribe_vcs(&mut self, link: &mut Link) -> Result<(), Ended> {
         let mut wanted: Vec<String> = Vec::new();
         for one in { self.threads.iter() }.filter(|one| self.is_shown(one.fold.id())) {
             wanted.extend({ self.cwd_of(one.fold.id()) }.filter(|cwd| !wanted.contains(cwd)));
+        }
+        for cwd in &self.folders {
+            if !cwd.is_empty() && !wanted.contains(cwd) {
+                wanted.push(cwd.clone());
+            }
         }
         let gone = |one: &mut Checkout| !wanted.contains(&one.cwd);
         let gone: Vec<Checkout> = self.checkouts.extract_if(.., gone).collect();

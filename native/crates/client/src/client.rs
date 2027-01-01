@@ -132,6 +132,9 @@ pub enum Action {
     Open(Option<String>),
     /// All threads that are on the screen: they are followed too, in [`View::beside`].
     OnScreen(Vec<String>),
+    /// All folders on the screen that are no thread's yet, those of the pages of new threads:
+    /// their checkouts are followed too, each folder once, in [`View::folders`].
+    Folders(Vec<String>),
     /// Threads that may be opened next: they are loaded, and followed in [`View::beside`] until
     /// they are named no longer. Their folders are not.
     Ahead(Vec<String>),
@@ -452,6 +455,9 @@ pub struct View {
     /// The server has said that the open thread's folder is in no repository. False while that is
     /// not known.
     pub no_repository: bool,
+    /// The lines changed in the folders of [`Action::Folders`], by folder, as far as they are
+    /// known and each is a repository.
+    pub folders: Arc<HashMap<String, Changes>>,
     /// The project action that was run last, and what its terminal shows.
     pub run: Option<Arc<RunView>>,
     /// Of the rows that are open, by item.
@@ -610,6 +616,7 @@ impl Client {
             beside: Arc::default(),
             changes: None,
             no_repository: false,
+            folders: Arc::default(),
             run: None,
             details: Arc::default(),
             catalog: Arc::default(),
@@ -632,6 +639,7 @@ impl Client {
             front: None,
             watched: Vec::new(),
             ahead: Vec::new(),
+            folders: Vec::new(),
             asked_ahead: HashSet::new(),
             brought: 0,
             threads: Vec::new(),
@@ -799,12 +807,14 @@ struct Worker {
     watched: Vec<String>,
     /// Those that may be opened next.
     ahead: Vec<String>,
+    /// The folders followed for their own sake ([`Action::Folders`]).
+    folders: Vec<String>,
     /// What was asked for them on this socket.
     asked_ahead: HashSet<RequestId>,
     /// How many bytes came for it, on any.
     brought: u64,
     threads: Vec<Opened>,
-    /// The folders of the threads that are followed.
+    /// The folders of the threads that are followed, and those of `folders`.
     checkouts: Vec<Checkout>,
     /// What the diff of each folder came to last: one that is followed again begins with it.
     counted: HashMap<String, Preview>,
@@ -1010,6 +1020,7 @@ impl Worker {
                         self.watch(threads);
                         self.show_kept_threads().await;
                     }
+                    Action::Folders(folders) => self.folders = folders,
                     Action::Ahead(threads) => {
                         self.load_ahead(threads);
                         self.show_kept_threads().await;
@@ -1122,6 +1133,7 @@ impl Worker {
                         self.watch(threads);
                         self.show_kept_threads().await;
                     }
+                    Action::Folders(folders) => self.folders = folders,
                     Action::Ahead(threads) => {
                         self.load_ahead(threads);
                         self.show_kept_threads().await;

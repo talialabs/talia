@@ -59,6 +59,12 @@ impl Worker {
                 self.subscribe_threads(link).await?;
                 self.subscribe_vcs(link).await
             }
+            Action::Folders(folders) => {
+                self.folders = folders;
+                // Also where a thread has it followed already, and nothing new is asked.
+                self.publish_threads();
+                self.subscribe_vcs(link).await
+            }
             Action::Ahead(threads) => {
                 for request in self.load_ahead(threads) {
                     link.interrupt(request).await?;

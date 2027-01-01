@@ -34,10 +34,10 @@ use talia_native_client::unsent::{Message, New, Unsent};
 use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
-use super::Main;
 use super::notices::Notice;
 use super::spread::Route;
 use super::ways::Then;
+use super::{App, Main};
 use crate::field::Chosen;
 
 #[derive(Default)]
@@ -148,6 +148,23 @@ pub struct Draft {
     begun: u64,
     /// What was last asked of its folder, if anything.
     read_for: Option<Read>,
+    /// The folder and the branch that the status of it last said.
+    heard: Option<(String, Option<String>)>,
+}
+
+impl App {
+    /// Tells every server the folders of the new threads whose pages are on the window, none
+    /// where its screen is not. Looked at after each turn of the app: a new thread is begun,
+    /// sent, moved and closed in many ways.
+    pub(crate) fn follow_new_folders(&mut self) {
+        for main in self.each_on_window_mut() {
+            let folders = main.shown_new_folders();
+            main.tell_new_folders(folders);
+        }
+        for (_, main) in self.machines.parked_mut().filter(|(_, main)| main.aside) {
+            main.tell_new_folders(Vec::new());
+        }
+    }
 }
 
 /// What the answers about the folder of a new thread are answers to: it is asked again once this is
@@ -419,6 +436,49 @@ impl Main {
             .filter(|draft| !matches!(draft.stage, Stage::Sending(_)))
     }
 
+    /// The row of the pane's thread, while that is one that was written here: a new thread, until
+    /// the list has it and the server has said that it was started.
+    pub(super) fn written_row(&self) -> Option<&ThreadRow> {
+        let row = self.thread_row()?;
+        self.threads.find(&row.id).map(|_| row)
+    }
+
+    /// The folders of the new threads that a pane shows, which have no thread on the server whose
+    /// folder is followed. Not those that get no Git.
+    fn shown_new_folders(&mut self) -> Vec<String> {
+        let shown = self.of_all_panes(|main| {
+            let draft = main.threads.find(main.thread_id()?)?;
+            (!main.git_is_not_ours()).then(|| draft.row.cwd.clone())
+        });
+        let mut folders = Vec::new();
+        for folder in shown.into_iter().flatten() {
+            if !folder.is_empty() && !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        }
+        folders
+    }
+
+    /// Before the server hears which thread is open now: a folder that a new thread has come to
+    /// show is followed first, so that one it has from the thread before is not given up and asked
+    /// again. Nothing is given up here; that comes after, with [`App::follow_new_folders`].
+    pub(super) fn add_new_folders(&mut self) {
+        let mut folders = self.new_folders.clone();
+        for folder in self.shown_new_folders() {
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        }
+        self.tell_new_folders(folders);
+    }
+
+    fn tell_new_folders(&mut self, folders: Vec<String>) {
+        if self.new_folders != folders {
+            self.new_folders.clone_from(&folders);
+            self.act(Action::Folders(folders));
+        }
+    }
+
     /// The draft of a thread that is being started, while the list does not have it.
     pub(super) fn starting(&self, id: &str) -> Option<&Draft> {
         let draft = self.threads.starting(id)?;
@@ -664,6 +724,7 @@ impl Main {
                 route: Route::default(),
                 begun: self.next_begun(),
                 read_for: None,
+                heard: None,
             };
             draft.aim(
                 &project,
@@ -803,6 +864,7 @@ impl Main {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             return;
         }
+        self.hear_branches();
         let due: Vec<String> = { self.threads.drafts.iter() }
             .filter(|draft| draft.stage != Stage::Started)
             .filter(|draft| draft.read_for.as_ref() != Some(&self.folder_read(draft)))
@@ -810,6 +872,32 @@ impl Main {
             .collect();
         for id in due {
             self.ask_refs(&id);
+        }
+    }
+
+    /// Another branch is checked out in the followed folder of a new thread, or it has become a
+    /// repository: its refs, which say what it starts from, are asked anew.
+    fn hear_branches(&mut self) {
+        for draft in &mut self.threads.drafts {
+            // One that is sent starts from what it was sent with.
+            if !matches!(draft.stage, Stage::Writing | Stage::Asked(_)) {
+                continue;
+            }
+            let Some(changes) = self.view.folders.get(draft.folder()) else {
+                continue;
+            };
+            let heard = (changes.cwd.clone(), changes.branch.clone());
+            if draft.heard.as_ref() == Some(&heard) {
+                continue;
+            }
+            draft.heard = Some(heard);
+            let differs = draft.refs.as_ref().is_some_and(|refs| {
+                let current = refs.current().map(|one| one.name.as_str());
+                !refs.is_repo || current != changes.branch.as_deref()
+            });
+            if differs {
+                draft.read_for = None;
+            }
         }
     }
 
@@ -1339,6 +1427,7 @@ impl Main {
             route: Route::default(),
             begun: new.begun,
             read_for: None,
+            heard: None,
         };
         let group = new.group.clone().map(Member::drafted);
         draft.row.group = group.map(Arc::new);
