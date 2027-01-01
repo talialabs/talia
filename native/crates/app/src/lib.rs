@@ -1279,6 +1279,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(connect_setup_view::dialog(app, dark));
     questions.extend(connect_requests_view::question(app, dark));
     questions.extend(environments::removing(app, look));
+    questions.extend(environments::switching_off(app, look));
+    questions.extend(routes_view::removing(app, look));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let removing = subject

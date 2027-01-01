@@ -39,17 +39,36 @@ use tokio_util::sync::CancellationToken;
 pub const DAY: i64 = 86_400_000;
 
 /// Moves when a test says so. A pause of up to a second is over at once.
-pub struct Still(watch::Sender<i64>);
+pub struct Still {
+    now: watch::Sender<i64>,
+    /// Every longer pause that was begun.
+    begun: watch::Sender<Vec<Duration>>,
+}
 
 impl Still {
+    fn at(now: i64) -> Self {
+        Self {
+            now: watch::Sender::new(now),
+            begun: watch::Sender::default(),
+        }
+    }
+
+    /// Until a pause of `length` has been begun for the `times`th time: what `pass` is to end has
+    /// to wait by then.
+    pub async fn begun(&self, length: Duration, times: usize) {
+        let mut begun = self.begun.subscribe();
+        let enough = |all: &Vec<Duration>| all.iter().filter(|of| **of == length).count() >= times;
+        begun.wait_for(enough).await.expect("the clock is here");
+    }
+
     pub fn pass(&self, millis: i64) {
-        self.0.send_modify(|now| *now += millis);
+        self.now.send_modify(|now| *now += millis);
     }
 }
 
 impl Clock for Still {
     fn now_millis(&self) -> i64 {
-        *self.0.borrow()
+        *self.now.borrow()
     }
     fn monotonic(&self) -> Duration {
         Duration::from_millis(u64::try_from(self.now_millis()).unwrap())
@@ -59,7 +78,8 @@ impl Clock for Still {
             return Box::pin(std::future::ready(()));
         }
         let end = self.now_millis() + i64::try_from(duration.as_millis()).unwrap();
-        let mut now = self.0.subscribe();
+        let mut now = self.now.subscribe();
+        self.begun.send_modify(|all| all.push(duration));
         Box::pin(async move {
             // The clock outlives whoever waits for it.
             let _ = now.wait_for(|now| *now >= end).await;
@@ -305,7 +325,7 @@ pub async fn ask(
 impl Side {
     pub async fn start(name: &'static str) -> Self {
         let dir = Arc::new(tempfile::tempdir().unwrap());
-        let clock = Arc::new(Still(watch::Sender::new(1_767_323_045_678)));
+        let clock = Arc::new(Still::at(1_767_323_045_678));
         let (mut side, pairing) = Self::with(name, 0, clock, dir).await;
         let url = pairing.pairing_url("http://localhost:1").await.unwrap();
         let code = url.split_once("#token=").unwrap().1;

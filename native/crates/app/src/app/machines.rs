@@ -15,12 +15,13 @@ use talia_native_client::connect::Heard;
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
+use talia_native_client::ssh::over_ssh;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Opened, Session, Store};
 
 use super::server_ways::Ways;
-use super::unwritten::{Change, Gone, Taken, save_in};
+use super::unwritten::{Change, Gone, Taken, Unnamed, same_place, save_in};
 use super::{App, Main, Pairing, Phase, Screen, Server, pull_sharing};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -143,6 +144,15 @@ impl Goes {
     }
 }
 
+/// What came of a session that was taken to the store.
+struct Written {
+    saved: std::io::Result<Option<Unnamed>>,
+    /// Switching the server on, where it is saved.
+    on: std::io::Result<()>,
+    /// Naming the one that is shown as the current one again, where it is saved.
+    shown: std::io::Result<()>,
+}
+
 /// Saves a session, and `shown` is the current one again.
 fn write(
     store: &Store,
@@ -151,16 +161,26 @@ fn write(
     turns_on: bool,
     shown: Option<&str>,
     taken: &Taken,
-) -> std::io::Result<()> {
-    save_in(store, session, gone)?;
-    taken.note(true);
-    if turns_on {
-        store.switch_off(&session.environment_id, false)?;
+) -> Written {
+    let saved = save_in(store, session, gone);
+    taken.note(saved.is_ok());
+    let on = match saved.is_ok() && turns_on {
+        true => switch_on(store, &session.environment_id),
+        false => Ok(()),
+    };
+    let shown = match shown.filter(|_| saved.is_ok()) {
+        Some(shown) => store.choose(shown).map(drop),
+        None => Ok(()),
+    };
+    Written { saved, on, shown }
+}
+
+/// Switches a server on that was just paired. One that is not switched off needs nothing.
+pub(super) fn switch_on(store: &Store, id: &str) -> std::io::Result<()> {
+    match store.switch_off(id, false) {
+        Err(error) if store.switched_off().contains(id) => Err(error),
+        _ => Ok(()),
     }
-    if let Some(shown) = shown {
-        store.choose(shown)?;
-    }
-    Ok(())
 }
 
 pub(super) struct Unkept {
@@ -300,6 +320,17 @@ impl State {
     pub(crate) fn save_again_words(&self) -> (&'static str, bool) {
         let saving = self.unsaved() && self.still_held().all(|held| held.again);
         (if saving { "Saving…" } else { "Save again" }, saving)
+    }
+
+    /// Whether a way over SSH to this server is held or on its way to the store, other than `but`:
+    /// how to get there stays noted for it.
+    pub(super) fn awaits_ssh(&self, id: &str, but: Option<&str>) -> bool {
+        let held = self.still_held().map(|held| &held.session);
+        let held = held.filter(|session| session.environment_id == id);
+        let waits = { self.unwritten.iter() }.filter_map(|change| change.writes(id));
+        { held.map(|session| session.origin.as_str()) }
+            .chain(waits.map(|(way, _)| way))
+            .any(|way| over_ssh(way) && Some(way) != but)
     }
 
     /// The press of "Save again" does not count any more for what is held for this way.
@@ -1045,15 +1076,21 @@ impl App {
                 let shown = shown.as_deref();
                 write(store, &session, &instead, turns_on.is_some(), shown, &taken)
             },
-            move |app, kept, _| {
+            move |app, Written { saved, on, shown }, _| {
                 // Also where it is held from now on: it is the newest at its address.
                 app.newer_one_has(&id, &way);
-                if kept.is_ok() && app.machines.on_again.get(&id).copied() == turns_on {
+                if saved.is_ok()
+                    && on.is_ok()
+                    && app.machines.on_again.get(&id).copied() == turns_on
+                {
                     app.machines.on_again.remove(&id);
                 }
+                let unnamed = saved.as_ref().is_ok_and(Option::is_some);
+                let stays =
+                    { saved.as_ref().ok() }.and_then(|unnamed| unnamed.as_ref()?.stays.clone());
                 // Not where a later one comes instead of it.
                 let mut later = app.machines.unwritten.iter();
-                if let Err(error) = kept
+                if let Err(error) = saved
                     && !later.any(|change| change.comes_instead(&id, &held.origin))
                 {
                     // The pairing screen says it by itself, for as long as it is so.
@@ -1077,9 +1114,46 @@ impl App {
                 }
                 app.read_machines();
                 app.save_asked_again();
+                app.say_half_written(&id, on, shown);
+                if unnamed {
+                    app.say_unnamed(&id, stays.as_deref());
+                }
                 app.ssh_many_next();
             },
         );
+    }
+
+    /// The session is saved, and what belongs to it is not: that is no reason to pair again.
+    fn say_half_written(&mut self, id: &str, on: std::io::Result<()>, shown: std::io::Result<()>) {
+        let Some(label) = self.name_of(id) else {
+            return;
+        };
+        if let Err(error) = shown {
+            let title = format!("The next start may show “{label}” first");
+            self.notify_shown(Notice::warning(title).text(error.to_string()));
+        }
+        // It is on until then ([`State::on_again`]).
+        if let Err(error) = on {
+            let title = format!("“{label}” will be switched off at the next start");
+            self.notify_shown(Notice::warning(title).text(error.to_string()));
+        }
+    }
+
+    /// A route over SSH was added while the question stood, which so did not name it.
+    fn say_unnamed(&mut self, id: &str, stays: Option<&str>) {
+        let Some(label) = self.name_of(id) else {
+            return;
+        };
+        let mut words =
+            "Another one was added meanwhile. The one saved now took its place".to_owned();
+        if let Some(way) = stays {
+            words = format!(
+                "{words}, and {} stays",
+                ssh_view::name_of_way(way).unwrap_or(way)
+            );
+        }
+        let title = format!("“{label}” keeps one route over SSH");
+        self.notify_shown(Notice::info(title).text(format!("{words}.")));
     }
 
     /// Every one that waits for it.
@@ -1128,16 +1202,16 @@ impl App {
             let shown = shown.clone().filter(|id| *id != session.environment_id);
             let work = move |store: &Store| {
                 if own.iter().any(Taken::is) {
-                    return Ok(());
+                    return;
                 }
                 let gone = gone
                     .into_iter()
                     .filter(|(_, newer)| !newer.iter().any(Taken::is));
                 let gone = gone.map(|(way, _)| way).collect();
                 let (shown, taken) = (shown.as_deref(), Taken::default());
-                write(store, &session, &gone, turns_on, shown, &taken)
+                let _ = write(store, &session, &gone, turns_on, shown, &taken);
             };
-            self.keep(None, work, |_, _, _| ());
+            self.keep(None, work, |_, (), _| ());
         }
     }
 
@@ -1152,12 +1226,12 @@ impl App {
 
     /// The one rule for what is held, whoever wrote the newer token: an older one for the same way
     /// goes, and none for another way of that server takes its place any more. That was said of what
-    /// was there before.
+    /// was there before. Of two ways over SSH the newer stays, as a server has one.
     fn newer_one_has(&mut self, id: &str, way: &str) {
-        self.let_go_unkept(|held| held.environment_id == id && held.origin == way);
+        self.let_go_unkept(|held| held.environment_id == id && same_place(&held.origin, way));
         for held in &mut self.machines.unkept {
             if held.session.environment_id == id {
-                held.gone.retain(|gone| gone != way);
+                held.gone.retain(|gone| !same_place(gone, way));
             }
         }
     }
@@ -1753,6 +1827,7 @@ impl Main {
         self.started = old.started;
         self.take_over_reports(old.report_box);
         self.on_its_way = old.on_its_way;
+        self.no_retry_sets_access();
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
@@ -1947,6 +2022,7 @@ mod tests {
             attachments: Vec::new(),
             editable: true,
             held: false,
+            joins: None,
         };
         thread.queued = vec![queued].into();
         let id = thread.id.clone();

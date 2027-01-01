@@ -533,7 +533,7 @@ impl<'a> Detached<'a> {
     }
 
     pub fn has_handed_over(&self) -> Result<bool, Refused> {
-        Ok(self.lock_file()?.is_none())
+        Ok(self.lock_file()?.map(Turn).is_none())
     }
 
     /// What it has written to its output since it was started.
@@ -575,6 +575,17 @@ fn lock(base_dir: &Path) -> Result<Option<std::fs::File>, Refused> {
         locked => locked
             .map(|()| Some(file))
             .map_err(|error| failed(error.into())),
+    }
+}
+
+/// The [`lock`] of one that hands it to nobody. It lets go by hand: a program that
+/// is started just now has a copy of the file for a moment, and with it the lock,
+/// and the next one would be told that another update is at work.
+struct Turn(std::fs::File);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(&self.0, rustix::fs::FlockOperation::Unlock);
     }
 }
 
@@ -651,7 +662,7 @@ fn close(base_dir: &Path, mut record: Record, why: &str) -> Result<(), Refused> 
 pub(crate) async fn finish_left(base_dir: &Path, around: &Around) -> Result<String, Refused> {
     const NOTHING: &str = "There is nothing to finish.\n";
     // Until the end of this program.
-    let Some(_lock) = lock(base_dir)? else {
+    let Some(_lock) = lock(base_dir)?.map(Turn) else {
         return Ok(NOTHING.to_owned());
     };
     let record = journal::read(&journal::path(base_dir));
@@ -752,7 +763,7 @@ async fn take(ask: &TakeOver, base_dir: &Path, around: &Around) -> Result<String
     // Until the end of this program.
     let _lock = loop {
         match lock(base_dir) {
-            Ok(Some(lock)) => break lock,
+            Ok(Some(lock)) => break Turn(lock),
             Ok(None) if left > 0 => left -= 1,
             // What is installed may be what that one looks after.
             Ok(None) => {
@@ -934,6 +945,18 @@ async fn prepared(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_of_the_lock_keeps_nobody_out_once_it_is_let_go() {
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(server::state(data.path()).path()).unwrap();
+        let turn = Turn(lock(data.path()).unwrap().unwrap());
+        // As a program has it that is started meanwhile.
+        let _copy = turn.0.try_clone().unwrap();
+        assert!(lock(data.path()).unwrap().is_none());
+        drop(turn);
+        assert!(lock(data.path()).unwrap().is_some());
+    }
 
     fn words(text: &str) -> Vec<String> {
         text.split_whitespace().map(str::to_owned).collect()

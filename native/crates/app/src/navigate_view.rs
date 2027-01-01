@@ -235,7 +235,7 @@ fn to_end(look: &Look, main: &Main, higher: f32) -> El {
         Some(_) => format!("{words} · Provider error"),
         None => words,
     };
-    let queued = main.thread().map_or(0, |thread| thread.queued.len());
+    let queued = main.waiting_queue().len();
     let button = row()
         .key("to-end")
         .role("button")
