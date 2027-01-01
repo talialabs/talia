@@ -1893,7 +1893,7 @@ fn what_is_open_when_the_right_is_denied_goes_and_sends_nothing() {
     assert!(runtime.find("usage-remove").is_none());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.remove_usage_source(10.0, 0.4);
+        main.remove_usage_source();
     });
     assert_eq!(actions(&runtime).len(), count);
 
