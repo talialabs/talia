@@ -177,6 +177,23 @@ pub(crate) fn key(app: &mut App, dark: bool) {
     main.open_key_form(Provider::Xai, false);
 }
 
+/// The question before a saved key goes.
+pub(crate) fn key_goes(app: &mut App, dark: bool) {
+    settings(app, dark);
+    if let Some(main) = app.main_mut() {
+        usage_scenes::session(main);
+        main.open_key_form(Provider::Xai, true);
+    }
+}
+
+/// The question before a model's file is deleted.
+pub(crate) fn model_goes(app: &mut App, dark: bool) {
+    models(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.confirm_delete_model(Some("small".to_owned()));
+    }
+}
+
 /// The comment of a quote while it is dictated.
 pub(crate) fn comment(app: &mut App, dark: bool) {
     crate::quotes_scenes::comment(app, dark);

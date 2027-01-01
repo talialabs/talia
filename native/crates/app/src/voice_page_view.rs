@@ -5,7 +5,7 @@
 //! keys is drawn from its screen, and what is pressed there is done there (`own_machine`).
 
 use rune::{El, col, icon, row, text};
-use rune_kit::{Dialog, SelectOption};
+use rune_kit::SelectOption;
 use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
 use talia_native_client::preferences::LIVE_WORDS;
@@ -18,8 +18,9 @@ use crate::look::{Look, SMALL, TINY};
 use crate::pane_view::own_machine;
 use crate::preferences_view::around;
 use crate::settings_page::{app_select, card, outlined, setting};
+use crate::sign_in_view::asks;
 use crate::{
-    icons, raw_audio_view, speech_models_view, voice_device_view, voice_engines_view,
+    icons, keys, raw_audio_view, speech_models_view, voice_device_view, voice_engines_view,
     voice_keys_view, voice_mic_view, voice_words_view,
 };
 
@@ -506,36 +507,12 @@ fn consent(look: &Look, environment: &str, provider: Provider, layers: &mut Vec<
     let name = provider.label();
     let way = Way::Cloud(provider);
     let what = voice_keys_view::disclosure(provider, environment);
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .key("voice-cancel")
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_voice(None);
-            }
-        });
+    let no: (&str, fn(&mut Main)) = ("voice-cancel", |main| main.confirm_voice(None));
     // Done at the server that asks, which is the one the sound goes to.
-    let consent = Button::new(format!("Use {name}"))
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .build(look.paint())
-        .key("voice-use")
-        .on_press(move |app: &mut App| {
-            app.choose_voice(Chosen::Way(way));
-        });
-    let footer = row().gap(8.0).justify_end().child(cancel).child(consent);
-    Dialog::new("voice-consent", format!("Use {name} for dictation?"))
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_voice(None);
-            }
-        })
-        .footer(footer)
-        .build(&look.kit, layers);
+    let yes = keys::act("voice-use", &format!("Use {name}"), move |app, _| {
+        app.choose_voice(Chosen::Way(way));
+    });
+    let title = format!("Use {name} for dictation?");
+    let question = asks("voice-consent", &title, no).words(what).act(yes);
+    layers.push(question.build(look.paint()));
 }

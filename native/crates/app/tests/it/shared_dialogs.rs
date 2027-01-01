@@ -69,6 +69,15 @@ fn a_press_beside_loses_nothing_that_was_typed() {
     );
 
     crate::still::forget();
+    let mut runtime = scene("voice-key");
+    runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    press_beside(&mut runtime);
+    assert!(
+        seen(&runtime, "voice-key").is_some(),
+        "the provider's key is lost"
+    );
+
+    crate::still::forget();
     let mut runtime = scene("usage-source-add");
     crate::providers::type_in(&mut runtime, "usage-key", "a");
     press_beside(&mut runtime);
@@ -237,6 +246,22 @@ fn the_details_of_a_model_open_with_the_keyboard_at_their_cross() {
     assert!(seen(&runtime, "usage-prices").is_none());
 }
 
+/// What sends something to a company or deletes it opens with the keyboard at "Cancel".
+#[test]
+fn a_question_about_the_voice_begins_at_no() {
+    for (name, no) in [
+        ("voice-consent", "voice-cancel"),
+        ("voice-key-remove", "voice-key-cancel"),
+        ("speech-model-delete", "model-keep"),
+        ("reader-consent", "reader-cancel"),
+        ("reader-timing-delete", "reader-timing-keep"),
+    ] {
+        crate::still::forget();
+        let runtime = scene(name);
+        assert!(has_the_keyboard(&runtime, no), "{name}");
+    }
+}
+
 /// A question is left with a button or Escape alone.
 #[test]
 fn a_press_beside_a_question_does_nothing() {
@@ -245,6 +270,11 @@ fn a_press_beside_a_question_does_nothing() {
         ("usage-credit", "reset-credit"),
         ("scheduled-delete", "delete-task"),
         ("terminal-close", "terminal-close"),
+        ("voice-consent", "voice-consent"),
+        ("voice-key-remove", "voice-key"),
+        ("speech-model-delete", "model-delete-question"),
+        ("reader-consent", "reader-consent"),
+        ("reader-timing-delete", "reader-timing-question"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -424,6 +454,36 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "terminal-close",
             "terminal-close",
             ["close-cancel", "close-confirm"],
+        ),
+        (
+            "voice-consent",
+            "voice-consent",
+            ["voice-cancel", "voice-use"],
+        ),
+        (
+            "voice-key",
+            "voice-key",
+            ["voice-key-cancel", "voice-key-save"],
+        ),
+        (
+            "voice-key-remove",
+            "voice-key",
+            ["voice-key-cancel", "voice-key-save"],
+        ),
+        (
+            "speech-model-delete",
+            "model-delete-question",
+            ["model-keep", "model-delete-yes"],
+        ),
+        (
+            "reader-consent",
+            "reader-consent",
+            ["reader-cancel", "reader-use"],
+        ),
+        (
+            "reader-timing-delete",
+            "reader-timing-question",
+            ["reader-timing-keep", "reader-timing-remove"],
         ),
         (
             "appearance-package-remove",
