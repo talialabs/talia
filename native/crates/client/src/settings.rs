@@ -7,6 +7,7 @@ use std::io;
 use serde_json::{Map, Value, json};
 
 use crate::catalog::{self, Catalog};
+use crate::own_words;
 use crate::store::Store;
 use crate::wire::{ModelSelection, OptionValue};
 
@@ -147,6 +148,9 @@ impl Machine {
     }
 }
 
+/// The parts of it in which the server says what is wrong.
+const WORDED: [&str; 2] = ["providers", "usageLimitSources"];
+
 /// The server's configuration as last heard.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Config {
@@ -158,7 +162,12 @@ impl Config {
     pub fn apply(&mut self, event: &Value) -> bool {
         let (part, new) = match event["type"].as_str() {
             Some("snapshot") => {
-                let new = event["config"].clone();
+                let mut new = event["config"].clone();
+                for part in WORDED {
+                    if let Some(part) = new.get_mut(part) {
+                        own_words::rename_in(part);
+                    }
+                }
                 let changed = self.value != new;
                 self.value = new;
                 return changed;
@@ -175,7 +184,11 @@ impl Config {
             Some("hostPressureUpdated") => ("hostPressure", &event["payload"]),
             _ => return false,
         };
-        self.set(part, new.clone())
+        let new = match WORDED.contains(&part) {
+            true => own_words::renamed(new),
+            false => new.clone(),
+        };
+        self.set(part, new)
     }
 
     /// The settings of the answer of [`UPDATE`].

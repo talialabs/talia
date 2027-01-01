@@ -8,6 +8,7 @@ mod certificates;
 mod defaults;
 mod made_up_people;
 mod names;
+mod own_words;
 mod painted_over;
 #[path = "../../../../native/crates/app/tests/it/parts_only.rs"]
 mod parts_only;
