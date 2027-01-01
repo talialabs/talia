@@ -622,12 +622,12 @@ impl Account<'_> {
     }
 }
 
-/// What is said before signing out.
+/// What is asked before signing out, and what it does.
 #[must_use]
-pub fn sign_out_question(provider: &str, environment: &str) -> String {
-    format!(
-        "Sign out of {provider} on {environment}? This stops running threads that share this \
-         sign-in. Thread history is kept."
+pub fn sign_out_question(provider: &str, environment: &str) -> (String, &'static str) {
+    (
+        format!("Sign out of {provider} on {environment}?"),
+        "This stops running threads that share this sign-in. Thread history is kept.",
     )
 }
 

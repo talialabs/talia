@@ -226,6 +226,9 @@ these forms:
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
   lowers the numbers, and `--sum` says what is left. It follows by area.
+- In the app some 25 forms are drawn by `over_window` and its two sisters (`sign_in_view.rs`), which
+  is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
+  question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A dialog that is only read says
@@ -258,8 +261,10 @@ these forms:
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
-  leave it going on behind, or do nothing until it is over (then `Question::held`, which dims "Cancel"). An error comes into sight where the window
-  is low. `Dialog::plain` is a body with its own room and scrolling,
+  leave it going on behind, or do nothing until it is over (then `Question::held`, which dims
+  "Cancel"). An error comes into sight where the window is low. `Dialog::plain` is a body with its own
+  room and scrolling. Page Up and Page Down move the innermost around the keyboard that goes on that
+  way: a list in a form first, then the form.
   `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
   heading, in the middle of its first line.
 - The body and the foot have keys of their own, so that words or an error that come while it is open
