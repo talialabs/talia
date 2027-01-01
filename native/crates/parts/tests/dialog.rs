@@ -136,11 +136,15 @@ fn shown(page: &Page) -> El {
             .act(act.variant(Variant::Destructive))
             .build(paint(&page.kit));
     }
-    if page.story == "dialog-own-long" {
+    if page.story.starts_with("dialog-own-long") {
         let own = col().key("own").scroll(ScrollSpec {
             stick_bottom: false,
         });
         let own = own.child(el().key("all").h(900.0));
+        let dialog = match page.story {
+            "dialog-own-long-words" => dialog.words("It is called this everywhere."),
+            _ => dialog,
+        };
         return dialog.plain(own, "own").build(paint(&page.kit));
     }
     if page.story == "dialog-list" {
@@ -559,6 +563,33 @@ fn a_body_of_its_own_does_not_push_against_the_heading_when_it_is_long() {
         let own = rect(&runtime, "own");
         assert_eq!(own[1], top + 1.0 + under, "in a window {high} high");
         assert!(own[1] + own[3] <= high, "it ends in the window");
+    }
+}
+
+/// The words under the heading are all there, with the air under them, also when the body is long.
+#[test]
+fn a_long_body_of_its_own_does_not_cut_the_words_under_the_heading() {
+    let over = |high: f32| {
+        let mut runtime = window("dialog-own-long-words", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let own = rect(&runtime, "own");
+        assert!(
+            own[3] > 0.0,
+            "something of it is seen in a window {high} high"
+        );
+        assert!(own[1] + own[3] <= high, "it ends in the window");
+        own[1] - rect(&runtime, "card")[1]
+    };
+    let words = values::DIALOG_GAP + values::DIALOG_WORDS_LINE;
+    let heading = values::DIALOG_PAD + values::DIALOG_TITLE_LINE;
+    let under = heading + words + values::DIALOG_UNDER + values::DIALOG_OVER;
+    for high in [1200.0, 600.0, 320.0, 240.0] {
+        let over = over(high);
+        assert!(
+            (over - 1.0 - under).abs() < 0.5,
+            "{over} in a window {high} high"
+        );
     }
 }
 

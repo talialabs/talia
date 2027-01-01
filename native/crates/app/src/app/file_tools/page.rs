@@ -578,8 +578,9 @@ mod tests {
         fn links(&self) -> Vec<String> {
             Vec::new()
         }
+        /// It takes the keyboard, as the one of Linux does.
         fn draw(&self, place: rune::El) -> rune::El {
-            place
+            place.focusable(true)
         }
     }
 
@@ -748,10 +749,8 @@ mod tests {
             .expect("the scene");
         draw(&mut runtime.state);
         let main = runtime.state.main_mut().expect("the main screen");
-        let engine = Scripted::default();
-        engine.5.borrow_mut().0 = Some(Tabs::Run);
         main.close_file_page();
-        main.set_web_engine(Some(Rc::new(engine)), None);
+        main.set_web_engine(Some(Rc::new(MadeUp(Rc::default()))), None);
         main.sync_file_page();
         run(main, "http://127.0.0.1:1/a/index.html", None);
         runtime.update(|_, _| ());
@@ -763,6 +762,7 @@ mod tests {
         };
         runtime.update(|_, tx| tx.blur());
         runtime.frame(0.016);
+        assert!(runtime.find(crate::web_engine::KEY).is_some());
         assert!(!is_in_words(&mut runtime));
         runtime.update(|app, tx| {
             let main = app.main().expect("the main screen");

@@ -71,9 +71,15 @@ What gives access, and how it is kept in:
   password, and Return would send it. An element of its own has it until the next press, Tab or
   Escape, or until no key has come for 5 seconds (`State::strays`). Only a key like Tab lets another
   control have it: a key can come before the window is drawn without the question, and a field that is
-  switched on again takes the keyboard by itself.
+  switched on again takes the keyboard by itself. When nothing was typed yet, the keyboard goes back at
+  once: who begins to type just then writes into what had it before. Holding it back there too would
+  swallow the letters of everybody who had not begun to answer.
+- A question at the side is no dialog, so nothing gives the keyboard back: after its answer it is
+  nowhere, else it would go on to the next control, as the form's "Cancel" (`App::ssh_gives_back`).
 - What began the connection of the form is switched off while that is made. The keyboard is nowhere
-  then, as it would go on to "Close", and is back when the connection failed (`State::from`).
+  then, as it would go on to "Close", and is back when the connection failed (`State::from`), unless
+  something was typed meanwhile: that may be a password typed ahead, whose rest would be read there.
+  After a half typed answer it is back once the rest is over.
 - One connection is made for each machine at once, so a question that waits holds up no other.
 - There the server listens on `127.0.0.1` with the person's own umask; this app's folder and log
   (cut when over 1 MiB) are private. A process number is signalled only while its command line

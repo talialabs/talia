@@ -59,6 +59,9 @@ const SIGN: f32 = 8.0;
 /// How long an act stays dim that did not hear a press.
 const DIM: Duration = Duration::from_millis(150);
 
+/// How much sooner a body with its own room gives way than the heading.
+const BODY_FIRST: f32 = 10_000.0;
+
 /// The card and the ground behind it.
 struct Card {
     over: String,
@@ -182,7 +185,9 @@ impl Card {
                 gives_way(pad(head).pb(air), least + air)
             });
             let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
-            return [stays, Some(plain.shrink().min_h(0.0)), error];
+            // It gives way before what stays over it: a line under the heading is not cut through.
+            let plain = plain.shrink_by(BODY_FIRST).min_h(0.0);
+            return [stays, Some(plain), error];
         }
         let rest: Vec<El> = { std::mem::take(&mut self.body).into_iter() }
             .chain(error)
