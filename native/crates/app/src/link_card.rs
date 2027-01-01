@@ -147,7 +147,7 @@ fn pending(
             .child(
                 Button::new("Decline")
                     .variant(Variant::Ghost)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .disabled(card.busy)
                     .build(look.paint())
                     .on_press(still_where(in_pill, move |app: &mut App, _: &mut Tx| {
@@ -160,7 +160,7 @@ fn pending(
             .child(
                 Button::new(review)
                     .variant(Variant::Default)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .disabled(card.busy)
                     .build(look.paint())
                     .on_press(move |app: &mut App| app.review_link(&opening))
@@ -244,7 +244,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let drawn = shown.drawn();
     let send = Button::new(link)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(!shown.ready)
         .build(look.paint())
         .on_press(move |app: &mut App| app.answer_link(&drawn))

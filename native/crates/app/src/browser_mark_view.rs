@@ -18,7 +18,7 @@ pub(crate) const FIELD: &str = "browser-mark-comment";
 /// How wide the panel is where the page has the room, and how tall it is taken to be before it
 /// was laid out.
 const PANEL_WIDTH: f32 = 400.0;
-const PANEL_HEIGHT: f32 = 104.0;
+const PANEL_HEIGHT: f32 = 108.0;
 /// How much of the top of the room the row of tools takes: the panel stays below it.
 const TOOLS: f32 = 48.0;
 
@@ -325,7 +325,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
     let press = |words: &'static str, key: &'static str, variant, off: bool, send: bool| {
         Button::new(words)
             .variant(variant)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(off)
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -341,7 +341,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
     };
     let cancel = Button::new("Cancel")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             let now = app.time();

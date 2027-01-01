@@ -161,7 +161,7 @@ fn address(look: &Look, main: &Main, editor: &Editor, (now, withheld): (Millis, 
         .child(
             Button::new(copy)
                 .variant(Variant::Secondary)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(!copyable)
                 .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| {

@@ -25,7 +25,7 @@ pub fn toggle(look: &Look, main: &Main) -> Option<El> {
         .help("Adjust styles")
         .expanded(open)
         .focusable(true)
-        .size(28.0, 26.0)
+        .size(28.0, 28.0)
         .radius(7.0)
         .center()
         .fill(if open { look.hover } else { look.card })

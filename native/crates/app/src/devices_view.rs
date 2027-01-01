@@ -169,7 +169,7 @@ fn button(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(disabled)
         .build(look.paint())
         .on_press(move |app: &mut App| {

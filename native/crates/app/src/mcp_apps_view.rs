@@ -220,7 +220,7 @@ fn cloud_way(look: &Look, main: &Main) -> El {
             };
             let again = Button::new(label)
                 .variant(Variant::Outline)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(!ready)
                 .build(look.paint())
                 .on_press(|app: &mut App| {
@@ -330,7 +330,7 @@ fn text_button(
     row().key(format!("{key}-row")).child(
         Button::new(label)
             .variant(Variant::Ghost)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(press)
             .key(key.to_owned()),
@@ -396,7 +396,7 @@ fn main_action(look: &Look, app: &AgentApp, url: &str) -> El {
         .child(
             Button::new(&label)
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| hand_over(app, tx, &handover))
                 .key("hand-over"),

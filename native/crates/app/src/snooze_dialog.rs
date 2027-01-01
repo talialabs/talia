@@ -179,7 +179,7 @@ fn moment(look: &Look, server: &Arc<str>, form: &Form) -> El {
     let day = snooze::day_words((form.date.year(), form.date.month(), form.date.day()));
     let date = Button::new(day)
         .icon(&icons::CALENDAR_CLOCK)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .variant(Variant::Secondary)
         .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {

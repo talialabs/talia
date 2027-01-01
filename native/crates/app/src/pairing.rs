@@ -158,7 +158,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             .child(
                 Button::new(save_again)
                     .variant(Variant::Ghost)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .unavailable(saving)
                     .build(look.paint())
                     .on_press(|app: &mut App| app.save_again())
@@ -183,7 +183,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         };
         Button::new(words)
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(app.ssh.adding())
             .busy(asking)
             .build(look.paint())
@@ -249,7 +249,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             .children((cancel && connect_shown).then(|| {
                 Button::new("Cancel")
                     .variant(Variant::Ghost)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
                     .key("cancel-pairing")
@@ -301,7 +301,7 @@ fn account(look: &Look) -> El {
         .child(
             Button::new("Add Talia Connect")
                 .variant(Variant::Secondary)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| app.add_account_way(tx))
                 .key("add-route-of-account"),
@@ -329,7 +329,7 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
         .child(
             Button::new("Try again")
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| app.try_again(&again, tx))
                 .key("try-again"),
@@ -337,7 +337,7 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
         .child(
             Button::new("Remove from this device")
                 .variant(Variant::Ghost)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
                 .key("forget"),
@@ -350,7 +350,7 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
                 }
                 Button::new(format!("Open {}", machine.label))
                     .variant(Variant::Ghost)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&id, tx))
                     .key(format!("open:{}", machine.environment_id))
@@ -383,7 +383,7 @@ fn switch_on(look: &Look, id: &str, label: &str) -> El {
     let on = id.to_owned();
     Button::new(format!("Switch on {label}"))
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| app.switch_on(&on, tx))
         .key(format!("switch-on:{id}"))
@@ -449,7 +449,7 @@ fn replace(app: &App, dark: bool, (words, keep, yes): (String, &'static str, Str
         .child(
             Button::new(keep)
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(|app: &mut App| app.answer_replace(false))
                 .key("replace-cancel"),
@@ -457,7 +457,7 @@ fn replace(app: &App, dark: bool, (words, keep, yes): (String, &'static str, Str
         .child(
             Button::new(yes)
                 .variant(Variant::Ghost)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(|app: &mut App| app.answer_replace(true))
                 .key("replace-confirm"),

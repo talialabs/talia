@@ -258,7 +258,7 @@ fn apply_to(look: &Look, main: &Main, editor: &Editor, table: &Table, layer: &mu
     let bound = editor.bound(&table.targets);
     let trigger = Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(bound)
         .help("Apply to")
         .build(look.paint())
@@ -342,7 +342,7 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
                 "Save changes"
             })
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(!(failed || table.may_save))
             .busy(saving)
             .build(look.paint())

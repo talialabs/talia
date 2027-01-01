@@ -146,7 +146,7 @@ fn shown(look: &Look, open: &Dialog, server: &Arc<str>, link: &Secret) -> El {
     let (of, copied) = (Arc::clone(server), link.clone());
     let copy = Button::new(if open.copied() { "Copied" } else { "Copy" })
         .variant(Variant::Outline)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .label("Copy guest link")
         .on_press(move |_: &mut App, tx: &mut Tx| {
@@ -190,7 +190,7 @@ fn actions(look: &Look, main: &Main, open: &Dialog, server: &Arc<str>) -> Vec<El
         let of = Arc::clone(server);
         Button::new(words)
             .variant(variant)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(creating)
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -211,7 +211,7 @@ fn actions(look: &Look, main: &Main, open: &Dialog, server: &Arc<str>) -> Vec<El
         "Create link"
     })
     .variant(Variant::Default)
-    .size(Size::Xs)
+    .size(Size::Compact)
     .disabled(waits || !main.can_make_guest_link())
     .busy(creating)
     .build(look.paint())
@@ -330,7 +330,7 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
         let key = if send { "guest-send" } else { "guest-dismiss" };
         let button = Button::new(words)
             .variant(variant)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(!main.can_answer_guests())
             .busy(main.guest_busy(&message.id))
             .build(look.paint())

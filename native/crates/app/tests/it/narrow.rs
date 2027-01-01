@@ -2176,6 +2176,151 @@ fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
             &["pull-artifacts-previous", "pull-artifacts-next"],
         ),
         ("pulls-signed-out", "pull-tiles", &["pull-sign-in-settings"]),
+        ("access-mcp", "mcp-actions", &["mcp-close", "mcp-next"]),
+        (
+            "access-mcp-connect",
+            "mcp-actions",
+            &["mcp-back", "mcp-done"],
+        ),
+        ("access-mcp-connect", "primary", &["hand-over"]),
+        ("access-mcp-connect", "another-way-row", &["another-way"]),
+        ("add-elsewhere", "add-files", &["add-files-all"]),
+        ("browser-empty", "browser-empty", &["browser-open-url"]),
+        (
+            "browser-empty",
+            "browser-card:localhost:5173",
+            &["browser-server:localhost:5173"],
+        ),
+        (
+            "browser-file",
+            "browser-notice",
+            &["browser-file:open", "browser-file:download"],
+        ),
+        (
+            "browser-files",
+            "browser-files:answers",
+            &["browser-files:cancel", "browser-files:choose"],
+        ),
+        (
+            "browser-files",
+            "browser-download:d1",
+            &["browser-download:save:d1"],
+        ),
+        (
+            "browser-mark",
+            "browser-mark-buttons",
+            &[
+                "browser-mark-cancel",
+                "browser-mark-add",
+                "browser-mark-send",
+            ],
+        ),
+        (
+            "browser-sign-in",
+            "browser-sign-in",
+            &["browser-sign-in:dismiss", "browser-sign-in:accept"],
+        ),
+        ("commit", "footer", &["commit-cancel", "commit-submit"]),
+        ("connect-device-waits", "notice-1", &["other", "action"]),
+        (
+            "connect-route-add",
+            "route-of-account",
+            &["add-route-of-account"],
+        ),
+        ("connect-route-add", "pairing", &["connect"]),
+        ("connect-route-add", "pairing", &["cancel-pairing"]),
+        (
+            "device-tools",
+            "device-front-actions",
+            &["device-terminate", "device-relaunch"],
+        ),
+        (
+            "device-tools",
+            "device-section:Location",
+            &["device-preset-trigger", "device-locate"],
+        ),
+        (
+            "device-tools",
+            "device-section:Permissions",
+            &["device-grant", "device-revoke"],
+        ),
+        ("devices-none", "device-none", &["device-refresh"]),
+        ("devices-setup", "device-setup-page", &["device-next"]),
+        (
+            "devices",
+            "device-actions",
+            &["device-refresh", "device-stop-all"],
+        ),
+        (
+            "devices",
+            "device-row:emulator-5554",
+            &["device-stop:emulator-5554"],
+        ),
+        (
+            "guest-labs",
+            "guest-links-account",
+            &["guest-links-sign-in"],
+        ),
+        (
+            "guest-link",
+            "guest-actions",
+            &["guest-cancel", "guest-create"],
+        ),
+        ("guest-link-made", "guest-link", &["guest-copy"]),
+        (
+            "guest-messages",
+            "answers",
+            &["guest-dismiss", "guest-send"],
+        ),
+        ("handoff-card", "handoff", &["move", "not-now"]),
+        ("link-asked", "link", &["decline", "review"]),
+        ("link-asked", "link-asked", &["cancel", "answer-link"]),
+        ("mcp-sign-in-dialog", "footer", &["cancel", "finish"]),
+        ("pairing-over-ssh", "replace", &["replace-cancel"]),
+        ("pairing-over-ssh", "replace", &["replace-confirm"]),
+        ("release-about", "about-version", &["release-check"]),
+        (
+            "release-about-newer",
+            "about-version",
+            &["release-downloads"],
+        ),
+        (
+            "scheduled-webhook-live",
+            "webhook-fields",
+            &["webhook-copy", "webhook-rotate"],
+        ),
+        (
+            "settings-tools-sign-in",
+            "mcp-page",
+            &["mcp-open", "mcp-copy"],
+        ),
+        (
+            "settings-tools-sign-in",
+            "mcp-sign-in-buttons",
+            &["mcp-sign-in-cancel", "mcp-sign-in-finish"],
+        ),
+        (
+            "settings-secrets-add",
+            "Secret provider",
+            &["secret-cancel", "secret-save"],
+        ),
+        ("sign-in", "sign-in", &["sign-in-open", "sign-in-copy"]),
+        ("sign-in", "sign-in", &["sign-in-continue"]),
+        (
+            "sign-in",
+            "sign-in-foot",
+            &["sign-in-cancel", "sign-in-close"],
+        ),
+        (
+            "updates-machines",
+            "updates-card",
+            &["updates-close", "updates-when-done", "updates-go"],
+        ),
+        (
+            "usage-prices",
+            "prices-buttons",
+            &["prices-close", "prices-discard", "prices-save"],
+        ),
     ] {
         let runtime = smallest(scene);
         let all = runtime.elements();
@@ -2251,4 +2396,18 @@ fn the_edit_buttons_of_a_pull_request_do_not_make_their_lines_higher() {
             "{high:?} {edit:?}"
         );
     }
+}
+
+/// "Remove icon" goes with the icon: what is under its line stays where it is.
+#[test]
+fn the_button_that_removes_the_icon_of_a_group_moves_nothing_when_it_goes() {
+    let scene = "thread-group-icon";
+    let mut runtime = smallest(scene);
+    assert_eq!(place_of(&runtime, scene, "group-icon-remove")[3], 28.0);
+    let before = place_of(&runtime, scene, "group-icon-preview");
+    runtime.click("group-icon-remove");
+    settle(&mut runtime);
+    assert!(runtime.find("group-icon-remove").is_none());
+    let after = place_of(&runtime, scene, "group-icon-preview");
+    assert!((before[1] - after[1]).abs() < 0.5, "{before:?} {after:?}");
 }
