@@ -7,9 +7,16 @@ use crate::settings::Config;
 const STOPPED: &str = "T3 Code restarted and stopped background work";
 const RESUMED: &str = "T3 Code restarted and resumed this turn";
 
-/// A sentence with something in each of its holes.
+/// A sentence with something in each of its holes. Other words before it end with a space, as they
+/// do wherever the server puts some there ("Pi: …", "GitHub said: … T3 Code used …").
 fn filled(line: &'static str, with: &str) -> String {
-    parts(line).join(with)
+    let parts = parts(line);
+    match parts.split_first() {
+        Some((&"", rest)) if line.starts_with('…') && !with.is_empty() => {
+            format!("{with} {}", rest.join(with))
+        }
+        _ => parts.join(with),
+    }
 }
 
 #[test]
@@ -43,7 +50,11 @@ fn what_the_server_filled_in_stays() {
             let ends = at == 0 && is_open(words) || at + 1 == rest.len() && is_open(last);
             inside += usize::from(!ends);
             theirs.push_str(words);
-            theirs.push_str(if ends { "Lantern" } else { "«T3 Code»" });
+            theirs.push_str(match (ends, at) {
+                (true, 0) => "Lantern ",
+                (true, _) => "Lantern",
+                (false, _) => "«T3 Code»",
+            });
         }
         theirs.push_str(last);
         let shown = said(&theirs);
