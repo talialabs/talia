@@ -126,6 +126,7 @@ fn dismiss(look: &Look, key: &str, name: &str, press: fn(&mut Main, Millis)) -> 
         .role("button")
         .focusable(true)
         .label(name)
+        .help(name)
         .hover_fill(look.hover)
         .child(icon(&icons::CLOSE, 13.0).color(look.muted))
         .on_press(once_still(move |app: &mut App, _| {

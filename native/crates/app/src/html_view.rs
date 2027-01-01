@@ -178,6 +178,7 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
         .role("button")
         .focusable(true)
         .label("Close full screen")
+        .help("Close full screen")
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_page_dialog();

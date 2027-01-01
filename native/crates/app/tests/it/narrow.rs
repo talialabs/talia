@@ -1,12 +1,13 @@
 //! Three threads side by side in a small window: nothing at a field or on a card is drawn over
 //! something else or outside what holds it.
 
-use rune::{ElementInfo, Env, Key, KeyEvent, PointerPress, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, PointerPress, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::threads::menu::Submenu;
-use talia_native::{host_with, scenes};
+use talia_native::{host_with, pull_review_scenes, scenes};
 use talia_native_client::Store;
+use talia_native_client::browser_settings::profiles;
 use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 use talia_native_client::tabs::Direction;
 
@@ -1146,6 +1147,90 @@ fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
     }
 }
 
+/// In a panel of 283 points the buttons at the end of the device toolbar are in it, too.
+#[test]
+fn the_device_toolbar_ends_in_a_narrow_panel() {
+    let scene = "browser-devices";
+    for size in [(900.0, 860.0), SMALLEST, LARGE_TEXT] {
+        let runtime = sized(scene, size);
+        let bar = place_of(&runtime, scene, scene);
+        for key in ["browser-width", "browser-height", "browser-devices:close"] {
+            let one = place_of(&runtime, scene, key);
+            assert!(holds(bar, one), "{size:?}: {key} {one:?} leaves {bar:?}");
+        }
+        nothing_over(scene, &runtime, scene);
+    }
+}
+
+/// The fields of a narrow device toolbar hold the sizes of large screens.
+#[test]
+fn four_digits_are_read_in_a_narrow_device_toolbar() {
+    for size in [(900.0, 860.0), SMALLEST, LARGE_TEXT] {
+        let mut runtime = sized("browser-devices", size);
+        for (key, digits) in [("browser-width", "2560"), ("browser-height", "3840")] {
+            runtime.click(key);
+            runtime.key(KeyEvent {
+                key: Key::Text("a".to_owned()),
+                mods: Mods {
+                    cmd: true,
+                    ..Mods::default()
+                },
+            });
+            // Without Return, which would send the size and close the fields.
+            crate::enter_text(&mut runtime, digits);
+            let inside = format!("/{key}");
+            let all = runtime.elements();
+            let field = { all.iter() }.find(|one| {
+                let held = one.path.contains(&inside);
+                held && one.text.as_deref() == Some(digits) && one.text_size.is_some()
+            });
+            let field = field.expect("what was typed");
+            let wide = field.text_size.map_or(0.0, |[wide, _]| wide);
+            let [left, _, right, _] = field.inset;
+            let room = field.rect[2] - left - right;
+            assert!(wide > 20.0 && wide <= room, "{size:?}: {wide} in {room}");
+        }
+    }
+}
+
+/// The path of a review thread has the width of the card, and the button goes under it.
+#[test]
+fn the_path_of_a_review_thread_is_read_with_the_largest_text() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("pull-talk", size);
+        let all = runtime.elements();
+        let path = { all.iter() }.find(|one| one.text.as_deref() == Some("src/lamp.rs:18"));
+        let path = path.expect("where the thread is");
+        assert!(!path.text_cut, "{size:?}: {:?}", path.rect);
+        // A longer one is cut, and has the whole line for what is left: the picture shows its end.
+        let runtime = sized("pull-talk-path", size);
+        let all = runtime.elements();
+        let long = format!("{}:18", pull_review_scenes::LONG_PATH);
+        let path = { all.iter() }.find(|one| one.text.as_deref() == Some(long.as_str()));
+        let path = path.expect("where the thread is");
+        assert!(path.text_cut && path.rect[2] > 200.0, "{:?}", path.rect);
+    }
+}
+
+/// The sign of the default profile stands beside its name.
+#[test]
+fn the_default_profile_of_the_browser_is_marked_at_its_name() {
+    for size in [SMALLEST, (1360.0, 860.0)] {
+        let scene = "settings-browser-changed";
+        let runtime = sized(scene, size);
+        let all = runtime.elements();
+        let row = { all.iter() }.find(|one| one.key.as_deref() == Some("browser-profile:default"));
+        let row = row.expect("the profile");
+        let name = within(&all, &row.path)
+            .into_iter()
+            .find(|one| one.role == "text");
+        let [x, _, width, _] = name.expect("its name").rect;
+        let badge = place_of(&runtime, scene, "browser-profile-default:default");
+        let between = badge[0] - (x + width);
+        assert!((0.0..=12.0).contains(&between), "{size:?}: {between}");
+    }
+}
+
 /// While Shift is held a row has its buttons, and its title too.
 #[test]
 fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
@@ -1361,7 +1446,7 @@ fn an_address_beside_a_long_profile_is_read_too() {
 }
 
 /// The address of the scene is read to its end, its port too, and whether it has a line of its own.
-fn reads_its_port(runtime: &Runtime<App>, width: f32) -> bool {
+fn reads_its_port(runtime: &Runtime<App>, width: f32, named: bool) -> bool {
     const ADDRESS: &str = "http://localhost:65535/";
     let scene = "browser-profile";
     let room = place_of(runtime, scene, "browser-field");
@@ -1379,43 +1464,55 @@ fn reads_its_port(runtime: &Runtime<App>, width: f32) -> bool {
         "{width}: {wide} in {:?}, in {room:?}",
         field.rect
     );
-    let profile = place_of(runtime, scene, "browser-profile");
-    assert!(
-        !over(room, profile) && profile[2] >= 48.0,
-        "{width}: {profile:?}"
-    );
+    assert_eq!(runtime.find("browser-profile").is_some(), named);
+    if named {
+        let profile = place_of(runtime, scene, "browser-profile");
+        assert!(
+            !over(room, profile) && profile[2] >= 48.0,
+            "{width}: {profile:?}"
+        );
+    }
     room[1] >= place_of(runtime, scene, "browser-moves")[1] + 24.0
 }
 
 /// People run several servers on ports next to each other: "localhost:65" would be another one.
 #[test]
-fn the_port_beside_a_long_profile_is_whole_at_every_width() {
+fn the_port_of_an_address_is_whole_at_every_width() {
     let mut runtime = sized("browser-profile", (1360.0, 860.0));
     // The button of a recording is there too.
     let folder = tempfile::tempdir().expect("a folder");
     runtime.state.downloads = Some(folder.path().to_owned());
-    let at = |runtime: &mut Runtime<App>, width: f32| {
+    let at = |runtime: &mut Runtime<App>, width: f32, named: bool| {
         runtime.set_viewport((width, 860.0), 1.0);
         runtime.update(|_, _| ());
         settle(runtime);
         let panel = place_of(runtime, "browser-profile", "browser-row")[2];
-        (panel, reads_its_port(runtime, width))
+        (panel, reads_its_port(runtime, width, named))
     };
-    let alone = (0..=17_u8).map(|step| 360.0 + f32::from(step) * 20.0);
-    let beside = (0..=18_u8).map(|step| 900.0 + f32::from(step) * 50.0);
-    let seen: Vec<_> = { alone.chain(beside) }
-        .map(|width| at(&mut runtime, width))
-        .collect();
-    assert!(runtime.find("browser-record").is_some());
-    // Narrow panels and wide ones were among them, with two lines and with one.
-    assert!(seen.iter().any(|(panel, _)| *panel < 300.0), "{seen:?}");
-    for (panel, two) in &seen {
-        assert_eq!(*two, *panel < 524.0, "{panel}: {seen:?}");
+    // With the long name of its profile, and as the one of new tabs, which needs no name.
+    for (named, least) in [(true, 524.0), (false, 406.0)] {
+        let default = if named { "default" } else { "p-1" };
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference(profiles::DEFAULT, default.into());
+        });
+        let alone = (0..=17_u8).map(|step| 360.0 + f32::from(step) * 20.0);
+        let beside = (0..=18_u8).map(|step| 900.0 + f32::from(step) * 50.0);
+        let seen: Vec<_> = { alone.chain(beside) }
+            .map(|width| at(&mut runtime, width, named))
+            .collect();
+        assert!(runtime.find("browser-record").is_some());
+        // Narrow panels and wide ones were among them, with two lines and with one.
+        assert!(seen.iter().any(|(panel, _)| *panel < 300.0), "{seen:?}");
+        for (panel, two) in &seen {
+            assert_eq!(*two, *panel < least, "{panel}: {seen:?}");
+        }
+        assert!(seen.iter().any(|(_, two)| !two), "{seen:?}");
     }
-    assert!(seen.iter().any(|(_, two)| !two), "{seen:?}");
+    // The button that says the time of a recording is wider.
     runtime.click("browser-record");
-    for width in [1400.0, 1500.0, 1600.0, 1800.0] {
-        at(&mut runtime, width);
+    for width in [400.0, 440.0, 480.0, 500.0, 1300.0, 1360.0, 1400.0, 1600.0] {
+        at(&mut runtime, width, false);
     }
 }
 

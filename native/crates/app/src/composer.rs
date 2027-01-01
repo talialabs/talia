@@ -901,6 +901,7 @@ fn round_as(
         .key(key)
         .role("button")
         .label(name)
+        .help(name)
         .aria_disabled(!on)
         .size(32.0, 32.0)
         .radius(10.0)

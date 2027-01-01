@@ -103,6 +103,7 @@ fn back_button(look: &Look) -> El {
         .center()
         .role("button")
         .label("Back")
+        .help("Back")
         .child(icon(&icons::ARROW_LEFT, 16.0).color(look.muted))
         .on_press(|app: &mut App, tx: &mut Tx| {
             if back(app, tx) {

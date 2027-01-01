@@ -119,6 +119,21 @@ impl Row {
         self.0.count.set(self.0.count.get() + 1);
     }
 
+    /// The ids of all tabs, panes and columns.
+    pub(super) fn ids(&self) -> HashSet<String> {
+        let opened = self.0.opened.borrow();
+        let all = opened.layout.iter().flat_map(|one| &one.workspaces);
+        let mut ids = HashSet::new();
+        for column in all.flat_map(|one| &one.columns) {
+            ids.insert(column.id.clone());
+            for pane in &column.panes {
+                ids.insert(pane.id.clone());
+                ids.extend(pane.tabs.iter().map(|tab| tab.id.clone()));
+            }
+        }
+        ids
+    }
+
     /// The servers of the shown tabs, that of the one with the keyboard first.
     pub(super) fn on_screen(&self) -> Vec<String> {
         let (mut servers, front) = self.shown("").unwrap_or_default();

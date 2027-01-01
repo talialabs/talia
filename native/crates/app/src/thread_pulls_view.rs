@@ -175,6 +175,7 @@ fn row_menu(look: &Look, main: &Main, link: &Link) -> Menu {
         .role("button")
         .focusable(true)
         .label(label.clone())
+        .help(label.clone())
         .hover_fill(look.hover)
         .child(icon(&icons::DOTS, 15.0).color(look.muted));
     let (copied, opened) = (link.url.clone(), link.url.clone());

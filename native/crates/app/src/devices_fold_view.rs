@@ -75,6 +75,7 @@ fn button(
         .key(key)
         .role("button")
         .label(name)
+        .help(name)
         .checked(pressed)
         .size(32.0, 32.0)
         .radius(16.0)

@@ -146,12 +146,23 @@ impl Main {
     pub(super) fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {
         let live = matches!(self.server, Server::Live(_));
         let mut count = self.tabs.ids;
+        // Several scripted servers on one window count each for itself.
+        let taken = if live {
+            HashSet::new()
+        } else {
+            self.tabs.row.ids()
+        };
         let result = run(self, &mut |kind| {
             if live {
                 return talia_native_client::new_id(kind);
             }
-            count += 1;
-            format!("{kind}-{count}")
+            loop {
+                count += 1;
+                let id = format!("{kind}-{count}");
+                if !taken.contains(&id) {
+                    return id;
+                }
+            }
         });
         self.tabs.ids = count;
         result

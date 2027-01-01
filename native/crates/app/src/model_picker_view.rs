@@ -386,6 +386,7 @@ fn star(look: &Look, open: &Open, entry: &Entry, model: &Listed, favourite: bool
         .focusable(true)
         .preserve_focus_on_press(true)
         .label(words)
+        .help(words)
         .checked(favourite)
         .w(22.0)
         .h(22.0)
