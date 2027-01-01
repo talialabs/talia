@@ -410,12 +410,12 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     if main.secrets.takes_stray_keys() {
         return false;
     }
-    if let Some(side) = main.side_has_keyboard().map(str::to_owned)
-        && !main.meant_for_gone()
-        && main.takes_thread_keys()
-        && main.writes_beside(&side)
-    {
-        return typed_in_side(main, side, letter, event, tx);
+    if let Some(side) = main.side_has_keyboard().map(str::to_owned) {
+        // A subagent without a field takes no words, and they are not for the thread beside it.
+        return !main.meant_for_gone()
+            && main.takes_thread_keys()
+            && main.writes_beside(&side)
+            && typed_in_side(main, side, letter, event, tx);
     }
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();

@@ -789,7 +789,11 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     // With the keyboard in a side chat it is not for the turn or the message of the thread beside it
     // (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
-    if is_of_the_message(&command) && main.side_has_keyboard().is_some() {
+    // The list of models it opened itself is its own, and so are the numbers on its rows.
+    if let Some(side) = main.side_has_keyboard()
+        && is_of_the_message(&command)
+        && !(command.starts_with("modelPicker.jump.") && main.menu_of() == Some(side))
+    {
         return false;
     }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those

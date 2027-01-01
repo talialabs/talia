@@ -251,10 +251,8 @@ fn a_press_on_the_words_of_a_side_chat_makes_its_keys_its_own() {
     untouched(&runtime, "a letter");
 }
 
-/// A subagent of the agent's own program takes no messages: what stands in the field elsewhere is
-/// on the card.
-#[test]
-fn a_question_of_a_pane_without_a_field_is_answered_on_its_card() {
+/// Two questions of a subagent of the agent's own program, which takes no messages.
+fn without_a_field() -> Runtime<App> {
     let mut runtime = scene("tools");
     open_aside(&mut runtime);
     runtime.update(|app, _| {
@@ -272,6 +270,13 @@ fn a_question_of_a_pane_without_a_field_is_answered_on_its_card() {
     both["questions"][1]["multiSelect"] = json!(true);
     hear(&mut runtime, &[both], &waits());
     assert!(runtime.find(FIELD).is_none());
+    runtime
+}
+
+/// What stands in the field elsewhere is on the card.
+#[test]
+fn a_question_of_a_pane_without_a_field_is_answered_on_its_card() {
+    let mut runtime = without_a_field();
     let mut press = |key: &str| {
         runtime.frame(1.0);
         runtime.click(key);
@@ -287,6 +292,23 @@ fn a_question_of_a_pane_without_a_field_is_answered_on_its_card() {
     }
     let here = (ASIDE.to_owned(), "ask".to_owned());
     assert_eq!(answered(&runtime), [here]);
+}
+
+/// Nor are letters typed there for the message of the thread beside it.
+#[test]
+fn a_letter_in_a_pane_without_a_field_goes_nowhere() {
+    let mut runtime = without_a_field();
+    runtime.frame(1.0);
+    runtime.click("side-question-text");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+    let before = held(&runtime);
+    for letter in ["x", " "] {
+        stroke(&mut runtime, Key::Text(letter.to_owned()));
+        let written = beside::talk(&runtime, |main| main.draft.text.clone());
+        assert_eq!(written, "", "after {letter:?}");
+        assert_eq!(held(&runtime), before, "after {letter:?}");
+    }
 }
 
 /// The page with the runs shows a thread beside one of them: it has the keys only in the pane with
