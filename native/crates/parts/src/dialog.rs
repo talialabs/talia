@@ -62,6 +62,18 @@ const DIM: Duration = Duration::from_millis(150);
 /// How much sooner a body with its own room gives way than the heading.
 const BODY_FIRST: f32 = 10_000.0;
 
+/// How many cards over their window or page are open.
+#[derive(Default)]
+struct Open(usize);
+
+/// How many cards are open over the window or a page of it: each [`Dialog`] and [`Question`], but
+/// not one that is a part of its page. Asked while the window is drawn, which it is anew when one
+/// comes or goes. One that fades out is not open any more.
+#[must_use]
+pub fn open() -> usize {
+    runtime_slot(Open::default, None).borrow().0
+}
+
 /// The card and the ground behind it.
 struct Card {
     over: String,
@@ -395,8 +407,14 @@ impl Card {
         if let Some(aloud) = aloud {
             card = card.description(aloud);
         }
+        let [came, went] = [(); 2].map(|()| runtime_slot(Open::default, None));
         col()
             .key(self.over)
+            .on_mount_any(move |_: &mut Tx| came.borrow_mut().0 += 1)
+            .on_unmount_any(move |_: &mut Tx| {
+                let mut open = went.borrow_mut();
+                open.0 = open.0.saturating_sub(1);
+            })
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

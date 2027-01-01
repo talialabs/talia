@@ -10,7 +10,7 @@ use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
 use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::dialog::{Act, Dialog, Question};
-use talia_native_parts::{Paint, values};
+use talia_native_parts::{Paint, dialog, values};
 
 static DOT: Icon = Icon {
     name: "test-dot",
@@ -268,6 +268,8 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let window = col().w_full().h_full().child(open);
     let window = window.children(named).child(behind);
     let window = window.children(under);
+    let count = el().key(format!("open-{}", dialog::open()));
+    let window = window.child(count.absolute(0.0, 0.0));
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
             asked(page)
@@ -740,6 +742,22 @@ fn a_dialog_in_its_page_looks_the_same_and_holds_nothing() {
     }
     runtime.click("save");
     assert_eq!(runtime.state.done, ["save"]);
+}
+
+#[test]
+fn the_window_knows_how_many_cards_are_open_over_it() {
+    for (story, count) in [("dialog", 1), ("question", 1), ("dialog-in-page", 0)] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        assert!(element(&runtime, "open-0").is_some(), "{story}");
+        open(&mut runtime);
+        runtime.frame(FRAME);
+        let key = format!("open-{count}");
+        assert!(element(&runtime, &key).is_some(), "{story}");
+        runtime.update(|page, _| page.open = false);
+        runtime.frame(FRAME);
+        runtime.frame(FRAME);
+        assert!(element(&runtime, "open-0").is_some(), "{story}");
+    }
 }
 
 #[test]

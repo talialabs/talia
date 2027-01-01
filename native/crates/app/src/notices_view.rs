@@ -7,6 +7,7 @@ use rune::{
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog;
 use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::notice;
@@ -51,6 +52,20 @@ pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
         }
     }
     all
+}
+
+/// Hears when a dialog comes over the window or goes: what stood there goes under it. It is not
+/// seen.
+pub fn hears_dialogs() -> El {
+    let open = dialog::open();
+    el().key(format!("dialogs-open:{open}"))
+        .a11y_hidden()
+        .absolute(0.0, 0.0)
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            if !app.dialogs_are(open) {
+                tx.live_only();
+            }
+        })
 }
 
 fn of_server(
@@ -143,7 +158,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
             .pin(None, Some(top(main)), Some(INSET), None)
             .w(WIDTH.min(window - 2.0 * INSET))
             .gap(PEEK)
-            // Over Settings and every dialog, and pressable there.
+            // Over Settings and a dialog that was open before it, and pressable there.
             .raise()
             .modal_exempt(true)
             .on_hover_change(|app: &mut App, over: bool, _: &mut Tx| {

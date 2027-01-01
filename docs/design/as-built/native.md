@@ -3362,7 +3362,12 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
-dialog included; `notices_view.rs` draws it. An error that is about a thread
+included; `notices_view.rs` draws it. A dialog puts the messages that stood there
+before it aside, of every server, with their time stopped, and they come back when it
+closes (`App::dialogs_are`). What comes while it is open (what came of it, an error) is
+over it and can be pressed. The web app lays all of them over its dialogs; here they hid
+the question in a narrow window. It counts the cards of `parts::dialog`, so a dialog still
+made by hand does not do it. An error that is about a thread
 (a send, a fork, a compaction) is `Main::say`: the line in the message field,
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the

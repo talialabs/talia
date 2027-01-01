@@ -303,6 +303,8 @@ these forms:
   is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
   question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- `dialog::open()` says how many are open over the window. The app puts the messages that stood there
+  aside by it, so that none hides a question; those that come meanwhile are over it.
 - Questions about what the settings show are `sign_in_view::asks` with `takes_away` for the act.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless the body has what says `autofocus`. That does nothing on a field the kit builds, which

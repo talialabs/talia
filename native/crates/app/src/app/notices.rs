@@ -1,5 +1,6 @@
 //! Messages over the window wherever the user is, as the web app's toasts: the state, and what
-//! changes it. They are drawn over everything, also over Settings and its dialogs.
+//! changes it. They are drawn over everything, also over Settings. Those that stood there when a
+//! dialog opened are put aside until it closes; what comes meanwhile is over the dialog too.
 //!
 //! ```ignore
 //! main.notify(Notice::error("Failed to rename thread").text(refusal.text));
@@ -13,8 +14,8 @@
 //! - `.action(label, |main|)` or `.action_tx(label, |main, tx|)`: a button, which also closes the
 //!   message. `.keeping(label, |main, number|)`: a button that leaves it, any number of them.
 //! - A message goes after five seconds (`loading` stays). `.lasting(millis)` and `.stays()` say
-//!   otherwise. Its time does not run while the pointer or the keyboard is on the messages or the
-//!   window is left.
+//!   otherwise. Its time does not run while the pointer or the keyboard is on the messages, the
+//!   window is left, or a dialog has put it aside.
 //! - Escape closes the message the keyboard is on. [`Main::focus_notices`] takes it there.
 //! - An error can be copied (its text, or its title without one) unless `.no_copy()`.
 //! - `.in_thread(id)`: shown only while that thread is what the window shows; without it, a
@@ -90,6 +91,9 @@ pub struct Notice {
     again: bool,
     /// It stands under the tools of a page and a device, not over their record button.
     pub(crate) below_tools: bool,
+    /// The dialog that came after it, so it is not shown until that closes: the first that is open
+    /// over the window is 1, one over that 2. None is 0.
+    under: usize,
 }
 
 impl Notice {
@@ -110,6 +114,7 @@ impl Notice {
             named: false,
             again: false,
             below_tools: false,
+            under: 0,
         }
     }
 
@@ -395,7 +400,13 @@ impl Main {
 
     /// Another message in the place of the one numbered `id`, with its whole time: "Cloning…"
     /// becomes "Cloned".
-    pub fn replace_notice(&mut self, id: u64, notice: Notice) {
+    pub fn replace_notice(&mut self, id: u64, mut notice: Notice) {
+        // What came of it is news, also over a dialog. That it still goes on is none.
+        let old = self.notices.stack.get_mut(id);
+        notice.under = match old {
+            Some(old) if notice.kind == Kind::Loading => old.under,
+            _ => 0,
+        };
         let lasting = notice.lasting;
         self.notices.stack.replace(id, notice, lasting);
     }
@@ -599,7 +610,8 @@ impl Main {
 
     /// Whether a message of `thread` can be seen: no thread is, behind a page or Settings.
     pub(crate) fn shows_notice(&self, notice: &Notice) -> bool {
-        !self.says_on_screen(notice)
+        notice.under == 0
+            && !self.says_on_screen(notice)
             && notice.thread.as_deref().is_none_or(|thread| {
                 // No thread of a server out of sight is on the window.
                 !self.aside
@@ -624,6 +636,23 @@ impl Main {
         self.notices.asks_front |= goes && self.aside;
     }
 
+    /// Another dialog came over the window: what is shown goes under it.
+    fn notices_under(&mut self, dialog: usize, now: Millis) {
+        self.notices.stack.stop(now);
+        let all = self.notices.stack.items_mut();
+        for notice in all.filter(|notice| notice.under == 0) {
+            notice.under = dialog;
+        }
+    }
+
+    /// Only so many dialogs are open still: what stood under the others is shown again.
+    fn notices_back(&mut self, open: usize) {
+        let all = self.notices.stack.items_mut();
+        for notice in all.filter(|notice| notice.under > open) {
+            notice.under = 0;
+        }
+    }
+
     fn tick_notices(&mut self, now: Millis) -> bool {
         let cloning = self.tell_clones();
         // What is no longer drawn does not say that the pointer or the keyboard left it.
@@ -643,9 +672,10 @@ impl Main {
         let shown: Vec<_> = self.of_panes(|main| main.thread_id().map(str::to_owned));
         let covered = self.settings_page().is_some() || self.covers_panes();
         let gone = self.notices.stack.tick(now, |notice| {
-            { notice.thread.as_deref() }.is_none_or(|of| {
-                !covered && shown.iter().any(|thread| thread.as_deref() == Some(of))
-            })
+            notice.under == 0
+                && notice.thread.as_deref().is_none_or(|of| {
+                    !covered && shown.iter().any(|thread| thread.as_deref() == Some(of))
+                })
         });
         let said = match &mut self.notices.copied {
             Some((_, until @ None)) => {
@@ -699,6 +729,31 @@ impl Main {
             .into_iter()
             .flatten()
             .min()
+    }
+}
+
+impl App {
+    /// So many dialogs are open over the window now, each over the one before. The messages that
+    /// stood there when one came, of every server, come back when it goes. False when it is as it
+    /// was.
+    pub(crate) fn dialogs_are(&mut self, open: usize) -> bool {
+        let before = std::mem::replace(&mut self.dialogs, open);
+        if before == open {
+            return false;
+        }
+        let now = self.time();
+        let turn = |main: &mut Main| {
+            if open > before {
+                main.notices_under(open, now);
+            } else {
+                main.notices_back(open);
+            }
+        };
+        if let Some(main) = self.main_mut() {
+            turn(main);
+        }
+        self.machines.every_parked().for_each(turn);
+        true
     }
 }
 
