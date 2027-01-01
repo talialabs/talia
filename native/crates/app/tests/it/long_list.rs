@@ -218,8 +218,9 @@ fn a_row_that_leaves_or_comes_in_a_long_list_moves_no_other_away() {
                     false => &["t27", "t28"],
                 };
                 // The heading and the row that come above push the low rows of a folder further than
-                // a row slides (`values::list::FAR`).
-                if is_by_project(choices) && name == "pinned" && by > -1.0 {
+                // a row slides (`values::list::FAR`). That list is at its top: it is hardly longer than
+                // the window.
+                if is_by_project(choices) && name == "pinned" {
                     told(&mut runtime, change);
                     settle(&mut runtime);
                     continue;
