@@ -97,10 +97,6 @@ comment_help_view.rs
 composer.rs
   corner 3
   choice 1
-connect_requests_view.rs
-  corner 1
-  colour 1
-  dialog 1
 connect_setup_view.rs
   corner 1
   colour 1
@@ -205,9 +201,7 @@ guest_share_view.rs
 handoff_card.rs
   corner 2
 handoff_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
   choice 2
 html_view.rs
   corner 2
@@ -301,9 +295,7 @@ panel.rs
   corner 6
   colour 2
 pasted_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
 pdf_view.rs
   corner 1
   colour 3
@@ -341,9 +333,7 @@ providers_view.rs
   dialog 2
   choice 1
 publish_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
   choice 2
 pull_artifacts_view.rs
   corner 2
@@ -412,15 +402,9 @@ row_samples_view.rs
 rows.rs
   corner 4
 saved_views_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
 scheduled_view.rs
   corner 1
-second_machine_view.rs
-  corner 1
-  colour 1
-  dialog 1
 secret_card.rs
   corner 1
 secret_source_view.rs
@@ -441,9 +425,7 @@ setup_card.rs
 short_list/top.rs
   words 1
 shortcut_sheet_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
 shortcuts_view.rs
   corner 4
   badge 1
@@ -561,20 +543,12 @@ upkeep_view.rs
 usage_chart.rs
   corner 1
   colour 6
-usage_credit_view.rs
-  corner 1
-  colour 1
-  dialog 1
 usage_limits_view.rs
   corner 3
   words 1
   colour 1
 usage_many_view.rs
   corner 1
-usage_model_view.rs
-  corner 1
-  colour 1
-  dialog 1
 usage_rest_view.rs
   corner 3
 usage_sources_view.rs

@@ -742,6 +742,16 @@ fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_know
         // Where it may not, the pop-up of the login is open and says so.
         assert_eq!(main_of(&runtime).usage_segment().is_some(), !asks);
         assert!(sent(&runtime, CONSUME).is_empty());
+        if asks {
+            // It came by itself: an Escape that was on its way does not take it back.
+            runtime.key(KeyEvent::from(Key::Escape));
+            settle(&mut runtime);
+            assert!(main_of(&runtime).credit_asked().is_some());
+            wait(&mut runtime, 1.1);
+            runtime.key(KeyEvent::from(Key::Escape));
+            settle(&mut runtime);
+            assert!(main_of(&runtime).credit_asked().is_none());
+        }
     }
 }
 

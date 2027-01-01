@@ -11,6 +11,9 @@ pub(crate) struct Input {
     /// The client has every event up to here.
     #[serde(default)]
     pub after_sequence: Option<i64>,
+    /// The run of the server that told it so ([`talia_kernel::LogRuns`]).
+    #[serde(default)]
+    pub event_log_id: Option<String>,
     /// Send `synchronized` once the client is caught up.
     #[serde(default)]
     pub request_completion_marker: bool,

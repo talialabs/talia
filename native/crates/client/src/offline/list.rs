@@ -23,6 +23,8 @@ struct Envelope {
     thread_id: Option<String>,
     project_id: Option<String>,
     snapshot: Option<Snapshot>,
+    /// Of the word that all has come.
+    event_log_id: Option<String>,
     /// Set on a snapshot that only fills in the repositories of projects.
     resolved_repository_identity_roots: Option<IgnoredAny>,
 }
@@ -31,6 +33,7 @@ struct Envelope {
 #[serde(rename_all = "camelCase")]
 struct Snapshot {
     snapshot_sequence: i64,
+    event_log_id: Option<String>,
     projects: Vec<Box<RawValue>>,
     threads: Vec<Box<RawValue>>,
 }
@@ -69,6 +72,8 @@ pub(super) struct Whole {
 pub(super) struct ListCopy {
     /// None until a whole list arrived, and while the list has a hole: nothing is written then.
     sequence: Option<i64>,
+    /// The run of the server that `sequence` is of ([`ShellFold::log`]).
+    log: Option<String>,
     /// None where no start may go on from the copy: the server did not say which release it is, or
     /// a row is missing.
     whole: Option<Whole>,
@@ -104,6 +109,13 @@ impl ListCopy {
             self.restore(snapshot);
             heard.changed = true;
             heard.whole = Some(self.threads.keys().cloned().collect());
+            return heard;
+        }
+        if item.kind == "synchronized" {
+            if item.event_log_id.is_some() && item.event_log_id != self.log {
+                self.log = item.event_log_id;
+                heard.changed = true;
+            }
             return heard;
         }
         // Gone is gone, also while the list has a hole.
@@ -164,6 +176,7 @@ impl ListCopy {
 
     fn restore(&mut self, snapshot: Snapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.log = snapshot.event_log_id.or(self.log.take());
         self.projects = { snapshot.projects.into_iter() }
             .filter_map(|project| Some((id_of(&project)?, project.into())))
             .collect();
@@ -175,6 +188,7 @@ impl ListCopy {
     pub(super) fn job(&self) -> Option<Job> {
         Some(Job::List {
             sequence: self.sequence?,
+            log: self.log.clone(),
             whole: self.whole.clone(),
             projects: { self.projects.iter() }
                 .map(|(_, project)| Arc::clone(project))

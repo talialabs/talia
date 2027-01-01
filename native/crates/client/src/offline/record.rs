@@ -25,6 +25,7 @@ struct Envelope {
     kind: String,
     event: Option<EventEnvelope>,
     snapshot_sequence: Option<i64>,
+    event_log_id: Option<String>,
     projection: Option<Projection>,
     /// Of a text delta.
     id: Option<String>,
@@ -185,6 +186,8 @@ pub(super) struct Record {
     /// Which server it is by now, and which sent the snapshot.
     server: Option<Arc<str>>,
     by: Option<Arc<str>>,
+    /// The run of the server that the last of it is of ([`ThreadFold::log`]).
+    run: Option<Arc<str>>,
     /// In the order in which each was first heard of, which is the order new things are listed in.
     slots: Vec<Slot>,
     places: HashMap<(&'static str, String), usize>,
@@ -208,6 +211,7 @@ impl Record {
             log: None,
             server: None,
             by: None,
+            run: None,
             slots: Vec::new(),
             places: HashMap::new(),
             bytes: 0,
@@ -224,6 +228,13 @@ impl Record {
 
     pub(super) fn reached(&mut self, server: Option<Arc<str>>) {
         self.server = server;
+    }
+
+    pub(super) fn is_of(&mut self, run: &str) {
+        if self.run.as_deref() != Some(run) {
+            self.run = Some(run.into());
+            self.unwritten = true;
+        }
     }
 
     /// Whether there is anything of it yet.
@@ -272,6 +283,9 @@ impl Record {
                 self.snapshot = Some(raw);
                 self.log = Some(Log::default());
                 self.by.clone_from(&self.server);
+                if let Some(run) = item.event_log_id {
+                    self.is_of(&run);
+                }
                 return self.is_too_large();
             }
             // Without a snapshot before them there is nothing to add to.
@@ -359,6 +373,7 @@ impl Record {
             id: self.id.clone(),
             of: self.of.clone(),
             whole_by: self.by.clone().filter(|_| self.log.is_some()),
+            log: self.run.clone(),
             items,
         })
     }
@@ -384,6 +399,8 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
         /// Not in a file of an older version, nor where only the newest was kept.
         #[serde(default)]
         whole_by: Option<String>,
+        #[serde(default)]
+        event_log_id: Option<String>,
         items: Vec<Box<RawValue>>,
     }
     let path = place.thread(id)?;
@@ -413,7 +430,7 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
                 _ => {}
             }
         }
-        if matches!(item, ThreadItem::Synchronized | ThreadItem::Other) {
+        if matches!(item, ThreadItem::Synchronized { .. } | ThreadItem::Other) {
             return None;
         }
         // Each was new when it came, if only to be passed over. Where one is not now, this is not that
@@ -428,6 +445,10 @@ pub(super) fn read(place: &Place, id: &str) -> Option<Kept> {
         }
     }
     fold.sequence()?;
+    if let Some(run) = &file.event_log_id {
+        record.is_of(run);
+    }
+    fold.is_of(file.event_log_id);
     // The server sends no row again that had come before.
     by = by.filter(|_| !fold.lacks_a_question() && !fold.has_live_subagent());
     fold.set_copied(by.is_some());

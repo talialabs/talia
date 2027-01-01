@@ -229,6 +229,14 @@ fn it_comes_and_goes_small_from_below() {
     frames(&mut runtime, 2);
     let start = surface(&runtime);
     assert!(start.opacity < 0.5 && start.scale < 0.98, "{start:?}");
+    // What is in it comes with it, not by a fade of its own as well: else the box is empty first.
+    let within = find(&runtime, "surface-face-a").expect("the content");
+    assert!(
+        close(within.opacity, start.opacity, 0.01),
+        "{} in {}",
+        within.opacity,
+        start.opacity
+    );
     assert!(foot(&runtime)[1] > 300.5 && foot(&runtime)[1] <= 303.0);
     frames(&mut runtime, 3);
     let middle = surface(&runtime);

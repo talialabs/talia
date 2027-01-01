@@ -21,10 +21,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_app::{Need, Registry};
+use talia_app::{Need, Registry, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::strings::js_trim;
-use talia_kernel::Env;
+use talia_kernel::{Env, LogRuns};
 use talia_model::{ThreadId, TurnItem};
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
@@ -72,6 +72,7 @@ struct Services {
     store: Need<Store>,
     env: Need<Env>,
     auth: Need<dyn SessionCheck>,
+    runs: Want<LogRuns>,
     /// What running commands have printed.
     output: Arc<CommandOutputHub>,
     /// Two exports at a time: more could hold every SQLite reader and stall
@@ -89,6 +90,7 @@ pub(crate) fn register(app: &mut Registry, output: Arc<CommandOutputHub>) {
         store: app.needs::<Store>(),
         env: app.needs::<Env>(),
         auth: app.needs::<dyn SessionCheck>(),
+        runs: app.wants(),
     };
     let base = "/api/orchestration/threads/{thread_id}";
     let with = services.clone();
@@ -387,7 +389,12 @@ async fn bounded(services: Services, id: String, parts: Parts) -> Response {
             .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
         response
     } else {
-        json_body(body)
+        // Not in the tag, so that a server that started again still says that nothing changed.
+        let run = services.runs.get().and_then(|runs| runs.name());
+        json_body(match (run, body.strip_prefix('{')) {
+            (Some(run), Some(fields)) => format!("{{\"eventLogId\":\"{run}\",{fields}"),
+            _ => body,
+        })
     };
     let headers = response.headers_mut();
     headers.insert(

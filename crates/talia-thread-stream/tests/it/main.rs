@@ -19,8 +19,8 @@ use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use talia_app::{RpcRequest, Streaming as _};
 use talia_kernel::{
-    CommandCommit, CommandReceipt, Committed, EventSink, EventStream, RejectedCommand, SinkError,
-    Subscription, Write, Written,
+    CommandCommit, CommandReceipt, Committed, EventSink, EventStream, LogRuns, RejectedCommand,
+    SinkError, Subscription, Write, Written,
 };
 use talia_model::{CommandId, StoredEvent, ThreadId};
 use talia_thread_stream::ThreadStream;
@@ -221,6 +221,51 @@ async fn a_cursor_before_deleted_events_gets_a_snapshot() -> anyhow::Result<()> 
             .collect::<Result<Vec<_>, _>>()?;
         let difference = difference(&Value::Array(items), &Value::Array(sent), "items");
         anyhow::ensure!(difference.is_none(), "{pruned_through}: {difference:?}");
+    }
+    Ok(())
+}
+
+/// A number counts only with the run of the server that gave it: a log that was put back gives the same
+/// ones for other events.
+#[tokio::test]
+async fn a_place_in_a_log_that_is_gone_gets_a_snapshot() -> anyhow::Result<()> {
+    let fixture = include_str!("../fixtures/thread_rollback.json");
+    let fixture: Value = talia_json::from_str(fixture)?;
+    let cases = fixture["cases"].as_array().cloned().unwrap_or_default();
+    let resume = cases.iter().find(|case| case["name"] == "resume");
+    let Some(input) = resume.map(|case| &case["input"]) else {
+        anyhow::bail!("the case is missing");
+    };
+    let cursor = input["afterSequence"].as_i64().unwrap_or_default();
+    let (_directory, store) = database(&fixture["rows"]).await?;
+    let store = Arc::new(store);
+    for (run, ends, is_held) in [
+        (Some("now"), cursor, true),
+        (Some("kept"), cursor, true),
+        (None, cursor, true),
+        (Some("kept"), cursor - 1, false),
+        (Some("lost"), cursor, false),
+    ] {
+        let runs = LogRuns::default();
+        runs.begin(vec![("kept".to_owned(), 0)], ("now".to_owned(), ends));
+        let recorded = Recorded(Vec::new(), Vec::new());
+        let stream = ThreadStream::new(Arc::clone(&store), Arc::new(recorded));
+        let stream = stream.with_runs(Arc::new(runs));
+        let mut input = input.clone();
+        input["requestCompletionMarker"] = true.into();
+        if let Some(run) = run {
+            input["eventLogId"] = run.into();
+        }
+        let request = RpcRequest::local("orchestration.subscribeThread", input);
+        let mut sent: Vec<Value> = Vec::new();
+        stream.run(request, &mut sent).await?;
+        let is_whole = sent.iter().any(|item| item["kind"] == "snapshot");
+        assert_eq!(is_whole, !is_held, "{run:?} {ends}");
+        let marker = sent.iter().find(|item| item["kind"] == "synchronized");
+        let told = marker.map(|marker| marker.get("eventLogId").and_then(Value::as_str));
+        // One that has the name is not told it again.
+        let expected = (run != Some("now")).then_some("now");
+        assert_eq!(told, Some(expected), "{run:?} {ends}");
     }
     Ok(())
 }
