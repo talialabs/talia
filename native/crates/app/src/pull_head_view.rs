@@ -471,7 +471,8 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
             .key("pull-approved")
             .role("img")
             .label("You approved")
-            .h(24.0)
+            // As high as the button that was there.
+            .h(Size::Compact.bounds().high)
             .px(8.0)
             .gap(5.0)
             .radius(7.0)
@@ -486,7 +487,9 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
         });
     }
     if offered == Approval::Finish {
-        let finish = Button::new("Finish review").variant(variant).size(Size::Xs);
+        let finish = Button::new("Finish review")
+            .variant(variant)
+            .size(Size::Compact);
         let finish = helped(finish)
             .build(look.paint())
             .on_press(|app: &mut App| act(app, Main::open_pull_review))
@@ -506,7 +509,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     let (pane, own) = (main.keyboard_pane(), page.clone());
     let button = Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(offered == Approval::Unsure)
         .busy(offered == Approval::Sending);
     let button = helped(button)
@@ -812,7 +815,7 @@ fn linked(look: &Look, main: &Main, linked: Threads) -> El {
         count.to_string()
     };
     let trigger = Button::new(shown)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .variant(Variant::Ghost)
         .icon(&icons::MESSAGE_SQUARE)
         .icon_size(14.0)

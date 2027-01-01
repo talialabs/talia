@@ -2127,6 +2127,55 @@ fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
             "workflow-asks-ship",
             &["workflow-choice-Ship", "workflow-choice-Hold"],
         ),
+        ("pull-talk", "pull-next", &["pull-merge", "pull-methods"]),
+        ("pull-branch", "pull-next", &["pull-auto", "pull-methods"]),
+        (
+            "pull-head",
+            "pull-next",
+            &["pull-head-approve", "pull-merge", "pull-methods"],
+        ),
+        (
+            "pull-talk",
+            "pull-more-row",
+            &["pull-copy-link", "pull-do:close"],
+        ),
+        (
+            "pull-talk",
+            "pull-thread-actions",
+            &["pull-reply:t1", "pull-resolve:t1"],
+        ),
+        ("pull-talk", "pull-composer", &["pull-send"]),
+        ("pull-talk", "pull-composer", &["pull-comment-close"]),
+        (
+            "pull-rewrite",
+            "pull-title-saving",
+            &["pull-title-cancel", "pull-title-save"],
+        ),
+        (
+            "pull-rewrite",
+            "pull-body-saving",
+            &["pull-body-cancel", "pull-body-save"],
+        ),
+        ("pull-reviewers-ask", "pull-labels-row", &["pull-labels"]),
+        (
+            "pull-checks-runs",
+            "pull-merging",
+            &["pull-do:approve-workflows"],
+        ),
+        ("pull-description", "pull-description", &["pull-body-more"]),
+        ("pull-comments", "pull-conversation", &["pull-full:c1"]),
+        (
+            "pull-stack",
+            "pull-stack-buttons",
+            &["pull-stack-merge", "pull-stack-arm"],
+        ),
+        ("pull-guide", "pull-stop-foot", &["pull-stop-on"]),
+        (
+            "pull-artifacts",
+            "pull-artifacts-pages",
+            &["pull-artifacts-previous", "pull-artifacts-next"],
+        ),
+        ("pulls-signed-out", "pull-tiles", &["pull-sign-in-settings"]),
     ] {
         let runtime = smallest(scene);
         let all = runtime.elements();
@@ -2177,4 +2226,29 @@ fn the_comment_box_of_the_guide_is_not_cut_in_the_smallest_window() {
     let excerpt = place_of(&runtime, scene, "pull-excerpt-scroll:0");
     let card = place_of(&runtime, scene, "pull-guide-new");
     assert!(holds(excerpt, card), "{card:?} in {excerpt:?}");
+}
+
+/// "Edit title" and "Edit description" come with the right to write, and the second goes while the
+/// words are rewritten or folded away: their lines are as high without them.
+#[test]
+fn the_edit_buttons_of_a_pull_request_do_not_make_their_lines_higher() {
+    let (with, without) = ("pull-description", "pull-talk");
+    let (editable, plain) = (smallest(with), smallest(without));
+    for (line, button) in [
+        ("pull-title", "pull-title-edit"),
+        ("pull-body-head", "pull-body-edit"),
+    ] {
+        let high = place_of(&editable, with, line);
+        let edit = place_of(&editable, with, button);
+        assert_eq!(edit[3], 28.0, "{button}");
+        assert!(
+            (high[3] - place_of(&plain, without, line)[3]).abs() < 0.5,
+            "{line} {high:?}"
+        );
+        let middle = |at: [f32; 4]| at[1] + at[3] / 2.0;
+        assert!(
+            (middle(high) - middle(edit)).abs() < 1.5,
+            "{high:?} {edit:?}"
+        );
+    }
 }

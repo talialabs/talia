@@ -47,10 +47,19 @@ fn send_reply(main: &mut Main, page: &str, thread: &str) {
     }
 }
 
+/// In the head line of a comment or a conversation, and in a line of small words.
 fn small_button(look: &Look, key: String, words: &str, off: bool) -> El {
+    sized_button(Size::Xs, look, key, words, off)
+}
+
+fn button(look: &Look, key: String, words: &str, off: bool) -> El {
+    sized_button(Size::Compact, look, key, words, off)
+}
+
+fn sized_button(size: Size, look: &Look, key: String, words: &str, off: bool) -> El {
     Button::new(words)
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(size)
         .disabled(off)
         .build(look.paint())
         .key(key)
@@ -164,11 +173,10 @@ fn body(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> E
     } else {
         "Show full comment"
     };
-    let more = small_button(look, format!("pull-full:{key}"), said, false).on_press(
-        move |app: &mut App| {
+    let more =
+        button(look, format!("pull-full:{key}"), said, false).on_press(move |app: &mut App| {
             act(app, |main| main.toggle_pull_unfolded(&full));
-        },
-    );
+        });
     col().gap(2.0).child(drawn).child(row().child(more))
 }
 
@@ -183,12 +191,12 @@ fn said(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> O
     }
 }
 
-fn edit_button(look: &Look, main: &Main, detail: &Detail, one: &Remark) -> Option<El> {
+fn edit_button(size: Size, look: &Look, main: &Main, detail: &Detail, one: &Remark) -> Option<El> {
     let editable = pull_talk::can_edit(detail, one) && !one.id.is_empty();
     let rewriting = { main.pull_rewriting() }.is_some_and(|(id, _)| id == one.id);
     (editable && main.pull_may_write() && !rewriting).then(|| {
         let (id, body) = (one.id.clone(), one.body.clone());
-        small_button(look, format!("pull-edit:{}", one.id), "Edit", false)
+        sized_button(size, look, format!("pull-edit:{}", one.id), "Edit", false)
             .on_press(move |app: &mut App| act(app, |main| main.rewrite_pull_comment(&id, &body)))
     })
 }
@@ -267,7 +275,9 @@ fn entry(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> 
         col()
             .key(format!("pull-entry-body:{key}"))
             .gap(4.0)
-            .children(edit_button(look, main, detail, one).map(|edit| row().child(edit)))
+            .children(
+                edit_button(Size::Compact, look, main, detail, one).map(|edit| row().child(edit)),
+            )
             .children(said(look, main, detail, one, key))
             .children(reacted(look, main, detail, one))
     });
@@ -308,7 +318,7 @@ fn card(
                 .children(badge(look, one.review.as_deref()))
                 .child(el().grow(1.0))
                 .children(fix)
-                .children(edit_button(look, main, detail, one)),
+                .children(edit_button(Size::Xs, look, main, detail, one)),
         )
         .children(
             { one.path.clone() }
@@ -349,7 +359,7 @@ fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
         let (page, thread) = (main.pull_key().unwrap_or_default(), one.id.clone());
         let button = Button::new(words)
             .variant(Variant::Ghost)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .busy(busy)
             .build(look.paint())
             .key(format!("pull-more:{}", one.id))
@@ -507,7 +517,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         let toggled = id.clone();
         let words = if replying { "Cancel reply" } else { "Reply" };
         actions = actions.child(
-            small_button(look, format!("pull-reply:{id}"), words, false).on_press(
+            button(look, format!("pull-reply:{id}"), words, false).on_press(
                 move |app: &mut App| {
                     act(app, |main| main.toggle_pull_reply(&toggled));
                 },
@@ -519,7 +529,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         let resolved = !one.resolved;
         let (asked, on) = (id.clone(), page.clone());
         actions = actions.child(
-            small_button(look, format!("pull-resolve:{id}"), words, busy).on_press(
+            button(look, format!("pull-resolve:{id}"), words, busy).on_press(
                 move |app: &mut App| {
                     act(app, |main| main.resolve_pull_thread(&on, &asked, resolved));
                 },
@@ -548,7 +558,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         let held = main.field_is_held(Field::Reply);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(main.field_prepares(Field::Reply) || (empty && !held))
             .busy(busy)
             .build(look.paint())

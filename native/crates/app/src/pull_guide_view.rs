@@ -37,7 +37,7 @@ fn button(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, &run))
@@ -729,7 +729,7 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         Some(after) => Some(
             Button::new(format!("Next: {}", after.title))
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .trailing(&icons::ARROW_RIGHT)
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
@@ -738,7 +738,7 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         None => may_review(main, detail).then(|| {
             Button::new("Finish review")
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .icon(&icons::MESSAGE_SQUARE)
                 .build(look.paint())
                 .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
