@@ -389,10 +389,11 @@ fn piece(look: &Look, key: &str, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.title))
 }
 
-fn does(look: &Look, key: &str, words: &str, off: bool, edit: Edit) -> El {
+fn does(look: &Look, key: &str, words: &str, (on, off): (bool, bool), edit: Edit) -> El {
     Button::new(words)
         .variant(Variant::Outline)
         .size(Size::Xs)
+        .on(on)
         .disabled(off)
         .build(look.paint())
         .key(key.to_owned())
@@ -413,9 +414,7 @@ fn options(look: &Look, token: Token) -> El {
         let on = token.form == Some(*form);
         let edit = Edit::Form(key.clone(), *form);
         let id = format!("row-form-{}", form.wire());
-        does(look, &id, words, false, edit)
-            .checked(on)
-            .border(1.0, if on { look.title } else { look.line })
+        does(look, &id, words, (on, false), edit).checked(on)
     });
     let caption = match token.item {
         Item::Time => Some("A status such as Working or Done shows in place of the time."),
@@ -430,7 +429,7 @@ fn options(look: &Look, token: Token) -> El {
             "Hide"
         };
         let edit = Edit::Move(key.clone(), Line::Hidden, usize::MAX);
-        does(look, "row-hide", words, false, edit)
+        does(look, "row-hide", words, (false, false), edit)
     });
     row()
         .key("row-options")
@@ -711,7 +710,13 @@ fn editor(look: &Look, app: &App, main: &Main, layout: &Layout) -> El {
         .focusable(true)
         .label("Same height for every card")
         .on_press(move |app: &mut App| app.edit_rows(&Edit::Keep(!kept)));
-    let reset = does(look, "row-reset", "Reset", layout.is_default(), Edit::Reset);
+    let reset = does(
+        look,
+        "row-reset",
+        "Reset",
+        (false, layout.is_default()),
+        Edit::Reset,
+    );
     let said = main.row_editor_said();
     let said = el().key("row-said").role("status").label(said.to_owned());
     let lines = col()

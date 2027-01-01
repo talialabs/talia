@@ -152,11 +152,6 @@ fn button(look: &Look, key: &str, words: &str) -> El {
         .key(key)
 }
 
-/// The answer the page leans to.
-fn primary(look: &Look, key: &str, words: &str) -> El {
-    Button::new(words).build(look.paint()).key(key)
-}
-
 fn tool(sign: &'static Icon, name: &str) -> IconButton {
     IconButton::new(sign, name).icon_size(14.0).help(name)
 }
@@ -690,9 +685,16 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
     let drawn: Vec<(String, String)> = (asks.iter())
         .map(|(one, ask)| (one.id.clone(), ask.instance.clone()))
         .collect();
-    let answer = |one: El, allow: bool, off: bool| {
+    let answer = |key: &str, words: &str, allow: bool, off: bool| {
+        // The page leans to yes.
+        let variant = match allow {
+            true => Variant::Default,
+            false => Variant::Outline,
+        };
+        let one = Button::new(words).variant(variant).unavailable(off);
+        let one = one.build(look.paint()).key(key);
         if off {
-            one.aria_disabled(true).opacity(0.5)
+            one
         } else {
             let drawn = drawn.clone();
             one.on_press(move |app: &mut App| {
@@ -765,16 +767,8 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
                         ))
                         .gap(8.0)
                         .justify_end()
-                        .child(answer(
-                            button(look, "usage-deny", "Don't allow"),
-                            false,
-                            saving,
-                        ))
-                        .child(answer(
-                            primary(look, "usage-grant", "Allow"),
-                            true,
-                            saving || none,
-                        )),
+                        .child(answer("usage-deny", "Don't allow", false, saving))
+                        .child(answer("usage-grant", "Allow", true, saving || none)),
                 ),
         )
 }

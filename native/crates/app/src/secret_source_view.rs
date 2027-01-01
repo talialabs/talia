@@ -139,16 +139,17 @@ fn check_button(look: &Look, main: &Main, key: String, label: &str, reference: &
     } else {
         (look.muted, rules::CANNOT_CHECK)
     };
-    let off = !may || matches!(main.secret_check(reference), Some(Check::Checking));
+    let checking = matches!(main.secret_check(reference), Some(Check::Checking));
     let button = IconButton::new(sign, name)
         .size(Square::Xs)
         .icon_size(13.0)
         .icon_color(color)
         .help(words)
-        .disabled(off)
+        .loading(checking)
+        .disabled(!may)
         .build(look.paint())
         .key(key);
-    if off {
+    if checking || !may {
         return button;
     }
     let reference = reference.clone();

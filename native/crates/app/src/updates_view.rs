@@ -374,21 +374,25 @@ pub(crate) fn in_row(
     }
     let why = main.why_not_update_server();
     let named = format!("Update {} to {}", main.environment, offer.to);
-    let press = of_row(look, format!("machine-update:{id}"), "Update", named);
-    let press = match &why {
-        Some(why) => press
-            .aria_disabled(true)
-            .opacity(values::DIMMED)
-            .help(why.clone()),
-        None => press
-            .help(restarts(main.running_threads(), offer.continues))
-            .on_press(|app: &mut App| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.note_time(now);
-                    main.update_server();
-                }
-            }),
+    let help = { why.clone() }.unwrap_or_else(|| restarts(main.running_threads(), offer.continues));
+    let press = Button::new("Update")
+        .variant(Variant::Outline)
+        .unavailable(why.is_some())
+        .help(help)
+        .build(look.paint())
+        .key(format!("machine-update:{id}"))
+        .label(named)
+        .press_on_return();
+    let press = if why.is_some() {
+        press
+    } else {
+        press.on_press(|app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.note_time(now);
+                main.update_server();
+            }
+        })
     };
     InRow {
         press: Some(own_machine(id, press)),
