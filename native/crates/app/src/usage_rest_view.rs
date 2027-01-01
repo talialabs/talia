@@ -14,7 +14,6 @@ use crate::sign_in_view::{alert, button, over_window};
 const MODEL: f32 = 210.0;
 const ALIAS: f32 = 160.0;
 const RATE: f32 = 100.0;
-const ACT: f32 = 28.0;
 
 pub fn dialog(app: &App, look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let names = Names {
