@@ -220,7 +220,8 @@ What `native/` does with a thread. The layout of the workspace is in
   was pressed in, until the person is at something else in the window. A press on plain words gives the keyboard to the pane
   as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
   through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`; of the web
-  app's `SIDE_CHAT_OWN_COMMANDS` the side chat has none yet). A thread beside a workflow's run counts only in the pane with
+  app's `SIDE_CHAT_OWN_COMMANDS` the side chat has none yet, only the
+  numbers in its own open list of models). Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
   that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
   unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
   that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
