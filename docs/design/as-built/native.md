@@ -5697,7 +5697,8 @@ What the review of this settled:
 - A sign-in made by itself takes nothing from the person: the screen of that server goes over to
   the new connection as when it is paired by hand, a pairing screen with something on it stays,
   and a server elsewhere with the same id is asked about before it is replaced.
-- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+- Exit 78 (another still has the folder) is tried again soon, then 2 s after each. It is spoken of
+  three minutes after the first one; each start waits up to 10 s for the folder itself. A server that has
   not answered for three minutes is spoken of and waited for, not killed (a long migration).
 - A record that gives no sign-in and is of no known server is doubted once: its process id and
   port may be another's by now.
