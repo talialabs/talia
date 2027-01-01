@@ -142,19 +142,7 @@ fn showing_the_hidden_projects_leaves_the_other_filters() {
 
 #[test]
 fn a_long_refusal_in_a_low_panel_still_leads_to_its_buttons() {
-    let mut runtime = scene_in("issues", (SIZE.0, 320.0), || scenes::NOW);
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let first = main.issues.listing().expect("a list").entries[0].clone();
-        main.select_issue(&first);
-    });
-    let detail = "The tracker did not answer. ".repeat(20);
-    let refused = Refusal {
-        tag: "IssueOperationError".to_owned(),
-        text: json!({"_tag": "IssueOperationError", "operation": "detail", "detail": detail})
-            .to_string(),
-    };
-    answer(&mut runtime, "issues.detail", Err(refused));
+    let mut runtime = scene_in("issue-unread", (SIZE.0, 320.0), || scenes::NOW);
     let all = runtime.elements();
     let panel = all
         .iter()

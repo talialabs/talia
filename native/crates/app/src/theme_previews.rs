@@ -347,9 +347,14 @@ fn window(around: bool, dark: bool, width: f32) -> El {
         .children(drawn)
 }
 
+/// How high the picture of a tile of "Appearance mode" is.
+pub(crate) fn high(width: f32) -> f32 {
+    width * 120.0 / 188.0
+}
+
 /// The picture of a tile of "Appearance mode": "System" is half light, half dark.
 pub(crate) fn wireframe(frame: Frame, width: f32) -> El {
-    let height = width * 120.0 / 188.0;
+    let height = high(width);
     let shown = match frame {
         Frame::Light => window(false, false, width),
         Frame::BlackChrome => window(true, false, width),

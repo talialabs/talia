@@ -170,6 +170,7 @@ fn removing_says_what_still_reads_from_it_and_asks_first() {
 
     click(&mut runtime, "secret-remove-personal");
     assert!(said(&runtime).contains("Nothing reads from Personal."));
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "secret-remove-yes");
     let calls = sent(&runtime);
     let [(_, call)] = &calls[..] else {
@@ -303,6 +304,7 @@ fn the_page_of_a_machine_that_is_not_on_the_window_changes_that_one_alone() {
     assert!(there(&runtime, "secret-provider-work"), "Far's providers");
 
     click(&mut runtime, "secret-remove-work");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "secret-remove-yes");
     let (_, removal) = far_sent(&mut runtime).pop().expect("Far was asked");
     assert_eq!(
@@ -435,6 +437,7 @@ fn a_provider_saved_here_is_read_from_by_the_server_and_no_secret_comes_back() {
 
     click(&mut runtime, "secret-remove-vault");
     assert!(said(&runtime).contains("Claude, work · ACCOUNT"));
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "secret-remove-yes");
     until(&mut runtime, "the row going", |runtime| {
         !there(runtime, "secret-provider-vault")

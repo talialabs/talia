@@ -512,6 +512,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue", |app| issues_scenes::open(app, false)),
     ("issue-dark", |app| issues_scenes::open(app, true)),
     ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-unread", |app| issues_scenes::one_unread(app, false)),
+    ("issue-unread-dark", |app| {
+        issues_scenes::one_unread(app, true);
+    }),
     ("issues-loading", |app| issues_scenes::loading(app, false)),
     ("issues-loading-dark", |app| {
         issues_scenes::loading(app, true)
@@ -526,6 +530,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
+    }),
+    ("issues-narrowed", |app| {
+        issues_scenes::narrowed(app, false);
+    }),
+    ("issues-narrowed-dark", |app| {
+        issues_scenes::narrowed(app, true);
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issues-view-delete", |app| {

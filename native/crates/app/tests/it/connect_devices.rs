@@ -782,6 +782,7 @@ fn a_real_server_lets_a_device_in_and_revokes_it() {
         "the question before it is revoked",
         |runtime| runtime.find("revoke-yes").is_some(),
     );
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("revoke-yes");
     until(&mut runtime, "the device to be gone", |runtime| {
         main_of(runtime)

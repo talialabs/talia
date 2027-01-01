@@ -1,9 +1,13 @@
 //! Cards two beside each other: their widths, their places, and the keys between them. What one card
 //! is like is in `choices.rs`, beside the segments and chips it is measured with.
 
-use rune::{App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Key, KeyEvent, Runtime, col};
+use rune::{
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Key, KeyEvent, Runtime, col, el,
+};
 use rune_kit::{Kit, PaletteSeed};
-use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
+use talia_native_parts::choice_card::{
+    ChoiceCard, one_of, picture_card, picture_inside, picture_name_top, pictures, two_across,
+};
 use talia_native_parts::{Paint, values};
 
 struct Page {
@@ -12,7 +16,12 @@ struct Page {
     says: Vec<&'static str>,
     on: usize,
     dimmed: bool,
+    /// Each has a picture, and so many stand in a line.
+    pictures: Option<u8>,
 }
+
+/// How high the pictures are.
+const HIGH: f32 = 60.0;
 
 fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let paint = Paint {
@@ -28,13 +37,25 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         styled: false,
     };
     let cards = page.says.iter().enumerate().map(|(at, words)| {
-        ChoiceCard::new(*words, page.on == at)
-            .dimmed(page.dimmed && at == 1)
+        let card = ChoiceCard::new(*words, page.on == at);
+        let card = match page.pictures {
+            Some(across) => {
+                let wide = picture_inside(picture_card(across, page.room));
+                let picture = el().key(format!("picture-{at}")).size(wide, HIGH);
+                card.above(picture).about("Default")
+            }
+            None => card,
+        };
+        card.dimmed(page.dimmed && at == 1)
             .on_press(move |page: &mut Page| page.on = at)
             .build(paint)
             .key(format!("card-{at}"))
     });
-    let around = one_of("Which", two_across(cards).key("cards").w_full());
+    let cards = match page.pictures {
+        Some(across) => pictures(across, page.room, cards),
+        None => two_across(cards),
+    };
+    let around = one_of("Which", cards.key("cards").w_full());
     let room = col().w(page.room).child(around);
     col().w_full().h_full().items_start().child(room)
 }
@@ -53,6 +74,7 @@ fn window(room: f32, says: &[&'static str]) -> Runtime<Page> {
         says: says.clone(),
         on: 0,
         dimmed: false,
+        pictures: None,
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     rest(&mut runtime);
@@ -165,4 +187,103 @@ fn a_dimmed_one_is_pressed_all_the_same() {
     assert!(!card.disabled && card.focusable);
     runtime.click("card-1");
     assert_eq!(runtime.state.on, 1);
+}
+
+#[test]
+fn cards_with_pictures_fill_the_line_and_stay_when_fewer_fit() {
+    let mut runtime = window(560.0, &["Standard", "Flat", "Soft", "Gloss"]);
+    for (room, across) in [(560.0, 3), (343.3, 3), (343.3, 2)] {
+        runtime.update(move |page, _| {
+            page.room = room;
+            page.pictures = Some(across);
+        });
+        rest(&mut runtime);
+        let all = found(&runtime, "cards").rect;
+        let high = found(&runtime, "card-0").rect[3];
+        for at in 0..4 {
+            let what = format!("{room} wide, {across} in a line, card {at}");
+            let [x, y, wide, _] = found(&runtime, &format!("card-{at}")).rect;
+            assert!(same(wide, picture_card(across, room)), "{what}: {wide}");
+            let (line, place) = (at / usize::from(across), at % usize::from(across));
+            let apart = values::CHOICE_PICTURES_APART;
+            assert!(
+                same(x, all[0] + place as f32 * (wide + apart)),
+                "{what}: {x}"
+            );
+            assert!(
+                same(y, all[1] + line as f32 * (high + apart)),
+                "{what}: {y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_picture_is_over_the_name_and_has_the_tick() {
+    let mut runtime = window(560.0, &["Standard", "Flat", "Soft"]);
+    runtime.update(|page, _| page.pictures = Some(3));
+    rest(&mut runtime);
+    let inside = |of: [f32; 4], one: [f32; 4]| {
+        one[0] >= of[0]
+            && one[1] >= of[1]
+            && one[0] + one[2] <= of[0] + of[2]
+            && one[1] + one[3] <= of[1] + of[3]
+    };
+    let ticks = |runtime: &Runtime<Page>, at: usize| {
+        let picture = found(runtime, &format!("picture-{at}")).rect;
+        let all = runtime.elements().into_iter();
+        // What is drawn in a colour and is no words, on the picture.
+        all.filter(|one| one.text.is_none() && one.text_color.is_some())
+            .filter(|one| inside(picture, one.rect))
+            .count()
+    };
+    assert_eq!([0, 1, 2].map(|at| ticks(&runtime, at)), [1, 0, 0]);
+    let card = found(&runtime, "card-0").rect;
+    let picture = found(&runtime, "picture-0").rect;
+    assert!(inside(card, picture), "{card:?} {picture:?}");
+    let all = runtime.elements();
+    let words = |says: &str| {
+        let one = all.iter().find(|one| one.text.as_deref() == Some(says));
+        one.unwrap_or_else(|| panic!("no {says}")).rect
+    };
+    let (name, about) = (words("Standard"), words("Default"));
+    assert!(same(name[1] - card[1], picture_name_top(HIGH)), "{name:?}");
+    assert!(about[0] >= name[0] + name[2], "in the same line");
+    let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
+    assert!(same(middle(name), middle(about)), "{name:?} {about:?}");
+    // They are raised from the page, and the chosen one is darker than the others.
+    let ground = |key: &str| found(&runtime, key).effective_fill.expect("its ground");
+    let other = ground("card-1");
+    assert!(other.a > 0.999 && other.luminance() > 0.999, "{other:?}");
+    assert!(ground("card-0").luminance() < 0.95);
+    // The tick goes along, and the cards stay as they are.
+    runtime.click("card-2");
+    rest(&mut runtime);
+    assert_eq!([0, 1, 2].map(|at| ticks(&runtime, at)), [0, 0, 1]);
+    assert_eq!(found(&runtime, "card-0").rect, card);
+}
+
+#[test]
+fn one_under_the_pointer_is_not_taken_for_the_chosen_one() {
+    let mut runtime = window(440.0, &["Poke", "Claude"]);
+    let ground = |runtime: &mut Runtime<Page>, key: &str, over: bool| {
+        let [x, y, wide, high] = found(runtime, key).rect;
+        let (x, y) = if over {
+            (x + wide / 2.0, y + high / 2.0)
+        } else {
+            (590.0, 590.0)
+        };
+        runtime.pointer_move(x, y);
+        rest(runtime);
+        found(runtime, key).effective_fill.map_or(0.0, |one| one.a)
+    };
+    let chosen = ground(&mut runtime, "card-0", false);
+    assert!(chosen > 0.0);
+    assert_eq!(ground(&mut runtime, "card-0", true), chosen);
+    assert_eq!(ground(&mut runtime, "card-1", false), 0.0);
+    let pointed = ground(&mut runtime, "card-1", true);
+    assert!(
+        pointed > 0.0 && pointed < chosen * 0.8,
+        "{pointed} {chosen}"
+    );
 }

@@ -60,7 +60,27 @@ What gives access, and how it is kept in:
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is made again (below), so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody
-  is typing in a field then, the question is shown aside and takes no keys until clicked.
+  is typing then, the question is shown aside and takes no keys until clicked; a terminal, a device
+  and a page of the web count as a field (`keyboard_view::is_in_words`). One that the person pressed
+  for takes the keyboard from wherever it is, unless something was written since the press, in whatever
+  place (`State::keys`: how many keys wrote, never what or where). A paste from a menu and dictation
+  are not counted.
+- After an answer or "Cancel" the keyboard goes back, and the second of two presses of Return does
+  nothing there (`State::gave_back`). A question that ends by itself while its answer is being typed,
+  as when the server hangs up, gives it back to nobody: what had it before would show the rest of the
+  password, and Return would send it. An element of its own has it until the next press, Tab or
+  Escape, or until no key has come for 5 seconds (`State::strays`). Only a key like Tab lets another
+  control have it: a key can come before the window is drawn without the question, and a field that is
+  switched on again takes the keyboard by itself. When nothing was typed yet, the keyboard goes back at
+  once: who begins to type just then writes into what had it before. Holding it back there too would
+  swallow the letters of everybody who had not begun to answer.
+- A question at the side is no dialog, so nothing gives the keyboard back: after its answer it is
+  nowhere, else it would go on to the next control, as the form's "Cancel" (`App::ssh_gives_back`).
+- What began the connection of the form is switched off while that is made. The keyboard is nowhere
+  then, as it would go on to "Close", and is back when the connection failed (`State::from`), unless
+  something was typed meanwhile: that may be a password typed ahead, whose rest would be read there.
+  After a half typed answer it is back once the rest is over. Rune does not tell a field that is
+  switched off that the keyboard has left it, so `App::ssh_adds_from` notes that in the form itself.
 - One connection is made for each machine at once, so a question that waits holds up no other.
 - There the server listens on `127.0.0.1` with the person's own umask; this app's folder and log
   (cut when over 1 MiB) are private. A process number is signalled only while its command line

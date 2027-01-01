@@ -7,6 +7,7 @@ use talia_native::app::{App, settings};
 use talia_native::pulls_empty_scenes::{answer, bare};
 use talia_native::{issues_scenes, scenes};
 use talia_native_client::pull_list::ListState;
+use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal};
 
 use crate::pulls::{press, says as shown};
 use crate::window::main_of;
@@ -171,4 +172,32 @@ fn more_to_read_is_offered_once_and_keeps_the_keyboard() {
     forgotten(&mut runtime);
     heard(&mut runtime, &cut);
     assert_eq!(offered(&runtime), ["pull-more"]);
+}
+
+#[test]
+fn a_check_whose_answer_is_lost_gives_its_button_back() {
+    let mut runtime = scene("pulls-empty");
+    press(&mut runtime, "pull-check-again");
+    assert!(main_of(&runtime).pulls.checks_again());
+    for method in ["pullRequests.invalidate", "pullRequests.list"] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            // The page that asked is gone by the time the connection is.
+            main.open_page(Page::Issues);
+            let lost = Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: NOT_CONNECTED.to_owned(),
+            };
+            issues_scenes::answer(main, method, Err(lost));
+        });
+        settle(&mut runtime);
+    }
+    assert!(!main_of(&runtime).pulls.checks_again());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_page(Page::Pulls);
+    });
+    heard(&mut runtime, &bare(true));
+    press(&mut runtime, "pull-check-again");
+    assert!(main_of(&runtime).pulls.checks_again());
 }

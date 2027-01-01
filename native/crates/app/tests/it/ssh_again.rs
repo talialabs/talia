@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use rune::{NetworkKind, NetworkStatus, Runtime};
+use rune::{Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
 use talia_native::app::App;
 use talia_native_client::{Store, Wake};
 
@@ -608,6 +608,39 @@ fn a_press_before_the_machine_has_surely_answered_is_kept() {
     passes(10_000);
     until(&mut runtime, "the connection", connected);
     assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+/// A press that waits for the machine's word is when the person pressed: what they typed since
+/// counts, and otherwise the question has the keyboard without a click.
+#[test]
+fn what_is_typed_while_a_press_waits_keeps_the_keyboard() {
+    for has_typed in [false, true] {
+        crate::still::forget();
+        let (machines, mut runtime, id) = unasked();
+        machines.stop_server();
+        let asks = until_noticed(&mut runtime, &id);
+        until(&mut runtime, "its last word", |_| {
+            machines.serving().is_none()
+        });
+        passes(5_000);
+        until(&mut runtime, "the question to the machine", |runtime| {
+            runtime.state.ssh.next_revival(&id) != asks
+        });
+        machines.asks(&[["me@devbox's password: ", "a-password-of-the-test"]]);
+        runtime.update(|app, tx| {
+            app.retry_connection();
+            tx.blur();
+        });
+        runtime.frame(FRAME);
+        if has_typed {
+            runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+        }
+        until_heard(&mut runtime, &id, asks);
+        passes(10_000);
+        until(&mut runtime, "the password's question", asked);
+        let (question, _) = runtime.state.ssh.asked().expect("asked");
+        assert_eq!(question.quiet, has_typed);
+    }
 }
 
 /// Until the start that is held there runs. The number of its process.

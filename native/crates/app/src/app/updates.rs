@@ -464,12 +464,16 @@ impl Main {
         }
     }
 
+    /// Whether the question stands for long enough to have been read.
+    pub(crate) fn is_update_question_read(&self, now: Millis) -> bool {
+        let asked = self.updates.confirming;
+        asked.is_some_and(|asked| !(0..READING).contains(&(now - asked)))
+    }
+
     pub fn answer_update_question(&mut self, yes: bool) {
-        let now = self.updates.now;
-        let Some(asked) = self.updates.confirming else {
-            return;
-        };
-        if yes && (0..READING).contains(&(now - asked)) {
+        if self.updates.confirming.is_none()
+            || yes && !self.is_update_question_read(self.updates.now)
+        {
             return;
         }
         self.updates.confirming = None;

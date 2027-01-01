@@ -18,7 +18,16 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("ssh-add", |app| add(app, false)),
     ("ssh-add-dark", |app| add(app, true)),
     ("ssh-password", |app| asks(app, false, Kind::Password)),
+    ("ssh-host-key", |app| asks(app, false, Kind::HostKey)),
     ("ssh-host-key-dark", |app| asks(app, true, Kind::HostKey)),
+    ("ssh-aside", |app| {
+        add(app, false);
+        aside(app);
+    }),
+    ("ssh-aside-dark", |app| {
+        add(app, true);
+        aside(app);
+    }),
     ("ssh-many", |app| many(app, false)),
     ("ssh-many-dark", |app| many(app, true)),
     ("ssh-away", |app| banner(app, false, no_route())),
@@ -156,6 +165,7 @@ fn many(app: &mut App, dark: bool) {
             one("shed", false, true, How::Offered),
             one("studio", false, false, How::Offered),
         ],
+        since: 0,
     });
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Environments);

@@ -1063,7 +1063,7 @@ impl Main {
     /// The keyboard is somewhere in the browser's tab, as `isPreviewFocused`: also in what the page
     /// asks. Or it is nowhere, and the tab is what is seen: typed words go to the message field then,
     /// and an address after ⌘L would.
-    fn is_in_browser(&self, tx: &Tx) -> bool {
+    pub(crate) fn is_in_browser(&self, tx: &Tx) -> bool {
         let is_in = [PAGE, ADDRESS, VIEW].iter().any(|key| tx.focus_within(key));
         is_in || tx.focused_path().is_none() && self.shown_browser_tab().is_some()
     }

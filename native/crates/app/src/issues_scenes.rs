@@ -211,6 +211,18 @@ pub fn views(app: &mut App, dark: bool) {
     main.toggle_issue_menu(Dropdown::Views);
 }
 
+/// The page narrowed to one host and every state, kept as a view with a long name.
+pub fn narrowed(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_issue_status(Status::All);
+    main.set_issue_tracker(Some("github.com".to_owned()));
+    main.name_view::<IssueViews>(false);
+    main.issues.views.name = TextEdit::new("Everything about the harbour lights");
+    main.save_view::<IssueViews>(scenes::NOW);
+    answer(main, "issues.list", Ok(listing(entries())));
+}
+
 /// The same, with "Delete view" chosen in the menu.
 pub fn view_asked(app: &mut App, dark: bool) {
     views(app, dark);
@@ -284,6 +296,23 @@ pub fn unread(app: &mut App, dark: bool) {
         };
         answer(main, "issues.list", Err(why));
     }
+}
+
+/// The page with an issue beside the list that cannot be read, for a long reason.
+pub fn one_unread(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let first = { main.issues.listing() }.and_then(|listing| listing.entries.first().cloned());
+    let Some(first) = first else { return };
+    main.select_issue(&first);
+    let detail = "The tracker did not answer, and nothing was read. ".repeat(12);
+    let why = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text:
+            json!({"_tag": "IssueOperationError", "operation": "detail", "detail": detail.trim()})
+                .to_string(),
+    };
+    answer(main, "issues.detail", Err(why));
 }
 
 /// A search that finds nothing.

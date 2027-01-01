@@ -28,6 +28,13 @@ each value stands the file and the line it is from. The colours are the app's (`
   conversation, whole, and the field is empty and small. A row that unfolds shows no words for a
   tenth of a second, and the server's news of the turn would cut it short. Only a conversation that
   was read further up runs to its end.
+- Another: a side panel, the terminal and every other pane, the sidebar and the column with a thread's
+  details open and close at once, and what the panel shows first does not fade in. Somebody opens one
+  to read or type in it, and a slide with a fade kept that from them for a third of a second. T3 Code
+  has none either. Settings → Appearance → "Panel animations" gives it a time, for who wants to see it
+  (`Main::move_panels`, `PageTurns`). The conversation beside it is narrower in the same picture, and
+  the message at its top edge stays where it is. A pane that gets another place or size is
+  there at once too.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
@@ -152,11 +159,18 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
 - `two_across` puts cards with short names two beside each other, each as wide as the others, `CHOICE_APART` apart
   as all of them are.
+- One that is chosen by its looks, as light or dark, has a large picture over its name: `above`, and the cards in
+  `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
+  picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
+  the arrows only go.
+- The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
+  is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
   a tick, and stands apart from the next one. A group *holds* settings that have nothing to do with each other:
   its one card is not pressed, a line is between its rows, and what is pressed stands in a row. One question with a
-  few answers that need a picture or a sentence takes choice cards, in a dialog mostly; several settings on a page
-  take a group, and a choice among them is a select or `Segmented` in its row.
+  few answers that need a picture or a sentence takes choice cards, in a dialog mostly, or on a page with a large
+  picture each; several settings on a page take a group, and a choice among them is a select or `Segmented` in its
+  row.
 - The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
@@ -276,10 +290,14 @@ these forms:
   is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
   question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- Questions about what the settings show are `sign_in_view::asks` with `takes_away` for the act.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
-  cross, unless a field of the body says `autofocus`. A dialog that is only read says
-  `begins_at_cross`, where the first button of its foot does more than close it. A press of the pointer never gives an act the
-  keyboard, heard or not: the next space somebody types would press it.
+  cross, unless the body has what says `autofocus`. That does nothing on a field the kit builds, which
+  is a frame: a dialog with an act that is there to be filled in says `begins_in_body`. One that is only
+  read says `begins_at_cross`, where the first button of its foot does more than close it. A press of
+  the pointer never gives an act the keyboard, heard or not: the next space somebody types would press
+  it.
+- A screen reader hears the words under the heading with it, in a dialog too.
 - What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
 
   | | heard after |
@@ -302,7 +320,12 @@ these forms:
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
   has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?",
   "Use a reset credit?" where the page had to wait for its figures,
-  and a project's worktree commands.
+  "Trust this SSH host?", and a project's worktree commands.
+  For a card that stands at the side and is no dialog, `Act::aside` gives the button with that guard.
+- **Begins at its act:** `Question::begins_at_act` gives the keyboard to the last act, as the web does
+  before an update (`initialFocus: "confirm"`), so that Return goes on with what was just asked for. It
+  stays at "Cancel" where the act deletes, cannot be pressed, or the card came by itself. Today: the two
+  questions before an update.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the

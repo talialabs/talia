@@ -103,7 +103,7 @@ pub fn profile(app: &mut App, dark: bool) {
     }
     let snapshot = json!({
         "tabId": "tab-1", "runtime": "server", "canGoBack": true, "canGoForward": false,
-        "navStatus": {"_tag": "Success", "url": "http://localhost:5173/", "title": "Beacon"},
+        "navStatus": {"_tag": "Success", "url": "http://localhost:65535/", "title": "Beacon"},
         "profileId": "p-1",
     });
     event(app, "navigated", json!({"snapshot": snapshot}));

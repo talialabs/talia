@@ -363,3 +363,51 @@ fn no_icon_and_no_color_is_cut_off_in_a_narrow_window() {
         }
     }
 }
+
+/// The second press of a double click, and one beside the question: neither takes anything away.
+#[test]
+fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
+    for (name, opener, no, yes) in [
+        (
+            "settings-tools",
+            "mcp-harbour-docs/actions/mcp-remove",
+            "mcp-remove-no",
+            "mcp-remove-yes",
+        ),
+        (
+            "settings-secrets",
+            "secret-remove-work",
+            "secret-remove-no",
+            "secret-remove-yes",
+        ),
+        (
+            "settings-devices",
+            "device-remove-attic",
+            "device-remove-no",
+            "device-remove-yes",
+        ),
+        ("access", "revoke-phone", "revoke-no", "revoke-yes"),
+        (
+            "providers-second",
+            "provider-delete",
+            "remove-cancel",
+            "remove-confirm",
+        ),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        runtime.update(move |_, tx| tx.scroll_into_view(opener.to_owned()));
+        settle(&mut runtime);
+        let before = crate::window::actions(&runtime).len();
+        runtime.click(opener);
+        runtime.frame(FRAME);
+        runtime.click(yes);
+        settle(&mut runtime);
+        press_beside(&mut runtime);
+        assert!(seen(&runtime, yes).is_some(), "{name}: it was answered");
+        assert_eq!(crate::window::actions(&runtime).len(), before, "{name}");
+        assert!(has_the_keyboard(&runtime, no), "{name}");
+        crate::threads::say_to(&mut runtime, yes);
+        assert!(crate::window::actions(&runtime).len() > before, "{name}");
+    }
+}

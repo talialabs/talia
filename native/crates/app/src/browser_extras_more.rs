@@ -2,7 +2,6 @@
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
 use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::values::PROFILE_WIDE;
 
 use crate::app::notices::Notice;
 use rune::{El, Icon, Tx, col, el, row, text};
@@ -220,9 +219,9 @@ fn profile_of(main: &Main, shown: &Shown) -> String {
     made.unwrap_or_else(|| shown.profile.unwrap_or("Default").to_owned())
 }
 
-/// The profile of a tab that is not the one new tabs get.
+/// The profile of a tab that is not the one new tabs get, cut at the width `most`.
 #[must_use]
-pub fn badge(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
+pub fn badge(look: &Look, main: &Main, tab: &Tab, most: f32) -> Option<El> {
     let id = match (&tab.shown.made_profile, tab.shown.profile) {
         (Some(id), _) => id.as_str(),
         (None, Some("Incognito")) => profiles::INCOGNITO_ID,
@@ -231,7 +230,7 @@ pub fn badge(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     (id != profiles::default_id(main.device())).then(|| {
         Badge::new(profile_of(main, &tab.shown))
             .tone(Tone::Outline)
-            .cut_at(PROFILE_WIDE)
+            .cut_at(most)
             .build(look.paint())
             .key("browser-profile")
     })
