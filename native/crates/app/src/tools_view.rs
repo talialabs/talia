@@ -369,7 +369,9 @@ fn server_row(
         .py(10.0)
         .gap(12.0)
         .items_center()
-        .child(naming(look, drawn, &name, &server.summary, off))
+        // Where the name would be squeezed, the buttons go under it.
+        .flex_wrap()
+        .child(naming(look, drawn, &name, &server.summary, off).min_w(120.0))
         .children(locked.map(|why| {
             row()
                 .key("mcp-managed")

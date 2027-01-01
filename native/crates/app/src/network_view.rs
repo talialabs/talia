@@ -148,28 +148,31 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
         .gap(2.0)
         .child(text("Reachable at").font(TITLE).color(look.text))
         .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(
-                    text("The address other devices use.")
-                        .font(SMALL)
-                        .color(look.muted)
-                        .wrap()
-                        .min_w(0.0)
-                        .shrink(),
-                )
-                .children(toggle),
+            text("The address other devices use.")
+                .font(SMALL)
+                .color(look.muted)
+                .wrap(),
         );
-    // Where it leaves the words no room the address goes under them, as in the other rows.
+    // Where it leaves the words no room the address goes under them, as in the other rows, and the
+    // button for the others over it.
     let address = row()
-        .key("address")
         .min_w(0.0)
         .max_w_full()
         .shrink()
         .gap(8.0)
         .items_center()
-        .children(well(look, main, "address", &reachable.url));
+        .flex_wrap()
+        .children(toggle)
+        .child(
+            row()
+                .key("address")
+                .min_w(0.0)
+                .max_w_full()
+                .shrink()
+                .gap(8.0)
+                .items_center()
+                .children(well(look, main, "address", &reachable.url)),
+        );
     row()
         .role("group")
         .label("Reachable at")

@@ -91,10 +91,15 @@ fn listed(look: &Look, main: &Main, one: &Provider, editable: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(text(one.label.clone()).font(TITLE).color(look.text).wrap())
+                .child(
+                    text(one.label.clone())
+                        .font(TITLE)
+                        .color(look.text)
+                        .wrap_anywhere(),
+                )
                 .child(under),
         );
-    // Plain, as in the web app: neither is the one thing to do here. Removing asks first.
+    // Neither is the one thing to do here. Removing asks first.
     let controls = editable.then(|| {
         let edit = known.then(|| {
             let id = one.id.clone();

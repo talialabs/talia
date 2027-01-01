@@ -86,20 +86,22 @@ fn chooser(
         .children(list)
 }
 
-/// A line with words on the left and a control on the right.
+/// A line with words on the left and a control on the right, or under them where it leaves them no
+/// room.
 fn line(look: &Look, key: &str, said: &str, end: El) -> El {
     row()
         .key(key.to_owned())
         .gap(12.0)
         .items_start()
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .min_w(120.0)
                 .pt(5.0)
                 .child(words(look, said.to_owned())),
         )
-        .child(col().w(260.0).child(end))
+        .child(col().max_w(260.0).min_w(0.0).shrink().child(end))
 }
 
 /// Which `gh` login each host uses. Shown while GitHub's row is open.
@@ -390,7 +392,12 @@ fn rule(
         .key(format!("override:{id}"))
         .gap(8.0)
         .items_start()
-        .child(col().grow(1.0).child(line(look, "rule", &about, pick)))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(line(look, "rule", &about, pick)),
+        )
         .child(remove)
 }
 

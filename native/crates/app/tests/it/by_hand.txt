@@ -168,7 +168,7 @@ file_tools_view/sheets.rs
 find_view.rs
   corner 4
 first_run_view.rs
-  row 23
+  row 21
 folders_view.rs
   corner 3
 forks_view/lineage.rs

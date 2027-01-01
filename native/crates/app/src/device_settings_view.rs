@@ -407,12 +407,15 @@ pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     });
     let name = row()
         .gap(6.0)
+        .max_w_full()
         .items_center()
         .child(
             text(one.name.to_owned())
                 .font(TITLE)
                 .color(look.text)
-                .wrap(),
+                .wrap_anywhere()
+                .min_w(0.0)
+                .shrink(),
         )
         .children(badge);
     let naming = col()
