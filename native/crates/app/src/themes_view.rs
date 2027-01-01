@@ -347,6 +347,9 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
         .py(12.0)
         .gap(12.0)
         .items_center()
+        // What has no room beside the words goes under them.
+        .flex_wrap()
+        .justify_end()
         .radius(values::CARD)
         .border(1.0, look.line)
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| app.import_theme_files(paths))
@@ -354,7 +357,8 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
             col()
                 .key("theme-drop-words")
                 .grow(1.0)
-                .min_w(0.0)
+                .flex_basis(0.0)
+                .min_w(120.0)
                 .gap(2.0)
                 .child(text("Theme file").font(SMALL_MEDIUM).color(look.text))
                 .child(text(words).font(TINY).color(look.muted).truncate()),

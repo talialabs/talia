@@ -3,7 +3,7 @@
 use rune::{Drag, El, Icon, Phase, Tx, col, el, row, text};
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_review;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
@@ -27,6 +27,9 @@ fn words(action: &str) -> (&'static str, &'static str, &'static Icon) {
     }
 }
 
+/// In a narrower row the buttons are signs only, or nothing is left of the title beside them.
+const NAMED: f32 = 440.0;
+
 /// The buttons at a row's end while Shift is held, or while one of them runs.
 pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Option<El> {
     let key = one.key();
@@ -44,18 +47,32 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Optio
         let (label, numbered, sign) = words(action);
         let entry = one.clone();
         let busy = running == Some(action);
-        let button = Button::new(label)
-            .size(Size::Xs)
-            .variant(if action == "close" {
-                Variant::DestructiveOutline
-            } else {
-                Variant::Outline
-            })
-            .icon(sign)
-            .icon_size(12.0)
-            .loading(busy)
-            .unavailable(running.is_some() && !busy)
-            .build(look.paint())
+        let variant = if action == "close" {
+            Variant::DestructiveOutline
+        } else {
+            Variant::Outline
+        };
+        let held = running.is_some() && !busy;
+        let button = if across < NAMED {
+            IconButton::new(sign, label)
+                .size(Square::Xs)
+                .variant(variant)
+                .icon_size(12.0)
+                .help(label)
+                .loading(busy)
+                .unavailable(held)
+                .build(look.paint())
+        } else {
+            Button::new(label)
+                .size(Size::Xs)
+                .variant(variant)
+                .icon(sign)
+                .icon_size(12.0)
+                .loading(busy)
+                .unavailable(held)
+                .build(look.paint())
+        };
+        let button = button
             .key(format!("pull-quick:{action}:{key}"))
             .label(format!("{numbered} #{}", one.number));
         if running.is_some() {
