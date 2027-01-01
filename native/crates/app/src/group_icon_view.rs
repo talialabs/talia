@@ -220,13 +220,14 @@ fn colors(look: &Look, draft: &Draft, wide: f32) -> El {
         )
 }
 
-/// How the heading will look, and the picker. `room`: how wide it is, and how high the list can be.
+/// How the heading will look, and the picker. `wide` is the room across, `room` that for the icons
+/// from top to bottom.
 pub(crate) fn editor(
     look: &Look,
     edit: &IconEdit,
     name: &str,
     count: usize,
-    room: (f32, f32),
+    (wide, room): (f32, f32),
 ) -> El {
     let draft = edit.draft();
     // What would be saved; while that is not right yet, no icon.
@@ -271,8 +272,8 @@ pub(crate) fn editor(
         }))
         .build(look.paint());
     let inside = match draft.kind {
-        Kind::Lucide => lucide(look, edit, &draft, room),
-        Kind::Emoji => emoji(look, edit, &draft, room),
+        Kind::Lucide => lucide(look, edit, &draft, (wide, room)),
+        Kind::Emoji => emoji(look, edit, &draft, (wide, room)),
         Kind::Monogram => monogram(look, edit),
     };
     col()
@@ -287,7 +288,7 @@ pub(crate) fn editor(
         .child(preview)
         .child(kinds)
         .child(col().key("group-icon-kind-pane").gap(8.0).children(inside))
-        .children((draft.kind != Kind::Emoji).then(|| colors(look, &draft, room.0)))
+        .children((draft.kind != Kind::Emoji).then(|| colors(look, &draft, wide)))
 }
 
 /// The icon that stands for a group where one is offered.

@@ -350,9 +350,7 @@ pub(crate) fn in_row(
     let prefix = format!("machine-{id}-");
     let block = || col().key(format!("machine-update-says:{id}")).gap(4.0);
     if let Some(run) = main.updates.run() {
-        let below = block()
-            .max_w(448.0)
-            .child(run_block(look, main, run, &prefix));
+        let below = block().child(run_block(look, main, run, &prefix));
         let again = apart.filter(|_| run.failed.is_some());
         return InRow {
             press: again.and_then(|apart| apart_row(look, id, main, apart, true).press),

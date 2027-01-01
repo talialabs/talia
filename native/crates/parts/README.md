@@ -251,8 +251,9 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. That is
   `searched`, below. A second menu beside the first has no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
-  do not have this look yet.
+  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press, and those of a "…", are rune-kit's
+  and are not counted. `menu::metrics` gives them the values from here, once, in the app's `look.rs`:
+  ground, line, corners, shadow, rooms and icons. What stays the kit's: a tick or a dot stands at the end of a row.
 
 ## Lists with a search field
 
@@ -425,6 +426,20 @@ with rows and a line between two. The heading and the words begin where the card
 - What is optional is added so that the heading's buttons and the card keep their places in the tree.
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## The steps of a window
+
+`steps::steps` with a `steps::Step` each: the web app's `WizardSteps` (`ui/wizard.tsx`). A circle with the number or
+a tick, the name, and a line around the present one. In the app `Look::steps` gives it the colours.
+
+- Boxes and colours are measured: `tests/web/steps.json`, by `tools/parts-video/web-steps.mjs`.
+- On purpose other than there: in a narrow window the web app hides the names, and only circles are left. Here they
+  stay, and without room a step goes on to a next line. And it is read aloud as "Identity, step 2 of 3", where the
+  web app says "Identity, step 2".
+- What was chosen in a step that is done (`chosen`) is read aloud and not shown, as there.
+- `disabled` for one that cannot be gone to yet, which the keyboard passes over; `unavailable` while something is
+  saved, where the keyboard stays.
+- A step keeps its key when another becomes the present one, so that the keyboard stays on it.
 
 ## Where there is nothing
 

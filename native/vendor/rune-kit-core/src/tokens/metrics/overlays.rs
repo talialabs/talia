@@ -1,7 +1,7 @@
 //! Transient overlay metrics (`DialogMetrics`, `PopupRowMetrics`, `SelectMetrics`,
 //! `PopoverMetrics`, `MenuMetrics`, `PopupBackdrop`) and their [`Kit`] accessors.
 
-use rune::{Color, El, TextStyle};
+use rune::{Color, El, Shadow, TextStyle};
 
 use super::*;
 
@@ -189,6 +189,20 @@ pub struct MenuMetrics {
     /// Optional override for the persistent fill colour of a
     /// [`MenuItem::selected`](crate::MenuItem::selected) row (`None` keeps `k.c.pressed`).
     pub selected_fill: Option<Color>,
+    /// Corner radius of the menu surface (`None` keeps `k.radius.md`).
+    pub radius: Option<f32>,
+    /// The one shadow under the menu surface (`None` keeps `k.elevation.floating` for compact
+    /// menus and `k.elevation.md` for standard menus).
+    pub shadow: Option<Shadow>,
+    /// Space before and after what stands in a row or a group label of a compact menu (`None`
+    /// keeps 12 before and 6 after).
+    pub row_padding: Option<f32>,
+    /// Space on both sides of a separator, inside the menu's padding (`None` lets it go from
+    /// edge to edge).
+    pub separator_inset: Option<f32>,
+    /// Size and ink of a row's icon in a compact menu (`None` keeps 14 and `k.c.icon_base`). A
+    /// danger row's icon keeps its red.
+    pub icon: Option<(f32, Color)>,
 }
 
 impl MenuMetrics {
@@ -210,6 +224,11 @@ impl MenuMetrics {
             check_placement: MenuCheckPlacement::Trailing,
             check_color: None,
             selected_fill: None,
+            radius: None,
+            shadow: None,
+            row_padding: None,
+            separator_inset: None,
+            icon: None,
         }
     }
 }
@@ -326,6 +345,11 @@ impl Kit {
             check_placement: m.check_placement,
             check_color: m.check_color,
             selected_fill: m.selected_fill,
+            radius: m.radius.map(non_neg),
+            shadow: m.shadow,
+            row_padding: m.row_padding.map(non_neg),
+            separator_inset: m.separator_inset.map(non_neg),
+            icon: m.icon.map(|(size, ink)| (non_neg(size), ink)),
         }
     }
     pub(crate) fn popup_backdrop(&self) -> PopupBackdrop {

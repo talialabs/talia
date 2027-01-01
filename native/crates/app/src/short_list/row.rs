@@ -442,6 +442,7 @@ impl It<'_> {
                 (look.title.alpha(QUIET_INK), look.title)
             };
             let words = text(self.thread.title.as_str())
+                .key(title_light::TITLED)
                 .font(TITLE)
                 .color(ink)
                 .truncate()
@@ -615,6 +616,7 @@ impl It<'_> {
             Some(field) => field.clone(),
             None => {
                 let words = text(self.thread.title.as_str())
+                    .key(title_light::TITLED)
                     .font(if self.chosen { TITLE } else { RESTING })
                     .truncate();
                 if title_light::runs(self.thread, self.app.now) {
