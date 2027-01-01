@@ -276,6 +276,7 @@ pub(crate) fn timing_goes(app: &mut App, dark: bool) {
     let timing = json!({"state": "installed", "size": 205_171_744, "downloaded": 0});
     page(app, dark, &timing);
     if let Some(main) = app.main_mut() {
+        main.may_write(Some(true));
         main.ask_delete_word_timing(true);
     }
 }
