@@ -2,6 +2,8 @@
 //! counts from there to the end of the turn, whatever the server's clock says. What needs the turn
 //! itself, which is Stop, waits for it.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
@@ -9,6 +11,7 @@ use talia_native::app::pill::About;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::devices::component;
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::{Kind, Queued, RunStatus, RunTimes, Steer};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
@@ -17,10 +20,11 @@ use crate::forks::side_faults::{ASIDE, item, open_aside};
 use crate::on_its_way::row_of;
 use crate::send_flow::{
     LAUNCH, MADE, Start, WORDS, answer, aside_says, asked, has_keyboard, hear, keyed, list_has_it,
-    newest, refuse, server_says, setup_runs, thread_is_read, time_goes_on, turn_runs,
-    turn_runs_since, type_in,
+    newest, refuse, run_begins, server_says, setup_is, setup_runs, thread_is_read, time_goes_on,
+    turn_runs, turn_runs_since, type_in, works,
 };
 use crate::threads::wait_out_a_double_click;
+use crate::turns::reached;
 use crate::window::{actions, main_of};
 use crate::{FRAME, SIZE, goes_on, scene_in, settle};
 
@@ -162,7 +166,74 @@ fn the_pill_is_there_at_once_where_motion_is_reduced() {
     runtime.set_system_reduced_motion(true);
     settle(&mut runtime);
     send(&mut runtime);
-    stays_whole(runtime, COMES);
+    stays_whole(runtime, 0);
+}
+
+/// The conversation tells of the run before the list does. What is sent in between goes into that
+/// turn and begins none, and the time stays that of the first key.
+#[test]
+fn a_second_message_before_the_list_has_the_run_changes_no_time() {
+    let (mut runtime, first) = sent_in("tools");
+    let since = works_since(&runtime).expect("at work");
+    counts_on(&mut runtime, 6, since, "the first");
+    let began = goes_on() - 90_000;
+    server_says(&mut runtime, |thread, _| run_begins(thread, &first, began));
+    counts_on(&mut runtime, 6, since, "the run");
+    send(&mut runtime);
+    let second = newest(&runtime);
+    assert_ne!(first.id, second.id);
+    counts_on(&mut runtime, 6, since, "the second");
+    server_says(&mut runtime, |_, row| works(row, began));
+    counts_on(&mut runtime, 6, since, "the list");
+    server_says(&mut runtime, |thread, _| run_begins(thread, &second, began));
+    counts_on(&mut runtime, 20, since, "both went into it");
+}
+
+/// The run can come before the row of its message, which the server names as about to start.
+#[test]
+fn a_run_that_comes_before_its_message_counts_from_the_key() {
+    let (mut runtime, message) = sent_in("tools");
+    let since = works_since(&runtime).expect("at work");
+    reached(&mut runtime, "pill-turn");
+    let began = goes_on() + 90_000;
+    server_says(&mut runtime, |thread, row| {
+        let items = Arc::clone(&thread.items);
+        run_begins(thread, &message, began);
+        thread.items = items;
+        Arc::make_mut(&mut thread.rewind).starting_messages = vec![message.id.clone()];
+        works(row, began);
+    });
+    counts_on(&mut runtime, 10, since, "the run");
+    assert!(has(&runtime, "stop"));
+    assert!(main_of(&runtime).pill_is_open(About::Work));
+    server_says(&mut runtime, |thread, _| {
+        Arc::make_mut(&mut thread.rewind).starting_messages.clear();
+        let id = format!("turn-item:message:{}", component(&message.id));
+        row_of(thread, &id, &message);
+        let run = thread.runs.last().map(|run| run.id.clone());
+        let mut items = thread.items.to_vec();
+        Arc::make_mut(items.last_mut().expect("its row")).run = run;
+        thread.items = items.into();
+    });
+    counts_on(&mut runtime, 20, since, "its message");
+    assert!(main_of(&runtime).pill_is_open(About::Work));
+}
+
+/// Opened before the run is there, the pill has the turn itself and nothing of the one before.
+#[test]
+fn the_open_pill_has_nothing_of_the_turn_before() {
+    let mut runtime = scene_in("pill-changed", SIZE, goes_on);
+    assert!(main_of(&runtime).changed_now().is_some(), "the turn before");
+    send(&mut runtime);
+    let message = newest(&runtime);
+    let since = works_since(&runtime).expect("at work");
+    reached(&mut runtime, "pill-turn");
+    assert!(!has(&runtime, "pill-files"));
+    assert!(main_of(&runtime).changed_now().is_none());
+    turn_runs(&mut runtime, &message);
+    counts_on(&mut runtime, 20, since, "it runs");
+    assert!(main_of(&runtime).pill_is_open(About::Work));
+    assert!(!has(&runtime, "pill-files"));
 }
 
 /// Before the turn is there, the key that stops does nothing and the field keeps the keyboard.
@@ -321,14 +392,7 @@ fn a_retry_counts_from_the_press() {
         let since = works_since(&runtime).expect("at work from the press on");
         counts_on(&mut runtime, 10, since, "on its way");
         assert!(!has(&runtime, "stop"));
-        let mut calls = actions(&runtime).iter().rev();
-        let number = calls.find_map(|action| match action {
-            Action::Call { number, call } if call.payload["type"] == "message.dispatch" => {
-                Some(*number)
-            }
-            _ => None,
-        });
-        let number = number.expect("the message");
+        let (number, _) = sent_again(&runtime);
         let answer = if taken {
             Ok(json!({"sequence": 1_000}))
         } else {
@@ -342,6 +406,79 @@ fn a_retry_counts_from_the_press() {
             assert_eq!(works_since(&runtime), None);
         }
     }
+}
+
+/// The call that sends the message of a failed run again, and the message.
+fn sent_again(runtime: &Runtime<App>) -> (u64, Outgoing) {
+    let mut calls = actions(runtime).iter().rev();
+    let call = calls.find_map(|action| match action {
+        Action::Call { number, call } if call.payload["type"] == "message.dispatch" => {
+            Some((*number, call.payload["messageId"].as_str()?.to_owned()))
+        }
+        _ => None,
+    });
+    let (number, id) = call.expect("the message");
+    let message = Outgoing {
+        id,
+        text: WORDS.to_owned(),
+        ..Outgoing::default()
+    };
+    (number, message)
+}
+
+/// An error that no row says stands in the pill with its Retry. It goes at the press, and is there
+/// again where the server refuses the message, where the next turn fails too, and where the
+/// conversation cannot be read.
+#[test]
+fn a_failed_run_has_its_retry_again_when_the_next_fails() {
+    let mut runtime = scene_in("run-failed", SIZE, goes_on);
+    server_says(&mut runtime, |thread, _| {
+        let rows = thread.items.iter().filter(|item| item.id != "error");
+        thread.items = rows.cloned().collect();
+    });
+    wait_out_a_double_click(&mut runtime);
+    assert!(has(&runtime, "failed-run"));
+    runtime.click("retry");
+    let since = works_since(&runtime).expect("at work from the press on");
+    counts_on(&mut runtime, 20, since, "on its way");
+    assert!(!has(&runtime, "failed-run"));
+
+    let (number, _) = sent_again(&runtime);
+    let answer = Err(refusal());
+    hear(&mut runtime, Event::Answered { number, answer });
+    wait_out_a_double_click(&mut runtime);
+    assert_eq!(works_since(&runtime), None);
+    assert!(has(&runtime, "failed-run"), "refused");
+
+    runtime.click("retry");
+    let since = works_since(&runtime).expect("at work again");
+    let (number, message) = sent_again(&runtime);
+    let answer = Ok(json!({"sequence": 1_000}));
+    hear(&mut runtime, Event::Answered { number, answer });
+    turn_runs(&mut runtime, &message);
+    counts_on(&mut runtime, 20, since, "it runs");
+    server_says(&mut runtime, |thread, row| {
+        let mut runs = thread.runs.to_vec();
+        let run = runs.last_mut().expect("its run");
+        run.status = RunStatus::Failed;
+        run.completed = Some(goes_on());
+        thread.runs = runs.into();
+        row.state = ThreadState::Failed;
+    });
+    wait_out_a_double_click(&mut runtime);
+    assert_eq!(works_since(&runtime), None);
+    assert!(has(&runtime, "failed-run") && has(&runtime, "retry"));
+
+    runtime.click("retry");
+    assert!(works_since(&runtime).is_some());
+    server_says(&mut runtime, |thread, _| {
+        thread.items = Arc::default();
+        thread.loaded = false;
+        thread.problem = Some("The thread cannot be read.".into());
+    });
+    wait_out_a_double_click(&mut runtime);
+    assert_eq!(works_since(&runtime), None);
+    assert!(has(&runtime, "failed-run"), "it is said here");
 }
 
 /// The time that the line in the side chat counts from.
@@ -408,6 +545,32 @@ fn a_side_chat_counts_from_the_key() {
     }
 }
 
+/// Somebody else began a turn in the side chat meanwhile: one line says it, and it can be stopped.
+#[test]
+fn a_side_chat_that_works_for_another_has_one_line_and_its_stop() {
+    let mut runtime = scene_in("tools", SIZE, goes_on);
+    open_aside(&mut runtime);
+    aside_says(&mut runtime, 100, &[], &json!([]));
+    settle(&mut runtime);
+    runtime.click(&format!("side-field-{ASIDE}"));
+    type_in(&mut runtime, WORDS);
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    runtime.frame(FRAME);
+    assert!(aside_since(&runtime).is_some());
+    let more = json!({"messageId": "theirs", "createdBy": "user", "inputIntent": "turn_start",
+        "text": "Count the gulls", "attachments": [], "status": "completed", "runId": "run"});
+    let runs = json!([{"id": "run", "status": "running", "startedAt": "2026-12-21T11:58:00.000Z"}]);
+    let theirs = item("theirs", "user_message", more);
+    aside_says(&mut runtime, 101, &[theirs], &runs);
+    for at in 0..20 {
+        frame(&mut runtime);
+        assert!(aside_since(&runtime).is_some(), "frame {at}");
+        assert!(main_of(&runtime).side_running(ASIDE), "frame {at}");
+        assert!(has(&runtime, "side-stop"), "frame {at}");
+    }
+}
+
 /// From the key to the turn of a new thread, through all that the server says of it.
 #[test]
 fn a_new_thread_counts_from_the_key() {
@@ -416,14 +579,17 @@ fn a_new_thread_counts_from_the_key() {
     start.send(&mut runtime);
     let since = works_since(&runtime).expect("at work from the key on");
     counts_on(&mut runtime, 10, since, "on its way");
+    assert!(!has(&runtime, "stop"));
     let message = launched(&runtime);
     answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     counts_on(&mut runtime, 6, since, "the server has it");
     list_has_it(&mut runtime, None);
     counts_on(&mut runtime, 6, since, "the list has it");
-    assert!(!has(&runtime, "stop"));
+    // The server prepares it, which can be stopped.
+    assert!(has(&runtime, "stop"));
     thread_is_read(&mut runtime, &message);
     counts_on(&mut runtime, 6, since, "it is read");
+    assert!(has(&runtime, "stop"));
     turn_runs_since(&mut runtime, &message, goes_on() - 5_000);
     counts_on(&mut runtime, 20, since, "it runs");
     assert!(has(&runtime, "stop"));
@@ -457,6 +623,11 @@ fn a_new_thread_counts_from_the_key_while_its_worktree_is_made() {
     thread_is_read(&mut runtime, &message);
     setup_runs(&mut runtime);
     counts_on(&mut runtime, 20, since, "the worktree is made");
+    setup_is(&mut runtime, "done");
+    counts_on(&mut runtime, 6, since, "it is there");
+    turn_runs_since(&mut runtime, &message, goes_on() - 5_000);
+    counts_on(&mut runtime, 20, since, "it runs");
+    assert!(has(&runtime, "stop"));
 }
 
 #[test]

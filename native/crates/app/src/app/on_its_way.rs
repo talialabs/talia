@@ -77,6 +77,10 @@ struct Works {
 impl Works {
     /// Whether it is still to begin, or at work, by what `view` shows.
     fn goes_on(&mut self, view: &ThreadView) -> bool {
+        // Nothing of it is heard where the conversation cannot be read: the list says how it goes.
+        if !view.loaded && view.problem.is_some() {
+            return false;
+        }
         let status = |run: &str| {
             let run = view.runs.iter().find(|one| one.id == run)?;
             Some((run.status, run.completed.is_some()))
@@ -221,20 +225,36 @@ impl Main {
             .map(|one| one.since)
     }
 
-    /// The message that began the turn `thread` is at work on, where that was done here, and the
-    /// turn once the server has told of it.
-    pub(super) fn begun_here(&self, thread: &str) -> Option<(&str, Option<&str>)> {
-        let one = self.works_in(thread)?;
-        Some((&one.message, one.run.as_deref()))
+    /// The message that began the turn `thread` is at work on, where that was done here.
+    pub(super) fn begun_here(&self, thread: &str) -> Option<&str> {
+        self.works_in(thread).map(|one| one.message.as_str())
+    }
+
+    /// What `thread` runs now, where that was begun here. The run can come before the row of its
+    /// message, and the server names the message then.
+    fn runs_here(&self, thread: &ThreadView) -> Option<&Works> {
+        let run = doing::running(thread)?;
+        self.works_in(&thread.id).filter(|own| match &own.run {
+            Some(own) => *own == run.id,
+            None => (thread.rewind.starting_messages.iter()).any(|one| *one == own.message),
+        })
+    }
+
+    pub(super) fn is_run_of_here(&self, thread: &ThreadView) -> bool {
+        self.runs_here(thread).is_some()
+    }
+
+    /// Whether the open thread is at work by a key that was pressed here, and has no run yet.
+    pub(crate) fn waits_for_run(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|thread| self.begins_since(thread).is_some())
+            && self.thread().and_then(doing::running).is_none()
     }
 
     /// The line of a turn that was begun here counts from the key on. One that waits for the user
     /// says at which of the server's times it stopped.
     pub(super) fn count_from_key(&self, thread: &ThreadView, rows: &mut [Row]) {
-        let run = doing::running(thread).map(|run| run.id.as_str());
-        let own =
-            { self.works_in(&thread.id) }.filter(|own| run.is_some() && own.run.as_deref() == run);
-        let Some(own) = own else {
+        let Some(own) = self.runs_here(thread) else {
             return;
         };
         for row in rows {
@@ -251,8 +271,9 @@ impl Main {
 
     /// The message `message` begins a turn in `thread`, which does not work.
     pub(super) fn work_begins(&mut self, thread: &str, message: &str) {
-        // A second one goes into the turn that the first begins.
-        if self.begins_since(thread).is_none() {
+        // A second one goes into the turn that the first begins, also where that runs already and
+        // the list does not say so yet.
+        if self.works_in(thread).is_none() {
             let since = self.outbox_time();
             self.work_begins_at(thread, message, since);
         }

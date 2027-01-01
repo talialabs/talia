@@ -185,9 +185,7 @@ impl Main {
         // What was opened of the turn before is not opened of this one.
         let turn = |(_, about): &mut (Option<String>, About)| about.is_as(About::Work);
         let begun = self.thread_id().and_then(|thread| self.begun_here(thread));
-        let begun = begun.map(|(message, run)| (message.to_owned(), run.map(str::to_owned)));
-        let own = begun.as_ref().and_then(|(_, run)| run.clone());
-        if let Some((message, _)) = begun
+        if let Some(message) = begun.map(str::to_owned)
             && self.pill.begun.as_ref() != Some(&message)
         {
             self.pill.turned.take_if(turn);
@@ -198,7 +196,7 @@ impl Main {
         if let (Some(run), Some(thread)) = (&run, self.thread_id().map(str::to_owned)) {
             let ran = Some((thread, run.clone()));
             // One that was begun here was there from the key on.
-            let other = own.as_ref() != Some(run);
+            let other = !self.thread().is_some_and(|it| self.is_run_of_here(it));
             if other && self.pill.ran.as_ref().is_some_and(|_| self.pill.ran != ran) {
                 self.pill.turned.take_if(turn);
             }
@@ -417,8 +415,12 @@ impl Main {
         })
     }
 
-    /// The turn that runs, or the last one that was seen at work here.
+    /// The turn that runs, or the last one that was seen at work here. None while the next one was
+    /// begun here and does not run yet: what the one before did is no part of it.
     fn turn_here<'a>(&'a self, thread: &'a ThreadView) -> Option<&'a str> {
+        if self.waits_for_run() {
+            return None;
+        }
         let ran = { self.pill.ran.as_ref() }.filter(|(of, _)| *of == thread.id);
         let ran = ran.map(|(_, run)| run.as_str());
         { doing::running(thread) }.map_or(ran, |run| Some(&run.id))

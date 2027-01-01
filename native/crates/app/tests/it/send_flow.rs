@@ -392,41 +392,51 @@ pub(crate) fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
 /// [`turn_runs`], which began at this time by the server's clock.
 pub(crate) fn turn_runs_since(runtime: &mut Runtime<App>, message: &Outgoing, started: i64) {
     server_says(runtime, |thread, row| {
-        let id = format!("turn-item:message:{}", component(&message.id));
-        if !thread.items.iter().any(|item| item.id == id) {
-            row_of(thread, &id, message);
-        }
-        let mut runs = thread.runs.to_vec();
-        let steers = { runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
-        if !steers {
-            let run = RunTimes {
-                id: "sent".into(),
-                status: RunStatus::Running,
-                started: Some(started),
-                completed: None,
-                stop_asked: false,
-                limited: false,
-                retry_preparation: false,
-                ended: false,
-            };
-            runs.push(run);
-            thread.runs = runs.clone().into();
-        }
-        let mut items = thread.items.to_vec();
-        if let Some(last) = items.last_mut() {
-            let mut item = Item::clone(last);
-            item.run = runs.last().map(|run| run.id.clone());
-            if steers && let Kind::User { steer, .. } = &mut item.kind {
-                *steer = Some(Steer::Sent);
-                item.status = Status::Running;
-            }
-            *last = Arc::new(item);
-        }
-        thread.items = items.into();
-        row.state = ThreadState::Working;
-        row.section = Section::Working;
-        row.since = Some(started);
+        run_begins(thread, message, started);
+        works(row, started);
     });
+}
+
+/// The conversation has the message and the turn that runs for it, or the one it went into.
+pub(crate) fn run_begins(thread: &mut ThreadView, message: &Outgoing, started: i64) {
+    let id = format!("turn-item:message:{}", component(&message.id));
+    if !thread.items.iter().any(|item| item.id == id) {
+        row_of(thread, &id, message);
+    }
+    let mut runs = thread.runs.to_vec();
+    let steers = { runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
+    if !steers {
+        let run = RunTimes {
+            id: "sent".into(),
+            status: RunStatus::Running,
+            started: Some(started),
+            completed: None,
+            stop_asked: false,
+            limited: false,
+            retry_preparation: false,
+            ended: false,
+        };
+        runs.push(run);
+        thread.runs = runs.clone().into();
+    }
+    let mut items = thread.items.to_vec();
+    if let Some(last) = items.last_mut() {
+        let mut item = Item::clone(last);
+        item.run = runs.last().map(|run| run.id.clone());
+        if steers && let Kind::User { steer, .. } = &mut item.kind {
+            *steer = Some(Steer::Sent);
+            item.status = Status::Running;
+        }
+        *last = Arc::new(item);
+    }
+    thread.items = items.into();
+}
+
+/// The list has it, which comes on a way of its own.
+pub(crate) fn works(row: &mut ThreadRow, started: i64) {
+    row.state = ThreadState::Working;
+    row.section = Section::Working;
+    row.since = Some(started);
 }
 
 /// Time goes on by one frame, and the window hears what there is to hear.
@@ -824,7 +834,7 @@ pub(crate) fn setup_runs(runtime: &mut Runtime<App>) {
 }
 
 /// The setup is in this phase, and so is the only stage of it.
-fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
+pub(crate) fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
     let followed = actions(runtime)
         .iter()
         .rev()

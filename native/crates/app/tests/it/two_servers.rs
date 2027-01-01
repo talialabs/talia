@@ -8,7 +8,6 @@ use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
-use talia_native::app::pill::About;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native_client::commits::Stacked;
@@ -588,15 +587,17 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
 fn a_turn_counts_from_the_key_on_the_server_of_its_pane() {
     let mut two = Two::side_by_side();
     let since = |two: &Two, at: usize| {
-        let face = two.of(at).and_then(|main| main.pill_face(now()))?;
-        face.since.filter(|_| face.about == About::Work)
+        // Not `pill_face`: what the server says of its agent can stand before the turn.
+        let face = two.of(at).and_then(|main| main.work_face(now()))?;
+        face.since
     };
     two.click(A, "message");
     assert_eq!([since(&two, A), since(&two, B)], [None, None]);
     two.types("wait for me");
     let before = now();
     two.runtime.key(KeyEvent::from(Key::Enter));
-    let began = since(&two, A).expect("at work from the key on");
+    two.runtime.frame(FRAME);
+    let began = since(&two, A).unwrap_or_else(|| panic!("rests from the key on: {}", two.said()));
     assert!(began <= now() && began > before - 5_000);
     assert_eq!(since(&two, B), None);
     two.until("it works", |two| {
