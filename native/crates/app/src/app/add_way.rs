@@ -175,14 +175,17 @@ impl App {
             change,
             None,
             move |store| {
-                let added = store.add_way(&saved)?;
-                taken.note(matches!(added, Added::Saved));
-                if matches!(added, Added::Saved) && !stays_off {
-                    store.switch_off(&saved.environment_id, false)?;
-                }
-                Ok::<_, std::io::Error>(added)
+                let added = store.add_way(&saved);
+                let is_kept = matches!(added, Ok(Added::Saved));
+                taken.note(is_kept);
+                // It is kept also where the server cannot be switched on.
+                let on = match is_kept && !stays_off {
+                    true => store.switch_off(&saved.environment_id, false).map(drop),
+                    false => Ok(()),
+                };
+                (added, on)
             },
-            move |app, added, tx| {
+            move |app, (added, on), tx| {
                 let id = &session.environment_id;
                 let over_ssh = tunnel.is_some();
                 app.ssh.keeps &= !over_ssh || left;
@@ -214,7 +217,7 @@ impl App {
                     return app.route_not_added(id, words, on_page, over_ssh);
                 }
                 // Paired anew meanwhile: that connection asks for the tokens itself.
-                if app.machines.times_paired(id) == made {
+                if app.machines.times_paired(id) == made && on.is_ok() {
                     app.begin_added_way(session.clone());
                 } else {
                     app.tell_ways(id);
@@ -223,6 +226,12 @@ impl App {
                     app.leave_route_page(tx);
                 }
                 app.say_route_added(id, over_ssh);
+                if let Err(error) = on
+                    && let Some(label) = app.name_of(id)
+                {
+                    let title = format!("{label} could not be switched on");
+                    app.notify_shown(Notice::error(title).text(error.to_string()));
+                }
             },
         );
     }

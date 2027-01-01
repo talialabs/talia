@@ -152,8 +152,10 @@ fn write(
     gone: &Gone,
     turns_on: bool,
     shown: Option<&str>,
+    taken: &Taken,
 ) -> std::io::Result<()> {
     save_in(store, session, gone)?;
+    taken.note(true);
     if turns_on {
         store.switch_off(&session.environment_id, false)?;
     }
@@ -169,8 +171,8 @@ pub(super) struct Unkept {
     gone: Gone,
     /// Why it was not saved.
     why: String,
-    /// "Save again" was pressed while a newer one for the same way was on its way into the store: it
-    /// is saved if that one is not.
+    /// "Save again" was pressed while a newer one for the same way, or for one whose place it takes,
+    /// was on its way into the store.
     again: bool,
     /// The server on whose screen that was said, and the message's number there.
     told: Option<(String, u64)>,
@@ -309,17 +311,35 @@ impl State {
         }
     }
 
+    /// The first that [`App::save_asked_again`] is to save: its server and way.
+    fn next_to_save(&self) -> Option<(String, String)> {
+        let found = self.still_held().find(|held| {
+            let id = held.session.environment_id.as_str();
+            let mut ways = held.gone.iter().chain([&held.session.origin]);
+            held.again && !ways.any(|way| self.newer_at(id, way).next().is_some())
+        });
+        found.map(|held| {
+            let session = &held.session;
+            (session.environment_id.clone(), session.origin.clone())
+        })
+    }
+
     /// What may give this way a newer token at this moment.
     fn newer_at<'a>(&'a self, id: &'a str, way: &'a str) -> impl Iterator<Item = &'a Taken> {
         let waits = self.unwritten.iter();
         waits.filter_map(move |change| change.newer_at(id, way))
     }
 
-    /// The ways whose place one takes, without those that may be getting a newer token at this
-    /// moment: whoever named them meant what was there before.
-    pub(super) fn without_newer(&self, id: &str, gone: &Gone) -> Gone {
-        let stays = |way: &&String| self.newer_at(id, way).next().is_none();
-        gone.iter().filter(stays).cloned().collect()
+    /// The ways whose place the one at `own` takes, without those that may be getting a newer token
+    /// by what was asked after it, behind the first `before` of what waits: whoever named them meant
+    /// what was there then.
+    pub(super) fn without_newer(&self, id: &str, own: &str, gone: &Gone, before: usize) -> Gone {
+        let newer = |way: &str| {
+            let mut later = self.unwritten.iter().skip(before);
+            later.any(|change| change.newer_at(id, way).is_some())
+        };
+        let stays = gone.iter().filter(|way| *way == own || !newer(way));
+        stays.cloned().collect()
     }
 
     /// A way to this server was paired and is not in the store.
@@ -1011,7 +1031,9 @@ impl App {
         // Any other session of it is kept without a word on that: it may be switched off by now, here
         // or by another running app.
         let turns_on = self.machines.on_again.get(&id).copied();
+        let (taken, way) = (Taken::default(), session.origin.clone());
         let change = Change::Save {
+            taken: taken.clone(),
             environment_id: id.clone(),
             origin: session.origin.clone(),
             gone: gone.clone(),
@@ -1022,15 +1044,12 @@ impl App {
             change,
             None,
             move |store| {
-                write(
-                    store,
-                    &session,
-                    &instead,
-                    turns_on.is_some(),
-                    shown.as_deref(),
-                )
+                let shown = shown.as_deref();
+                write(store, &session, &instead, turns_on.is_some(), shown, &taken)
             },
             move |app, kept, _| {
+                // Also where it is held from now on: it is the newest at its address.
+                app.newer_one_has(&id, &way);
                 if kept.is_ok() && app.machines.on_again.get(&id).copied() == turns_on {
                     app.machines.on_again.remove(&id);
                 }
@@ -1059,6 +1078,7 @@ impl App {
                     });
                 }
                 app.read_machines();
+                app.save_asked_again();
                 app.ssh_many_next();
             },
         );
@@ -1080,20 +1100,8 @@ impl App {
     /// getting a newer token at this moment stays held until that is known: saved behind it, the
     /// older one would take its place.
     pub(super) fn save_asked_again(&mut self) {
-        let machines = &self.machines;
-        let waits = machines.still_held().filter(|held| {
-            let (session, gone) = (&held.session, &held.gone);
-            let newer = |way: &String| {
-                let mut all = machines.newer_at(&session.environment_id, way);
-                all.next().is_some()
-            };
-            held.again && !newer(&session.origin) && !gone.iter().any(newer)
-        });
-        let waits = waits.map(|held| held.session.clone());
-        for session in waits.collect::<Vec<_>>() {
-            let same = |held: &Session| {
-                held.environment_id == session.environment_id && held.origin == session.origin
-            };
+        while let Some((id, way)) = self.machines.next_to_save() {
+            let same = |held: &Session| held.environment_id == id && held.origin == way;
             for held in self.let_go_unkept(same) {
                 self.save_for(held.session, held.gone);
             }
@@ -1128,25 +1136,32 @@ impl App {
                     .into_iter()
                     .filter(|(_, newer)| !newer.iter().any(Taken::is));
                 let gone = gone.map(|(way, _)| way).collect();
-                write(store, &session, &gone, turns_on, shown.as_deref())
+                let (shown, taken) = (shown.as_deref(), Taken::default());
+                write(store, &session, &gone, turns_on, shown, &taken)
             };
             self.keep(None, work, |_, _, _| ());
         }
     }
 
-    /// The store has answered whether it took a newer session for this way. Then an older one that is
-    /// held for it goes, and none that is held takes its place any more: that was said of what was
-    /// there before. Else the older one is still good. What was to be saved meanwhile is saved.
+    /// The store has answered whether it took a newer session for this way. If not, an older one that
+    /// is held is still good. What was to be saved meanwhile is saved.
     pub(super) fn newer_one_came(&mut self, id: &str, way: &str, is_kept: bool) {
         if is_kept {
-            self.let_go_unkept(|held| held.environment_id == id && held.origin == way);
-            for held in &mut self.machines.unkept {
-                if held.session.environment_id == id {
-                    held.gone.retain(|gone| gone != way);
-                }
-            }
+            self.newer_one_has(id, way);
         }
         self.save_asked_again();
+    }
+
+    /// The one rule for what is held, whoever wrote the newer token: an older one for the same way
+    /// goes, and none for another way of that server takes its place any more. That was said of what
+    /// was there before.
+    fn newer_one_has(&mut self, id: &str, way: &str) {
+        self.let_go_unkept(|held| held.environment_id == id && held.origin == way);
+        for held in &mut self.machines.unkept {
+            if held.session.environment_id == id {
+                held.gone.retain(|gone| gone != way);
+            }
+        }
     }
 
     /// Takes the sessions out that are held and that `goes` says, and the message of each where

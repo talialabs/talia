@@ -59,6 +59,7 @@ pub(super) enum Change {
         origin: String,
         gone: Gone,
         shown: Option<String>,
+        taken: Taken,
     },
     /// [`Store::choose`], also as part of [`Store::switch`].
     Choose(String),
@@ -98,11 +99,17 @@ impl Change {
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
     }
 
-    /// Where the way at this address gets a newer token by it: whether the store took that. Unlike a
-    /// [`Change::Save`], it leaves what is held for that way until then.
+    /// Where the way at this address gets a newer token by it: whether the store took that. Every
+    /// change that writes a token is here, and its answer goes to [`App::newer_one_has`].
     pub(super) fn newer_at(&self, id: &str, way: &str) -> Option<&Taken> {
         match self {
-            Self::AddWay {
+            Self::Save {
+                environment_id,
+                origin,
+                taken,
+                ..
+            }
+            | Self::AddWay {
                 environment_id,
                 origin,
                 taken,
@@ -112,7 +119,12 @@ impl Change {
                 origin,
                 taken,
             } if environment_id == id && origin == way => Some(taken),
-            _ => None,
+            Self::Save { .. }
+            | Self::AddWay { .. }
+            | Self::Renew { .. }
+            | Self::Choose(_)
+            | Self::Remove(_)
+            | Self::RemoveWay { .. } => None,
         }
     }
 
@@ -175,6 +187,7 @@ impl Soon {
                 origin,
                 gone,
                 shown,
+                ..
             } => {
                 self.pair(environment_id, origin, gone);
                 self.choose(environment_id);
@@ -265,8 +278,9 @@ impl App {
             .cloned();
         soon.current = current;
         for (session, gone) in self.machines.held() {
-            let gone = self.machines.without_newer(&session.environment_id, gone);
-            soon.pair(&session.environment_id, &session.origin, &gone);
+            let (id, own) = (&session.environment_id, &session.origin);
+            let gone = self.machines.without_newer(id, own, gone, 0);
+            soon.pair(id, own, &gone);
         }
         soon
     }
@@ -288,9 +302,9 @@ impl App {
         // Its place may have been taken by one that the list of ways does not show yet.
         let taken = |meant: &str| {
             let mut all = self.saves_of(&session.environment_id);
-            let by =
-                all.rfind(|(way, gone)| ways.contains(way) && gone.iter().any(|one| one == meant));
-            by.map(|(way, _)| way.as_str())
+            let by = all
+                .rfind(|(way, gone, _)| ways.contains(way) && gone.iter().any(|one| one == meant));
+            by.map(|(way, ..)| way.as_str())
         };
         let meant = meant.map(|meant| match ways.iter().any(|way| way == meant) {
             true => meant,
@@ -304,24 +318,26 @@ impl App {
     }
 
     /// The ways to this server that are not in the file yet, in the order they were paired, each with
-    /// those whose place it takes: on their way first, then those that are held.
-    fn saves_of(&self, id: &str) -> impl DoubleEndedIterator<Item = (&String, &Gone)> {
-        let waits = self
-            .machines
-            .unwritten
-            .iter()
-            .filter_map(move |change| match change {
-                Change::Save {
-                    environment_id,
-                    origin,
-                    gone,
-                    ..
-                } if environment_id == id => Some((origin, gone)),
-                _ => None,
-            });
+    /// those whose place it takes, and how many of [`State::unwritten`] were asked before it: on
+    /// their way first, then those that are held, which are older than all that is on its way.
+    ///
+    /// [`State::unwritten`]: super::machines::State::unwritten
+    fn saves_of(&self, id: &str) -> impl DoubleEndedIterator<Item = (&String, &Gone, usize)> {
+        let waits =
+            self.machines.unwritten.iter().enumerate().filter_map(
+                move |(at, change)| match change {
+                    Change::Save {
+                        environment_id,
+                        origin,
+                        gone,
+                        ..
+                    } if environment_id == id => Some((origin, gone, at + 1)),
+                    _ => None,
+                },
+            );
         let held = { self.machines.held() }
             .filter(move |(session, _)| session.environment_id == id)
-            .map(|(session, gone)| (&session.origin, gone));
+            .map(|(session, gone)| (&session.origin, gone, 0));
         waits.chain(held)
     }
 
@@ -332,9 +348,9 @@ impl App {
         let way = { self.machines.replaced(id).map(str::to_owned) }
             .or_else(|| self.gives_way(session, None));
         let same = way.as_ref().unwrap_or(&session.origin);
-        let before = self.saves_of(id).rfind(|(way, _)| *way == same);
-        // Nobody named a route that was added since.
-        let before = before.map(|(_, gone)| self.machines.without_newer(id, gone));
+        let before = self.saves_of(id).rfind(|(way, ..)| *way == same);
+        // Nobody named one that is newer than that.
+        let before = before.map(|(way, gone, at)| self.machines.without_newer(id, way, gone, at));
         let before = before.unwrap_or_default();
         let own = session.origin.clone();
         way.into_iter().chain(before).chain([own]).collect()
@@ -395,6 +411,7 @@ mod tests {
                 origin,
                 gone,
                 shown,
+                ..
             } => {
                 save_in(store, &session(environment_id, origin), gone).unwrap();
                 if let Some(shown) = shown {
@@ -460,6 +477,7 @@ mod tests {
                         .map(|_| WAYS[next(WAYS.len())].to_owned())
                         .collect(),
                     shown: [None, Some("one"), Some("two")][next(3)].map(str::to_owned),
+                    taken: Taken::default(),
                 },
                 1 => Change::Choose(id),
                 2 => Change::Remove(id),

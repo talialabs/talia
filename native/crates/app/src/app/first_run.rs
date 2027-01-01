@@ -1654,11 +1654,14 @@ mod review {
     /// "Pair again" at a way, and the server answers at another address: what the question names, and
     /// the yes to it. Where there is nothing to ask, it is taken at once.
     fn paired_again(app: &mut App, id: &str, way: &str, origin: &str) -> Option<String> {
+        paired_again_by(app, way, elsewhere(id, origin))
+    }
+
+    fn paired_again_by(app: &mut App, way: &str, session: Session) -> Option<String> {
         app.screen = Screen::Pairing(Box::default());
         if let Screen::Pairing(pairing) = &mut app.screen {
-            pairing.again = Some((id.to_owned(), way.to_owned()));
+            pairing.again = Some((session.environment_id.clone(), way.to_owned()));
         }
-        let session = elsewhere(id, origin);
         let Some(was) = app.gives_way_asked(&session) else {
             app.take_session(session);
             return None;
@@ -2164,6 +2167,180 @@ mod review {
         // Neither was saved.
         app.hear_all_kept();
         assert_eq!(app.machines.save_again_words(), ("Save again", false));
+    }
+
+    /// "Pair again" of the second way was answered at [`THREE`] and not saved. Then "Pair again" of
+    /// the first is answered at the address of the second, whose new token is the newest there.
+    fn paired_at_two_since(app: &mut App) {
+        let [one, two] = ONE_TWO;
+        let was = paired_again_by(app, one, newer(elsewhere("elsewhere", two)));
+        assert_eq!(was.as_deref(), Some(one));
+    }
+
+    #[test]
+    fn save_again_takes_no_place_of_a_way_that_was_paired_since() {
+        for (heard, pressed_before) in [(true, false), (false, true), (false, false)] {
+            let home = tempfile::tempdir().unwrap();
+            let [_, two] = ONE_TWO;
+            let (keychain, store, mut app) = held_at_three(home.path());
+            keychain.open.store(true, Ordering::SeqCst);
+            paired_at_two_since(&mut app);
+            if heard {
+                app.hear_all_kept();
+            }
+            if pressed_before {
+                app.save_again();
+                assert!(app.machines.save_again_words().1);
+            }
+            let case = format!("heard: {heard}, pressed before: {pressed_before}");
+            let named = app.gives_way(&elsewhere("elsewhere", two), None);
+            assert_eq!(named, None, "{case}");
+            app.hear_all_kept();
+            saved_again(&mut app, &keychain);
+            let saved = ways(&store);
+            let both = [THREE, two]
+                .iter()
+                .all(|way| saved.iter().any(|one| one == way));
+            assert!(both, "{case}: {saved:?}");
+            assert!(
+                tokens(&keychain).contains(&"the newer".to_owned()),
+                "{case}"
+            );
+        }
+    }
+
+    /// The newer one is held too: saving the older one is not to push it out.
+    #[test]
+    fn save_again_saves_a_way_that_was_paired_since_and_is_held_as_well() {
+        for pressed_before in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [_, two] = ONE_TWO;
+            let (keychain, store, mut app) = held_at_three(home.path());
+            paired_at_two_since(&mut app);
+            app.store_is_through();
+            keychain.open.store(true, Ordering::SeqCst);
+            if pressed_before {
+                app.save_again();
+            }
+            app.hear_all_kept();
+            assert!(app.machines.unsaved());
+            saved_again(&mut app, &keychain);
+            let saved = ways(&store);
+            let both = [THREE, two]
+                .iter()
+                .all(|way| saved.iter().any(|one| one == way));
+            assert!(both, "pressed before: {pressed_before}: {saved:?}");
+            let tokens = tokens(&keychain);
+            assert!(tokens.contains(&"the newer".to_owned()), "{pressed_before}");
+        }
+    }
+
+    /// The app closes while the way whose place the held one was to take gets a newer token.
+    #[test]
+    fn save_again_at_closing_takes_no_place_of_a_newer_way() {
+        for is_paired in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [_, two] = ONE_TWO;
+            let (keychain, store, mut app) = held_at_three(home.path());
+            keychain.open.store(true, Ordering::SeqCst);
+            if is_paired {
+                paired_at_two_since(&mut app);
+            } else {
+                app.remove_way("elsewhere", two, &mut Tx::default());
+                app.hear_all_kept();
+                app.take_way(newer(elsewhere("elsewhere", two)), None, (true, 0));
+            }
+            app.save_again();
+            app.finish_keeping();
+            app.store_is_through();
+            let saved = ways(&store);
+            let both = [THREE, two]
+                .iter()
+                .all(|way| saved.iter().any(|one| one == way));
+            assert!(both, "paired: {is_paired}: {saved:?}");
+            let tokens = tokens(&keychain);
+            assert!(tokens.contains(&"the newer".to_owned()), "{is_paired}");
+        }
+    }
+
+    /// Paired again and then once more, and only then is the first asked for by another pairing.
+    #[test]
+    fn a_way_that_was_paired_before_it_was_replaced_still_gives_its_place() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+        for (way, origin) in [(two, two), (two, THREE), (THREE, "https://four.example")] {
+            paired_again(&mut app, "elsewhere", way, origin);
+        }
+        app.store_is_through();
+        app.hear_all_kept();
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways(&store), ["https://four.example", one]);
+    }
+
+    #[test]
+    fn save_again_counts_no_more_for_a_way_that_was_gone_when_it_was_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let (keychain, store, mut app) = held_at_three(home.path());
+        app.take_way(newer(elsewhere("elsewhere", THREE)), None, (true, 0));
+        app.save_again();
+        app.remove_way("elsewhere", THREE, &mut Tx::default());
+        app.store_is_through();
+        keychain.open.store(true, Ordering::SeqCst);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), ONE_TWO);
+        assert!(app.machines.unsaved());
+        assert_eq!(app.machines.save_again_words(), ("Save again", false));
+    }
+
+    #[test]
+    fn save_again_counts_after_a_way_could_not_be_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, _] = ONE_TWO;
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+        paired_again(&mut app, "elsewhere", one, one);
+        app.hear_all_kept();
+        assert!(app.machines.unsaved());
+        // The store says that it has a way there, and the press waits for that.
+        app.take_way(newer(elsewhere("elsewhere", one)), None, (true, 0));
+        app.save_again();
+        app.store_is_through();
+        let file = home.path().join("sessions.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        app.remove_way("elsewhere", one, &mut Tx::default());
+        app.store_is_through();
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, whole).unwrap();
+        keychain.open.store(true, Ordering::SeqCst);
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved());
+        assert_eq!(ways(&store), ONE_TWO);
+    }
+
+    /// The route is in the store, whatever comes of the switch.
+    #[test]
+    fn a_route_is_added_also_where_the_server_cannot_be_switched_on() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = two_ways(&store, "elsewhere", ONE_TWO);
+        store.save(&session(1)).unwrap();
+        for id in ["elsewhere", "here"] {
+            assert!(store.switch_off(id, true).unwrap());
+        }
+        std::fs::create_dir(home.path().join("switched-off.json.new")).unwrap();
+        app.read_machines();
+        app.take_way(elsewhere("elsewhere", THREE), None, (true, 0));
+        app.hear_all_kept();
+        let [one, two] = ONE_TWO;
+        assert_eq!(ways(&store), [one, THREE, two]);
+        let said = match &app.screen {
+            Screen::Main(main) => format!("{:?}", main.notices_said()),
+            Screen::Pairing(_) => app.machines.said.clone().unwrap_or_default(),
+        };
+        assert!(said.contains("could not be switched on"), "{said}");
+        assert!(!said.contains("was not added"), "{said}");
     }
 
     /// The press came first, and the removal hid what it was for.
