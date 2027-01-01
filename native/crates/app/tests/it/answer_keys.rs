@@ -69,7 +69,10 @@ pub(crate) fn done(runtime: &Runtime<App>) -> Vec<String> {
         Action::Answer { thread, .. } => Some(format!("Answer {thread}")),
         Action::Dismiss { thread, .. } => Some(format!("Dismiss {thread}")),
         Action::Send { thread, .. } => Some(format!("Send {thread}")),
-        Action::Stop { thread } => Some(format!("Stop {thread}")),
+        Action::Call { call, .. } if call.payload["type"] == "thread.stop" => {
+            let thread = call.payload["threadId"].as_str().expect("a thread");
+            Some(format!("Stop {thread}"))
+        }
         _ => None,
     });
     let picked = beside::talk(runtime, |main| {

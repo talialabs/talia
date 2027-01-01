@@ -110,8 +110,13 @@ pub(crate) struct Sending {
     compacted: bool,
     /// The turn that it was to go into took it no more.
     too_late: bool,
+    /// A Stop of its thread was pressed here since it was sent: it is to start nothing any more.
+    pub stopped: bool,
     step: Step,
 }
+
+/// Why a message comes back that was sent before the Stop.
+pub(crate) const STOPPED: &str = "The turn was stopped first.";
 
 /// How the server ends the refusal of a message for a turn that is being stopped, or is over.
 const TOO_LATE: &str = "cannot be steered.";
@@ -137,6 +142,7 @@ impl Sending {
             plan_left: false,
             compacted: false,
             too_late: false,
+            stopped: false,
             step: Step::Message,
         }
     }
@@ -227,10 +233,17 @@ impl Sending {
 
     /// Takes a refusal of the last request. True when the message goes once more: its turn was being
     /// stopped as it came, which can be known there alone, and now it waits for the end of that.
-    pub fn goes_after(&mut self, refusal: &str) -> bool {
-        let again = self.at_message() && !self.too_late && refusal.ends_with(TOO_LATE);
-        self.too_late |= again;
-        again
+    /// Not after a Stop that was pressed here later: who presses it wants the work to end.
+    pub fn goes_after(&mut self, refusal: &mut String) -> bool {
+        if !self.at_message() || self.too_late || !refusal.ends_with(TOO_LATE) {
+            return false;
+        }
+        if self.stopped {
+            STOPPED.clone_into(refusal);
+            return false;
+        }
+        self.too_late = true;
+        true
     }
 
     /// Takes the answer to the last request. False when the message itself was taken.
@@ -456,10 +469,10 @@ mod tests {
         }
     }
 
-    /// A Stop from another window, or one that came while the pictures went up.
+    /// A Stop from another window.
     #[test]
     fn a_message_whose_turn_is_stopped_as_it_comes_waits_for_the_end_of_that() {
-        let refusal = "Target run r is stopping and cannot be steered.";
+        let refusal = &mut "Target run r is stopping and cannot be steered.".to_owned();
         let message = Outgoing {
             text: "and this".into(),
             access: Some("full-access"),
@@ -471,7 +484,7 @@ mod tests {
         sending.goes_on(None);
         let (_, first) = sending.next("command:3");
         assert_eq!(first["deliveryIntent"], "steer");
-        assert!(!sending.goes_after("Thread t is not active."));
+        assert!(!sending.goes_after(&mut "Thread t is not active.".to_owned()));
 
         assert!(sending.goes_after(refusal));
         let (_, again) = sending.next("command:4");

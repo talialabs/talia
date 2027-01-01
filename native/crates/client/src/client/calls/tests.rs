@@ -17,7 +17,7 @@ use crate::connection::State;
 use crate::keys::Gate;
 use crate::requests::Decision;
 use crate::rpc::Conversation;
-use crate::send::Outgoing;
+use crate::send::{Outgoing, Picture};
 use crate::store::Session;
 use crate::transport::{self, Trust};
 
@@ -383,6 +383,154 @@ async fn a_message_for_a_turn_that_stops_goes_again_by_itself() {
     let request = worker.commands[0].request.expect("asked");
     assert!(worker.answered(request, Err(refusal())).is_none());
     assert!(matches!(said.try_recv(), Ok(Event::NotSent { .. })));
+}
+
+/// What the message under way was last asked with.
+fn asked(worker: &Worker) -> RequestId {
+    let mut all = worker.commands.iter();
+    let message = all.find(|one| matches!(one.origin, Origin::Message(_)));
+    message.and_then(|one| one.request).expect("a message")
+}
+
+fn stopping(before: &str) -> Refusal {
+    Refusal {
+        tag: "OrchestrationV2DispatchCommandError".to_owned(),
+        text: format!("{before}Target run r is stopping and cannot be steered."),
+    }
+}
+
+fn with_a_picture(pictures: bool) -> Action {
+    let picture = Picture::new("lamp.png", b"\x89PNG\r\n".to_vec()).expect("a picture");
+    let message = Outgoing {
+        id: "message".to_owned(),
+        text: "Light the lamp".to_owned(),
+        follows: true,
+        pictures: if pictures { vec![picture] } else { Vec::new() },
+        ..Outgoing::default()
+    };
+    Action::Send {
+        thread: "thread".to_owned(),
+        message,
+    }
+}
+
+/// A Stop, in the two ways in which one is asked for.
+fn stop_of(thread: &str, call: bool) -> Action {
+    if call {
+        let call = Call::command(crate::background::stop(thread));
+        return Action::Call { number: 1, call };
+    }
+    Action::Stop {
+        thread: thread.to_owned(),
+    }
+}
+
+/// It was sent before the person's own Stop, so it starts nothing after that: neither while its
+/// picture goes up, nor as the server refuses it.
+#[tokio::test(start_paused = true)]
+async fn a_message_from_before_the_own_stop_comes_back() {
+    for (pictures, call) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut worker, _actions, mut said) = worker();
+        let (mut link, mut server) = link().await;
+        let send = with_a_picture(pictures);
+        assert!(worker.act(&mut link, send).await.is_ok());
+        let stop = stop_of("thread", call);
+        assert!(worker.act(&mut link, stop).await.is_ok());
+        assert_eq!(arrived(&mut server).await.len(), 2);
+        let request = asked(&worker);
+        if pictures {
+            let Some(Followup::Message(next)) = worker.answered(request, Ok(None)) else {
+                panic!("the picture is there");
+            };
+            assert!(worker.step(&mut link, next).await.is_ok());
+        } else {
+            assert!(worker.answered(request, Err(stopping(""))).is_none());
+        }
+        assert_eq!(arrived(&mut server).await, []);
+        let Ok(Event::NotSent {
+            message,
+            reason,
+            maybe_arrived,
+            ..
+        }) = said.try_recv()
+        else {
+            panic!("it does not come back");
+        };
+        assert_eq!(message.text, "Light the lamp");
+        assert_eq!(message.pictures.len(), usize::from(pictures));
+        assert_eq!(reason, "The turn was stopped first.");
+        assert!(!maybe_arrived);
+    }
+}
+
+/// One that was sent after the Stop, or while another thread was stopped, goes on.
+#[tokio::test(start_paused = true)]
+async fn a_message_from_after_the_own_stop_goes() {
+    for after in [true, false] {
+        let (mut worker, _actions, mut said) = worker();
+        let (mut link, mut server) = link().await;
+        let (first, second) = if after {
+            (stop_of("thread", true), with_a_picture(true))
+        } else {
+            (with_a_picture(true), stop_of("another", true))
+        };
+        assert!(worker.act(&mut link, first).await.is_ok());
+        assert!(worker.act(&mut link, second).await.is_ok());
+        arrived(&mut server).await;
+        let request = asked(&worker);
+        let Some(Followup::Message(next)) = worker.answered(request, Ok(None)) else {
+            panic!("the picture is there");
+        };
+        assert!(worker.step(&mut link, next).await.is_ok());
+        assert_eq!(arrived(&mut server).await[0].1["deliveryIntent"], "steer");
+        let request = asked(&worker);
+        let Some(Followup::Message(again)) = worker.answered(request, Err(stopping(""))) else {
+            panic!("it does not go again");
+        };
+        assert!(worker.step(&mut link, again).await.is_ok());
+        let again = arrived(&mut server).await;
+        assert_eq!(again[0].1["dispatchMode"]["type"], "queue_after_active");
+        assert!(said.try_recv().is_err());
+    }
+}
+
+/// The connection breaks before the refusal is here, and again before the answer to the second
+/// sending: the message is there once.
+#[tokio::test]
+async fn a_message_that_goes_again_arrives_once_however_the_connection_ends() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut first, mut server) = link().await;
+    let send = with_a_picture(false);
+    assert!(worker.act(&mut first, send).await.is_ok());
+    let steered = arrived(&mut server).await;
+
+    worker.lose_calls();
+    let (mut next, mut server) = link().await;
+    assert!(worker.begin(&mut next).await.is_ok());
+    assert_eq!(arrived(&mut server).await, steered);
+    // The server says what it said before.
+    let refusal = stopping("Command message was previously rejected: ");
+    let request = asked(&worker);
+    let Some(Followup::Message(again)) = worker.answered(request, Err(refusal)) else {
+        panic!("it does not go again");
+    };
+    assert!(worker.step(&mut next, again).await.is_ok());
+    let queued = arrived(&mut server).await;
+    assert_eq!(queued[0].1["dispatchMode"]["type"], "queue_after_active");
+    assert_eq!(queued[0].1["messageId"], steered[0].1["messageId"]);
+    assert_ne!(queued[0].1["commandId"], steered[0].1["commandId"]);
+
+    worker.lose_calls();
+    let (mut last, mut server) = link().await;
+    assert!(worker.begin(&mut last).await.is_ok());
+    // With the same ids, by which the server takes it once.
+    assert_eq!(arrived(&mut server).await, queued);
+    let request = asked(&worker);
+    assert!(worker.answered(request, Ok(None)).is_none());
+    assert!(matches!(said.try_recv(), Ok(Event::Sent { .. })));
+    assert!(said.try_recv().is_err());
+    worker.lose_calls();
+    nothing_goes_again(&mut worker).await;
 }
 
 #[test]

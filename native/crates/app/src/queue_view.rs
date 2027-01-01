@@ -289,8 +289,8 @@ fn queued(
     });
     let run = one.run.clone();
     let send = main.missing_folder().is_none().then(|| {
-        let send = send_now(look, main, index == 0, narrow);
-        if main.open_is_stopping() {
+        let send = send_now(look, main, one, index == 0, narrow);
+        if main.stop_blocks(one) {
             return send;
         }
         send.on_press(crate::keys::meant_for(move |main| {
@@ -333,10 +333,13 @@ fn queued(
 /// "Send now", which says what it does and with which keys; the `first` row also shows them, as
 /// those keys send that one (`QueuedRunsControl.tsx`), where there is room. Without the web app's
 /// arrow, which is that of "Move up" here.
-fn send_now(look: &Look, main: &Main, first: bool, narrow: bool) -> El {
-    let stopping = main.open_is_stopping();
+fn send_now(look: &Look, main: &Main, one: &Queued, first: bool, narrow: bool) -> El {
+    let stopping = main.stop_blocks(one);
     let does = if stopping {
         "Wait until the turn has stopped"
+    } else if main.open_is_stopping() {
+        // The turn is a compaction, or this is a command.
+        "Send as soon as the turn has stopped"
     } else if main.is_running() {
         "Send into the current turn"
     } else {

@@ -280,10 +280,10 @@ impl Worker {
         let command = self.commands.remove(index);
         self.answered_after(command.sent.elapsed());
         let value = match result {
-            Err(refusal) => {
+            Err(mut refusal) => {
                 match command.origin {
                     Origin::Message(mut sending) => {
-                        if sending.goes_after(&refusal.text) {
+                        if sending.goes_after(&mut refusal.text) {
                             return Some(Followup::Message(sending));
                         }
                         self.unsent(Origin::Message(sending), refusal);
