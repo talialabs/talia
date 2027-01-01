@@ -230,6 +230,7 @@ fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         return false;
     };
     // What the head of the file and its tree are both in.
+    let head = head.strip_suffix("/file-head-line").unwrap_or(head);
     let tab = head.strip_suffix("file-head");
     // A key with a slash stands escaped in a path, with `#!` before it.
     let step = match step.strip_prefix("#!") {

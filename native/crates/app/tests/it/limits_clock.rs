@@ -658,3 +658,40 @@ fn the_page_over_a_terminal_counts_too() {
     settle(&mut runtime);
     assert_eq!(next(&mut runtime, true), Some(Duration::from_secs(60)));
 }
+
+/// After a reset a row says only that it was not read yet: with more the name is cut.
+#[test]
+fn a_reset_cuts_no_name_in_the_card() {
+    let mut runtime = scene_timed("limits-two", || scenes::NOW + 30 * 1_440 * MINUTE);
+    for fold in ["limits-fold-0", "limits-fold-1"] {
+        let mut all = runtime.elements().into_iter();
+        if all.any(|one| one.key.as_deref() == Some(fold) && one.expanded == Some(false)) {
+            runtime.click(fold);
+            settle(&mut runtime);
+        }
+    }
+    let all = runtime.elements();
+    let rows = all.iter().filter(|one| {
+        { one.key.as_deref() }
+            .is_some_and(|key| key.starts_with("limit-") && !key.starts_with("limit-time"))
+    });
+    let mut seen = 0;
+    for row in rows {
+        seen += 1;
+        let said = row.label.as_deref().unwrap_or_default();
+        assert!(said.contains("reset, not read yet"), "{said}");
+        let inside = format!("{}/", row.path);
+        let words: Vec<_> = { all.iter() }
+            .filter(|one| one.path.starts_with(&inside) && one.text.is_some())
+            .collect();
+        assert!(!words[0].text_cut, "the name of the window: {said}");
+        let words: Vec<_> = { words.iter() }
+            .filter_map(|one| one.text.as_deref())
+            .collect();
+        assert!(
+            words.contains(&"not read yet") && !words.contains(&"reset"),
+            "{words:?}"
+        );
+    }
+    assert!(seen > 0);
+}

@@ -446,7 +446,7 @@ fn file(look: &Look, file: &File) -> El {
                     .color(look.done),
             )
             .child(
-                text(format!("−{}", file.removed.unwrap_or_default()))
+                text(format!("-{}", file.removed.unwrap_or_default()))
                     .font(TINY)
                     .color(look.failed),
             )

@@ -523,12 +523,15 @@ impl Menu {
         let mm = k.menu_metrics();
         let row_m = k.popup_row_metrics();
         let border = look.border.unwrap_or(if standard { mm.standard_inner_border } else { mm.border_width });
-        let frame_radius = k.radius_md();
+        let frame_radius = mm.radius.unwrap_or_else(|| k.radius_md());
         let base_fill = mm.fill.unwrap_or(if standard { c.surface_raised } else { c.layer_01 });
         let frame = k.apply_popup_surface(frame.radius(frame_radius), base_fill, look.backdrop_blur, look.surface_fill);
         let border_color = look.border_color.or(mm.border_color).unwrap_or_else(|| k.alpha(c.std_border, 0.5));
         let frame = if border > 0.0 && border_color.a > 0.0 { frame.border(border, border_color) } else { frame };
-        let frame = k.elevate(frame, if standard { &k.elevation.md } else { &k.elevation.floating });
+        let frame = match mm.shadow {
+            Some(shadow) => k.elevate(frame, &[shadow]),
+            None => k.elevate(frame, if standard { &k.elevation.md } else { &k.elevation.floating }),
+        };
         let pad = look.padding.unwrap_or(if standard { mm.standard_padding } else { mm.padding });
         let (sep_above, sep_below) = look.separator_spacing.unwrap_or_else(|| {
             if look.padding.is_some() {
@@ -619,7 +622,7 @@ impl Menu {
                     list = flush(list, group.take());
                     let color = if standard { c.border_weak } else { c.border_muted };
                     let key = self.sep_keys.iter().find(|(at, _)| *at == i).map_or_else(|| format!("sep{i}"), |(_, key)| key.clone());
-                    list = list.child(el().key(key).h(1.0).mt(sep_above).mb(sep_below).ml(-pad).mr(-pad).fill(color).role("separator"));
+                    list = list.child(el().key(key).h(1.0).mt(sep_above).mb(sep_below).mx(mm.separator_inset.unwrap_or(-pad)).fill(color).role("separator"));
                 }
                 MenuEntry::Label(l) => {
                     list = flush(list, group.take());
@@ -627,7 +630,7 @@ impl Menu {
                     let label_row = if standard {
                         e.px(8.0).py(4.0).child(text(l.clone()).font(k.ty.text_xsmall_medium).color(c.text_weak))
                     } else {
-                        e.h(row_m.height).px(12.0).child(text(l.clone()).font(k.ty.small_medium).color(c.text_faint))
+                        e.h(row_m.height).px(mm.row_padding.unwrap_or(12.0)).child(text(l.clone()).font(k.ty.small_medium).color(c.text_faint))
                     }
                     .a11y_hidden();
                     group = Some(PendingGroup::Label(i, l, label_row));

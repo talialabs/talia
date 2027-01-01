@@ -150,6 +150,9 @@ fn the_providers_are_looked_at_again_and_the_page_says_when() {
 #[test]
 fn the_wizard_adds_a_second_account() {
     let mut runtime = tall("settings-providers");
+    let all = runtime.elements().into_iter();
+    let adds = all.filter(|one| one.text.as_deref() == Some("Add provider"));
+    assert_eq!(adds.count(), 1, "the page has one way to add, not two");
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-driver-claudeAgent");
     press(&mut runtime, "add-next");

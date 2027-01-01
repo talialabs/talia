@@ -7368,6 +7368,9 @@ looks like a mail address, an IP address, a key, a token or an amount of money i
   later: their builders call `broadcast_view::rows`, `shown` or `line`, and a memo's version has
   `broadcast_view::on(app)` in it. A test reads the sources and fails where a
   `virtual_rows`, `memo` or `DiffView` has no such call.
+- What is not shown at all (`Mask::Private`) leaves the word "Hidden" in its place
+  (`broadcast_view::or_hidden`), which the web app does not: a row with only a dot looked broken. The
+  picture of a pairing code keeps its empty place.
 - The patterns are in `client/src/broadcast.rs`, compared with the web app's own on made-up texts
   (`client/tests/upstream/broadcast.mjs`). What was found is kept with the text.
 - As in the web app: a form field with anything found in it is hidden whole; the message field and

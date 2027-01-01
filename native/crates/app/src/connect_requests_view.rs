@@ -10,7 +10,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::dialog::Question;
 
 use crate::app::App;
-use crate::broadcast_view::Mask;
+use crate::broadcast_view::{Mask, hiding, or_hidden};
 use crate::icons;
 use crate::keys::{act_after, comes, meant, meant_here};
 use crate::look::{self, Look, SMALL, SMALL_MEDIUM, TINY};
@@ -25,8 +25,12 @@ fn line(look: &Look, words: String) -> El {
     small(look, words).truncate()
 }
 
-/// What the machine says of itself, and where the service saw it.
+/// What the machine says of itself, and where the service saw it. Nothing while names are hidden:
+/// "Hidden" stands for all of it.
 fn details(look: &Look, request: &HostRequest) -> Vec<El> {
+    if hiding() {
+        return Vec::new();
+    }
     let runs = (!request.runs.is_empty()).then(|| format!("Reported: {}", request.runs));
     let seen = { request.seen_from.as_ref() }.map(|seen| format!("Seen from {seen}"));
     let runs = runs.map(|words| line(look, words));
@@ -77,7 +81,11 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
         .children(compares);
     let about = col()
         .gap(3.0)
-        .child(line(look, format!("Reported name \u{b7} {}", request.host)))
+        .child(or_hidden(
+            look,
+            line(look, format!("Reported name \u{b7} {}", request.host)),
+            TINY,
+        ))
         .children(details(look, request));
     // A machine without a code cannot be let in.
     let adds = request.code.is_some();
@@ -108,8 +116,9 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
     Some(question.build(look.paint()))
 }
 
-/// "Machines waiting to join". None when there are none.
-pub(crate) fn section(look: &Look, app: &App) -> Option<El> {
+/// "Machines waiting to join". None when there are none. `narrow`: the buttons stand under the words,
+/// which need the width of the card.
+pub(crate) fn section(look: &Look, app: &App, narrow: bool) -> Option<El> {
     let known = &app.connect_requests.list;
     if known.all.is_empty() && known.problem.is_none() {
         return None;
@@ -141,7 +150,10 @@ pub(crate) fn section(look: &Look, app: &App) -> Option<El> {
             )
     });
     let now = app.time();
-    let rows = known.all.iter().map(|one| waiting(look, app, one, now));
+    let rows = known
+        .all
+        .iter()
+        .map(|one| waiting(look, app, one, now, narrow));
     let rows: Vec<El> = problem.into_iter().chain(rows).collect();
     Some(
         col()
@@ -184,7 +196,7 @@ fn add_if_seen(request: &HostRequest, tx: &mut Tx) {
     });
 }
 
-fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
+fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64, narrow: bool) -> El {
     let id = &request.id;
     let busy = app.answers_a_request();
     let answer = |key: &str, words: &str, variant, decision: Decision| {
@@ -232,6 +244,19 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
         ],
         None => vec![no_match(look)],
     };
+    let reject = answer("join-reject", "Reject", Variant::Ghost, Decision::Reject);
+    let (beside, below): (Vec<El>, Option<El>) = if narrow {
+        let answers = row()
+            .pt(6.0)
+            .gap(12.0)
+            .items_center()
+            .justify_end()
+            .child(reject)
+            .children(add);
+        (Vec::new(), Some(answers))
+    } else {
+        ([reject].into_iter().chain(add).collect(), None)
+    };
     let asked = format!("Requested {}", issues::ago_millis(request.created, now));
     let place = row_key(request);
     row()
@@ -253,22 +278,18 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(
+                .child(or_hidden(
+                    look,
                     text(request.host.clone())
-                        .data(Mask::Private)
                         .font(SMALL_MEDIUM)
                         .color(look.text)
                         .truncate(),
-                )
+                    SMALL_MEDIUM,
+                ))
                 .children(details(look, request))
-                .child(line(look, asked))
-                .children(compares),
+                .children((!hiding()).then(|| line(look, asked)))
+                .children(compares)
+                .children(below),
         )
-        .child(answer(
-            "join-reject",
-            "Reject",
-            Variant::Ghost,
-            Decision::Reject,
-        ))
-        .children(add)
+        .children(beside)
 }
