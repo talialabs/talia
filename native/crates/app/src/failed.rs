@@ -128,6 +128,7 @@ pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
         .role("button")
         .focusable(true)
         .label("Dismiss error")
+        .help("Dismiss error")
         .hover_fill(look.hover)
         .on_press(once_still(|app: &mut App, _| {
             if let Some(main) = app.main_mut() {

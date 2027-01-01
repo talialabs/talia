@@ -932,6 +932,38 @@ fn a_dialog_that_deletes_opens_with_the_keyboard_at_no() {
     }
 }
 
+/// Nobody went to the cross that the keyboard begins at: no hint pops up over it. Any other says
+/// to the pointer what it does.
+#[test]
+fn a_cross_the_keyboard_begins_at_opens_without_a_hint() {
+    for (story, hint) in [
+        ("dialog-act-cross", None),
+        ("dialog-at-cross", None),
+        ("dialog-crossed", Some("Close")),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let cross = element(&runtime, "cross").expect("a cross");
+        let help = cross.help.as_deref().filter(|help| !help.is_empty());
+        assert_eq!(help, hint, "{story}");
+        assert_eq!(cross.accessible_name.as_deref(), Some("Close"), "{story}");
+        if hint.is_none() {
+            press(&mut runtime, Key::Tab);
+            let back = Mods {
+                shift: true,
+                ..Mods::default()
+            };
+            runtime.key(KeyEvent {
+                key: Key::Tab,
+                mods: back,
+            });
+            pass(&mut runtime, 1.0);
+            assert!(runtime.help_tooltip().is_none(), "{story}");
+        }
+    }
+}
+
 /// As the next thread's question comes in the frame in which the one before is answered.
 #[test]
 fn another_question_in_the_same_frame_begins_anew() {

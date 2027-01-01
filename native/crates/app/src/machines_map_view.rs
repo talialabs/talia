@@ -597,6 +597,7 @@ impl Drawn<'_> {
                 .key(format!("map-plus:{}", node.id))
                 .role("button")
                 .label(format!("Link {} to another machine", node.label))
+                .help(format!("Link {} to another machine", node.label))
                 .focusable(true)
                 .press_on_return()
                 .radius(pt(SIZE) / 2.0)

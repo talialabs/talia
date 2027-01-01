@@ -145,6 +145,7 @@ fn pill(look: &Look, width: f32, recording: bool) -> El {
         el().key("float-move")
             .role("button")
             .label("Move preview")
+            .help("Move preview")
             .size(24.0, 24.0)
             .center()
             .cursor(Cursor::Grab)

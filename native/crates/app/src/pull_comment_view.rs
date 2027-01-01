@@ -440,14 +440,17 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
     } else {
         format!("{} comments", one.count)
     };
+    // Where the file's path has no room beside the rest, the rest goes under it.
     let mut head = row()
+        .flex_wrap()
         .gap(8.0)
         .items_center()
         .child(
             text(place.clone())
                 .font(TINY.mono())
                 .color(look.muted)
-                .truncate()
+                // The name of the file and the line stand at its end.
+                .truncate_head()
                 .min_w(0.0),
         )
         .children((!marks.is_empty()).then(|| text(marks.join(" · ")).font(TINY).color(look.faint)))

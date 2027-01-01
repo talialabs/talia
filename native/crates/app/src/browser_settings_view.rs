@@ -285,9 +285,7 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool, importing: bo
     let id = one.id.clone();
     let name = match main.profile_name_field(&one.id) {
         Some(edit) => name_field(look, edit, one),
-        None => row()
-            .w(200.0)
-            .child(text(one.name.clone()).font(SMALL).color(look.text)),
+        None => row().child(text(one.name.clone()).font(SMALL).color(look.text)),
     };
     let badge = default.then(|| {
         Badge::new("Default")
