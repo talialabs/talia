@@ -134,8 +134,7 @@ Seen, not changed yet: each of these changes a picture.
 | Today | The web app |
 | --- | --- |
 | behind a dialog that is made by hand mostly 35, 25 or 20 %, the same in light and dark; 20 and 45 % at the palette, the folders and the recent threads | `SCRIM` 30 %, `SCRIM_DARK` 60 % |
-| signs by hand: "default" at a branch (`git_actions.rs`), in `layout_editor_view.rs`, `plan.rs`, `pull_comment_view.rs`, `trackers_view.rs` | `Badge` |
-| keys by hand, in `shortcuts_view.rs` | `Keys` |
+| signs by hand, in `layout_editor_view.rs` and `pull_comment_view.rs` | `Badge` |
 | buttons by hand with a corner that is not that of their size, as 28 high with 7 | that of `button::Size`: 8, but 6 for `Compact` and 4 for `Micro` |
 | lists that float with corner 10 | 12 |
 

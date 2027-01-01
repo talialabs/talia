@@ -177,7 +177,6 @@ forks_view/subagents.rs
   corner 4
 git_actions.rs
   corner 6
-  badge 1
 git_actions/pull.rs
   corner 2
 git_actions/repositories.rs
@@ -300,7 +299,7 @@ pill_view.rs
 pin_view.rs
   corner 1
 plan.rs
-  corner 2
+  corner 1
 player_view.rs
   corner 13
   colour 1
@@ -419,8 +418,7 @@ short_list/top.rs
   words 1
 shortcut_sheet_view.rs
 shortcuts_view.rs
-  corner 4
-  badge 1
+  corner 3
   choice 1
 sidebar.rs
   corner 8
@@ -510,7 +508,6 @@ tools_view/approvals.rs
 tools_view/attention.rs
   corner 1
 trackers_view.rs
-  corner 1
 trackers_view/app_sign_in.rs
   corner 2
 trackers_view/rules.rs
