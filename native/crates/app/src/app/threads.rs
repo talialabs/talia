@@ -9,6 +9,7 @@ pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
+mod starting;
 mod unlisted;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -74,6 +75,8 @@ pub struct State {
     dismissed: HashMap<String, String>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
+    /// The list with what is being started.
+    starts: starting::State,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +122,10 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// Its row in the list, from the moment its first message was sent.
+    listed: Option<Arc<ThreadRow>>,
+    /// Where the server put the launch in its log.
+    made_at: Option<i64>,
     /// The launch whose answer was lost, until the list shows its thread.
     unconfirmed: Option<Launching>,
     /// A new worktree is made for it, which the server tells about as it goes.
@@ -334,6 +341,7 @@ impl Main {
         // A thread chosen from the kept list may give way to another: it has not been looked at.
         let kept = self.view.shell.copied;
         if self.threads.away || !connected || kept || self.page().is_some() {
+            self.visits.look_away();
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -344,16 +352,27 @@ impl Main {
         match self.visits.due(&row.id, &row.marks, now) {
             Due::Nothing => None,
             Due::At(due) => Some(due),
-            Due::Send { visited_at, opened } => {
+            Due::Send {
+                visited_at,
+                opened,
+                watched,
+            } => {
                 let command = self.new_id("command");
                 let payload = actions::visit(&command, &row.id, &visited_at, opened);
                 let thread = row.id.clone();
+                // One that comes back finds "Done" there until the server has heard of it.
+                if watched {
+                    self.show_seen(&thread, &visited_at);
+                }
                 // No press of a person: it may arrive twice.
                 self.call(
                     Call::command(payload).repeatable(),
                     move |main, answer| match answer {
                         Ok(_) => main.visits.arrived(&thread),
-                        Err(refusal) => main.visits.lost(&thread, &refusal),
+                        Err(refusal) => {
+                            main.visits.lost(&thread, &refusal);
+                            main.show_unseen(&thread);
+                        }
                     },
                 );
                 None
@@ -633,6 +652,8 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                listed: None,
+                made_at: None,
                 unconfirmed: None,
                 prepares: false,
                 starts_from: None,
@@ -940,6 +961,7 @@ impl Main {
                 chosen: Some(took),
             });
         }
+        self.list_started(&launch);
         self.show_sent(
             &id,
             &Outgoing {
@@ -997,7 +1019,11 @@ impl Main {
         let message = launch.message.clone();
         self.call(call, move |main, answer| match answer {
             Ok(answer) => {
-                main.sent_answered(&id, &message, answer["sequence"].as_i64());
+                let sequence = answer["sequence"].as_i64();
+                main.sent_answered(&id, &message, sequence);
+                if let Some(draft) = main.threads.find_mut(&id) {
+                    draft.made_at = sequence;
+                }
                 main.launched(&id);
             }
             // The server may have it, and the list says so. After an unanswered launch of other
@@ -1301,6 +1327,8 @@ impl Main {
             refs: None,
             stage: Stage::Writing,
             launching: None,
+            listed: None,
+            made_at: None,
             unconfirmed: None,
             prepares: false,
             starts_from: None,

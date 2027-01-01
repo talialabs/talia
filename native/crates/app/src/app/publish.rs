@@ -34,6 +34,9 @@ struct Pending {
     repository: String,
 }
 
+/// What the remote is called unless another name is typed.
+const ORIGIN: &str = "origin";
+
 pub struct Dialog {
     /// The folder it was opened for.
     pub(crate) cwd: String,
@@ -62,6 +65,8 @@ pub struct Dialog {
 #[derive(Default)]
 pub struct State {
     pub(crate) dialog: Option<Dialog>,
+    /// The dialog that was left to set up a host: what was typed is there again when it opens.
+    left: Option<Dialog>,
     /// By repository (the project's folder, also for its worktrees): what is being published
     /// keeps being so when the dialog is closed, and is asked for once.
     pending: HashMap<String, Pending>,
@@ -202,7 +207,7 @@ impl Main {
             owner: TextEdit::new(String::new()),
             owner_typed: false,
             name: TextEdit::new(String::new()),
-            remote: TextEdit::new("origin".to_owned()),
+            remote: TextEdit::new(ORIGIN.to_owned()),
             private: true,
             ssh: true,
             advanced: false,
@@ -212,6 +217,7 @@ impl Main {
             result: None,
             opening,
         });
+        self.publish_take_up();
         self.call(refs, move |main, answer| {
             let dialog = main.publish.dialog.as_mut();
             if let Some(dialog) = dialog.filter(|one| one.opening == opening) {
@@ -220,6 +226,29 @@ impl Main {
                     .map(|answer| catalog::branches(&answer).iter().any(|one| one.current));
             }
         });
+        self.publish_discover(opening);
+    }
+
+    /// What was typed before a host was set up, for the same folder. Who can see the repository is
+    /// chosen anew.
+    fn publish_take_up(&mut self) {
+        let Some(dialog) = &mut self.publish.dialog else {
+            return;
+        };
+        if let Some(left) = self.publish.left.take_if(|left| left.cwd == dialog.cwd) {
+            dialog.settled = left.settled;
+            dialog.chosen = left.chosen;
+            dialog.owner = left.owner;
+            dialog.owner_typed = left.owner_typed;
+            dialog.name = left.name;
+            dialog.remote = left.remote;
+            dialog.ssh = left.ssh;
+            dialog.advanced = left.advanced;
+        }
+    }
+
+    /// Asks the server which hosts are ready.
+    fn publish_discover(&mut self, opening: u64) {
         let call = Call::read(publish::DISCOVER, json!({}));
         self.call(call, move |main, answer| {
             let dialog = main.publish.dialog.as_mut();
@@ -236,6 +265,18 @@ impl Main {
 
     pub fn close_publish_dialog(&mut self) {
         self.publish.dialog = None;
+    }
+
+    /// Whether the fields of the dialog say only what they were filled in with.
+    #[must_use]
+    pub fn publish_is_untouched(&self) -> bool {
+        let account = self.found_host(self.publish_host().kind);
+        let account = account.and_then(|one| one.account.as_deref());
+        self.publish.dialog.as_ref().is_some_and(|dialog| {
+            dialog.owner.text == account.unwrap_or_default()
+                && dialog.name.text.is_empty()
+                && dialog.remote.text == ORIGIN
+        })
     }
 
     /// The dialog, while the folder it was opened for is the one shown.
@@ -286,20 +327,48 @@ impl Main {
         }
     }
 
-    /// Whether a press on a host that is not ready leads to where it is set up: once the server
-    /// has said what it has, and while nothing is on its way.
+    /// Whether a host that is not ready can be pressed ([`Main::publish_set_up`]): once the server
+    /// has answered, and while nothing is on its way.
     #[must_use]
     pub fn publish_sets_up(&self) -> bool {
         let answered = { self.publish.dialog.as_ref() }.is_some_and(|one| one.hosts.is_some());
         answered && self.publishing().is_none()
     }
 
-    /// The tile of a host that needs setup.
-    pub fn publish_set_up(&mut self) {
-        if self.publish_sets_up() {
-            self.close_publish_dialog();
-            self.open_settings(Page::SourceControl);
+    /// The server was asked which hosts are ready, and did not say.
+    #[must_use]
+    pub fn publish_unchecked(&self) -> bool {
+        let hosts = { self.publish.dialog.as_ref() }.and_then(|one| one.hosts.as_ref());
+        matches!(hosts, Some(Err(_)))
+    }
+
+    /// On the card of a host that cannot be chosen.
+    #[must_use]
+    pub fn publish_host_state(&self) -> Option<&'static str> {
+        match self.publish.dialog.as_ref()?.hosts.as_ref() {
+            None => Some("Checking\u{2026}"),
+            Some(Ok(_)) => Some("Setup required"),
+            Some(Err(_)) => Some("Could not check. Try again"),
         }
+    }
+
+    /// A press on a host that is not ready: where it is set up, or the server is asked again when it
+    /// could not say. What was typed stays.
+    pub fn publish_set_up(&mut self) {
+        if !self.publish_sets_up() {
+            return;
+        }
+        let Some(dialog) = &mut self.publish.dialog else {
+            return;
+        };
+        if matches!(dialog.hosts, Some(Err(_))) {
+            dialog.hosts = None;
+            let opening = dialog.opening;
+            self.publish_discover(opening);
+            return;
+        }
+        self.publish.left = self.publish.dialog.take();
+        self.open_settings(Page::SourceControl);
     }
 
     /// The host the form is for: the chosen one while it is ready, else the first that is.

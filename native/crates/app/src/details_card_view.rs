@@ -22,6 +22,7 @@ use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pressed_words;
 use crate::{pane_view, settings_page};
 
 /// The title of a section of the card, which folds it where `fold` says so.
@@ -240,6 +241,7 @@ pub fn grip(look: &Look, main: &Main, block: &'static str, top: f32) -> El {
         .center()
         .role("button")
         .label(label)
+        .help(format!("Move {name}"))
         .focusable(true)
         .cursor(Cursor::Grab)
         .child(icon(&icons::GRIP, 11.0).color(look.muted))
@@ -384,30 +386,20 @@ pub(crate) fn more(
     expanded: bool,
     press: fn(&mut Main),
 ) -> El {
-    let (sign, words) = if expanded {
-        (&icons::CHEVRON_UP, "Show less".to_owned())
-    } else {
-        (&icons::CHEVRON_DOWN, format!("Show {remaining} more"))
+    let words = match expanded {
+        true => "Show less".to_owned(),
+        false => format!("Show {remaining} more"),
     };
-    row()
+    let button = pressed_words::act(words)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
         .expanded(expanded)
-        .h(28.0)
-        .px(10.0)
-        .gap(10.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(TINY).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
-        })
+        });
+    pressed_words::below_rows(key, 10.0, button)
 }
 
 /// Opens it in the browser tab, or `outside` in the system's browser.
@@ -565,8 +557,8 @@ fn stop_button(look: &Look, main: &Main, pid: u32, port: u16, address: &str) -> 
     let stopping = main.stopping_server();
     let button = at_end(format!("Stop {address}"), &icons::STOP)
         .help("Stop server")
-        .loading(stopping == Some((pid, port)))
         .disabled(stopping.is_some())
+        .loading(stopping == Some((pid, port)))
         .build(look.paint())
         .key("stop-server");
     if stopping.is_some() {
@@ -821,8 +813,10 @@ fn automation_row(look: &Look, main: &Main, task: &Task, zone: Option<&str>, now
 
 /// How full the context is: a bar of what fills it and a percentage, the number of tokens when the
 /// agent does not say how many fit, or that it has said nothing. A press lists the parts. The
-/// button that compacts stands beside the row.
-pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
+/// button that compacts stands beside the row. `said` is none until the thread is read: then the
+/// line says nothing yet.
+pub fn context(look: &Look, main: &Main, said: Option<Option<ContextUsage>>) -> El {
+    let usage = said.flatten();
     let max = usage
         .and_then(|usage| usage.max_tokens)
         .filter(|max| *max > 0);
@@ -833,9 +827,11 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
     let words = match (used, usage) {
         (Some(used), _) => format!("{}%", (used * 100.0).round()),
         (None, Some(usage)) => tokens(usage.used_tokens),
+        (None, None) if said.is_none() => String::new(),
         (None, None) => "N/A".to_owned(),
     };
     let label = match usage {
+        None if said.is_none() => "Context".to_owned(),
         None => "Context: N/A. The provider has not reported context usage.".to_owned(),
         Some(usage) => match max {
             Some(max) => format!(

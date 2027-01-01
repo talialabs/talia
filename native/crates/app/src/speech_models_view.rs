@@ -1,14 +1,15 @@
 //! The server's speech models on Settings → Voice: download one, use it, delete it.
 
 use rune::{El, col, row, text};
-use rune_kit::{Dialog, Progress};
+use rune_kit::Progress;
 use talia_native_client::dictation::browser::{Query, Role, Tier, filtered, recommend};
 use talia_native_client::dictation::{Model, ModelChange, Models};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{voice_engines_view, voice_models_view};
+use crate::sign_in_view::asks_over_window;
+use crate::{keys, voice_engines_view, voice_models_view};
 
 /// What every row is drawn with: the languages chosen by, the reference machine, and what is
 /// recommended for them.
@@ -174,29 +175,22 @@ fn consent(look: &Look, main: &Main, model: &Model, layers: &mut Vec<El>) {
             ),
         ),
     };
-    let cancel = button(look, "model-keep", "Cancel", false, |main| {
-        main.confirm_delete_model(None);
+    let yes = keys::act("model-delete-yes", verb, move |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.change_speech_model(ModelChange::Delete, &id);
+        }
     });
-    let off = main.speech_controls_off();
-    let yes = button(look, "model-delete-yes", verb, off, move |main| {
-        main.change_speech_model(ModelChange::Delete, &id);
-    });
-    Dialog::new("model-delete", title)
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_delete_model(None);
-            }
-        })
-        .footer(row().gap(8.0).justify_end().child(cancel).child(yes))
-        .build(&look.kit, layers);
+    layers.push(asks_over_window(
+        look,
+        "model-delete-question",
+        [&title, &what],
+        ("model-keep", |main| main.confirm_delete_model(None)),
+        yes.disabled(main.speech_controls_off()),
+    ));
 }
 
 /// The toolbar, the models it lets through, and what else is done with them.
-fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> El {
+fn browser(look: &Look, app: &App, main: &Main, listed: &Models, layers: &mut Vec<El>) -> El {
     let engine = &listed.engine;
     let languages = main.model_languages(&listed.models);
     let tier = engine.tier();
@@ -205,7 +199,7 @@ fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> E
         languages,
         tier,
     };
-    let toolbar = voice_models_view::toolbar(look, main, listed, &view.languages, layers);
+    let toolbar = voice_models_view::toolbar(look, app, main, listed, &view.languages, layers);
     let browser = main.model_browser();
     let query = Query {
         search: &browser.search().text,
@@ -232,7 +226,7 @@ fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> E
 }
 
 /// None until the server has said, and where it was not asked.
-pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
+pub fn section(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
     let body = match main.speech_models()? {
         Err(why) => note(why.clone()).role("alert"),
@@ -247,7 +241,7 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                 if let Some(model) = found {
                     consent(look, main, model, layers);
                 }
-                browser(look, main, listed, layers)
+                browser(look, app, main, listed, layers)
             }
         },
     };

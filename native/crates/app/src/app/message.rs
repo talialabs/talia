@@ -1,7 +1,8 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::doing;
 use talia_native_client::side;
-use talia_native_client::thread::RunStatus;
+use talia_native_client::thread::{Queued, RunStatus};
 use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
 use talia_native_client::{Call, background};
@@ -22,7 +23,8 @@ const NOT_KNOWN_SENT: &str = "It is not known whether the message was sent.";
 pub(super) struct TurnStop {
     /// The turn that ran then.
     run: Option<String>,
-    asked: Millis,
+    /// Since when its button waits; none where the button of a side chat was pressed, which does not.
+    asked: Option<Millis>,
 }
 
 impl Main {
@@ -416,7 +418,9 @@ impl Main {
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
-            queue,
+            // A Stop can have come while it waited to be sent.
+            queue: queue || self.takes_none_yet(&thread),
+            follows: self.goes_into_turn(&thread),
             pictures: self.field.take(&thread),
             files: self.take_files(&thread),
             model,
@@ -452,7 +456,8 @@ impl Main {
         let id = self.thread_id().unwrap_or_default();
         let stop = self.turn_stops.get(id);
         stop.is_some_and(|stop| {
-            now < stop.asked + STOP_PENDING_MAX
+            stop.asked
+                .is_some_and(|asked| now < asked + STOP_PENDING_MAX)
                 && self.is_running()
                 // Another turn has its own Stop.
                 && self.running_run() == stop.run.as_deref()
@@ -462,7 +467,62 @@ impl Main {
     /// When the button is free again, though nothing has said how the Stop went.
     pub(super) fn turn_stop_due(&self, now: Millis) -> Option<Millis> {
         let stop = self.turn_stops.get(self.thread_id()?)?;
-        Some(stop.asked + STOP_PENDING_MAX).filter(|due| *due > now)
+        Some(stop.asked? + STOP_PENDING_MAX).filter(|due| *due > now)
+    }
+
+    /// Whether the turn that runs in `thread` was stopped, here or elsewhere, and has not ended:
+    /// nothing that is sent reaches its agent any more (`runStopRequested`). However long that takes.
+    #[must_use]
+    pub(crate) fn is_stopping(&self, thread: &str) -> bool {
+        let pressed = self.turn_stops.get(thread);
+        let pressed = pressed.and_then(|stop| stop.run.as_deref());
+        if let Some(view) = self.loaded_view(thread) {
+            return doing::running(view)
+                .is_some_and(|run| run.stop_asked || pressed == Some(run.id.as_str()));
+        }
+        let row = self.view.shell.thread(thread);
+        row.zip(pressed)
+            .is_some_and(|(row, run)| row.facts.runs(run))
+    }
+
+    /// What is loaded of `thread`, where it is the open one or a side chat.
+    fn loaded_view(&self, thread: &str) -> Option<&ThreadView> {
+        let open = self.thread().filter(|view| view.id == thread);
+        open.or_else(|| self.side_chat(thread)?.view())
+    }
+
+    /// Forgets each Stop whose turn has ended. "Retry" of a workspace's preparation begins the same
+    /// run again, here or in another window, and that one was not stopped.
+    pub(super) fn settle_stops(&mut self) {
+        let mut stops = std::mem::take(&mut self.turn_stops);
+        stops.retain(|thread, stop| {
+            let Some(run) = stop.run.as_deref() else {
+                return true;
+            };
+            if let Some(view) = self.loaded_view(thread) {
+                let mut runs = view.runs.iter();
+                return runs.all(|one| one.id != run || one.status == RunStatus::Running);
+            }
+            // The list may not have heard of the run yet.
+            let row = self.view.shell.thread(thread);
+            row.is_none_or(|row| row.facts.run().0 != Some(run) || row.facts.runs(run))
+        });
+        self.turn_stops = stops;
+    }
+
+    /// Whether "Send now" of a queued message has to wait until the turn has stopped. Not for a
+    /// command, which has a turn of its own, nor while that turn is a compaction, which is skipped
+    /// (`stopBlocksPromotion`).
+    #[must_use]
+    pub(crate) fn stop_blocks(&self, one: &Queued) -> bool {
+        self.open_is_stopping() && !one.is_command() && !self.thread().is_some_and(doing::compacts)
+    }
+
+    /// [`Self::is_stopping`] of the open thread.
+    #[must_use]
+    pub(crate) fn open_is_stopping(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|thread| self.is_stopping(thread))
     }
 
     fn running_run(&self) -> Option<&str> {
@@ -479,15 +539,29 @@ impl Main {
             return;
         };
         let run = self.running_run().map(str::to_owned);
-        self.turn_stops
-            .insert(thread.clone(), TurnStop { run, asked: now });
         self.notice = None;
+        self.press_stop(thread, run, Some(now), |main, why| main.notice = Some(why));
+    }
+
+    /// Stops what runs in `thread`, and keeps in mind that this was pressed. `refused` is told why
+    /// the server did not.
+    pub(super) fn press_stop(
+        &mut self,
+        thread: String,
+        run: Option<String>,
+        asked: Option<Millis>,
+        refused: impl FnOnce(&mut Self, String) + 'static,
+    ) {
+        // What waits to be sent was meant for the turn that ends. Its words are in the field still.
+        self.cancel_held(&thread);
+        self.turn_stops
+            .insert(thread.clone(), TurnStop { run, asked });
         let command = Call::command(background::stop(&thread));
         self.call(command, move |main, answer| {
             if let Err(refusal) = answer {
                 main.turn_stops.remove(&thread);
                 let said = Some(refusal.text).filter(|text| !text.is_empty());
-                main.notice = Some(said.unwrap_or_else(|| INTERRUPT_FAILED.to_owned()));
+                refused(main, said.unwrap_or_else(|| INTERRUPT_FAILED.to_owned()));
             }
         });
     }

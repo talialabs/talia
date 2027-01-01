@@ -91,6 +91,7 @@ impl Feature for ThreadStreamFeature {
             store: app.needs::<Store>(),
             sink: app.needs::<dyn EventSink>(),
             transcripts: app.wants(),
+            runs: app.wants(),
         };
         let viewers = Arc::new(viewers::Viewers::default());
         app.provides::<dyn ThreadViewers>(Arc::clone(&viewers) as Arc<dyn ThreadViewers>);

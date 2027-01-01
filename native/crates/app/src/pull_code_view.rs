@@ -5,7 +5,9 @@ use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::{self as code, Commit};
 use talia_native_client::pull_review::term;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
@@ -13,7 +15,7 @@ use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
-use crate::diff_stat::grouped;
+use crate::diff_stat;
 use crate::diff_tree::{self, Of};
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
@@ -135,53 +137,48 @@ fn tabs(look: &Look, chosen: Tab, (guides, diff, artifacts): (bool, bool, bool))
         .children(artifacts.then(|| one("pull-tab-artifacts", "Artifacts", Tab::Artifacts)))
 }
 
-/// A button with words only.
-fn link(look: &Look, key: &str, words: String, run: impl Fn(&mut Main) + 'static) -> El {
-    row()
+/// A button that reads something again, or more of it.
+fn plain(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
+    Button::new(words)
+        .size(Size::Xs)
+        .variant(Variant::Outline)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
-        .h(26.0)
-        .px(8.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, &run))
-        .child(text(words).font(TINY_MEDIUM).color(look.link))
+}
+
+/// Words that are pressed.
+fn link(look: &Look, key: &str, words: String, run: impl Fn(&mut Main) + 'static) -> El {
+    Link::new(words)
+        .tone(Tone::Muted)
+        .font(TINY_MEDIUM)
+        .build(look.paint())
+        .key(key.to_owned())
+        .on_press(move |app: &mut App| act(app, &run))
 }
 
 fn sign(look: &Look, key: &str, label: &str, which: &'static rune::Icon, on: bool) -> El {
-    let button = el()
+    IconButton::new(which, label)
+        .icon_size(14.0)
+        .on(on)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(label.to_owned())
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(which, 15.0).color(look.muted));
-    if on { button.fill(look.hover) } else { button }
 }
 
 /// A sign that says what it means when it is pressed (the web app says it on hover).
 fn note_sign(look: &Look, key: &str, which: &'static rune::Icon, words: String) -> El {
-    el().key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
-        .size(18.0, 18.0)
-        .radius(5.0)
-        .center()
-        .hover_fill(look.hover)
+    IconButton::new(which, words.clone())
+        .size(Square::Micro)
+        .icon_size(13.0)
+        .icon_color(look.waiting)
+        .build(look.paint())
+        .key(key.to_owned())
         .on_press(move |app: &mut App| {
             let words = words.clone();
             act(app, |main| {
                 main.notify(crate::app::notices::Notice::warning(words));
             });
         })
-        .child(icon(which, 13.0).color(look.waiting))
 }
 
 fn scope_words(commits: &[Commit], chosen: Option<&str>) -> String {
@@ -314,11 +311,16 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
     let commits = main.pull_commits();
     let scope = (!commits.is_empty()).then(|| {
         let words = scope_words(&commits, tab.commit());
-        let button = row()
+        let button = Button::new(words.clone())
+            .size(Size::Xs)
+            .variant(Variant::Secondary)
+            .trailing(&icons::CHEVRON_DOWN)
+            .on(main.pull_code.menu.is_some())
+            .build(look.paint())
             .key(SCOPE)
-            .role("button")
-            .focusable(true)
             .label(format!("Diff scope: {words}"))
+            .min_w(0.0)
+            .max_w(256.0)
             .opens_menu(
                 main.pull_code.menu.is_some(),
                 "pull-code-menu",
@@ -332,23 +334,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     });
                 },
                 |app| act(app, close_menus),
-            )
-            .h(28.0)
-            .px(8.0)
-            .gap(6.0)
-            .radius(8.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .min_w(0.0)
-            .child(
-                text(words)
-                    .font(SMALL_MEDIUM)
-                    .color(look.text)
-                    .truncate()
-                    .max_w(200.0)
-                    .min_w(0.0),
-            )
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+            );
         pane_view::opens(main, SCOPE, button)
     });
     let split = main.changes.split;
@@ -571,16 +557,11 @@ fn unavailable(look: &Look, detail: &Detail, error: &str) -> El {
     let (title, words) = code::error_words(error, &provider, term(&detail.provider));
     let url = detail.url.clone();
     let open = url.starts_with("https://").then(|| {
-        row()
+        Button::new(format!("Open on {provider}"))
+            .size(Size::Xs)
+            .variant(Variant::Outline)
+            .build(look.paint())
             .key("pull-code-browser")
-            .role("button")
-            .focusable(true)
-            .label(format!("Open on {provider}"))
-            .h(26.0)
-            .px(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if tx.open_url(&url).is_err() {
                     act(app, |main| {
@@ -591,21 +572,16 @@ fn unavailable(look: &Look, detail: &Detail, error: &str) -> El {
                     });
                 }
             })
-            .child(
-                text(format!("Open on {provider}"))
-                    .font(TINY_MEDIUM)
-                    .color(look.link),
-            )
     });
     says(look, &title, Some(words))
         .child(
             row()
                 .key("pull-code-ways")
                 .gap(8.0)
-                .child(link(
+                .child(plain(
                     look,
                     "pull-code-again",
-                    "Retry".to_owned(),
+                    "Retry",
                     Main::load_more_pull_diff,
                 ))
                 .children(open),
@@ -643,18 +619,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
     } else {
         ("Collapse", &icons::CHEVRON_DOWN)
     };
-    let counts = (file.additions > 0 || file.deletions > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", grouped(file.additions)), look.added))
-            .child(count(format!("-{}", grouped(file.deletions)), look.removed))
-    });
+    let counts = diff_stat::any_lines(look, file.additions, file.deletions);
     let stale = marks && tab.viewed.is_stale(&file.path);
     let notes = Some(tab.notes(index)).filter(|notes| *notes > 0);
     let notes = notes.map(|notes| {
@@ -741,12 +706,9 @@ fn note(look: &Look, tab: &Code, file: &File) -> El {
     let path = file.path.clone();
     let load = |words: &str| {
         let path = path.clone();
-        link(
-            look,
-            &format!("pull-load:{path}"),
-            words.to_owned(),
-            move |main| main.load_withheld(&path),
-        )
+        plain(look, &format!("pull-load:{path}"), words, move |main| {
+            main.load_withheld(&path)
+        })
     };
     let (words, button) = match tab.withheld(&file.path) {
         Some(Withheld::Loading) => ("Loading...", None),
@@ -856,12 +818,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         .pull_code
         .tree
         .then(|| diff_tree::list(app, main, &TREE, dark, wide));
-    row()
-        .key("pull-diff-body")
-        .grow(1.0)
-        .min_h(0.0)
-        .child(diff)
-        .children(tree.into_iter().flatten())
+    diff_tree::beside("pull-diff-body", diff, tree, wide)
 }
 
 /// Under the files, while there are more of them.
@@ -879,17 +836,17 @@ fn footer(look: &Look, tab: &Code) -> Option<El> {
         line.child(quiet("Loading more files..."))
     } else if tab.error().is_some() {
         line.child(quiet("The rest of this diff could not be loaded."))
-            .child(link(
+            .child(plain(
                 look,
                 "pull-code-load",
-                "Retry".to_owned(),
+                "Retry",
                 Main::load_more_pull_diff,
             ))
     } else {
-        line.child(link(
+        line.child(plain(
             look,
             "pull-code-load",
-            "Load more files".to_owned(),
+            "Load more files",
             Main::load_more_pull_diff,
         ))
     })
@@ -963,7 +920,7 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
             .items_center()
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .child(
-                link(look, "pull-code-review-toggle", words, |main| {
+                plain(look, "pull-code-review-toggle", &words, |main| {
                     main.pull_code.lines.review_open = !main.pull_code.lines.review_open;
                 })
                 .expanded(open),

@@ -21,6 +21,7 @@ use tokio::task::AbortHandle;
 use super::computer::Computer;
 use super::device::{DeviceKey, TURN};
 use super::proof::Key;
+use super::reads::{Entry, Wish};
 use super::refusal::{Kind, Refusal, Shut};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
@@ -507,6 +508,7 @@ impl Inner {
             *lock(&self.roster) = roster::Kept::default();
             *lock(&self.requests) = requests::Kept::default();
             self.outage.signed_out();
+            self.device.reads().forget();
             self.put(state);
             true
         });
@@ -735,10 +737,11 @@ impl Inner {
     ) -> Result<String, Refusal> {
         let account = Account(Arc::clone(self));
         let refused = refused.map(str::to_owned);
+        let (_waits, wish) = self.device.reads().wish();
         let (tell, told) = tokio::sync::oneshot::channel();
         account.job(|inner| async move {
             account_read(&inner).await;
-            let _ = tell.send(inner.fresh(turn, refused.as_deref()).await);
+            let _ = tell.send(inner.fresh(turn, refused.as_deref(), wish).await);
         });
         told.await.unwrap_or_else(|_| Err(Refusal::silent()))
     }
@@ -806,8 +809,12 @@ impl Inner {
         Ok(())
     }
 
-    async fn fresh(&self, turn: u64, refused: Option<&str>) -> Result<String, Refusal> {
+    async fn fresh(&self, turn: u64, refused: Option<&str>, wish: Wish) -> Result<String, Refusal> {
         let mut guard = self.live.lock().await;
+        // The one before may have waited for the person for longer than anybody waits for this one.
+        if wish.is_over() {
+            return Err(Refusal::silent());
+        }
         self.known(turn, &mut guard).await?;
         let Some(live) = guard.as_mut() else {
             return Err(Refusal::signed_out());
@@ -831,6 +838,7 @@ impl Inner {
         // second reads what the first one got.
         let (store, name) = (self.store.clone(), self.asker.place.name());
         let (at, unsaved, ours) = (name.clone(), live.unsaved, live.kept.clone());
+        let device = self.device.clone();
         let read = blocking(move || {
             let held = store.hold_connect(TURN)?;
             let kept = match store.connect_sign_in(&at) {
@@ -838,7 +846,11 @@ impl Inner {
                 Err(Trouble::Damaged) if unsaved => Some(ours),
                 kept => kept?,
             };
-            let read = if unsaved { None } else { held.tokens(&at)? };
+            let read = || held.tokens(&at);
+            let read = match unsaved {
+                true => None,
+                false => { device.reads() }.read_for(&wish, &store, Entry::SignIn, read)?,
+            };
             Ok((held, kept, read))
         });
         let (held, kept, read) = read.await.map_err(|error| Self::unread(&error))?;

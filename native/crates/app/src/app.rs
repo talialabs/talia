@@ -79,6 +79,7 @@ pub mod file_tools;
 pub mod find;
 pub mod first_run;
 pub(crate) mod fold;
+pub(crate) mod fold_closes;
 pub(crate) mod folders;
 pub mod forges;
 pub mod forks;
@@ -270,9 +271,11 @@ pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
+mod turn_ends;
 pub mod turns;
 mod unencrypted;
 pub mod unsent;
+mod unwritten;
 pub mod updater;
 pub mod updates;
 pub mod upkeep;
@@ -375,7 +378,9 @@ pub struct App {
     /// And what a calendar or a time field writes once it has gone.
     pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     /// And what a list with a search writes once it has gone.
-    pub(crate) no_search: rune_kit::ComboboxState,
+    pub(crate) no_list: talia_native_parts::searched::Search,
+    /// The dialogs that are open over the window, as the messages know them.
+    dialogs: talia_native_parts::dialog::Open,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -510,9 +515,10 @@ pub struct App {
     pictures_held: bool,
     /// Whether the last key pressed was Tab.
     pub(crate) tabbed: bool,
-    /// How many lists that hang in a row of a conversation are on the screen. Rows are drawn after
-    /// the window around them, so [`crate::front::seen`] does not find these.
-    pub(crate) lists_in_rows: usize,
+    /// How many lists say themselves that they are on the screen: those with a search field, and those
+    /// that hang in a row of a conversation. Rows are drawn after the window around them, so
+    /// [`crate::front::seen`] does not find these.
+    pub(crate) open_lists: usize,
     /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
     /// the web app. Off until the user has said that they want it.
     pub bare_keys_approve: bool,
@@ -584,6 +590,8 @@ pub struct Pairing {
     pub expected: Option<(String, String)>,
     /// "Pair again" was pressed at this way to this machine: another address takes its place.
     pub(crate) again: Option<(String, String)>,
+    /// Where a route over SSH takes the place of another: where the new one and the old one lead.
+    pub(crate) hosts: Option<[String; 2]>,
     /// "Add route" of the machine that is `expected`: what is paired is one more way to it, and takes
     /// the place of none.
     pub(crate) adds_route: bool,
@@ -661,6 +669,8 @@ pub struct Main {
     trail: going::Trail,
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
+    /// The words at the top of each conversation, for when it gets another width.
+    pub(crate) lines: crate::line_stays::Lines,
     /// The environment of this screen's server, which its places carry.
     pub(crate) machine: String,
     /// Of the threads that are not open.
@@ -699,6 +709,8 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) corner_room: std::cell::Cell<f32>,
+    /// As last drawn: this server's first column begins under the button that shows the list.
+    pub(crate) rail_room: std::cell::Cell<f32>,
     /// As last drawn: the dialog in front of the window.
     pub(crate) front: std::cell::Cell<Front>,
     /// As last drawn: a menu or a list lies over the window.
@@ -786,6 +798,8 @@ pub struct Main {
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    /// What the server last told of each folder ([`Main::shown_changes`]).
+    counted: HashMap<String, talia_native_client::vcs::Changes>,
     pub(crate) review: review::State,
     pub commits: commits::State,
     pub(crate) open_in: open_in::State,
@@ -800,6 +814,7 @@ pub struct Main {
     pub many: many::State,
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
+    ends: turn_ends::State,
     pub ways: ways::State,
     pub(crate) feedback: feedback::State,
     recall: recall::State,
@@ -1070,7 +1085,8 @@ impl App {
             voice_wish: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
-            no_search: rune_kit::ComboboxState::default(),
+            no_list: talia_native_parts::searched::Search::default(),
+            dialogs: talia_native_parts::dialog::Open::default(),
             now: clock(),
             clock,
             steady: clock,
@@ -1118,7 +1134,7 @@ impl App {
             unseen: false,
             pictures_held: false,
             tabbed: false,
-            lists_in_rows: 0,
+            open_lists: 0,
             bare_keys_approve: false,
             pressed_at: [None, None],
             answering: None,
@@ -1618,15 +1634,17 @@ impl App {
                     self.take_way(session, None, (false, answered.number));
                 }
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
-                Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
+                Ok(session) => match self.gives_way_asked(&session) {
                     Some(was) => {
                         let session = Box::new(session);
                         let asked = (self.clock)();
-                        pairing.phase = Phase::Replace {
-                            was,
-                            session,
-                            asked,
-                        };
+                        if let Screen::Pairing(pairing) = &mut self.screen {
+                            pairing.phase = Phase::Replace {
+                                was,
+                                session,
+                                asked,
+                            };
+                        }
                     }
                     None => self.take_session(session),
                 },
@@ -1830,6 +1848,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         return false;
     }
     app.news.places.over();
+    app.news.heard += 1;
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }
@@ -1850,6 +1869,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.hear_parked();
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
+    changed |= app.follow_local_question();
+    changed |= app.drop_unseen_tailnet();
     changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
@@ -1996,7 +2017,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
-    changed |= app.tailnet_tick(now);
+    changed |= app.tailnet_tick(now, tx.clock());
     if let Some(due) = app.tailnet_due() {
         tx.wake_at_unix_key(tailnet::WAKE, due);
     }
@@ -2033,10 +2054,14 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
+    changed |= crate::pane_view::note_side(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
     changed |= app.drop_unseen_switch();
+    changed |= app.drop_unseen_way();
+    changed |=
+        app.each_on_window(|app| { app.main_mut() }.is_some_and(Main::drop_unseen_questions));
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
     changed |= low_limits::tick(app, now, tx);
@@ -2115,7 +2140,10 @@ impl Main {
             }
             changed |= main.release_pill(now);
             changed |= main.age_pill(now);
+            changed |= main.name_step(now);
+            let list = Arc::clone(&main.view.shell);
             wakes.at(VISIT, main.visit(now));
+            changed |= !Arc::ptr_eq(&list, &main.view.shell);
         });
         self.every_pane(|main| {
             main.forget_failed_visit();
@@ -2150,6 +2178,7 @@ impl Main {
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
         wakes.at(REWIND, self.rewind_clock(now));
         wakes.at(on_its_way::WAKE, self.sent_due());
+        wakes.at(turn_ends::WAKE, self.ends_due());
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.found_light_tick(now);
@@ -2311,6 +2340,7 @@ impl Main {
             settled_open: None,
             trail: going::Trail::default(),
             readings: reading_place::Readings::default(),
+            lines: crate::line_stays::Lines::default(),
             machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
@@ -2326,6 +2356,7 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             corner_room: std::cell::Cell::new(0.0),
+            rail_room: std::cell::Cell::new(0.0),
             front: std::cell::Cell::default(),
             listed_over: std::cell::Cell::default(),
             actions_open: false,
@@ -2397,6 +2428,7 @@ impl Main {
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            counted: HashMap::new(),
             review: review::State::default(),
             commits: commits::State::default(),
             open_in: open_in::State::default(),
@@ -2411,6 +2443,7 @@ impl Main {
             many: many::State::default(),
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
+            ends: turn_ends::State::default(),
             ways: ways::State::default(),
             feedback: feedback::State::default(),
             recall: recall::State::default(),
@@ -2540,6 +2573,9 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+        // What was answered was said after the news that are kept, and is not to come before them.
+        let told = { events.iter() }.any(|event| !matches!(event, Event::Streamed { .. }));
+        let news = self.whole_ends(news, self.time_noted(), told);
         let mut changed = false;
         if let Some(mut view) = news {
             events = self.hear_refused(&view, events);
@@ -2752,6 +2788,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.keep_counts();
         self.follow_way();
         let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;
@@ -2764,6 +2801,7 @@ impl Main {
                 self.list_news(told);
             }
         }
+        self.settle_stops();
         self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);

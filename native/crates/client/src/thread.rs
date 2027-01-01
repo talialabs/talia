@@ -29,6 +29,7 @@ use crate::guest_share::Share;
 use crate::mcp_sign_in;
 use crate::other_tools;
 use crate::output::called_with;
+use crate::own_words;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
@@ -117,6 +118,32 @@ pub struct Queued {
     pub attachments: Vec<Value>,
     /// A guest's message the owner can take away, not rewrite.
     pub editable: bool,
+    /// It waits for the user since a turn was stopped, and does not follow on the next one.
+    pub held: bool,
+    /// It is to go into the turn that is at work, and does not wait for the end of that.
+    pub joins: Option<Joins>,
+}
+
+impl Queued {
+    /// Whether it is a command, which the server runs as a turn of its own (`isSlashCommand`).
+    #[must_use]
+    pub fn is_command(&self) -> bool {
+        let Some(rest) = self.text.trim().strip_prefix('/') else {
+            return false;
+        };
+        let name = rest.split(char::is_whitespace).next().unwrap_or_default();
+        let fits = |one: char| one.is_ascii_alphanumeric() || matches!(one, '_' | ':' | '-');
+        self.attachments.is_empty() && !name.is_empty() && name.chars().all(fits)
+    }
+}
+
+/// When a message goes into the turn that it was sent to before that was ready for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joins {
+    /// Once the agent has begun the turn.
+    Later,
+    /// The agent is at the turn: at once, unless the message cannot go into one.
+    Now,
 }
 
 /// The turns before those that are loaded.
@@ -1012,6 +1039,9 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
+        // Compared with what the session says, so as it came.
+        let refusal = limit::Refusal::of(&item);
+        own_words::rename_in_item(&mut item);
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let attached = item.attachments.as_ref().is_some_and(|all| !all.is_empty());
         let text = item.text.as_deref().unwrap_or_default();
@@ -1019,7 +1049,6 @@ impl Entry {
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
         let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
-        let refusal = limit::Refusal::of(&item);
         let list = task_list(&item);
         let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
         let kind = if preparation_step(&item) {
@@ -1143,6 +1172,8 @@ pub struct ThreadFold {
     /// What is here came from the copy on this computer.
     copied: bool,
     sequence: Option<i64>,
+    /// The run of the server that `sequence` is of, as in the list ([`crate::shell::ShellFold`]).
+    log: Option<String>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
@@ -1181,6 +1212,7 @@ impl ThreadFold {
             id: id.into(),
             copied: false,
             sequence: None,
+            log: None,
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
@@ -1222,6 +1254,16 @@ impl ThreadFold {
     #[must_use]
     pub fn sequence(&self) -> Option<i64> {
         self.sequence
+    }
+
+    /// The run of the server that [`ThreadFold::sequence`] is of (`eventLogId`).
+    pub(crate) fn log(&self) -> Option<&str> {
+        self.log.as_deref()
+    }
+
+    /// The server, or the copy, says of which run it is.
+    pub(crate) fn is_of(&mut self, log: Option<String>) {
+        self.log = log.or(self.log.take());
     }
 
     pub(crate) fn fetchable(&self, item: &str) -> Option<Fetchable> {
@@ -1343,7 +1385,8 @@ impl ThreadFold {
                 }
                 self.text(&delta)
             }
-            ThreadItem::Synchronized => {
+            ThreadItem::Synchronized { event_log_id } => {
+                self.is_of(event_log_id);
                 self.copied = false;
                 Ok(std::mem::take(&mut self.behind))
             }
@@ -1362,11 +1405,13 @@ impl ThreadFold {
     fn restore(&mut self, snapshot: ThreadSnapshot) {
         let ThreadSnapshot {
             snapshot_sequence,
+            event_log_id,
             projection,
             history_cursor,
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.is_of(event_log_id);
         self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
@@ -1422,9 +1467,11 @@ impl ThreadFold {
     }
 
     fn note(&mut self, records: Vec<agent::Record>) {
-        let records = records.into_iter();
-        self.subagents
-            .extend(records.map(|record| (record.id.clone(), Arc::new(record))));
+        let records = records.into_iter().map(|mut record| {
+            own_words::rename_in_record(&mut record);
+            (record.id.clone(), Arc::new(record))
+        });
+        self.subagents.extend(records);
     }
 
     /// Puts into each approval and question where its request stands, and into each subagent's
@@ -1863,9 +1910,32 @@ impl ThreadFold {
                 text: said.text.clone(),
                 attachments: said.attachments.clone(),
                 editable: said.editable,
+                held: run.queue_held == Some(true),
+                joins: self.joins(run),
             })
         });
         listed.collect()
+    }
+
+    fn joins(&self, waiting: &Run) -> Option<Joins> {
+        let to = waiting.steer_when_ready_run_id.as_ref()?;
+        if waiting.queue_held == Some(true) {
+            return None;
+        }
+        let run = self.runs.iter().find(|run| run.id == *to)?;
+        match run.status.as_str() {
+            "preparing" | "starting" => Some(Joins::Later),
+            "running" if !self.turn_ended(run) => {
+                let attempt = run.active_attempt_id.as_ref();
+                let runs = { self.turns.iter() }.any(|turn| {
+                    attempt.is_some()
+                        && turn.run_attempt_id.as_ref() == attempt
+                        && turn.status == "running"
+                });
+                Some(if runs { Joins::Now } else { Joins::Later })
+            }
+            _ => None,
+        }
     }
 
     fn learn(&mut self, session: forks::Session) {
@@ -1943,6 +2013,12 @@ impl ThreadFold {
         let session = { session }.rfind(|one| one.provider_instance_id == *instance);
         let mut origins = forks::Origins {
             driver: session.map(|one| one.driver.clone()),
+            takes_none: session
+                .filter(|one| {
+                    let able = one.capabilities.as_ref();
+                    able.is_some_and(|able| !able.turns.takes_messages())
+                })
+                .map(|one| one.provider_instance_id.clone()),
             hands_over: self.hands_over(),
             transfers: self.transfers.clone(),
             merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
@@ -1988,7 +2064,9 @@ impl ThreadFold {
                 || message.notification["source"]["kind"] == "monitor")
         {
             let body = message.text.trim().to_owned();
-            self.tails.insert((run.clone(), summary.to_owned()), body);
+            // The row it is looked up by has the words as they are shown.
+            let summary = own_words::said(summary).into_owned();
+            self.tails.insert((run.clone(), summary), body);
         }
         let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
         if message.role == "user" && !by_itself {

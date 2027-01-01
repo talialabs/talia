@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
-use talia_kernel::{EventFilter, EventSink, EventStream, LegacyTranscripts, Subscription};
+use talia_kernel::{EventFilter, EventSink, EventStream, LegacyTranscripts, LogRuns, Subscription};
 use talia_model::{StoredEvent, ThreadId};
 use talia_store::Store;
 
@@ -21,6 +21,8 @@ pub struct ThreadStream {
     pub store: Need<Store>,
     pub sink: Need<dyn EventSink>,
     pub transcripts: Want<dyn LegacyTranscripts>,
+    /// Without them a client goes by its number alone.
+    pub runs: Want<LogRuns>,
 }
 
 /// `OrchestrationV2GetThreadProjectionError`. `cause` is what `Schema.Defect`
@@ -96,7 +98,9 @@ impl ThreadStream {
                 )
             })?;
         }
-        if let Some(after) = input.after_sequence {
+        let run = input.event_log_id.as_deref();
+        let holds = |after: &i64| self.runs.get().is_none_or(|runs| runs.holds(*after, run));
+        if let Some(after) = input.after_sequence.filter(holds) {
             let id = thread_id.clone();
             let found = self
                 .store
@@ -205,7 +209,12 @@ impl Streaming for ThreadStream {
             // The marker shares the first chunk, so it needs no acknowledgement
             // to arrive.
             if input.request_completion_marker {
-                first.push(json!({ "kind": "synchronized" }));
+                let mut marker = json!({ "kind": "synchronized" });
+                let run = self.runs.get().and_then(|runs| runs.name());
+                if let Some(run) = run.filter(|run| input.event_log_id.as_deref() != Some(*run)) {
+                    marker["eventLogId"] = run.into();
+                }
+                first.push(marker);
             }
             out.send(first).await?;
             let events = self.sink.get();
@@ -227,6 +236,13 @@ impl ThreadStream {
             store: Need::ready(store),
             sink: Need::ready(sink),
             transcripts: Want::absent(),
+            runs: Want::absent(),
         }
+    }
+
+    #[must_use]
+    pub fn with_runs(mut self, runs: Arc<LogRuns>) -> Self {
+        self.runs = Want::ready(runs);
+        self
     }
 }

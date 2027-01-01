@@ -27,6 +27,7 @@ use rune::{
     VisibleRowsHandler, WakeKey, WheelHandler,
 };
 use talia_native_parts::popover;
+use talia_native_parts::searched::TOLD;
 
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
@@ -140,6 +141,17 @@ pub(crate) fn focus_when_shown(main: &Main, tx: &mut Tx, key: &str, ring: bool) 
     }
 }
 
+/// The down arrow in the search field of a list goes to its first line, of this key. The field
+/// keeps the other arrows, and Tab leaves the list.
+pub(crate) fn down_to(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: Option<&str>) -> bool {
+    let down = event.key == Key::Down && event.mods == rune::Mods::default();
+    let (true, Some(first), Some(main)) = (down, first, app.main_mut()) else {
+        return false;
+    };
+    focus_when_shown(main, tx, first, true);
+    true
+}
+
 thread_local! {
     /// The text that is asked for now was looked up by its pane.
     static ROUTED: Cell<bool> = const { Cell::new(false) };
@@ -178,6 +190,11 @@ fn edited_in(of: Of, access: EditFn) -> EditFn {
         (here || ROUTED.get()).then_some(text)
     });
     edited.0
+}
+
+/// Nothing that takes keys has the keyboard: at most the pane, which has it after a press on words.
+pub(crate) fn is_nowhere(tx: &Tx) -> bool {
+    tx.focused().is_none_or(|key| key == crate::surfaces::PANEL)
 }
 
 /// The same for what is there already, or comes with this change, and otherwise not at all.
@@ -325,6 +342,15 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
         tx.blur();
     }
     stays
+}
+
+/// Whether the keyboard is for another side chat now, or for none, on every server of the window. For
+/// every `poll`, and before a key.
+pub(crate) fn note_side(app: &mut App, tx: &Tx) -> bool {
+    app.each_on_window(|app| {
+        app.main_mut()
+            .is_some_and(|main| main.note_side_keyboard(tx))
+    })
 }
 
 /// Until Rune has done the press, or has given the caret back.
@@ -539,6 +565,10 @@ pub(crate) fn own_machine(id: &str, mut drawn: El) -> El {
 }
 
 fn own_in(of: &Of, el: &mut El) {
+    // It is the window's, and has to be heard also when the page has gone with its machine or pane.
+    if el.key_ref() == Some(TOLD) {
+        return;
+    }
     if let Some(hot) = el.handlers.get_mut_if_some() {
         own_all!(
             of,

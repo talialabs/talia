@@ -72,8 +72,6 @@ pub struct Question {
     pub changed: u32,
     /// The last such change was in the checks alone.
     pub checks_changed: bool,
-    /// The clock when it came up.
-    shown: Option<f64>,
 }
 
 /// What became of the last request from a page.
@@ -376,19 +374,6 @@ impl Main {
         self.drop_stack_question();
     }
 
-    pub fn stack_question_shown(&mut self, clock: f64) {
-        if let Some(question) = &mut self.pull_stack.question {
-            question.shown = Some(clock);
-        }
-    }
-
-    /// Not until a double click would be over.
-    #[must_use]
-    pub fn stack_takes_answer(&self, clock: f64, double_click: f64) -> bool {
-        let shown = { self.pull_stack.question.as_ref() }.and_then(|question| question.shown);
-        shown.is_some_and(|shown| clock - shown >= double_click.max(0.5))
-    }
-
     /// Whether the button for `act` is there, and why it cannot be pressed: `Some(None)` where
     /// it can, `Some(Some(_))` where it is dimmed, with the words why where there are any.
     #[must_use]
@@ -462,7 +447,6 @@ impl Main {
             page: shown.key,
             changed: 0,
             checks_changed: false,
-            shown: None,
         });
     }
 
@@ -517,7 +501,6 @@ impl Main {
             self.pull_stack.question = Some(Question {
                 changed: asked.changed + 1,
                 checks_changed: !other,
-                shown: None,
                 ..current
             });
             return;
@@ -649,7 +632,6 @@ impl Main {
                     stack,
                     changed: asked.changed + 1,
                     checks_changed: false,
-                    shown: None,
                     ..asked
                 });
             }

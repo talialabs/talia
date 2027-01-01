@@ -44,7 +44,7 @@ pub(crate) fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Mai
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
     // Every change of the panes comes through here.
-    main.move_panels(tx);
+    main.move_panes(tx);
     if main.passes_focus() {
         return;
     }
@@ -60,6 +60,7 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
+        .pl(main.under_rail())
         .pr(main.under_corner())
         .window_drag()
         .children(strip(app, main, dark))
@@ -600,7 +601,7 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
         .pb(8.0)
         .child(top(app, main, dark))
         .child(panel)
-        .children(surfaces::over(app, main, dark, &held.surface))
+        .children(surfaces::over(app, main, dark, &held.surface, wide))
 }
 
 /// The widest the rows of a new tab become, and those of the empty side pane.
@@ -809,10 +810,11 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let list = listed(NewTab::Whole, keys)
         .py(24.0)
         .child(
-            row().px(10.0).pb(4.0).child(
+            col().px(10.0).pb(4.0).child(
                 text("Choose a thread in the list, or start one in")
                     .font(TINY)
-                    .color(look.muted),
+                    .color(look.muted)
+                    .wrap(),
             ),
         )
         .children(projects)

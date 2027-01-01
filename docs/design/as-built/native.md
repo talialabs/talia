@@ -30,7 +30,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates and proxy, hosted pairing links | `client/src/transport.rs`, `proxy.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/unwritten.rs` (what the file will say once everything that waits is written: ask that, not the file, before a decision), `app/one_list.rs` |
 
 ## What surprised
 
@@ -39,6 +39,13 @@ What `native/` does with a thread. The layout of the workspace is in
   (`rows::heads` with `El::no_scroll_anchor`, in the thread and in a linked one). Rune's
   `scroll_anchor_off_top` holds nothing at the very top, so the view stays there and asks for
   every page in turn; the lists do not use it.
+- What is read in a long answer keeps its place at another width of the conversation
+  (`app/src/line_stays.rs`). Not with `El::scroll_anchor`: it holds in every commit, and so against
+  a fold that opens and the work that closes. Nor from `on_layout` or `on_scroll_offset_state`:
+  what they ask for shows one frame late. A view that reads the layout is drawn again in the same
+  commit, and what is mounted there is heard before that frame is shown. Only words of an answer or a
+  sent message are held: `scroll_key_to` moves the nearest room that scrolls, and a group of steps or
+  printed output is one.
 - That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
   small pages are followed by up to three more (`client/src/earlier.rs`, the web's
   `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a
@@ -212,8 +219,19 @@ What `native/` does with a thread. The layout of the workspace is in
   since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
   there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
-  the buttons below a question are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app.
+  the buttons below a question, in the pill and in a side chat's field, are others for each part. After a choice made by
+  key the keyboard is on the next part's choice, as in the web app. In a side chat it is in the field once the question or
+  the approval is answered (`Main::compose_beside`).
+  One rule says whose a key is (`Main::side_has_keyboard`, kept by `note_side_keyboard` before each key and in `poll`): with the
+  keyboard nowhere, because its card is gone or switched off, it is still for the side chat in the pane that had it last or
+  was pressed in, until the person is at something else in the window. A press on plain words gives the keyboard to the pane
+  as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
+  through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`; of the web
+  app's `SIDE_CHAT_OWN_COMMANDS` the side chat has none yet, only the
+  numbers in its own open list of models). Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
+  that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
+  unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
+  that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
   answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
@@ -443,6 +461,14 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - The send button keeps its look until Stop takes its place, in a side chat too: until the server
   tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
+- The room of the pill under the conversation is there with the message, not only with the turn
+  (`Main::pill_comes`): else a message at the end of a thread moved up by 40 points a second time.
+- A thread is at work from the key on, as in the web app (`useLocalDispatchState`): the pill says
+  "Working", in a side chat the line under the message (`Works` in `app/on_its_way.rs`). The time
+  counts from the key to the end of the turn in this window and not by `startedAt`: the server's clock
+  can be another one, and the time would jump when it tells of the turn. "Worked for" and a turn begun
+  elsewhere have the server's time. Stop waits for the turn, as there is nothing to stop: until then
+  Escape does nothing. What waits in the queue or goes into a turn that runs begins none.
 - The first message of a new thread: from the press on, the page, the tab and the details card are the
   thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
   the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
@@ -454,13 +480,66 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
   would be that of the project's folder (`Main::branch_waits`).
 - A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
-  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. Nothing
-  runs yet when it is sent off, so whether it is queued or steers is decided when it goes
-  (`Held::idle`).
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. It is queued
+  or steers as its key and the setting said when it was sent off, although nothing runs yet: a turn
+  that a message on its way or "Retry" begins counts as one that runs (`Main::turn_is_ahead`), for
+  the keys and the button too. Only where no turn was ahead is it decided when it goes (`Held::idle`).
+  One that steers says so to the server (`Outgoing::follows`, `deliveryIntent: "steer"`), as the list
+  may not have the turn yet: with "auto" the server queues it behind a turn that is not ready. A steer
+  that is early is kept in the queue until the provider's turn runs, and goes into it then
+  (`steerWhenReadyRunId`). A T3 Code server from before 2026-11-11 refuses it, and the words come back.
+- While the server keeps an early steer in the queue, the app that sent it keeps it in the conversation
+  (`Queued::joins`, `Joining` in `app/on_its_way.rs`), else it would jump to the queue and back. Whatever
+  shows or changes the queue asks `Main::waiting_queue`, which leaves it out. It goes to the queue once it is
+  held, once that turn is over, and when the agent was at the turn for 1.5 s and did not take it. Another
+  device, and this app after a restart, shows it in the queue, as the web app does.
+- Copilot takes no message into a turn, and its turn cannot be begun again with one. The server would
+  refuse an early steer, so it is queued whatever is pressed, and the button says so
+  (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
+  name (`catalog::takes_early`).
+- A turn that is being stopped counts as running until its agent has ended, and the server refuses what
+  is meant for it: what is sent then is queued (`Main::is_stopping`, by the press here or the server's
+  word). The press is forgotten once its run has ended (`settle_stops`), as `prepared-run.retry` begins
+  the same run again. A message from before the Stop that is still on its way comes back if the Stop was
+  pressed here (`Sending::stopped`), and is sent once more, queued, if it came from elsewhere
+  (`Sending::goes_after`).
+- A message waits in the field also while the one before it, or a "Retry", still sets another access,
+  leaves plan mode or compacts first: those go to the server one after the other, and a second message
+  would be there before the first.
 - Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
-- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
-  flow gets a case there.
+- The end of a turn is one frame. The conversation and the list are two streams, and the turn of a
+  message in the queue is a third piece of news: what the server said is kept back until all of it is
+  there (`doing::awaited`, `Main::whole_ends`), for 100 ms at most, and for 250 ms in all where the
+  queue goes on. After that the end is shown as far as it is known, and nothing is kept a second time:
+  an error after which the turn goes on is waited for once. An answer to a command ends the wait too,
+  as it was said after the news. Only threads on a pane count, not one that is loaded ahead.
+- A new thread's row is in the list from the press on (`app/threads/starting.rs`), made by the code
+  that makes the server's rows. Only the lists have it (`Main::listed_shell`): whatever asks if the
+  server has a thread asks `view.shell`, which does not. It says "Setting up", the first word of the
+  server's own, and is dated after all others of that server, whose clock may be ahead. The web app
+  waits for the server. Not for a message to several models: the server makes those threads.
+- While a message waits in the queue the list's row names that message's run as the newest, which has
+  not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
+  (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
+- The answer goes up when its work closes (`app/fold_closes.rs`). A growth stack fades what leaves
+  first and closes after, so the answer would go down and then up; an offset over rows that are
+  already at their places goes one way. How far is read, not counted: Rune calls the view again
+  in the frame in which a place it read has changed, so the first call has the old place and the
+  next the new one. The place in the window is read in these two only, as each step of a scroll would
+  call the view for it: the scroll has then held the first row in sight, but is not yet pulled along
+  by an end that is over it (`Spot::most`).
+- What goes with a turn goes at once, also where a letter is typed in the same frame (`news::drawing`).
+- An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
+  and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
+  the server says instead when it refuses it, or once it tells of another visit. What ended while the
+  user was elsewhere stays "Done" until the server has heard that they are back.
+- "Mark unread" stays until the next answer while the thread is open (`Visits::mark_unread`): the web
+  app tells of a visit again as soon as the server writes the thread's title.
+- The pill keeps the name of a step for a second after it. Else it said "Working", and changed its
+  width, for the two frames between the last words and the end of the turn.
+- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs, and from the last
+  words to after the end. A change to this flow gets a case there.
 
 ## The terminal
 
@@ -1124,10 +1203,18 @@ task).
 - Another page stands at once in its pane, whichever way led to it (`app/page_turns.rs`), as in the web app. Rune fades by itself what a press
   puts in and takes out, for a third of a second; what has another page than the window has is told to land. Rune may draw several times for
   one press and keeps the last drawing, so what the window has is noted by an element that is mounted with it, never while drawing. The
-  palette and the menus keep their own fade over it, and a pane that comes beside another still slides. A thread that still loads, and a tab
-  beside a conversation that is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
-  pane would else be blank until the server has answered. The settings and the usage are in a place of their own (`covers`), which stays and has no
+  palette and the menus keep their own fade over it. A pane that comes beside another, goes, or gets another place or size lands at once too,
+  unless "Panel animations" has a time. A thread that still loads, and a tab beside a conversation that does not say itself that it loads
+  (`says_that_it_loads`) and is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
+  pane would else be blank until the server has answered. So has such a thread in a new pane that took the place or the room of another, as where one
+  pane fills the window, also when that one stays beside it with a page of the new thread. For the same reason a side panel that goes because
+  one goes to a thread that still loads slides away, also at a time of zero. In a narrower pane the message at the top edge stays, not the line inside it: in the middle of a long answer the
+  words above it take more lines, and push it down. Rune holds rows, as the web app's list does. The settings and the usage are in a place of their own (`covers`), which stays and has no
   size while it is empty: only so can they go at once. Left for a thread that still loads, they fade.
+- What comes a frame after its page is not held by that, and fades if a key is let go or the pointer moves in that frame. So what
+  belongs to the page says itself that it stands: a picture and its box, the marks beside a long conversation, what a thread asks in
+  the pill (`media::stands`, `Surface::belongs_to`). With the server elsewhere a thread's pictures, opened again, took 160 ms to be
+  seen whole for this alone: they were drawn after 44.
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
@@ -1165,9 +1252,10 @@ task).
   opened them: opening a thread opens none of them, and closed each shows the open thread's row and
   no other, as in the web app (`app/selected_place.rs`). How they were left is kept over a start.
 - The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
-  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
-  thread when it is opened or moves to another section, unless the pointer is on the list
-  (`App::reveal_row`, `App::show_shelf`).
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is a thread
+  when it is opened, unless the pointer is on its row (`App::reveal_row`, `App::show_shelf`). When
+  the open thread goes to another section, as with each message that is sent, the list stays where
+  it is, and so it does for the first message of a new thread (`pendingInPlace` in the web app).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
@@ -1875,6 +1963,12 @@ answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/re
 - What can be done with the diff is in buttons at the right of its bar, as in refurnish
   (`diff_panel::tools`); "Hide test files" is there only where there are some, and is the pull
   requests' setting.
+- `diff_panel::head` measures what the names in the bar need and gives the room out: the lines
+  gained and lost go first, then the switches and "Diff layout" into one menu, "Diff options",
+  then "Refresh diff" and "Collapse all files" into the same one, and only then is a name cut, that
+  of the base last. This is ours: the web app's Diff tab cuts the base
+  to its arrow beside all of its buttons, and has such a menu only in the code tab of a pull request
+  (`PullRequestCodeTab.tsx`).
 - Not built: the web's lines and totals of a turn in the conversation and a file
   link's "Open diff" still count the thread's folder only.
 
@@ -1965,7 +2059,8 @@ web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
 
 - The layers, the top one first, and "Merge stack": asks, naming every layer it
   lands with the commit sent for it, the base, the method and what stays open
-  above. No button of the question answers within a double click; Return says no.
+  above. "Merge" does not answer within a double click; Return says no. Where the
+  question came by itself (the stack changed), nothing of it answers that long.
 - After the yes the pull request and the stack are read once more. Where either
   differs from what was asked about, nothing is sent; where only the stack
   changed, the question comes again. Upstream sends at once and leaves this to
@@ -2220,7 +2315,9 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search; the rows have no file icons.
+  web app's list to search (`parts::searched`), which floats by its button and
+  hangs on that of its own pane. Different: the keyboard goes back to the message
+  after a choice and after Escape.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
@@ -3289,15 +3386,23 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
   remote, from a detached head, or for an owner or name the server would read
   as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
-  A host that is not ready is not chosen; its reason is its tooltip and its
-  tile opens the source control settings. Only tried with scripted answers.
+  A host that is not ready is not chosen; its card says "Setup required", its
+  reason is its tooltip, and a press opens the source control settings (an arrow
+  only goes over it). What was typed is there again when the dialog opens next for
+  that folder, but it is private again. When the server could not say what is
+  ready, the press asks it again. Only tried with scripted answers.
 - The list's order is kept on the device under the web app's key. It orders by
   what the rows say.
 
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
-dialog included; `notices_view.rs` draws it. An error that is about a thread
+included; `notices_view.rs` draws it. A dialog puts the messages that stood there
+before it aside, of every server, with their time stopped, and they come back when it
+closes (`App::dialogs_are`). What comes while it is open (what came of it, an error) is
+over it and can be pressed. The web app lays all of them over its dialogs; here they hid
+the question in a narrow window. It counts the cards of `parts::dialog`, so a dialog still
+made by hand does not do it. An error that is about a thread
 (a send, a fork, a compaction) is `Main::say`: the line in the message field,
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
@@ -3372,10 +3477,6 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Four questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is removed, before
-a route is removed, before a machine is deregistered and before signing out of
-Talia Connect. The one about the local environment does not keep Tab yet.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -3662,17 +3763,23 @@ thread and the width of the list stay.
   the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
+- A server whose data was put back from a backup gives the same numbers again, for other events. So each number is kept
+  with the name of the run of the server that gave it (`eventLogId`, `ShellFold::log`, `ThreadFold::log`), in memory and in
+  the copies, and sent beside `afterSequence`; the server sends all where its log does not have that place (`talia-log`).
+  A list says the name with each whole list, `synchronized` says it where the app sent another or none. Until that word the
+  old name stays beside new numbers, which costs one whole answer at most. Not noticed with a server that says no name.
 - What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
-  those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
+  those that ask, those that are over, the pinned and the newest, five of each machine, or eight if so many ask or are over. It is the loading ahead of a row under the
   pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
-  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server, over a
-  metered line, or for a window that is not seen. On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
-  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden, and when the connection is lost.
-    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes.
+  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server or over a
+  metered line. For a window that is not seen or closed only those come that ask or are over, so that an answer that a notification told of
+  is there without a connection too (`idleThreadPages.ts`, which has no such limits). On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
+  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden and the thread neither asks nor is over, and when the connection is lost.
+    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes. For a window that is not seen the slow one then comes again after the others, since one that is over rarely has news.
+    A window that goes out of sight or is closed lets go of what the pointer loaded ahead: Rune does not say that the pointer left the row, and a held row keeps everything else back.
   - The limits: 40 threads and 10 MB in an hour of each machine, and 1 MB a thread, over Talia Connect too. The client counts the bytes as they were on the line, packed (`View::brought`), and with them what the
     pointer loaded ahead. A server sends a thread in one go, so what is left of one that was too large still arrives. It is counted, and nothing more is asked for until there is room for a whole thread again.
-- Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
-  app does not notice it either, and neither does a connection that comes back.
+    They are only in memory: an app that starts again counts from nothing.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
   cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
   (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
@@ -3991,6 +4098,11 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
   of this computer, on the pairing screen too. A request the command stopped waiting for is
   not begun.
+- On Linux a read of a socket that has a time limit can end with `Interrupted` when one of the app's processes ends,
+  and the system does not begin it again by itself. That is so without a handler for `SIGCHLD` too (seen, about one
+  run of the tests in twelve beside many processes). It goes on reading then. A Mac begins it again by itself (by
+  Apple's source, not tried). And a process that is being started holds a copy of every open file and socket until it
+  has begun: unlock a lock by hand, closing it is not enough.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
@@ -4144,6 +4256,9 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - `native/vendor/rune-kit-core` is Rune's kit with repairs its README lists: long words wrap in a
   diff, the stacked diff has one column of numbers, "More unchanged context may be available",
   and what the editor needs for comments between its lines.
+- A submenu without room beside its row opens below it, or above, at its full width
+  (`rune_kit::popover::beside_or_below`), as Base UI's does. Every `MenuItem::submenu` has this by
+  itself; a list made by hand beside a row asks for it (`list_page_view::Lists::beside`).
 - Lines around the changes of the checkout open in the Diff tab too
   (`Main::read_diff_context`, `review.getDiffFileContents`); of a turn and of a tool call they do
   not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`, and what
@@ -4153,9 +4268,18 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
-- The tree stands beside the file from 360 points on (`browse_view::SIDE`), under one head for both; its
+- The tree stands beside the file where both have their least, 160 and 256 points
+  (`browse_view::SIDE`), under one head for both; on purpose not as the web app, which has them side by
+  side from 360 points on and leaves the file a strip. Its
   edge is dragged or moved with the arrow keys, and its width is kept on this device
-  (`t3code.fileExplorerWidth`). In a narrower pane it covers the file.
+  (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
+  file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
+  then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`). Nothing is heard of a hidden
+  file, whether the button hid it or a pane made narrower (`Main::hush_behind_tree`): a film or a sound is paused
+  and stays so, and a web page goes on as it was. On a Mac its media are suspended
+  (`WebView::suspend_media`), on Linux it is muted and runs on. The web app's tree never covers a
+  file, and with another tab in front its page is gone, as here.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff
@@ -4297,9 +4421,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   supervisor ends the server and starts it with `--tailscale-serve`; a service is
   installed again with that alone changed; one started by hand has the switch
   greyed. "Yes" acts only on a port that was looked at: before that the button
-  says "Check". The row reads the server's note of its route
-  (`userdata/tailscale-serve.json`) every two seconds and says when one from
-  before is not down yet, and why. "Off" of a service waits until its file was
+  says "Check". Return in the field of the port only looks at it, whatever was
+  found; the server is opened by the button alone. The row reads the server's
+  note of its route (`userdata/tailscale-serve.json`) every two seconds and says
+  when one from before is not down yet, and why. "Off" of a service waits until its file was
   read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
@@ -4702,6 +4827,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
   with more it wants a picture for each before it gives the first.
+- The system's decoder is loaded while the first part of the file is on its way (`gets_ready` in `rune-media-av`, by the file's
+  ending), on a thread of its own: the first time after a start that takes longer than to decode the picture. Not with the start, and
+  not for a thread without a video, as it takes about 35 MB. Not on a Mac, where the system decodes in a process of its own.
 - GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
   process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
   stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.
@@ -4898,7 +5026,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   go on itself. It ends when the console is not this user's (a sign-out, or another user in front). The watcher starts a version only
   when `lsappinfo` had no talia, and no start made way (`pressed`), for a second: the Dock hears later that one has ended (a
   second icon at 0.4 s on macOS 26). It uses `open` without `-n`: a press in the last moment is then taken for the app, ends and
-  leaves its mark, and the version is started again. Where another app stays for five seconds, or that happened three
+  leaves its mark, and the version is started again. Each press makes the mark longer, and only that it changed since the look
+  before the start counts: a file's time may lie behind the clock. Where another app stays for five seconds, or that happened three
   times, it starts beside it all the same. What it starts last, after a refusal or the way back, it stays for until that app
   holds `running.lock` (15 s at most). In a Mac's terminal a start during an update answers 0 at once, whatever comes of it.
   Tried on macOS 15, 26 and 27: the first press on the
@@ -5293,8 +5422,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 
 ## Settings: local environment
 
-- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
-  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch at the
+  top of Environments, asked before it changes. The question goes when its page is left. Off is a mark on this device; the app then stops the
   server it started and starts none, also after a restart, and the pairing screen offers to turn it
   on. A server installed with `talia service` is not the app's and keeps running. Offered only where
   the app has a program of a server.
@@ -5323,6 +5452,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   "Network access" says that only this machine can connect when that is known (`PortAtHome`); else that it is not known.
 - Such an address is a way over the account alone (`Found::account_only`): "Pair directly" is not offered there, and what an
   earlier pairing gave for it (`--lan`) is kept and not used, so that it does not stand before the account's own way.
+  The mark counts while the account's way is there: after signing out only the server can say that it still is so.
+  Over a session that is not the account's the server does not tell these addresses, so the known ones stay then.
 - Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing
@@ -5504,6 +5635,16 @@ A theme whose `menu.background` or list backgrounds are as light as its text sta
 unreadable on menus and chosen rows: the web app takes those colours the same way
 and writes on them with the theme's text colour, so this is left as it is there.
 
+**What shows a control** on a theme from elsewhere has a smallest contrast on each of the theme's
+surfaces (`themes::seen`): an empty box and the track of a switch that is off 1.35 (`BOX`), the edge of
+a field, a button with an outline and a card that is not chosen 1.18 (`EDGE`), which is what the app has
+without a theme. A file may name only its ground, and what it leaves out is T3 Chat's: there the line has
+1.04 on the raised surface. The web app is spared that, as it draws these rims in see-through black or
+white whatever the theme (`--well-rim`). Only the lightness moves, and no more than it takes; a colour that
+can be seen stays as written. Lines that divide are not touched: `Paint::line` divides, `Paint::edge` goes
+around a control. The themes the app ships, and exact copies of them, stay as they are
+(`themes::is_shipped`), T3 Chat's dark one too, which has the same faint line.
+
 #### How a theme looks before it is chosen
 
 - The tiles of "Appearance mode" are the web app's pictures of a window
@@ -5528,9 +5669,17 @@ and writes on them with the theme's text colour, so this is left as it is there.
   or device floats over the conversation; an MCP app's row is never widened.
 - The sidebar, the details column and the panes open and close on an ease-out
   of the chosen length, at once at zero and where the system asks for less
-  movement. `Main::move_panels` is called where one of them changes
-  (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
-  of the setting.
+  movement. Zero is the default, as in the released T3 Code; the redesigned web
+  app has 150 ms. Who never chose a time had 150 ms before and has none now, and so has
+  who chose 150 ms: a choice that is the default was never kept, so the two
+  cannot be told apart. It is a choice of this device, and no server has it.
+  `Main::move_panels` is called where the sidebar or the column changes. For
+  the panes `tabs_view::focus` asks for the time (`Main::move_panes`), and at
+  zero `page_turns.rs` sees any that came or went, also by a link that leads
+  to no `focus`, with the tabs over them; where no pane comes, goes or moves the tabs
+  still do. The exception is a pane that goes, or makes room, for a thread that still
+  loads: it slides. `motion_preview.rs` is the
+  little window of the setting.
 
 A change of the look (theme, light and dark, code colours, font) reaches what is
 already drawn: every restyle gives the look a new `stamp`. A memo names
@@ -5663,7 +5812,8 @@ What the review of this settled:
 - A sign-in made by itself takes nothing from the person: the screen of that server goes over to
   the new connection as when it is paired by hand, a pairing screen with something on it stays,
   and a server elsewhere with the same id is asked about before it is replaced.
-- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+- Exit 78 (another still has the folder) is tried again soon, then 2 s after each. It is spoken of
+  three minutes after the first one; each start waits up to 10 s for the folder itself. A server that has
   not answered for three minutes is spoken of and waited for, not killed (a long migration).
 - A record that gives no sign-in and is of no known server is doubted once: its process id and
   port may be another's by now.
@@ -6334,7 +6484,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   (`Route::is_at_home`: away from there nobody answers for days, and coming home is a change of network, which looks at
   once), for one that waits for the person's yes, and for one that refused (`Why::Refused`), as each try may send
   the sign-in. A look is one request for the machine's description, without anything of the
-  session: 30 an hour in use for each better way that is not at home, two an hour (five in the first) for one at home
+  session (over Talia Connect it is a whole try): 30 an hour in use for each better way that is not at home, two an hour (five in the first) for one at home
   or hidden.
 - The system does not say that Tailscale went off and came back: on Linux rune tells of a change of the default route's
   interface, gateway or numbers alone (`rune-host`, `platform/network/linux.rs`), and Tailscale is none of these unless
@@ -6345,7 +6495,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   An address on Tailscale that there is no session for yet counts as a better way for this: it is asked for one then
   (`Worker::waits_for_tailscale`), unless the machine said no.
   That is a call to the system and sends nothing.
-- A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`).
+- A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`), but for Talia Connect
+  after "Retry now" (below).
 - Unlike upstream the better connection is
   opened **beside** the old one, and takes its place only when nothing is under way that could not be
   asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
@@ -6373,8 +6524,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   and removal, which is not offered for the last way. Without ways of its own the machine is one of the
   account from then on and goes with the sign-in. Upstream makes a new connection after each change; here the
   one that is there stays while its way does. What is put first is then tried beside it, the way over the
-  account too, which is otherwise not looked at while another one works, as nothing can be asked before it
-  is tried.
+  account too.
 - A pairing at the address of a known way renews the token of that way alone. At a new address it takes the
   place of one after a question, which names it (`routes::gives_way`): the one at which "Pair again" was
   pressed, else that over SSH for one over SSH, else the first own one. What the question named is what the
@@ -6406,7 +6556,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
   those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
   is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
-  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
+  be saved, the rest does not begin: the next would most likely not be saved either, and uses up its code. "was in T3 Code" marks what the plain
   `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
   newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
   added there since is in the list only when the settings of `ssh` name it, and without the mark.
@@ -6453,11 +6603,26 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   upstream begins SSH at once at the start when it was the last to work, here it waits until it is needed, as it may
   ask for a password.
 - Another order forgets the way that worked last, also while the app is connected (`reorderRoutes`): it is what the
-  person wants from then on. Without that a start could stay on a way behind the account's, because the look at the
-  better ways leaves out what cannot be asked before it is tried: Talia Connect and SSH (`unchecked`). Without a new
-  order this is so in upstream too, and here: where Talia Connect comes first and was away for a moment at the end of
-  the last run, the app begins with the address behind it and stays there until that one breaks, the order is changed
-  or a way is added.
+  person wants from then on.
+- Upstream's look at the better ways leaves out Talia Connect, which cannot be asked before it is tried (`unchecked`).
+  Where it comes first and was away for a moment, upstream begins with the address behind it, remembers that one, and
+  stays there over every start until it breaks or the order is changed. Here a look tries Talia Connect too
+  (`Worker::try_account`), at the pace of the others: every second minute in use, up to half an hour when hidden or
+  refused, at once with "Retry now". Each try asks the account service and can take most of a minute. So it is made only
+  after a look that found no other better way, runs beside the later looks and holds nothing back, and there are at least
+  5 s between two (`ACCOUNT_GAP`), however often somebody presses or the network changes. After a look that the clock
+  makes it begins 3 to 20 s later (`SPREAD`), as after an outage all apps began to count at the same moment. The window
+  that is seen again hurries the others and not this one.
+  - The Keychain may ask the person each time. Once it refused something for the account or this device's key, no look
+    goes where it would be asked again (`Machine::waits_for_a_press`; the addresses the machine told too, where the
+    account opens them), until "Retry now", a new order of the routes or a new sign-in. That is noted where the read is
+    made (`connect/reads.rs`), as the dialog can stand there for longer than a try has time. While it does, no other try
+    begins, and who waited behind it or has given up does not ask once more.
+  - Where it breaks again within ten minutes of the last break or of being gone over to again, nothing goes over to it by
+    itself for five minutes, and for twice as long with each further break, up to half an hour, also when it held for a
+    while each time (`BROKE_AGAIN`): each break costs what was under way. "Retry now" and a new order take that back.
+    What is tried without a connection keeps its order: there it may be the only one that works, and only a connection
+    that ended within 30 s puts it behind the others, as any way.
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
@@ -6660,6 +6825,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       - An address for the devices of the account alone (`account_only`) is not for it: the server tells it to those devices only.
         Where one that was told or given before has become one, its own description says so, and nothing is sent there
         (`Keys::checked`); no session is asked for it, and no hint leads there. The session is kept for when it is open again.
+      - Where the Keychain did not give this device's key, no session is asked for and no way that needs the key is looked at
+        until the person presses something, as for the account.
     - With an account that has the machine too, nothing is learned this way, as the account opens the addresses. What there is
       stays in use, and goes before the account's. Signing out takes none of it away.
     - **No session is ended from here.** For that the machine's name for it is needed, and nothing says for sure which one it
@@ -7317,6 +7484,9 @@ looks like a mail address, an IP address, a key, a token or an amount of money i
   later: their builders call `broadcast_view::rows`, `shown` or `line`, and a memo's version has
   `broadcast_view::on(app)` in it. A test reads the sources and fails where a
   `virtual_rows`, `memo` or `DiffView` has no such call.
+- What is not shown at all (`Mask::Private`) leaves the word "Hidden" in its place
+  (`broadcast_view::or_hidden`), which the web app does not: a row with only a dot looked broken. The
+  picture of a pairing code keeps its empty place.
 - The patterns are in `client/src/broadcast.rs`, compared with the web app's own on made-up texts
   (`client/tests/upstream/broadcast.mjs`). What was found is kept with the text.
 - As in the web app: a form field with anything found in it is hidden whole; the message field and
@@ -7444,8 +7614,11 @@ at its end while a pill stands there.
   `select` of a Pi extension, which knows its choice only alone. They go to the message when the question is gone, away when it is dismissed. Those of an
   answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
-  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
-  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill. A question is a card
+  over their field that looks as the opened pill, drawn by the same parts (`ask::Choices`, `head`, `dismiss`), and the
+  field is the answer of one's own, with "Next" or the arrow in it (`ask::goes_on`); "Stop" stands beside that, as in the web
+  app. An approval is on a card, with the pill's two equally wide answers; on a card of a whole conversation, which is
+  wider, they are small and at the right. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 
@@ -7971,9 +8144,32 @@ The field's text is the condition. The menus read it, change one part and write 
 (`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
 They stand under the field, where the web app has a popover.
 
+A server takes at most 256 characters. The web app's words for a condition have more spaces and brackets than what was typed: 51 times
+`a` with `&&` between them has 151 typed and 349 in words. Where the words are too long, the field, the menus and what is sent have the
+short form (`page::kept`); the table and the conflicts go on with the words. Without that such a line could be neither changed nor
+removed: the server refused its condition.
+
 ## Scheduled tasks of one checkout
 
 The list is for all checkouts of the chosen project until one is picked after "in". The pick is kept
 beside the chosen project (`Remembered::checkout`) and holds only while it is that project, so a
 checkout picked on another page narrows the list too, as the web app's `checkout` parameter does.
 The folders offered are those of the shown machine; picking another machine drops the pick.
+
+## The server's "T3 Code" is shown as talia
+
+On the wire the server's sentences say "T3 Code", or only "T3", for the unmodified web app. `client/src/own_words.txt`
+lists each one that speaks of the running program, as it stands in the source, and `own_words.rs` changes
+a text only if the whole of it is one of them; what the server filled in stays. It is applied where the
+server's own words are read (items of a thread that the server words, refusals, the states of providers,
+limits, devices, trackers, sign-ins and workflows, why there is no browser or a process was not signalled, a thread's last error), never to a message, a title or
+a tool's output. So copying, finding in the thread, reading aloud and notices have the words that are
+shown. `thread/limit.rs` compares an item's error with its session's and gets both as they came. The file of
+a thread that an agent reads has the wire's words.
+
+A text that holds more than one sentence is changed whole or not at all: longer forms stand first in the
+table, and what is open at an end of a sentence may not name it. The Mac's "Files and Folders" lists the
+app that started the server, which the words do not say, so that sentence names both.
+
+A new sentence with "T3 Code" or "T3" in a crate fails the source rule `own_words` until it is in the table or
+among those that stay, with a reason.

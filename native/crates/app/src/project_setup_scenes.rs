@@ -7,6 +7,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::{Machine, trackers};
 
+use crate::app::second_machine::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::folders_scenes::{fill, project as listed};
@@ -38,6 +39,25 @@ fn project(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.open_project_page("p1");
     }
+}
+
+/// The project has actions: one with every sign there is and a shortcut, and a plain one.
+fn actions(app: &mut App, dark: bool) {
+    chooser(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = config();
+    config["settings"]["projectSettingsFolded"] = json!(true);
+    config["settings"]["defaultProjectScripts"] = json!([
+        {"id": "serve", "name": "Serve the tide tables", "command": "make serve PORT=5173",
+            "icon": "play", "runOnWorktreeCreate": true, "runOnSettle": true,
+            "previewUrl": "http://localhost:5173"},
+        {"id": "lint", "name": "Lint", "command": "make lint", "icon": "lint",
+            "runOnWorktreeCreate": false},
+    ]);
+    config["keybindings"] = json!([{"command": "script.serve.run", "shortcut": {"key": "s",
+        "metaKey": false, "ctrlKey": false, "shiftKey": true, "altKey": true, "modKey": true}}]);
+    main.set_config(&config);
+    main.open_project_page("p1");
 }
 
 fn picker(app: &mut App, dark: bool) {
@@ -170,7 +190,35 @@ fn copies(app: &mut App, dark: bool) {
     }
 }
 
+/// The question that brings the harbour to Tower, where a thread is to go on.
+fn elsewhere(app: &mut App, dark: bool) {
+    machines(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["ignoredFileListing"] = json!(true);
+    main.set_config(&config);
+    let project = "desk-harbour";
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for one in { shell.projects.iter_mut() }.filter(|one| one.id == project) {
+        if let Some(identity) = &mut Arc::make_mut(one).repository_identity {
+            identity.locator.remote_url = "git@example.test:keeper/harbour.git".to_owned();
+        }
+    }
+    let thread = "horn".to_owned();
+    app.ask_add_project(project, Some("env-tower"), Some(Then::Move { thread }));
+    let files = json!({"files": [
+        {"path": ".env", "byteLength": 312},
+        {"path": "charts/soundings.db", "byteLength": 4_194_304},
+        {"path": "notes/local.md", "byteLength": 2_048},
+    ], "truncated": false});
+    if let Some(main) = app.main_mut() {
+        trackers_scenes::answer(main, "projects.listIgnoredFiles", Ok(files));
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("add-elsewhere", |app| elsewhere(app, false)),
+    ("add-elsewhere-dark", |app| elsewhere(app, true)),
     ("projects", |app| chooser(app, false)),
     ("projects-dark", |app| chooser(app, true)),
     ("projects-machines", |app| machines(app, false)),
@@ -179,6 +227,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("project-settings", |app| project(app, false)),
     ("project-account", |app| account(app, false)),
     ("project-settings-dark", |app| project(app, true)),
+    ("project-actions", |app| actions(app, false)),
+    ("project-actions-dark", |app| actions(app, true)),
     ("project-icon-picker", |app| picker(app, false)),
     ("project-icon-picker-dark", |app| picker(app, true)),
 ];

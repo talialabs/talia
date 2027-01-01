@@ -3,7 +3,6 @@
 
 use rune::{El, LiveRegion, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::readable_error;
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::PaneId;
 use crate::app::{App, Main};
@@ -11,6 +10,7 @@ use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::notices_over_view::{Said, words};
 use crate::pill_view::{is_still, once_still};
+use crate::pressed_words;
 use crate::{actions, keys, pane_view};
 
 /// A "Retry" starts a run and comes up by itself, under a resting pointer too: the pointer's press
@@ -70,10 +70,8 @@ fn pressed_where(
 /// The Retry on the row of the error.
 pub(crate) fn button(look: &Look, run: &str, asked: bool, pane: PaneId) -> El {
     let words = if asked { "Retrying..." } else { "Retry" };
-    let button = Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
-        .disabled(asked)
+    let button = pressed_words::act(words)
+        .busy(asked)
         .build(look.paint())
         .key("retry")
         .label(words);
@@ -128,6 +126,7 @@ pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
         .role("button")
         .focusable(true)
         .label("Dismiss error")
+        .help("Dismiss error")
         .hover_fill(look.hover)
         .on_press(once_still(|app: &mut App, _| {
             if let Some(main) = app.main_mut() {

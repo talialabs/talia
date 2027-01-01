@@ -636,6 +636,8 @@ impl MessageSearch {
     ){select}
       -- Answers to an agent's question show inside its question card.
       AND messages.message_id NOT LIKE 'async-answer:%'
+      -- What a retry sent again is shown once, where it was first said.
+      AND json_extract(messages.payload_json, '$.retryOfRunId') IS NULL
       -- Nor can find reach a rolled-back turn, or a message of a stopped turn
       -- that no shown item carries.
       AND NOT EXISTS (

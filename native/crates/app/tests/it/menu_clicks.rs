@@ -84,7 +84,7 @@ fn a_list_that_stays_open_leaves_the_caret_in_its_search() {
         ("issue-labels", "issue-pick-search", "label:harbour"),
         ("pull-labels", "pick-search", "pick-label:lamp"),
         ("pull-reviewers", "pick-search", "pick-person:user:U2"),
-        ("diff-base", "base-search", "remote"),
+        ("diff-base", "diff-against-search", "remote"),
         ("issues-filter-labels", "issue-pick-search", "label:bug"),
         // A row that opens a list of its own in the same place.
         ("palette", "palette-input", "palette-1"),
@@ -144,18 +144,22 @@ fn a_row_that_closes_its_list_is_taken_by_a_click() {
             "model:claude-sonnet-5-5",
             Some("message"),
         ),
-        (
-            "code-language",
-            "code-language-search",
-            "language:asm",
-            Some("message"),
-        ),
         ("start-refs", "ref-search", "ref:main", Some("message")),
-        ("diff-base", "base-search", "base:fog-signal", None),
+        (
+            "diff-base",
+            "diff-against-search",
+            "diff-against-option-ref:fog-signal",
+            None,
+        ),
         ("issue-picker", "issue-link-search", "link:t2", None),
         ("content-search", "content-search-input", "hit-1", None),
         ("file-picker", "file-picker-input", "picker-0", None),
-        ("projects-menu", "scope-search", "scope:p1", None),
+        (
+            "projects-menu",
+            "scope-search",
+            "scope-option-project:p1",
+            None,
+        ),
     ] {
         let mut runtime = listed(name, field);
         person_clicks(&mut runtime, row);
@@ -164,6 +168,19 @@ fn a_row_that_closes_its_list_is_taken_by_a_click() {
             assert!(has_caret(&runtime, then), "{name}: no caret in {then}");
         }
     }
+}
+
+/// Each pane has that list for itself.
+#[test]
+fn a_language_of_a_code_block_is_taken_by_a_click() {
+    let mut runtime = scene("code-language");
+    let list = format!("code-language:{}", main_of(&runtime).pane_key());
+    let field = format!("{list}-search");
+    assert!(has_caret(&runtime, &field));
+    person_clicks(&mut runtime, &format!("{list}-option-asm"));
+    assert!(runtime.find(&field).is_none());
+    assert!(has_caret(&runtime, "message"));
+    assert!(main_of(&runtime).draft_words().contains("```asm"));
 }
 
 #[test]

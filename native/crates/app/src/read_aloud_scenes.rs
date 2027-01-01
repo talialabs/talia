@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rune::Waker;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native_client::read_aloud::{
     Ask, Catalog, Heard, Level, Provider, Recording, Settings, Speed, Timings, Word,
 };
@@ -232,6 +232,11 @@ pub fn reading(app: &mut App, dark: bool) {
 }
 
 pub fn settings(app: &mut App, dark: bool) {
+    page(app, dark, &Value::Null);
+}
+
+/// The page of a server with this model for the times of words.
+fn page(app: &mut App, dark: bool, timing: &Value) {
     let told = Rc::default();
     ready(app, dark, &told, Provider::Xai, ANSWER);
     let Some(main) = app.main_mut() else {
@@ -250,9 +255,28 @@ pub fn settings(app: &mut App, dark: bool) {
             "voices": ["ara", "rex"],
             "voiceNames": {"ara": "Ara", "rex": "Rex"},
         }],
+        "wordTimingModel": timing,
     }));
     if let Some(number) = number {
         let heard = Heard::Catalog(catalog.map_err(|error| error.to_string()));
         main.heard(Event::ReadAloud { number, heard });
+    }
+}
+
+/// The question before answers are sent to a provider.
+pub(crate) fn consent(app: &mut App, dark: bool) {
+    settings(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.confirm_reader(Some(Provider::Xai));
+    }
+}
+
+/// The question before the word timing model is deleted.
+pub(crate) fn timing_goes(app: &mut App, dark: bool) {
+    let timing = json!({"state": "installed", "size": 205_171_744, "downloaded": 0});
+    page(app, dark, &timing);
+    if let Some(main) = app.main_mut() {
+        main.may_write(Some(true));
+        main.ask_delete_word_timing(true);
     }
 }

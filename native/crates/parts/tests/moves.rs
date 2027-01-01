@@ -21,6 +21,8 @@ struct Page {
     rows: Vec<&'static str>,
     /// What stands at the foot of a short list.
     foot: Vec<&'static str>,
+    /// The height by which a row counts as gone far.
+    reach: f32,
     list: Rows,
     news: News<()>,
 }
@@ -33,6 +35,7 @@ fn paint(kit: &Kit) -> Paint<'_> {
         words: Color::BLACK,
         muted: color("#636363"),
         line: color("#e2e2e2"),
+        edge: color("#e2e2e2"),
         hover: Color::BLACK.alpha(0.06),
         input: color("#d4d4d8"),
         red: color("#fb2c36"),
@@ -68,7 +71,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             .build(paint(&page.kit))
             .key(key.to_owned())
     };
-    let lines = page.rows.iter().map(|name| Line::new(*name, 50.0));
+    let lines = { page.rows.iter() }.map(|name| Line::new(*name, 50.0).reach(page.reach));
     let foot = { page.foot.iter() }.map(|name| Line::new(*name, 50.0).block(1));
     let how = if page.news.asked(&()) {
         Moves::Near
@@ -146,6 +149,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
         said: Vec::new(),
         rows,
         foot: Vec::new(),
+        reach: 0.0,
         list: Rows::default(),
         news: News::default(),
     });
@@ -557,12 +561,128 @@ fn a_row_that_goes_across_the_others_or_far_fades() {
     near(top(&runtime, "b"), first);
 }
 
+/// Low rows among tall ones slide as far as those do.
+#[test]
+fn a_row_that_counts_as_taller_slides_further() {
+    let mut runtime = window(&["c", "d", "e"]);
+    told(&mut runtime, |page| page.reach = 80.0);
+    rest(&mut runtime);
+    let first = top(&runtime, "c");
+    moved(&mut runtime, &["a", "b", "c", "d", "e"]);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        for (at, name) in ["c", "d", "e"].into_iter().enumerate() {
+            let ([is, _, seen], leaves) = row(&runtime, name).expect("the row");
+            assert!(!leaves && seen > 0.99, "{name}, {frame}: {seen}");
+            near(is, first + 50.0 * (at as f32 + 2.0) - 100.0 * left(frame));
+        }
+    }
+    rest(&mut runtime);
+}
+
+const NAMES: [&str; 20] = [
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+    "17", "18", "19",
+];
+
+/// Once it is sent to a row, a list is there at once: the way to it is none that its rows glide.
+#[test]
+fn a_list_that_is_sent_to_a_row_as_others_change_is_whole_in_every_frame() {
+    let mut runtime = window(&NAMES);
+    let first = top(&runtime, "0");
+    let sent = |runtime: &mut Runtime<Page>, rows: &[&'static str], foot: &[&'static str], to| {
+        runtime.update(|page, tx| {
+            page.rows = rows.to_vec();
+            page.foot = foot.to_vec();
+            page.news.ask((), tx, list::curve());
+            page.list.jumps();
+            tx.scroll_into_view_in("scroll", to);
+        });
+    };
+    // It goes 100 down to "8", and what is below the new row makes room for it.
+    let mut with = NAMES.to_vec();
+    with.insert(4, "x");
+    sent(&mut runtime, &with, &[], "8");
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "2"), first);
+        near(top(&runtime, "3"), first + 50.0);
+        near(top(&runtime, "5"), first + 200.0 - 50.0 * left(frame));
+        near(top(&runtime, "8"), first + 350.0 - 50.0 * left(frame));
+    }
+    rest(&mut runtime);
+    // To its end, where nothing was in sight before.
+    sent(&mut runtime, &NAMES, &["Working", "w"], "w");
+    for _ in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "14"), first);
+        near(top(&runtime, "19"), first + 250.0);
+        near(top(&runtime, "Working"), first + 300.0);
+    }
+    rest(&mut runtime);
+    near(top(&runtime, "w"), first + 350.0);
+}
+
+/// The row that is cut at the top holds the list, and not the first whole one: where that leaves as
+/// the list is sent to a row that is in sight already, nothing above it moves.
+#[test]
+fn a_list_that_is_sent_to_a_row_in_sight_is_held_by_the_row_that_is_cut() {
+    let mut runtime = window(&NAMES);
+    let first = top(&runtime, "0");
+    runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, 220.0));
+    rest(&mut runtime);
+    near(top(&runtime, "4"), first - 20.0);
+    runtime.update(|page, tx| {
+        page.rows.retain(|name| *name != "5");
+        page.news.ask((), tx, list::curve());
+        page.list.jumps();
+        tx.scroll_into_view_in("scroll", "8");
+    });
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "4"), first - 20.0);
+        near(top(&runtime, "6"), first + 30.0 + 50.0 * left(frame));
+        near(top(&runtime, "8"), first + 130.0 + 50.0 * left(frame));
+    }
+    rest(&mut runtime);
+}
+
+/// The first row in sight goes to the foot, be it cut at the top or whole. The list does not go with
+/// it: it would be far from there for all the others, and they would fade out and in.
+#[test]
+fn the_first_row_in_sight_goes_to_the_foot_alone() {
+    for (scrolled, goes) in [(220.0, "4"), (200.0, "4"), (220.0, "5")] {
+        let names = &NAMES[..14];
+        let mut runtime = window(names);
+        told(&mut runtime, |page| page.foot = vec!["Settled", "s"]);
+        rest(&mut runtime);
+        runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, scrolled));
+        rest(&mut runtime);
+        let stands = top(&runtime, "7");
+        runtime.update(|page, tx| {
+            page.rows.retain(|name| *name != goes);
+            page.foot = vec!["Settled", goes, "s"];
+            page.news.ask((), tx, list::curve());
+        });
+        // Below the one that holds the list now they close up, if it stands above the gap.
+        let gap = if goes == "5" { 50.0 } else { 0.0 };
+        for frame in 0..12 {
+            frames(&mut runtime, 1);
+            for (at, name) in ["6", "7", "8", "9"].into_iter().enumerate() {
+                let ([is, _, seen], leaves) = row(&runtime, name).expect("the row");
+                assert!(!leaves && seen > 0.99, "{name}, frame {frame}: {seen}");
+                near(
+                    is,
+                    stands + 50.0 * (at as f32 - 1.0) - gap + gap * left(frame),
+                );
+            }
+        }
+        rest(&mut runtime);
+    }
+}
+
 #[test]
 fn a_list_that_is_scrolled_down_stays_under_the_eyes() {
-    const NAMES: [&str; 20] = [
-        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-        "17", "18", "19",
-    ];
     let mut runtime = window(&NAMES);
     runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, 220.0));
     rest(&mut runtime);

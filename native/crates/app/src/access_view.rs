@@ -7,23 +7,25 @@
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{SegmentedControl, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
 use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::badge::{self, Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
 use crate::app::{App, Main, Screen};
-use crate::broadcast_view::{self, Mask};
+use crate::broadcast_view::{self, Mask, or_hidden};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{card, heading};
-use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::sign_in_view::{alert, asks, button, over_window, strong, takes_away, words};
 
 /// The side of the QR code, in points, at most.
 const QR: f32 = 180.0;
@@ -281,13 +283,11 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
                 .items_center()
                 .child(dot(look.waiting))
                 // Who a link is for is not shown to others (`data-broadcast-private`).
-                .child(
-                    text(name.clone())
-                        .font(TITLE)
-                        .color(look.text)
-                        .truncate()
-                        .data(Mask::Private),
-                ),
+                .child(or_hidden(
+                    look,
+                    text(name.clone()).font(TITLE).color(look.text).truncate(),
+                    TITLE,
+                )),
         )
         .child(
             text(main.link_expires_in(&link.id))
@@ -372,43 +372,23 @@ fn address_choice(look: &Look, main: &Main, id: &str, address: Option<&str>) -> 
         .map(|(index, (said, one))| {
             let on = address == Some(one.as_str());
             let id = id.to_owned();
-            let entry = row()
-                .key(format!("address-{index}"))
-                .role("radio")
-                .checked(on)
-                .focusable(true)
-                .label(said.clone())
-                .h(28.0)
-                .px(10.0)
-                .radius(8.0)
-                .border(1.0, if on { look.link } else { look.line })
-                .items_center()
-                .child(
-                    text(said)
-                        .font(TINY)
-                        .color(if on { look.text } else { look.muted })
-                        .truncate(),
-                )
+            ChoiceCard::new(said, on)
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.choose_link_address(&id, &one);
                     }
-                });
-            if on {
-                entry
-            } else {
-                entry.hover_fill(look.hover)
-            }
+                })
+                .build(look.paint())
+                .key(format!("address-{index}"))
         });
-    Some(
-        col()
-            .key("addresses")
-            .role("radiogroup")
-            .label("Endpoint the pairing QR code and URL use")
-            .gap(4.0)
-            .child(text("Reach this machine via").font(TINY).color(look.faint))
-            .children(options.collect::<Vec<_>>()),
-    )
+    let options = col().gap(values::CHOICE_APART).children(options);
+    let all = col()
+        .key("addresses")
+        .gap(6.0)
+        .child(text("Reach this machine via").font(TINY).color(look.faint))
+        .child(options);
+    // An arrow only goes: what it passes over can be the address that is reached from anywhere.
+    Some(one_of("Endpoint the pairing QR code and URL use", all).no_focus_follows())
 }
 
 /// The link, its QR code and its code alone. Without an address it is built the same, so that the
@@ -461,7 +441,8 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         .fill(look.code)
         .items_center()
         .child(
-            col().data(Mask::Private).grow(1.0).min_w(0.0).child(
+            col().grow(1.0).min_w(0.0).child(or_hidden(
+                look,
                 // Secure and shown: drawn as it is, and left out of the accessibility tree.
                 text(url.reveal().to_owned())
                     .secure()
@@ -471,7 +452,8 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
                     .font(TINY.mono())
                     .color(look.muted)
                     .wrap_anywhere(),
-            ),
+                TINY,
+            )),
         )
         .child(copy(
             look,
@@ -635,10 +617,6 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
     let facts = device.details.iter().cloned();
     let facts = facts.chain([paired(device, now)]).collect::<Vec<_>>();
     let about = col()
-        // The whole of who a session is, as in the web app (`data-broadcast-private`).
-        .data(Mask::Private)
-        .grow(1.0)
-        .min_w(0.0)
         .gap(4.0)
         .child(
             row()
@@ -683,6 +661,11 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             format!("client-scopes-{id}"),
             &device.scopes,
         ));
+    // The whole of who a session is, as in the web app (`data-broadcast-private`).
+    let about = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(or_hidden(look, about, TITLE));
     // This app cannot take its own access away: the server refuses that.
     let hidden = main.device().on(broadcast_view::ON);
     let revoke = (!hidden && !device.current && main.may(access::WRITE) == Some(true)).then(|| {
@@ -763,14 +746,15 @@ fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
                 ),
         )
         // What the device says of itself, which can be anything: the code is what counts.
-        .child(
+        .child(or_hidden(
+            look,
             text(request.client.line())
                 .key(format!("waiting-line-{id}"))
-                .data(Mask::Private)
                 .font(TINY)
                 .color(look.muted)
                 .wrap_anywhere(),
-        )
+            TINY,
+        ))
         .child(
             text("Approve only if the device in front of you shows this code.")
                 .font(TINY)
@@ -818,13 +802,14 @@ fn trusted_row(look: &Look, main: &Main, device: &Trusted, now: Millis) -> El {
         .grow(1.0)
         .min_w(0.0)
         .gap(4.0)
-        .child(
+        .child(or_hidden(
+            look,
             text(line.clone())
-                .data(Mask::Private)
                 .font(TITLE)
                 .color(look.text)
                 .wrap_anywhere(),
-        )
+            TITLE,
+        ))
         .child(
             text(trusted_since(device, now))
                 .key(format!("trusted-since-{key}"))
@@ -869,10 +854,10 @@ pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El
         return Some(create(look, main, dialog, window));
     }
     main.access_question()
-        .map(|question| confirm(look, main, question, window))
+        .map(|question| confirm(look, main, question))
 }
 
-fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> El {
+fn confirm(look: &Look, main: &Main, question: &Confirm) -> El {
     let after = main.after_revoking();
     let (title, facts, said) = match question {
         // A device of Talia Connect needs no pairing link.
@@ -895,81 +880,52 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
         ),
     };
     let securing = main.securing();
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, title))
-                .children(facts.map(|facts| {
-                    text(facts)
-                        .key("revoke-facts")
-                        .font(SMALL.lh(18.0))
-                        .color(look.muted)
-                        .wrap()
-                }))
-                .children(said.map(|said| words(look, said)))
-                .children(after.map(|after| {
-                    let said = match after {
-                        After::Returns { sure: false, .. } => {
-                            "It is not certain that approval for new devices is on, so a revoked \
-                             device signed in to your Talia Connect account may connect again on \
-                             its own."
-                        }
-                        After::Returns { .. } => {
-                            "Approval for new devices is off, so a revoked device signed in to \
-                             your Talia Connect account can connect again on its own."
-                        }
-                        After::Waits => APPROVED_AGAIN,
-                    };
-                    words(look, said).key("revoke-after")
-                })),
-        )
-        .children(match after {
-            Some(After::Returns { require, .. }) => Some(require_approval(look, require, securing)),
-            _ => None,
-        })
-        .children(main.unsecured().map(|why| {
-            let why = format!("Nothing was revoked, as approval was not turned on. {why}");
-            alert(look, &why).key("revoke-unsecured")
-        }))
-        .child(
-            row()
-                .key("revoke-actions")
-                .gap(8.0)
-                .justify_end()
-                // It has the keyboard, so that Return says no.
-                .child(
-                    button(
-                        look,
-                        "revoke-no",
-                        "Cancel",
-                        Variant::Secondary,
-                        securing,
-                        |main| main.answer_access_question(false),
-                    )
-                    .autofocus(),
-                )
-                .child(button(
-                    look,
-                    "revoke-yes",
-                    if securing {
-                        "Revoking\u{2026}"
-                    } else {
-                        "Revoke"
-                    },
-                    Variant::DestructiveOutline,
-                    securing || main.revoke_waits() || main.connection_banner().is_some(),
-                    |main| main.answer_access_question(true),
-                )),
-        );
-    over_window(
-        look,
-        "revoke-question",
-        400.0_f32.min(window.0 - 32.0),
-        |main| main.answer_access_question(false),
-        content,
-    )
+    // What is asked about stands first, and is what is read aloud with the question.
+    let (first, said) = match facts {
+        Some(facts) => (facts, said),
+        None => (said.unwrap_or_default().to_owned(), None),
+    };
+    let after_it = after.map(|after| {
+        let said = match after {
+            After::Returns { sure: false, .. } => {
+                "It is not certain that approval for new devices is on, so a revoked device signed \
+                 in to your Talia Connect account may connect again on its own."
+            }
+            After::Returns { .. } => {
+                "Approval for new devices is off, so a revoked device signed in to your Talia \
+                 Connect account can connect again on its own."
+            }
+            After::Waits => APPROVED_AGAIN,
+        };
+        words(look, said).key("revoke-after")
+    });
+    let approval = match after {
+        Some(After::Returns { require, .. }) => Some(require_approval(look, require, securing)),
+        _ => None,
+    };
+    let pieces = { said.map(|said| words(look, said)).into_iter() }
+        .chain(after_it)
+        .chain(approval);
+    let failed = main.unsecured();
+    let failed =
+        failed.map(|why| format!("Nothing was revoked, as approval was not turned on. {why}"));
+    let label = if securing {
+        "Revoking\u{2026}"
+    } else {
+        "Revoke"
+    };
+    let revoke = takes_away("revoke-yes", label, |main| {
+        main.answer_access_question(true)
+    });
+    let stopped = main.revoke_waits() || main.connection_banner().is_some();
+    let no: fn(&mut Main) = |main| main.answer_access_question(false);
+    asks("revoke-question", &title, ("revoke-no", no))
+        .words(first)
+        .body(pieces)
+        .error(failed)
+        .held(securing)
+        .act(revoke.busy(securing).disabled(stopped))
+        .build(look.paint())
 }
 
 const APPROVED_AGAIN: &str = "The device has to be approved here before it can connect again.";
@@ -1033,28 +989,32 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                 .key("link-label")
                 .autofocus(),
         );
-    let presets = SegmentedControl::new(
-        &["Read only", "Standard"],
-        preset.map(|one| usize::from(one == Preset::Standard)),
-    )
-    .label("Permission preset")
-    .on_pick(|app: &mut App, picked, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.choose_preset(if picked == 0 {
-                Preset::ReadOnly
-            } else {
-                Preset::Standard
-            });
-        }
-    })
-    .build(&look.kit)
-    .key("preset");
+    // An arrow only goes: a choice takes the place of the permissions that were ticked one by one.
+    let presets = [
+        ("preset-read-only", "Read only", Preset::ReadOnly),
+        ("preset-standard", "Standard", Preset::Standard),
+    ];
+    let presets = Segmented::new("preset", "Permission preset")
+        .disabled(dialog.creating)
+        .choices(presets.map(|(key, words, one)| {
+            Choice::new(key, words, preset == Some(one)).on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.choose_preset(one);
+                }
+            })
+        }))
+        .build(look.paint());
     let head = row()
         .gap(12.0)
         .items_center()
+        // The presets go under the words where these would have no room.
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
+                .shrink()
+                // The dialog is 400 points wide at the most, and there they stand beside each other.
+                .flex_basis(150.0)
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text("Permissions").font(SMALL).color(look.text))

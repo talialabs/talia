@@ -87,6 +87,13 @@ impl Giver {
         }
     }
 
+    pub(crate) fn device(&self) -> &DeviceKey {
+        match self {
+            Self::ByKey(by_key) => by_key.device(),
+            Self::OverSsh(own) => &own.0.device,
+        }
+    }
+
     pub(crate) fn now(&self) -> Millis {
         match self {
             Self::ByKey(by_key) => by_key.now(),

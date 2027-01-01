@@ -300,6 +300,40 @@ async fn many_searches_at_once_answer_as_one_by_one() -> Result<()> {
     Ok(())
 }
 
+/// A client that knows what a retry sent again does not show it, so nothing leads there. This is
+/// what upstream's redesign does (`ThreadFind.ts`); the pinned one does not store it.
+#[tokio::test]
+async fn what_a_retry_sent_again_is_not_found() -> Result<()> {
+    let recorded = recorded()?;
+    let server = Server::new(&recorded["tables"], 0).await?;
+    let request = json!({ "threadId": "thread:auth", "query": "pineapple", "skills": [] });
+    server
+        .write(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = json_set(payload_json, '$.text', 'a pineapple')
+             WHERE turn_item_id = 'item:1';",
+        )
+        .await?;
+    let first = frames(&server, &request).await?;
+    let total = |frames: &[Value]| frames.last().map(|last| last["totalMatches"].clone());
+    assert_eq!(total(&first), Some(json!(1)));
+    server
+        .write(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = json_set(payload_json, '$.retryOfRunId', 'run:before')
+             WHERE turn_item_id = 'item:1';
+             INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+               stream_version, event_type, occurred_at, actor_kind, payload_json,
+               metadata_json, application_event_version)
+             VALUES ('event:later', 'thread', 'thread:auth', 1000, 'turn-item.updated',
+               '2026-09-28T00:00:00.000Z', 'server', '{}', '{}', 2);",
+        )
+        .await?;
+    let again = frames(&server, &request).await?;
+    assert_eq!(total(&again), Some(json!(0)));
+    Ok(())
+}
+
 /// The steps that no search shows are most of a long thread: they are not
 /// read, neither the thread's own nor those of the thread it was forked from.
 /// Here reading one would fail.
@@ -331,5 +365,42 @@ async fn what_is_not_searched_is_not_read() -> Result<()> {
         );
         assert_eq!(texts(&frames(&unreadable, &request).await?), texts(&found));
     }
+    Ok(())
+}
+
+/// A stored message that nests without end neither ends the server nor hides
+/// what the thread says beside it.
+#[tokio::test]
+async fn a_thread_with_a_deeply_nested_message_is_searched() -> Result<()> {
+    let recorded = recorded()?;
+    let server = Server::new(&recorded["tables"], 0).await?;
+    let request = json!({ "threadId": "thread:auth", "query": "auth", "skills": [] });
+    let before = frames(&server, &request).await?;
+    server
+        .write(
+            "INSERT INTO orchestration_v2_projection_turn_items (turn_item_id, thread_id,
+               run_id, ordinal, type, status, updated_at, payload_json)
+             SELECT 'item:deep', thread_id, run_id, 1000, type, status, updated_at,
+               json_set(payload_json, '$.id', 'item:deep', '$.ordinal', 1000,
+                 '$.messageId', 'reply:deep', '$.text',
+                 replace(hex(zeroblob(50000)), '0', '> ') || 'buried *words*')
+             FROM orchestration_v2_projection_turn_items
+             WHERE type = 'assistant_message' AND thread_id = 'thread:auth' LIMIT 1;
+             INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+               stream_version, event_type, occurred_at, actor_kind, payload_json,
+               metadata_json, application_event_version)
+             VALUES ('event:deep', 'thread', 'thread:auth', 1000, 'turn-item.updated',
+               '2026-09-28T00:00:00.000Z', 'server', '{}', '{}', 2);",
+        )
+        .await?;
+    let deep = json!({ "threadId": "thread:auth", "query": "buried words", "skills": [] });
+    let found = frames(&server, &deep).await?;
+    assert_eq!(
+        found.last().map(|last| &last["totalMatches"]),
+        Some(&json!(1))
+    );
+    let after = frames(&server, &request).await?;
+    let total = |frames: &[Value]| frames.last().map(|last| last["totalMatches"].clone());
+    assert_eq!(total(&after), total(&before));
     Ok(())
 }

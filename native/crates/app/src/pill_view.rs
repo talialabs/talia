@@ -14,13 +14,14 @@ use talia_native_client::time::Millis;
 use talia_native_client::work::seen_from;
 
 use crate::app::pill::{About, Face};
+use crate::app::pill_notices::Over;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM, mixed};
 use crate::notices_over_view::{self, Said};
 use crate::{
-    action_view, approval, ask, background_view, icons, link_card, navigate_view, secret_card,
-    task_line_view,
+    action_view, approval, ask, background_view, diff_stat, icons, link_card, navigate_view,
+    secret_card, task_line_view,
 };
 
 /// What draws the window, for the parts of a pane that ask where they lie.
@@ -31,8 +32,10 @@ const HIGH: f32 = 32.0;
 const OVER: f32 = 8.0;
 /// What is over the field's card in its own part, where nothing stands over it.
 const LANE: f32 = 6.0;
-/// What the conversation leaves free at its end while a pill stands there.
-pub(crate) const ROOM: f32 = HIGH + OVER;
+/// What the conversation leaves free at its end while a pill stands there. It is as high as the line
+/// under an answer (`rows::meta` with its room), which takes its place when the turn ends: the end
+/// of a long conversation stays where it is.
+pub(crate) const ROOM: f32 = 36.0;
 
 /// How wide it opens: with a command or something in the background, and without.
 const WIDE: f32 = 352.0;
@@ -67,6 +70,7 @@ const COMMAND: TextStyle = TextStyle::new(11.0, 400.0).mono();
 /// The pill of the pane, to be put right above the part with the message field. It takes no room there.
 pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
+    (main.pill.surface).belongs_to(main.thread_id().unwrap_or_default());
     let face = main.pill_face(app.now);
     let open = face
         .as_ref()
@@ -79,6 +83,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             _ => None,
         };
         let named = match (face.about, &front) {
+            // Its words take the place of what was done, and do not come into an empty pill.
+            (About::Notice(Over::Stop), Some(said)) if !said.alert => name(main, About::Work),
             // The same notice of another thread, or one that goes on, has other buttons.
             (About::Notice(over), Some(said)) => format!(
                 "notice:{over:?}:{}:{}",
@@ -112,23 +118,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             });
         (named, content)
     });
-    let ground = mixed(look.panel, look.text, 0.046);
-    let shadow = |y, blur, dense| Shadow {
-        y,
-        blur,
-        color: rune::Color::BLACK.alpha(dense),
-        ..Shadow::default()
-    };
-    let frame = col()
-        .role("group")
-        .label("Activity")
-        .fill(ground)
-        .border(1.0, look.text.alpha(0.1))
-        .box_shadow(match open {
-            true => shadow(4.0, 18.0, 0.13),
-            false => shadow(2.0, 8.0, 0.07),
-        });
-    let corner = if open { 18.0 } else { HIGH / 2.0 };
+    let frame = dressed(look, col().role("group").label("Activity"), open);
+    let corner = if open { OPEN_ROUND } else { HIGH / 2.0 };
     let (name, content) = content.unzip();
     let content = name.as_deref().zip(content);
     let pill = main
@@ -148,6 +139,30 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             .items_center()
             .child(col().w_full().max_w(look.column).child(pill)),
     )
+}
+
+/// The corner of the opened pill.
+const OPEN_ROUND: f32 = 18.0;
+
+/// The ground of the pill, its line and its shadow.
+fn dressed(look: &Look, pill: El, open: bool) -> El {
+    let shadow = |y, blur, dense| Shadow {
+        y,
+        blur,
+        color: rune::Color::BLACK.alpha(dense),
+        ..Shadow::default()
+    };
+    pill.fill(mixed(look.panel, look.text, 0.046))
+        .border(1.0, look.text.alpha(0.1))
+        .box_shadow(match open {
+            true => shadow(4.0, 18.0, 0.13),
+            false => shadow(2.0, 8.0, 0.07),
+        })
+}
+
+/// A card that looks as the opened pill does, where there is none.
+pub(crate) fn as_opened(look: &Look, card: El) -> El {
+    dressed(look, card, true).radius(OPEN_ROUND)
 }
 
 fn name(main: &Main, about: About) -> String {
@@ -212,8 +227,14 @@ pub(crate) fn once_still(
     }
 }
 
-/// How wide the message field is, as far as it has been laid out.
+/// How wide the message field is, as far as it has been laid out. The line of the pill is as wide, and
+/// is read in the drawing itself: the conversation's size is heard a frame later, and the pill would be
+/// made for a pane that is no more.
 pub(crate) fn room(look: &Look, main: &Main) -> f32 {
+    let line = rune::memo::layout_size(&format!("{}-place", main.pill_key()));
+    if let Some([wide, _]) = line.filter(|[wide, _]| *wide > 0.0) {
+        return wide.clamp(1.0, look.column);
+    }
     match main.navigate.size.0 {
         wide if wide > 0.0 => (wide - 2.0 * main.lane_pad() - 8.0).clamp(1.0, look.column),
         _ => look.column,
@@ -408,8 +429,8 @@ fn notice(
                 }
             })
     });
-    let line = said.line(look, open, room(look, main)).min_h(HIGH);
-    let line = line.children(time).children(turn).pr(4.0);
+    let tail = time.into_iter().chain(turn).collect();
+    let line = said.line(look, open, room(look, main), tail).min_h(HIGH);
     foot(look, main, line)
 }
 
@@ -420,21 +441,9 @@ fn counted(look: &Look, time: String) -> El {
         .font_features([(*b"tnum", 1)])
 }
 
-/// `+22 −0`, where any line is counted.
+/// `+22 -0`, where any line is counted.
 fn lines(look: &Look, changed: &Changed) -> Option<El> {
-    (changed.added + changed.removed > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(4.0)
-            .shrink_by(0.0)
-            .child(count(format!("+{}", changed.added), look.added))
-            .child(count(format!("\u{2212}{}", changed.removed), look.removed))
-    })
+    diff_stat::any_lines(look, changed.added, changed.removed)
 }
 
 /// The keys of the parts of the opened pill: all that scrolls, what is pressed under it, and what
@@ -560,8 +569,9 @@ fn more(
     });
     let work = main.work_face(now);
     // A notice goes before the turn, which is then the last thing in the list. Where nobody knows
-    // what still runs, nothing is said of it.
-    let behind = work.filter(|_| matches!(face.about, About::Notice(_)));
+    // what still runs, nothing is said of it. A turn that does not run yet has no step to tell of.
+    let alone = face.about == About::Work && main.waits_for_run();
+    let behind = work.filter(|_| alone || matches!(face.about, About::Notice(_)));
     if matches!(face.about, About::Notice(_)) && behind.is_none() {
         let sections = whole.into_iter().chain(others).chain(later);
         return opened(look, main, WIDEST.min(room), sections);
@@ -591,7 +601,8 @@ fn more(
 }
 
 /// What the turn does, a row for each thing. `listed`: the work whose list stands over these rows,
-/// and that needs no row again. `behind`: the turn itself, where a notice stands before it.
+/// and that needs no row again. `behind`: the turn itself, where a notice stands before it or it
+/// does not run yet.
 fn turn_rows(
     look: &Look,
     main: &Main,

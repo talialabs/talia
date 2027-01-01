@@ -20,6 +20,8 @@ use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::Group;
+use talia_native_parts::values;
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::project_copies::{Copied, is_kept, is_outside};
@@ -33,7 +35,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
-use crate::settings_page::{Pick, card, heading, pick, reset, setting_noted, switch};
+use crate::settings_page::{Pick, card, group, pick, reset, setting_noted, switch};
 use crate::sign_in_view::button;
 use crate::threads_page::mode_about;
 
@@ -55,7 +57,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         .child(col().key("projects-import").child(import))
 }
 
-/// Words in the middle of the page, over the list.
+/// Words in the middle of a page that has nothing to list.
 fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
     col()
         .w_full()
@@ -156,17 +158,15 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 .on_press(move |app: &mut App| app.open_project_page_on(&server, &project)),
         )
     });
-    col()
-        .key("projects-chooser")
-        .gap(12.0)
-        .child(intro(
-            look,
-            "Choose a project",
-            "Choose a project to manage its name and what new threads in it start with.",
-            vec![add(Variant::Secondary)],
-        ))
-        .child(heading(look, "Your projects"))
-        .child(card(look, rows.collect()))
+    col().key("projects-chooser").child(
+        group(look, "Your projects", rows.collect())
+            .words(
+                look.paint(),
+                "Choose a project to manage its name and what new threads in it start with.",
+            )
+            .actions([add(Variant::Secondary)])
+            .build(look.paint()),
+    )
 }
 
 fn detail(
@@ -193,7 +193,10 @@ fn detail(
     let part = |key: &'static str, rows: Vec<El>| {
         (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
     };
-    let actions = actions::section(look, main, &id);
+    let narrow = app
+        .laid_out_width()
+        .is_some_and(|wide| wide < actions::NARROW);
+    let actions = actions::section(look, main, &id, narrow);
     let mut below = vec![around(look, main, "project-actions", actions)];
     if !main.is_scratch(project) {
         let folders = places::repositories(look, main, project);
@@ -216,13 +219,14 @@ fn detail(
     }
     col()
         .key(format!("project-{id}"))
-        .gap(10.0)
+        .gap(values::GROUP_APART)
         .child(back)
-        .child(heading(look, "Project"))
-        .child(card(look, first))
-        .child(heading(look, "Defaults"))
-        .children(also_changed(look, main))
-        .child(defaults(look, main, layer, &id))
+        .child(group(look, "Project", first).build(look.paint()))
+        .child(
+            Group::new("Defaults", defaults(look, main, layer, &id))
+                .note(also_changed(look, main))
+                .build(look.paint()),
+        )
         .children(below)
 }
 
@@ -472,7 +476,22 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         )
     });
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
-        button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
+        // Not disabled while the icon is saved: the keyboard comes back to it just then.
+        let button = Button::new(words)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .unavailable(busy)
+            .build(look.paint())
+            .key(key.to_owned())
+            .label(label.to_owned());
+        if busy {
+            return button;
+        }
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                then(main);
+            }
+        })
     };
     let shown = main.icon_choice(project);
     let picked = match main.lent_choice(project) {
@@ -590,7 +609,7 @@ fn archive_row(
         Button::new(if on { "Archive" } else { "Unarchive" })
             .variant(Variant::Secondary)
             .size(Size::Xs)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {

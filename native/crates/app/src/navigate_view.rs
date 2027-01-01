@@ -3,8 +3,8 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Tx, col, el,
-    icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Transition,
+    Tx, col, el, icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -27,6 +27,8 @@ pub const INSET: f32 = TARGET_OFFSET + 1.0;
 const HIT: &str = "thread-find-hit";
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
+/// What stays free at each side of it in a pane that is no wider.
+const BAR_ASIDE: f32 = 8.0;
 
 /// The lines above and below the conversation, which what lies on it is placed by: an overlay
 /// finds its place by one key, and every pane has a conversation.
@@ -56,6 +58,7 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll() else {
         return;
     };
+    main.lines.leave(main.pane(), scroll == Scroll::End);
     let timeline = main.scroll_key();
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
@@ -233,7 +236,7 @@ fn to_end(look: &Look, main: &Main, higher: f32) -> El {
         Some(_) => format!("{words} · Provider error"),
         None => words,
     };
-    let queued = main.thread().map_or(0, |thread| thread.queued.len());
+    let queued = main.waiting_queue().len();
     let button = row()
         .key("to-end")
         .role("button")
@@ -377,6 +380,8 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     Some(
         col()
             .key("overview")
+            // It is known a picture after the words it belongs to.
+            .transition(Transition::none())
             .role("navigation")
             .label("Messages")
             .w(left + wide.max(across))
@@ -579,11 +584,17 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
     };
     let none = !find.words.is_empty() && !find.searching && !find.failed && !find.steps();
     let label = find.label();
+    // In a narrow pane it keeps to the pane.
+    let wide = match main.conversation_width() {
+        // Beside the details card, and before the first frame, there is room.
+        Some(wide) if room <= 0.0 => BAR_WIDTH.min(wide - 2.0 * BAR_ASIDE),
+        _ => BAR_WIDTH,
+    };
     let bar = row()
         .key("thread-find")
         .role("search")
         .label("Find in thread")
-        .w(BAR_WIDTH)
+        .w(wide)
         .h(38.0)
         .px(4.0)
         .gap(2.0)
@@ -643,6 +654,8 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         bar
     };
     col()
+        // Keyed: what else lies over the conversation comes and goes with the pane's width.
+        .key("thread-find-place")
         .pr(room)
         .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
         .child(bar)

@@ -35,7 +35,7 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
     let steps = head::steps(&main.thread_project_name(), path);
     let outside = head::outside(path);
     let last = steps.len().saturating_sub(1);
-    let end = format!("file-step-last:{}", main.pane_key());
+    let end = format!("file-steps-end:{}", main.pane_key());
     let mut drawn = Vec::new();
     for (index, step) in steps.into_iter().enumerate() {
         let name = |color: Color, font| {
@@ -46,18 +46,22 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
                 .max_w(STEP)
         };
         if index == last {
-            let to = end.clone();
             drawn.push(
                 row()
-                    .key(end.clone())
+                    .key("file-step-last")
                     .gap(4.0)
                     .px(2.0)
                     .items_center()
                     .label(step.label.clone())
                     .child(file_sign(look, path))
-                    .child(name(look.text, SMALL_MEDIUM))
-                    // The end of a long path is what is seen of it, also when its tab is shown
-                    // again.
+                    .child(name(look.text, SMALL_MEDIUM)),
+            );
+            // The end of a long path is what is seen of it, also when its tab is shown again. Not
+            // the name: one wider than the room is in sight at its beginning too.
+            let to = end.clone();
+            drawn.push(
+                el().key(end.clone())
+                    .size(1.0, 1.0)
                     .on_mount_any(move |tx: &mut Tx| {
                         tx.live_only();
                         tx.scroll_into_view(to.clone());
@@ -106,6 +110,7 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
             .role("button")
             .focusable(true)
             .label(format!("Browse {}", step.label))
+            .help(format!("Browse {}", step.label))
             .expanded(open)
             .size(18.0, 20.0)
             .center()

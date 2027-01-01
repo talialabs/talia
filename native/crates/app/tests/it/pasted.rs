@@ -325,6 +325,19 @@ fn a_secret_is_typed_into_a_window_of_its_own() {
 }
 
 #[test]
+fn a_press_beside_the_window_of_a_secret_closes_it_only_while_it_is_empty() {
+    let mut runtime = saving("tools");
+    let pane = main_of(&runtime).pane();
+    for (typed, stays) in [("", false), ("h", true)] {
+        click(&mut runtime, &format!("attach-{pane:?}-trigger"));
+        click(&mut runtime, "attach-secret");
+        type_in(&mut runtime, typed);
+        crate::starts::press_beside(&mut runtime);
+        assert_eq!(runtime.find("add-secret").is_some(), stays, "{typed:?}");
+    }
+}
+
+#[test]
 fn slash_secret_opens_the_window_and_leaves_no_word_behind() {
     let mut runtime = saving("tools");
     click(&mut runtime, "message");

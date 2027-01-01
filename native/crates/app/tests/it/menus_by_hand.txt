@@ -1,31 +1,56 @@
-actions.rs 4
-add_project.rs 2
-branch_menu_view.rs 1
-browse_view.rs 4
-browser_view.rs 2
-choose.rs 3
-comment_help_view.rs 2
-diff_base.rs 1
-diff_panel.rs 6
-find_view.rs 7
-git_actions/repositories.rs 4
-git_actions.rs 8
-issue_links_view.rs 2
-issues_view.rs 7
-mentions.rs 2
-model_options_view.rs 2
-model_picker_view.rs 3
-model_place_view.rs 1
-palette_view.rs 2
-plan.rs 2
-pull_edit_view.rs 1
-pulls_stack_view.rs 1
-pulls_view.rs 2
-recent_view.rs 2
-settings_scope_view.rs 2
-starts_view/create.rs 1
-starts_view/repositories.rs 1
-starts_view.rs 3
-trackers_view/rules.rs 1
-voice_device_view.rs 2
-writing_view.rs 2
+actions.rs
+  menu 4
+add_project.rs
+  menu 2
+branch_menu_view.rs
+  menu 1
+browse_view.rs
+  menu 2
+browser_view.rs
+  menu 2
+choose.rs
+  menu 3
+comment_help_view.rs
+  menu 2
+diff_base.rs
+diff_panel.rs
+  menu 1
+find_view.rs
+  menu 4
+git_actions.rs
+  menu 1
+issue_links_view.rs
+  menu 1
+issues_view.rs
+  menu 5
+list_page_view.rs
+  menu 2
+mentions.rs
+  menu 2
+model_options_view.rs
+  menu 2
+model_picker_view.rs
+  menu 3
+model_place_view.rs
+  menu 1
+palette_view.rs
+  menu 2
+pull_edit_view.rs
+  menu 1
+pulls_stack_view.rs
+  menu 1
+pulls_view.rs
+recent_view.rs
+  menu 2
+settings_scope_view.rs
+  menu 1
+starts_view.rs
+  menu 3
+starts_view/create.rs
+  menu 1
+starts_view/repositories.rs
+  menu 1
+trackers_view/rules.rs
+  menu 1
+voice_device_view.rs
+writing_view.rs

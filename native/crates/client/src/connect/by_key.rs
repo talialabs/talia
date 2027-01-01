@@ -234,6 +234,10 @@ impl ByKey {
         }))
     }
 
+    pub(crate) fn device(&self) -> &DeviceKey {
+        &self.0.device
+    }
+
     pub(crate) fn is_learned(&self) -> bool {
         self.0.at.is_some()
     }

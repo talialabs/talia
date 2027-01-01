@@ -12,10 +12,11 @@ use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::schedule_form_view::{hint, input, labelled, select};
-use crate::settings_page::switch;
-use crate::sign_in_view::{button, over_window, strong, words};
+use crate::settings_page::{outlined, switch};
+use crate::sign_in_view::{asks_over_window, button, words};
 
 const PLACEHOLDERS: &str = "Each request runs the prompt. Use {{body.path}}, {{headers.name}}, \
                             {{query.name}}, {{body}} or {{request}} in the prompt; only what it \
@@ -114,7 +115,7 @@ pub fn fields(
             .child(labelled(
                 look,
                 "Encoding",
-                row().child(encoding.build(&look.kit, layer)),
+                row().child(outlined(look, encoding.build(&look.kit, layer))),
             ))
             .child(labelled(
                 look,
@@ -316,7 +317,7 @@ fn filters(look: &Look, editor: &Editor, layer: &mut Vec<El>) -> El {
                 row()
                     .gap(8.0)
                     .items_center()
-                    .child(test.build(&look.kit, layer))
+                    .child(outlined(look, test.build(&look.kit, layer)))
                     .children(value),
             )
     });
@@ -328,44 +329,22 @@ fn filters(look: &Look, editor: &Editor, layer: &mut Vec<El>) -> El {
 }
 
 /// The question over the dialog before the address is replaced.
-pub fn rotate_question(look: &Look, editor: &Editor, window: (f32, f32)) -> Option<El> {
+pub fn rotate_question(look: &Look, editor: &Editor) -> Option<El> {
     if !editor.hook.asked() {
         return None;
     }
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, "Rotate this webhook URL?"))
-                .child(words(look, "The current URL stops working.")),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .justify_end()
-                .child(button(
-                    look,
-                    "webhook-rotate-no",
-                    "Cancel",
-                    Variant::Secondary,
-                    false,
-                    |main| main.answer_rotate_webhook(false),
-                ))
-                .child(button(
-                    look,
-                    "webhook-rotate-yes",
-                    "Rotate",
-                    Variant::DestructiveOutline,
-                    false,
-                    |main| main.answer_rotate_webhook(true),
-                )),
-        );
-    Some(over_window(
+    let act = keys::act("webhook-rotate-yes", "Rotate", |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.answer_rotate_webhook(true);
+        }
+    });
+    Some(asks_over_window(
         look,
         "rotate-webhook",
-        400.0_f32.min(window.0 - 32.0),
-        |main| main.answer_rotate_webhook(false),
-        content,
+        ["Rotate this webhook URL?", "The current URL stops working."],
+        ("webhook-rotate-no", |main| {
+            main.answer_rotate_webhook(false);
+        }),
+        act,
     ))
 }

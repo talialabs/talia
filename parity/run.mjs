@@ -110,6 +110,7 @@ const ADDED = {
   agentSessionImportProgress: "the redesign's import dialog asks for it",
   agentSessionList: "talia's own: its app asks for it",
   appImport: "talia's own: its app offers the import from the other app with it",
+  eventLogId: "a newer upstream tells it with each place in the log (7d8f43233)",
 };
 // The steps known to fail, and what this run found of each.
 const notYet = !values.known

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
 use talia_native_client::attached::bytes;
 use talia_native_parts::button::{IconButton, Square, Variant};
-use talia_native_parts::link::Link;
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::attached_file::{Opened, Shape};
 use crate::app::file_tools::bytes::attachment_key;
@@ -14,9 +14,10 @@ use crate::broadcast_view;
 use crate::file_tools_view::viewer;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 use crate::select_all::SelectAll as _;
 use crate::tables;
-use crate::{no_preview_view, tab_player_view};
+use crate::{media, no_preview_view, tab_player_view};
 
 const LINE: f32 = 18.0;
 
@@ -54,7 +55,10 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
             shape(app, look, dark, id, name, bytes, shown)
         }
         (None, Some(Opened::Failed(why))) => (None, failed(look, id, why)),
-        (None, _) => (None, said(look, "Loading...")),
+        (None, _) => (
+            None,
+            after_a_moment("attachment-loading", said(look, "Loading...")),
+        ),
     };
     col()
         .grow(1.0)
@@ -191,7 +195,8 @@ fn shape(
             (note, body)
         }
         Shape::Picture(picture) => {
-            let body = col().grow(1.0).min_h(0.0).padding(12.0).child(
+            let body = media::stands(col()).grow(1.0).min_h(0.0).padding(12.0);
+            let body = body.child(
                 el().w_full()
                     .h_full()
                     .role("img")
@@ -270,9 +275,7 @@ fn said(look: &Look, words: &str) -> El {
 
 fn failed(look: &Look, id: &str, why: &str) -> El {
     let id = id.to_owned();
-    let retry = Link::new("Retry")
-        .font(SMALL)
-        .ink(look.link)
+    let retry = pressed_words::act("Retry")
         .build(look.paint())
         .key("attachment-retry")
         .on_press(move |app: &mut App| {

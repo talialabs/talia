@@ -1,24 +1,29 @@
 //! The list of the ways to a saved server, in its row and in its details on the map
 //! (`EnvironmentRoutesList.tsx`).
+//!
+//! What acts at once takes no second of two quick presses at one place: a route that goes, or one that
+//! is moved, brings the next to where the pointer is.
 
 use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::http::WITHOUT_CONNECT;
 use talia_native_client::routes::RISK;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Question;
 
 use crate::app::App;
-use crate::app::ways_list::{Direct, Listed, NotEncrypted};
+use crate::app::ways_list::{Direct, Listed, NotEncrypted, own_of};
+use crate::environments::address_line;
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::opened::opened;
 use crate::{icons, keys};
 
 /// How high a way is that has nothing more to say: a drag counts in these.
 const ROW: f32 = 44.0;
 
 /// Where the words of a way begin, behind its grip.
-const INSIDE: f32 = 32.0;
+/// It is where the machine's name begins.
+const INSIDE: f32 = 28.0;
 
 /// "2 routes", which shows and hides them.
 pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
@@ -67,13 +72,10 @@ fn no_button() -> El {
 pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El {
     let ways = app.listed_ways(machine);
     let count = ways.len();
-    // The last one of the person's own stays.
-    let own = ways.iter().filter(|way| way.own).count();
-    let asked = app.asks_to_remove_way(&machine.environment_id);
+    let own = own_of(&ways);
     let rows = ways.into_iter().enumerate().map(|(at, way)| {
-        let goes = way.own && own > 1 || way.paired || way.given;
-        let asks = asked == Some(&*way.saved) && goes;
-        one(look, &machine.environment_id, way, (at, count), goes, asks)
+        let goes = way.goes(own);
+        one(look, &machine.environment_id, way, (at, count), goes)
     });
     let list = col()
         .key(format!("routes:{}", machine.environment_id))
@@ -85,8 +87,13 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .gap(4.0)
         .items_start()
         .child(list.w_full())
-        .children(taken_away(look, app, machine))
-        .child(add(look, &machine.environment_id, label))
+        .children({ taken_away(look, app, machine).into_iter() }.map(|one| one.pl(INSIDE)))
+        .child(
+            row()
+                .key("ways-add")
+                .pl(INSIDE)
+                .child(add(look, &machine.environment_id, label)),
+        )
 }
 
 /// The addresses that the machine tells over SSH and that the person took away: what gives each back.
@@ -94,13 +101,11 @@ fn taken_away(look: &Look, app: &App, machine: &Machine) -> Vec<El> {
     let id = &machine.environment_id;
     let one = |(address, label): (String, String)| {
         let to = (id.clone(), address.clone());
-        let button = Button::new("Use again")
-            .variant(Variant::Secondary)
-            .size(Size::Micro)
+        let button = behind_words("Use again")
             .build(look.paint())
             .key(format!("route-again:{address}"))
             .label(format!("Use {label} again"))
-            .on_press(move |app: &mut App| app.use_way_again(&to.0, &to.1))
+            .on_press(keys::meant(move |app, _| app.use_way_again(&to.0, &to.1)))
             .press_on_return();
         said_with(look, format!("{label} was removed."), Some(button))
             .key(format!("route-removed:{address}"))
@@ -122,19 +127,19 @@ fn add(look: &Look, id: &str, label: &str) -> El {
         .press_on_return()
 }
 
+/// The button at the end of what is said below a way ([`said_with`]).
+fn behind_words(words: &str) -> Button {
+    Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+}
+
 fn badge(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(TINY_MEDIUM).color(ink)
 }
 
-/// `at`: its place among so many. `goes`: it can be taken away, which `asks` whether it is meant.
-fn one(
-    look: &Look,
-    id: &str,
-    way: Listed,
-    (at, count): (usize, usize),
-    goes: bool,
-    asks: bool,
-) -> El {
+/// `at`: its place among so many. `goes`: it can be taken away.
+fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bool) -> El {
     let Listed {
         saved,
         label,
@@ -146,8 +151,8 @@ fn one(
         paired,
         direct,
         given: _,
-        takes_along,
-        note,
+        takes_along: _,
+        note: hint,
         unencrypted,
     } = way;
     let several = count > 1;
@@ -156,14 +161,12 @@ fn one(
     } else {
         "found automatically"
     };
-    let shown = match own {
-        true => address.clone(),
-        false => address.as_ref().map(|address| match &unencrypted {
-            // The question below says so.
-            Some(one) if one.asks && !one.allowed => address.clone(),
-            Some(_) => format!("{address} · {came}, not encrypted"),
-            None => format!("{address} · {came}"),
-        }),
+    let note = match &unencrypted {
+        _ if own => None,
+        // The question below says so.
+        Some(one) if one.asks && !one.allowed => None,
+        Some(_) => Some(format!("{came}, not encrypted")),
+        None => Some(came.to_owned()),
     };
     let question_of_use = { unencrypted.as_ref() }
         .filter(|one| one.asks)
@@ -180,7 +183,7 @@ fn one(
                          through Talia Connect and pair it again.";
             Some((words.to_owned(), None))
         }
-        None => note.map(|note| (note.to_owned(), None)),
+        None => hint.map(|hint| (hint.to_owned(), None)),
     };
     let name = col()
         .grow(1.0)
@@ -199,10 +202,16 @@ fn one(
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children(shown.map(|shown| {
-            let shown = text(shown).font(TINY).color(look.muted).truncate();
+        .children(address.map(|address| {
+            let whole = match &note {
+                Some(note) => format!("{address} · {note}"),
+                None => address.clone(),
+            };
+            let key = format!("route-address:{saved}");
+            let shown = address_line(look, key, address, note.as_deref());
             if paired {
-                shown.help("Removed when you sign out of Talia Connect or switch accounts.")
+                let until = "Removed when you sign out of Talia Connect or switch accounts.";
+                shown.help(whole).help_row(until)
             } else {
                 shown
             }
@@ -223,7 +232,7 @@ fn one(
         let button = button(key, format!("Move {label} {words}"), drawn, on);
         let (id, saved) = (id.to_owned(), saved.clone());
         match on {
-            true => button.on_press(move |app: &mut App| app.move_way(&id, &saved, down)),
+            true => button.on_press(keys::meant(move |app, _| app.move_way(&id, &saved, down))),
             false => button,
         }
     };
@@ -239,6 +248,8 @@ fn one(
     };
     let line = row()
         .min_h(ROW)
+        // One way alone has no grip before it.
+        .pl(if several { 0.0 } else { INSIDE })
         .gap(8.0)
         .items_center()
         .children(several.then(|| grip(look, id, &saved, at)))
@@ -258,16 +269,9 @@ fn one(
                 Some(pair) => help(look, id, &saved, &label, words, pair),
                 None => said_with(look, words, None),
             };
-            said.pl(if several { INSIDE } else { 0.0 })
+            said.pl(INSIDE)
         }))
-        .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
-        .children(asks.then(|| {
-            let more = match takes_along {
-                Some(others) => Some(others.to_owned()),
-                None => address,
-            };
-            question(look, id, &saved, &label, more)
-        }))
+        .children(question_of_use.map(|one| one.pl(INSIDE)))
 }
 
 /// "Pair directly", at an address that the server told itself.
@@ -295,7 +299,7 @@ fn pair_directly(look: &Look, id: &str, saved: &str, label: &str, direct: Direct
         .help_above()
         .press_on_return();
     Some(match direct {
-        Direct::Can => button.on_press(move |app: &mut App| app.pair_directly(&id, &way)),
+        Direct::Can => button.on_press(keys::meant(move |app, _| app.pair_directly(&id, &way))),
         _ => button,
     })
 }
@@ -317,13 +321,11 @@ fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypte
         )
     };
     let id = id.to_owned();
-    let button = Button::new(press)
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
+    let button = behind_words(press)
         .build(look.paint())
         .key(format!("route-unencrypted:{saved}"))
         .label(name)
-        .on_press(move |app: &mut App| app.use_unencrypted(&id, yes))
+        .on_press(keys::meant(move |app, _| app.use_unencrypted(&id, yes)))
         .press_on_return();
     said_with(look, words, Some(button))
 }
@@ -365,7 +367,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
 fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
     el().key(format!("route-grip:{saved}"))
-        .size(24.0, 24.0)
+        .size(INSIDE - 8.0, 24.0)
         .center()
         .child(icon(&icons::GRIP, 13.0).color(look.muted))
         .help("Drag to reorder")
@@ -382,50 +384,30 @@ fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
         )
 }
 
-/// `more`: its address, or what goes with it.
-fn question(look: &Look, id: &str, saved: &str, label: &str, more: Option<String>) -> El {
-    let (id, way) = (id.to_owned(), saved.to_owned());
-    let question = col()
-        .key("remove-route-question")
-        .role("alertdialog")
-        .label("Remove route")
-        .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_remove_way(None))
-        .ml(INSIDE)
-        .mb(8.0)
-        .padding(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(
-            text(format!("Remove {label} route?"))
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .wrap(),
-        )
-        .children(more.map(|more| text(more).font(TINY).color(look.muted).wrap_anywhere()))
-        .child(
-            row()
-                .gap(6.0)
-                .child(opened(
-                    of_row(
-                        look,
-                        "remove-route-cancel".to_owned(),
-                        "Cancel",
-                        "Cancel".to_owned(),
-                    )
-                    .on_press(|app: &mut App| app.ask_to_remove_way(None)),
-                    "remove-route-cancel",
-                ))
-                .child(
-                    of_row(
-                        look,
-                        "remove-route-confirm".to_owned(),
-                        "Remove",
-                        format!("Remove {label} route"),
-                    )
-                    .on_press(keys::meant(move |app, tx| app.remove_way(&id, &way, tx))),
-                ),
-        );
-    let stops = vec!["remove-route-cancel", "remove-route-confirm"];
-    keys::holds_tab(question, "remove-route-question", stops)
+/// The question that is open before a way is taken away.
+pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
+    let (machine, way) = app.way_to_remove()?;
+    let id = machine.environment_id.clone();
+    // A screen hears of a new name before the list is read again.
+    let to = { app.screen_of(&id) }.map_or(&machine.label, |one| &one.environment);
+    // The web app names no machine here, and its dialog lies over the list as ours does.
+    let words = match (way.takes_along, way.address) {
+        (Some(others), _) => format!("A route to {to}. {others}"),
+        (None, Some(address)) => format!("A route to {to}: {address}"),
+        (None, None) => format!("A route to {to}."),
+    };
+    let saved = way.saved;
+    let title = format!("Remove {} route?", way.label);
+    let keep = |app: &mut App| app.ask_to_remove_way(None);
+    let remove = keys::act("remove-route-confirm", "Remove", move |app, tx| {
+        app.remove_way(&id, &saved, tx);
+    });
+    let no = ("remove-route-cancel", "Cancel");
+    let over = "remove-route-over";
+    Some(
+        Question::new(over, "remove-route-question", title, keep, no)
+            .words(words)
+            .act(remove.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
 }

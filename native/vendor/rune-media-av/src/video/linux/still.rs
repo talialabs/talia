@@ -3,12 +3,13 @@
 
 use super::super::{Kind, MediaSource, Meta};
 use super::abi::{GstState, GstStateChange, gst_api};
-use super::ffi::BusEvent;
+use super::ffi::{BusEvent, GstCapsRef, GstElementRef};
 use super::pipeline::{GstPipeline, POLL_NS};
 use super::state::{
     GST_SECOND, normalize_duration_ns, resolve_source_for_open, sanitize_time, secs_to_gst_ns,
 };
 use crate::native_surface::{ByteFrame, ColorGamut, Transfer};
+use std::ffi::CStr;
 use std::time::Duration;
 
 /// Maximum time headless `probe` / `decode` waits for GStreamer preroll or seek completion.
@@ -200,6 +201,30 @@ pub fn has_players() -> bool {
     gst_api().is_ok()
 }
 
+/// talia: what most videos with this ending are made of: who takes the file apart, and its pictures.
+fn made_of(ending: &str) -> Option<(&'static CStr, &'static CStr)> {
+    match ending.to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" | "mov" => Some((c"qtdemux", c"video/x-h264")),
+        "mkv" => Some((c"matroskademux", c"video/x-h264")),
+        "webm" => Some((c"matroskademux", c"video/x-vp9")),
+        _ => None,
+    }
+}
+
+/// talia: loads what [`first_picture`] needs of `GStreamer` for a file with this ending, while the
+/// file is still on its way: the first time that takes longer than to decode the picture. What is
+/// wrong with it, `first_picture` says. A file with other pictures in it has its decoder loaded then.
+pub fn gets_ready(ending: &str) {
+    let Some((demuxer, pictures)) = made_of(ending) else { return };
+    let Ok(api) = gst_api() else { return };
+    for name in [c"playbin3", c"appsrc", c"appsink", demuxer, c"videoconvert"] {
+        let _loaded = GstElementRef::make(api, name);
+    }
+    if let Ok(caps) = GstCapsRef::from_str(api, pictures) {
+        caps.load_decoder();
+    }
+}
+
 /// talia: a video with larger pictures than this many pixels is left to the player: a small file can
 /// say that it has pictures that take a gigabyte.
 const MOST_PIXELS: u64 = 4096 * 4096;
@@ -269,7 +294,7 @@ pub fn first_picture(
     let resolved = resolve_source_for_open(source, &[])?;
     let pipe = GstPipeline::build(api, &resolved, &[], Kind::Video, true)?;
     let sink = (pipe.appsink.as_ref()).ok_or_else(|| "missing GStreamer video appsink".to_owned())?;
-    let caps = super::ffi::GstCapsRef::from_str(api, c"video/x-raw,format=(string)RGBA")?;
+    let caps = GstCapsRef::from_str(api, c"video/x-raw,format=(string)RGBA")?;
     sink.appsink_configure(&caps, false, false, 1);
     pipe.playbin().connect_one_picture_at_a_time();
     // One that fails says why on the bus.
@@ -354,6 +379,13 @@ mod tests {
         let red: Vec<u8> = small.chunks_exact(4).map(|px| px[0]).collect();
         assert_eq!(red, [20, 35, 65, 80]);
         assert!(small.chunks_exact(4).all(|px| px[1..] == [0, 100, 255]));
+    }
+
+    #[test]
+    fn what_a_file_is_made_of_is_known_by_its_ending() {
+        assert_eq!(made_of("MP4"), Some((c"qtdemux", c"video/x-h264")));
+        assert_eq!(made_of("webm"), Some((c"matroskademux", c"video/x-vp9")));
+        assert_eq!((made_of(""), made_of("m3u8")), (None, None));
     }
 
     #[test]

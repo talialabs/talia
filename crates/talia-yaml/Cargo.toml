@@ -1,0 +1,14 @@
+[package]
+name = "talia-yaml"
+version = "0.0.0"
+description = "Whether YAML that somebody else wrote can be read without harm"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+yaml-rust2.workspace = true

@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::own_words;
 use crate::time::{self, Millis};
 
 pub const SUBSCRIBE: &str = "workflows.subscribe";
@@ -237,7 +238,7 @@ impl Run {
             workflow: string(value, "workflow")?,
             title: string(value, "title")?,
             status: Status::read(&value["status"])?,
-            detail: string(value, "detail"),
+            detail: own(value, "detail"),
             result: value["result"].clone(),
             pauses: value["pauses"].as_u64().unwrap_or(0),
             retired: value["retired"] == true,
@@ -464,7 +465,7 @@ impl Step {
                 _ => StepStatus::Completed,
             },
             attempts: value["attempts"].as_u64().unwrap_or(1),
-            detail: string(value, "detail"),
+            detail: own(value, "detail"),
             thread: ThreadPlace::read(value),
             result: value["result"].clone(),
             said: string(value, "said"),
@@ -518,6 +519,12 @@ fn questions(value: &Value) -> Vec<Arc<Question>> {
 
 fn string(value: &Value, key: &str) -> Option<String> {
     value[key].as_str().map(str::to_owned)
+}
+
+/// The server's own words.
+fn own(value: &Value, key: &str) -> Option<String> {
+    let text = value[key].as_str()?;
+    Some(own_words::said(text).into_owned())
 }
 
 fn strings(value: &Value) -> Vec<String> {

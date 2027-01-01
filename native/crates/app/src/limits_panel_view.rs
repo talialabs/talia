@@ -6,13 +6,13 @@ use talia_native_client::limits::{self, Window};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::Choice;
 use talia_native_client::usage::pools::panel::{Account, Report};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::notices_over_view::Said;
 use crate::pane_view::way_back;
 use crate::pill_view::once_still;
+use crate::pressed_words;
 use crate::sign_in_view::redacted;
 use crate::usage_limits_view::{layer, manage, pace_icon, pace_words, provider, share};
 use crate::{icons, usage_chart};
@@ -177,9 +177,7 @@ impl<'a> Shown<'a> {
             .items_center()
             .child(self.small(one.summary.as_str()).grow(1.0))
             .child(
-                Button::new(one.action)
-                    .variant(Variant::Outline)
-                    .size(Size::Xs)
+                pressed_words::act(one.action)
                     .build(self.look.paint())
                     .on_press(once_still(move |app: &mut App, _| {
                         crate::limits::open_limits(app);
@@ -283,6 +281,7 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<Said> {
         .role("button")
         .focusable(true)
         .label("Dismiss usage limits")
+        .help("Dismiss usage limits")
         .size(22.0, 22.0)
         .radius(6.0)
         .center()

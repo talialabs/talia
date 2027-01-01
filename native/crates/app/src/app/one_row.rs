@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use rune::Tx;
+use rune::{PointerButton, PointerEvent, Tx};
 use talia_native_client::Store;
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Joins, Layout, Opened, Pane, Picked, Tab, Target, ThreadRef,
@@ -44,6 +44,8 @@ struct Inner {
     /// follow it.
     pressed: Cell<bool>,
     follows: Cell<bool>,
+    /// The mouse's button is held down ([`Row::holds`]).
+    held: Cell<bool>,
     came: RefCell<Came>,
     drawn: Drawn,
 }
@@ -101,9 +103,35 @@ impl Row {
         result
     }
 
+    /// The mouse's button went down or was let go. True when the side panel waited for that.
+    fn holds(&self, held: bool) -> bool {
+        self.0.held.set(held);
+        !held && self.0.follows.get()
+    }
+
+    /// The side panel is still to follow, and the press that it is to follow is not over.
+    fn waits(&self) -> bool {
+        self.0.follows.get() && self.0.held.get()
+    }
+
     fn put(&self, opened: Opened) {
         self.0.opened.replace(opened);
         self.0.count.set(self.0.count.get() + 1);
+    }
+
+    /// The ids of all tabs, panes and columns.
+    pub(super) fn ids(&self) -> HashSet<String> {
+        let opened = self.0.opened.borrow();
+        let all = opened.layout.iter().flat_map(|one| &one.workspaces);
+        let mut ids = HashSet::new();
+        for column in all.flat_map(|one| &one.columns) {
+            ids.insert(column.id.clone());
+            for pane in &column.panes {
+                ids.insert(pane.id.clone());
+                ids.extend(pane.tabs.iter().map(|tab| tab.id.clone()));
+            }
+        }
+        ids
     }
 
     /// The servers of the shown tabs, that of the one with the keyboard first.
@@ -236,7 +264,7 @@ impl Main {
 
 impl Main {
     pub(super) fn holds_panel(&self) -> bool {
-        self.tabs.row.0.pressed.get()
+        self.tabs.row.0.pressed.get() || self.tabs.row.waits()
     }
 
     /// The press is over: the side panel follows to the thread that was gone to.
@@ -697,19 +725,44 @@ impl Main {
     }
 }
 
-/// The end of a press is looked for ([`Main::follow_press`]).
+/// A press is over, or has changed what is in front: the side panel may follow
+/// ([`Main::follow_press`]).
 pub(super) const PRESSED: rune::WakeKey = rune::WakeKey::new(271);
+
+impl App {
+    /// The mouse's button went down in the window. A finger does not count: nothing says when it is
+    /// lifted.
+    pub(crate) fn button_down(&self, button: PointerButton, at: &PointerEvent) {
+        if let Some(main) = self.main()
+            && button == PointerButton::Primary
+            && !at.touch()
+        {
+            main.tabs.row.holds(true);
+        }
+    }
+
+    /// Where the pointer is. Rune tells it once more when the button is let go, which it tells in no
+    /// other way; not when that is outside the window, where the next move inside tells it.
+    pub(crate) fn pointer_at(&mut self, at: &PointerEvent, tx: &mut Tx) {
+        self.presses.moved([at.window_x, at.window_y]);
+        if !at.pressing {
+            self.button_up(tx);
+        }
+    }
+
+    pub(crate) fn button_up(&self, tx: &mut Tx) {
+        if self.main().is_some_and(|main| main.tabs.row.holds(false)) {
+            tx.wake_at_unix_key(PRESSED, self.time());
+        }
+    }
+}
 
 /// The keyboard goes to what is in front now, after a server without it was given it by something
 /// that a person did on another one.
 pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
-    let waits = app.main().is_some_and(|main| main.tabs.row.0.follows.get());
-    let followed = if waits && tx.pressing() {
-        tx.wake_at_unix_key(PRESSED, app.time() + 40);
-        false
-    } else {
-        waits && app.main_mut().is_some_and(Main::follow_press)
-    };
+    let followed = { app.main_mut() }
+        .filter(|main| !main.tabs.row.waits())
+        .is_some_and(Main::follow_press);
     let went = app.settle_tabs() | followed;
     let mut passes = false;
     let shown = match &app.screen {

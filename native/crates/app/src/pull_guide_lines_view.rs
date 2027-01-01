@@ -8,15 +8,15 @@ use rune::{El, Key, KeyEvent, Tx, col, el, icon, memo, row, text};
 use rune_kit::TextArea;
 use rune_kit::diff::{Annotation, DiffSelectPhase, DiffState, DiffView, LineRange};
 use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, PaneId};
 use crate::diff_comments::send_keys;
-use crate::diff_stat::grouped;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::diff_stat;
+use crate::look::{Look, SMALL, TINY};
 use crate::prose::Prose as _;
 use crate::{broadcast_view, comment_help_view, icons, pane_view};
 
@@ -53,13 +53,10 @@ fn said(words: impl Into<String>, color: rune::Color) -> El {
 }
 
 /// "Open in Code": the excerpt's file on the Code tab.
-fn open(key: String, words: El, label: String, path: &str) -> El {
+fn open(key: String, button: El, path: &str) -> El {
     let path = path.to_owned();
-    words
+    button
         .key(key)
-        .role("button")
-        .focusable(true)
-        .label(label)
         .on_press(move |app: &mut App| act(app, |main| main.open_pull_path(&path)))
 }
 
@@ -93,12 +90,14 @@ pub(crate) fn excerpt(
         drawn.shown, drawn.total
     );
     let name = excerpt.path.rsplit('/').next().unwrap_or(&excerpt.path);
-    let arrow = row()
-        .size(22.0, 22.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::ARROW_UP_RIGHT, 13.0).color(look.muted));
+    let arrow = IconButton::new(
+        &icons::ARROW_UP_RIGHT,
+        format!("Open {} in Code", excerpt.path),
+    )
+    .size(Square::Xs)
+    .variant(Variant::GhostMuted)
+    .icon_size(13.0)
+    .build(look.paint());
     let header = row()
         .key("pull-excerpt-head")
         .px(8.0)
@@ -115,12 +114,7 @@ pub(crate) fn excerpt(
         )
         .child(el().grow(1.0))
         .child(text(showing).font(TINY).color(look.muted))
-        .child(open(
-            button,
-            arrow,
-            format!("Open {} in Code", excerpt.path),
-            &excerpt.path,
-        ));
+        .child(open(button, arrow, &excerpt.path));
     let notes: Vec<(String, u64, String)> = { stop.notes.iter().enumerate() }
         .filter(|(_, note)| note.path == excerpt.path)
         .map(|(index, note)| (pull_guide::marker(index), note.line, note.title.clone()))
@@ -268,19 +262,9 @@ pub(crate) fn file(
             .min_w(0.0),
         _ => el().grow(1.0),
     };
-    let stat = main.guide_file_stat(&of).filter(|stat| *stat != (0, 0));
-    let stat = stat.map(|(added, removed)| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        let many = |count: usize| grouped(u64::try_from(count).unwrap_or(u64::MAX));
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", many(added)), look.added))
-            .child(count(format!("-{}", many(removed)), look.removed))
+    let stat = main.guide_file_stat(&of).and_then(|(added, removed)| {
+        let many = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+        diff_stat::any_lines(look, many(added), many(removed))
     });
     let toggled = of.clone();
     let head = row()
@@ -349,17 +333,15 @@ fn missing(look: &Look, main: &Main, excerpt: &Excerpt, button: String) -> El {
             "{} lines {}-{} are not in the loaded diff.",
             excerpt.path, excerpt.start, excerpt.end
         );
-        let link = row()
-            .px(8.0)
-            .py(3.0)
-            .radius(6.0)
-            .hover_fill(look.hover)
-            .child(text("Open in Code").font(TINY_MEDIUM).color(look.title));
+        let link = Button::new("Open in Code")
+            .size(Size::Xs)
+            .variant(Variant::Outline)
+            .build(look.paint());
         return row()
             .gap(8.0)
             .items_center()
             .child(said(words, look.muted).grow(1.0).min_w(0.0))
-            .child(open(button, link, "Open in Code".to_owned(), &excerpt.path));
+            .child(open(button, link, &excerpt.path));
     }
     said(format!("Loading {}...", excerpt.path), look.muted)
 }

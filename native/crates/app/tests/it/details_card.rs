@@ -15,9 +15,13 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
-use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_client::send::Outgoing;
+use talia_native_client::{Action, Event, News, Refusal, Store, View};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
+use crate::send_flow::{
+    LAUNCH, MADE, Start, WORDS, answer, asked, list_has_it, thread_is_read, time_goes_on,
+};
 use crate::server::{now, until};
 use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
@@ -100,6 +104,49 @@ fn the_contexts_parts_are_listed_and_put_away() {
     assert!(!has(&runtime, "Messages: 42,500"), "{:?}", names(&runtime));
     press(&mut runtime, "context-parts");
     assert!(has(&runtime, "Messages: 42,500"), "{:?}", names(&runtime));
+}
+
+/// The line of the context stands from the key that starts a thread, and not only once the thread is
+/// read: what is below it makes no room for it then.
+#[test]
+fn the_contexts_line_has_its_place_from_the_key_on() {
+    let line = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| !one.exiting && one.key.as_deref() == Some("context-parts"))
+    };
+    let start = Start::default();
+    let mut runtime = start.written();
+    assert!(line(&runtime).is_none(), "nothing was started");
+    start.send(&mut runtime);
+    let first = line(&runtime).expect("from the key on");
+    assert_eq!(first.accessible_name.as_deref(), Some("Context"));
+    assert_ne!(first.role, "button", "nothing to open yet");
+    let stands = |runtime: &mut Runtime<App>, what: &str| {
+        for frame in 0..12 {
+            time_goes_on(runtime);
+            runtime.frame(FRAME);
+            let now = line(runtime).unwrap_or_else(|| panic!("{what}, frame {frame}: gone"));
+            let same = (now.rect[1] - first.rect[1]).abs() < 0.5
+                && (now.rect[3] - first.rect[3]).abs() < 0.5;
+            assert!(same, "{what}, frame {frame}: {:?}", now.rect);
+        }
+    };
+    stands(&mut runtime, "on its way");
+    let (_, launch) = asked(&runtime, LAUNCH).expect("a launch");
+    let id = launch.payload["initialMessage"]["messageId"].as_str();
+    let message = Outgoing {
+        id: id.expect("its id").to_owned(),
+        text: WORDS.to_owned(),
+        ..Outgoing::default()
+    };
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
+    stands(&mut runtime, "the server has it");
+    list_has_it(&mut runtime, None);
+    stands(&mut runtime, "the list has it");
+    thread_is_read(&mut runtime, &message);
+    stands(&mut runtime, "it is read");
+    let read = line(&runtime).and_then(|one| one.accessible_name);
+    assert!(read.is_some_and(|name| name.starts_with("Context: ")));
 }
 
 #[test]
@@ -772,6 +819,37 @@ fn the_branch_and_changes_rows_stand_before_git_has_answered() {
     );
 }
 
+/// A thread whose folder was seen before comes with the lines it had, and not without any until the
+/// server has told them again.
+#[test]
+fn the_changed_lines_of_a_folder_stay_until_others_are_told() {
+    let mut runtime = scene("details-calm");
+    let lines = "Changes vs main: 42 additions, 7 deletions";
+    assert!(has(&runtime, lines), "{:?}", names(&runtime));
+    let told = |runtime: &mut Runtime<App>, change: fn(&mut View)| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            change(&mut view);
+            main.show_at_once(view);
+        });
+        runtime.frame(FRAME);
+    };
+    told(&mut runtime, |view| view.changes = None);
+    assert!(has(&runtime, lines), "{:?}", names(&runtime));
+    // What is done about the changes waits for the server.
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.view.changes.is_none());
+    // Another folder has none of them.
+    told(&mut runtime, |view| {
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            std::sync::Arc::make_mut(row).cwd = "/work/elsewhere".into();
+        }
+    });
+    assert!(has(&runtime, "Changes"), "{:?}", names(&runtime));
+}
+
 #[test]
 fn a_sections_rows_stand_on_the_card_under_a_heading_of_28() {
     let runtime = scene("details-servers");
@@ -1183,15 +1261,12 @@ fn a_repositorys_git_action_runs_in_its_folder_and_says_which() {
         refreshed.last().expect("asked").1,
         json!({"cwd": "/work/api"})
     );
-    press(&mut runtime, "repository:|work|api/git-menu/git-push");
+    press(&mut runtime, "git-push");
     assert_eq!(ran_in(&runtime), ["/work/api"]);
 
     // On the default branch it asks first, and says of which repository and branch.
     press(&mut runtime, web);
-    press(
-        &mut runtime,
-        "repository:|work|web/git-menu/git-commit-push",
-    );
+    press(&mut runtime, "git-commit-push");
     assert_eq!(ran_in(&runtime), ["/work/api"], "not before the answer");
     let main = runtime.state.main().expect("a screen");
     let question = main.commits.question.as_ref().expect("a question");
@@ -1213,10 +1288,7 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
         .collect();
     assert_eq!(offered, ["lantern", "quay"]);
     let asked = calls(&runtime, "workspace.listFolders").len();
-    press(
-        &mut runtime,
-        "repositories-picker/add-repository:|work|lantern",
-    );
+    press(&mut runtime, "add-repository:|work|lantern");
     assert!(runtime.find("repositories-picker").is_none());
     assert!(has(&runtime, "Repository lantern"), "{:?}", names(&runtime));
     assert_eq!(status_follows(&runtime, "/work/lantern").len(), 1);
@@ -1294,7 +1366,7 @@ fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
     assert_eq!(status_follows(&runtime, "/task/api").len(), 1);
     assert_eq!(offered(&runtime), ["lantern", "quay"]);
 
-    let lantern = "repositories-picker/add-repository:|work|lantern";
+    let lantern = "add-repository:|work|lantern";
     press(&mut runtime, lantern);
     let asked = calls(&runtime, "workspace.addTaskFolderRepository");
     assert_eq!(asked.len(), 1);
@@ -1338,10 +1410,7 @@ fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
         {"name": "quay", "path": "/work/quay", "state": "git"}]}));
     let number = number.expect("asked for");
     hear(&mut runtime, Event::Answered { number, answer });
-    press(
-        &mut runtime,
-        "repositories-picker/add-repository:|work|quay",
-    );
+    press(&mut runtime, "add-repository:|work|quay");
     let asked = calls(&runtime, "workspace.addTaskFolderRepository");
     let worktree = |name: &str| {
         json!({"repositoryPath": format!("/work/{name}"),
@@ -1461,10 +1530,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
         // Drawn where it is pressed.
         runtime.frame(FRAME);
         let path = path.display().to_string().replace('/', "|");
-        press(
-            runtime,
-            &format!("repositories-picker/add-repository:{path}"),
-        );
+        press(runtime, &format!("add-repository:{path}"));
     };
     // Refused in the server's words, and no worktree is made.
     pick(&mut runtime, "moor", &outside);
@@ -1586,7 +1652,7 @@ fn a_real_servers_tracked_repository_is_committed_alone() {
     });
     runtime.frame(FRAME);
     press(&mut runtime, &format!("{row}/repository-head"));
-    press(&mut runtime, &format!("{row}/git-menu/git-commit"));
+    press(&mut runtime, "git-commit");
     runtime.click("commit-message");
     for letter in "Light".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));

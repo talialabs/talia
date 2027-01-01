@@ -472,7 +472,8 @@ fn a_side_chat_s_approval_leaves_the_thread_s_field_alone() {
     assert_eq!(done(&runtime), ["Accept thread-aside"]);
     with_items(&mut runtime, |_| ());
     settle(&mut runtime);
-    assert_eq!(held(&runtime), None);
+    // What was pressed keeps the keyboard until its card goes.
+    assert_eq!(held(&runtime).as_deref(), Some("approve"));
 }
 
 #[test]

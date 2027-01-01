@@ -59,8 +59,9 @@ impl Worker {
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
             let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
-            // What pairing gave is worth nothing at an address for the account alone.
-            let takes_paired = !told.is_account_only(&found.origin);
+            // What pairing gave is worth nothing at an address for the account alone. Without the
+            // account nobody says whether it still is one: who answers there does, before anything is sent.
+            let takes_paired = machine.is_none() || !told.is_account_only(&found.origin);
             let direct = direct.find(|one| takes_paired && one.found.origin == found.origin);
             let learned = self.learned_at(&own, found).filter(|_| takes_paired);
             // What needs no account goes before.
@@ -150,6 +151,7 @@ impl Worker {
     /// what an attempt does.
     pub(super) fn put_in_order(&mut self, order: Vec<String>) -> bool {
         self.forget_way();
+        self.hears_press();
         if self.ways.told.order != order {
             let mut told = FoundWays::clone(&self.ways.told);
             told.order = order;
@@ -245,7 +247,7 @@ impl Worker {
         // Those that were silent stay so: another one was found, not another network. One that goes
         // and comes back begins anew.
         self.ways.forget_gone(&self.gate);
-        self.look(false);
+        self.look();
     }
 
     /// What the machine tells of the addresses that the account opens. Whether that changes anything.
@@ -255,12 +257,12 @@ impl Worker {
         let mut told = FoundWays::clone(&self.ways.told);
         let doubted = told.from_before || self.ways.direct.iter().any(|one| !one.sure);
         let changed = if !doubted {
-            told.hear(endpoints, account, opens)
+            told.hear(endpoints, account, opens, active.is_opened_by_account())
         } else if !by_account {
             // It counts for those that are in doubt over the account alone, which is tried soon.
             false
         } else if tells_any(endpoints) {
-            told.hear(endpoints, account, opens);
+            told.hear(endpoints, account, opens, true);
             told.from_before = false;
             self.check_direct(&mut told);
             true

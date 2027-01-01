@@ -15,8 +15,10 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::glance_view::machine_sign;
 use crate::handoff_view::said;
+use crate::link_level_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
+use crate::settings_page::outlined;
 
 const ADDRESS: &str = "link-address";
 const CODE: &str = "link-code";
@@ -56,7 +58,7 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
                 let from = server.to_owned();
                 Button::new("Link several…")
                     .variant(Variant::Secondary)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(move |app: &mut App| {
                         app.link_several(&from, BTreeSet::new(), false);
@@ -66,7 +68,7 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
             .child(
                 Button::new("Link a machine")
                     .variant(Variant::Default)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::ask_link))
                     .key("link-add"),
@@ -113,7 +115,7 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
     let forget = forgetting.map(|busy| {
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.ask_forget_machine(&id)))
@@ -253,7 +255,12 @@ pub(crate) fn machines(look: &Look, all: &Machines, over: &mut Vec<El>) -> El {
             act(app, |main| to_pick(main, pick));
         })
         .build(&look.kit, over);
-    labelled(look, "link-machine-row", "Machine", row().child(list))
+    labelled(
+        look,
+        "link-machine-row",
+        "Machine",
+        row().child(outlined(look, list)),
+    )
 }
 
 /// Why this app cannot make the code there now (`LinkPairingWait`).
@@ -268,7 +275,7 @@ pub(crate) fn waits(
         let id = id.to_owned();
         Button::new("Reconnect")
             .variant(Variant::Secondary)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| app.reconnect_machine(&id))
@@ -277,7 +284,7 @@ pub(crate) fn waits(
     let id = id.to_owned();
     let by_hand = Button::new("Use a pairing code instead")
         .variant(Variant::Ghost)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(busy)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| by_hand(main, &id)))
@@ -350,7 +357,7 @@ pub(crate) fn unlisted(look: &Look, why: Option<&str>) -> El {
     };
     let again = Button::new("Try again")
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::ask_links_anew))
         .key("link-lists-again");
@@ -420,26 +427,6 @@ fn form(
     } else {
         (address.autofocus(), code)
     };
-    let choices = linking::ACCESS.iter().map(|(value, name, _)| {
-        let on = *value == form.access;
-        let value: &'static str = value;
-        Button::new(*name)
-            .variant(if on {
-                Variant::Default
-            } else {
-                Variant::Secondary
-            })
-            .size(Size::Xs)
-            .disabled(form.busy)
-            .build(look.paint())
-            .on_press(move |app: &mut App| act(app, |main| main.pick_link_access(value)))
-            .key(format!("link-access:{value}"))
-            .checked(on)
-    });
-    let meaning = linking::ACCESS
-        .iter()
-        .find(|(value, ..)| *value == form.access)
-        .map_or("", |one| one.2);
     let from = form.from.as_deref();
     // On the map nothing else on the window says who links and to whom.
     let title = match (from, form.to()) {
@@ -493,14 +480,14 @@ fn form(
     });
     let send = Button::new(if form.busy { "Linking…" } else { "Link" })
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(!shown.ready)
         .build(look.paint())
         .on_press(send)
         .key("link-send");
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(form.busy)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link))
@@ -518,6 +505,20 @@ fn form(
         pick: Main::pick_link,
     };
     let machines = (!shown.choices.is_empty()).then(|| machines(look, &all, &mut *over_all));
+    let asks = format!("What {whose} may do {there}");
+    let leveling = form.leveling;
+    let level = link_level_view::list("link-access", form.access, false, look)
+        .label(&asks)
+        .open(leveling)
+        .disabled(form.busy)
+        .on_toggle(move |app: &mut App| act(app, |main| main.list_link_access(!leveling)))
+        .on_close(|app: &mut App| act(app, |main| main.list_link_access(false)))
+        .on_choose(|app: &mut App, id, _: &mut Tx| {
+            if let Some(level) = link_level_view::level(id) {
+                act(app, |main| main.pick_link_access(level));
+            }
+        })
+        .build(&look.kit, over_all);
     let address = shown
         .address
         .then(|| labelled(look, "link-address-row", "Address", address));
@@ -567,17 +568,11 @@ fn form(
         .children(code)
         .child(
             col()
-                .key("link-access")
+                .key("link-access-row")
                 .gap(4.0)
-                .child(
-                    text(format!("What {whose} may do {there}"))
-                        .font(TINY)
-                        .color(look.muted)
-                        .wrap(),
-                )
-                .child(row().gap(6.0).flex_wrap().children(choices))
-                .child(said(meaning, look.muted))
-                .child(said(linking::ACCESS_LIMIT, look.muted)),
+                .child(text(asks).font(TINY).color(look.muted).wrap())
+                .child(row().child(link_level_view::button(look, level)))
+                .child(said(link_level_view::meaning(form.access), look.muted)),
         )
         .child(
             row()
@@ -604,7 +599,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
         });
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::keep_link))
         .key("link-keep")
@@ -613,7 +608,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
     let id = question.environment_id.clone();
     let yes = Button::new("Forget")
         .variant(Variant::DestructiveOutline)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());

@@ -13,6 +13,7 @@ use talia_native_client::appearance::{
 use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS};
 use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
@@ -22,7 +23,7 @@ use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::motion_preview;
 use crate::preferences_view::{marked, section};
 use crate::row_layout_view;
-use crate::settings_page::{card, heading, setting, switch};
+use crate::settings_page::{group, outlined, setting, switch};
 use crate::style_view;
 use crate::themes_view;
 
@@ -61,19 +62,18 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut
         rows.insert(1, marked(look, main, "hide-window-controls", row));
     }
     let interface = section(look, main, layer, "appearance", "Interface", rows);
-    let motion = col()
-        .key("appearance-motion")
-        .gap(10.0)
-        .child(heading(look, "Motion"))
-        .child(card(
+    let motion = group(
+        look,
+        "Motion",
+        vec![marked(
             look,
-            vec![marked(
-                look,
-                main,
-                "panel-animations",
-                panel_animations(look, main),
-            )],
-        ));
+            main,
+            "panel-animations",
+            panel_animations(look, main),
+        )],
+    )
+    .build(look.paint())
+    .key("appearance-motion");
     // A search can lead to a font that only shows with fonts of their own.
     let apart = appearance::separate(main.device())
         || matches!(main.marked_setting(), Some("prompt-font" | "terminal-font"));
@@ -101,14 +101,12 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut
             fonts.push(marked(look, main, "font-smoothing", row));
         }
     }
-    let typography = col()
-        .key("appearance-typography")
-        .gap(10.0)
-        .child(heading(look, "Typography"))
-        .child(card(look, fonts));
+    let typography = group(look, "Typography", fonts)
+        .build(look.paint())
+        .key("appearance-typography");
     col()
         .key("appearance-more")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(marked(
             look,
             main,
@@ -302,7 +300,7 @@ fn select(
     if let Some(words) = words {
         select = select.current_label(Some(words));
     }
-    select.build(&look.kit, layer)
+    outlined(look, select.build(&look.kit, layer))
 }
 
 fn width_name(width: Width) -> &'static str {

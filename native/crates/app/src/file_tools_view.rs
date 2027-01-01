@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use rune::{
-    Cursor, El, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row,
+    Cursor, El, Icon, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, row,
     text,
 };
 use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
@@ -11,7 +11,8 @@ use talia_native_client::file_tools::diff::{Difference, Row, Side};
 use talia_native_client::file_tools::notebook::MAX_BYTES;
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, Viewer, markdown};
-use talia_native_parts::button::Variant;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Question;
 
 use crate::app::browse::file::Find;
@@ -25,9 +26,11 @@ use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
+use crate::media;
 use crate::tables;
 use crate::{
-    browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
+    browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, pressed_words,
+    tab_player_view,
 };
 
 mod archive;
@@ -42,15 +45,13 @@ mod table;
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
-const SCROLL: &str = "file-editor";
-/// Where that is in its pane.
-pub const SCROLL_PATH: &str = "panel/file-preview/edited/file-editor";
+pub const SCROLL: &str = "file-editor";
 /// The letters of a line of a difference that are drawn.
 const DRAWN: usize = 2_000;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
-pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
+pub fn head(look: &Look, main: &Main, path: &str) -> Option<El> {
     let (rendered, words, labels) = match file_tools::form(path) {
         Form::Markdown => (
             main.renders_markdown(path),
@@ -72,9 +73,9 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             "Preview",
             ["Show notebook preview", "Show notebook source"],
         ),
-        Form::Picture | Form::Text => return Vec::new(),
+        Form::Picture | Form::Text => return None,
     };
-    vec![views(look, path, rendered, words, labels)]
+    Some(views(look, path, rendered, words, labels))
 }
 
 /// The two ways of looking at a file, one of which is on.
@@ -85,39 +86,24 @@ fn views(
     name: &'static str,
     labels: [&'static str; 2],
 ) -> El {
-    let choice = |id: &'static str, words: &'static str, label: &'static str, on: bool| {
-        let path = path.to_owned();
-        let one = row()
-            .key(id)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .checked(on)
-            .h(22.0)
-            .px(8.0)
-            .radius(6.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
+    let [show, source] = labels;
+    let choices = [
+        ("view-rendered", name, show, true),
+        ("view-source", "Source", source, false),
+    ];
+    // The name of the file is beside them.
+    Segmented::new("file-view", "File view")
+        .snug()
+        .choices(choices.map(|(key, words, label, to)| {
+            let path = path.to_owned();
+            let one = Choice::new(key, words, rendered == to).label(label);
+            one.on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.set_rendered(&path, id == "view-rendered");
+                    main.set_rendered(&path, to);
                 }
             })
-            .child(
-                text(words)
-                    .font(TINY)
-                    .color(if on { look.text } else { look.muted }),
-            );
-        if on { one.fill(look.hover) } else { one }
-    };
-    let [show, source] = labels;
-    row()
-        .key("file-view")
-        .role("group")
-        .label("File view")
-        .gap(2.0)
-        .child(choice("view-rendered", name, show, rendered))
-        .child(choice("view-source", "Source", source, !rendered))
+        }))
+        .build(look.paint())
 }
 
 /// The file `name` of `key` in the viewer that shows such a file: a folder and a path in it, or a
@@ -380,7 +366,9 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing, dark: bool) -
     }
     let field = field.build(&look.kit).data(broadcast_view::Mask::Written);
     let wide = main.pane_key();
-    let room = col().key(SCROLL).grow(1.0).min_h(0.0).on_layout_tx(
+    // Named with its pane, by which it is scrolled.
+    let scroller = pane_view::way_back(main, SCROLL);
+    let room = col().key(scroller).grow(1.0).min_h(0.0).on_layout_tx(
         move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
             if !{ app.main_mut() }.is_some_and(|main| main.measured(&wide, width)) {
                 tx.live_only();
@@ -508,23 +496,14 @@ fn question(look: &Look, path: &str, found: &Disk, between: Option<&Difference>)
     };
     let button = |id: &'static str, words: &'static str, act: fn(&mut Main, &str)| {
         let path = path.to_owned();
-        row()
+        pressed_words::act(words)
+            .build(look.paint())
             .key(id)
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .h(24.0)
-            .px(10.0)
-            .radius(6.0)
-            .items_center()
-            .fill(look.strip)
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     act(main, &path);
                 }
             })
-            .child(text(words).font(TINY).color(look.text))
     };
     let legend = between.map(|_| {
         text("\u{2212} the file on disk, + yours")
@@ -552,11 +531,9 @@ fn question(look: &Look, path: &str, found: &Disk, between: Option<&Difference>)
 }
 
 fn said(look: &Look, words: &str) -> El {
-    col()
-        .grow(1.0)
-        .center()
-        .px(16.0)
-        .child(text(words).font(SMALL).color(look.muted).wrap())
+    col().grow(1.0).center().px(16.0).child(media::stands(
+        text(words).font(SMALL).color(look.muted).wrap(),
+    ))
 }
 
 fn picture(look: &Look, main: &Main, path: &str) -> El {
@@ -582,36 +559,39 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
     )]
     let (width, height, percent) = (width as u64, height as u64, (scale * 100.0).round() as u64);
     let size = format!("{} \u{d7} {}", grouped(width), grouped(height));
+    let does = |button: El, id: &'static str, disabled: bool, act: fn(&mut Main, &str)| {
+        let (of, button) = (path.to_owned(), button.key(id));
+        if disabled {
+            return button;
+        }
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                act(main, &of);
+            }
+        })
+    };
     let button = |id: &'static str,
                   label: &'static str,
-                  sign: El,
+                  sign: &'static Icon,
                   on: bool,
                   disabled: bool,
                   act: fn(&mut Main, &str)| {
-        let of = path.to_owned();
-        let one = el()
-            .key(id)
-            .role("button")
-            .label(label)
-            .checked(on)
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .child(sign);
-        if disabled {
-            return one.aria_disabled(true).opacity(0.4);
-        }
-        let one = if on { one.fill(look.hover) } else { one };
-        one.focusable(true)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    act(main, &of);
-                }
-            })
+        let button = IconButton::new(sign, label)
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .on(on)
+            .disabled(disabled)
+            .build(look.paint());
+        does(button.checked(on), id, disabled, act)
     };
-    let sign = |of| icon(of, 14.0).color(look.muted);
-    let actual = text("1:1").font(TINY).color(look.muted);
+    let whole = shown.zoom == Some(1.0);
+    let actual = Button::new("1:1")
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .on(whole)
+        .build(look.paint())
+        .label("Actual image size")
+        .checked(whole);
     row()
         .key("zoom")
         .h(36.0)
@@ -622,7 +602,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
         .child(button(
             "zoom-out",
             "Zoom out",
-            sign(&icons::MINUS),
+            &icons::MINUS,
             false,
             scale <= MIN_ZOOM,
             |main, of| main.zoom_picture(of, 1.0 / 1.25),
@@ -636,7 +616,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
         .child(button(
             "zoom-in",
             "Zoom in",
-            sign(&icons::PLUS),
+            &icons::PLUS,
             false,
             scale >= MAX_ZOOM,
             |main, of| main.zoom_picture(of, 1.25),
@@ -644,19 +624,14 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
         .child(button(
             "zoom-fit",
             "Fit image",
-            sign(&icons::SCAN),
+            &icons::SCAN,
             shown.zoom.is_none(),
             false,
             |main, of| main.set_picture_zoom(of, None),
         ))
-        .child(button(
-            "zoom-actual",
-            "Actual image size",
-            actual,
-            shown.zoom == Some(1.0),
-            false,
-            |main, of| main.set_picture_zoom(of, Some(1.0)),
-        ))
+        .child(does(actual, "zoom-actual", false, |main, of| {
+            main.set_picture_zoom(of, Some(1.0))
+        }))
 }
 
 /// The picture in the middle of a room that scrolls both ways when it is larger. A press on it
@@ -679,7 +654,7 @@ fn drawn(path: &str, shown: &Shown) -> El {
                 main.open_file_picture(&opened);
             }
         });
-    col()
+    media::stands(col())
         .key(AREA)
         .grow(1.0)
         .min_h(0.0)
@@ -755,6 +730,7 @@ fn rendered(
         text("The file is large. Only its beginning is shown.")
             .font(TINY)
             .color(look.muted)
+            .wrap()
     });
     col()
         .key("rendered")

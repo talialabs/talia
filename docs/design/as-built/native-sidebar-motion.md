@@ -11,10 +11,10 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | | Web app | App |
 | --- | --- | --- |
 | Length, curve | 150 ms `ease-out` | = |
-| A row leaves | fades until 40 % of the way, in its place: two pictures at 60 Hz | ~ gone at once: Rune cuts it off with its room (`fold_glide`) |
+| A row leaves | fades until 40 % of the way, in its place: two pictures at 60 Hz | ~ gone at once: its room is, and Rune cuts what leaves off with it until it has faded (`clip_shut_exits_cold`; `StreamEdge::clip` is not asked there) |
 | A row comes | is seen from 60 % on, comes with the row above it, or drops in by 40 at most | = |
 | It would cross others, or go to or from Working | fades out and in | = ; in the short list to and from Snoozed and Settled, to Working where it crosses |
-| It would go further than 1.5 of its height | redesign: fades out and in; pin and `refurnish`: slides | ours: slides in the short list and after a press, fades in the cards on a server's news. With the redesign's rule all below a group that folds is gone for 0.05 s |
+| It would go further than 1.5 of its height | redesign: fades out and in; pin and `refurnish`: slides | ours: slides in the short list and after a press, fades in the cards on a server's news, there by the height of a card also for lower rows, or all would fade where a heading and a row come above. With the redesign's rule all below a group that folds is gone for 0.05 s |
 | More than 40 rows would fade | lands at once | = |
 | A second change on the way | goes on from what is left of the way | = |
 | A list scrolled down | the first row in sight stays | = |
@@ -70,7 +70,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | Title that is being written anew | a light runs over it, 2.2 s in 30 steps | = (`title_light.rs`); it rests out of sight and while another app is in front, and goes out 3 minutes after the title was asked for, when a server has given it up (the web app's goes on). Not by `loop_times`: Rune ends those whenever something lands at once, as when a thread is opened. Each step draws the whole window, not the title alone: Rune does that only for words that are not cut off |
 | Offer to undo | fades in 200 ms `ease-out` | = |
 | Chevron | turns in 150 ms | = |
-| Hide the list | the length of "Panel animations", 150 ms `ease-out` | = |
+| Hide the list | the length of "Panel animations", 150 ms `ease-out` in the redesign, none as released | none until a time is chosen |
 | Width | follows the pointer; a double click resets it | = |
 
 ## The gaps, in the order they are taken

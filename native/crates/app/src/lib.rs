@@ -184,7 +184,9 @@ mod layout_page_view;
 mod left;
 pub mod limits;
 mod limits_panel_view;
+mod line_stays;
 mod link_card;
+mod link_level_view;
 mod link_menu_view;
 mod link_scenes;
 mod link_several_view;
@@ -193,6 +195,8 @@ mod linked_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;
+mod list_page_view;
+mod list_row_view;
 pub mod live_html_view;
 mod logo;
 pub mod look;
@@ -260,6 +264,7 @@ pub mod player_scenes;
 mod player_view;
 mod preferences_scenes;
 mod preferences_view;
+mod pressed_words;
 mod pressure_view;
 pub mod printed;
 mod project_icons_scenes;
@@ -593,7 +598,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_ime(devices_view::composed)
+    .on_ime(keyboard_view::composed)
     .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
@@ -985,8 +990,11 @@ fn over_the_panes(
     over.extend(rewind_view::overlay(look, main));
     over.extend(saved_views_view::dialog::<IssueViews>(look, main));
     over.extend(saved_views_view::dialog::<PullViews>(look, main));
+    over.extend(saved_views_view::question::<IssueViews>(look, main));
+    over.extend(saved_views_view::question::<PullViews>(look, main));
+    over.extend(ways_view::question(look, main, app.now));
     over.extend(issue_links_view::picker(app, main, dark));
-    over.extend(workflows_view::dialogs(look, main, window));
+    over.extend(workflows_view::dialogs(look, main));
     over.extend(thread_pulls_view::dialog(app, main, dark));
     over.extend(pull_edit_view::overlay(look, main).into_iter().flatten());
     over.extend(pull_checks_view::overlay(look, main).into_iter().flatten());
@@ -1006,12 +1014,14 @@ fn hears_every_press() -> El {
     el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
-        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+        .on_any_press(|app: &mut App, button, at, tx: &mut Tx| {
             let place = [at.window_x, at.window_y];
+            app.button_down(button, &at);
             app.hand_line_over(tx);
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
             app.rename_next = None;
+            app.ssh_is_left_behind();
             keys::notes_control(place, tx);
         })
 }
@@ -1032,6 +1042,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.titlebar_height(44.0 * zoom.max(1.0));
     // Return presses the button that has the keyboard, as Space does and as in a web page.
     cx.press_on_return();
+    // Nor after a question of `ssh` has gone: the rest of a password would press it.
+    if app.ssh.keeps_strays() {
+        cx.no_focus_rescue();
+    }
     clips::can_show(cx.renderer_kind().is_gpu());
     clips::scale(cx.env().scale);
     let system_dark = cx.system_dark();
@@ -1060,7 +1074,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             return col()
                 // Those requests scroll with the page, under a pointer that rests.
                 .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                    app.presses.moved([at.window_x, at.window_y]);
+                    app.pointer_at(&at, tx);
                     tx.live_only();
                 })
                 .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
@@ -1072,10 +1086,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .child(page)
                 // Else the last press on a server's screen would go on to count here.
                 .child(hears_every_press())
+                .children(environments::removing(app, look))
                 .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
-                .children(workflows_view::parting(app, look, cx.window_size()))
+                .children(workflows_view::parting(app, look))
                 .children(ssh_view::question(app, look, cx.window_size()))
+                .children(ssh_view::strays(app))
                 .children(quit);
         }
         Screen::Main(main) => main,
@@ -1118,11 +1134,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                app.presses.moved([at.window_x, at.window_y]);
+                app.pointer_at(&at, tx);
                 tx.live_only();
             })
             .child(hears_every_press())
-            .children(connect_setup_view::dialog(app, dark, cx.window_size()))
+            .children(connect_setup_view::dialog(app, dark))
             .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
                 app.window_focus(focused);
                 tx.wake_at_unix_key(terminal_view::WAKE, app.time());
@@ -1131,7 +1147,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             .children(dictation_view::away(app.look(dark), main))
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
-            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(workflows_view::parting(app, look))
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
@@ -1143,6 +1159,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // The pane in the window's corner.
     let corner = columns.last().and_then(|column| column.panes.first());
     let corner = corner.map(|(pane, _)| pane.clone());
+    let start = columns.first().and_then(|column| column.panes.first());
+    let start = start.map(|(pane, _)| pane.clone());
+    let low = sidebar::is_low(main, width);
     // The card stands beside its conversation, above a terminal that is under it. Side by side,
     // or in a narrow window, it opens over them and the message field has the branch. It is that
     // of the server with the keyboard, and its button is in the window's corner.
@@ -1162,6 +1181,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             0.0
         };
         each.corner_room.set(room);
+        let has_start = matches!(&start, Some(Shown::Open(of, ..)) if *of == server);
+        each.rail_room.set(if low && has_start {
+            sidebar::low_end(main) - sidebar::LOW_EDGE
+        } else {
+            0.0
+        });
     }
     let beside = talk.filter(|_| inline && !hidden);
     let details = beside.is_some();
@@ -1253,10 +1278,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
-    thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
+    thread_groups_view::dialog(app, main, dark, cx.window_size(), &mut questions);
     questions.extend(everything_view::window(app, dark));
-    questions.extend(connect_setup_view::dialog(app, dark, cx.window_size()));
+    questions.extend(connect_setup_view::dialog(app, dark));
     questions.extend(connect_requests_view::question(app, dark));
+    questions.extend(environments::removing(app, look));
+    questions.extend(environments::switching_off(app, look));
+    questions.extend(routes_view::removing(app, look));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let removing = subject
@@ -1295,7 +1323,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            app.presses.moved([at.window_x, at.window_y]);
+            app.pointer_at(&at, tx);
             let list = app
                 .low_limit_room
                 .pointed(at.window_x, at.pressing, app.time());
@@ -1305,8 +1333,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
-            if !focused && let Some(main) = app.main_mut() {
-                main.leave_selection();
+            if !focused {
+                app.button_up(tx);
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
             }
             tx.wake_at_unix_key(terminal_view::WAKE, app.time());
         })
@@ -1328,6 +1359,14 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             corner_view::buttons(look, main, width, expanded)
                 .map(|buttons| app.page_turns.panes(under(buttons))),
         )
+        // There without it too: it renames nothing when it comes and goes. With a key, or its own
+        // name went by what stands before it, and it counted as new when the card closes.
+        .child(if low {
+            let rail = sidebar::low(main, app.look(app.chrome_dark(dark)));
+            if covered { rail.inert() } else { rail }
+        } else {
+            el().key("sidebar-shown").absolute(0.0, 0.0).size(0.0, 0.0)
+        })
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())
@@ -1345,7 +1384,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // It is no thread's: it stays where the settings come, over them.
         .children(add_project::overlay(app, look, main))
         // Its key works on the usage page too.
-        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
+        .children(shortcut_sheet_view::dialog(look, main))
         // Wider than the list it belongs to, which stays in use beside these two.
         .children(
             pressure_view::overlays(app, main, dark)
@@ -1357,6 +1396,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // Wider than the list it belongs to, which stays in use beside the settings.
         .children(
             find_view::scope_menu(app, main, dark)
+                .into_iter()
                 .filter(|_| !settings_page::covers_threads(main, width)),
         )
         // Over the settings: a project is added to another machine from its page there.
@@ -1364,7 +1404,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(removing)
         .children(browse_view::overlay(app, main, dark).filter(|_| !covered))
         .children(palette_view::overlay(app, main, dark))
-        .children(workflows_view::parting(app, look, cx.window_size()))
+        .children(workflows_view::parting(app, look))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
@@ -1382,9 +1422,15 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             app.main()
                 .and_then(|main| theme_collections::removing(app, main, dark)),
         )
+        .children(
+            app.main()
+                .and_then(|main| themes_view::removing(app, main, dark)),
+        )
         .children(notices_view::all(app, main, dark, width))
+        .child(notices_view::hears_dialogs())
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
+        .children(ssh_view::strays(app))
         // Over every page: the microphone is never open without a way to see and stop it.
         .children(
             app.main()

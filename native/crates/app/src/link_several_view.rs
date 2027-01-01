@@ -2,22 +2,24 @@
 //! in which direction and with what access. Its "Link" links what was on the screen, see
 //! `app/link_several.rs`.
 
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use talia_native_client::link_batch::{Blocked, Links};
 use talia_native_client::linking;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::app::App;
 use crate::app::link_several::{Dialog, Failure, Outcome, Row};
 use crate::handoff_view::said;
+use crate::link_level_view;
 use crate::linking_view::{card, over};
 use crate::look::{Look, SMALL, TINY};
 
 fn small(look: &Look, key: &str, words: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(press)
@@ -46,13 +48,18 @@ fn machines(number: usize) -> String {
     }
 }
 
-pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
-    let open = app.link_several.dialog.as_ref()?;
+/// The dialog, and its list where that is open.
+pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Vec<El> {
+    let Some(open) = app.link_several.dialog.as_ref() else {
+        return Vec::new();
+    };
     let busy = open.busy();
     let known = app.machines.known.iter();
     let own = { known }.find(|one| one.environment_id == open.from);
     let there = app.screen_of(&open.from).map(|one| one.environment.clone());
-    let from = there.or(own.map(|one| one.label.clone()))?;
+    let Some(from) = there.or(own.map(|one| one.label.clone())) else {
+        return Vec::new();
+    };
     let rows = app.link_rows();
     let plan = app.link_plan();
     let lines = rows.iter().enumerate().map(|(at, one)| {
@@ -84,19 +91,22 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
     let sources = sources.filter(|all| all.len() > 1).map(|all| {
         let one = |id: String, label: &str| {
             let on = id == open.from;
-            let key = format!("several-from:{id}");
-            choice(look, &key, label, on, busy, move |app| {
-                app.link_several_from(&id)
-            })
+            let one = Choice::new(format!("several-from:{id}"), label, on);
+            one.on_press(move |app: &mut App| app.link_several_from(&id))
         };
         col()
             .key("several-sources")
             .gap(4.0)
             .child(title(look, "Link from"))
             .child(
-                row().gap(6.0).flex_wrap().children(
-                    all.into_iter()
-                        .map(|machine| one(machine.environment_id, &machine.label)),
+                row().child(
+                    Segmented::new("several-from", "Link from")
+                        .choices(
+                            all.into_iter()
+                                .map(|machine| one(machine.environment_id, &machine.label)),
+                        )
+                        .disabled(busy)
+                        .build(look.paint()),
                 ),
             )
     });
@@ -114,23 +124,32 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
             busy || !can_all,
             App::pick_all_for_link,
         ));
-    let choices = linking::ACCESS.iter().map(|(value, name, _)| {
-        let value: &'static str = value;
-        let key = format!("several-access:{value}");
-        choice(look, &key, name, value == open.access, busy, move |app| {
-            app.edit_link_several(|open| open.access = value);
+    // The list opens over the dialog, so it goes into the layer after it.
+    let mut over_all = Vec::new();
+    let asks = format!("What agents on {from} may do there");
+    let leveling = open.leveling;
+    let level = link_level_view::list("several-access", open.access, false, look)
+        .label(&asks)
+        .open(leveling)
+        .disabled(busy)
+        .on_toggle(move |app: &mut App| {
+            app.edit_link_several(|open| open.leveling = !leveling);
         })
-    });
-    let meaning = { linking::ACCESS.iter() }
-        .find(|(value, ..)| *value == open.access)
-        .map_or("", |one| one.2);
+        .on_close(|app: &mut App| app.edit_link_several(|open| open.leveling = false))
+        .on_choose(|app: &mut App, id, _: &mut Tx| {
+            let level = link_level_view::level(id);
+            app.edit_link_several(|open| {
+                open.leveling = false;
+                open.access = level.unwrap_or(open.access);
+            });
+        })
+        .build(&look.kit, &mut over_all);
     let access = col()
-        .key("several-access")
+        .key("several-access-row")
         .gap(4.0)
-        .child(title(look, format!("What agents on {from} may do there")))
-        .child(row().gap(6.0).flex_wrap().children(choices))
-        .child(said(meaning, look.muted))
-        .child(said(linking::ACCESS_LIMIT, look.muted));
+        .child(title(look, asks))
+        .child(row().child(link_level_view::button(look, level)))
+        .child(said(link_level_view::meaning(open.access), look.muted));
     let card = card(
         look,
         "several-dialog",
@@ -159,29 +178,9 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
     .children(back(look, open, &from, &rows))
     .children(came(look, open, &rows))
     .child(buttons(look, open, &rows, plan));
-    Some(over("several-over", card))
-}
-
-fn choice(
-    look: &Look,
-    key: &str,
-    words: &str,
-    on: bool,
-    off: bool,
-    press: impl Fn(&mut App) + 'static,
-) -> El {
-    Button::new(words)
-        .variant(if on {
-            Variant::Default
-        } else {
-            Variant::Secondary
-        })
-        .size(Size::Micro)
-        .disabled(off)
-        .build(look.paint())
-        .on_press(press)
-        .key(key.to_owned())
-        .checked(on)
+    let mut all = vec![over("several-over", card)];
+    all.extend(over_all);
+    all
 }
 
 fn linked(open: &Dialog, one: &Row) -> bool {
@@ -392,7 +391,7 @@ fn buttons(
     let ended = !open.outcomes.is_empty();
     let close = Button::new(if ended && !busy { "Done" } else { "Cancel" })
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(busy)
         .build(look.paint())
         .on_press(App::close_link_several)
@@ -408,7 +407,7 @@ fn buttons(
         let off = plan.is_none();
         Button::new(words)
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(off)
             .build(look.paint())
             // What is on the screen now, and not what there is when the press arrives.

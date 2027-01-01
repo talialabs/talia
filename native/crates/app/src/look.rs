@@ -11,6 +11,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, Spinner, TextAreaMetri
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
+use talia_native_parts::steps::{self, Inks, Step};
 use talia_native_parts::{Paint, values};
 
 use crate::app::theme_previews;
@@ -51,6 +52,9 @@ pub struct Look {
     /// Ages and other words that only say when.
     pub faint: Color,
     pub line: Color,
+    /// [`Self::line`] around what is pressed or written in and is not chosen, which a theme that is
+    /// not the app's own cannot make too faint to be seen (`themes::EDGE`).
+    pub(crate) control: Color,
     /// The line of the sidebar's edge (`--sidebar-border`).
     pub(crate) sidebar_line: Color,
     pub hover: Color,
@@ -285,7 +289,12 @@ pub(crate) fn code_line(device: &Device) -> f32 {
 /// A theme's colour as the screen shows it.
 #[must_use]
 pub fn painted(colors: &Colors, role: &str) -> Color {
-    let held = theme_color::parse(colors.get(role));
+    drawn(colors.get(role))
+}
+
+/// The same of one colour as it is written.
+fn drawn(text: &str) -> Color {
+    let held = theme_color::parse(text);
     let shares = held.map_or([0.0, 0.0, 0.0, 1.0], theme_color::painted);
     #[expect(
         clippy::cast_possible_truncation,
@@ -304,7 +313,7 @@ pub(crate) fn mixed(other: Color, color: Color, share: f32) -> Color {
 }
 
 /// The parts of the ready-made components that a theme names.
-fn dress(kit: &mut Kit, colors: &Colors, contrast: &Contrast) {
+fn dress(kit: &mut Kit, colors: &Colors, contrast: &Contrast, [control, input]: [Color; 2]) {
     let of = |role: &str| painted(colors, role);
     let words = |role: &str| contrast.words(of(role));
     let lines = |role: &str| contrast.line(of(role));
@@ -313,9 +322,10 @@ fn dress(kit: &mut Kit, colors: &Colors, contrast: &Contrast) {
     kit.c.text_faint = words("placeholder");
     kit.c.text_accent = words("accent");
     kit.c.icon_accent = of("accent");
-    kit.c.border_base = lines("border");
+    // The ring of its fields and buttons.
+    kit.c.border_base = control;
     kit.c.border_muted = lines("border");
-    kit.c.border_strong = lines("input");
+    kit.c.border_strong = input;
     kit.c.border_focus = of("focus");
     kit.c.layer_01 = of("surface");
     kit.c.layer_02 = of("surfaceRaised");
@@ -346,11 +356,21 @@ impl Look {
             words: self.text,
             muted: self.muted,
             line: self.line,
+            edge: self.control,
             hover: self.hover,
             input: self.input,
             red: self.red,
             styled: self.finishes.is_some(),
         }
+    }
+
+    /// The steps of a window that has several, of which `now` is the present one.
+    pub(crate) fn steps(&self, key: &str, now: usize, all: impl IntoIterator<Item = Step>) -> El {
+        let inks = Inks {
+            done: self.done,
+            now: self.working,
+        };
+        steps::steps(self.paint(), inks, key, now, all)
     }
 
     /// The sign that something is under way. Rune's own takes 30 steps a second.
@@ -453,6 +473,10 @@ impl Look {
                 && themes::chosen(device, mode)
                     .is_some_and(|theme| theme.id == theme_previews::CLASSIC);
             look.wear(appearance::style(device));
+            // After the style, which changes the ground of what floats.
+            let (menu, row) = talia_native_parts::menu::metrics(look.paint());
+            look.kit.metrics.menu = Some(menu);
+            look.kit.metrics.popup_row = Some(row);
             look
         })
     }
@@ -578,6 +602,19 @@ impl Look {
         let muted_words = of("mutedForeground", "#636363", "#8a8a8a");
         let muted = contrast.words(muted_words);
         let line = contrast.line(of("border", "#e2e2e2", "#2b2b2b"));
+        // A theme from elsewhere shows at least that there is a control.
+        let others = theme.filter(|colors| !themes::is_shipped(colors));
+        let seen = |role: &str, least: f64| {
+            others.map(|colors| contrast.line(drawn(&themes::seen(colors, role, least))))
+        };
+        let control = seen("border", themes::EDGE).unwrap_or(line);
+        let input = seen("input", themes::BOX).unwrap_or_else(|| {
+            contrast.line(match theme {
+                Some(colors) => painted(colors, "input"),
+                None if dark => Color::WHITE.alpha(values::INPUT_DARK),
+                None => color(values::INPUT),
+            })
+        });
         let code = of("codeBackground", "#efefef", "#1e1e1e");
         let edge = contrast.line(of("border", "#d4d4d4", "#303030"));
         // Titles stand out further and ages fade, as the web app's sheet mixes them.
@@ -617,9 +654,9 @@ impl Look {
             values::SCRIM
         });
         if let Some(colors) = theme {
-            dress(&mut kit, colors, &contrast);
+            dress(&mut kit, colors, &contrast, [control, input]);
         }
-        talia_native_parts::checkbox::dress(&mut kit, text, panel, edge);
+        talia_native_parts::checkbox::dress(&mut kit, text, panel, others.map_or(edge, |_| input));
         let code_head = of("codeBackground", "#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(22.75))
@@ -709,17 +746,14 @@ impl Look {
             code,
             code_head,
             edge,
-            input: contrast.line(match theme {
-                Some(colors) => painted(colors, "input"),
-                None if dark => Color::WHITE.alpha(values::INPUT_DARK),
-                None => color(values::INPUT),
-            }),
+            input,
             red: of("error", values::RED, values::RED_DARK),
             text,
             title: contrast.words(title),
             muted,
             faint: contrast.words(faint),
             line,
+            control,
             sidebar_line: contrast.line(of("sidebarBorder", "#0000001a", "#ffffff14")),
             hover: text.alpha(0.06),
             section: contrast.words(of("sidebarMutedForeground", "#71717a", "#a3a3a3")),

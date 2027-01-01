@@ -138,6 +138,16 @@ async fn it_says_what_is_wrong() {
     let lock = OwnerLock::acquire(&state).unwrap();
     let said = machine.run(Command::Status).await.unwrap();
     assert!(said.contains("another talia has the data folder"), "{said}");
+    // Most of the time the next one is there, and waits for the folder.
+    machine.set(
+        "job",
+        "x = {\n\tstate = running\n\truns = 5\n\tpid = 1\n\tlast exit code = 78: EX_CONFIG\n}\n",
+    );
+    let said = machine.run(Command::Status).await.unwrap();
+    assert!(
+        said.contains("or it waits for another talia that has the data folder"),
+        "{said}"
+    );
     drop(lock);
 
     machine.set("no-bus", "");

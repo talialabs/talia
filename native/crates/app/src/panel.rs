@@ -14,7 +14,7 @@ use talia_native_parts::button::{IconButton, Square, Variant};
 use crate::app::small_menu::Act;
 use crate::app::threads::{self, Draft};
 use crate::app::{App, Main};
-use crate::diff_stat::grouped;
+use crate::diff_stat::{grouped, signed};
 use crate::field::Menu;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
@@ -160,9 +160,8 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     let quiet =
         (draft.is_some() || main.branch_waits().is_some()) && git_actions::nothing_to_do(main);
     let git = main.card_shows("gitActions") && !quiet && (repository || main.offers_git_init());
-    let changes = main
-        .own_changes()
-        .filter(|changes| repository && folder.is_some_and(|thread| thread.cwd == changes.cwd));
+    let changes =
+        { folder.filter(|_| repository) }.and_then(|thread| main.shown_changes(&thread.cwd));
     let changes_row = main.card_shows("changes") && (waits || changes.is_some());
     let branch_row = main.card_shows("branch") && (waits || branch.is_some());
     let opens = git_actions::opens(main) && main.card_shows("openIn");
@@ -368,8 +367,13 @@ fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Ve
             drawn.extend(limits::section(look, app, main, now));
         }
         "context" if main.card_shows("context") => {
-            let context = main.thread().map(|thread| thread.context);
-            drawn.extend(context.map(|one| crate::details_card_view::context(look, main, one)));
+            // It stands from the moment a thread is opened or started, and not only once that is
+            // read: what is below it would make room for it then.
+            let started = main.thread_id().is_some() && main.draft_page().is_none();
+            drawn.extend(started.then(|| {
+                let said = main.thread().map(|thread| thread.context);
+                crate::details_card_view::context(look, main, said)
+            }));
         }
         "servers" if main.card_shows("servers") => {
             drawn.extend(crate::details_card_view::servers(look, main));
@@ -591,11 +595,21 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
         (changes.base.as_ref())
             .map_or_else(|| "Uncommitted".to_owned(), |base| format!("vs {base}"))
     });
-    let total = |sign: &str, lines: u64, ink: Color| {
-        let ink = if lines > 0 { ink } else { look.muted };
-        let words = format!("{sign}{}", change_total(lines));
-        text(words).font(SMALL_MEDIUM.mono()).color(ink)
-    };
+    let totals = changes.map(|changes| {
+        let counts = [changes.insertions, changes.deletions];
+        let [more, less] = signed(change_total(counts[0]), change_total(counts[1]));
+        [
+            (more, counts[0], look.added, 0.0),
+            (less, counts[1], look.removed, 8.0),
+        ]
+    });
+    let totals = totals
+        .into_iter()
+        .flatten()
+        .map(|(words, lines, ink, apart)| {
+            let ink = if lines > 0 { ink } else { look.muted };
+            text(words).font(SMALL_MEDIUM.mono()).color(ink).ml(apart)
+        });
     // What it is against and the exact counts are not drawn: they are read out, and shown on
     // resting on the row.
     let exact = changes.zip(base.as_ref()).map(|(changes, base)| {
@@ -630,8 +644,7 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
                 .ml(10.0),
         )
         .child(el().grow(1.0))
-        .children(changes.map(|changes| total("+", changes.insertions, look.added)))
-        .children(changes.map(|changes| total("-", changes.deletions, look.removed).ml(8.0)));
+        .children(totals);
     match exact {
         Some(exact) => line.help(exact),
         None => line,
@@ -670,7 +683,15 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
     // The list at the side stays in reach, as beside the web app's popover: what is pressed in it
     // acts, and the card closes.
     let side = crate::sidebar::width(main, window.0);
-    let beside = move |x: f32, y: f32| x < side && (x < window.0 - WIDTH - 4.0 || y < 46.0);
+    // The button that shows a hidden list in a narrow window counts as the list.
+    let low = if crate::sidebar::is_low(main, window.0) {
+        crate::sidebar::low_end(main)
+    } else {
+        0.0
+    };
+    let beside = move |x: f32, y: f32| {
+        x < side && (x < window.0 - WIDTH - 4.0 || y < 46.0) || x < low && y < 44.0
+    };
     let behind = el()
         .key("details-behind")
         .absolute(side, 0.0)
@@ -701,14 +722,15 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .scroll(crate::issues_view::scrolls())
         .on_escape(|app: &mut App, tx: &mut Tx| {
             let escape = KeyEvent::from(Key::Escape);
-            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`).
+            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`), then the form of
+            // an action, which hears it itself while it has the keyboard.
             if crate::choose::key(app, &escape, tx) {
                 return;
             }
             if let Some(main) = app.main_mut() {
                 if main.card_carried().is_some() {
                     main.put_down_block(false);
-                } else {
+                } else if !actions::step_out(main, tx) {
                     main.close_floating_card();
                 }
             }

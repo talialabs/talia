@@ -78,9 +78,12 @@ struct Page {
     keys: Option<&'static str>,
     keys_seen: bool,
     help: Option<&'static str>,
+    /// Set on what is built.
+    help_later: Option<&'static str>,
     on: bool,
     disabled: bool,
     unavailable: bool,
+    busy: bool,
     loading: bool,
     turning: bool,
     icon_color: Option<Color>,
@@ -96,6 +99,7 @@ fn paint(page: &Page) -> Paint<'_> {
         words: page.inks.words,
         muted: page.inks.muted,
         line: page.inks.muted,
+        edge: page.inks.muted,
         hover: page.inks.words.alpha(0.06),
         input: page.inks.muted,
         red: page.inks.red,
@@ -112,6 +116,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .on(page.on)
         .disabled(page.disabled)
         .unavailable(page.unavailable)
+        .busy(page.busy)
         .loading(page.loading)
         .turning(page.turning);
     if page.before {
@@ -135,6 +140,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .on(page.on)
         .disabled(page.disabled)
         .unavailable(page.unavailable)
+        .busy(page.busy)
         .loading(page.loading)
         .turning(page.turning);
     if let Some(color) = page.icon_color {
@@ -148,7 +154,12 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         words.build(paint).key("words"),
         alone.build(paint).key("alone"),
     ]
-    .map(|one| one.on_press(press));
+    .map(|one| match page.help_later {
+        Some(help) => one.help(help),
+        None => one,
+    })
+    // Return presses too, as everywhere in the app.
+    .map(|one| one.on_press(press).press_on_return());
     let narrow = col().w(page.room).items_start();
     col()
         .w_full()
@@ -188,9 +199,11 @@ fn window(theme: &str) -> Runtime<Page> {
             keys: None,
             keys_seen: false,
             help: None,
+            help_later: None,
             on: false,
             disabled: false,
             unavailable: false,
+            busy: false,
             loading: false,
             turning: false,
             icon_color: None,
@@ -600,6 +613,49 @@ fn one_that_is_off_or_at_work_is_dimmed_and_takes_no_press() {
     }
 }
 
+/// Whoever pressed it has the keyboard there, and goes on from there when the work is done. What
+/// else switches it off meanwhile, as an empty field, does not take it away either.
+#[test]
+fn one_whose_own_work_goes_on_keeps_the_keyboard_and_its_words() {
+    for (name, off) in [
+        ("words", false),
+        ("words", true),
+        ("alone", false),
+        ("alone", true),
+    ] {
+        let what = format!("{name}, {off}");
+        let mut runtime = window("light");
+        runtime.update(|_, tx| tx.focus(name, true));
+        rest(&mut runtime);
+        let press = |runtime: &mut Runtime<Page>| {
+            for key in [rune::Key::Text(" ".into()), rune::Key::Enter] {
+                runtime.key(rune::KeyEvent::from(key));
+                runtime.frame(FRAME);
+            }
+            runtime.state.presses
+        };
+        assert_eq!(press(&mut runtime), 2, "{what}");
+
+        change(&mut runtime, |page| {
+            (page.busy, page.disabled) = (true, off)
+        });
+        let button = found(&runtime, name);
+        assert!(button.focused && button.disabled && button.busy, "{what}");
+        assert!((button.layer_opacity - 0.64).abs() < 0.01, "{what}");
+        let all = runtime.elements();
+        assert!(all.iter().all(|one| one.role != "progressbar"), "{what}");
+        runtime.click(name);
+        assert_eq!(press(&mut runtime), 2, "{what}");
+
+        change(&mut runtime, |page| {
+            (page.busy, page.disabled) = (false, false)
+        });
+        let button = found(&runtime, name);
+        assert!(button.focused && !button.disabled && !button.busy, "{what}");
+        assert_eq!(press(&mut runtime), 4, "{what}");
+    }
+}
+
 /// What reads the screen aloud says after the name of each of the two.
 fn described(runtime: &Runtime<Page>) -> [Option<String>; 2] {
     ["Send it", "Send it now"].map(|name| {
@@ -621,6 +677,39 @@ fn its_help_is_read_aloud_unless_it_is_its_name() {
     assert_eq!(described(&runtime), [None, Some("Send it".to_owned())]);
     change(&mut runtime, |page| page.help = Some("Send it now"));
     assert_eq!(described(&runtime), [Some("Send it now".to_owned()), None]);
+}
+
+/// A sign alone says its name to the pointer, and what its place knows better instead of it. Words
+/// explain themselves.
+#[test]
+fn a_sign_alone_says_its_name_to_the_pointer() {
+    let mut runtime = window("dark");
+    let shown = |runtime: &Runtime<Page>| {
+        ["Send it", "Send it now"].map(|name| {
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.role == "button" && one.label.as_deref() == Some(name));
+            found.unwrap_or_else(|| panic!("no {name}")).help
+        })
+    };
+    assert_eq!(shown(&runtime), [None, Some("Send it now".to_owned())]);
+    change(&mut runtime, |page| page.help = Some("It cannot be undone"));
+    let more = || Some("It cannot be undone".to_owned());
+    assert_eq!(shown(&runtime), [more(), more()]);
+    change(&mut runtime, |page| page.help = None);
+    change(&mut runtime, |page| page.help_later = Some("It is off"));
+    let off = || Some("It is off".to_owned());
+    assert_eq!(shown(&runtime), [off(), off()]);
+}
+
+/// The place that asks for the button often knows only afterwards why it is off, or its keys.
+#[test]
+fn a_help_that_is_set_on_the_built_button_is_read_aloud_too() {
+    let mut runtime = window("dark");
+    change(&mut runtime, |page| page.help_later = Some("It is off"));
+    let said = || Some("It is off".to_owned());
+    assert_eq!(described(&runtime), [said(), said()]);
+    change(&mut runtime, |page| page.help_later = Some("Send it"));
+    assert_eq!(described(&runtime), [None, None], "it is in both names");
 }
 
 #[test]
@@ -798,6 +887,29 @@ fn an_icon_with_a_colour_of_its_own_keeps_it_under_the_pointer() {
         }
         leave(&mut runtime);
     }
+}
+
+/// A warning behind the words. With an icon before them the colour is that one's.
+#[test]
+fn an_icon_behind_the_words_has_the_colour_where_it_is_the_only_one() {
+    let mut runtime = window("light");
+    let red = runtime.state.inks.red;
+    change(&mut runtime, |page| {
+        (page.variant, page.icon_color) = (Variant::GhostMuted, Some(red));
+        (page.before, page.after) = (false, true);
+    });
+    for _ in 0..2 {
+        let icon = inside(&runtime, "words").0.expect("its icon");
+        assert_eq!(icon.text_color, Some(red));
+        let (x, y) = middle(&runtime, "words");
+        runtime.pointer_move(x, y);
+        rest(&mut runtime);
+    }
+    leave(&mut runtime);
+    change(&mut runtime, |page| page.before = true);
+    // The last of the two is the one behind.
+    let icon = inside(&runtime, "words").0.expect("its icon");
+    assert_eq!(icon.text_color, Some(runtime.state.inks.muted));
 }
 
 #[test]

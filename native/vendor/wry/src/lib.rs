@@ -2260,6 +2260,12 @@ impl WebView {
     self.webview.reload()
   }
 
+  /// Stops what sounds or moves in the page, and keeps it from starting; with `false` it goes on. To be called in
+  /// pairs.
+  pub fn suspend_media(&self, is_suspended: bool) {
+    self.webview.suspend_media(is_suspended)
+  }
+
   /// Go to the next page.
   pub fn go_forward(&self) -> Result<()> {
     self.webview.go_forward()

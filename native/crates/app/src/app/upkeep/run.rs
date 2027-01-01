@@ -280,10 +280,17 @@ impl Main {
         }
     }
 
+    /// Whether the question has stood for the time of a double click: before that nothing agrees to
+    /// it, a key neither.
+    #[must_use]
+    pub fn cleanup_question_read(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.upkeep.asking.as_ref().and_then(|one| one.shown);
+        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
+    }
+
     /// "Delete now" of the question, pressed at `clock`.
     pub fn confirm_delete_now(&mut self, clock: f64, double_click: f64) {
-        let shown = self.upkeep.asking.as_ref().and_then(|one| one.shown);
-        if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
+        if !self.cleanup_question_read(clock, double_click) {
             return;
         }
         let all = self.cleaners();

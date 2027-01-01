@@ -196,6 +196,48 @@ fn a_message_queued_behind_a_checkpoint_does_not_wait() {
     }
 }
 
+/// A message that was sent to a turn before that was ready goes into it once the agent is at it. It
+/// only waits where the user held it, and where that turn is over.
+#[test]
+fn a_message_that_came_before_its_turn_says_when_it_goes_there() {
+    let to = |status: &str| {
+        json!({"id": "run", "status": status, "activeAttemptId": "attempt",
+            "startedAt": "2026-12-21T10:00:00.000Z"})
+    };
+    let next = |held: bool, joins: Value| {
+        json!({"id": "next", "status": "queued", "userMessageId": "m", "queueHeld": held,
+            "requestedAt": "2026-12-21T10:00:01.000Z", "steerWhenReadyRunId": joins})
+    };
+    let turn = |status: &str| json!({"id": "turn", "ordinal": 1, "runAttemptId": "attempt", "status": status});
+    let said = json!({"id": "m", "role": "user", "text": "And this", "attachments": []});
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[], "preparing", json!({}))).unwrap();
+    fold.apply(event(11, "message.updated", said)).unwrap();
+    let steps = [
+        ("run.created", next(false, json!("run")), Some(Joins::Later)),
+        ("run.updated", to("starting"), Some(Joins::Later)),
+        ("run.updated", to("running"), Some(Joins::Later)),
+        ("provider-turn.updated", turn("pending"), Some(Joins::Later)),
+        ("provider-turn.updated", turn("running"), Some(Joins::Now)),
+        ("run.updated", next(true, json!("run")), None),
+        ("run.updated", next(false, json!("another")), None),
+        ("run.updated", next(false, Value::Null), None),
+        ("run.updated", next(false, json!("run")), Some(Joins::Now)),
+        ("provider-turn.updated", turn("completed"), None),
+        ("run.updated", to("waiting"), None),
+        ("run.updated", to("completed"), None),
+    ];
+    for (at, (kind, payload, joins)) in steps.into_iter().enumerate() {
+        let sequence = 12 + i64::try_from(at).unwrap();
+        fold.apply(event(sequence, kind, payload)).unwrap();
+        let view = fold.view();
+        let [one] = &*view.queued else {
+            panic!("step {at}: {:?}", view.queued);
+        };
+        assert_eq!(one.joins, joins, "step {at}");
+    }
+}
+
 /// The queue leaves it out and it has no row yet: whoever sent it keeps showing it.
 #[test]
 fn a_run_that_is_about_to_start_names_its_message() {
@@ -876,5 +918,77 @@ fn a_thread_can_be_handed_over_where_refurnish_says_so() {
         fold.apply(serde_json::from_value(snapshot).unwrap())
             .unwrap();
         assert_eq!(fold.view().origins.hands_over, can, "{projection}");
+    }
+}
+
+#[test]
+fn the_servers_own_words_name_talia_and_a_persons_stay() {
+    let theirs = "T3 Code restarted and stopped background work";
+    let ours = "talia restarted and stopped background work";
+    let items = [
+        turn_item(
+            "asked",
+            1,
+            "user_message",
+            json!({"text": theirs, "inputIntent": "turn_start"}),
+        ),
+        turn_item("answer", 2, "assistant_message", json!({"text": theirs})),
+        turn_item("woke", 3, "notification", json!({"summary": theirs})),
+        turn_item(
+            "broke",
+            4,
+            "error",
+            json!({"status": "failed",
+            "failure": {"message": "T3 Code could not read the OpenCode Go usage response."}}),
+        ),
+    ];
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&items, "completed", json!({})))
+        .unwrap();
+    let view = fold.view();
+    let kind = |id: &str| {
+        let found = view.items.iter().find(|item| &*item.id == id);
+        &found.unwrap_or_else(|| panic!("{id} is not shown")).kind
+    };
+    assert!(matches!(kind("asked"), Kind::User { text, .. } if text == theirs));
+    assert!(matches!(kind("answer"), Kind::Assistant { text, .. } if text == theirs));
+    assert!(matches!(kind("woke"), Kind::Wake(wake) if wake.summary == ours));
+    assert!(matches!(kind("broke"), Kind::Error(failure)
+        if failure.detail == "talia could not read the OpenCode Go usage response."));
+}
+
+#[test]
+fn a_lost_subagent_says_talia_by_its_item_and_by_its_record() {
+    let theirs = "T3 Code lost its connection to OpenCode while this subagent ran, so its result \
+                  is not shown.";
+    let ours = theirs.replace("T3 Code", "talia");
+    for (status, shown) in [("failed", ours.as_str()), ("completed", theirs)] {
+        let item = turn_item(
+            "child",
+            1,
+            "subagent",
+            json!({"status": status, "subagentId": "s", "result": theirs}),
+        );
+        let record = json!({"id": "s", "status": status, "result": theirs});
+        let mut whole = snapshot(&[item], "completed", json!({}));
+        let ThreadItem::Snapshot(read) = &mut whole else {
+            panic!("no snapshot");
+        };
+        read.projection.subagents = serde_json::from_value(json!([record])).unwrap();
+        let mut fold = ThreadFold::new("t");
+        fold.apply(whole).unwrap();
+        // And when the record alone comes again.
+        for again in [false, true] {
+            if again {
+                fold.apply(event(11, "subagent.updated", record.clone()))
+                    .unwrap();
+            }
+            let view = fold.view();
+            let Kind::Agent(agent) = &view.items[0].kind else {
+                panic!("no subagent");
+            };
+            assert_eq!(agent.result, shown, "{status}");
+            assert_eq!(view.subagents[0].result.as_deref(), Some(shown), "{status}");
+        }
     }
 }

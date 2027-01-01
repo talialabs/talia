@@ -409,15 +409,17 @@ impl Main {
         self.upkeep.diagnostics.asking = None;
     }
 
+    /// Whether the question has stood for the time of a double click: before that nothing agrees to
+    /// it, a key neither.
+    #[must_use]
+    pub fn signal_question_read(&self, clock: f64, double_click: f64) -> bool {
+        let shown = { self.upkeep.diagnostics.asking.as_ref() }.and_then(|asking| asking.shown);
+        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
+    }
+
     /// The question's button, pressed at `clock`.
     pub fn confirm_signal(&mut self, clock: f64, double_click: f64) {
-        let shown = self
-            .upkeep
-            .diagnostics
-            .asking
-            .as_ref()
-            .and_then(|asking| asking.shown);
-        if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
+        if !self.signal_question_read(clock, double_click) {
             return;
         }
         let Some(asking) = self.upkeep.diagnostics.asking.take() else {

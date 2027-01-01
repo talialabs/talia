@@ -561,8 +561,9 @@ impl App {
     }
 
     /// The list scrolls to a thread that was opened, by whatever way (`sidebar/routeReveal.ts`):
-    /// once, when its row is there, and not while the pointer is on the row. So it does when the
-    /// thread has moved to another section, unless the pointer is on the list then.
+    /// once, when its row is there, and not while the pointer is on the row. It stays where it is
+    /// when the open thread goes to another section, and when a new one gets its first message: the
+    /// person is not looking for it then.
     pub(super) fn reveal_row(&mut self, tx: &mut Tx) {
         let Screen::Main(main) = &self.screen else {
             return;
@@ -571,16 +572,12 @@ impl App {
             return;
         };
         let server = self.shown_server();
-        let seen = self.machines.opened_row.as_ref();
-        let section = main.thread_row().map(|row| main.drawn_section(row));
-        let pending = match seen {
-            Some((of, thread, was, pending)) if of == server && thread == open => {
-                *pending || section.is_some() && *was != section && !tx.is_hovered("thread-list")
-            }
+        let pending = match self.machines.opened_row.as_ref() {
+            Some((of, thread, pending)) if of == server && thread == open => *pending,
             _ => true,
         };
         // A new thread that is being written has no row, and is not looked for once it has one.
-        let draft = main.new_draft().is_some();
+        let draft = main.draft_page().is_some();
         let hidden = main.sidebar_hidden || !main.thread_query().is_empty();
         let key = (pending && !draft && !hidden && main.thread_row().is_some())
             .then(|| self.one_list(main))
@@ -591,7 +588,6 @@ impl App {
         let seen = (
             server.to_owned(),
             open.to_owned(),
-            section,
             pending && !draft && key.is_none(),
         );
         self.machines.opened_row = Some(seen);
@@ -603,6 +599,7 @@ impl App {
             // What this very moment brings may take the row across the others: only one of the two
             // is in the list then.
             tx.scroll_into_view_in("sidebar", next);
+            self.rows.jumps();
         }
     }
 

@@ -223,8 +223,16 @@ impl FoundWays {
     }
 
     /// The machine tells these now. What it does not tell any more goes. `opens`: it is connected
-    /// over the account, so that new ones are taken. False when nothing is different.
-    pub(crate) fn hear(&mut self, endpoints: &Value, account: &str, opens: bool) -> bool {
+    /// over the account, so that new ones are taken. `all`: to a session of the account. Any other is
+    /// not told the addresses for the account alone, so the known ones stay. False when nothing is
+    /// different.
+    pub(crate) fn hear(
+        &mut self,
+        endpoints: &Value,
+        account: &str,
+        opens: bool,
+        all: bool,
+    ) -> bool {
         let before = self.clone();
         let told = read(endpoints);
         if self.account != account {
@@ -233,7 +241,10 @@ impl FoundWays {
         }
         let known = std::mem::take(&mut self.found);
         let now = |origin: &str| told.iter().find(|one| one.origin == origin).cloned();
-        let mut found: Vec<Found> = known.iter().filter_map(|one| now(&one.origin)).collect();
+        let stays = |one: &Found| (!all && one.account_only).then(|| one.clone());
+        let mut found: Vec<Found> = { known.iter() }
+            .filter_map(|one| now(&one.origin).or_else(|| stays(one)))
+            .collect();
         if opens {
             for one in &told {
                 if !found.contains(one) {

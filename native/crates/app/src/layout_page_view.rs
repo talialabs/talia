@@ -15,7 +15,8 @@ use crate::layout_editor_view;
 use crate::look::Look;
 use crate::palette_view::keys_of;
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading, reset, setting};
+use crate::settings_page::{group, outlined, reset, setting};
+use talia_native_parts::values;
 
 /// One select of "Behavior": its choices by name, which is chosen, and what a choice writes.
 struct Behavior<T: 'static> {
@@ -68,7 +69,13 @@ impl<T: Copy + PartialEq + Default> Behavior<T> {
                 }
             })
             .build(&look.kit, layer);
-        let row = setting(look, self.title, &self.about, back, vec![select]);
+        let row = setting(
+            look,
+            self.title,
+            &self.about,
+            back,
+            vec![outlined(look, select)],
+        );
         marked(look, main, self.id, row)
     }
 }
@@ -76,7 +83,7 @@ impl<T: Copy + PartialEq + Default> Behavior<T> {
 pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("settings-layout")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(layout_editor_view::editor(look, main, layer))
         .child(behavior(look, main, layer))
 }
@@ -160,9 +167,7 @@ fn behavior(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         opens.row(look, main, layer),
         tabs.row(look, main, layer),
     ];
-    col()
+    group(look, "Behavior", rows)
+        .build(look.paint())
         .key("section-Behavior")
-        .gap(10.0)
-        .child(heading(look, "Behavior"))
-        .child(card(look, rows))
 }

@@ -8,15 +8,17 @@ use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link::Link;
 use talia_native_parts::values;
 
 use crate::app::scheduled::Listed;
 use crate::app::{App, Main};
 use crate::glance_view;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page::{heading, switch};
-use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::sign_in_view::{alert, asks_over_window, strong, words};
 
 const ABOUT: &str = "A task runs a prompt on a schedule, in a project checkout or a new worktree, \
                      and shows up in the sidebar as a thread when it runs.";
@@ -438,14 +440,7 @@ fn task_row(
         .items_center()
         .child(about)
         .child(enabled(look, task, &on, busy || !main.may_operate()))
-        .child(menu(
-            look,
-            main,
-            layer,
-            task,
-            &on,
-            busy || !main.may_operate(),
-        ))
+        .child(menu(look, main, layer, task, &on, busy))
 }
 
 /// Which machine a row's task lives on, and the row's part of the keys: two machines can have a
@@ -484,15 +479,12 @@ fn badge(look: &Look, run: Run, label: &str) -> El {
 /// To the one thread the runs of a task go to.
 fn thread_link(look: &Look, on: &On, thread: String, title: String) -> El {
     let elsewhere = on.elsewhere.clone();
-    row()
+    Link::new(title.as_str())
+        .name(format!("Open thread {title}"))
+        .font(TINY_MEDIUM)
+        .build(look.paint())
         .key(format!("task-thread-{}", on.key))
-        .role("button")
-        .focusable(true)
-        .label(format!("Open thread {title}"))
         .max_w(220.0)
-        .radius(5.0)
-        .hover_fill(look.hover)
-        .child(text(title).font(TINY_MEDIUM).color(look.text).truncate())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_settings();
@@ -526,12 +518,13 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
     let trigger = IconButton::new(&icons::DOTS, format!("Actions for {}", task.title))
         .size(Square::Sm)
         .icon_size(16.0)
-        .disabled(busy)
+        .disabled(!main.may_operate())
+        .busy(busy)
         .build(look.paint());
     let mut menu = Menu::new(format!("task-menu-{}", on.key))
         .label(format!("Actions for {}", task.title))
         .trigger(trigger)
-        .open(!busy && main.task_menu() == Some(task.id.as_str()));
+        .open(!busy && main.may_operate() && main.task_menu() == Some(task.id.as_str()));
     let (edit, run) = (id.clone(), id.clone());
     let (at_edit, at_run) = (on.clone(), on.clone());
     menu = menu.item(
@@ -592,7 +585,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
 }
 
 /// The question before a task is deleted, also one of another machine.
-pub fn dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Option<El> {
+pub fn dialogs(look: &Look, app: &App, main: &Main) -> Option<El> {
     let there = main.deleting_there().and_then(|(environment, id)| {
         // Not of a machine that is gone meanwhile: nothing could be told to it.
         let screen = app.listed_machines(main).into_iter().find_map(|machine| {
@@ -605,46 +598,21 @@ pub fn dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Optio
     });
     let task = main.deleting_task().or(there)?;
     let elsewhere = there.is_some();
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, format!("Delete \"{}\"?", task.title)))
-                .child(words(look, "This cannot be undone.")),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .justify_end()
-                .child(button(
-                    look,
-                    "task-delete-no",
-                    "Cancel",
-                    Variant::Secondary,
-                    false,
-                    |main| main.answer_delete_task(false),
-                ))
-                .child(
-                    Button::new("Delete")
-                        .variant(Variant::DestructiveOutline)
-                        .size(Size::Xs)
-                        .build(look.paint())
-                        .on_press(move |app: &mut App| {
-                            if elsewhere {
-                                app.delete_there();
-                            } else if let Some(main) = app.main_mut() {
-                                main.answer_delete_task(true);
-                            }
-                        })
-                        .key("task-delete-yes"),
-                ),
-        );
-    Some(over_window(
+    let act = keys::act("task-delete-yes", "Delete", move |app, _| {
+        if elsewhere {
+            app.delete_there();
+        } else if let Some(main) = app.main_mut() {
+            main.answer_delete_task(true);
+        }
+    });
+    Some(asks_over_window(
         look,
         "delete-task",
-        400.0_f32.min(window.0 - 32.0),
-        |main| main.answer_delete_task(false),
-        content,
+        [
+            &format!("Delete \"{}\"?", task.title),
+            "This cannot be undone.",
+        ],
+        ("task-delete-no", |main| main.answer_delete_task(false)),
+        act,
     ))
 }

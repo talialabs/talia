@@ -3,7 +3,7 @@
 //! is removed. The list of models is `provider_models_view`'s. Words and order are those of the web app's `ProviderInstanceCard` and
 //! `AddProviderInstanceDialog`.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
@@ -11,15 +11,20 @@ use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::dialog::{Dialog, Question, scrolls};
+use talia_native_parts::steps::Step;
+use talia_native_parts::values::{DIALOG_BARE_UNDER, DIALOG_PAD};
 
 use crate::agent_sign;
 use crate::app::providers::{Adding, Editor, RowDraft, Scope, SourceAt, Text, is_run};
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, group, outlined};
 use crate::sign_in_view::button;
+use crate::starts_view::foot;
 
 /// A provider's card: three to a line, with the room between them, in the 520 of the dialog.
 const DRIVER: f32 = 168.0;
@@ -209,7 +214,7 @@ fn choice(
         .iter()
         .map(|(value, label)| SelectOption::new(*value, *label))
         .collect();
-    Select::options(id, entries)
+    let select = Select::options(id, entries)
         .label(field.label)
         .current(Some(current))
         .open(main.open_select() == Some((scope, key)))
@@ -230,7 +235,8 @@ fn choice(
                 main.choose_config(scope, key, value);
             }
         })
-        .build(&look.kit, layer)
+        .build(&look.kit, layer);
+    outlined(look, select)
 }
 
 /// The press that takes a saved secret away: its key, its name and what it does.
@@ -561,6 +567,7 @@ fn colour(look: &Look, main: &Main, scope: Scope, name: &str) -> Option<(El, Opt
         .focusable(true)
         .expanded(colour.open)
         .label(format!("{verb} accent color for {name}"))
+        .help(format!("{verb} accent color for {name}"))
         .hover_fill(look.hover);
     let opener = if has {
         opener.child(swatch(look, &colour.value))
@@ -907,11 +914,9 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     let driver = rules::driver(&one.driver);
     let entry = main.provider_entry(&one.instance, &one.driver);
     let section = |key: &str, title: &str, rows: Vec<El>| {
-        col()
+        group(look, title, rows)
+            .build(look.paint())
             .key(key.to_owned())
-            .gap(6.0)
-            .child(heading(look, title))
-            .child(card(look, rows))
     };
     let mut sections = Vec::new();
     let env = driver.map_or(&[] as &[rules::EnvField], |one| one.env);
@@ -1030,7 +1035,8 @@ pub(crate) fn refresh_button(look: &Look, main: &Main, now: Millis) -> El {
         .size(Size::Xs)
         .icon(&icons::ROTATE)
         .turning(busy)
-        .disabled(busy || !connected)
+        .disabled(!connected)
+        .busy(busy)
         .help("Refresh provider status")
         .build(look.paint())
         .on_press(App::refresh_providers)
@@ -1147,37 +1153,19 @@ fn steps(look: &Look, main: &Main) -> El {
     } else {
         &["Provider", "Identity", last]
     };
-    row()
-        .key("add-steps")
-        .gap(16.0)
-        .children(
-            names
-                .iter()
-                .zip(summaries)
-                .enumerate()
-                .map(|(at, (name, summary))| {
-                    let current = at == adding.step;
-                    let shown = summary.filter(|_| at < adding.step);
-                    col()
-                        .key(format!("add-step-{at}"))
-                        .role("button")
-                        .focusable(true)
-                        .label(*name)
-                        .checked(current)
-                        .gap(2.0)
-                        .child(
-                            text(format!("{} {name}", at + 1))
-                                .font(SMALL_MEDIUM)
-                                .color(if current { look.text } else { look.muted }),
-                        )
-                        .children(shown.map(|words| text(words).font(TINY).color(look.muted)))
-                        .on_press(move |app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.go_to_step(at);
-                            }
-                        })
-                }),
-        )
+    let busy = adding.saving || adding.registry.preparing.is_some();
+    let all = names.iter().zip(summaries).enumerate();
+    let all = all.map(|(at, (name, summary))| {
+        Step::new(format!("add-step-{at}"), *name)
+            .chosen(summary)
+            .unavailable(busy)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.go_to_step(at);
+                }
+            })
+    });
+    look.steps("add-steps", adding.step, all)
 }
 
 /// "Enter manually" and "Local ACP command": the agent's settings in the search's place.
@@ -1361,14 +1349,28 @@ fn config_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     vec![card(look, rows)]
 }
 
-fn footer(look: &Look, main: &Main) -> El {
-    let Some(adding) = main.adding_provider() else {
-        return row();
-    };
+/// A button in the foot of the wizard.
+fn step_button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: Variant,
+    off: bool,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    foot(look, key, words, variant, off, move |app, _| {
+        if let Some(main) = app.main_mut() {
+            press(main);
+        }
+    })
+}
+
+/// The way back, and the buttons that go on.
+fn footer(look: &Look, main: &Main, adding: &Adding) -> (El, Vec<El>) {
     let (step, saving) = (adding.step, adding.saving);
     let preparing = adding.registry.preparing.is_some();
     let back = if step == 0 {
-        button(
+        step_button(
             look,
             "add-cancel",
             "Cancel",
@@ -1377,7 +1379,7 @@ fn footer(look: &Look, main: &Main) -> El {
             Main::close_add_provider,
         )
     } else {
-        button(
+        step_button(
             look,
             "add-back",
             "Back",
@@ -1388,34 +1390,33 @@ fn footer(look: &Look, main: &Main) -> El {
             },
         )
     };
-    let mut row_of = row().gap(8.0).flex_wrap().child(back).child(el().grow(1.0));
+    let mut on = Vec::new();
     if step == 0 && adding.driver == "codex" {
         let wrong = main.new_id_error().is_some();
-        row_of = row_of
-            .child(button(
-                look,
-                "add-manually",
-                "Configure manually",
-                Variant::Secondary,
-                false,
-                |main| {
-                    main.go_to_step(1);
-                },
-            ))
-            .child(button(
-                look,
-                "add-sign-in",
-                if saving {
-                    "Adding..."
-                } else {
-                    "Sign in to Codex"
-                },
-                Variant::Default,
-                saving || wrong,
-                |main| main.add_provider(true),
-            ));
+        on.push(step_button(
+            look,
+            "add-manually",
+            "Configure manually",
+            Variant::Secondary,
+            false,
+            |main| {
+                main.go_to_step(1);
+            },
+        ));
+        on.push(step_button(
+            look,
+            "add-sign-in",
+            if saving {
+                "Adding..."
+            } else {
+                "Sign in to Codex"
+            },
+            Variant::Default,
+            saving || wrong,
+            |main| main.add_provider(true),
+        ));
     } else if step == 1 && adding.of_registry() && !adding.of_local_command() {
-        row_of = row_of.child(button(
+        on.push(step_button(
             look,
             "add-instance",
             if saving {
@@ -1428,7 +1429,7 @@ fn footer(look: &Look, main: &Main) -> El {
             |main| main.add_provider(true),
         ));
     } else if step < 2 && !(step == 1 && adding.of_local_command()) {
-        row_of = row_of.child(button(
+        on.push(step_button(
             look,
             "add-next",
             "Next",
@@ -1439,7 +1440,7 @@ fn footer(look: &Look, main: &Main) -> El {
             },
         ));
     } else {
-        row_of = row_of.child(button(
+        on.push(step_button(
             look,
             "add-instance",
             if saving { "Adding..." } else { "Add instance" },
@@ -1448,7 +1449,7 @@ fn footer(look: &Look, main: &Main) -> El {
             |main| main.add_provider(false),
         ));
     }
-    row_of
+    (back, on)
 }
 
 fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
@@ -1463,142 +1464,75 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         1 => identity_step(look, main),
         _ => config_step(look, main, &mut layer),
     };
-    let panel = col()
-        .key("add-provider-dialog")
-        .role("dialog")
-        .label("Add provider")
-        .w(560.0)
-        .max_w_full()
-        .max_h((window.1 - 80.0).max(320.0))
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_add_provider();
-            }
-        })
-        .child(text("Add provider").font(TITLE).color(look.text))
-        .child(
-            text(format!(
-                "Add an account or configure a provider on {environment}."
-            ))
-            .font(SMALL)
-            .color(look.muted)
-            .wrap(),
-        )
-        .child(steps(look, main))
-        .child(
-            col()
-                .key(format!("add-body-{}", adding.step))
-                .min_h(0.0)
-                .gap(10.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .children(body),
-        )
-        .child(footer(look, main));
-    Some(
+    // Each step has its own place to scroll, and begins at its top. The steps stay over it.
+    let inside = format!("add-body-{}", adding.step);
+    let fields = scrolls(
+        look.paint(),
+        inside.clone(),
         col()
-            .key("add-provider-overlay")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(panel)
-            .children(layer),
+            .px(DIALOG_PAD)
+            .pb(DIALOG_BARE_UNDER)
+            .gap(10.0)
+            .children(body),
+    );
+    let steps = col().px(DIALOG_PAD).child(steps(look, main));
+    let (back, on) = footer(look, main, adding);
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_add_provider();
+        }
+    };
+    let over = Dialog::new(
+        "add-provider-overlay",
+        "add-provider-dialog",
+        "Add provider",
+        close,
     )
+    .wide(560.0)
+    .words(format!(
+        "Add an account or configure a provider on {environment}."
+    ))
+    .plain(col().gap(12.0).child(steps).child(fields), inside)
+    .left(back)
+    .foot(on)
+    .bare()
+    .build(look.paint());
+    Some(over.children(layer))
 }
 
 /// The question before an instance goes.
 fn question(look: &Look, main: &Main) -> Option<El> {
     let asking = main.asking_provider()?;
-    let card = col()
-        .key("remove-provider")
-        .role("alertdialog")
-        .label(asking.title.clone())
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.provider_question_shown(tx.clock());
-            }
-        })
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_provider();
-            }
-        })
-        .child(
-            text(asking.title.clone())
-                .font(TITLE)
-                .color(look.text)
-                .wrap(),
-        )
-        .child(
-            text(asking.said.clone())
-                .font(SMALL.lh(18.0))
-                .color(look.muted)
-                .wrap(),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    button(
-                        look,
-                        "remove-cancel",
-                        "Cancel",
-                        Variant::Secondary,
-                        false,
-                        Main::keep_provider,
-                    )
-                    .autofocus()
-                    .press_on_return(),
-                )
-                .child(
-                    Button::new("Confirm")
-                        .variant(Variant::DestructiveOutline)
-                        .size(Size::Xs)
-                        .build(look.paint())
-                        .on_press(|app: &mut App, tx: &mut Tx| {
-                            if let Some(main) = app.main_mut() {
-                                main.remove_provider(tx.clock(), tx.double_click_interval());
-                            }
-                        })
-                        .key("remove-confirm")
-                        .press_on_return(),
-                ),
-        );
-    Some(
-        col()
-            .key("remove-provider-overlay")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    )
+    let keep = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.keep_provider();
+        }
+    };
+    let read = |app: &App, tx: &Tx| {
+        let (now, twice) = (tx.clock(), tx.double_click_interval());
+        { app.main() }.is_some_and(|main| main.is_provider_question_read(now, twice))
+    };
+    let act = keys::act_after("remove-confirm", "Confirm", read, |app, tx| {
+        if let Some(main) = app.main_mut() {
+            main.remove_provider(tx.clock(), tx.double_click_interval());
+        }
+    });
+    let question = Question::new(
+        "remove-provider-overlay",
+        "remove-provider",
+        asking.title.as_str(),
+        keep,
+        ("remove-cancel", "Cancel"),
+    );
+    let question = question
+        .words(asking.said.as_str())
+        .act(act.variant(Variant::DestructiveOutline))
+        .build(look.paint());
+    Some(question.on_mount(|app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.provider_question_shown(tx.clock());
+        }
+    }))
 }
 
 /// Over the settings.

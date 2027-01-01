@@ -4,28 +4,30 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{
-    ButtonVariant, Combobox, ComboboxOption, ComboboxState, Select, SelectOption, TextArea,
-    TextInput,
-};
+use rune_kit::{ButtonVariant, Select, SelectOption, TextArea, TextInput};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::find::lists;
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{UNENCRYPTED, WITHOUT_CONNECT};
 use talia_native_parts::choices::{Chips, Choice, Segmented};
+use talia_native_parts::menu::Row;
+use talia_native_parts::searched::{Choice as Listed, Fits, Searched};
+use talia_native_parts::select;
 
 use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
 use crate::app::{App, Main};
+use crate::floats::searched;
 use crate::glance_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::opened::opened;
 use crate::prose::Prose as _;
-use crate::settings_page::switch;
+use crate::settings_page::{outlined, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
@@ -134,7 +136,7 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         content,
     )];
     all.append(&mut layer);
-    all.extend(webhook_view::rotate_question(look, editor, window));
+    all.extend(webhook_view::rotate_question(look, editor));
     all
 }
 
@@ -328,7 +330,7 @@ fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         }
         app.move_new_task(id);
     });
-    row().child(picker.build(&look.kit, layer))
+    row().child(outlined(look, picker.build(&look.kit, layer)))
 }
 
 fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
@@ -353,11 +355,10 @@ fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         Some(editor.form.project.clone()),
         Main::choose_task_project,
     );
-    row().child(
-        picker
-            .placeholder("Select a project")
-            .build(&look.kit, layer),
-    )
+    let picker = picker
+        .placeholder("Select a project")
+        .build(&look.kit, layer);
+    row().child(outlined(look, picker))
 }
 
 /// The accounts that the form's project has on.
@@ -386,12 +387,8 @@ pub(crate) fn task_model() -> ModelPlace {
     }
 }
 
-/// The state of the thread list in the dialog of `server`.
-fn thread_search(
-    server: Arc<str>,
-) -> impl for<'a> Fn(&'a mut App) -> &'a mut ComboboxState + 'static {
-    move |app| app.thread_search(&server)
-}
+/// The width of the list of threads (`w-80`).
+const THREADS: f32 = 320.0;
 
 /// Where the runs go: each to a thread of its own, or all to one.
 fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
@@ -414,7 +411,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         );
         row()
             .key("task-form-mode")
-            .child(picker.build(&look.kit, layer))
+            .child(outlined(look, picker.build(&look.kit, layer)))
     });
     let shell = &main.view.shell;
     let thread = (form.runs != Runs::NewThread).then(|| {
@@ -424,7 +421,10 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         };
         let current = form.thread.as_deref().map(|id| {
             let said = shell.thread(id).map(|row| title(&row.title));
-            ComboboxOption::new(id, said.unwrap_or_else(|| format!("Thread {id}")))
+            (
+                id.to_owned(),
+                said.unwrap_or_else(|| format!("Thread {id}")),
+            )
         });
         let mut others: Vec<_> = (shell.threads.iter())
             .filter(|row| row.project_id == form.project && row.listed && !row.delegated)
@@ -432,32 +432,49 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             .filter(|row| form.thread.as_deref() != Some(row.id.as_str()))
             .collect();
         others.sort_by_key(|row| std::cmp::Reverse(row.at));
-        let others =
-            (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
-        let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
+        let others = (others.into_iter()).map(|row| (row.id.clone(), title(&row.title)));
+        let all: Vec<(String, String)> = current.into_iter().chain(others).collect();
         let server: Arc<str> = app.shown_server().into();
-        let list = Combobox::new(
+        // The first is the thread that is chosen.
+        let chosen = form.thread.is_some().then(|| all[0].1.as_str());
+        let chosen = chosen.unwrap_or("Started by the first run");
+        let off = !form.offers_runs || editor.saving();
+        let search = &editor.thread_search;
+        let button = select::outlined(look.paint(), chosen, search.is_open() && !off, off)
+            .w_full()
+            .label(format!("Destination thread: {chosen}"));
+        let now = form.thread.clone();
+        let choices = { all.iter() }
+            .map(|(id, title)| {
+                let row = Row::choice(title.clone(), now.as_ref() == Some(id)).ticked();
+                Listed::new(id.clone(), row)
+            })
+            .collect();
+        let of = Arc::clone(&server);
+        let list = Searched::new(
             "task-form-thread",
-            &editor.thread_search,
-            &options,
-            thread_search(Arc::clone(&server)),
+            "Destination thread",
+            choices,
+            move |app: &mut App| app.thread_search(&of),
         )
-        .label("Destination thread")
-        .current(form.thread.as_deref())
-        .placeholder("Started by the first run")
-        .search_placeholder("Search all threads...")
-        .search_label("Search threads")
-        .empty_message("No threads found.")
-        .fill()
-        .match_trigger_width()
-        .max_height(288.0)
-        .disabled(!form.offers_runs || editor.saving())
-        .on_choose(move |app: &mut App, id, _| {
-            if let Some(main) = app.server_mut(&server) {
+        .hint("Search all threads...")
+        .none("No threads found.")
+        .fits(Fits {
+            words: lists::title,
+            typed: lists::in_title,
+            apart: false,
+        })
+        .wide(THREADS)
+        .off(off)
+        .on_take(move |app, id, _| {
+            let main = app
+                .server_mut(&server)
+                .filter(|_| now.as_deref() != Some(id));
+            if let Some(main) = main {
                 main.choose_task_thread(id);
             }
-        })
-        .build(&look.kit, layer);
+        });
+        let list = searched(look, list, search, button, layer);
         col().key("task-form-thread-list").child(list)
     });
     let says = match (form.runs, form.thread.is_some()) {
@@ -514,7 +531,7 @@ fn delivery(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> O
         };
         let all = col()
             .gap(6.0)
-            .child(row().child(picker.build(&look.kit, layer)))
+            .child(row().child(outlined(look, picker.build(&look.kit, layer))))
             .child(hint(look, says));
         labelled(look, "Delivery", all)
     })

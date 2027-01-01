@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use std::time::Instant;
 
+use rune::a11y::AriaCurrent;
 use rune::{ElementInfo, Env, Pick, Runtime};
 use talia_native::app::pill::About;
 use talia_native::app::settings::Page;
@@ -47,12 +48,14 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// So do the lists over the field of a new thread, such as that of its refs.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
+/// So do the two branches of a commit, which float over its dialog.
+/// And so does every list with a search field of its own (`talia_native_parts::searched`), whose panel
+/// has a key that ends in [`A_LIST`].
 const OVER_THE_PAGE: [&str; 17] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
     "usage-segment-card-card",
-    "usage-segment-content",
     "pick-menu",
     "diff-menu",
     "issue-menu",
@@ -65,7 +68,10 @@ const OVER_THE_PAGE: [&str; 17] = [
     "device-tools",
     "menu",
     "draft-menu",
+    "commit-branches",
 ];
+
+const A_LIST: &str = "-content";
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
 /// round a card has left the row the card belongs to, which closes the card.
@@ -74,7 +80,10 @@ fn under_what_came_up(all: &[ElementInfo], element: &ElementInfo) -> bool {
     let (x, y) = (x + width / 2.0, y + height / 2.0);
     { all.iter() }
         .filter(|one| !one.exiting && !element.path.starts_with(&one.path))
-        .filter(|one| { one.key.as_deref() }.is_some_and(|key| OVER_THE_PAGE.contains(&key)))
+        .filter(|one| {
+            { one.key.as_deref() }
+                .is_some_and(|key| OVER_THE_PAGE.contains(&key) || key.ends_with(A_LIST))
+        })
         .any(|card| {
             let [left, top, width, height] = card.rect;
             x >= left && x < left + width && y >= top && y < top + height
@@ -170,7 +179,9 @@ pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
                 // The tab that is shown already, and so the row of a list that is shown.
                 || matches!(element.role, "tab" | "button") && node.is_selected() == Some(true)
                 // The entry whose list is open beside the menu already.
-                || element.role == "menuitem" && node.is_expanded() == Some(true))
+                || element.role == "menuitem" && node.is_expanded() == Some(true)
+                // The step of a window that one is at, which the web app lets one press, too.
+                || node.aria_current() == Some(AriaCurrent::Step))
     })
 }
 
@@ -230,6 +241,7 @@ fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         return false;
     };
     // What the head of the file and its tree are both in.
+    let head = head.strip_suffix("/file-head-line").unwrap_or(head);
     let tab = head.strip_suffix("file-head");
     // A key with a slash stands escaped in a path, with `#!` before it.
     let step = match step.strip_prefix("#!") {
@@ -272,6 +284,19 @@ fn start_is_open(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         && main.is_some_and(|main| {
             main.settings_page() == Some(Page::Home) && main.settings_about().is_none()
         })
+}
+
+/// Whether it goes from a project to the list of projects while the server has not answered: until then
+/// both pages only say "Loading…". Many screens have a way to a project's settings.
+fn both_are_loading(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    element.key.as_deref() == Some("settings-back") && { runtime.state.main() }.is_some_and(
+        |main| {
+            main.settings_page() == Some(Page::Projects)
+                && main.settings_about().is_none()
+                && main.project_page().is_some()
+                && !main.server_config().loaded()
+        },
+    )
 }
 
 /// Whether it scrolls to an approval that is in sight already and stands open in the pill.
@@ -509,6 +534,7 @@ fn walk(
             || pins_a_card(&runtime, &here)
             || list_is_beside(&runtime, &here)
             || start_is_open(&runtime, &here)
+            || both_are_loading(&runtime, &here)
             || approval_is_in_sight(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
@@ -579,12 +605,12 @@ const EXPECTED: &[(&str, &str)] = &[
         "the notice of what was done stands over the tabs until it is closed, as in the web app",
     ),
     (
-        "button \"Stop 1: The lamp keeps its state\"",
+        "button \"Stop 1: The lamp keeps its state, look closely\"",
         "the stop that is shown already: a press goes to its top, where the screen stands",
     ),
     (
-        "button \"Stop 1: The lamp keeps its state\" after button \"Ask an agent: What if the write \
-         fails?\"",
+        "button \"Stop 1: The lamp keeps its state, look closely\" after button \"Ask an agent: \
+         What if the write fails?\"",
         "the same beside the new thread",
     ),
     (
@@ -796,6 +822,45 @@ fn files_are_attached_when_the_list_over_the_button_is_closed() {
     assert_eq!(press(&mut runtime, &here), Some(true));
 }
 
+/// The list of the languages lies over the buttons of the last answer. A press beside it closes it, and
+/// they are in reach.
+#[test]
+fn an_answer_is_copied_when_the_list_of_languages_over_its_button_is_closed() {
+    let mut runtime = Screens {
+        screen: "code-language",
+    }
+    .open();
+    let middle = |one: &ElementInfo| {
+        let [x, y, width, height] = one.rect;
+        (x + width / 2.0, y + height / 2.0)
+    };
+    let list = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| !one.exiting && one.key.as_deref().is_some_and(|key| key.ends_with(A_LIST)))
+    };
+    let [left, top, width, height] = list(&runtime).expect("the list is open").rect;
+    let under = { runtime.elements().into_iter() }.find(|one| {
+        let (x, y) = middle(one);
+        name(one) == "button \"Copy answer\""
+            && (left..left + width).contains(&x)
+            && (top..top + height).contains(&y)
+    });
+    let under = under.expect("the button lies under the list");
+    let in_reach = |runtime: &Runtime<App>| {
+        { controls(runtime).into_iter() }.find(|one| place(one) == place(&under))
+    };
+    assert!(in_reach(&runtime).is_none(), "the list lies over it");
+
+    let (_, y) = middle(&under);
+    runtime.pointer_move(left + width + 40.0, y);
+    runtime.pointer_down(left + width + 40.0, y);
+    runtime.pointer_up(left + width + 40.0, y);
+    settle(&mut runtime);
+    assert!(list(&runtime).is_none(), "a press beside it closes it");
+    let here = in_reach(&runtime).expect("nothing lies over it");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
 /// The step of this folder in the path of the open file.
 fn step_of(runtime: &mut Runtime<App>, folder: &str) -> ElementInfo {
     runtime.update(|_, tx| tx.scroll_into_view(format!("step:{folder}")));
@@ -825,6 +890,31 @@ fn the_button_of_the_settings_leads_to_their_start() {
         assert_eq!(start_is_open(&runtime, &button), is_there, "{screen}");
         assert_eq!(press(&mut runtime, &button), Some(!is_there), "{screen}");
         assert!(start_is_open(&runtime, &button), "{screen}");
+    }
+}
+
+/// The walk takes the way back from a project for right as it is only while nothing is loaded. Once it
+/// is, the press has to show the list.
+#[test]
+fn the_way_back_from_a_project_shows_the_list_once_it_is_loaded() {
+    for (screen, leads_there, loading) in [
+        ("project-filter", Some("manage:p1"), true),
+        ("project-settings", None, false),
+    ] {
+        let mut runtime = Screens { screen }.open();
+        if let Some(key) = leads_there {
+            runtime.click(key);
+            settle(&mut runtime);
+            stand(&mut runtime);
+        }
+        let mut all = controls(&runtime).into_iter();
+        let back = all.find(|one| one.key.as_deref() == Some("settings-back"));
+        let back = back.expect("the way back");
+        assert_eq!(both_are_loading(&runtime, &back), loading, "{screen}");
+        assert_eq!(press(&mut runtime, &back), Some(!loading), "{screen}");
+        let main = runtime.state.main().expect("the page");
+        assert!(main.project_page().is_none(), "{screen}");
+        assert_eq!(main.settings_page(), Some(Page::Projects), "{screen}");
     }
 }
 

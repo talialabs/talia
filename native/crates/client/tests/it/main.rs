@@ -214,6 +214,47 @@ async fn a_message_is_answered_and_a_turn_stopped() {
     assert!(woken.load(Ordering::Relaxed) > 4);
 }
 
+/// The second message is there before the turn of the first is ready for it. That turn waits until
+/// it is stopped: a message that the server had queued behind it would never get into it.
+#[tokio::test]
+async fn a_message_sent_right_after_another_goes_into_its_turn() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "an empty thread", |view| {
+        thread(view).is_some_and(|thread| thread.items.is_empty())
+    })
+    .await;
+
+    send(&client, "wait for me");
+    client.act(Action::Send {
+        thread: THREAD.to_owned(),
+        message: Outgoing {
+            text: "and take the lamp".to_owned(),
+            follows: true,
+            ..Outgoing::default()
+        },
+    });
+    until(&mut client, "the second in the turn of the first", |view| {
+        thread(view).is_some_and(|thread| {
+            thread.items.iter().any(|item| {
+                matches!(&item.kind, Kind::User { text, steer: Some(_), .. }
+                    if text == "and take the lamp")
+            })
+        })
+    })
+    .await;
+    // The server took both.
+    while let Some(event) = client.event() {
+        assert!(matches!(event, Event::Sent { .. }), "{event:?}");
+    }
+}
+
 /// A thread that is shown beside the open one.
 fn beside<'a>(view: &'a View, id: &str) -> Option<&'a ThreadView> {
     let thread = &view.beside.get(id)?.thread;

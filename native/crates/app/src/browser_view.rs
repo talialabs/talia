@@ -11,14 +11,15 @@ use talia_native_client::browser::history::{self, Visit};
 use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, host_setup};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 use talia_native_client::places::actions::address;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed, VIEW};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::pressed_words;
 use crate::rows::copy_button;
 use crate::{
     browser_extras, browser_extras_more, browser_float_view, browser_here_view, icons, pane_view,
@@ -94,46 +95,30 @@ fn sends(input: Input) -> impl Fn(&mut App) + 'static {
 }
 
 fn button(look: &Look, sign: &'static Icon, name: &'static str, input: Input, on: bool) -> El {
-    let button = el()
-        .key(format!("browser:{name}"))
-        .role("button")
-        .label(name)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .child(icon(sign, 15.0).color(if on { look.muted } else { look.faint }));
-    if !on {
-        return button.aria_disabled(true);
+    let button = IconButton::new(sign, name)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
+        .key(format!("browser:{name}"));
+    if on {
+        button.on_press(sends(input))
+    } else {
+        button
     }
-    button
-        .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(sends(input))
 }
 
-/// The web app's small `secondary` button: raised, with a sign before its words or none.
+/// The web app's small `secondary` button, with a sign before its words or none.
 fn pill(look: &Look, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
-    let pill = row()
-        .role("button")
-        .label(words.to_owned())
-        .h(24.0)
-        .px(8.0)
-        .gap(5.0)
-        .items_center()
-        .radius(7.0)
-        .border(1.0, look.edge)
-        .fill(look.raised)
-        .box_shadow(look.raised_shadow)
-        .children(sign.map(|sign| icon(sign, 12.0).color(look.muted)))
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(if on {
-            look.text
-        } else {
-            look.faint
-        }));
-    if !on {
-        return pill.aria_disabled(true);
+    let pill = Button::new(words)
+        .size(Size::Xs)
+        .variant(Variant::Secondary)
+        .disabled(!on);
+    match sign {
+        Some(sign) => pill.icon(sign).icon_size(12.0),
+        None => pill,
     }
-    pill.focusable(true).hover_fill(look.hover)
+    .build(look.paint())
 }
 
 fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
@@ -144,21 +129,37 @@ fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
     }
 }
 
-/// The address in the computer's own browser, on the pointer's arrival at the field.
-fn outside(look: &Look, url: &str) -> El {
+/// In a narrower panel the address needs the room of that button while the button is not seen.
+const NARROW: f32 = 440.0;
+/// What an address of this computer needs with the longest port, `http://localhost:65535/`, and the
+/// button that comes with the pointer: cut in its port, it would name another server.
+const WITH_PORT: f32 = 180.0;
+/// What else stands in one line with it. In a panel with less room than for both, the address has a
+/// line of its own, under the buttons.
+const BESIDE_PORT: f32 = 226.0;
+/// How much wider the button of a recording is while it says the time.
+const RECORDING: f32 = 60.0;
+/// Beside the address in a line of its own: the room at both ends, and before the address.
+const AROUND: f32 = 30.0;
+/// The least of a profile's name that says anything.
+const LEAST_NAME: f32 = 48.0;
+
+/// The address in the computer's own browser, on the pointer's arrival at the field. `at_once`: it
+/// does not fade, as the words take its place when it goes.
+fn outside(look: &Look, url: &str, at_once: bool) -> El {
     let url = url.to_owned();
-    let button = el()
+    let button = IconButton::new(&icons::EXTERNAL, "Open in system browser")
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .build(look.paint())
         .key("browser-outside")
-        .role("button")
-        .label("Open in system browser")
-        .focusable(true)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
-        .child(icon(&icons::EXTERNAL, 13.0).color(look.muted));
+        .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url));
+    let button = if at_once {
+        talia_native_parts::list::at_once(button)
+    } else {
+        button
+    };
     row()
         .key("browser-outside-place")
         .absolute(0.0, 0.0)
@@ -223,8 +224,11 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
             }
         });
     let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
-    // A long address ends before the button that comes with the pointer.
-    let address = if web && !main.page.typing {
+    // A long address ends before the button that comes with the pointer: always, or in a narrow panel
+    // while it is there. The words begin at the left and stay where they are.
+    let narrow = main.page.area.is_some_and(|area| area.width < NARROW);
+    let is_there = main.page.address_pointed || main.page.address_reached;
+    let address = if web && !main.page.typing && (is_there || !narrow) {
         address.pr(30.0)
     } else {
         address
@@ -247,7 +251,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
             .cursor(Cursor::Text)
             .on_press(|app: &mut App, tx: &mut Tx| to_address(app, tx, false))
     });
-    let outside = (web && !main.page.typing).then(|| outside(look, &tab.url));
+    let outside = (web && !main.page.typing).then(|| outside(look, &tab.url, narrow));
     let moves = row()
         .key("browser-moves")
         .gap(2.0)
@@ -268,42 +272,76 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .child(reload);
     let field = el()
         .key("browser-field")
-        .w_full()
         .hover_group()
+        .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.page.address_pointed = on);
+            }
+        })
+        // A press leaves the keyboard on the button too, which is not seen for that.
+        .on_focus_within_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+            let reached = on && tx.focus_visible();
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.page.address_reached = reached);
+            }
+        })
         .child(address)
         .children(first)
         .children(outside);
+    let width = main.page.area.map(|area| area.width);
+    // In a very narrow panel the name gives way, and the address is still read whole.
+    let name = width.map_or(values::PROFILE_WIDE, |width| width - AROUND - WITH_PORT);
+    let name = name.clamp(LEAST_NAME, values::PROFILE_WIDE);
+    let profile = browser_extras_more::badge(look, main, tab, name);
+    let recording = main.page_recording_time(&tab.id).map_or(0.0, |_| RECORDING);
+    let named = { profile.as_ref() }.map_or(0.0, |_| values::PROFILE_WIDE + 6.0);
+    let least = WITH_PORT + BESIDE_PORT + named + recording;
+    let low = width.is_some_and(|width| width < least);
+    let high = if low { 84.0 } else { 50.0 };
     // The page's way to being there, under the row: over it, so nothing moves when it goes.
     let loading = tab.loading.then(|| {
         el().key("browser-loading")
             .role("progressbar")
             .label("Loading")
-            .absolute(0.0, 48.0)
+            .absolute(0.0, high - 2.0)
             .w_full()
             .h(2.0)
             .fill(look.link)
     });
-    row()
+    let line = row()
         .key("browser-row")
         .children(loading)
-        .h(50.0)
+        .h(high)
         .px(12.0)
         .gap(6.0)
-        .items_center()
-        .child(moves)
-        .children(browser_extras_more::badge(look, tab))
-        .child(
-            col()
-                // Keyed: the profile's badge before it is only sometimes there.
-                .key("browser-address-room")
-                .grow(1.0)
-                .min_w(0.0)
-                .child(field),
-        )
-        .children(crate::browser_mark_view::button(look, main, &tab.id))
-        .children(record_button(look, main, tab, live, can_save))
-        .child(browser_float_view::float_button(look, &tab.id))
-        .child(browser_extras_more::more(look, main, tab))
+        .items_center();
+    let after = [
+        crate::browser_mark_view::button(look, main, &tab.id),
+        record_button(look, main, tab, live, can_save),
+        Some(browser_float_view::float_button(look, &tab.id)),
+        Some(browser_extras_more::more(look, main, tab)),
+    ];
+    let after = after.into_iter().flatten();
+    // Keyed, and the field in it: the profile's badge before them is only sometimes there.
+    let address = row()
+        .key("browser-address-room")
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center();
+    let field = field.grow(1.0).min_w(0.0);
+    if low {
+        // The first line has no room for a name beside the buttons.
+        line.flex_wrap()
+            .child(moves)
+            .child(el().grow(1.0))
+            .children(after)
+            .child(address.w_full().children(profile).child(field))
+    } else {
+        line.child(moves)
+            .children(profile)
+            .child(address.grow(1.0).child(field))
+            .children(after)
+    }
 }
 
 /// Starts a recording of the page, or, with the time it has run, ends it.
@@ -320,31 +358,22 @@ fn record_button(
     if time.is_none() && !(can_save && seen) {
         return None;
     }
-    let name = if time.is_some() {
-        "Stop recording"
-    } else {
-        "Record page"
-    };
     let id = tab.id.clone();
-    let button = row()
-        .key("browser-record")
-        .role("button")
-        .label(name)
-        .focusable(true)
-        .h(26.0)
-        .min_w(26.0)
-        .gap(4.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_page_recording(&id));
-    Some(match time {
-        Some(time) => button
-            .px(6.0)
-            .child(icon(&icons::STOP, 13.0).color(look.failed))
-            .child(text(time).font(TINY).color(look.failed)),
-        None => button.child(icon(&icons::CIRCLE, 15.0).color(look.muted)),
-    })
+    let button = match time {
+        Some(time) => Button::new(time)
+            .size(Size::Xs)
+            .variant(Variant::DestructiveOutline)
+            .icon(&icons::STOP)
+            .icon_size(12.0)
+            .build(look.paint())
+            .label("Stop recording"),
+        None => IconButton::new(&icons::CIRCLE, "Record page")
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .build(look.paint()),
+    };
+    let button = button.key("browser-record");
+    Some(button.on_press(move |app: &mut App| app.toggle_page_recording(&id)))
 }
 
 /// Who moves the page, and the button that changes it. Without a word from the server the page is
@@ -369,18 +398,23 @@ fn strip(look: &Look, live: Option<&Live>, tab: &Tab) -> Option<El> {
             button
         }
     });
+    let said = control.map_or("Connecting...", |control| control.label());
     Some(
         row()
             .key("browser-strip")
             .h(32.0)
             .px(8.0)
+            .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(
-                text(control.map_or("Connecting...", |control| control.label()))
+                text(said)
                     .font(TINY)
                     .color(look.muted)
-                    .grow(1.0),
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate()
+                    .help(said),
             )
             .children(change),
     )
@@ -625,9 +659,7 @@ pub(crate) fn title(look: &Look, words: impl Into<String>) -> El {
 }
 
 pub(crate) fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    pressed_words::act(words)
         .build(look.paint())
         .on_press(press)
         .key("browser-again")
@@ -722,9 +754,7 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
         children.extend([line(look, code), line(look, "Try:")]);
         children.extend(tries.map(|one| line(look, format!("• {one}"))));
         let url = tab.url.clone();
-        let outside = Button::new("Open in system browser")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        let outside = pressed_words::act("Open in system browser")
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
             .key("browser-unreachable-outside");
@@ -898,22 +928,17 @@ fn visited(look: &Look, page: Visit) -> El {
         .child(icon(&icons::HISTORY, 13.0).color(look.faint))
         .children(title)
         .child(address.truncate());
-    let forget = el()
+    let forget = IconButton::new(&icons::CLOSE, format!("Remove {label} from history"))
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .build(look.paint())
         .key(format!("browser-forget:{label}"))
-        .role("button")
-        .label(format!("Remove {label} from history"))
-        .focusable(true)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.forget_page(&forget);
             }
-        })
-        .child(icon(&icons::CLOSE, 13.0).color(look.muted));
+        });
     row()
         .w_full()
         .gap(4.0)

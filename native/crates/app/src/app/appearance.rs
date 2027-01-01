@@ -7,6 +7,9 @@ use serde_json::Value;
 use talia_native_client::appearance::{self, Face, kept};
 use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 
+use super::issues::IssueViews;
+use super::pulls::PullViews;
+use super::settings::Page;
 use super::{App, Main};
 
 mod server_themes;
@@ -63,6 +66,21 @@ impl Main {
         }
     }
 
+    /// The same for the panes. At zero they are drawn at once whichever way led to them, with the
+    /// tabs over them ([`PageTurns`]). Where no pane comes, goes or moves, the tabs still do.
+    ///
+    /// [`PageTurns`]: super::page_turns::PageTurns
+    pub(crate) fn move_panes(&self, tx: &mut Tx) {
+        if !self.panels_stand() {
+            self.move_panels(tx);
+        }
+    }
+
+    /// Whether panels open and close at once.
+    pub(crate) fn panels_stand(&self) -> bool {
+        appearance::panel_animation(self.device()) == 0
+    }
+
     #[must_use]
     pub fn theme_imports(&self) -> &Imports {
         &self.appearance.imports
@@ -71,6 +89,18 @@ impl Main {
     /// Asks before a theme is removed; none takes the question back.
     pub fn ask_to_remove_theme(&mut self, id: Option<&str>) {
         self.appearance.imports.removing = id.map(str::to_owned);
+    }
+
+    /// A question about a theme or a saved view that is no longer drawn, because its page went from
+    /// under it, is not there to be answered later. True when one was taken away.
+    pub(crate) fn drop_unseen_questions(&mut self) -> bool {
+        let theme = self.settings_page() != Some(Page::Appearance) && {
+            let one = self.appearance.imports.removing.take().is_some();
+            one | self.appearance.packages.leaving.take().is_some()
+        };
+        let issues = self.drop_unseen_view::<IssueViews>();
+        let pulls = self.drop_unseen_view::<PullViews>();
+        theme || issues || pulls
     }
 
     #[must_use]

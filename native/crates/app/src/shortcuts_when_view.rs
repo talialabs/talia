@@ -31,14 +31,14 @@ fn press(app: &mut App, path: &[usize], change: &Change) {
 fn button(look: &Look, words: &str, variant: Variant) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
 }
 
 fn adds(look: &Look, words: &str) -> El {
     Button::new(words)
         .variant(Variant::Outline)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .icon(&icons::PLUS)
         .build(look.paint())
 }
@@ -67,14 +67,9 @@ pub(crate) fn menus(look: &Look, layer: &mut Vec<El>, edit: &Edit) -> El {
         .child(add("when-add-condition", "Condition", false))
         .child(add("when-add-group", "Group", true));
     let parts = node.map(|node| part(look, layer, edit, &node, Vec::new(), false));
-    let refused = edit.menus_refused().then(|| {
-        let words = "Too many conditions for the menus.";
-        text(words)
-            .role("alert")
-            .font(TINY)
-            .color(look.failed)
-            .wrap()
-    });
+    let refused = edit
+        .menus_refused()
+        .map(|why| text(why).role("alert").font(TINY).color(look.failed).wrap());
     all.child(above)
         .children(refused)
         .children(parts)

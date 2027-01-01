@@ -4,7 +4,7 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::client::calls::tests::{link, worker};
-use crate::connect::{Unlearned, Yes};
+use crate::connect::Unlearned;
 use crate::offline::Keeper;
 use crate::routes::Found;
 use crate::store::{Direct, GivenBy, Learned, Store};
@@ -15,9 +15,13 @@ const TAILNET: &str = "https://desk.example.ts.net";
 const FARTHER: &str = "https://desk.example.com";
 
 fn route(saved: &str) -> Route {
+    route_to("", saved)
+}
+
+fn route_to(environment_id: &str, saved: &str) -> Route {
     let session = Session {
         origin: saved.to_owned(),
-        environment_id: String::new(),
+        environment_id: environment_id.to_owned(),
         label: String::new(),
         token: "made-up".into(),
     };
@@ -155,7 +159,7 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
         assert_eq!(in_use, LONGEST_IN_USE.as_secs());
     }
     assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_none());
     // On another network it may be there at once.
     worker.look_anew();
@@ -207,6 +211,319 @@ async fn a_better_way_is_looked_at_every_two_minutes_in_use_and_twice_an_hour_hi
     assert_eq!(looks(&mut worker, &link, 60).await, 5);
 }
 
+/// Connected over the last of two or three ways, the account's first.
+fn behind_the_account(machine: &Machine, between: Option<&str>) -> Worker {
+    let (mut worker, _actions, _said) = worker();
+    let account = Route::over_connect(ACCOUNT, machine.clone());
+    let to = |saved| route_to(machine.environment_id(), saved);
+    let mut others: Vec<Route> = between.into_iter().map(to).collect();
+    let farther = to(FARTHER);
+    others.push(farther.clone());
+    worker.gate = Gate::by(account, others, Trust::default());
+    assert!(worker.gate.has(&farther));
+    worker.gate.open(farther);
+    worker.went_over(Some(&Tried::default()), false);
+    worker
+}
+
+/// Each try asks the account's service. Counted are the tries, which there were none of before.
+#[tokio::test]
+async fn the_way_over_the_account_is_tried_as_often_as_another_one_is_looked_at() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let random: [fn() -> f64; 2] = [|| 0.0, || 1.0];
+    for (hidden, often) in [(false, 30), (true, 5)] {
+        for random in random {
+            let mut worker = behind_the_account(&machine, None);
+            worker.ways.random = Random(random);
+            worker.ways.hide(hidden);
+            let (link, _server) = link().await;
+            let end = Instant::now() + Duration::from_secs(60 * 60);
+            let mut tries = 0;
+            loop {
+                let ways = &worker.ways;
+                let next = ways.when().into_iter().chain(ways.try_at).min();
+                let Some(at) = next.filter(|at| *at <= end) else {
+                    break;
+                };
+                tokio::time::sleep_until(at).await;
+                match worker.ways.try_at.is_some_and(|try_at| try_at <= at) {
+                    true => worker.try_account_again(),
+                    false => assert!(worker.switch_or_look(&link).is_ok()),
+                }
+                if worker.ways.trying.take().is_some() {
+                    tries += 1;
+                    tokio::time::sleep(crate::routes::CHECK).await;
+                    worker.account_tried(ACCOUNT.to_owned(), None);
+                }
+            }
+            assert_eq!(tries, often, "{hidden} {}", random());
+        }
+    }
+}
+
+/// After an outage all apps began to count at the same moment.
+#[tokio::test]
+async fn only_a_try_that_the_clock_makes_is_put_off() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let (link, _server) = link().await;
+    let random: [(fn() -> f64, u64); 2] = [(|| 0.0, 3), (|| 1.0, 20)];
+    for (random, seconds) in random {
+        let mut worker = behind_the_account(&machine, Some(TAILNET));
+        worker.ways.random = Random(random);
+        assert!(worker.switch_or_look(&link).is_ok());
+        worker.ways.looking = None;
+        worker.looked(vec![(TAILNET.to_owned(), None)], Vec::new());
+        assert!(worker.ways.trying.is_none());
+        let at = Instant::now() + Duration::from_secs(seconds);
+        assert_eq!(worker.ways.try_at, Some(at));
+        // Somebody presses before that.
+        worker.hears_press();
+        worker.look_anew();
+        worker.ways.looking = None;
+        worker.looked(vec![(TAILNET.to_owned(), None)], Vec::new());
+        assert!(worker.ways.trying.is_some() && worker.ways.try_at.is_none());
+    }
+}
+
+/// Else each return to the window would ask the service.
+#[tokio::test]
+async fn a_window_that_is_seen_again_does_not_hurry_the_account() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let mut worker = behind_the_account(&machine, None);
+    worker.look();
+    worker.ways.trying = None;
+    worker.account_tried(ACCOUNT.to_owned(), None);
+    tokio::time::sleep(LOOK_AFTER).await;
+    worker.look_if_seen();
+    assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_none());
+    tokio::time::sleep(LONGEST_IN_USE - LOOK_AFTER).await;
+    worker.look_if_seen();
+    assert!(worker.ways.trying.is_some());
+}
+
+/// It was begun before the person put the ways in another order, signed out, or signed in again.
+#[tokio::test]
+async fn a_try_that_lands_too_late_is_let_go() {
+    let of_two = crate::connect::tests::machine_of_two_sign_ins().await;
+    let (_there, machine, signed_in_anew) = of_two;
+    let farther = route_to(machine.environment_id(), FARTHER);
+    let account = |machine: &Machine| Route::over_connect(ACCOUNT, machine.clone());
+    for (ways, is_dropped) in [
+        (vec![account(&machine), farther.clone()], false),
+        (vec![farther.clone(), account(&machine)], true),
+        (vec![farther.clone()], true),
+        (vec![account(&signed_in_anew), farther.clone()], true),
+    ] {
+        let mut worker = behind_the_account(&machine, None);
+        let mut came = landed(ACCOUNT).await;
+        came.route = account(&machine);
+        worker.change_ways(ways);
+        worker.account_tried(ACCOUNT.to_owned(), Some(Ok(came)));
+        assert_eq!(worker.ways.ready.is_none(), is_dropped);
+    }
+}
+
+/// It comes before the other way or behind it: one that is there spares the service the question.
+#[tokio::test]
+async fn the_account_is_tried_only_when_no_other_better_way_is_there() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    for is_there in [true, false] {
+        let mut worker = behind_the_account(&machine, Some(TAILNET));
+        worker.look();
+        assert!(worker.ways.looking.take().is_some() && worker.ways.trying.is_none());
+        let came = match is_there {
+            true => Some(Ok(landed(TAILNET).await)),
+            false => None,
+        };
+        worker.looked(vec![(TAILNET.to_owned(), came)], Vec::new());
+        assert_eq!(worker.ways.trying.is_none(), is_there);
+        assert_eq!(worker.ways.ready.is_some(), is_there);
+    }
+}
+
+/// The service can take most of a minute to say nothing.
+#[tokio::test]
+async fn a_try_of_the_account_that_hangs_holds_nothing_back() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let (link, _server) = link().await;
+    let mut worker = behind_the_account(&machine, Some(TAILNET));
+    worker.look();
+    worker.ways.looking = None;
+    worker.looked(vec![(TAILNET.to_owned(), None)], Vec::new());
+    assert!(worker.ways.trying.is_some());
+
+    tokio::time::sleep(ACCOUNT_GAP).await;
+    worker.ways.silent.clear();
+    worker.look();
+    assert!(worker.ways.looking.take().is_some());
+    let tailnet = worker.gate.routes()[1].clone();
+    let mut came = landed(TAILNET).await;
+    came.route = tailnet.clone();
+    worker.looked(vec![(TAILNET.to_owned(), Some(Ok(came)))], Vec::new());
+    assert!(worker.ways.trying.is_some(), "it still hangs");
+    assert!(matches!(
+        worker.switch_or_look(&link),
+        Err(Ended::Switch(_))
+    ));
+    // What it comes to now changes nothing.
+    worker.gate.open(tailnet);
+    worker.went_over(None, true);
+    assert!(worker.ways.trying.is_none());
+}
+
+/// Presses, changes of the network and a wake come one after the other.
+#[tokio::test]
+async fn the_service_has_some_seconds_between_two_tries() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let mut worker = behind_the_account(&machine, None);
+    let begun = Instant::now();
+    worker.look_anew();
+    assert!(worker.ways.trying.is_some() && worker.ways.try_at.is_none());
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        worker.hears_press();
+        worker.look_anew();
+        assert!(worker.ways.trying.is_some(), "it goes on");
+        assert_eq!(worker.ways.try_at, Some(begun + ACCOUNT_GAP));
+    }
+    // It may have failed over the network of before, which says nothing of the one now.
+    worker.ways.trying = None;
+    worker.account_tried(ACCOUNT.to_owned(), None);
+    assert!(worker.ways.silent.is_empty());
+    tokio::time::sleep_until(begun + ACCOUNT_GAP).await;
+    let again = Instant::now();
+    worker.try_account_again();
+    assert!(worker.ways.trying.is_some() && worker.ways.try_at.is_none());
+
+    // Also when the last one is over.
+    worker.ways.trying = None;
+    worker.account_tried(ACCOUNT.to_owned(), None);
+    worker.look_anew();
+    assert!(worker.ways.trying.is_none());
+    assert_eq!(worker.ways.try_at, Some(again + ACCOUNT_GAP));
+}
+
+/// It may ask the person each time, so nothing that runs by itself asks it again.
+#[tokio::test]
+async fn a_keychain_that_refused_is_asked_again_only_at_a_press() {
+    let (_there, machine, person) = crate::connect::tests::machine_behind_a_keychain().await;
+    assert!(machine.pass().await.is_err());
+    let before = person.times();
+    assert_eq!(before, 1);
+    tokio::time::pause();
+    let (link, _server) = link().await;
+    let mut worker = behind_the_account(&machine, None);
+    for _ in 0..10 {
+        tokio::time::sleep(LOOK_AFTER).await;
+        assert!(worker.switch_or_look(&link).is_ok());
+        assert!(worker.ways.try_at.is_none());
+        worker.look_anew();
+        assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_none());
+    }
+    assert_eq!(person.times(), before);
+
+    let presses: [fn(&mut Worker); 2] = [
+        |worker| {
+            worker.hears_press();
+            worker.look_anew();
+        },
+        |worker| {
+            worker.put_in_order(Vec::new());
+            worker.look_at_new_ways();
+        },
+    ];
+    for press in presses {
+        tokio::time::sleep(ACCOUNT_GAP).await;
+        press(&mut worker);
+        assert!(worker.ways.trying.is_some());
+        // Once.
+        let before = person.times();
+        let (saved, came) = tried(&mut worker.ways.trying).await;
+        assert!(matches!(came, Some(Err(_))));
+        worker.account_tried(saved, came);
+        assert_eq!(person.times(), before + 1);
+        worker.ways.silent.clear();
+        tokio::time::sleep(ACCOUNT_GAP).await;
+        worker.look_anew();
+        assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_none());
+    }
+}
+
+/// The person has the question before them: another try would only wait behind it.
+#[tokio::test]
+async fn nothing_is_tried_while_the_keychain_is_asked() {
+    let (_there, machine, person) = crate::connect::tests::machine_behind_a_keychain().await;
+    person.thinks(true);
+    let asks = machine.clone();
+    let asks = tokio::spawn(async move { asks.pass().await.is_ok() });
+    person.is_asked(1).await;
+    let mut worker = behind_the_account(&machine, None);
+    worker.hears_press();
+    worker.look_anew();
+    assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_some());
+    worker.try_account_again();
+    assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_some());
+    person.thinks(false);
+    assert!(!asks.await.expect("no panic"));
+    worker.try_account_again();
+    assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_none());
+    assert_eq!(person.times(), 1);
+}
+
+/// Each break loses what was under way, however long it held before.
+#[tokio::test]
+async fn an_account_that_breaks_again_and_again_is_set_aside_for_longer_each_time() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    let mut worker = behind_the_account(&machine, None);
+    worker
+        .gate
+        .open(Route::over_connect(ACCOUNT, machine.clone()));
+    let held = STABLE_AFTER * 2;
+    let aside = |worker: &Worker| {
+        // Without a connection it goes on being the first.
+        assert!(worker.ways.plan(&worker.gate, 0).cooled.is_empty());
+        let broke = worker.ways.broke.as_ref().expect("it broke");
+        seconds_to(broke.from) / 60
+    };
+    worker.way_broke(held, 0);
+    assert_eq!(aside(&worker), 0, "once is nothing");
+    for minutes in [5, 10, 20, 30, 30] {
+        tokio::time::sleep(Duration::from_secs(60 * aside(&worker))).await;
+        tokio::time::sleep(held).await;
+        worker.way_broke(held, 0);
+        assert_eq!(aside(&worker), minutes);
+    }
+    // The account comes back last, and is gone over to when that is over.
+    let farther = worker.gate.routes()[1].clone();
+    worker.gate.open(farther.clone());
+    worker.look();
+    assert!(worker.ways.trying.is_none());
+    worker.hears_press();
+    worker.look();
+    assert!(worker.ways.trying.take().is_some());
+    worker
+        .gate
+        .open(Route::over_connect(ACCOUNT, machine.clone()));
+    worker.way_broke(held, 0);
+    assert_eq!(aside(&worker), 0, "the count begins anew");
+
+    // Twice in a long time is nothing either, and another way is not held to it.
+    tokio::time::sleep(BROKE_AGAIN).await;
+    worker.way_broke(held, 0);
+    assert_eq!(aside(&worker), 0);
+    worker.gate.open(farther);
+    for _ in 0..3 {
+        worker.way_broke(held, 0);
+    }
+    assert!(worker.ways.cooled.is_empty());
+}
+
 /// The machine was away for long and is just starting.
 #[tokio::test(start_paused = true)]
 async fn one_failure_after_a_long_silence_is_no_reason_to_wait_for_long() {
@@ -228,7 +545,7 @@ async fn one_failure_after_a_long_silence_is_no_reason_to_wait_for_long() {
         comes(&mut worker, Some(Err(Unopened::Failed("starting".into()))));
     }
     tokio::time::sleep(Duration::from_secs(120)).await;
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.take().is_some());
 }
 
@@ -257,11 +574,11 @@ async fn an_address_that_waits_for_a_yes_keeps_its_long_waits() {
         worker.take_there(vec![(NAMED.to_owned(), false)]);
     }
     tokio::time::sleep(Duration::from_secs(10 * 60)).await;
-    worker.look(false);
+    worker.look();
     worker.look_if_seen();
     assert!(worker.ways.looking.is_none());
     tokio::time::sleep(LONGEST_SILENCE).await;
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_some());
 }
 
@@ -300,7 +617,7 @@ async fn a_way_that_takes_no_sign_in_is_not_asked_more_often() {
         worker.take_looked(vec![(TAILNET.to_owned(), Some(Err(no)))]);
     }
     tokio::time::sleep(LONGEST_IN_USE).await;
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_none());
     worker.look_if_seen();
     assert!(worker.ways.looking.is_none());
@@ -369,6 +686,11 @@ const SSH: &str = "http://0123456789abcdef.ssh.invalid";
 /// at this computer.
 async fn over_ssh_alone() -> (impl Sized, Worker) {
     let (device, key) = crate::connect::tests::device_key().await;
+    let (kept, worker) = over_ssh_with(&key);
+    ((device, kept), worker)
+}
+
+fn over_ssh_with(key: &crate::connect::DeviceKey) -> (impl Sized + use<>, Worker) {
     tokio::time::pause();
     let session = Session {
         origin: "http://127.0.0.1:9".to_owned(),
@@ -376,7 +698,7 @@ async fn over_ssh_alone() -> (impl Sized, Worker) {
         label: String::new(),
         token: "made-up".into(),
     };
-    let ssh = Route::paired_with(SSH, session, Some(&key));
+    let ssh = Route::paired_with(SSH, session, Some(key));
     let (mut worker, actions, said) = worker();
     let nobody = std::net::SocketAddr::from(([127, 0, 0, 1], 9));
     let trust = Trust::leading(&["desk.example.ts.net"], nobody, &[]);
@@ -390,7 +712,7 @@ async fn over_ssh_alone() -> (impl Sized, Worker) {
     let told = json!([{"httpBaseUrl": TAILNET, "kind": "tailnet"}]);
     let told = json!({"type": "snapshot", "config": {"directEndpoints": told}});
     worker.hear_addresses(&mut [told]);
-    ((device, actions, said), worker)
+    ((actions, said), worker)
 }
 
 /// What came of asking for a session there.
@@ -518,6 +840,49 @@ async fn what_was_given_over_ssh_is_looked_at_as_any_better_way_until_it_is_remo
     assert_eq!(worker.ways.read_when(), None);
 }
 
+/// What is opened with this device's key needs the Keychain, which may ask the person each time.
+#[tokio::test]
+async fn a_key_that_the_keychain_refused_is_wanted_again_only_at_a_press() {
+    let (_there, key, person) = crate::connect::tests::device_key_behind_a_keychain().await;
+    let (_kept, mut worker) = over_ssh_with(&key);
+    asked(&mut worker).await;
+    let learned = Learned {
+        found: Found {
+            origin: TAILNET.to_owned(),
+            tailscale: true,
+            held: true,
+            sure: true,
+            account_only: false,
+        },
+        own: SSH.to_owned(),
+        pairing: worker.gate.active().giver().expect("SSH").pairing(),
+        last: 0,
+        token: "made-up".into(),
+        given: None,
+    };
+    let refuses = || async {
+        let asked = person.times();
+        assert!(key.known_key().await.is_err());
+        assert_eq!(person.times(), asked + 1);
+    };
+    refuses().await;
+    // No session is asked for, and no way that has one is looked at.
+    worker.ways.learning.hurry();
+    worker.tend();
+    assert!(worker.ways.learning.when().is_none() && worker.to_learn().is_empty());
+    worker.hears_press();
+    assert_eq!(worker.to_learn().len(), 1);
+
+    worker.take_tended(TAILNET.to_owned(), Tended::Learned(Box::new(learned)));
+    worker.ways.looking = None;
+    refuses().await;
+    worker.look_anew();
+    assert!(worker.ways.looking.is_none());
+    worker.hears_press();
+    worker.look_anew();
+    assert!(worker.ways.looking.is_some());
+}
+
 /// What refused goes on waiting, and what is open already is not thrown away.
 #[tokio::test(start_paused = true)]
 async fn tailscale_that_is_back_clears_only_what_was_silent() {
@@ -598,8 +963,7 @@ async fn a_new_order_forgets_the_way_that_worked_last() {
 }
 
 /// Upstream's `reorderRoutes` forgets it whether there is a connection or not. Until the app has gone
-/// over, or where it does not get to it, the next start would begin with the way of before, and a
-/// way over the account that comes first is not looked at from there.
+/// over, or where it does not get to it, the next start would begin with the way of before.
 #[tokio::test]
 async fn a_new_order_while_connected_counts_at_the_next_start() {
     const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";
@@ -705,12 +1069,12 @@ async fn what_was_held_against_a_way_goes_with_it() {
 #[tokio::test(start_paused = true)]
 async fn a_look_that_is_under_way_says_nothing_of_a_way_that_came_back() {
     let (mut worker, _said) = over_the_second();
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_some());
     let gone = Gate::by(route(FARTHER), Vec::new(), Trust::default());
     worker.ways.forget_gone(&gone);
     assert!(worker.ways.looking.is_none(), "it is given up");
-    worker.look(false);
+    worker.look();
     let looking = worker.ways.looking.as_ref().expect("a look");
     assert_eq!(looking.at, [OWN]);
     // One that is there all the while goes on.
@@ -723,10 +1087,10 @@ async fn a_look_that_is_under_way_says_nothing_of_a_way_that_came_back() {
 async fn what_comes_during_a_look_is_looked_at_after_it() {
     const NEXT: &str = "http://192.168.1.11:3773";
     let (mut worker, _said) = over_the_second();
-    worker.look(false);
+    worker.look();
     let ways = vec![route(OWN), route(NEXT), route(FARTHER)];
     worker.gate.change(ways);
-    worker.look(false);
+    worker.look();
     let at = |worker: &Worker| worker.ways.looking.as_ref().map(|one| one.at.clone());
     assert_eq!(at(&worker), Some(vec![OWN.to_owned()]));
     worker.ways.looking = None;
@@ -805,7 +1169,7 @@ async fn a_machine_that_tells_no_list_is_waited_for_a_minute_and_no_longer() {
     worker.went_over(Some(&Tried::default()), false);
     let (link, _server) = link().await;
     assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));
-    worker.look(true);
+    worker.look();
     assert!(worker.ways.looking.is_none(), "the list may come");
 
     tokio::time::sleep(LOOK_AFTER).await;
@@ -857,6 +1221,77 @@ async fn a_pairing_from_before_is_not_used_where_the_account_alone_opens_the_add
         // It is kept, for when the machine lets it in there again.
         assert!(worker.ways.told.is_paired(OWN));
     }
+}
+
+/// Over SSH, and at an address that was given there, the machine does not say that it has one for the
+/// devices of the account.
+#[tokio::test]
+async fn an_address_for_the_account_alone_is_kept_while_another_sign_in_is_in_use() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    let (_device, key) = crate::connect::tests::device_key().await;
+    let mut worker = with_one_from_before();
+    let told = Arc::make_mut(&mut worker.ways.told);
+    told.from_before = false;
+    told.found[0].account_only = true;
+    let account = Route::over_connect(ACCOUNT, machine);
+    let session = Session {
+        origin: TAILNET.to_owned(),
+        environment_id: String::new(),
+        label: String::new(),
+        token: "made-up".into(),
+    };
+    let other = Route::paired_with(TAILNET, session, Some(&key));
+    worker.gate = Gate::by(account.clone(), vec![other.clone()], Trust::default());
+    worker.change_ways(vec![other.clone(), account.clone()]);
+    assert!(saved(&worker).contains(&OWN));
+    let tells_none = |worker: &mut Worker| {
+        let none = json!({"type": "snapshot", "config": {"directEndpoints": []}});
+        worker.hear_addresses(&mut [none]);
+    };
+    worker.gate.open(other);
+    tells_none(&mut worker);
+    assert!(saved(&worker).contains(&OWN));
+    // Over the account it says so itself.
+    worker.gate.open(account);
+    tells_none(&mut worker);
+    assert!(!saved(&worker).contains(&OWN));
+}
+
+/// What was known of the machine stays after that, and nobody else says that it is different now.
+#[tokio::test]
+async fn a_sign_in_of_its_own_is_used_again_once_the_account_is_gone() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    let (_device, key) = crate::connect::tests::device_key().await;
+    let mut worker = with_one_from_before();
+    let told = Arc::make_mut(&mut worker.ways.told);
+    told.from_before = false;
+    told.found[0].account_only = true;
+    let account = Route::over_connect(ACCOUNT, machine);
+    let session = Session {
+        origin: "http://127.0.0.1:9".to_owned(),
+        environment_id: String::new(),
+        label: String::new(),
+        token: "made-up".into(),
+    };
+    let ssh = Route::paired_with(SSH, session, Some(&key));
+    worker.ways.learning.ways = vec![Learned {
+        found: found(OWN),
+        own: SSH.to_owned(),
+        pairing: ssh.giver().expect("SSH").pairing(),
+        last: 0,
+        token: "made-up".into(),
+        given: None,
+    }];
+    worker.gate = Gate::by(ssh.clone(), vec![account.clone()], Trust::default());
+    worker.change_ways(vec![ssh.clone(), account]);
+    let by_account = |worker: &Worker| {
+        let mut ways = worker.gate.routes().iter();
+        let way = ways.find(|way| way.saved() == OWN).expect("the address");
+        way.is_opened_by_account()
+    };
+    assert!(by_account(&worker), "the account alone opens it");
+    worker.change_ways(vec![ssh]);
+    assert!(!by_account(&worker), "signed out");
 }
 
 /// The way over the account is another one since.

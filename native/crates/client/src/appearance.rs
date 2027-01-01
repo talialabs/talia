@@ -15,7 +15,7 @@ pub const CHAT_WIDTH: &str = "chatWidth";
 pub const HTML_PREVIEW_WIDTH: &str = "htmlPreviewWidth";
 /// How long panels take to open and close, in milliseconds; zero is at once.
 pub const PANEL_ANIMATION: &str = "panelAnimationDurationMs";
-pub const PANEL_ANIMATION_RANGE: (u16, u16, u16) = (0, 400, 150);
+pub const PANEL_ANIMATION_RANGE: (u16, u16, u16) = (0, 400, 0);
 pub const PANEL_ANIMATION_STEP: u16 = 25;
 /// The light appearance with a black window and sidebar. The web app keeps it beside its settings
 /// (`t3code:theme-black-chrome`).

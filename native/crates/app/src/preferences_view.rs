@@ -1,6 +1,6 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: what is drawn.
 
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row, text};
 use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
@@ -9,7 +9,9 @@ use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::shell::groups::Mode;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::switch::Switch;
+use talia_native_parts::values;
 
 use crate::alerts_view;
 use crate::app::settings::Choice;
@@ -18,7 +20,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::navigation_entries_view;
 use crate::prose::Prose as _;
-use crate::settings_page::{card, heading, setting_noted, switch};
+use crate::settings_page::{group, outlined, setting_noted, switch};
 use crate::window_frame_view;
 use crate::{browser_here_view, browser_settings_view};
 
@@ -33,7 +35,7 @@ pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
     let display = section(look, main, layer, "general", "Display", Vec::new());
     col()
         .key("settings-general")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(notifications)
         .child(sidebar)
         .child(asked)
@@ -57,7 +59,7 @@ pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str) -> 
         .collect();
     col()
         .key(format!("settings-{web}"))
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .children(sections)
 }
 
@@ -109,11 +111,9 @@ fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &s
 }
 
 fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
-    col()
+    group(look, name, rows)
+        .build(look.paint())
         .key(format!("section-{name}"))
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(card(look, rows))
 }
 
 /// What a row says of where its value comes from, when that is worth saying.
@@ -154,27 +154,19 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
         _ => format!("{count} project overrides"),
     };
     let toggled = key.to_owned();
-    let head = row()
+    let head = Link::new(words)
+        .tone(Tone::Muted)
+        .font(TINY)
+        .trailing(if open {
+            &icons::CHEVRON_DOWN
+        } else {
+            &icons::CHEVRON
+        })
+        .icon_size(10.0)
+        .build(look.paint())
         .key(format!("overriders-{key}"))
-        .role("button")
-        .focusable(true)
         .press_on_return()
         .expanded(open)
-        .label(words.clone())
-        .gap(4.0)
-        .items_center()
-        .child(text(words).font(TINY).color(look.faint))
-        .child(
-            icon(
-                if open {
-                    &icons::CHEVRON_DOWN
-                } else {
-                    &icons::CHEVRON
-                },
-                10.0,
-            )
-            .color(look.faint),
-        )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_overriders(&toggled);
@@ -199,15 +191,12 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
                     .child(value);
             };
             let chosen = id.to_owned();
-            let name = el()
+            let name = Link::new(project.title.clone())
+                .name(format!("Show the settings of {}", project.title))
+                .font(TINY)
+                .build(look.paint())
                 .key("open")
-                .role("button")
-                .focusable(true)
                 .press_on_return()
-                .label(format!("Show the settings of {}", project.title))
-                .radius(4.0)
-                .hover_fill(look.hover)
-                .child(text(project.title.clone()).font(TINY).color(look.text))
                 .on_press(move |app: &mut App| app.show_settings_of_project(&chosen));
             row()
                 .key(format!("overrider-{id}"))
@@ -528,7 +517,7 @@ pub(crate) fn control(
                 .position(|choice| choice.value.json() == *value)
                 .map(|at| at.to_string());
             let choice = Choice::Setting(one.id);
-            Select::options(key, options)
+            let select = Select::options(key, options)
                 .label(one.label)
                 .current(current.as_deref())
                 .open(main.choosing() == Some(choice))
@@ -550,7 +539,8 @@ pub(crate) fn control(
                         app.set_setting(one, chosen.value.json());
                     }
                 })
-                .build(&look.kit, layer)
+                .build(&look.kit, layer);
+            outlined(look, select)
         }
         Control::Number { unit, .. } => {
             let field = TextInput::new(main.setting_field(one.id)?)

@@ -1,17 +1,76 @@
 //! The keys before whatever has the keyboard, and the keys of the sidebar's search field. Which
 //! command a key means, and what it does, is in `app/shortcuts.rs`.
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Ime, Key, KeyEvent, Tx};
 
+use crate::app::ssh::STRAYS;
 use crate::app::{App, shortcuts};
 use crate::pairing;
-use crate::{ask, composer, find_view, left, pane_view};
+use crate::{
+    ask, composer, devices_view, find_view, left, live_html_view, own_page_view, pane_view,
+    sign_in_terminal_view, terminal_view, web_engine,
+};
+
+/// Whether a key changes what stands in the field that has the keyboard.
+fn writes(key: &Key) -> bool {
+    match key {
+        Key::Text(_) | Key::Enter | Key::Backspace | Key::Delete | Key::Insert => true,
+        // Cut, paste, undo and redo.
+        Key::Command(letter) => matches!(letter, 'x' | 'v' | 'z' | 'y'),
+        _ => false,
+    }
+}
+
+/// Whether what is typed now goes to somebody who reads words: into a field, or to a program that
+/// has its own, as a terminal, a device or a page of the web; or it is the rest of an answer to ssh.
+pub(crate) fn is_in_words(app: &App, tx: &Tx) -> bool {
+    let own = |key: &str| {
+        [
+            terminal_view::KEYS,
+            live_html_view::KEYS,
+            own_page_view::KEYS,
+        ]
+        .iter()
+        .any(|keys| key.starts_with(keys))
+            || [
+                sign_in_terminal_view::KEY,
+                devices_view::SCREEN,
+                web_engine::KEY,
+                STRAYS,
+            ]
+            .contains(&key)
+    };
+    tx.text_focused()
+        || tx.focused().is_some_and(own)
+        || app.main().is_some_and(|main| main.is_in_browser(tx))
+}
+
+/// Whether a key writes where the keyboard is. With the keyboard nowhere a letter goes to the
+/// message. On a button Return and the space are a press.
+fn is_written(app: &App, key: &Key, tx: &Tx) -> bool {
+    if is_in_words(app, tx) {
+        return writes(key);
+    }
+    tx.focused().is_none() && matches!(key, Key::Text(_))
+}
+
+/// What an input method writes, and what it composes.
+pub fn composed(app: &mut App, ime: &Ime, tx: &mut Tx) -> bool {
+    if matches!(ime, Ime::Preedit(..) | Ime::Commit(_)) {
+        app.ssh_typed(tx);
+    }
+    devices_view::composed(app, ime, tx)
+}
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     app.hand_line_over(tx);
+    pane_view::note_side(app, tx);
     app.tabbed = event.key == Key::Tab;
     app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
+    if app.ssh_keeps_key(event, tx) {
+        return true;
+    }
     // The next key after a second press on the open row: F2 renames it, wherever the keyboard is.
     if !matches!(event.key, Key::Modifier { .. })
         && let Some((server, thread)) = app.rename_next.take()
@@ -22,6 +81,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if !matches!(event.key, Key::Modifier { .. }) {
         app.typed_beside_the_list(tx);
+    }
+    if is_written(app, &event.key, tx) {
+        app.ssh_typed(tx);
     }
     pane_view::walks(app, event);
     // The keyboard has gone on from the control that was pressed.

@@ -185,6 +185,14 @@ pub fn filter_labels(app: &mut App, dark: bool) {
     answer(main, "issues.candidates", Ok(candidates()));
 }
 
+/// The name of a view that is to be kept.
+pub(crate) fn view_name(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.name_view::<IssueViews>(false);
+    }
+}
+
 /// Two saved views and their menu; the list has since been narrowed otherwise than the second.
 pub fn views(app: &mut App, dark: bool) {
     page(app, dark);
@@ -201,6 +209,26 @@ pub fn views(app: &mut App, dark: bool) {
     main.set_issue_order(Order::Created);
     answer(main, "issues.list", Ok(listing(entries())));
     main.toggle_issue_menu(Dropdown::Views);
+}
+
+/// The page narrowed to one host and every state, kept as a view with a long name.
+pub fn narrowed(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_issue_status(Status::All);
+    main.set_issue_tracker(Some("github.com".to_owned()));
+    main.name_view::<IssueViews>(false);
+    main.issues.views.name = TextEdit::new("Everything about the harbour lights");
+    main.save_view::<IssueViews>(scenes::NOW);
+    answer(main, "issues.list", Ok(listing(entries())));
+}
+
+/// The same, with "Delete view" chosen in the menu.
+pub fn view_asked(app: &mut App, dark: bool) {
+    views(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.ask_delete_view::<IssueViews>();
+    }
 }
 
 /// One issue with the reactions that can be added to a comment open.
@@ -246,6 +274,122 @@ pub fn no_tool(app: &mut App, dark: bool) {
             "scopes": [{"projectId": "p1", "host": "github.com"}]
         });
         answer(main, "issues.list", Ok(told));
+    }
+}
+
+/// The page before the server has answered.
+pub fn loading(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_page(Page::Issues);
+    }
+}
+
+/// The page of a server that could not read them.
+pub fn unread(app: &mut App, dark: bool) {
+    loading(app, dark);
+    if let Some(main) = app.main_mut() {
+        let why = Refusal {
+            tag: "IssueOperationError".to_owned(),
+            text: r#"{"_tag":"IssueOperationError","operation":"list","detail":"The tracker did not answer in time."}"#
+                .to_owned(),
+        };
+        answer(main, "issues.list", Err(why));
+    }
+}
+
+/// The page with an issue beside the list that cannot be read, for a long reason.
+pub fn one_unread(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let first = { main.issues.listing() }.and_then(|listing| listing.entries.first().cloned());
+    let Some(first) = first else { return };
+    main.select_issue(&first);
+    let detail = "The tracker did not answer, and nothing was read. ".repeat(12);
+    let why = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text:
+            json!({"_tag": "IssueOperationError", "operation": "detail", "detail": detail.trim()})
+                .to_string(),
+    };
+    answer(main, "issues.detail", Err(why));
+}
+
+/// The page with the issues of two trackers, whose people have short names, long ones and wide ones,
+/// and with more labels than fit.
+pub fn trackers(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    let mut rows = entries();
+    let names = [
+        "oskarina",
+        "harbourkeeper-16",
+        "Keeper of the northern lighthouse",
+    ];
+    for (row, name) in rows.iter_mut().zip(names) {
+        row["author"] = json!({"login": name});
+        row["labels"] = json!([{"name": "good first issue", "color": "7057ff"},
+            {"name": "bug", "color": "d73a4a"}, {"name": "lamp", "color": "0e8a16"}]);
+    }
+    let other = rows
+        .clone()
+        .into_iter()
+        .zip(["港湾灯塔守望员海上风暴", "HARBOURMASTER", "mira"]);
+    let other = other.map(|(mut row, name)| {
+        row["tracker"] = "jira".into();
+        row["host"] = "harbour.example.invalid".into();
+        row["author"] = json!({"login": name});
+        row["scope"] = "HARBOUR".into();
+        let key = row["key"].as_str().unwrap_or_default();
+        row["url"] = format!("https://harbour.example.invalid/browse/{key}").into();
+        row
+    });
+    let other: Vec<Value> = other.collect();
+    rows.extend(other);
+    let mut listing = listing(rows);
+    let mut second = listing["trackers"][0].clone();
+    second["tracker"] = "jira".into();
+    second["host"] = "harbour.example.invalid".into();
+    if let Some(trackers) = listing["trackers"].as_array_mut() {
+        trackers.push(second);
+    }
+    answer(main, "issues.list", Ok(listing));
+}
+
+/// The rows of a long list.
+#[must_use]
+pub fn long_entries() -> Vec<Value> {
+    let three = entries();
+    let rows = (0..crate::pulls_scenes::LONG).zip(three.iter().cycle());
+    let rows = rows.map(|(at, row)| {
+        let number = 1000 + at;
+        let mut row = row.clone();
+        row["key"] = number.to_string().into();
+        row["displayKey"] = format!("#{number}").into();
+        row["url"] = format!("https://github.com/Harbour/Lighthouse/issues/{number}").into();
+        row
+    });
+    rows.collect()
+}
+
+/// The page with a long list, to scroll in.
+pub fn long(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    answer(main, "issues.list", Ok(listing(long_entries())));
+}
+
+/// A search that finds nothing.
+pub fn unmatched(app: &mut App, dark: bool) {
+    loading(app, dark);
+    if let Some(main) = app.main_mut() {
+        answer(main, "issues.list", Ok(listing(entries())));
+        main.issues.search.replace_text("lantern".to_owned());
+        main.issue_search_typed(0);
+        main.send_issue_search();
+        answer(main, "issues.list", Ok(listing(Vec::new())));
     }
 }
 

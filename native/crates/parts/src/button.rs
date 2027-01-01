@@ -141,6 +141,7 @@ struct Look {
     on: bool,
     disabled: bool,
     unavailable: bool,
+    busy: bool,
     loading: bool,
     turning: bool,
     /// Another size of its icon than the usual one.
@@ -165,6 +166,7 @@ impl Look {
             on: false,
             disabled: false,
             unavailable: false,
+            busy: false,
             loading: false,
             turning: false,
             drawn: None,
@@ -173,7 +175,18 @@ impl Look {
     }
 
     const fn takes_presses(self) -> bool {
-        !(self.disabled || self.unavailable || self.loading)
+        !(self.disabled || self.unavailable || self.at_work())
+    }
+
+    /// What a press of it began goes on.
+    const fn at_work(self) -> bool {
+        self.busy || self.loading
+    }
+
+    /// Neither pressed nor reached by the keyboard. Never one at work: whoever pressed it has the
+    /// keyboard there, and would lose it.
+    const fn passed_over(self) -> bool {
+        self.disabled && !self.at_work()
     }
 
     /// Something turns in it.
@@ -261,7 +274,7 @@ impl Look {
         (skin.hover, skin.pressed) = (plain, plain);
         (skin.ink, skin.icon, skin.sheen) = (ink, sign, None);
         skin.shadows.clear();
-        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.line));
+        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.edge));
         Dress {
             skin,
             grounds: Some([if self.on { held } else { over }, held]),
@@ -304,7 +317,7 @@ impl Look {
             .focus_ring(values::RING, -values::RING, paint.ring())
             .hover_motion(ease, ease)
             .press_motion(ease, ease)
-            .busy(self.works());
+            .busy(self.works() || self.busy);
         if !self.takes_presses() {
             return built;
         }
@@ -324,8 +337,7 @@ impl Look {
 macro_rules! shared {
     () => {
         /// The words of its tooltip. What reads the screen aloud says them after the name, unless
-        /// they are the name. Not `help` of what is built: that is shown and never read, for the
-        /// kit says of every button that it has no description.
+        /// they are the name.
         #[must_use]
         pub fn help(mut self, words: impl Into<String>) -> Self {
             self.help = Some(words.into());
@@ -347,7 +359,7 @@ macro_rules! shared {
 
         /// The colour of its icon, where that says something: the red of a stop, or a warning. It
         /// stays so under the pointer, and is that of what turns in its place. An icon behind the
-        /// words keeps its own.
+        /// words has it only where none stands before them.
         #[must_use]
         pub fn icon_color(mut self, color: Color) -> Self {
             self.look.inked = Some(color);
@@ -361,7 +373,8 @@ macro_rules! shared {
             self
         }
 
-        /// Seen dimmed, and neither pressed nor reached by the keyboard.
+        /// Seen dimmed, and neither pressed nor reached by the keyboard. Not for what its own press
+        /// began, which is [`Self::busy`].
         #[must_use]
         pub fn disabled(mut self, disabled: bool) -> Self {
             self.look.disabled = disabled;
@@ -376,8 +389,17 @@ macro_rules! shared {
             self
         }
 
-        /// Its work goes on: something turns in it, and it is seen dimmed and not pressed again. It
-        /// keeps its size and the keyboard.
+        /// What its own press began goes on, and its words say so: it is seen dimmed, read aloud as
+        /// busy and not pressed again, and keeps the keyboard, whatever else switches it off. To be
+        /// set after [`Self::disabled`], where a test of the sources looks for it.
+        #[must_use]
+        pub fn busy(mut self, busy: bool) -> Self {
+            self.look.busy = busy;
+            self
+        }
+
+        /// The same where no words say it: something turns in it, in the place of its icon or its
+        /// words. It keeps its size.
         #[must_use]
         pub fn loading(mut self, loading: bool) -> Self {
             self.look.loading = loading;
@@ -505,18 +527,22 @@ impl Button {
         let pulled = |sign: El| sign.mx(-values::ICON_PULL);
         let spinner = || look.spinner(paint, bounds.icon, &dress);
         let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
-        let twice = self.help.as_ref() == Some(&self.words);
+        let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.words);
+        let keyed = self.keys.is_some();
         let mut button = rune_kit::Button::new(self.words)
-            .disabled(look.disabled)
-            .aria_disabled(look.unavailable || look.loading)
+            .disabled(look.passed_over())
+            .aria_disabled(look.unavailable || look.at_work())
             .skin(dress.skin.clone())
             .label_with(move |_, _| words);
         if let Some(glyph) = self.after {
             let sign = if look.works() && before.is_none() {
                 spinner()
             } else {
-                let size = look.drawn.unwrap_or(bounds.icon);
-                look.tinted(icon(glyph, size).color(dress.skin.icon), &dress)
+                let sign = icon(glyph, look.drawn.unwrap_or(bounds.icon));
+                match look.inked.filter(|_| before.is_none()) {
+                    Some(color) => sign.color(color),
+                    None => look.tinted(sign.color(dress.skin.icon), &dress),
+                }
             };
             button = button.trailing(pulled(sign));
         } else if instead {
@@ -540,13 +566,27 @@ impl Button {
             .px(bounds.pad)
             .gap(bounds.gap)
             .radius(bounds.corner);
-        look.finish(once(built, twice), paint, &dress)
+        // The kit puts the keys into the tooltip, and they are read as keys.
+        let built = if says_more {
+            built
+        } else if keyed {
+            built.description("")
+        } else {
+            said_by_help(built)
+        };
+        look.finish(built, paint, &dress)
     }
 }
 
-/// Without a description where it would only say the name again.
-fn once(built: El, twice: bool) -> El {
-    if twice { built.description("") } else { built }
+/// The kit gives each button a description, an empty one where it has no help, and that takes the
+/// place of every `help` which is set on what is built: it is shown then and never read aloud.
+/// Without one Rune reads the help itself, and not where it begins with the name or is a part of
+/// it. So only for a button that was given no help of its own to say.
+fn said_by_help(mut built: El) -> El {
+    if let Some(more) = &mut built.cold.a11y.more {
+        more.description = None;
+    }
+    built
 }
 
 /// An icon alone, without what a press does.
@@ -560,7 +600,8 @@ pub struct IconButton {
 }
 
 impl IconButton {
-    /// `name` is what it does, for what reads the screen aloud.
+    /// `name` is what it does, for what reads the screen aloud, and where no `help` says more, for
+    /// the pointer that rests on it: a sign alone is never left unexplained.
     #[must_use]
     pub fn new(glyph: &'static Icon, name: impl Into<String>) -> Self {
         Self {
@@ -584,19 +625,22 @@ impl IconButton {
         let (bounds, look) = (self.size.bounds(), self.look);
         let dress = look.dress(paint);
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
-        let twice = self.help.as_ref() == Some(&self.name);
-        let button = rune_kit::IconButton::from_el(sign).label(self.name);
-        let button = match self.help {
-            Some(help) => button.help(help),
-            None => button,
-        };
-        let built = button
-            .disabled(look.disabled)
-            .aria_disabled(look.unavailable || look.loading)
+        let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.name);
+        let help = self.help.unwrap_or_else(|| self.name.clone());
+        let built = rune_kit::IconButton::from_el(sign)
+            .label(self.name)
+            .help(help)
+            .disabled(look.passed_over())
+            .aria_disabled(look.unavailable || look.at_work())
             .skin(dress.skin.clone())
             .side(bounds.high)
             .build(paint.kit)
             .radius(bounds.corner);
-        look.finish(once(built, twice), paint, &dress)
+        let built = if says_more {
+            built
+        } else {
+            said_by_help(built)
+        };
+        look.finish(built, paint, &dress)
     }
 }

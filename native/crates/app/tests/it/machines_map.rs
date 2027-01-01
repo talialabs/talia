@@ -6,6 +6,7 @@ use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;
+use talia_native_client::machines_map::{Focus, node_id};
 
 use crate::threads::wait_out_a_double_click;
 use crate::{scene, scene_in, settle};
@@ -65,21 +66,26 @@ fn a_link_both_ways_is_told_as_two_and_leads_to_its_ends() {
 }
 
 #[test]
-fn removing_a_machine_is_asked_under_the_map() {
+fn removing_a_machine_is_asked_over_the_map() {
     let mut runtime = scene("machines-map-machine");
-    press(&mut runtime, "machine-remove:env-desk");
+    crate::machines::in_row_menu(&mut runtime, "machine-remove:env-desk");
     let asks = runtime.elements();
-    assert!(asks.iter().any(|one| one.path.contains("remove-question")));
+    let named = asks.iter().find(|one| one.role == "alertdialog");
+    let named = named.and_then(|one| one.accessible_name.as_deref());
+    assert_eq!(named, Some("Remove Desk from this device?"));
 }
 
 #[test]
 fn a_question_about_removal_goes_with_the_machine_it_is_about() {
     let mut runtime = scene("machines-map-machine");
-    press(&mut runtime, "machine-remove:env-desk");
+    crate::machines::in_row_menu(&mut runtime, "machine-remove:env-desk");
     assert!(runtime.state.machines.removing.is_some());
-    press(&mut runtime, "map-node:env:env-attic");
-    assert!(runtime.state.machines.removing.is_none());
-    press(&mut runtime, "map-node:env:env-desk");
+    // The map lies under the question: what is chosen on it changes by itself alone.
+    for other in ["env-attic", "env-desk"] {
+        runtime.update(|app, _| app.choose_on_map(Focus::Node(node_id(other))));
+        settle(&mut runtime);
+        assert!(runtime.state.machines.removing.is_none());
+    }
     let all = runtime.elements();
     let asks = |one: &ElementInfo| !one.exiting && one.path.contains("remove-question");
     assert!(!all.iter().any(asks));
@@ -92,9 +98,42 @@ fn a_stack_opens_and_closes_and_lists_every_machine() {
     assert_eq!(named(&runtime, "map-member:").len(), 30);
     // Twenty-four are drawn on the map, and one card stands for the rest.
     assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 24);
-    assert!(says(&runtime, "and 6 more"));
+    // In a box as small as a machine's the number alone is drawn, and the whole is said.
+    let more = named(&runtime, "map-stack-more:").remove(0);
+    assert_eq!(more.accessible_name.as_deref(), Some("and 6 more"));
+    assert!(says(&runtime, "+6") && !says(&runtime, "and 6 more"));
     press(&mut runtime, "map-stack-show");
     assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 0);
+}
+
+#[test]
+fn the_small_buttons_of_the_map_say_what_they_do() {
+    let mut runtime = scene("machines-map-stack");
+    let toggle = |runtime: &Runtime<App>| {
+        let found = named(runtime, "map-stack-toggle:");
+        (found[0].accessible_name.clone(), found[0].expanded)
+    };
+    let (name, open) = toggle(&runtime);
+    assert_eq!(
+        (name.as_deref(), open),
+        (Some("Collapse these machines"), Some(true))
+    );
+    press(&mut runtime, "map-stack-show");
+    let (name, open) = toggle(&runtime);
+    let name = name.unwrap_or_default();
+    assert!(
+        name.starts_with("Show") && name.ends_with("on the map"),
+        "{name}"
+    );
+    assert_eq!(open, Some(false));
+
+    let runtime = scene("machines-map");
+    let several = named(&runtime, "map-link-several").remove(0);
+    assert_eq!(several.accessible_name.as_deref(), Some("Link several…"));
+    // As the description too: what is only shown is not read aloud.
+    let help = "Shift-click or Shift-drag to select several";
+    assert_eq!(several.help.as_deref(), Some(help));
+    assert_eq!(several.description.as_deref(), Some(help));
 }
 
 #[test]

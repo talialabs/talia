@@ -156,6 +156,10 @@ impl Facts {
         self.visited_at
     }
 
+    pub(crate) fn visit(&mut self, at: Millis) {
+        self.visited_at = Some(at);
+    }
+
     /// When the newest of an open question and of the waits for something only the user can do
     /// began (`pendingUserInputAt`).
     pub(crate) fn asked_at(&self) -> Option<Millis> {
@@ -198,6 +202,23 @@ impl Facts {
     #[must_use]
     pub fn run(&self) -> (Option<&str>, Option<&str>) {
         (self.latest_run.as_deref(), self.run_status())
+    }
+
+    /// Whether the server says that `run` is at work. While a message waits in the queue the newest
+    /// run is that one, which has not begun: the one at work has a word of its own, but for a run
+    /// that only waits for its own work.
+    #[must_use]
+    pub fn runs(&self, run: &str) -> bool {
+        match self.active_run.as_deref() {
+            Some(active) => active == run,
+            None => {
+                self.latest_run.as_deref() == Some(run)
+                    && matches!(
+                        self.status.as_str(),
+                        "preparing" | "starting" | "running" | "waiting"
+                    )
+            }
+        }
     }
 
     fn run_status(&self) -> Option<&str> {

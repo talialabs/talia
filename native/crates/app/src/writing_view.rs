@@ -3,183 +3,84 @@
 
 use std::borrow::Cow;
 
-use rune::{
-    ClipboardContent, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
-};
-use rune_kit::TextInput;
+use rune::{Align, ClipboardContent, El, KeyEvent, Side, TextEdit, Tx, col, el, icon, row};
 use talia_native_client::pasted_links::{PictureRole, in_code, picture_role, restore_links};
-use talia_native_client::writing::{self, language_label};
+use talia_native_client::writing::{self, LANGUAGES, language_label};
+use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::menu::Row;
+use talia_native_parts::searched::{Choice, Fits, Search, Searched};
 
-use crate::app::writing::Language;
-use crate::app::{App, Main};
-use crate::left::Left as _;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons, keys, pane_view};
+use crate::app::{App, Main, PaneId};
+use crate::floats::searched;
+use crate::look::Look;
+use crate::{composer, file_icons, icons, keys, pane_view};
 
-const SEARCH: &str = "code-language-search";
+/// How wide the list is (`w-56`), and its button at most.
+const WIDE: f32 = 224.0;
 
-fn row_key(id: &str) -> String {
-    format!("language:{id}")
-}
-
-/// "Code language" over the field while the caret is in a code block, and its list.
-pub fn code(look: &Look, main: &Main) -> Option<El> {
+/// "Code language" over the field while the caret is in a code block. Its list goes into `layers`.
+pub fn code(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let word = main.code_language()?;
     let name = language_label(&word).to_owned();
-    let open = main.languages();
-    let button = row()
-        .key("code-language")
-        .role("button")
-        .focusable(true)
-        .label(format!("Code language: {name}"))
-        .expanded(open.is_some())
-        .h(24.0)
-        .px(8.0)
-        .gap(4.0)
-        .radius(7.0)
-        .items_center()
-        .child(text(name).font(TINY_MEDIUM).color(look.muted))
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            let Some(main) = app.main_mut() else {
-                return;
-            };
-            if main.languages().is_some() {
-                main.close_languages();
-                composer::focus(main, tx);
-            } else {
-                if let Some(current) = main.open_languages() {
-                    tx.scroll_into_view(row_key(&current));
-                }
-                pane_view::focus(main, tx, SEARCH);
-            }
-        });
-    let list = open.map(|open| {
-        let pane = main.pane();
-        let search = TextInput::new(&open.search)
-            .label("Search languages")
-            .placeholder("Search languages")
-            .width(None)
-            .height(28.0)
-            .text_style(SMALL)
-            .leading_icon(&icons::SEARCH)
-            .leading_icon_size(14.0)
-            .on_edit(move |app: &mut App| app.text_in(pane, |pane| pane.writing.search_text()))
-            .on_input_selection(|app: &mut App, _| {
-                if let Some(main) = app.main_mut() {
-                    main.searched_languages();
-                }
-            })
-            .build(&look.kit)
-            .key(SEARCH)
-            .on_key_preview(search_key)
-            .radius(7.0);
-        let rows = main.language_rows();
-        let none = rows.is_empty().then(|| {
-            text("No matching languages.")
-                .key("language-none")
-                .px(8.0)
-                .py(6.0)
-                .font(TINY)
-                .color(look.muted)
-        });
-        let rows = col()
-            .key("languages")
-            .role("menu")
-            .label("Code languages")
-            .max_h(196.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .children(rows.into_iter().map(|one| language(look, one)));
-        col()
-            .key("language-list")
-            .closes_when_left(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.close_languages();
-                }
-            })
-            .on_escape(|app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.close_languages();
-                    composer::focus(main, tx);
-                }
-            })
-            // A press on a row leaves the caret in the search field.
-            .preserve_focus_on_press(true)
-            .gap(4.0)
-            .child(search)
-            .children(none)
-            .child(rows)
+    let dark = look.kit.dark;
+    // One that is not listed stands over the others.
+    let listed = writing::language(&word);
+    let current = listed.map_or(word.as_str(), |(id, _)| id);
+    let unknown = listed.is_none().then_some((current, current));
+    let choices = { unknown.into_iter().chain(LANGUAGES) }.map(|(id, name)| {
+        let row = Row::choice(name, id == current).ticked();
+        let row = match file_icons::of_code(id, dark) {
+            Some((sign, color)) => row.before(icon(sign, 14.0).color(color)),
+            None => row,
+        };
+        Choice::new(id, row).also(id)
     });
-    Some(
-        col()
-            .key("code-line")
-            .px(8.0)
-            .pt(6.0)
-            .gap(4.0)
-            .child(row().key("code-bar").child(button).child(el().grow(1.0)))
-            .children(list),
-    )
-}
-
-fn language(look: &Look, one: Language) -> El {
-    let id = one.id;
-    let line = row()
-        .key(row_key(&id))
-        .role("menuitemradio")
-        .focusable(true)
-        .preserve_focus_on_press(true)
-        .label(one.name.as_str())
-        .checked(one.current)
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .child(text(one.name).font(TINY_MEDIUM).color(look.text).grow(1.0))
-        .children(
-            one.current
-                .then(|| icon(&icons::CHECK, 14.0).color(look.text)),
-        )
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.choose_language(&id);
-                composer::focus(main, tx);
-            }
-        });
-    if one.marked {
-        line.fill(look.hover)
-    } else {
-        line
-    }
-}
-
-/// Up, Down, Return and Escape in the list's search field.
-fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
+    let button = Button::new(name.clone())
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .trailing(&icons::CHEVRON_DOWN);
+    let button = match file_icons::of_code(current, dark) {
+        Some((sign, color)) => button.icon(sign).icon_color(color),
+        None => button,
     };
-    match event.key {
-        Key::Up | Key::Down => {
-            if let Some(id) = main.move_in_languages(event.key == Key::Up) {
-                tx.scroll_into_view(row_key(&id));
-            }
-        }
-        Key::Enter => {
-            let marked = main.language_rows().into_iter().find(|row| row.marked);
-            if let Some(marked) = marked {
-                main.choose_language(&marked.id);
-                composer::focus(main, tx);
-            }
-        }
-        Key::Escape => {
-            main.close_languages();
+    let button = button.build(look.paint()).max_w(WIDE);
+    let (pane, now) = (main.pane(), current.to_owned());
+    let thread = main.thread_id().map(str::to_owned);
+    let list = Searched::new(
+        // Each pane has a button of its own, and the list hangs on that one.
+        pane_view::way_back(main, "code-language"),
+        "Code languages",
+        choices.collect(),
+        move |app: &mut App| {
+            app.search_in(pane, |pane| pane.writing.languages_on(thread.as_deref()))
+        },
+    )
+    .hint("Search languages")
+    .none("No matching languages.")
+    .fits(Fits {
+        apart: true,
+        ..Fits::default()
+    })
+    .means(|typed| writing::language(typed).map(|(id, _)| id))
+    .owned(move |row| pane_view::own(pane, row))
+    .wide(WIDE)
+    .at(Side::Bottom, Align::Start)
+    .back_to(|app, tx| {
+        if let Some(main) = app.main() {
             composer::focus(main, tx);
         }
-        _ => return false,
-    }
-    true
+    })
+    .on_take(move |app, id, _| {
+        if let Some(main) = app.main_mut().filter(|_| id != now) {
+            main.choose_language(id);
+        }
+    });
+    let closed = Search::default();
+    let search = main.languages().unwrap_or(&closed);
+    let button = button.label(format!("Code language: {name}"));
+    let button = searched(look, list, search, button, layers);
+    let line = row().key("code-bar").child(button).child(el().grow(1.0));
+    Some(col().key("code-line").px(8.0).pt(6.0).child(line))
 }
 
 /// The clipboard with its words, when they lie on it as formatted text only, as some Mac apps put
@@ -301,15 +202,38 @@ pub(crate) fn side_key(app: &mut App, thread: &str, event: &KeyEvent, tx: &mut T
     true
 }
 
-/// The keys of the message field that are about its text: Escape closes the list of languages, and
-/// Ctrl or ⌘ with Shift and V pastes as plain text, where a long text stays in the message.
-pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.key == Key::Escape
-        && let Some(main) = app.main_mut().filter(|main| main.languages().is_some())
-    {
-        main.close_languages();
-        return true;
+/// ⌘V for the field of a side chat that had not the keyboard: as in it.
+pub(crate) fn paste_in_side(
+    app: &mut App,
+    pane: PaneId,
+    thread: String,
+    event: &KeyEvent,
+    tx: &mut Tx,
+) {
+    let files = app.main().map(|main| main.side_files(&thread));
+    if files.is_some_and(|files| composer::paste(app, event, &files)) {
+        return;
     }
+    let plain = event.mods.shift;
+    tx.read_clipboard(move |app: &mut App, content, _| {
+        pane_view::act_in(app, pane, |app| {
+            if !plain && crate::forks_view::side_pasted(app, content, &thread) {
+                return;
+            }
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            let formatted = words_of(content);
+            main.paste_side_plain(&thread, formatted.as_ref().unwrap_or(content).text());
+            main.follow_chips(&thread);
+            composer::follow_lists(app, Some(&thread));
+        });
+    });
+}
+
+/// The key of the message field that is about its text: Ctrl or ⌘ with Shift and V pastes as plain
+/// text, where a long text stays in the message.
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !pastes_plain(event) {
         return false;
     }

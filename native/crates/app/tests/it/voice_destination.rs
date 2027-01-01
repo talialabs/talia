@@ -14,6 +14,7 @@ use talia_native_client::{Event, Store};
 
 use crate::dictation::{Mic, button, click, draft, label, pick, unfold, woken};
 use crate::settle;
+use crate::threads::say_to;
 use crate::window::{main_of, toasted};
 
 const NEAR: &str = "env-near";
@@ -218,7 +219,7 @@ fn a_provider_of_the_other_server_is_agreed_to_before_sound_goes_there() {
         .filter_map(|one| one.text)
         .any(|text| text.contains("Far sends your recording"));
     assert!(named);
-    click(&mut runtime, "voice-use");
+    say_to(&mut runtime, "voice-use");
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
     assert_eq!(main_of(&runtime).voice_choice(), openai);
     assert_eq!(main_of(&runtime).voice_at(), Some(FAR));
@@ -316,6 +317,44 @@ fn a_model_tried_on_the_other_server_ends_what_is_recorded_here() {
     assert!(runtime.find("model-test-stop").is_some());
     let there = asked(far(&mut runtime));
     assert!(there.iter().any(|ask| matches!(ask, Ask::Finish { .. })));
+}
+
+/// The models on the page are those of the other server, so its list is filtered and not one here.
+#[test]
+fn the_languages_over_the_models_of_the_other_server_are_picked_there() {
+    let (_folder, mut runtime, _mic) = two_servers(false);
+    runtime.update(|app, _| app.send_voice_to(FAR, Way::Server));
+    let main = runtime.state.main_mut().expect("Near");
+    main.open_settings(Page::Voice);
+    main.set_preferred_languages(Vec::new());
+    settle(&mut runtime);
+    woken(&mut runtime);
+    let there = far(&mut runtime);
+    there.set_preferred_languages(vec!["en".to_owned()]);
+    listed(there, &[("Large", "installed", 0, true)]);
+    settle(&mut runtime);
+    unfold(&mut runtime);
+    click(&mut runtime, "speech-languages-trigger");
+    // A row, which is made after the page, and Return in the field.
+    click(&mut runtime, "speech-languages-option-de");
+    for letter in ["r", "u"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(
+        far(&mut runtime)
+            .model_browser()
+            .language_search()
+            .is_open()
+    );
+    assert_eq!(
+        far(&mut runtime).model_languages(&[]),
+        ["en", "de", "ru"].map(str::to_owned)
+    );
+    let here = main_of(&runtime);
+    assert!(here.model_languages(&[]).is_empty());
+    assert!(!here.model_browser().language_search().is_open());
 }
 
 #[test]

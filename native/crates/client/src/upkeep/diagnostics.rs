@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::attached;
 use crate::issues::ago;
+use crate::own_words;
 use crate::time::{Millis, millis};
 
 pub const PROCESSES: &str = "server.getProcessDiagnostics";
@@ -282,7 +283,11 @@ pub fn not_signaled(answer: &Value) -> Option<Option<String>> {
     let message = &answer["message"];
     Some(
         (message["_tag"] == "Some")
-            .then(|| message["value"].as_str().map(str::to_owned))
+            .then(|| {
+                message["value"]
+                    .as_str()
+                    .map(|why| own_words::said(why).into_owned())
+            })
             .flatten(),
     )
 }
@@ -699,6 +704,10 @@ mod tests {
         assert_eq!(not_signaled(&json!({"signaled": true})), None);
         let answer = json!({"signaled": false, "message": {"_tag": "Some", "value": "gone"}});
         assert_eq!(not_signaled(&answer), Some(Some("gone".to_owned())));
+        let own = "Refusing to signal the T3 server process.";
+        let answer = json!({"signaled": false, "message": {"_tag": "Some", "value": own}});
+        let why = "Refusing to signal the talia server process.";
+        assert_eq!(not_signaled(&answer), Some(Some(why.to_owned())));
         let answer = json!({"signaled": false, "message": {"_tag": "None"}});
         assert_eq!(not_signaled(&answer), Some(None));
     }

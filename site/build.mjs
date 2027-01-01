@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { extname, basename, join } from "node:path";
 
+import { ofTheApps, standing } from "./standing.mjs";
+
 const here = import.meta.dirname;
 const src = join(here, "src");
 const out = join(here, "public");
@@ -70,11 +72,7 @@ const race = (at, where, label, words) => {
   return `<div class="race ${at}"><h3>${words}</h3><p class="us"><i></i><b>${talia}</b> talia</p><p><i></i><b>${t3}</b> T3 Code</p></div>`;
 };
 names["bench.memory"] = measured("mac", "Memory at most, four at once").shown[1];
-// The pages say in words that T3 Code is quicker at finding words in a long thread. When it is not, they need other words.
-if (measured("mac", "Words found in the thread of 30,000 items").better !== "T3 Code") throw new Error("T3 Code is not clearly quicker at finding words any more: change index.html, t3-code.html and this line");
-// And that it is better at "a few more rows" (t3-code.html) and "a few things" (index.html, the README), and talia in most.
-const wins = [...read("pages/t3-code.html").matchAll(/\{\{row ([\w-]+): (.+?) = /g)].map(([, where, label]) => ({ label, better: measured(where, label).better }));
-if (new Set(wins.filter(({ label, better }) => better === "T3 Code" && !label.startsWith("Words found")).map(({ label }) => label)).size < 2) throw new Error("T3 Code is not better at a few more rows of t3-code.html any more: change it, index.html, the README in benchmarks.mjs and this line");
+names["bench.standing"] = standing(bench.setups);
 const every = Object.values(bench.setups).flatMap(({ groups }) => groups.flatMap(({ rows }) => rows));
 if (every.filter(({ better }) => better === "talia").length * 2 <= every.length) throw new Error("talia is not better in most rows any more: change t3-code.html and this line");
 if (bench.setups.mac.machines.some(({ chip }) => !/^Apple M1\b/.test(chip))) throw new Error("not every Mac is an M1: change index.html, t3-code.html, the README in benchmarks.mjs and this line");
@@ -101,7 +99,7 @@ const lost = ({ failed: [t3, talia] }) => [["talia", talia], ["T3 Code", t3]].fi
 const head = '<thead><tr><td></td><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Clearly better</th></tr></thead>';
 const count = (rows) => ["talia", "T3 Code", undefined].map((name) => rows.filter(({ better }) => better === name).length);
 names["bench.results"] = Object.entries(bench.setups).map(([where, { groups, sizes, left = [], lost: broken = 0 }], i) => {
-  const rows = groups.flatMap((group) => group.rows);
+  const rows = groups.flatMap((group) => group.rows).filter(ofTheApps);
   const [talia, t3, none] = count(rows);
   // One mark for each row, those of an app side by side
   const marks = [["u", talia], ["t", t3], ["n", none]].flatMap(([is, n]) => Array(n).fill(is)).map((is, at) => `<path class="${is}" d="M${at * 10 + 3} 0h7l-3 24h-7z"/>`).join("");
@@ -114,9 +112,10 @@ ${group.rows.map((one) => `<tr><th scope="row">${one.label}${lost(one)}</th><td>
 </tbody></table>${group.note ? `\n<p class="note">${group.note}</p>` : ""}`)).join("\n")}${left.length ? `\n<p class="note">Not in the tables, because no round of it was right: ${left.map(([label, who]) => `${label} (${who.join(" and ")})`).join("; ")}.</p>` : ""}${broken ? `\n<p class="note">${number(broken)[0].toUpperCase()}${number(broken).slice(1)} more machine${broken === 1 ? "" : "s"} broke down before the end and ${broken === 1 ? "is" : "are"} left out.</p>` : ""}
 </details>`;
 }).join("\n");
-// Where T3 Code is better, whatever the setup, the largest first
-const slower = Object.entries(bench.setups).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.filter(({ better }) => better === "T3 Code").map((one) => ({ where, of: heading.replace(/ \(.*/, ""), ...one })))).sort((a, b) => parseFloat(b.by ?? Infinity) - parseFloat(a.by ?? Infinity) || 0);
-names["bench.slower"] = slower.map((one) => `<tr><th scope="row">${one.label}<small>${WHERE[one.where]}: ${one.of}</small></th>${cells(one)}<td>${one.by ?? ""}</td></tr>`).join("\n");
+// Where talia is not better, whatever the setup: first what T3 Code wins, the largest first, then what nobody does
+const others = Object.entries(bench.setups).flatMap(([where, { groups }]) => groups.flatMap(({ heading, rows }) => rows.filter((one) => one.better !== "talia" && ofTheApps(one)).map((one) => ({ where, of: heading.replace(/ \(.*/, ""), ...one }))));
+const times = ({ better, by }) => (better ? parseFloat(by ?? Infinity) : 0);
+names["bench.others"] = others.toSorted((a, b) => times(b) - times(a) || 0).map((one) => `<tr><th scope="row">${one.label}<small>${WHERE[one.where]}: ${one.of}</small></th>${cells(one)}<td>${one.better ? `T3 Code ${one.by ?? ""}` : "nobody"}</td></tr>`).join("\n");
 names["bench.machines"] = Object.entries(bench.setups).map(([where, { machines }]) => {
   const each = (key) => [...new Set(machines.map((one) => one[key]))].sort().join(" or ");
   return `<tr><th scope="row">${WHERE[where]}</th><td>${machines.length} machine${machines.length === 1 ? "" : "s"}, ${[...new Set(machines.map(({ chip }) => chip.replaceAll("(R)", "").replace(/ \d+-Core Processor/, "")))].join(" and ")}, ${each("cores")} cores, ${each("memory_gb")} GB, ${each("system")}</td></tr>`;

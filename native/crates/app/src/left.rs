@@ -4,6 +4,8 @@
 
 use rune::{El, ElementInfo, Key, KeyEvent, Tx};
 
+use talia_native_parts::searched::goes_on;
+
 use crate::app::{App, Main};
 use crate::keys::LAYERS;
 use crate::opened::menu_opened;
@@ -26,40 +28,60 @@ impl Opener {
         Self::Pane(key.into())
     }
 
+    pub(crate) fn card(key: impl Into<String>) -> Self {
+        Self::Card(key.into())
+    }
+
     pub(crate) fn window(key: impl Into<String>) -> Self {
         Self::Window(key.into())
     }
 
+    /// Gives it the keyboard after a choice, as in the web app: the row that had it is gone, and
+    /// what stands next to it would get it. Its mark is seen after the keys alone. A text that is
+    /// being typed keeps it from a pointer.
+    pub(crate) fn after_choice(&self, app: &App, tx: &mut Tx) {
+        let ring = tx.by_keys();
+        if ring || !tx.text_focused() {
+            self.focus(app, tx, ring);
+        }
+    }
+
     /// Gives it the keyboard.
     fn back(&self, app: &App, tx: &mut Tx) {
+        self.focus(app, tx, true);
+    }
+
+    /// `ring` is whether the keys asked.
+    fn focus(&self, app: &App, tx: &mut Tx, ring: bool) {
         match self {
             Self::Pane(key) => {
                 if let Some(main) = app.main() {
-                    pane_view::focus_now(main, tx, key, true);
+                    pane_view::focus_now(main, tx, key, ring);
                 }
             }
             Self::Card(key) => {
                 if let Some(main) = app.main() {
-                    pane_view::focus_card_now(main, tx, key, true);
+                    pane_view::focus_card_now(main, tx, key, ring);
                 }
             }
             // A setting that a server keeps is off until that has answered.
-            Self::Window(key) => tx.focus_when_shown(key.as_str(), true),
+            Self::Window(key) if ring => tx.focus_when_shown(key.as_str(), true),
+            // The pointer may have pressed something else by then.
+            Self::Window(key) => tx.focus(key.as_str(), false),
         }
     }
 }
 
-/// What a row does that closes its menu. A choice by the keys gives the keyboard back to the
-/// button, as in the web app. Not for a row that opens a field or another list.
+/// What a row does that closes its menu. A choice gives the keyboard back to the button, as in the
+/// web app, and a dialog that it opens takes it from there and gives it back there. Not for a row
+/// that opens a field in the page or another list.
 pub(crate) fn and_back(
     opener: Opener,
     act: impl Fn(&mut App) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app, tx| {
         act(app);
-        if tx.by_keys() {
-            opener.back(app, tx);
-        }
+        opener.after_choice(app, tx);
     }
 }
 
@@ -82,7 +104,8 @@ pub(crate) trait Left {
     fn closes(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
 
     /// The same for a menu, whose Escape gives the keyboard back to the button that opened it, as
-    /// the web app's does (Base UI's `returnFocus`). A keyboard that is elsewhere stays there.
+    /// the web app's does (Base UI's `returnFocus`). A keyboard that is elsewhere stays there. Tab
+    /// out of a menu over the window goes on from that button ([`goes_on`]).
     fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self;
 
     /// This opens the list with the key `list`, which is now `open`. A press leaves the keyboard
@@ -152,7 +175,21 @@ impl Left for El {
     fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self {
         let own = self.key_ref().map(str::to_owned);
         let escape = close.clone();
-        self.closes_when_left(close)
+        let list = match &opener {
+            Opener::Window(button) => {
+                let (close, button) = (close.clone(), button.clone());
+                self.chain_on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                    let tab = goes_on(event, &button, tx);
+                    if tab {
+                        close(app);
+                    }
+                    tab
+                })
+            }
+            // What lies in a pane comes after its button there, and Tab goes on by itself.
+            Opener::Pane(_) | Opener::Card(_) => self,
+        };
+        list.closes_when_left(close)
             .on_escape(move |app: &mut App, tx: &mut Tx| {
                 let held = own.as_deref().is_some_and(|own| tx.focus_within(own));
                 let back = held || tx.focused().is_none();

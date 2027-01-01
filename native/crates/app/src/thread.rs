@@ -9,15 +9,16 @@ use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
-use talia_native_parts::link::Link;
 
 use crate::app::guest_share::MISSING;
 use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines};
 use crate::guest_share_view;
+use crate::line_stays::{self, Spot};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
+use crate::pressed_words;
 use crate::rows::{self, Shown};
 use crate::select_all::SelectAll as _;
 use crate::{
@@ -28,6 +29,8 @@ use talia_native_client::appearance;
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
+/// The room under its last row.
+pub(crate) const END: &str = "timeline-end";
 
 /// `details`: the details card is beside it.
 pub(crate) fn view(
@@ -50,9 +53,9 @@ pub(crate) fn view(
         .filter(|asking| !asking.approval && !main.pill_asks_of(&asking.thread))
         .map(|asking| subagent::asks(look, main, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
-    let room = match main.pill_face(app.now) {
-        Some(_) => pill_view::ROOM,
-        None => 0.0,
+    let room = match main.pill_face(app.now).is_some() || main.pill_comes() {
+        true => pill_view::ROOM,
+        false => 0.0,
     };
     let (room, under_lines) = match (&not_synced, &asking) {
         (None, None) => (room, 0.0),
@@ -230,7 +233,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
     );
     let pane = main.pane();
     let places = main.whole().places.clone();
+    let closing = main.measure_closing(app.news.heard, app.still.get() || app.unseen);
     let version = look.versioned(broadcast_view::version(app, main.revision));
+    let version = version.wrapping_add(closing.wrapping_mul(0xC2B2_AE3D_27D4_EB4F));
     let (of_key, of_row, of_height, of_seen) = (
         places.clone(),
         places.clone(),
@@ -318,13 +323,24 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .on_visible_rows_detail(move |app: &mut App, seen| {
             navigate_view::seen(app, pane, of_seen.seen(seen))
         });
+    let spot = Spot {
+        pane,
+        timeline: main.scroll_key(),
+        thread: main.thread_id().unwrap_or_default().to_owned(),
+    };
+    let (laid, read) = (spot.clone(), spot.clone());
     col()
         .key(SCROLL)
         .grow(1.0)
         .min_h(0.0)
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
-        .on_layout(navigate_view::laid_out)
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            navigate_view::laid_out(app, rect);
+            if let Some(main) = app.main_with_mut(pane) {
+                main.lines.stands(tx, &laid, rect);
+            }
+        })
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
@@ -338,6 +354,17 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             }
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
+            // Before its words are noted: one who was at the end goes there, and not back to them.
+            let lost = { app.main_with_mut(pane) }.and_then(|main| {
+                main.in_pane(pane, |main| {
+                    main.lost_end(&at, by_hand).then(|| main.scroll_key())
+                })
+            });
+            let lost = lost.flatten();
+            if let Some(main) = app.main_with_mut(pane) {
+                let rests = lost.is_none() && matches!(reads, Some(Some(_)));
+                main.lines.moved(tx, &read, &at, rests);
+            }
             if let Some((rows, thread)) = reads.flatten() {
                 tx.read_anchors(rows, reading_place::ROWS, move |app: &mut App, rows, tx| {
                     if let Some(main) = app.main_with_mut(pane) {
@@ -361,13 +388,10 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             if quote {
                 tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
             }
-            let lost = { app.main_with_mut(pane) }.and_then(|main| {
-                main.in_pane(pane, |main| {
-                    main.earlier_near(&at, by_hand, now);
-                    main.lost_end(&at, by_hand).then(|| main.scroll_key())
-                })
-            });
-            if let Some(timeline) = lost.flatten() {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.earlier_near(&at, by_hand, now));
+            }
+            if let Some(timeline) = lost {
                 // Else its rows would glide there, with the last of them out of sight meanwhile.
                 tx.instant();
                 tx.scroll_to_bottom_instant(timeline);
@@ -388,7 +412,8 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .children(put_away(app, main, dark))
         .children(guest_share_view::waiting(look, main))
         .children(folder_is_gone(look, main))
-        .child(el().w_full().h(room).min_h(room))
+        .child(el().key(END).w_full().h(room).min_h(room))
+        .children(line_stays::mark(spot))
 }
 
 /// A conversation without rows. That its folder is gone holds messages back here too, and a guest
@@ -527,9 +552,7 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
     };
     let look = app.look(dark);
     let (pane, id) = (main.pane(), thread.id.clone());
-    let button = Link::new(action)
-        .font(TINY)
-        .ink(look.link)
+    let button = pressed_words::act(action)
         .unavailable(busy.is_some())
         .build(look.paint())
         .key("put-away-back")
@@ -553,7 +576,6 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
         .items_center()
         .child(icon(sign, 14.0).color(look.muted))
         .child(text(words).font(TINY).color(look.muted).truncate())
-        .child(text("·").font(TINY).color(look.muted))
         .child(button);
     Some(line)
 }
@@ -666,6 +688,7 @@ pub(crate) fn row_at(
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
+    let closing = main.closing_moves(index);
     // Versions count by themselves in each server's thread.
     let found = (main.found_row() == Some(entry.row.key())).then(|| main.found_light());
     // The find in the thread marks its words, and the hit it is at.
@@ -688,6 +711,7 @@ pub(crate) fn row_at(
         rune_kit::math::version(entry.row.key()),
         broadcast_view::on(app),
         error,
+        closing.as_ref().map(|(number, _)| *number),
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
@@ -700,6 +724,10 @@ pub(crate) fn row_at(
             let card = card
                 .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
             let row = col().child(row).children(card);
+            let row = match &closing {
+                Some((_, moves)) => row.live_offset(moves),
+                None => row,
+            };
             // A page may be wider than the messages, which stay where they are.
             let row = match lane {
                 Some((offset, width)) => row.w(width).ml(offset),

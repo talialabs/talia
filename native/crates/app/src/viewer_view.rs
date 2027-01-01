@@ -8,7 +8,7 @@ use rune::{
     col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
-use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::button::{IconButton, Variant};
 use talia_native_parts::values;
 
 use crate::app::drawing::Drawing;
@@ -18,7 +18,8 @@ use crate::app::{App, Main};
 use crate::attachments;
 use crate::dialogs;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{code_blocks_view, draw_view, icons, pane_view};
+use crate::pressed_words;
+use crate::{code_blocks_view, draw_view, icons, media, pane_view};
 
 /// The least width of the bar, and the size of what stands for a picture that is not there.
 const BAR: f32 = 224.0;
@@ -92,7 +93,7 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     .on_secondary_press(menu)
                     .child(match &open.drawing {
                         // The tools may be wider than the picture, up to the window's width.
-                        Some(drawing) => drawing_bar(look, open, drawing)
+                        Some(drawing) => drawing_bar(look, open, drawing, window.0 * 0.92)
                             .min_w(wide)
                             .max_w(window.0 * 0.92),
                         None => bar(main, open).w(wide),
@@ -171,9 +172,7 @@ fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
         "{} is not reached, so the original is not here yet.",
         main.machine_name()
     );
-    let again = Button::new("Try again")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
+    let again = pressed_words::act("Try again")
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -361,6 +360,7 @@ fn arrows(open: &Open, (wide, high): (f32, f32)) -> Vec<El> {
             .role("button")
             .focusable(true)
             .label(label)
+            .help(label)
             .absolute(left, top)
             .size(SIZE, SIZE)
             .radius(SIZE / 2.0)
@@ -416,8 +416,14 @@ fn copy(app: &mut App, tx: &mut Tx) {
 }
 
 /// The bar's start: the way back and what is shown.
-fn titled(look: &Look, open: &Open, back: El) -> El {
+fn titled(look: &Look, open: &Open, back: El, folds: bool) -> El {
     let name = open.entry().name.as_str();
+    let shown = text(name)
+        .font(SMALL)
+        .color(look.text)
+        .truncate()
+        .shrink()
+        .min_w(0.0);
     row()
         .key("bar")
         .role("toolbar")
@@ -431,14 +437,11 @@ fn titled(look: &Look, open: &Open, back: El) -> El {
         .on_press(|_: &mut App| {})
         .child(back)
         .child(icon(&icons::PICTURE, 14.0).color(look.muted))
-        .child(
-            text(name)
-                .font(SMALL)
-                .color(look.text)
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
+        .child(if folds {
+            shown.grow(1.0).flex_basis(0.0).min_w(60.0)
+        } else {
+            shown
+        })
 }
 
 /// Takes the picture of a diagram to the clipboard.
@@ -467,16 +470,24 @@ fn copy_diagram(app: &mut App, tx: &mut Tx) {
 }
 
 /// While drawing, the bar holds the tools.
-fn drawing_bar(look: &Look, open: &Open, drawing: &Drawing) -> El {
+/// In a window with `room` for less than all its tools beside each other they break into lines.
+fn drawing_bar(look: &Look, open: &Open, drawing: &Drawing, room: f32) -> El {
+    const WHOLE: f32 = 740.0;
+    let folds = room < WHOLE;
     let back =
         button(look, "close-preview", "Cancel drawing", &icons::BACK).on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.cancel_drawing();
             }
         });
-    titled(look, open, back)
-        .child(el().grow(1.0))
-        .children(draw_view::tools(look, drawing))
+    let bar = titled(look, open, back, folds)
+        .child(el().grow(if folds { 0.0 } else { 1.0 }))
+        .children(draw_view::tools(look, drawing));
+    if folds {
+        bar.w(room).flex_wrap().justify_end().py(6.0)
+    } else {
+        bar
+    }
 }
 
 pub(crate) fn tell_copied(main: &mut Main, copied: Result<(), CopyImageError>) {
@@ -517,7 +528,9 @@ fn said(words: &str, room: Room) -> El {
         .radius(12.0)
         .fill(Color::BLACK)
         .border(1.0, Color::WHITE.alpha(0.15))
-        .child(text(words).font(SMALL).color(Color::WHITE).wrap())
+        .child(media::stands(
+            text(words).font(SMALL).color(Color::WHITE).wrap(),
+        ))
 }
 
 fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room) -> El {
@@ -538,7 +551,7 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
                 }
                 _ => picture.pixels_fit(full.shown.moving_or_still(), SurfaceFit::Fill),
             };
-            let area = zoomable(open, drawn, room).child(picture);
+            let area = media::stands(zoomable(open, drawn, room)).child(picture);
             col()
                 .size(drawn.frame[0], drawn.frame[1])
                 .fill(look.panel)
@@ -565,7 +578,7 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
             // As large as the file will be, which takes its place.
             Some((pixels, own)) => {
                 let [width, height] = Drawn::fitted(own, room).size;
-                let coming = el().key("picture-coming");
+                let coming = media::stands(el()).key("picture-coming");
                 let coming = if tile.unreached() {
                     coming.role("img").label(&open.entry().name)
                 } else {

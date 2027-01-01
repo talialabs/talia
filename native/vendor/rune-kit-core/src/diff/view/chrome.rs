@@ -128,7 +128,8 @@ impl View {
                         .hover(l.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label(label)
+                        .label(label.clone())
+                        .help(label)
                         .child(icon(glyph, l.glyph(16.0)).color(l.muted)),
                 );
                 buttons.push(self.bind.bind_expand(btn, f, gap, how, false));

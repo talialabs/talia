@@ -6,12 +6,14 @@
 use rune::Tx;
 use talia_native_client::routes::same_address;
 use talia_native_client::ssh::{Saved, Target};
-use talia_native_client::{Added, Session};
+use talia_native_client::{Added, Session, Store};
 
+use super::machines::switch_on;
 use super::notices::Notice;
 use super::outside::ByHand;
 use super::settings::Page;
 use super::ssh::Up;
+use super::unwritten::{Change, Taken};
 use super::{App, Phase, Screen, machines};
 
 /// The address that was given is saved. The way there keeps its sign-in: "Pair again" is for one
@@ -26,6 +28,31 @@ pub(super) const GONE: &str =
 
 /// How a way that was added goes over SSH: where to, and the connection that was made for it.
 pub(super) type Tunnel = (Target, Box<Up>);
+
+/// Adds the way and notes how the server is reached over it, both before anybody hears of it: an app
+/// that closes meanwhile finds its way there at the next start. A way that this device could not
+/// follow again is taken out.
+fn add_to(
+    store: &Store,
+    session: &Session,
+    target: Option<Target>,
+    taken: &Taken,
+) -> Result<Added, String> {
+    let added = store.add_way(session);
+    let added = added.map_err(|error| format!("The route could not be saved: {error}"))?;
+    taken.note(matches!(added, Added::Saved));
+    if let Some(target) = target.filter(|_| taken.is()) {
+        let id = &session.environment_id;
+        let written = Saved::change(store, |all| {
+            all.machines.insert(id.clone(), target);
+        });
+        if let Err(error) = written {
+            taken.note(store.remove_way(id, &session.origin).is_err());
+            return Err(format!("Could not save SSH settings: {error}"));
+        }
+    }
+    Ok(added)
+}
 
 impl machines::State {
     /// Whether the server is saved with a way at this address.
@@ -151,40 +178,61 @@ impl App {
     /// Keeps a way that was just paired, as one more to its server. Nobody need be on the page any
     /// more (`left`): the code is used up, so the way is kept all the same, as the web app does. It
     /// switches the server on, unless that was switched off after the request with this `number`.
-    pub(super) fn take_way(
+    pub(super) fn take_way(&mut self, session: Session, tunnel: Option<Tunnel>, of: (bool, u64)) {
+        let (target, up) = tunnel.unzip();
+        self.take_way_to(session, target, up, of);
+    }
+
+    /// [`App::take_way`]: over SSH where there is a `target`, by the connection `up` to it.
+    pub(super) fn take_way_to(
         &mut self,
         session: Session,
-        tunnel: Option<Tunnel>,
+        target: Option<Target>,
+        up: Option<Box<Up>>,
         (left, number): (bool, u64),
     ) {
+        let over_ssh = target.is_some();
         let stays_off = self.is_off_since(&session.environment_id, number);
-        self.ssh.keeps |= tunnel.is_some() && !left;
-        if left && tunnel.is_some() {
+        self.ssh.keeps |= over_ssh && !left;
+        if left && over_ssh {
             self.ssh.keeps_aside.insert(session.environment_id.clone());
         }
         let made = self.machines.times_paired(&session.environment_id);
         let saved = session.clone();
-        self.keep(
+        let taken = Taken::default();
+        let (to, took) = (target.clone(), taken.clone());
+        let change = Change::AddWay {
+            environment_id: session.environment_id.clone(),
+            origin: session.origin.clone(),
+            taken: taken.clone(),
+        };
+        self.keep_change(
+            change,
             None,
             move |store| {
-                let added = store.add_way(&saved)?;
-                if matches!(added, Added::Saved) && !stays_off {
-                    store.switch_off(&saved.environment_id, false)?;
-                }
-                Ok::<_, std::io::Error>(added)
+                let added = add_to(store, &saved, to, &took);
+                // It is kept also where the server cannot be switched on.
+                let on = match matches!(added, Ok(Added::Saved)) && !stays_off {
+                    true => switch_on(store, &saved.environment_id),
+                    false => Ok(()),
+                };
+                (added, on)
             },
-            move |app, added, tx| {
+            move |app, (added, on), tx| {
                 let id = &session.environment_id;
-                let over_ssh = tunnel.is_some();
                 app.ssh.keeps &= !over_ssh || left;
                 if left && over_ssh {
                     app.ssh.keeps_aside.remove(id);
                 }
                 let on_page = !left && app.waits_for_way(id, over_ssh);
                 app.read_machines();
+                app.newer_one_came(id, &session.origin, taken.is());
                 let words = match added {
                     Ok(Added::Saved) => {
                         app.note_an_hour(&session);
+                        if let Some((target, up)) = target.zip(up) {
+                            app.ssh_hold(id, target, *up);
+                        }
                         None
                     }
                     Ok(Added::Known) => Some(KNOWN.to_owned()),
@@ -192,16 +240,13 @@ impl App {
                     // Removed by the person, who left the page before.
                     Ok(Added::Gone) if !on_page => return,
                     Ok(Added::Gone) => Some(GONE.to_owned()),
-                    Err(error) => Some(format!("The route could not be saved: {error}")),
+                    Err(words) => Some(words),
                 };
-                let words = words.or_else(|| {
-                    tunnel.and_then(|tunnel| app.hold_added_tunnel(&session, tunnel).err())
-                });
                 if let Some(words) = words {
                     return app.route_not_added(id, words, on_page, over_ssh);
                 }
                 // Paired anew meanwhile: that connection asks for the tokens itself.
-                if app.machines.times_paired(id) == made {
+                if app.machines.times_paired(id) == made && on.is_ok() {
                     app.begin_added_way(session.clone());
                 } else {
                     app.tell_ways(id);
@@ -210,6 +255,12 @@ impl App {
                     app.leave_route_page(tx);
                 }
                 app.say_route_added(id, over_ssh);
+                if let Err(error) = on
+                    && let Some(label) = app.name_of(id)
+                {
+                    let title = format!("{label} could not be switched on");
+                    app.notify_shown(Notice::error(title).text(error.to_string()));
+                }
             },
         );
     }
@@ -225,26 +276,6 @@ impl App {
                 }
                 Screen::Main(_) => false,
             }
-    }
-
-    /// Notes how the server is reached, and leads its door there. A way that this device could not
-    /// follow again is not kept.
-    fn hold_added_tunnel(&mut self, session: &Session, (target, up): Tunnel) -> Result<(), String> {
-        let id = &session.environment_id;
-        let written = Saved::change(&self.store, |all| {
-            all.machines.insert(id.clone(), target.clone());
-        });
-        if let Err(error) = written {
-            let (of, way) = (id.clone(), session.origin.clone());
-            self.keep(
-                None,
-                move |store| store.remove_way(&of, &way),
-                |app, _, _| app.read_machines(),
-            );
-            return Err(format!("Could not save SSH settings: {error}"));
-        }
-        self.ssh_hold(id, target, *up);
-        Ok(())
     }
 
     fn route_not_added(&mut self, id: &str, words: String, on_page: bool, over_ssh: bool) {

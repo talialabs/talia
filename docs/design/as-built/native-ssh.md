@@ -51,11 +51,36 @@ What gives access, and how it is kept in:
 - Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes
   through a pipe there. No answer is stored, logged or on a command line. `ssh` also leaves the
   script a second end of the pipe it reads the answer from, under a higher number: the script
-  closes those first, or a guard left behind keeps `ssh` waiting.
+  closes those first, or a guard left behind keeps `ssh` waiting. It also waits for the guard that it has killed: one
+  that had no processor yet holds the pipe until it has ended. Bash (a Mac's `sh`) writes "Killed" when it sees
+  that end, which can be before the `wait`: one redirection goes round the `kill` and the `wait`.
+- That script has no `trap`: `ssh` ends it by a signal after the touch of a security key and waits
+  for it, and a signal in the instant before `read` waits is taken by the shell without its trap
+  ever running. The signal ends the shell; its guard removes the question within a second.
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is made again (below), so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody
-  is typing in a field then, the question is shown aside and takes no keys until clicked.
+  is typing then, the question is shown aside and takes no keys until clicked; a terminal, a device
+  and a page of the web count as a field (`keyboard_view::is_in_words`). One that the person pressed
+  for takes the keyboard from wherever it is, unless something was written since the press, in whatever
+  place (`State::keys`: how many keys wrote, never what or where). A paste from a menu and dictation
+  are not counted.
+- After an answer or "Cancel" the keyboard goes back, and the second of two presses of Return does
+  nothing there (`State::gave_back`). A question that ends by itself while its answer is being typed,
+  as when the server hangs up, gives it back to nobody: what had it before would show the rest of the
+  password, and Return would send it. An element of its own has it until the next press, Tab or
+  Escape, or until no key has come for 5 seconds (`State::strays`). Only a key like Tab lets another
+  control have it: a key can come before the window is drawn without the question, and a field that is
+  switched on again takes the keyboard by itself. When nothing was typed yet, the keyboard goes back at
+  once: who begins to type just then writes into what had it before. Holding it back there too would
+  swallow the letters of everybody who had not begun to answer.
+- A question at the side is no dialog, so nothing gives the keyboard back: after its answer it is
+  nowhere, else it would go on to the next control, as the form's "Cancel" (`App::ssh_gives_back`).
+- What began the connection of the form is switched off while that is made. The keyboard is nowhere
+  then, as it would go on to "Close", and is back when the connection failed (`State::from`), unless
+  something was typed meanwhile: that may be a password typed ahead, whose rest would be read there.
+  After a half typed answer it is back once the rest is over. Rune does not tell a field that is
+  switched off that the keyboard has left it, so `App::ssh_adds_from` notes that in the form itself.
 - One connection is made for each machine at once, so a question that waits holds up no other.
 - There the server listens on `127.0.0.1` with the person's own umask; this app's folder and log
   (cut when over 1 MiB) are private. A process number is signalled only while its command line
@@ -76,9 +101,12 @@ What gives access, and how it is kept in:
 
 `app/src/app/ssh/again.rs`, with the client's own steps (`client/src/connection.rs`), so with upstream's waits: 250 ms after a
 connection ended, then from 2 to 4 s doubled up to 5 minutes, half of each by chance. A network that is
-back and a computer that woke up cut a wait short and begin the waits anew, also when a try was under way (one younger than 2
-seconds goes on: such changes come several at once). A look at the window tries at once, too, but not within 30 seconds of the last
-try, and the waits go on: "Connection closed by" is counted as the network's, and some servers refuse a sign-in in these words.
+back and a computer that woke up cut a wait short and begin the waits anew. A try that is under way when the network changes goes on
+until 8 seconds after its own start. Then another one takes its place, which is not replaced: until a try ends by itself or gets
+there, that happens once. So a slow sign-in gets there within 8 seconds, or on the second try, also one that waits for a key to be
+approved outside of the app. Upstream lets every try finish, which for one that hangs are the 10 seconds of `ssh`. One that somebody
+pressed for is left alone; one from before a sleep is replaced at once. If it fails by itself, the wait after it is the first one. A look at the window tries at once, too, but not within 30 seconds
+of the last try, and the waits go on: "Connection closed by" is counted as the network's, and some servers refuse a sign-in in these words.
 Without a network nothing is tried, unless somebody presses.
 
 `client/src/ssh/why.rs` tells failures apart, by `ssh`'s words and its exit code (255 is `ssh`'s own, any other that of what ran
@@ -115,8 +143,12 @@ there), a refusal before everything:
   machine. A server that is held up for so long that it answers neither the question nor the client is taken for a dead line, as upstream does.
   So is a line that a file fills for so long: only a long message on the socket itself keeps the client from calling silence an end, and files go
   beside it.
-- A try that began during a burst of changes of the network may still be on the route of before, and stay there until `ssh` gives up,
-  up to 20 seconds. "Retry now" replaces it at once.
+- A try that is not replaced (above) may be on the route of before, and stay there until `ssh` gives up after 10 seconds. "Retry now"
+  replaces it at once.
+- `ConnectTimeout` is 10 seconds as upstream's, and counts until the server's first line: no question for the machine itself. Behind a
+  `ProxyJump` or `ProxyCommand` that line comes only when the machine on the way has let one in, so a question for that one counts,
+  and `ssh` ends with "timed out" under the hands of who answers. There it is 20 seconds; upstream has 10 there, too. Tried with
+  OpenSSH 9.6, and the same in the source of 8.2 to 10.0.
 - What a last connection asked is forgotten with the app: after a start an unknown failure is final until a press, as without a network
   behind a `ProxyCommand`.
 - A server that is not reached for 5 seconds while its `ssh` runs: the machine is asked over that connection, with no new sign-in

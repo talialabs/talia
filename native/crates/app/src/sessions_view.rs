@@ -47,7 +47,7 @@ pub(crate) fn listed(app: &App, look: &Look, welcome: &Welcome, list: &List) -> 
     let pick = |words: &'static str, which: Which| {
         Button::new(words)
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(busy || found.is_empty())
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.pick_sessions(which))
@@ -178,7 +178,7 @@ fn shown_folder(
         row().pl(26.0).child(
             Button::new(format!("Show {} more", left.min(ROWS)))
                 .variant(Variant::Ghost)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
@@ -214,14 +214,18 @@ fn session(look: &Look, one: &Session, listing: &Listing, busy: bool, now: Milli
         .pl(26.0)
         .gap(8.0)
         .items_start()
+        // What is said about it goes under its title where both have no room in one line.
+        .flex_wrap()
+        .justify_end()
         .child(
             col()
                 .grow(1.0)
                 .flex_basis(0.0)
-                .min_w(0.0)
+                .min_w(190.0)
                 .child(
                     Checkbox::new(listing.picked.contains(&one.id))
                         .label(one.title.as_str())
+                        .wrap()
                         .disabled(busy || !one.pickable())
                         .on_toggle(move |app: &mut App| app.pick_session(&id))
                         .build(look.paint())
@@ -284,14 +288,14 @@ pub(crate) fn after_result(look: &Look, came: &Came) -> Vec<El> {
     let again = (came.unanswered > 0).then(|| {
         Button::new("Back to the list")
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(|app: &mut App, _: &mut Tx| app.list_sessions_again())
             .key("sessions-again")
     });
     let done = Button::new("Done")
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| app.leave_result())
         .key("sessions-done");

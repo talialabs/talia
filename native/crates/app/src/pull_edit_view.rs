@@ -51,7 +51,8 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
     let save = Button::new(words)
         .variant(Variant::Default)
         .size(Size::Xs)
-        .disabled(busy || !ready)
+        .disabled(!ready)
+        .busy(busy)
         .build(look.paint())
         .on_press(save(page, part))
         .key(format!("{key}-save"));
@@ -166,6 +167,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
     let head = row()
         .key("pull-body-head")
         .items_center()
+        .flex_wrap()
         .child(crate::pull_description_view::title(look, main))
         .child(el().grow(1.0))
         .children(edit);
@@ -490,9 +492,16 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         row()
             .key(format!("pull-label:{}", label.name))
             .gap(4.0)
+            .max_w_full()
             .items_center()
             .child(dot(look, label.color.as_deref()))
-            .child(text(label.name.clone()).font(TINY).color(look.text))
+            .child(
+                text(label.name.clone())
+                    .font(TINY)
+                    .color(look.text)
+                    .truncate()
+                    .min_w(0.0),
+            )
     });
     let change = (offered && may).then(|| {
         picker_button(
@@ -507,17 +516,13 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     });
     let head = row()
         .key("pull-labels-row")
-        .gap(8.0)
+        .gaps(4.0, 8.0)
         .items_center()
+        // All of it in one line that wraps: Rune takes one inside another for as high as one line.
+        .flex_wrap()
         .child(text("Labels").font(TINY_MEDIUM).color(look.title))
-        .child(
-            row()
-                .flex_wrap()
-                .gap(6.0)
-                .min_w(0.0)
-                .grow(1.0)
-                .children(chips),
-        )
+        .children(chips)
+        .child(el().grow(1.0))
         .children(change);
     let why = (offered && may && !allowed).then(|| {
         let why = "Changing labels needs triage access on this repository";

@@ -232,6 +232,7 @@ fn approval(look: &Look, main: &Main, prompt: &Prompt) -> El {
             row()
                 .gap(8.0)
                 .items_center()
+                .flex_wrap()
                 .child(code(look, &prompt.code))
                 .child(copy),
         )

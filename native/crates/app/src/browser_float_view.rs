@@ -1,9 +1,10 @@
 //! The browser floating over the chat (`ThreadPreviewMiniPlayer.tsx`): the page, the dot with
 //! its buttons at the top right, and the eight places it is sized by.
 
-use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row};
+use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, row};
 use talia_native_client::browser_float::Edge;
 use talia_native_client::devices::Platform;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::devices::DeviceTab;
 use crate::app::{App, Main};
@@ -20,20 +21,16 @@ const SIDE: f32 = 8.0;
 /// In the browser's address row.
 pub fn float_button(look: &Look, tab: &str) -> El {
     let tab = tab.to_owned();
-    el().key("browser-float-button")
-        .role("button")
-        .label("Float preview over chat")
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
+    IconButton::new(&icons::PIP, "Float preview over chat")
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key("browser-float-button")
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.float_browser(&tab);
             }
         })
-        .child(icon(&icons::PIP, 15.0).color(look.muted))
 }
 
 /// Says how large the chat is. Under everything, and takes no press.
@@ -99,20 +96,16 @@ fn button(
     name: &'static str,
     press: fn(&mut Main),
 ) -> El {
-    el().key(key)
-        .role("button")
-        .label(name)
-        .focusable(true)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
+    IconButton::new(sign, name)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .child(icon(sign, 14.0).color(look.muted))
 }
 
 /// The dot that says where the buttons are; they come with the pointer.
@@ -152,6 +145,7 @@ fn pill(look: &Look, width: f32, recording: bool) -> El {
         el().key("float-move")
             .role("button")
             .label("Move preview")
+            .help("Move preview")
             .size(24.0, 24.0)
             .center()
             .cursor(Cursor::Grab)

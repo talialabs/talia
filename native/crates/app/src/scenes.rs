@@ -260,6 +260,16 @@ const FIRST: &[(&str, Scene)] = &[
             main.open_commit_dialog();
         }
     }),
+    ("commit-branches", |app| {
+        commit_branches(app, false, "feat/fog-signal");
+    }),
+    ("commit-branches-dark", |app| {
+        commit_branches(app, true, "feat/fog-signal");
+    }),
+    ("commit-branches-long", |app| {
+        let branch = "keeper/the-fog-signal-starts-at-once-and-keeps-sounding-through-short-gaps";
+        commit_branches(app, false, branch);
+    }),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
@@ -384,6 +394,9 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("voice-consent-dark", |app| {
+        dictation_scenes::consent(app, true)
+    }),
     ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
     ("speech-model-test", |app| {
@@ -394,6 +407,19 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("voice-key", |app| dictation_scenes::key(app, false)),
+    ("voice-key-dark", |app| dictation_scenes::key(app, true)),
+    ("voice-key-remove", |app| {
+        dictation_scenes::key_goes(app, false)
+    }),
+    ("voice-key-remove-dark", |app| {
+        dictation_scenes::key_goes(app, true)
+    }),
+    ("speech-model-delete", |app| {
+        dictation_scenes::model_goes(app, false)
+    }),
+    ("speech-model-delete-dark", |app| {
+        dictation_scenes::model_goes(app, true)
+    }),
     ("voice-mic-test", |app| {
         dictation_scenes::mic_test(app, false)
     }),
@@ -405,6 +431,21 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("read-aloud-settings", |app| {
         read_aloud_scenes::settings(app, false)
+    }),
+    ("reader-consent", |app| {
+        read_aloud_scenes::consent(app, false)
+    }),
+    ("reader-consent-dark", |app| {
+        read_aloud_scenes::consent(app, true)
+    }),
+    ("reader-timing-delete", |app| {
+        read_aloud_scenes::timing_goes(app, false)
+    }),
+    ("reader-timing-delete-dark", |app| {
+        read_aloud_scenes::timing_goes(app, true)
+    }),
+    ("read-aloud-settings-dark", |app| {
+        read_aloud_scenes::settings(app, true)
     }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
@@ -427,11 +468,23 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-providers-states-dark", |app| {
         settings_scenes::providers(app, true, false)
     }),
+    ("settings-local-environment", |app| {
+        settings_scenes::local_environment(app, false)
+    }),
+    ("settings-local-environment-dark", |app| {
+        settings_scenes::local_environment(app, true)
+    }),
     ("settings-threads", |app| {
         settings_scenes::page(app, false, Page::Threads)
     }),
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
+    }),
+    ("settings-projects-list", |app| {
+        settings_scenes::projects_list(app, false)
+    }),
+    ("settings-projects-list-dark", |app| {
+        settings_scenes::projects_list(app, true)
     }),
     ("usage", |app| {
         usage_scenes::page(app, false, Metric::Cost, Breakdown::Model)
@@ -503,10 +556,43 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue", |app| issues_scenes::open(app, false)),
     ("issue-dark", |app| issues_scenes::open(app, true)),
     ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-unread", |app| issues_scenes::one_unread(app, false)),
+    ("issue-unread-dark", |app| {
+        issues_scenes::one_unread(app, true);
+    }),
+    ("issues-loading", |app| issues_scenes::loading(app, false)),
+    ("issues-loading-dark", |app| {
+        issues_scenes::loading(app, true)
+    }),
+    ("issues-unread", |app| issues_scenes::unread(app, false)),
+    ("issues-unread-dark", |app| issues_scenes::unread(app, true)),
+    ("issues-unmatched", |app| {
+        issues_scenes::unmatched(app, false)
+    }),
+    ("issues-unmatched-dark", |app| {
+        issues_scenes::unmatched(app, true)
+    }),
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
     }),
+    ("issues-long", issues_scenes::long),
+    ("issues-trackers", issues_scenes::trackers),
+    ("issues-narrowed", |app| {
+        issues_scenes::narrowed(app, false);
+    }),
+    ("issues-narrowed-dark", |app| {
+        issues_scenes::narrowed(app, true);
+    }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issues-view-delete", |app| {
+        issues_scenes::view_asked(app, false)
+    }),
+    ("issues-view-delete-dark", |app| {
+        issues_scenes::view_asked(app, true)
+    }),
+    ("issues-view-name", |app| {
+        issues_scenes::view_name(app, false)
+    }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
@@ -575,6 +661,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page-here-dark", |app| {
         html_scenes::drawn_here(app, true)
     }),
+    ("html-page-against", |app| {
+        html_scenes::drawn_against(app, false);
+    }),
+    ("html-page-against-dark", |app| {
+        html_scenes::drawn_against(app, true);
+    }),
     ("html-page-here-large", |app| {
         html_scenes::drawn_large(app, false);
     }),
@@ -600,6 +692,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-long", pulls_scenes::long),
     ("pulls-ready", |app| pulls_scenes::ready(app, false)),
     ("pulls-ready-dark", |app| pulls_scenes::ready(app, true)),
     ("pulls-stack", |app| pulls_scenes::stack(app, false, false)),
@@ -819,6 +912,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff-card-projects", |app| {
         handoff_request_scenes::projects(app, false)
     }),
+    ("handoff-card-links", |app| {
+        handoff_request_scenes::links(app, false)
+    }),
+    ("handoff-card-links-dark", |app| {
+        handoff_request_scenes::links(app, true)
+    }),
+    ("handoff-card-links-open", |app| {
+        handoff_request_scenes::levels(app, false)
+    }),
+    ("handoff-card-links-open-dark", |app| {
+        handoff_request_scenes::levels(app, true)
+    }),
     ("handoff-card-named", |app| {
         handoff_request_scenes::named(app, false)
     }),
@@ -925,6 +1030,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-find-dark", |app| terminal_scenes::find(app, true)),
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
+    ("terminal-close", |app| terminal_scenes::closing(app, false)),
+    ("terminal-close-dark", |app| {
+        terminal_scenes::closing(app, true)
+    }),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
     ("terminal-split", |app| {
         terminal_scenes::split(app, false, false)
@@ -985,6 +1094,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("browser-more-dark", |app| {
         browser_extras_scenes::more(app, true)
+    }),
+    ("browser-profile", |app| {
+        browser_extras_scenes::profile(app, false)
+    }),
+    ("browser-profile-dark", |app| {
+        browser_extras_scenes::profile(app, true)
     }),
     ("browser-no-sandbox", |app| {
         browser_extras_scenes::no_sandbox(app, false);
@@ -1047,7 +1162,19 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
     ("diff-base", |app| diff(app, false, diff_scenes::base)),
     ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
+    ("diff-base-many", |app| {
+        diff(app, false, diff_scenes::many_bases)
+    }),
+    ("diff-base-many-dark", |app| {
+        diff(app, true, diff_scenes::many_bases)
+    }),
     ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
+    ("diff-base-long", |app| {
+        diff(app, false, diff_scenes::long_base)
+    }),
+    ("diff-base-long-dark", |app| {
+        diff(app, true, diff_scenes::long_base)
+    }),
     ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
     ("diff-scopes-dark", |app| {
         diff(app, true, diff_scenes::scopes)
@@ -1132,6 +1259,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-work-dark", |app| subagent_scenes::work(app, true)),
     ("tool-calls", |app| tool_call_scenes::calls(app, false)),
     ("tool-calls-dark", |app| tool_call_scenes::calls(app, true)),
+    ("put-away", |app| put_away(app, false)),
+    ("put-away-dark", |app| put_away(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -1152,6 +1281,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-stash-delete", |app| {
+        ways_scenes::stash_asked(app, false)
+    }),
+    ("ways-stash-delete-dark", |app| {
+        ways_scenes::stash_asked(app, true)
+    }),
     ("ways-held", |app| ways_scenes::held(app, false)),
     ("ways-held-dark", |app| ways_scenes::held(app, true)),
     ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
@@ -1364,6 +1499,8 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("pairing", |app| pairing(app, false)),
     ("pairing-dark", |app| pairing(app, true)),
+    ("pairing-over-ssh", |app| pairing_over_ssh(app, false)),
+    ("pairing-over-ssh-dark", |app| pairing_over_ssh(app, true)),
     ("pairing-code-kept", |app| {
         for_the_account(app, false, &HttpError::CodeKept);
     }),
@@ -1385,6 +1522,25 @@ fn pairing(app: &mut App, dark: bool) {
         "http://127.0.0.1:4773/pair",
         "There is no code in this link. Paste the whole line after “Pairing URL:”.",
     )));
+}
+
+/// "Pair again" at an address was answered over SSH, where the server has a route over SSH already.
+fn pairing_over_ssh(app: &mut App, dark: bool) {
+    app.dark = Some(dark);
+    let mut pairing = Pairing::default();
+    pairing.again = Some(("lighthouse".into(), "https://lighthouse.example".into()));
+    pairing.hosts = Some(["keeper@workshop".into(), "keeper@harbor".into()]);
+    pairing.phase = crate::app::Phase::Replace {
+        was: "http://harbor.ssh.invalid".into(),
+        session: Box::new(talia_native_client::Session {
+            origin: "http://workshop.ssh.invalid".into(),
+            environment_id: "lighthouse".into(),
+            label: "Lighthouse".into(),
+            token: "made up".into(),
+        }),
+        asked: -60_000,
+    };
+    app.screen = Screen::Pairing(Box::new(pairing));
 }
 
 /// The same with a link to the port that a machine opens at home for the devices of its account.
@@ -1468,15 +1624,30 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 
 /// A thread whose checkout has two changed files.
 pub(crate) fn git(app: &mut App, dark: bool) {
+    git_on(app, dark, "feat/fog-signal");
+}
+
+fn git_on(app: &mut App, dark: bool, branch: &str) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
-    changed_checkout(app);
+    changed_checkout(app, branch);
+}
+
+/// The dialog of a commit with the list of its branches open.
+fn commit_branches(app: &mut App, dark: bool, branch: &str) {
+    git_on(app, dark, branch);
+    if let Some(main) = app.main_mut() {
+        main.open_commit_dialog();
+        if let Some(dialog) = main.commits.dialog.as_mut() {
+            dialog.choosing = true;
+        }
+    }
 }
 
 /// A started thread that has no message yet: it can still be moved to a new worktree.
 fn unstarted(app: &mut App, dark: bool) {
     show(app, dark, thread_of(Vec::new(), &[]));
-    changed_checkout(app);
+    changed_checkout(app, "feat/fog-signal");
 }
 
 /// The same with the line that stays under the field.
@@ -1489,10 +1660,10 @@ fn unstarted_strip(app: &mut App, dark: bool) {
 }
 
 /// The open thread's folder is a repository with two changed files.
-fn changed_checkout(app: &mut App) {
+fn changed_checkout(app: &mut App, branch: &str) {
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
     let local = serde_json::json!({
-        "isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,
+        "isRepo": true, "refName": branch, "isDefaultRef": false,
         "hasPrimaryRemote": true, "hasWorkingTreeChanges": true,
         "sourceControlProvider": {"kind": "github"},
         "workingTree": {"rootPath": "/work/lighthouse", "files": [
@@ -1870,6 +2041,20 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// A thread that was settled five minutes ago, with the line under its last message that says so.
+fn put_away(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let open = main.thread_id().unwrap_or_default().to_owned();
+    let mut shell = (*main.view.shell).clone();
+    for row in shell.threads.iter_mut().filter(|row| row.id == open) {
+        let mut settled = (**row).clone().settled();
+        settled.settled_at = Some(talia_native_client::usage::iso(NOW - 5 * 60_000));
+        *row = Arc::new(settled);
+    }
+    main.view.shell = Arc::new(shell);
 }
 
 /// The panel beside the thread, at the changes.
@@ -2816,6 +3001,8 @@ fn field(app: &mut App, dark: bool) {
         text: "Then update the notes for the keeper.".into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
+        joins: None,
     }]
     .into();
     show(app, dark, thread);

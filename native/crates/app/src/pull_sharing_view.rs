@@ -7,6 +7,7 @@ use talia_native_client::pull_sharing::{Permission, connection_key, permission_o
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::settings_page::outlined;
 
 const NOTE: &str = "Machines you trust here can read PR data through each other's source control \
     access. Enable both machines. Read and act may use broader permissions than the machine that \
@@ -200,7 +201,7 @@ fn machine(
                 .collect();
             let toggled = id.clone();
             let set = id.clone();
-            Select::options(format!("sharing-permission:{id}"), options)
+            let select = Select::options(format!("sharing-permission:{id}"), options)
                 .label(name)
                 .current(Some(chosen.0))
                 .current_label(Some(chosen.1))
@@ -225,7 +226,8 @@ fn machine(
                     };
                     app.choose_pull_sharing(&set, one.2);
                 })
-                .build(&look.kit, layer)
+                .build(&look.kit, layer);
+            outlined(look, select)
         }
     };
     environment_row(look, format!("sharing:{id}"), label, origin, control)

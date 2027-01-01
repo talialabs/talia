@@ -3,15 +3,17 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rune::{Env, Runtime};
-use talia_native::app::App;
+use rune::{Env, Key, KeyEvent, PhysicalKeyCode, Runtime};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, settings_scenes};
 use talia_native_client::Store;
 use talia_native_client::first_run::Local;
 
+use crate::held_keys::{has_the_keyboard, stroke, tab_to};
 use crate::server::now;
-use crate::settle;
+use crate::threads::say_to;
+use crate::{FRAME, settle};
 
 /// A computer whose program of a server is not there: it is looked after and fails to start.
 fn local(folder: &Path) -> Local {
@@ -55,7 +57,7 @@ fn turned_off_it_runs_no_server_also_after_a_restart_and_turned_on_again_it_does
     press(&mut runtime, "local-environment-cancel");
     assert!(runtime.state.runs_here());
     press(&mut runtime, "local-environment");
-    press(&mut runtime, "local-environment-confirm");
+    say_to(&mut runtime, "local-environment-confirm");
     assert!(!runtime.state.runs_here());
     assert!(!runtime.state.local_environment_on());
     drop(runtime);
@@ -63,9 +65,60 @@ fn turned_off_it_runs_no_server_also_after_a_restart_and_turned_on_again_it_does
     let mut runtime = app(&folder);
     assert!(!runtime.state.runs_here(), "kept over a restart");
     press(&mut runtime, "local-environment");
-    press(&mut runtime, "local-environment-confirm");
+    say_to(&mut runtime, "local-environment-confirm");
     assert!(runtime.state.runs_here());
     assert!(runtime.state.local_environment_on());
+}
+
+fn asks(runtime: &Runtime<App>) -> bool {
+    let all = runtime.elements();
+    let mut all = all.iter().filter(|one| !one.exiting);
+    all.any(|one| one.key.as_deref() == Some("local-environment-question"))
+}
+
+/// It stops agents that work: neither a press that was on its way nor Return agrees to it.
+#[test]
+fn the_question_takes_no_quick_press_and_return_and_escape_say_no() {
+    let home = tempfile::tempdir().expect("a home");
+    let mut runtime = app(&home.path().join("home"));
+    runtime.click("local-environment");
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
+    runtime.click("local-environment-confirm");
+    settle(&mut runtime);
+    let open = asks(&runtime) && runtime.state.local_environment_on();
+    assert!(open, "the press was for the switch");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!asks(&runtime) && runtime.state.runs_here());
+    let page = runtime.state.main().and_then(Main::settings_page);
+    assert_eq!(page, Some(Page::Environments), "Escape closed the page too");
+
+    tab_to(&mut runtime, "local-environment");
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    settle(&mut runtime);
+    assert!(asks(&runtime));
+    assert!(has_the_keyboard(&runtime, "local-environment-cancel"));
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    settle(&mut runtime);
+    assert!(!asks(&runtime) && runtime.state.runs_here());
+    assert!(has_the_keyboard(&runtime, "local-environment"));
+}
+
+#[test]
+fn the_question_goes_with_its_page() {
+    let home = tempfile::tempdir().expect("a home");
+    let mut runtime = app(&home.path().join("home"));
+    press(&mut runtime, "local-environment");
+    assert!(asks(&runtime));
+    for page in [Page::General, Page::Environments] {
+        runtime.update(move |app, _| {
+            app.main_mut().expect("the main screen").open_settings(page);
+        });
+        settle(&mut runtime);
+        assert!(!asks(&runtime), "{page:?}");
+    }
+    assert!(runtime.state.runs_here());
 }
 
 /// Where the web app has it: at the top of the page of the environments, and not with what is

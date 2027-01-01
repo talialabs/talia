@@ -52,6 +52,8 @@ fn is_off(runtime: &Runtime<App>, id: &str) -> bool {
 /// The switch in the row of the page "Environments".
 fn turn(runtime: &mut Runtime<App>, id: &str) {
     environments(runtime);
+    // It may have been pressed just now, and the second of two quick presses is none.
+    wait_out_a_double_click(runtime);
     press(runtime, &format!("machine-switch:{id}"));
 }
 
@@ -360,12 +362,12 @@ fn one_that_is_removed_while_it_is_off_is_on_when_it_is_paired_anew() {
 
     // The question offers the switch, as long as it is on.
     environments(&mut runtime);
-    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    crate::machines::in_row_menu(&mut runtime, &format!("machine-remove:{id_b}"));
     assert!(says(&runtime, INSTEAD));
     press(&mut runtime, "remove-cancel");
     switch_off(&mut runtime, &id_b);
     environments(&mut runtime);
-    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    crate::machines::in_row_menu(&mut runtime, &format!("machine-remove:{id_b}"));
     assert!(!says(&runtime, INSTEAD));
     wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "remove-confirm");

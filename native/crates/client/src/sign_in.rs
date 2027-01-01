@@ -9,6 +9,7 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::limits::driver_name;
+use crate::own_words;
 use crate::settings::Config;
 
 /// The stream of one provider's sign-in states.
@@ -318,7 +319,7 @@ impl Auth {
             phase,
             flow: string(&state["flowId"]),
             link,
-            message: string(&state["message"]),
+            message: string(&state["message"]).map(|text| own_words::said(&text).into_owned()),
             methods: state["methods"].as_array().map(|methods| {
                 methods
                     .iter()
@@ -621,12 +622,12 @@ impl Account<'_> {
     }
 }
 
-/// What is said before signing out.
+/// What is asked before signing out, and what it does.
 #[must_use]
-pub fn sign_out_question(provider: &str, environment: &str) -> String {
-    format!(
-        "Sign out of {provider} on {environment}? This stops running threads that share this \
-         sign-in. Thread history is kept."
+pub fn sign_out_question(provider: &str, environment: &str) -> (String, &'static str) {
+    (
+        format!("Sign out of {provider} on {environment}?"),
+        "This stops running threads that share this sign-in. Thread history is kept.",
     )
 }
 

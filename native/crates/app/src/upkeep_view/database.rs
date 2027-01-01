@@ -2,14 +2,15 @@
 //! are changed: this server rewrites its database while it runs. Beside it the switch that deletes
 //! old tool calls, which the web app has under Labs.
 
-use rune::{El, Tx, row, text};
+use rune::{El, Tx};
 use talia_native_client::upkeep::database::DELETES_OLD;
 use talia_native_parts::button::{Button, Size, Variant};
 
-use super::{asked, locked, policy, section};
+use super::{agrees, locked, policy, reads, section};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL};
+use crate::look::Look;
 use crate::settings_page::{setting, switch};
+use crate::sign_in_view::asks;
 
 /// The section, when there is something in it.
 pub(super) fn rows(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> Option<El> {
@@ -51,44 +52,20 @@ fn old_tool_calls_question(look: &Look, title: &str) -> El {
     let words = "Tool calls and reasoning are deleted for good in threads unused for 30 days \
                  (subagents: 2 days). In compacted threads, long tool input and output go after 2 \
                  days. Messages, answers and plans stay.";
-    let words = text(words)
-        .font(SMALL.lh(18.0))
-        .color(look.muted)
-        .wrap()
-        .key("old-tool-calls-question-words");
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_old_tool_calls();
-            }
-        })
-        .key("old-tool-calls-cancel")
-        .press_on_return()
-        // It has the keyboard when the question opens, so that Return says no.
-        .autofocus();
-    let go = Button::new("Delete")
-        .variant(Variant::Destructive)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_old_tool_calls(tx.clock(), tx.double_click_interval());
-            }
-        })
-        .key("old-tool-calls-confirm")
-        .press_on_return();
-    let buttons = row().gap(8.0).justify_end().child(cancel).child(go);
-    asked(
-        look,
+    let go = agrees(
+        "old-tool-calls-confirm",
+        "Delete",
+        Main::old_tool_calls_question_read,
+        Main::confirm_old_tool_calls,
+    );
+    let question = asks(
         "old-tool-calls-question",
-        format!("{title}?"),
-        vec![words, buttons],
-        Main::old_tool_calls_question_shown,
-        Main::keep_old_tool_calls,
+        &format!("{title}?"),
+        ("old-tool-calls-cancel", Main::keep_old_tool_calls),
     )
+    .words(words)
+    .act(go.variant(Variant::Destructive));
+    reads(question, look, Main::old_tool_calls_question_shown)
 }
 
 /// The two rows of the offer, when there is something to offer.
@@ -137,7 +114,7 @@ fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<[El; 2]> {
         })
         .variant(Variant::Secondary)
         .size(Size::Xs)
-        .disabled(reclaiming)
+        .busy(reclaiming)
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -169,42 +146,18 @@ fn question(look: &Look, amount: &str, machine: &str, minutes: u64) -> El {
         "talia on {machine} rebuilds its database while it runs, which takes about {minutes} min. \
          Writes wait until it is done. It says no while an agent works."
     );
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_database();
-            }
-        })
-        .key("database-cancel")
-        .press_on_return()
-        // It has the keyboard when the question opens, so that Return says no.
-        .autofocus();
-    let go = Button::new("Reclaim")
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_reclaim(tx.clock(), tx.double_click_interval());
-            }
-        })
-        .key("database-confirm")
-        .press_on_return();
-    let body = text(words)
-        .font(SMALL.lh(18.0))
-        .color(look.muted)
-        .wrap()
-        .key("database-question-words");
-    let buttons = row().gap(8.0).justify_end().child(cancel).child(go);
-    asked(
-        look,
+    let go = agrees(
+        "database-confirm",
+        "Reclaim",
+        Main::reclaim_question_read,
+        Main::confirm_reclaim,
+    );
+    let question = asks(
         "database-question",
-        format!("Reclaim {amount} on {machine}?"),
-        vec![body, buttons],
-        Main::reclaim_question_shown,
-        Main::keep_database,
+        &format!("Reclaim {amount} on {machine}?"),
+        ("database-cancel", Main::keep_database),
     )
+    .words(words)
+    .act(go);
+    reads(question, look, Main::reclaim_question_shown)
 }

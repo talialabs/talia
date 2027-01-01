@@ -13,20 +13,23 @@ use talia_native_client::pull_need::Need;
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::Layer;
 use talia_native_client::time::Millis;
+use talia_native_parts::badge::{Badge, Tone};
+use talia_native_parts::link;
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::pull_stacks::{About, Sized, WAKE};
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
-use crate::diff_stat::grouped;
+use crate::diff_stat::{self, grouped, signed};
 use crate::git_actions::pull::web;
 use crate::icons;
 use crate::issues_view::{chevron, entry, scrolls};
 use crate::left::Left as _;
+use crate::list_row_view::{self, Lines, tall};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
-use crate::pulls_view::{Lines, act, floating, lines, sized, when};
+use crate::pulls_view::{act, floating};
 
 const LAYERS_WIDE: f32 = 340.0;
 const CHECKS_WIDE: f32 = 360.0;
@@ -175,17 +178,15 @@ pub(crate) fn chip(look: &Look, main: &Main, one: &Entry) -> Option<El> {
     let key = format!("pull-stack:{}", one.key());
     let (anchor, about) = (key.clone(), one.clone());
     let (number, position, size) = (stack.number, stack.position, stack.size);
-    let button = row()
-        .key(key.clone())
-        .role("button")
-        .focusable(true)
-        .label(format!("Stack {number}, layer {position} of {size}"))
+    let button = link::Link::new(format!("{position}/{size}"))
+        .name(format!("Stack {number}, layer {position} of {size}"))
+        .tone(link::Tone::Muted)
+        .font(TINY)
+        .icon(&icons::LAYERS)
+        .icon_size(12.0)
         .help(format!("View stack #{number}, layer {position} of {size}"))
-        .gap(4.0)
-        .px(4.0)
-        .radius(5.0)
-        .items_center()
-        .hover_fill(look.hover)
+        .build(look.paint())
+        .key(key.clone())
         .opens_list(
             is_open(main, Dropdown::Stack, &key),
             "pull-menu",
@@ -195,9 +196,7 @@ pub(crate) fn chip(look: &Look, main: &Main, one: &Entry) -> Option<El> {
             act(app, |main| {
                 main.toggle_pull_row_menu(Dropdown::Stack, &anchor, &about);
             });
-        })
-        .child(icon(&icons::LAYERS, 12.0).color(look.muted))
-        .child(small(format!("{position}/{size}"), look.muted));
+        });
     Some(pane_view::opens(main, &key, button))
 }
 
@@ -216,7 +215,7 @@ fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, Millis) -> Opt
 /// How much these change together, with the card that says of what. `stack`: they are the layers
 /// of this folded one.
 pub(crate) fn size(look: &Look, main: &Main, of: &[&Entry], stack: Option<&str>) -> Option<El> {
-    let said = sized(
+    let said = diff_stat::any_lines(
         look,
         of.iter().map(|one| one.additions).sum(),
         of.iter().map(|one| one.deletions).sum(),
@@ -326,11 +325,12 @@ fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
     };
     let count = |name: &str, lines: Count| {
         let (more, less) = (grouped(lines.additions), grouped(lines.deletions));
+        let [plus, minus] = signed(&more, &less);
         let said = format!("{name} {more} additions, {less} deletions");
         [
             cell(name.to_owned(), look.text).role("img").label(said),
-            cell(format!("+{more}"), look.done).pl(16.0).a11y_hidden(),
-            cell(format!("−{less}"), look.failed).pl(16.0).a11y_hidden(),
+            cell(plus, look.added).pl(16.0).a11y_hidden(),
+            cell(minus, look.removed).pl(16.0).a11y_hidden(),
         ]
     };
     for (name, lines) in known.rows() {
@@ -348,20 +348,26 @@ fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
 }
 
 /// The line up the stack with this layer's node on it; it ends at the top layer's node.
-pub(crate) fn rail(look: &Look, one: &Entry, last: bool) -> El {
+/// `high`: to the top of the next one.
+pub(crate) fn rail(look: &Look, one: &Entry, high: f32, last: bool) -> El {
     let line = |shown: bool| {
         let line = el().w(1.0).grow(1.0);
         if shown { line.fill(look.line) } else { line }
     };
     col()
         .a11y_hidden()
-        .absolute(10.0, 0.0)
+        .absolute(12.0, 0.0)
         .w(16.0)
-        .h_full()
+        .h(high)
         .items_center()
         .child(line(true))
         .child(node(look, one, 8.0))
         .child(line(!last))
+}
+
+/// The key of a stack with what is under it.
+pub(crate) fn whole_key(key: &str) -> String {
+    format!("pull-stacked:{key}")
 }
 
 /// The layers in a folded row, from the bottom up.
@@ -439,40 +445,41 @@ pub(crate) fn stack(
         }
     }
     let updated = layers.iter().map(|one| one.updated_at.as_str()).max();
-    let shown = lines(
+    let shown = list_row_view::lines(
         look,
         Lines {
-            of: bottom,
+            title: &bottom.title,
             number: row()
                 .gap(6.0)
                 .items_center()
                 .child(chain(look, layers))
                 .child(chevron(look)),
             marks: size(look, main, layers, Some(key)).into_iter().collect(),
-            labels,
+            author: { bottom.author.as_ref() }.map(|author| author.login.as_str()),
+            place: Some(&bottom.repository),
+            before: None,
+            labels: { labels.iter() }
+                .map(|label| (label.name.as_str(), label.color.as_deref()))
+                .collect(),
             key: key.to_owned(),
             across,
+            beside: 0.0,
             state,
-            time: when(look, ago(updated.unwrap_or_default(), now)),
+            time: list_row_view::quiet(look, ago(updated.unwrap_or_default(), now)),
+            folds: true,
         },
     );
     let pressed = key.to_owned();
     let term = pull_review::term(&bottom.provider);
-    let summary = row()
+    let sign = icon(&icons::LAYERS, 16.0).color(color);
+    let summary = list_row_view::frame(tall(across), sign, shown)
         .key(format!("pull-fold:{key}"))
         .role("button")
-        .focusable(true)
         .expanded(open)
         .label(format!("Stack of {count} {term}s from #{}", bottom.number))
-        .px(10.0)
-        .py(8.0)
-        .gap(10.0)
-        .radius(8.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_stack(&pressed)))
-        .child(el().pt(2.0).child(icon(&icons::LAYERS, 16.0).color(color)))
-        .child(shown);
-    let whole = col().key(format!("pull-stacked:{key}")).child(summary);
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_stack(&pressed)));
+    let whole = col().key(whole_key(key)).child(summary);
     if !open {
         return Some(whole);
     }
@@ -592,7 +599,7 @@ fn layer_row(look: &Look, from: &Entry, layer: &Layer) -> El {
     let state = layer.state_words();
     let (sign, color) = match state {
         "Merged" => (&icons::MERGE, look.project(13)),
-        "Closed" => (&icons::PULL_REQUEST, look.failed),
+        "Closed" => (&icons::PULL_REQUEST_CLOSED, look.failed),
         "Draft" => (&icons::PULL_REQUEST, look.muted),
         _ => (&icons::PULL_REQUEST, look.done),
     };
@@ -636,17 +643,11 @@ fn layer_row(look: &Look, from: &Entry, layer: &Layer) -> El {
                 )),
         )
         .children(badge.map(|words| {
-            row()
-                .h(18.0)
-                .px(6.0)
-                .radius(9.0)
-                .items_center()
-                .fill(look.hover)
-                .child(text(words).font(TINY_MEDIUM).color(if current {
-                    look.done
-                } else {
-                    look.muted
-                }))
+            let tone = match current {
+                true => Tone::Of(look.done),
+                false => Tone::Plain,
+            };
+            Badge::new(words).tone(tone).build(look.paint())
         }));
     if current {
         line.a11y_selected(true).fill(look.hover)

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{El, col, row, text};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::conversation::Opened;
 use crate::app::file_tools::whole::Whole;
@@ -21,18 +22,32 @@ pub fn line_key(number: u32) -> String {
     format!("line:{number}")
 }
 
-/// The path of the file and what is done with it, over the file and the tree beside it.
+/// The path of the file and what is done with it, over the file and the tree beside it, and over the
+/// tree in its place: the same rows, so that the button of the tree keeps the keyboard.
 pub fn head(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> El {
     let buttons = crate::browse_view::file_buttons(app, main, path, dark, stacked);
-    row()
-        .key("file-head")
+    let browsing = stacked && main.browsing.as_deref() == Some(path);
+    // The ways to look at a file that the tree stands in the place of are of no use.
+    let views = file_tools_view::head(look, main, path).filter(|_| !browsing);
+    // Beside them and the buttons a narrow pane has no room for the name, nor for all the buttons.
+    let (beside, under) = if stacked {
+        (None, views)
+    } else {
+        (views, None)
+    };
+    let line = row()
+        .key("file-head-line")
         .h(36.0)
-        .px(12.0)
         .gap(4.0)
         .items_center()
         .child(crate::browse_view::steps(look, main, path, stacked))
-        .children(file_tools_view::head(look, main, path))
-        .children(buttons)
+        .children(beside)
+        .children(buttons);
+    col()
+        .key("file-head")
+        .px(12.0)
+        .child(line)
+        .children(under.map(|views| row().key("file-head-views").pb(6.0).child(views)))
 }
 
 pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
@@ -70,7 +85,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
                 col()
                     .px(12.0)
                     .pb(4.0)
-                    .child(text(words).font(TINY).color(look.muted))
+                    .child(text(words).font(TINY).color(look.muted).wrap())
             });
             col()
                 .grow(1.0)
@@ -82,7 +97,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
         }
         Some(Opened::Binary) => no_preview_view::of_file(look, app, main, path),
         Some(Opened::Failed(reason)) => said(look, reason),
-        _ => said(look, "Loading..."),
+        _ => after_a_moment("file-loading", said(look, "Loading...")),
     };
     col().grow(1.0).min_h(0.0).children(found).child(body)
 }

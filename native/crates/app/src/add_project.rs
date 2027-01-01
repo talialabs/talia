@@ -139,6 +139,7 @@ fn head(app: &App, look: &Look, server: &Arc<str>, main: &Main, adding: &Adding)
         .key("add-back")
         .role("button")
         .focusable(true)
+        // No hint: the keyboard can begin here, and it would show as the dialog opens.
         .label("Back")
         .size(28.0, 28.0)
         .radius(7.0)
@@ -189,7 +190,8 @@ fn head(app: &App, look: &Look, server: &Arc<str>, main: &Main, adding: &Adding)
     let go = Button::new(words)
         .variant(Variant::Default)
         .size(Size::Xs)
-        .disabled(adding.busy || adding.input.text.trim().is_empty())
+        .disabled(adding.input.text.trim().is_empty())
+        .busy(adding.busy)
         .build(look.paint())
         .on_press(|app: &mut App| {
             let now = app.time();

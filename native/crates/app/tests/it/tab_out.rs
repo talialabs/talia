@@ -4,8 +4,9 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
-use talia_native::{SIZE, issues_scenes, scenes};
+use talia_native::{SIZE, diff_scenes, issues_scenes, scenes};
 
+use crate::commits::{on_main, status};
 use crate::{scene_in, settle};
 
 const LOW: (f32, f32) = (1000.0, 560.0);
@@ -179,7 +180,7 @@ fn tab_out_of_a_list_or_a_card_closes_it() {
 /// The layer that closes an open list lies over its button too: the second press lands there.
 #[test]
 fn a_second_press_on_its_button_closes_a_list_and_leaves_the_keyboard_on_the_button() {
-    let more: [Case; 8] = [
+    let more: [Case; 9] = [
         ("pull-code", SIZE, &[], "pull-code-scope", "pull-code-menu"),
         ("pull-code", SIZE, &[], "pull-code-more", "pull-code-menu"),
         (
@@ -194,7 +195,15 @@ fn a_second_press_on_its_button_closes_a_list_and_leaves_the_keyboard_on_the_but
         // Their list hangs on the line of facts, and not on them.
         ("issue", SIZE, &[], "issue-labels", "issue-menu"),
         ("issue", SIZE, &[], "issue-assignees", "issue-menu"),
-        ("diff-base", SIZE, &["diff-base"], "diff-base", "diff-menu"),
+        (
+            "diff-base",
+            SIZE,
+            &["diff-base"],
+            "diff-base",
+            "diff-against-content",
+        ),
+        // Only a narrow panel has it.
+        ("diff", (420.0, 800.0), &[], "diff-options", "diff-menu"),
     ];
     // Those of the message field give it the keyboard, and the card has rules of its own.
     let other = ["menu", "details", "draft-menu", "git-menu", "actions-list"];
@@ -424,5 +433,283 @@ fn tab_goes_into_the_floating_card_from_a_button_and_from_nowhere() {
         assert!(held(&runtime).ends_with("details-toggle"));
         tab(&mut runtime, back);
         assert!(in_the_card(&runtime), "{}", held(&runtime));
+    }
+}
+
+/// A menu, and how the keys work it.
+struct ByKeys {
+    scene: &'static str,
+    /// What is pressed first.
+    first: &'static [&'static str],
+    opener: &'static str,
+    list: &'static str,
+    /// Down and Up open it too.
+    arrows: bool,
+    /// Its first row closes it and opens nothing.
+    chooses: bool,
+}
+
+/// A menu that the keys open has the keyboard at once, and Escape gives it back to the button. So does
+/// a choice where `chooses`. Down and Up open it too, but for the plan's, whose button does not
+/// know whether its menu is open.
+#[test]
+fn the_keys_open_a_menu_and_go_back_to_its_button() {
+    let cases = [
+        ByKeys {
+            scene: "queue",
+            first: &["changes"],
+            opener: "diff-scope",
+            list: "diff-menu",
+            arrows: true,
+            chooses: true,
+        },
+        ByKeys {
+            scene: "git",
+            first: &[],
+            opener: "git-options",
+            list: "git-menu",
+            arrows: true,
+            chooses: false,
+        },
+        ByKeys {
+            scene: "details-editors",
+            first: &[],
+            opener: "environment-editors",
+            list: "editors",
+            arrows: true,
+            chooses: false,
+        },
+        // The same list from the name beside that button.
+        ByKeys {
+            scene: "details-editors",
+            first: &[],
+            opener: "environment",
+            list: "editors",
+            arrows: true,
+            chooses: false,
+        },
+        ByKeys {
+            scene: "plan",
+            first: &[],
+            opener: "plan-menu:proposed",
+            list: "plan-actions",
+            arrows: false,
+            chooses: true,
+        },
+    ];
+    let mut wrong = Vec::new();
+    for case in cases {
+        let ByKeys {
+            scene,
+            first,
+            opener,
+            list,
+            arrows,
+            chooses,
+        } = case;
+        let mut runtime = at(scene, SIZE);
+        for key in first {
+            click(&mut runtime, key);
+        }
+        // One scene has its list open.
+        if open(&runtime, list).is_some() {
+            runtime.key(KeyEvent::from(Key::Escape));
+            settle(&mut runtime);
+        }
+        runtime.update(|_, tx| tx.focus(opener, true));
+        settle(&mut runtime);
+        let keys = [Key::Down, Key::Up, Key::Enter];
+        for key in keys.into_iter().skip(if arrows { 0 } else { 2 }) {
+            for end in [Key::Escape, Key::Enter] {
+                if end == Key::Enter && !chooses {
+                    continue;
+                }
+                let case = format!("{scene}: {opener}, {key:?}, {end:?}");
+                runtime.key(KeyEvent::from(key.clone()));
+                settle(&mut runtime);
+                let Some(at) = open(&runtime, list) else {
+                    wrong.push(format!("{case}: it does not open"));
+                    continue;
+                };
+                let row = { runtime.elements().into_iter() }.find(|one| one.focused);
+                if !row.is_some_and(|one| {
+                    one.path.starts_with(&format!("{at}/")) && one.role.starts_with("menuitem")
+                }) {
+                    wrong.push(format!("{case}: the keyboard is at {:?}", held(&runtime)));
+                }
+                // Up began at the last row, which may lead to another list.
+                if end == Key::Enter {
+                    runtime.key(KeyEvent::from(Key::Home));
+                }
+                runtime.key(KeyEvent::from(end));
+                settle(&mut runtime);
+                if open(&runtime, list).is_some() {
+                    wrong.push(format!("{case}: it does not close"));
+                }
+                if !held(&runtime).ends_with(opener) {
+                    wrong.push(format!("{case}: afterwards at {:?}", held(&runtime)));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn stroke(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// The button with this key has the keyboard, and `key` opens its menu.
+fn by_key(runtime: &mut Runtime<App>, opener: &'static str, key: Key) {
+    runtime.update(move |_, tx| tx.focus(opener, true));
+    settle(runtime);
+    stroke(runtime, key);
+}
+
+/// Opening Git's menu asks for the folder's state, so its rows are switched on and off just
+/// afterwards. A Return then does what the row says that had the keyboard, or nothing.
+#[test]
+fn the_keyboard_stays_on_its_row_when_the_folder_changes_under_the_menu_of_git() {
+    let own_remote_gone = || {
+        let mut gone = on_main(true, 1);
+        gone["local"]["hasPrimaryRemote"] = false.into();
+        gone
+    };
+    // What the folder was like, the key that opens the menu, the row it begins at, what the
+    // folder is like then.
+    let cases = [
+        // More can be done, so that another row is the last one of use, and less.
+        (
+            on_main(true, 0),
+            Key::Up,
+            "git-commit-push",
+            on_main(true, 1),
+        ),
+        (on_main(true, 1), Key::Up, "git-create", on_main(true, 0)),
+        // The first one is switched off.
+        (on_main(true, 1), Key::Down, "git-commit", on_main(false, 1)),
+        (on_main(true, 1), Key::Down, "git-commit", own_remote_gone()),
+    ];
+    for (before, key, row, then) in cases {
+        let mut runtime = at("git", SIZE);
+        status(&mut runtime, before);
+        by_key(&mut runtime, "git-options", key);
+        assert!(held(&runtime).ends_with(row), "{}", held(&runtime));
+        status(&mut runtime, then);
+        assert!(held(&runtime).ends_with(row), "{}", held(&runtime));
+    }
+
+    // Its row goes: the keyboard is on none, and Down begins at the first.
+    let mut runtime = at("git", SIZE);
+    status(&mut runtime, on_main(true, 1));
+    by_key(&mut runtime, "git-options", Key::Up);
+    assert!(held(&runtime).ends_with("git-create"));
+    status(&mut runtime, own_remote_gone());
+    let at = held(&runtime);
+    assert!(at.contains("git-menu/") && !at.contains("git-c"), "{at}");
+    stroke(&mut runtime, Key::Enter);
+    let main = runtime.state.main().expect("a screen");
+    assert!(!main.git_busy() && main.commits.dialog.is_none());
+    assert!(main.commits.question.is_none());
+    stroke(&mut runtime, Key::Down);
+    assert!(held(&runtime).ends_with("git-commit"));
+}
+
+#[test]
+fn the_keyboard_stays_on_back_when_the_commits_arrive() {
+    let mut runtime = at("panel", SIZE);
+    by_key(&mut runtime, "diff-scope", Key::Enter);
+    runtime.update(|_, tx| tx.focus_in("diff-menu", "scope:commits", true));
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Enter);
+    assert!(held(&runtime).ends_with("commits:back"));
+    runtime.update(|app, _| diff_scenes::answer_commits(app.main_mut().expect("a screen")));
+    settle(&mut runtime);
+    assert!(runtime.find("commits-said").is_none());
+    assert!(held(&runtime).ends_with("commits:back"));
+    // And it goes on from there.
+    stroke(&mut runtime, Key::Down);
+    assert!(held(&runtime).contains("diff-menu/") && !held(&runtime).ends_with("commits:back"));
+}
+
+/// A row that opens a dialog: Escape gives the keyboard back to the button of the menu.
+#[test]
+fn a_dialog_that_a_menu_opened_gives_the_keyboard_back_to_the_button_of_the_menu() {
+    for (scene, opener, list, row, dialog) in [
+        (
+            "git",
+            "git-options",
+            "git-menu",
+            "git-commit",
+            "commit-submit",
+        ),
+        // On the default branch it asks first.
+        (
+            "git",
+            "git-options",
+            "git-menu",
+            "git-push",
+            "question-abort",
+        ),
+        (
+            "plan",
+            "plan-menu:proposed",
+            "plan-actions",
+            "plan-save-entry",
+            "plan-confirm",
+        ),
+    ] {
+        for keys in [true, false] {
+            let case = format!("{row}, by keys: {keys}");
+            let mut runtime = at(scene, SIZE);
+            if scene == "git" {
+                status(&mut runtime, on_main(true, 1));
+            }
+            if keys {
+                by_key(&mut runtime, opener, Key::Enter);
+                runtime.update(move |_, tx| tx.focus_in(list, row, true));
+                settle(&mut runtime);
+                stroke(&mut runtime, Key::Enter);
+            } else {
+                click(&mut runtime, opener);
+                click(&mut runtime, row);
+            }
+            assert!(runtime.find(dialog).is_some(), "{case}");
+            // It has the keyboard, and a plan's is in its field.
+            assert!(!held(&runtime).ends_with(opener), "{case}");
+            if scene == "plan" {
+                assert!(held(&runtime).contains("/plan-path/"), "{case}");
+            }
+            stroke(&mut runtime, Key::Escape);
+            assert!(runtime.find(dialog).is_none(), "{case}");
+            let at = held(&runtime);
+            assert!(at.ends_with(opener), "{case}: {at}");
+            let mut all = runtime.elements().into_iter();
+            assert!(
+                all.any(|one| one.focused && one.focus_visible == keys),
+                "{case}"
+            );
+        }
+    }
+}
+
+/// The row that was pressed is gone, and what stands next to it would get its keyboard.
+#[test]
+fn a_choice_by_the_pointer_gives_the_keyboard_back_to_the_button_of_the_menu() {
+    for (scene, opener, row) in [
+        ("panel", "diff-scope", "scope:uncommitted"),
+        ("plan", "plan-menu:proposed", "plan-copy"),
+        ("details-editors", "environment-editors", "open-preferred"),
+    ] {
+        let mut runtime = at(scene, SIZE);
+        click(&mut runtime, opener);
+        click(&mut runtime, row);
+        assert!(runtime.find(row).is_none(), "{row}");
+        assert!(
+            held(&runtime).ends_with(opener),
+            "{row}: {}",
+            held(&runtime)
+        );
     }
 }

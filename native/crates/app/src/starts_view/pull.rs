@@ -5,7 +5,7 @@ use rune::{El, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::dialog::Dialog as Window;
 use talia_native_parts::values;
 
@@ -96,6 +96,7 @@ pub(super) fn open_lines(look: &Look, main: &Main, root: &str, lit: Option<&str>
             .role("button")
             .focusable(true)
             .label(format!("Open #{}", one.number))
+            .help(format!("Open #{}", one.number))
             .w(20.0)
             .h(20.0)
             .items_center()
@@ -199,26 +200,8 @@ fn field(look: &Look, dialog: &Dialog, label: &str, term: Term) -> El {
         .autofocus()
 }
 
-pub(super) fn button(
-    look: &Look,
-    key: &str,
-    words: &str,
-    variant: Variant,
-    disabled: bool,
-    press: impl Fn(&mut App, &mut Tx) + 'static,
-) -> El {
-    Button::new(words.to_owned())
-        .variant(variant)
-        .size(Size::Xs)
-        .disabled(disabled)
-        .build(look.paint())
-        .on_press(press)
-        .key(key.to_owned())
-        .press_on_return()
-}
-
-/// [`button`] in the foot of a dialog, as high as the others there.
-pub(super) fn foot(
+/// A button in the foot of a dialog, as high as the others there.
+pub(crate) fn foot(
     look: &Look,
     key: &str,
     words: &str,

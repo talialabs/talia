@@ -14,6 +14,7 @@ use crate::app::file_tools::sqlite::Shown;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 use crate::{icons, pane_view};
 
 /// The widths of a column, and how wide a letter is taken to be.
@@ -30,9 +31,7 @@ pub(crate) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
         Shown::Loading => said("sqlite-said", look, "Loading...".to_owned()),
         Shown::Failed(why) => {
             let of = key.clone();
-            let again = Button::new("Try again")
-                .variant(Variant::Outline)
-                .size(Size::Xs)
+            let again = pressed_words::act("Try again")
                 .build(look.paint())
                 .key("sqlite-again")
                 .on_press(move |app: &mut App| {
@@ -48,9 +47,7 @@ pub(crate) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
                 return refused;
             }
             let of = key.clone();
-            let load = Button::new("Load anyway")
-                .variant(Variant::Outline)
-                .size(Size::Xs)
+            let load = pressed_words::act("Load anyway")
                 .build(look.paint())
                 .key("sqlite-anyway")
                 .on_press(move |app: &mut App| {

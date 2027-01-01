@@ -1,9 +1,11 @@
 //! What of the window moves although nobody pressed anything, decided in one place: the list of
 //! threads ([`list_motion`]), the messages over the window, and the offer to undo.
 //! Everything else that a server says or a timer brings lands at once, and so does all that a
-//! message changes when it is sent.
+//! message changes when it is sent, and all that goes with a turn when it ends. Only its answer goes up
+//! to its place ([`fold_closes`]).
 //!
 //! [`list_motion`]: super::list_motion
+//! [`fold_closes`]: super::fold_closes
 
 use std::cell::RefCell;
 
@@ -11,7 +13,8 @@ use rune::Tx;
 use talia_native_parts::notice;
 use talia_native_parts::values::{OFFER, quick};
 
-use super::App;
+use super::turn_ends::{Turn, one_ended};
+use super::{App, Main};
 use crate::notices_view;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,9 +27,13 @@ pub(crate) enum Place {
 #[derive(Default)]
 pub(crate) struct News {
     pub places: talia_native_parts::news::News<Place>,
+    /// How often the window has heard what there is: the number of the drawing that follows.
+    pub heard: u64,
     drawn: RefCell<Drawn>,
     /// The messages that were on their way when it was drawn last.
     sent: RefCell<Vec<String>>,
+    /// The turns that ran then.
+    turns: RefCell<Vec<Turn>>,
 }
 
 /// What stood on the window when it was drawn last.
@@ -58,6 +65,13 @@ pub(crate) fn drawing(app: &App) {
     let before = app.news.sent.replace(sent);
     let sent = app.news.sent.borrow();
     if sent.iter().any(|one| !before.contains(one)) {
+        app.news.places.hold();
+    }
+    // A turn that ends while one types would fade out and sink with the letter, and else goes at
+    // once: a key is no reason for it.
+    let turns = app.main().map_or_else(Vec::new, Main::turns_shown);
+    let before = app.news.turns.replace(turns);
+    if one_ended(&before, &app.news.turns.borrow()) {
         app.news.places.hold();
     }
 }

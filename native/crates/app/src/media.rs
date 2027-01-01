@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rune::{
     Color, El, Image, ImageCache, ImageMenu, IntersectionEntry, IntersectionSpec, PointerPress,
-    SurfaceFit, Tx, col, el, icon, row, text,
+    SurfaceFit, Transition, Tx, col, el, icon, row, text,
 };
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
@@ -16,7 +16,8 @@ use talia_native_client::pictures::{self, Media, Named};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::{Looked, Row};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::Kept;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
@@ -26,6 +27,7 @@ use crate::icons;
 use crate::look::{BODY, Look, TINY};
 use crate::pane_view;
 use crate::player_view::{self, Inks};
+use crate::pressed_words;
 
 pub(crate) mod lined;
 
@@ -145,9 +147,7 @@ pub fn above(
             format!("Show {hidden} more")
         };
         let key = files_key(item);
-        Button::new(words)
-            .size(Size::Xs)
-            .variant(Variant::GhostMuted)
+        pressed_words::act(words)
             .build(look.paint())
             .key("more-files")
             .expanded(all)
@@ -159,6 +159,13 @@ pub fn above(
         .chain(files.iter().take(first).map(|file| sent(look, file, main)))
         .chain(toggle)
         .collect()
+}
+
+/// A picture, or what stands for it: one is in the other's place in one frame. Rune would lay them
+/// over each other for a third of a second where a picture is here so soon that the key or the
+/// button that opened its thread is let go in the same frame.
+pub(crate) fn stands(part: El) -> El {
+    part.transition(Transition::none())
 }
 
 /// The two sides of a picture or a video, in points.
@@ -184,7 +191,7 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
             None => waiting.size(WIDTH, LONE_HEIGHT).radius(RADIUS),
         };
     };
-    let shown = room(pressed(one, el()), picture.natural)
+    let shown = room(pressed(one, stands(el())), picture.natural)
         .border(1.0, look.line)
         .pixels_fit(picture.pixels(), SurfaceFit::Fit);
     copyable(shown, one, picture)
@@ -194,7 +201,8 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
 fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>) -> El {
     let tile = |one: &Attached| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
-            let shown = pressed(one, el()).pixels_fit(picture.pixels(), SurfaceFit::Fill);
+            let shown = pressed(one, stands(el()));
+            let shown = shown.pixels_fit(picture.pixels(), SurfaceFit::Fill);
             copyable(shown, one, picture)
         }
         other => waiting(look, one, other),
@@ -232,7 +240,7 @@ fn waiting(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
         Some(Loaded::Gone) => one.name.as_str(),
         _ => "",
     };
-    el().center()
+    stands(el().center())
         .px(8.0)
         .fill(look.raised)
         .label(one.name.as_str())
@@ -320,7 +328,8 @@ impl Bare {
         let menu = menu_of(beside, origin, viewer::name_of(source, ""), false);
         let words = gone_words(alt);
         let said = text(words.clone()).font(TINY).color(self.ink);
-        room.key("gone")
+        stands(room)
+            .key("gone")
             .role("img")
             .label(words)
             .fill(self.fill)
@@ -355,7 +364,8 @@ impl Bare {
 
     /// The room of a picture that is on its way.
     fn waits(self, room: El) -> El {
-        room.fill(self.fill)
+        stands(room)
+            .fill(self.fill)
             .border(1.0, self.line)
             .role("status")
             .label("Loading image")
@@ -411,6 +421,8 @@ pub fn inline(
     }
     let bare = Bare::of(look);
     let inks = Inks::of(look);
+    // Few words have a player, and only its buttons are drawn with this.
+    let kept = (!players.is_empty()).then(|| Kept::of(look.paint()));
     let item = item.to_owned();
     let beside = beside.map(str::to_owned);
     let pane = main.pane();
@@ -431,7 +443,7 @@ pub fn inline(
                     main.want_players_of(beside.as_deref(), &item);
                 });
                 let index = format!("media-{index}");
-                if let Some(shown) = player_shown {
+                if let Some((shown, kept)) = player_shown.as_ref().zip(kept.as_ref()) {
                     let save = saves_played(key, &name);
                     let of = player_view::Of {
                         key: key.clone(),
@@ -443,7 +455,7 @@ pub fn inline(
                         save: Some(save),
                         menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
                     };
-                    let shown = player_view::inline(inks, &of, shown).key(index);
+                    let shown = player_view::inline((inks, kept.paint()), &of, shown).key(index);
                     // Its row may be there while it is not.
                     return in_sight_of(pane, shown, vec![of.key], |_| {});
                 }
@@ -481,7 +493,7 @@ fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>)
     let called = viewer::name_of(source, "");
     let menu = menu_of(beside, origin.clone(), called, false);
     let beside = beside.map(str::to_owned);
-    shown
+    stands(shown)
         .key("picture")
         .role("button")
         .focusable(true)
@@ -523,7 +535,7 @@ fn looked(look: &Look, key: &str, name: &str, main: &Main) -> El {
                 .center()
                 .clip_rounded(8.0)
                 .fill(look.raised)
-                .child(text(said).font(TINY).color(look.muted).wrap())
+                .child(stands(text(said).font(TINY).color(look.muted).wrap()))
         }
     };
     shown.radius(8.0).border(1.0, look.line)
@@ -817,7 +829,7 @@ fn sent(look: &Look, file: &Attached, main: &Main) -> El {
             save: Some(Rc::new(saves(file))),
             menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
         };
-        let player = player_view::inline(Inks::of(look), &of, &shown);
+        let player = player_view::inline((Inks::of(look), look.paint()), &of, &shown);
         player.key(format!("file-card:{}", file.id))
     } else {
         let face = face(look, file).label(format!("Open {said} {}", file.name));

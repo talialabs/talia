@@ -2,6 +2,7 @@
 //! machine. Against made-up servers: nothing here runs an installer.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 
 use rune::{ElementInfo, Runtime, clipboard};
 use serde_json::{Value, json};
@@ -13,7 +14,7 @@ use talia_native_client::Action;
 use talia_native_client::updates::{APP_VERSION, UPDATE_COMMAND, UPDATE_SERVER_PROGRESS};
 
 use crate::updates::{label, press, says};
-use crate::{scene, scene_in, scene_timed, settle};
+use crate::{scene, scene_in, scene_timed, settle, still};
 
 thread_local! {
     /// How long the question has been there, in milliseconds.
@@ -32,10 +33,19 @@ fn reads(runtime: &Runtime<App>, words: &str) -> bool {
     all.any(|one| !one.exiting && one.text.as_deref() == Some(words))
 }
 
-/// The second line of a machine's row.
+/// The second line of a machine's row, with the version that follows it in a text of its own.
 fn state_of(runtime: &Runtime<App>, id: &str) -> String {
-    let found = element(runtime, &format!("machine-state:{id}"));
-    found.and_then(|one| one.text).unwrap_or_default()
+    let key = format!("machine-state:{id}");
+    let mut all = { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .skip_while(|one| one.key.as_deref() != Some(&*key));
+    let mut next = || all.next().and_then(|one| one.text).unwrap_or_default();
+    let (state, more) = (next(), next());
+    if more.starts_with("· ") {
+        format!("{state} {more}")
+    } else {
+        state
+    }
 }
 
 fn screen<'a>(runtime: &'a Runtime<App>, id: &str) -> &'a Main {
@@ -64,11 +74,15 @@ fn a_row_names_the_version_of_a_machine_that_is_behind_and_what_can_be_done() {
     let said = state_of(&runtime, "harbour");
     assert!(said.starts_with("Connected · "), "{said}");
     assert!(said.ends_with(&format!(" · talia {OLD}")), "{said}");
-    let help = element(&runtime, "machine-state:harbour").and_then(|one| one.help);
-    assert_eq!(
-        help.as_deref(),
-        Some(format!("Update available: talia {OLD} → {NEW}").as_str())
-    );
+    let to = format!("Update available: talia {OLD} → {NEW}");
+    let helps = |words: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| {
+            one.help
+                .is_some_and(|help| help.starts_with(&said) && help.contains(words))
+        })
+    };
+    assert!(helps(&to));
     assert_eq!(
         label(&runtime, "machine-update:harbour").as_deref(),
         Some(format!("Update Harbour to {NEW}").as_str())
@@ -86,11 +100,10 @@ fn a_row_names_the_version_of_a_machine_that_is_behind_and_what_can_be_done() {
     assert!(runtime.find("machine-update:cellar").is_none());
 }
 
-/// The row with the most buttons has two lines of them.
 #[test]
 fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
     let runtime = scene_in("machines-behind", (400.0, 860.0), || scenes::NOW);
-    for key in ["machine-pair:cellar", "machine-remove:cellar"] {
+    for key in ["machine-pair:cellar", "machine-more:cellar"] {
         let one = element(&runtime, key).expect("a button");
         let [x, _, w, _] = one.rect;
         assert!(x + w <= 384.0, "{key} ends at {}", x + w);
@@ -117,6 +130,130 @@ fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
             assert!(x >= 0.0 && x + w <= 384.0, "{key} ends at {}", x + w);
         }
     }
+}
+
+/// All rows of a list are laid out alike: their buttons beside the name, or in a narrow window one
+/// line of them under it, and whatever stands below begins where the name does.
+#[test]
+fn the_buttons_of_every_row_stand_at_the_same_place() {
+    for (name, wide, ids) in [
+        (
+            "machines-behind",
+            400.0,
+            ["lighthouse", "workshop", "cellar"],
+        ),
+        (
+            "machines-behind",
+            1100.0,
+            ["lighthouse", "workshop", "cellar"],
+        ),
+        (
+            "machines-behind-long",
+            1100.0,
+            ["lighthouse", "workshop", "cellar"],
+        ),
+    ] {
+        let runtime = scene_in(name, (wide, 1400.0), || scenes::NOW);
+        let rect = |key: String| element(&runtime, &key).expect("there").rect;
+        let begins = rect("machine-state:lighthouse".to_owned())[0];
+        for id in ids {
+            let state = rect(format!("machine-state:{id}"));
+            let pin = rect(format!("machine-pin:{id}"));
+            let more = rect(format!("machine-more:{id}"));
+            let middle = |one: [f32; 4]| one[1] + one[3] / 2.0;
+            assert!((middle(pin) - middle(more)).abs() < 2.0, "{id}: one line");
+            if wide < 480.0 {
+                assert!((pin[0] - begins).abs() < 1.0, "{id}: {} {begins}", pin[0]);
+                assert!(pin[1] > state[1] + state[3], "{id}: under the name");
+            } else {
+                let last = rect("machine-more:lighthouse".to_owned());
+                assert!((more[0] - last[0]).abs() < 1.0, "{id}: at the right");
+                assert!(state[0] + state[2] <= pin[0], "{id}: over its buttons");
+            }
+        }
+        let says = rect("machine-update-says:workshop".to_owned());
+        assert!((says[0] - begins).abs() < 1.0, "{} {begins}", says[0]);
+    }
+}
+
+/// A window made narrower takes the keyboard off no button: in every kind of row each control has the
+/// same place in the tree at both widths.
+#[test]
+fn a_narrower_window_moves_no_control_of_a_row_in_the_tree() {
+    for name in [
+        "machines-behind",
+        "machines-behind-running",
+        "machines-apart",
+        "machine-off",
+        "machine-permissions",
+        "offline-row-banner",
+        "offline-row-details",
+        "ssh-row-away",
+        "connect-own-shut",
+        "connect-routes-list",
+        "connect-routes-paired",
+    ] {
+        let places = |wide: f32| {
+            still::forget();
+            let runtime = scene_in(name, (wide, 1400.0), || scenes::NOW);
+            let mut places = BTreeMap::new();
+            for one in runtime.elements() {
+                if let Some(key) = one.key.filter(|_| one.path.contains("/machine:")) {
+                    places.insert(key.to_string(), one.path.to_string());
+                }
+            }
+            places
+        };
+        let (wide, narrow) = (places(1100.0), places(400.0));
+        for places in [&wide, &narrow] {
+            let pin = { places.keys() }.any(|key| key.starts_with("machine-pin:"));
+            assert!(pin, "{name} shows no row");
+        }
+        for (key, place) in &wide {
+            // A narrow row may leave something out.
+            if let Some(there) = narrow.get(key) {
+                assert_eq!(place, there, "{name}: {key}");
+            }
+        }
+    }
+    still::forget();
+}
+
+/// Long addresses are cut in one line: none goes on to a second one or under the edge.
+#[test]
+fn a_long_address_keeps_one_line_in_a_narrow_window() {
+    let ids = ["lighthouse", "harbour", "attic", "workshop", "cellar"];
+    for (name, size) in [
+        ("machines-behind-long", (400.0, 860.0)),
+        ("machines-behind-long", (1200.0, 860.0)),
+        ("connect-routes-at-home", (400.0, 860.0)),
+    ] {
+        let runtime = scene_in(name, size, || scenes::NOW);
+        let lines: Vec<ElementInfo> = { runtime.elements().into_iter() }
+            .filter(|one| {
+                let key = one.key.as_deref().unwrap_or_default();
+                key.starts_with("machine-state:") || key.starts_with("route-address:")
+            })
+            .collect();
+        assert!(lines.len() >= 3, "{name}");
+        for one in lines {
+            let [x, _, w, h] = one.rect;
+            let key = one.key.unwrap_or_default();
+            assert!(h < 20.0, "{key} is {h} high");
+            assert!(w > 90.0, "{key} is {w} wide");
+            assert!(x + w <= size.0 - 32.0, "{key} ends at {}", x + w);
+        }
+    }
+    // What is cut is still said whole.
+    let runtime = scene_in("machines-behind-long", (400.0, 860.0), || scenes::NOW);
+    let all = ids.map(|id| state_of(&runtime, id));
+    assert!(all[0].contains(".ts.net:8443 · talia "), "{}", all[0]);
+    assert!(all[1].contains(".ts.net:8444 · talia "), "{}", all[1]);
+    // The version gives way before the address does.
+    let attic = element(&runtime, "machine-state:attic").expect("its line");
+    let wide = scene_in("machines-behind-long", (1200.0, 860.0), || scenes::NOW);
+    let there = element(&wide, "machine-state:attic").expect("its line");
+    assert!((attic.rect[2] - there.rect[2]).abs() < 1.0);
 }
 
 #[test]
@@ -297,6 +434,7 @@ fn a_desktop_app_of_another_machine_is_asked_about_and_that_one_hears_the_answer
     let mut runtime = scene_timed("machines-behind-desktop", || scenes::NOW + PASSED.get());
     // Time to read it.
     PASSED.set(600);
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "update-question-confirm");
     assert_eq!(asked(&runtime, "harbour"), 1);
     assert_eq!(asked(&runtime, "lighthouse"), 0);

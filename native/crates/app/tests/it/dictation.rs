@@ -25,7 +25,7 @@ use talia_native_client::dictation::{
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
-use crate::threads::choose;
+use crate::threads::{choose, say_to};
 use crate::window::{actions, main_of, stops_of, toasted};
 use crate::{FRAME, scene, scene_with, settle};
 
@@ -854,7 +854,7 @@ fn sound_goes_to_a_provider_only_after_the_user_has_read_where() {
     assert_eq!(main_of(&runtime).voice_choice(), Chosen::Off);
 
     pick(&mut runtime, "voice-destination", "xai:");
-    click(&mut runtime, "voice-use");
+    say_to(&mut runtime, "voice-use");
     let xai = Chosen::Way(Way::Cloud(Provider::Xai));
     assert_eq!(main_of(&runtime).voice_choice(), xai);
     assert!(runtime.find("voice-use").is_none());
@@ -1249,7 +1249,7 @@ fn a_model_is_downloaded_used_and_deleted_only_after_a_question() {
     click(&mut runtime, "model-keep");
     assert!(runtime.find("model-delete-yes").is_none());
     click(&mut runtime, "model-delete");
-    click(&mut runtime, "model-delete-yes");
+    say_to(&mut runtime, "model-delete-yes");
     let expected = [
         (ModelChange::Cancel, "parakeet".to_owned()),
         (ModelChange::Download, "large".to_owned()),
@@ -1677,7 +1677,7 @@ fn a_key_is_removed_only_after_the_question_and_leaving_forgets_what_was_typed()
     click(&mut runtime, "key-remove-openai");
     assert!(shown(&runtime).contains("will lose access"));
     assert!(key_asks(&runtime).is_empty());
-    click(&mut runtime, "voice-key-save");
+    say_to(&mut runtime, "voice-key-save");
     let asks = key_asks(&runtime);
     assert_eq!((asks[0].1, asks[0].2), (Provider::Openai, false));
     saved(&mut runtime, asks[0].0, Ok(()));
@@ -1743,7 +1743,7 @@ fn a_refusal_is_said_as_one() {
         let (mut runtime, _mic) = key_settings();
         click(&mut runtime, "key-remove-openai");
         assert!(shown(&runtime).contains("dictation or read aloud"));
-        click(&mut runtime, "voice-key-save");
+        say_to(&mut runtime, "voice-key-save");
         let number = key_asks(&runtime)[0].0;
         saved(&mut runtime, number, Err(why));
         assert!(shown(&runtime).contains(words), "{words}");
@@ -1797,7 +1797,7 @@ fn what_came_of_a_key_waits_while_another_server_is_paired() {
     let (mut runtime, _mic) = key_settings();
     runtime.state.machines.current = Some("atlas".to_owned());
     click(&mut runtime, "key-remove-openai");
-    click(&mut runtime, "voice-key-save");
+    say_to(&mut runtime, "voice-key-save");
     let number = key_asks(&runtime)[0].0;
     runtime.update(|app, _| app.add_machine());
     let heard = Heard::Keyed(Err(KeyFailure::Refused));

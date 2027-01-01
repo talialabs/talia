@@ -485,10 +485,12 @@ impl Worker {
 
     /// The addresses that a session can be had for now. Only the person's own way teaches, and an
     /// account opens them without that.
-    fn to_learn(&self) -> Vec<&Found> {
+    pub(super) fn to_learn(&self) -> Vec<&Found> {
         let (active, own) = (self.gate.active(), self.own_ways());
         let learning = &self.ways.learning;
-        let teaches = active.giver().is_some_and(|giver| giver.teaches());
+        // One needs this device's key, for which the Keychain would ask the person once more.
+        let teaches = { active.giver() }
+            .is_some_and(|giver| giver.teaches() && !giver.device().waits_for_a_press());
         if !teaches || !self.ways.pairs || !learning.may_give() || over_account(&own) {
             return Vec::new();
         }
@@ -715,7 +717,7 @@ impl Worker {
         self.ways.learning.ways.push(learned);
         let changed = self.lay_out(self.own_ways());
         if matches!(self.state, State::Connected { .. }) {
-            self.look(false);
+            self.look();
         }
         changed
     }

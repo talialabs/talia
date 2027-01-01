@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
@@ -99,6 +99,148 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
         press(&mut runtime, KeyEvent::from(Key::Escape));
         press(&mut runtime, KeyEvent::from(Key::Function(8)));
         assert_ne!(seen(&runtime), before, "{command} with nothing in front");
+    }
+}
+
+/// So many projects that their list has a search field.
+fn many_projects(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for at in 0..8 {
+            let mut more = (*shell.projects[0]).clone();
+            more.id = format!("more-{at}");
+            more.title = format!("Pier {at}");
+            more.workspace_root = format!("/home/keeper/code/pier-{at}");
+            shell.projects.push(Arc::new(more));
+        }
+    });
+    settle(runtime);
+}
+
+/// The keyboard is on the button of the list `name`, in which Tab was pressed: it goes to where it
+/// goes from there while the list is closed, and back to the button with Shift.
+#[track_caller]
+pub(crate) fn tab_goes_on(runtime: &mut Runtime<App>, name: &str) {
+    let (button, list) = (format!("{name}-trigger"), format!("{name}-content"));
+    tab_goes_on_from(runtime, (&button, &list), |runtime| {
+        press(runtime, KeyEvent::from(Key::Enter));
+    });
+}
+
+/// The same for a list with a key of its own. `open` opens it from its button, which has the keyboard,
+/// and gives that to the list.
+#[track_caller]
+pub(crate) fn tab_goes_on_from(
+    runtime: &mut Runtime<App>,
+    (button, list): (&str, &str),
+    open: impl Fn(&mut Runtime<App>),
+) {
+    let held = |runtime: &Runtime<App>| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        held.map(|one| one.path).unwrap_or_default()
+    };
+    let on_button = |runtime: &mut Runtime<App>| {
+        runtime.update(|_, tx| {
+            tx.scroll_into_view(button.to_owned());
+            tx.focus(button, true);
+        });
+        settle(runtime);
+    };
+    let tab = |shift: bool| with(Key::Tab, shift, false, false);
+    on_button(runtime);
+    let at = held(runtime);
+    assert!(at.ends_with(button), "{at}");
+    press(runtime, tab(false));
+    let next = held(runtime);
+    assert!(!next.is_empty() && next != at, "{button}: {next}");
+    for (shift, to) in [(false, &next), (true, &at)] {
+        on_button(runtime);
+        open(runtime);
+        assert!(runtime.find(list).is_some(), "{button} does not open it");
+        press(runtime, tab(shift));
+        assert!(runtime.find(list).is_none(), "{button}: still open");
+        assert_eq!(&held(runtime), to, "{button}, Shift: {shift}");
+    }
+}
+
+/// As in the web app, with a search field and without.
+#[test]
+fn tab_in_a_list_over_the_settings_goes_on_from_its_button() {
+    for (at, name) in [
+        ("settings-threads", "settings-scope"),
+        ("settings-everywhere-threads", "settings-machine"),
+        ("read-aloud-settings", "reader-voice"),
+    ] {
+        let mut runtime = scene(at);
+        if name == "settings-scope" {
+            many_projects(&mut runtime);
+        }
+        settle(&mut runtime);
+        tab_goes_on(&mut runtime, name);
+    }
+}
+
+/// The list of projects over the settings has a search field from eight lines on. It is a list and no
+/// dialog: what waits for a list waits, and the recent threads open over it, as in the web app.
+#[test]
+fn a_list_with_a_search_field_is_a_list_to_the_keys() {
+    let mut runtime = scene("settings-threads");
+    many_projects(&mut runtime);
+    let rule = rule("thread.recent.next", "f8", false, false, false);
+    bound(&mut runtime, &json!([rule]));
+    let known = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        (main.in_front(), main.is_listed_over())
+    };
+    assert_eq!(known(&runtime), (Front::Nothing, false));
+
+    runtime.click("settings-scope-trigger");
+    settle(&mut runtime);
+    assert!(runtime.find("settings-scope-search").is_some());
+    assert_eq!(known(&runtime), (Front::Nothing, true));
+    // Also when no row fits.
+    press(&mut runtime, KeyEvent::from(Key::Text("zzz".into())));
+    assert_eq!(known(&runtime), (Front::Nothing, true));
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(runtime.find("settings-scope-content").is_none());
+    assert_eq!(known(&runtime), (Front::Nothing, false));
+
+    runtime.click("settings-scope-trigger");
+    settle(&mut runtime);
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    // The first of them is the thread behind the settings.
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(known(&runtime), (Front::Nothing, false));
+}
+
+/// So are those of the speech models and the voices (`CatalogCombobox.tsx`).
+#[test]
+fn the_recent_threads_open_over_the_lists_of_models_and_voices() {
+    for name in ["reader-model", "reader-voice"] {
+        let mut runtime = scene("read-aloud-settings");
+        let rule = rule("thread.recent.next", "f8", false, false, false);
+        bound(&mut runtime, &json!([rule]));
+        let trigger = format!("{name}-trigger");
+        runtime.update({
+            let trigger = trigger.clone();
+            |_, tx| tx.scroll_into_view(trigger)
+        });
+        settle(&mut runtime);
+        let known = |runtime: &Runtime<App>| {
+            let main = main_of(runtime);
+            (main.in_front(), main.is_listed_over())
+        };
+        assert_eq!(known(&runtime), (Front::Nothing, false), "{name}");
+        runtime.click(&trigger);
+        settle(&mut runtime);
+        assert!(runtime.find(&format!("{name}-search")).is_some());
+        assert_eq!(known(&runtime), (Front::Nothing, true), "{name}");
+        assert!(main_of(&runtime).settings_page().is_some());
+        press(&mut runtime, KeyEvent::from(Key::Function(8)));
+        // The first of them is the thread behind the settings.
+        assert_eq!(main_of(&runtime).settings_page(), None, "{name}");
+        assert_eq!(known(&runtime), (Front::Nothing, false), "{name}");
     }
 }
 
@@ -493,9 +635,11 @@ const NO_THREADS: &[&str] = &[
     "pairing",
     "pairing-code-kept",
     "pairing-code-spent",
+    "pairing-over-ssh",
     "shop-sessions",
     "ssh-add",
-    "ssh-host-key-dark",
+    "ssh-aside",
+    "ssh-host-key",
     "ssh-password",
     "welcome",
     "welcome-other-app",
@@ -648,7 +792,7 @@ fn the_key_that_closes_a_tab_is_never_left_to_the_window() {
     assert!(main_of(&menu).is_listed_over());
     let mut question = scene("environments");
     crate::machines::environments(&mut question);
-    question.click("machine-remove:laptop");
+    crate::machines::in_row_menu(&mut question, "machine-remove:laptop");
     settle(&mut question);
     assert_eq!(main_of(&question).in_front(), Front::Question);
     for mut runtime in [searching(), menu, question, scene("settings")] {

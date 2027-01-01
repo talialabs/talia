@@ -2085,12 +2085,24 @@ mod tests {
         // Nobody can hold a lock in a folder that is not there, and none is made for the question.
         assert!(store.try_hold().is_some() && !store.folder.exists());
         store.save(&session("a")).unwrap();
-        let held = store.try_hold().unwrap();
+        // A process that another test starts has a copy of the lock's file for a moment.
+        let hold = || {
+            let start = std::time::Instant::now();
+            loop {
+                if let Some(held) = store.try_hold() {
+                    return held;
+                }
+                let waited = start.elapsed();
+                assert!(waited.as_secs() < 60, "the lock is not let go of");
+                std::thread::yield_now();
+            }
+        };
+        let held = hold();
         assert!(store.try_hold().is_none());
         // What holds it does not wait for itself.
         held.save(&session("b")).unwrap();
         drop(held);
-        assert!(store.try_hold().is_some());
+        drop(hold());
         assert_eq!(store.load(), Some(session("b")));
     }
 

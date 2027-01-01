@@ -3,6 +3,7 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, text};
 use talia_native_client::html::Page;
+use talia_native_parts::button::IconButton;
 use talia_native_parts::values;
 
 use crate::app::App;
@@ -12,6 +13,7 @@ use crate::icons;
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
 use crate::own_page_view::Fit;
+use crate::pressed_words;
 use crate::{own_page_view, page_look};
 
 /// The widest a page is drawn enlarged, as in the web app.
@@ -34,22 +36,15 @@ fn failed(look: &Look, page: &Page, why: Failed) -> El {
         Failed::Undrawn => format!("{title} could not be drawn."),
     };
     let attachment = page.attachment.clone();
-    let again = el()
+    let again = pressed_words::act("Try again")
+        .build(look.paint())
         .key("retry")
-        .role("button")
-        .focusable(true)
         .label(format!("Try loading {title} again"))
-        .px(10.0)
-        .h(28.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .center()
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.retry_page(&attachment);
             }
-        })
-        .child(text("Try again").font(SMALL).color(look.text));
+        });
     col()
         .key("page-failed")
         .w_full()
@@ -95,24 +90,25 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
 fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
     let large = page.clone();
     let pane = spot.pane;
-    let open = el()
-        .key("enlarge")
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .role("button")
-        .focusable(true)
-        .label(format!("Open {} full screen", page.title))
+    let open = IconButton::new(&icons::MAXIMIZE, format!("Open {} full screen", page.title))
+        .icon_size(14.0)
         .help("Open full screen")
-        .group_opacity(0.0, 1.0)
+        .build(look.paint())
+        .key("enlarge")
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.enlarge_page(pane, large.clone());
             }
-        })
-        .child(icon(&icons::MAXIMIZE, 14.0).color(look.muted));
+        });
+    // A page has any colour: the button is seen on each by a ground and a line of its own.
+    let open = el()
+        .key("ground")
+        .size(28.0, 28.0)
+        .radius(values::CONTROL)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .group_opacity(0.0, 1.0)
+        .child(open);
     rune::row()
         .key("corner")
         .absolute(0.0, 8.0)
@@ -182,6 +178,7 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
         .role("button")
         .focusable(true)
         .label("Close full screen")
+        .help("Close full screen")
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_page_dialog();

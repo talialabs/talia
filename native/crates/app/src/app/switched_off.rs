@@ -10,6 +10,7 @@ use talia_native_client::machines_map::{Focus, node_id};
 
 use super::machines::Goes;
 use super::settings::Page;
+use super::unwritten::Change;
 use super::{App, Main, Phase, Screen, Server};
 
 /// The answer of [`App::connected`] for one that is off.
@@ -66,7 +67,7 @@ impl App {
     }
 
     /// Switches a machine off, at once unless something on its screen would be lost: then that is
-    /// asked, in its row.
+    /// asked.
     pub fn ask_to_switch_off(&mut self, environment_id: &str, tx: &mut Tx) {
         let Some(loses) = self.lost_with_screen(environment_id) else {
             return self.switch_off(environment_id, tx);
@@ -97,11 +98,13 @@ impl App {
         }
     }
 
-    /// The question goes with the page it is on. True when one was taken away.
+    /// The question goes with the page it is on, and with its machine. True when one was taken away.
     pub(super) fn drop_unseen_switch(&mut self) -> bool {
-        let unseen = self.machines.switching_off.is_some() && { self.main() }
-            .and_then(Main::settings_page)
-            != Some(Page::Environments);
+        let here = self.main().and_then(Main::settings_page) == Some(Page::Environments);
+        let unseen = { self.machines.switching_off.as_ref() }.is_some_and(|asked| {
+            let mut known = self.machines.known.iter();
+            !here || !known.any(|one| one.environment_id == asked.environment_id)
+        });
         if unseen {
             self.machines.switching_off = None;
         }
@@ -156,6 +159,9 @@ impl App {
                     app.say(format!("Could not switch it on: {error}"));
                     return;
                 }
+                if app.place_of_ssh(&id) == Some(0) {
+                    app.ssh_is_pressed_for(&id);
+                }
                 let here = matches!(&app.screen, Screen::Pairing(pairing)
                     if !matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }));
                 match tx.filter(|_| here) {
@@ -180,7 +186,8 @@ impl App {
     /// last: when it is on again, that is still the one that is shown now.
     pub(super) fn remember_shown(&mut self) {
         if let Some(shown) = self.machines.current.clone() {
-            self.keep(
+            self.keep_change(
+                Change::Choose(shown.clone()),
                 None,
                 move |store| store.choose(&shown),
                 |app, _, _| app.read_machines(),
@@ -231,6 +238,7 @@ impl App {
 mod tests {
     use talia_native_client::{Session, Store};
 
+    use super::super::keeping::hold;
     use super::*;
 
     fn session(id: &str, port: u16) -> Session {
@@ -271,25 +279,9 @@ mod tests {
         assert!(store.switched_off().contains("one"));
 
         app.take_session(session("one", 1));
+        app.hear_all_kept();
         assert!(!app.is_switched_off("one") && app.has_screen("one"));
         assert!(store.switched_off().is_empty());
-    }
-
-    /// Hears all that was asked of the store by now.
-    fn hear(app: &mut App) {
-        for _ in 0..5 {
-            app.finish_keeping();
-            app.hear_keeper(&mut Tx::default());
-        }
-    }
-
-    /// Another running app holds the lock.
-    fn hold(store: &Store) -> Store {
-        let mut tries = (0..1_000_000).map(|_| {
-            std::thread::yield_now();
-            store.try_hold()
-        });
-        tries.find_map(|held| held).expect("the lock")
     }
 
     /// Another running app holds the lock, so the store hears of the press only some time after it.
@@ -299,7 +291,7 @@ mod tests {
         let store = Store::new(folder.path());
         let mut app = App::new(store.clone(), || 0);
         app.take_session(session("one", 1));
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(app.machines.on_again.is_empty());
         let asked = app.machines.next_number();
 
@@ -311,20 +303,20 @@ mod tests {
         assert!(!app.take_linked(session("one", 1), None));
         assert!(app.is_off_since("one", asked));
         drop(held);
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(app.is_switched_off("one") && !app.has_screen("one"));
         assert!(store.switched_off().contains("one"));
         assert_eq!(store.machines().len(), 1);
 
         // What a person does after it counts, also when the store has not heard of the press yet.
         app.take_session(session("one", 1));
-        hear(&mut app);
+        app.hear_all_kept();
         let held = hold(&store);
         app.switch_off("one", &mut Tx::default());
         app.take_session(session("one", 1));
         assert!(!app.goes_off("one"));
         drop(held);
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(!app.is_switched_off("one") && app.has_screen("one"));
         assert!(store.switched_off().is_empty());
 
@@ -333,7 +325,7 @@ mod tests {
         app.take_session(session("one", 1));
         app.switch_off("one", &mut Tx::default());
         drop(held);
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(app.is_switched_off("one") && !app.has_screen("one"));
         assert!(store.switched_off().contains("one"));
     }
@@ -347,7 +339,7 @@ mod tests {
         let other = Store::new(folder.path());
         for linked in [false, true] {
             app.take_session(session("one", 1));
-            hear(&mut app);
+            app.hear_all_kept();
             assert!(app.has_screen("one") && store.switched_off().is_empty());
             other.switch_off("one", true).expect("switched off");
             assert!(!app.is_switched_off("one"));
@@ -356,7 +348,7 @@ mod tests {
             } else {
                 app.save(session("one", 1));
             }
-            hear(&mut app);
+            app.hear_all_kept();
             assert!(store.switched_off().contains("one"));
             assert!(app.is_switched_off("one"));
             assert!(app.follow_switches(&mut Tx::default()) && !app.has_screen("one"));

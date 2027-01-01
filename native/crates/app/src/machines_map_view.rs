@@ -18,7 +18,7 @@ use talia_native_client::machines_map::{
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::machines_map::Frame;
@@ -557,7 +557,7 @@ impl Drawn<'_> {
                     .px(8.0)
                     .gap(6.0)
                     .child(el().size(8.0, 8.0).radius(4.0).fill(dot(self.look, *phase)))
-                    .child(name(self.look, &node.label, FINE))
+                    .child(short_name(self.look, &node.label))
             }
             Kind::Saved { phase, outgoing } => {
                 self.saved(node, *phase, outgoing, (key, rect, focus))
@@ -597,6 +597,7 @@ impl Drawn<'_> {
                 .key(format!("map-plus:{}", node.id))
                 .role("button")
                 .label(format!("Link {} to another machine", node.label))
+                .help(format!("Link {} to another machine", node.label))
                 .focusable(true)
                 .press_on_return()
                 .radius(pt(SIZE) / 2.0)
@@ -803,8 +804,8 @@ impl Drawn<'_> {
         let mut one = self
             .part(key, rect, focus.clone(), said.join(", "))
             .radius(if compact { 6.0 } else { 8.0 })
-            .px(if compact { 8.0 } else { 10.0 })
-            .gap(8.0);
+            .px(if compact { 6.0 } else { 10.0 })
+            .gap(if compact { 5.0 } else { 8.0 });
         let Some(first) = first else {
             return one.child(name(look, &node.label, NAME));
         };
@@ -830,7 +831,7 @@ impl Drawn<'_> {
                 .child(health_sign(look, &first.health)),
         );
         if compact {
-            return one.child(name(look, &node.label, FINE));
+            return one.child(short_name(look, &node.label));
         }
         let (words, ink) = match shown {
             None => (
@@ -896,7 +897,7 @@ impl Drawn<'_> {
                 .items_center()
                 .radius(pt(badge.rect.height) / 2.0)
                 .fill(look.raised)
-                .border(1.0, if chosen { look.link } else { look.line })
+                .border(1.0, if chosen { look.link } else { look.control })
                 .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
                     app.point_on_map(&over, on);
                 })
@@ -1061,39 +1062,37 @@ impl Drawn<'_> {
         };
         let id = stack.id.clone();
         let [frame, seen, more_seen] = [(); 3].map(|()| Rc::clone(self.frame));
-        let toggle = el()
+        let sign = if stack.open {
+            &icons::CHEVRONS_IN
+        } else {
+            &icons::CHEVRONS_OUT
+        };
+        let toggle = IconButton::new(sign, toggle)
+            .size(Square::Micro)
+            .icon_size(14.0)
+            .build(look.paint())
             .key(format!("map-stack-toggle:{}", stack.id))
-            .role("button")
-            .label(toggle)
             .expanded(stack.open)
-            .focusable(true)
             .press_on_return()
             .absolute(
-                pt(face.x + face.width) - 28.0,
-                pt(face.y) + (pt(face.height) - band) / 2.0 - 11.0,
+                pt(face.x + face.width) - 27.0,
+                pt(face.y) + (pt(face.height) - band) / 2.0 - 10.0,
             )
-            .size(22.0, 22.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App| app.toggle_stack(&id, &frame))
             .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
                 if on && tx.focus_visible() {
                     app.reveal_on_map(&seen, face);
                 }
-            })
-            .child(
-                icon(
-                    if stack.open {
-                        &icons::CHEVRONS_IN
-                    } else {
-                        &icons::CHEVRONS_OUT
-                    },
-                    14.0,
-                )
-                .color(look.muted),
-            );
+            });
         let more = shape.more.map(|rect| {
+            let words = format!("and {hidden} more");
+            let wide = rune::text::measure(&words, &[], FINE, None).0;
+            // In a box as small as a machine's the number is what counts.
+            let words = if wide + 2.0 * 8.0 + 2.0 <= pt(rect.width) {
+                words
+            } else {
+                format!("+{hidden}")
+            };
             at(rect, row())
                 .key(format!("map-stack-more:{}", stack.id))
                 .role("button")
@@ -1112,12 +1111,7 @@ impl Drawn<'_> {
                         app.reveal_on_map(&more_seen, rect);
                     }
                 })
-                .child(
-                    text(format!("and {hidden} more"))
-                        .font(FINE)
-                        .color(look.muted)
-                        .truncate(),
-                )
+                .child(text(words).font(FINE).color(look.muted).truncate())
         });
         el().key(format!("map-stack-parts:{}", stack.id))
             .absolute(0.0, 0.0)
@@ -1164,6 +1158,17 @@ fn name(look: &Look, words: &str, font: TextStyle) -> El {
         .font(font)
         .color(look.text)
         .truncate()
+}
+
+/// A name in a small box. Names in a row often differ in their ends alone, so the middle is cut, and
+/// the pointer shows the whole.
+fn short_name(look: &Look, words: &str) -> El {
+    text(words.to_owned())
+        .font(FINE)
+        .color(look.text)
+        .min_w(0.0)
+        .truncate_middle()
+        .help_when_truncated(words.to_owned())
 }
 
 fn range(stack: &Stack) -> String {
@@ -1510,13 +1515,14 @@ fn tools(look: &Look, app: &App, graph: &Graph, frame: &Rc<Frame>, found: Option
         .child(el().key("map-tools-gap").grow(1.0))
         .children(picked(look, app, graph))
         .children((!app.link_sources().is_empty()).then(|| {
-            button(look, "map-link-several", "Link several…", |app, _| {
-                app.link_several_on_map();
-            })
-            .help(SEVERAL)
+            let several = small("Link several…").help(SEVERAL).build(look.paint());
+            several
+                .on_press(|app: &mut App| app.link_several_on_map())
+                .key("map-link-several")
+                .press_on_return()
         }))
         .child(
-            tool(look, "map-help", &icons::HELP, "How to use the map")
+            tool(look, "map-help", &icons::HELP, "How to use the map", false)
                 .expanded(app.machines.map.help)
                 .on_press(|app: &mut App| app.machines.map.help = !app.machines.map.help),
         )
@@ -1610,8 +1616,14 @@ fn need_codes(look: &Look, app: &App, graph: &Graph) -> Option<El> {
                     .items_center()
                     .child(note(look, words).grow(1.0))
                     .child(
-                        tool(look, "map-need-codes-close", &icons::CLOSE, "Dismiss")
-                            .on_press(|app: &mut App| app.machines.map.need_codes = None),
+                        tool(
+                            look,
+                            "map-need-codes-close",
+                            &icons::CLOSE,
+                            "Dismiss",
+                            false,
+                        )
+                        .on_press(|app: &mut App| app.machines.map.need_codes = None),
                     ),
             )
             .child(
@@ -1625,28 +1637,26 @@ fn need_codes(look: &Look, app: &App, graph: &Graph) -> Option<El> {
 }
 
 /// A small button that shows a sign.
-fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
-    el().key(key.to_owned())
-        .role("button")
-        .label(words.to_owned())
-        .help(words.to_owned())
-        .focusable(true)
+fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str, off: bool) -> El {
+    IconButton::new(sign, words)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .help(words)
+        .unavailable(off)
+        .build(look.paint())
+        .key(key.to_owned())
         .press_on_return()
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
 }
 
 /// Under the map: what its lines mean, and its size.
 fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
     let (out, larger) = (Rc::clone(frame), Rc::clone(frame));
-    let whole = tool(look, "map-fit", &icons::MAXIMIZE, "Fit the map to view");
+    let words = "Fit the map to view";
+    let whole = tool(look, "map-fit", &icons::MAXIMIZE, words, !frame.moved);
     let whole = if frame.moved {
         whole.on_press(|app: &mut App| app.fit_map())
     } else {
-        whole.aria_disabled(true).opacity(0.5)
+        whole
     };
     row()
         .key("map-under")
@@ -1659,11 +1669,11 @@ fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
             row()
                 .gap(2.0)
                 .child(
-                    tool(look, "map-smaller", &icons::MINUS, "Zoom out")
+                    tool(look, "map-smaller", &icons::MINUS, "Zoom out", false)
                         .on_press(move |app: &mut App| app.zoom_map(&out, SMALLER, None)),
                 )
                 .child(
-                    tool(look, "map-larger", &icons::PLUS, "Zoom in")
+                    tool(look, "map-larger", &icons::PLUS, "Zoom in", false)
                         .on_press(move |app: &mut App| app.zoom_map(&larger, LARGER, None)),
                 )
                 .child(whole),
@@ -1744,10 +1754,14 @@ fn note(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
 
-fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+fn small(words: &str) -> Button {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
+}
+
+fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    small(words)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())
@@ -2132,8 +2146,8 @@ fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
         let asked = edge.clone();
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
-            .size(Size::Micro)
-            .disabled(busy)
+            .size(Size::Compact)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
             .key(format!("map-link-forget:{}", edge.id))

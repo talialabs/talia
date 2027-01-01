@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use std::collections::HashMap;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::html;
 use crate::callouts;
 use crate::html_view;
+use crate::pressed_words;
 use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
 use talia_native_client::approval_text;
@@ -334,9 +335,7 @@ fn earlier(look: &Look, older: Older) -> El {
         Older::Loading => "Loading earlier messages…",
         Older::More | Older::None => "Load earlier messages",
     };
-    let button = Button::new(words)
-        .size(Size::Sm)
-        .variant(Variant::GhostMuted)
+    let button = pressed_words::act(words)
         .build(look.paint())
         .key("earlier")
         .press_on_return()
@@ -872,7 +871,9 @@ pub fn said(
                 rune::text(words)
                     .font(TINY)
                     .color(look.muted)
+                    .wrap()
                     .grow(1.0)
+                    .shrink()
                     .min_w(0.0)
             });
             // The button stands a little past the table's edge.
@@ -1040,6 +1041,7 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .role("button")
         .focusable(true)
         .label(label)
+        .help(label)
         .hover_fill(hover)
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copies.to_string()))
         .child(icon(&icons::COPY, 12.0).color(ink))
@@ -1184,11 +1186,8 @@ struct End {
 /// caller makes it a hover group.
 fn ended(look: &Look, head: El, end: &End) -> El {
     let part = |hovered: bool| {
-        let lines = { end.lines.into_iter() }.flat_map(|(added, removed)| {
-            [
-                text(format!("+{added}")).font(TINY).color(look.added),
-                text(format!("−{removed}")).font(TINY).color(look.removed),
-            ]
+        let lines = { end.lines.into_iter() }.map(|(added, removed)| {
+            diff_stat::lines(look, added.unsigned_abs(), removed.unsigned_abs())
         });
         let at = end.at.as_deref().filter(|_| hovered).map(|at| {
             text(at)
@@ -1422,16 +1421,15 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
             .font(TINY)
             .color(look.muted)
             .font_features([(*b"tnum", 1)]);
-        row()
-            .h(FIRST)
-            .grow(1.0)
-            .items_center()
-            .justify_end()
-            .child(time)
+        row().h(FIRST).items_center().child(time)
     });
     let sign = icon(&icons::ERROR, 16.0).color(ink);
-    let head = row()
-        .min_h(24.0)
+    let title = row()
+        .grow(1.0)
+        // With less room than this the time goes under the words.
+        .flex_basis(260.0)
+        .min_w(0.0)
+        .max_w_full()
         .gap(6.0)
         .items_start()
         .child(
@@ -1449,16 +1447,21 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
                 .min_w(0.0)
                 .shrink()
                 .wrap(),
-        )
+        );
+    let head = row()
+        .min_h(24.0)
+        .gaps(0.0, 6.0)
+        .items_start()
+        .justify_end()
+        .flex_wrap()
+        .child(title)
         .children(time);
     let detail = (!failed.limit).then(|| {
         let words = readable_error_view::plain(look, &failed.detail);
         col().pl(30.0).py(4.0).child(words)
     });
     let verify = failed.verify.clone().map(|url| {
-        let button = Button::new("Verify Google account")
-            .variant(Variant::Secondary)
-            .size(Size::Micro)
+        let button = pressed_words::act("Verify Google account")
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if tx.open_url(&url).is_err()

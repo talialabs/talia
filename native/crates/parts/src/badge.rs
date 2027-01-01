@@ -63,6 +63,7 @@ pub struct Badge {
     size: Size,
     icon: Option<&'static Icon>,
     help: Option<String>,
+    cut_at: Option<f32>,
 }
 
 impl Badge {
@@ -74,6 +75,7 @@ impl Badge {
             size: Size::default(),
             icon: None,
             help: None,
+            cut_at: None,
         }
     }
 
@@ -106,6 +108,16 @@ impl Badge {
         }
     }
 
+    /// For a name that somebody gave, in another look than a label's: it is cut at this width, and the
+    /// pointer then shows it whole.
+    #[must_use]
+    pub fn cut_at(self, most: f32) -> Self {
+        Self {
+            cut_at: Some(most),
+            ..self
+        }
+    }
+
     /// It keeps its width beside what gives way; only a label from outside, which may be long, is cut
     /// where there is no room for it. The pointer then shows its whole name.
     #[must_use]
@@ -113,7 +125,8 @@ impl Badge {
         let [high, pad, size] = self.size.bounds();
         let (ground, ink) = colors(paint, self.tone);
         let style = TextStyle::new(size, MEDIUM);
-        let cut = matches!(self.tone, Tone::Label(_));
+        let label = matches!(self.tone, Tone::Label(_));
+        let most = self.cut_at.or(label.then_some(BADGE_WIDE));
         let whole = self.words.clone();
         let mut words = text(self.words).font(style).color(ink);
         let mut badge = row()
@@ -123,14 +136,17 @@ impl Badge {
             .gap(BADGE_GAP)
             .radius(BADGE)
             .center();
-        if cut {
+        if let Some(most) = most {
             // A name from right to left is cut at its own end, wherever the row stands.
             words = words.dir(Direction::Auto).min_w(0.0).truncate();
             if self.help.is_none() {
                 words = words.help_when_truncated(whole);
             }
+            badge = badge.max_w(most);
+        }
+        if label {
             // Nothing gives way by itself.
-            badge = badge.max_w(BADGE_WIDE).shrink_by(1.0);
+            badge = badge.shrink_by(1.0);
         }
         badge = match ground {
             Some(ground) => badge.fill(ground),

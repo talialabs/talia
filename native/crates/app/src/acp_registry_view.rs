@@ -31,7 +31,7 @@ fn link(look: &Look, key: String, words: &str, label: String, url: &str) -> El {
     let url = url.to_owned();
     Button::new(words)
         .variant(Variant::Ghost)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err()
@@ -69,8 +69,9 @@ fn agent_row(look: &Look, main: &Main, agent: &Agent, preparing: Option<&str>) -
     let picked = agent.clone();
     let add = Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(added || preparing.is_some())
+        .busy(!added && preparing == Some(agent.id.as_str()))
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

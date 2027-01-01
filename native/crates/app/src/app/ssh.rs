@@ -10,6 +10,7 @@ pub(crate) mod again;
 mod replace;
 mod revive;
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -17,7 +18,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel}
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use rune::{TextEdit, Tx, WakeKey, Waker};
+use rune::{Key, KeyEvent, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connect::GivenOver;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::ssh::{
@@ -28,7 +29,6 @@ use talia_native_client::{Pairing as Code, Session};
 
 use super::last_work::LastWork;
 use super::notices::Notice;
-use super::server_ways::gives_way;
 use super::ssh_many::{How, Many};
 use super::{App, Pairing, Phase, Screen};
 
@@ -37,12 +37,19 @@ use super::{App, Pairing, Phase, Screen};
 pub(crate) fn answer_key(id: u32) -> String {
     format!("ssh-answer:{id}")
 }
+/// Whether something is typed for a question of that kind.
+pub(crate) fn has_field(kind: Kind) -> bool {
+    matches!(kind, Kind::Password | Kind::Passphrase | Kind::Code)
+}
+
 pub(crate) const HOST: &str = "ssh-host";
+/// What has the keyboard after a half answered question ended by itself: see [`State::strays`].
+pub(crate) const STRAYS: &str = "ssh-strays";
 
 /// The most suggestions shown.
 const SUGGESTED: usize = 6;
 /// How long after a question ended by itself the next one takes no keys: what was being typed
-/// for the one is not finished in the other.
+/// for the one is not finished in the other. Nor anywhere else, until no key has come for so long.
 const HUSH: Millis = 5000;
 /// A "Trust" that comes sooner is the second press of a double click, which has not read the
 /// question.
@@ -58,6 +65,8 @@ const PATIENCE_FOR_MORE: Millis = 10_000;
 const SLEPT: Millis = 5_000;
 /// Looks again at who is away.
 const WAITS: WakeKey = WakeKey::new(161);
+/// Gives the keyboard free again: see [`App::ssh_lets_strays_go`].
+const STRAYS_END: WakeKey = WakeKey::new(304);
 const STILL_ADDED: &str = "This machine is still being added over SSH. Try again in a moment.";
 
 /// "Add environment" over SSH.
@@ -136,6 +145,8 @@ struct Attempt {
     asked: Option<Asked>,
     /// The person asked for this connection, just now.
     wanted: bool,
+    /// What [`State::keys`] was when the person pressed for it. None when it began by itself.
+    since: Option<u64>,
     /// It had a question for the person.
     has_asked: bool,
     /// It is signed in there.
@@ -188,6 +199,15 @@ impl Default for Chance {
     }
 }
 
+/// What is left of a half typed answer: see [`State::strays`].
+#[derive(Clone, Copy)]
+struct Strays {
+    /// When the question ended, or the last key since.
+    last: Millis,
+    /// A key came that may take the person somewhere, as Tab does.
+    may_go: bool,
+}
+
 #[derive(Default)]
 pub struct State {
     /// Which `ssh`. A test's.
@@ -208,6 +228,27 @@ pub struct State {
     ended: Option<Millis>,
     /// The machines the person pressed "Connect" for.
     wanted: HashSet<String>,
+    /// The machines the person pressed for in any way, and what [`Self::keys`] was then.
+    pressed: HashMap<String, u64>,
+    /// How many keys have written somewhere, but for those that answered a question of `ssh`. Not
+    /// what they wrote, nor where.
+    pub(super) keys: u64,
+    /// The question that had the keyboard when that was last looked at, and whether something was
+    /// typed into it by then.
+    holds: Option<(u32, bool)>,
+    /// A question ended by itself while its answer was being typed: until the person presses or goes
+    /// somewhere, or writes nothing for [`HUSH`], the keyboard is at [`STRAYS`], and the rest of a
+    /// password goes nowhere.
+    strays: Option<Strays>,
+    /// Whether [`Self::strays`] stood when the window was last drawn.
+    strays_drawn: Cell<bool>,
+    /// When a question last gave the keyboard back, by the window's clock. None once a key or a press
+    /// has come since.
+    gave_back: Option<f64>,
+    /// What began the connection of the form, which is switched off until that has ended, and has the
+    /// keyboard again then. With [`Self::keys`] at that time: who has typed since may be in the middle
+    /// of a password that `ssh` had not asked for yet.
+    from: Option<(String, u64)>,
     /// What a thread of its own has to tell the person.
     notes: Arc<Mutex<Vec<String>>>,
     held: HashMap<String, Held>,
@@ -277,6 +318,25 @@ impl State {
             asked.question.id
         });
         self.mark_hidden();
+    }
+
+    /// Whether the keyboard stays where it is when a question comes: something was written since the
+    /// press that began the connection, wherever that was, or nobody pressed for it and the keyboard
+    /// is where words go (`is_in_words`).
+    fn leaves_keyboard(&self, since: Option<u64>, is_in_words: bool) -> bool {
+        since.map_or(is_in_words, |since| self.keys > since)
+    }
+
+    /// Whether what a question left behind has the keyboard.
+    #[must_use]
+    pub(crate) fn has_strays(&self) -> bool {
+        self.strays.is_some()
+    }
+
+    /// Whether no other control may take the keyboard by itself while the window is drawn: there are
+    /// strays, or there were a moment ago.
+    pub(crate) fn keeps_strays(&self) -> bool {
+        self.strays_drawn.replace(self.has_strays()) || self.has_strays()
     }
 
     fn mark_hidden(&self) {
@@ -389,6 +449,7 @@ impl State {
                 shown_at: 0,
             }),
             wanted: true,
+            since: Some(0),
             has_asked: true,
             signed_in: Arc::default(),
             hidden: Arc::default(),
@@ -660,6 +721,43 @@ impl App {
         self.ssh_add();
     }
 
+    /// [`Self::ssh_add`], or what does it too, by something of the form with the key `from`. That is
+    /// switched off now, and the keyboard would go on to "Close": the next Return, typed after an
+    /// answer, would give up what was just answered.
+    pub(crate) fn ssh_adds_from(&mut self, from: &str, tx: &mut Tx, adds: impl FnOnce(&mut Self)) {
+        let before = self.ssh.adding();
+        adds(self);
+        if !before && self.ssh.adding() {
+            self.ssh.from = Some((from.to_owned(), self.ssh.keys));
+            tx.blur();
+            // A field that is switched off does not hear that the keyboard has left it. It would take
+            // it by itself once it is switched on again, also from somebody who types something else.
+            if let Some(form) = &mut self.ssh.form {
+                for field in [&mut form.host, &mut form.user, &mut form.port] {
+                    field.focused = false;
+                }
+            }
+        }
+    }
+
+    /// The connection of the form has ended, and the form is there still: it is gone on with.
+    fn ssh_goes_on_with_form(&mut self, tx: &mut Tx) {
+        // The rest of an answer comes first.
+        if self.ssh.adding() || self.ssh.has_strays() {
+            return;
+        }
+        let Some((from, keys)) = self.ssh.from.take() else {
+            return;
+        };
+        // What has the keyboard may be of a question that is gone, or have held the rest of its answer.
+        let of_gone = self.ssh.shown.is_none() && tx.focus_within("ssh-question");
+        let is_free = tx.focused().is_none_or(|key| key == STRAYS) || of_gone;
+        let is_there = self.ssh.form.is_some() && self.ssh.pending.is_none();
+        if is_there && is_free && self.ssh.keys == keys {
+            tx.focus(from, false);
+        }
+    }
+
     /// Connects to what the form names.
     pub fn ssh_add(&mut self) {
         let asking = matches!(&self.screen, Screen::Pairing(page) if page.phase == Phase::Asking);
@@ -717,6 +815,11 @@ impl App {
             // The person may do something else by the time that its turn comes.
             Purpose::Many(..) => false,
         };
+        let since = match &purpose {
+            Purpose::Add | Purpose::Route(_) => Some(self.ssh.keys),
+            Purpose::Again(id) => self.ssh.pressed.remove(id),
+            Purpose::Many(..) => self.ssh.many.as_ref().map(|many| many.since),
+        };
         let hidden = Arc::new(AtomicBool::new(false));
         let behind = Arc::clone(&hidden);
         let code = Arc::new(OneCode::default());
@@ -743,6 +846,7 @@ impl App {
             heard,
             asked: None,
             wanted,
+            since,
             has_asked: false,
             signed_in,
             hidden,
@@ -777,7 +881,7 @@ impl App {
     }
 
     /// Answers the question `id`: a second press finds another one, or none.
-    pub fn ssh_answer(&mut self, id: u32) {
+    pub fn ssh_answer(&mut self, id: u32, tx: &mut Tx) {
         let Some(at) = self.ssh.asking(id) else {
             return;
         };
@@ -795,34 +899,116 @@ impl App {
                 asked.answer.text.to_string()
             }
         };
+        let is_aside = asked.quiet;
         // Gone with the field: it is kept nowhere here.
         attempt.asked = None;
         let _ = attempt.answers.send((id, answer));
         self.ssh.shown = self.ssh.shown.filter(|shown| *shown != id);
+        self.ssh_gives_back(is_aside, tx);
         let now = self.time();
         self.ssh.show_next(now);
     }
 
+    /// The keyboard is back where it was before a question: the second of two presses of Return was
+    /// for the question. One that stood aside is no dialog, from which the keyboard goes back: it would
+    /// go on to what comes next, as the "Cancel" of the form, and a later Return would press that.
+    fn ssh_gives_back(&mut self, is_aside: bool, tx: &mut Tx) {
+        if is_aside && tx.focus_within("ssh-question") {
+            tx.blur();
+        }
+        self.ssh.holds = None;
+        self.ssh.gave_back = Some(tx.clock());
+    }
+
     /// Gives up the connection that asks the question `id`.
-    pub fn ssh_cancel(&mut self, id: u32) {
+    pub fn ssh_cancel(&mut self, id: u32, tx: &mut Tx) {
         if let Some(at) = self.ssh.asking(id) {
             let attempt = self.ssh.attempts.remove(at);
+            let is_aside = attempt.asked.as_ref().is_some_and(|asked| asked.quiet);
             self.ssh_failed(&attempt.purpose, &SshError::Cancelled, true);
             self.ssh.shown = self.ssh.shown.filter(|shown| *shown != id);
+            self.ssh_gives_back(is_aside, tx);
             let now = self.time();
             self.ssh.show_next(now);
         }
     }
 
+    /// Notes the question that has the keyboard, unless the one that had it is gone: what becomes of
+    /// the keyboard then is for [`Self::ssh_takes_strays`].
+    fn ssh_notes_keyboard(&mut self, tx: &Tx) {
+        let ssh = &mut self.ssh;
+        if ssh.holds.is_some_and(|(id, _)| ssh.asking(id).is_none()) {
+            return;
+        }
+        let holds = { ssh.asked() }.filter(|_| tx.focus_within("ssh-question"));
+        ssh.holds = holds.map(|(asked, _)| {
+            let id = asked.question.id;
+            // Also what is taken back by now: the next try is on its way.
+            let is_begun = ssh.holds == Some((id, true)) || !asked.answer.text.is_empty();
+            (id, is_begun)
+        });
+    }
+
+    /// A question that had the keyboard has ended by itself. Was it half answered, the rest must not
+    /// be read in what had the keyboard before, nor sent from there. Else the keyboard goes back, and
+    /// a press that was on its way does nothing.
+    fn ssh_takes_strays(&mut self, tx: &mut Tx) {
+        let gone = { self.ssh.holds }.filter(|(id, _)| self.ssh.asking(*id).is_none());
+        let Some((_, is_begun)) = gone else {
+            return;
+        };
+        self.ssh.holds = None;
+        if is_begun {
+            self.ssh.strays = Some(Strays {
+                last: self.time(),
+                may_go: false,
+            });
+            tx.focus(STRAYS, false);
+        } else {
+            self.ssh.gave_back = Some(tx.clock());
+        }
+    }
+
+    /// Nobody has written anything for a while: what is typed from now on is not the rest of an
+    /// answer. True when that is so since now.
+    fn ssh_lets_strays_go(&mut self, tx: &mut Tx) -> bool {
+        let Some(Strays { last, .. }) = self.ssh.strays else {
+            return false;
+        };
+        let quiet = self.time() - last;
+        if (0..HUSH).contains(&quiet) {
+            tx.wake_after_key(
+                STRAYS_END,
+                Duration::from_millis((HUSH - quiet).unsigned_abs()),
+            );
+            return false;
+        }
+        self.ssh_ends_strays();
+        if tx.focused() == Some(STRAYS) {
+            tx.blur();
+        }
+        true
+    }
+
+    /// The rest of the answer has been typed, or given up: nothing typed until now is on its way any
+    /// more, and the form may have the keyboard again.
+    fn ssh_ends_strays(&mut self) {
+        self.ssh.strays = None;
+        if let Some((_, keys)) = &mut self.ssh.from {
+            *keys = self.ssh.keys;
+        }
+    }
+
+    /// Whether the question `id` has been on the screen for long enough to be read.
+    pub(crate) fn ssh_was_read(&self, id: u32) -> bool {
+        let asked = { self.ssh.asking(id) }.and_then(|at| self.ssh.attempts[at].asked.as_ref());
+        asked.is_some_and(|asked| !(0..READING).contains(&(self.time() - asked.shown_at)))
+    }
+
     /// The button that answers, which does nothing for its first moment.
-    pub fn ssh_press_yes(&mut self, id: u32) {
-        let now = self.time();
-        let early = self
-            .ssh
-            .question_mut(id)
-            .is_none_or(|asked| (0..READING).contains(&(now - asked.shown_at)));
-        if !early {
-            self.ssh_answer(id);
+    pub fn ssh_press_yes(&mut self, id: u32, tx: &mut Tx) {
+        if self.ssh_was_read(id) {
+            self.ssh_answer(id, tx);
         }
     }
 
@@ -831,6 +1017,92 @@ impl App {
             Some(asked) => &mut asked.answer,
             None => &mut self.nowhere,
         }
+    }
+
+    /// Something is written. Only what answers a question of `ssh` is for it.
+    pub(crate) fn ssh_typed(&mut self, tx: &Tx) {
+        if !tx.focus_within("ssh-question") {
+            self.ssh.keys += 1;
+        }
+    }
+
+    /// A key before anything else has it. True when it was for a question of `ssh` that is gone, and
+    /// goes nowhere.
+    pub(crate) fn ssh_keeps_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        self.ssh_notes_keyboard(tx);
+        if matches!(event.key, Key::Modifier { .. }) {
+            return false;
+        }
+        // Before the key counts: the computer may have slept.
+        if self.ssh_lets_strays_go(tx) {
+            return false;
+        }
+        if let Some(Strays { may_go, .. }) = self.ssh.strays {
+            let elsewhere = tx.focused().is_some_and(|key| key != STRAYS);
+            // The person has gone somewhere, as with Tab, or out of everything. Before the window is
+            // drawn with the strays nothing has the keyboard either.
+            let is_out = tx.focused().is_none() && self.ssh.strays_drawn.get();
+            if (elsewhere || is_out) && may_go {
+                self.ssh.strays = None;
+                return false;
+            }
+            let mods = event.mods;
+            // With Alt a Mac writes, and with Ctrl and Alt other keyboards do.
+            let commands = mods.cmd || mods.logo || (mods.ctrl && !mods.alt);
+            let was_for_it = match event.key {
+                Key::Text(_) => !commands,
+                Key::Enter | Key::Escape | Key::Backspace | Key::Delete => true,
+                _ => false,
+            };
+            if was_for_it {
+                self.ssh.keys += 1;
+            }
+            self.ssh.strays = Some(Strays {
+                last: self.time(),
+                may_go: may_go || !was_for_it,
+            });
+            if event.key == Key::Escape {
+                // Who gives it up is done with it.
+                self.ssh_ends_strays();
+                tx.blur();
+                self.ssh_goes_on_with_form(tx);
+            } else if elsewhere && was_for_it {
+                // Nobody has gone there: this key came before the window was drawn without the
+                // question, or a field that was switched off for it has the keyboard again.
+                tx.focus(STRAYS, false);
+            }
+            return was_for_it;
+        }
+        let Some(since) = self.ssh.gave_back else {
+            return false;
+        };
+        // A space writes in a field, and elsewhere presses what has the keyboard.
+        let presses = match &event.key {
+            Key::Enter => true,
+            Key::Text(words) => words == " " && !crate::keyboard_view::is_in_words(self, tx),
+            _ => false,
+        };
+        let wait = tx.double_click_interval();
+        if presses && (tx.key_repeat() || !crate::keys::settled(since, tx.clock(), wait)) {
+            return true;
+        }
+        self.ssh.gave_back = None;
+        false
+    }
+
+    /// A press somewhere: the person is done with what a question left behind.
+    pub(crate) fn ssh_is_left_behind(&mut self) {
+        if self.ssh.strays.take().is_some() {
+            // Nor does the form take the keyboard from what was pressed.
+            self.ssh.from = None;
+        }
+        self.ssh.gave_back = None;
+    }
+
+    /// The person has pressed something that connects that machine.
+    pub(super) fn ssh_is_pressed_for(&mut self, environment_id: &str) {
+        let (id, keys) = (environment_id.to_owned(), self.ssh.keys);
+        self.ssh.pressed.insert(id, keys);
     }
 
     /// Connects a machine that is needed now, unless that is under way.
@@ -917,6 +1189,7 @@ impl App {
             held.link = Some(link);
         }
         self.ssh.targets.insert(environment_id.to_owned(), target);
+        self.ssh.pressed.remove(environment_id);
         self.ssh.trouble.remove(environment_id);
         self.ssh.due.retain(|id| id != environment_id);
         self.ssh.behind.remove(environment_id);
@@ -927,14 +1200,6 @@ impl App {
         self.ssh_notes(environment_id, "connected");
         // Until now the door led nowhere, and what tried it waits, longer each time.
         self.connect_now(environment_id);
-    }
-
-    /// As [`gives_way`], for one that the pairing screen has added.
-    fn gives_way(&self, session: &Session) -> Option<String> {
-        match &self.screen {
-            Screen::Pairing(pairing) => gives_way(&self.store, pairing, session),
-            Screen::Main(_) => self.store.elsewhere(session),
-        }
     }
 
     /// Notes how an added machine is reached, and leads its door there. False when that could not be
@@ -990,6 +1255,30 @@ impl App {
         keeps
     }
 
+    /// Asks whether the machine at `target` takes the place of the route `was`.
+    pub(super) fn ssh_asks(&mut self, target: &Target, was: String, session: Session) {
+        let id = &session.environment_id;
+        self.ssh_know(id);
+        // What is noted may lead to another one by now.
+        let old = self.ssh.target(id);
+        let old = old.filter(|old| old.saved_origin() == was);
+        let again = match &mut self.screen {
+            Screen::Pairing(pairing) => pairing.again.take(),
+            Screen::Main(_) => None,
+        };
+        let asked = self.time();
+        self.screen = Screen::Pairing(Box::new(Pairing {
+            hosts: old.map(|old| [target.name(), old.name()]),
+            again: again.filter(|(of, _)| of == id),
+            phase: Phase::Replace {
+                was,
+                session: Box::new(session),
+                asked,
+            },
+            ..Pairing::default()
+        }));
+    }
+
     /// The answer to whether an added machine takes a saved server's place.
     pub(super) fn ssh_replace(&mut self, session: &Session, replace: bool) -> bool {
         let id = &session.environment_id;
@@ -1029,6 +1318,7 @@ impl App {
         let held = self.ssh.held.remove(environment_id);
         self.ssh.due.retain(|id| id != environment_id);
         self.ssh.wanted.remove(environment_id);
+        self.ssh.pressed.remove(environment_id);
         self.ssh.trouble.remove(environment_id);
         self.ssh.behind.remove(environment_id);
         self.ssh.tries.remove(environment_id);
@@ -1052,6 +1342,14 @@ impl App {
         let ending = self.ssh_ending(environment_id);
         self.ssh_end(environment_id);
         if let Some(ending) = ending {
+            std::thread::spawn(ending);
+        }
+    }
+
+    /// The way over SSH was taken away, and another one is about to be saved: the connection stays, and what
+    /// was given over the one before ends.
+    pub(super) fn ssh_ends_given(&mut self, environment_id: &str) {
+        if let Some(ending) = self.ssh_ending(environment_id) {
             std::thread::spawn(ending);
         }
     }
@@ -1237,6 +1535,7 @@ impl App {
     /// True when there is something new to draw.
     pub(crate) fn ssh_tick(&mut self, tx: &mut Tx) -> bool {
         let mut changed = false;
+        self.ssh_notes_keyboard(tx);
         // The form is of the pairing screen: left, it is given up.
         if !matches!(self.screen, Screen::Pairing(_)) && self.ssh.form.is_some() {
             self.ssh_form(false, tx);
@@ -1269,8 +1568,12 @@ impl App {
                         (self.ssh.ended).is_some_and(|ended| (0..HUSH).contains(&(now - ended)));
                     let attempt = &mut self.ssh.attempts[at];
                     attempt.has_asked = true;
-                    // One that comes by itself takes the keys from nobody.
-                    let quiet = hushed || (!attempt.wanted && tx.text_focused());
+                    // It takes the keys from nobody who types: what was meant for another field
+                    // would go to ssh.
+                    let since = attempt.since;
+                    let in_words = crate::keyboard_view::is_in_words(self, tx);
+                    let quiet = hushed || self.ssh.leaves_keyboard(since, in_words);
+                    let attempt = &mut self.ssh.attempts[at];
                     let id = question.id;
                     attempt.asked = Some(Asked {
                         order,
@@ -1283,15 +1586,13 @@ impl App {
                     // answer, and of no other.
                     let stays = self.ssh.asked().is_some_and(|(now, _)| {
                         let begun = !now.answer.text.is_empty()
-                            || tx.focused() == Some(answer_key(now.question.id).as_str());
+                            || tx.focus_within(&answer_key(now.question.id));
                         now.question.id != id && (!now.quiet || quiet || begun)
                     });
                     if !stays {
                         // The one it takes the place of waits, and is not one that ended.
+                        // Its field takes the keyboard as it comes, and gives it back.
                         self.ssh.shown = Some(id);
-                        if !quiet {
-                            tx.focus(answer_key(id), false);
-                        }
                     }
                 }
                 Heard::Failed(error) => {
@@ -1324,20 +1625,12 @@ impl App {
                         (Purpose::Add, Some(session)) if attempt.left => {
                             self.ssh_added_aside(attempt.target, *up, session, attempt.number);
                         }
-                        (Purpose::Add, Some(session)) => match self.gives_way(&session) {
+                        (Purpose::Add, Some(session)) => match self.gives_way_asked(&session) {
                             // As with a pasted link: it gets no saved server's place unasked.
                             Some(was) => {
                                 let id = session.environment_id.clone();
+                                self.ssh_asks(&attempt.target, was, session);
                                 self.ssh.pending = Some((id, attempt.target, up));
-                                let asked = self.time();
-                                self.screen = Screen::Pairing(Box::new(Pairing {
-                                    phase: Phase::Replace {
-                                        was,
-                                        session: Box::new(session),
-                                        asked,
-                                    },
-                                    ..Pairing::default()
-                                }));
                             }
                             None => self.ssh_added(attempt.target, *up, session),
                         },
@@ -1420,6 +1713,9 @@ impl App {
                 }
             }
         }
+        self.ssh_takes_strays(tx);
+        changed |= self.ssh_lets_strays_go(tx);
+        self.ssh_goes_on_with_form(tx);
         changed |= self.ssh_tells();
         // One that was left and failed says nothing, and the list may wait for it.
         if changed {

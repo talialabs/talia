@@ -33,6 +33,8 @@ while at < len(args):
 destination, command = rest[0], rest[1:]
 if settings:
     print("stricthostkeychecking", scenario.get("strict", "ask"))
+    for name, value in scenario.get("settings", {}).items():
+        print(name, value)
     sys.exit(0)
 
 
@@ -109,7 +111,9 @@ def ask(words):
     with open(os.path.join(here, "asked"), "w") as file:
         file.write(os.path.dirname(os.environ["SSH_ASKPASS"]))
     script = subprocess.Popen(
-        [os.environ["SSH_ASKPASS"], words], stdout=write, pass_fds=(second,)
+        [*scenario.get("shell", []), os.environ["SSH_ASKPASS"], words],
+        stdout=write,
+        pass_fds=(second,),
     )
     os.close(write)
     os.close(second)
@@ -126,13 +130,37 @@ def ask(words):
     return status, answer.decode()
 
 
+def touched(words):
+    """A security key that is touched at once: ssh ends the script by a signal, and waits for it.
+    The signal comes as soon as the question is there, so also while the script gets to its `read`."""
+    script = subprocess.Popen(
+        [*scenario.get("shell", []), os.environ["SSH_ASKPASS"], words],
+        stdout=subprocess.DEVNULL,
+        env={**os.environ, "SSH_ASKPASS_PROMPT": "none"},
+    )
+    seen = os.path.join(os.path.dirname(os.environ["SSH_ASKPASS"]), f"q.{script.pid}", "words")
+    while not os.path.exists(seen):
+        select.select([], [], [], 0.0005)
+    script.terminate()
+    try:
+        script.wait(20)
+    except subprocess.TimeoutExpired:
+        script.kill()
+        sys.stderr.write("the script took no notice of its signal: ssh would wait for ever\n")
+        sys.exit(255)
+
+
 if master and scenario.get("hangs"):
-    # Until the app gives it up, or ends.
+    # Until the app gives it up, or ends, or the test lets it go on.
     app = os.getppid()
-    while os.getppid() == app:
+    goes_on = os.path.join(here, "goes-on")
+    while os.getppid() == app and not os.path.exists(goes_on):
         select.select([], [], [], 0.05)
-    sys.exit(255)
+    if os.getppid() != app:
+        sys.exit(255)
 if master:
+    for _ in range(scenario.get("touches", 0)):
+        touched("Confirm user presence for key ED25519-SK SHA256:abc")
     says = scenario.get("says_of", {}).get(destination, scenario.get("says"))
     if says:
         sys.stderr.write(says)

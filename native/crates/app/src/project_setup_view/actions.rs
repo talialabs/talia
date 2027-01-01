@@ -4,7 +4,9 @@
 use rune::{El, Tx, col, row, text};
 use talia_native_client::places::actions::visible;
 use talia_native_client::shell::ProjectAction;
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::keys::Keys;
 
 use super::inherited;
 use crate::actions::{NAME, form, icon_of, offers, pinned, sign, small};
@@ -17,7 +19,10 @@ use crate::preferences_view::listed;
 use crate::settings_page::{card, heading, setting};
 use crate::sign_in_view::button;
 
-pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
+/// The web app's `max-sm`: in a window narrower than this an action does not say that it has a preview.
+pub(super) const NARROW: f32 = 640.0;
+
+pub(super) fn section(look: &Look, main: &Main, project: &str, narrow: bool) -> El {
     let busy = main.places.saving_actions;
     let offered = main.offered_actions(true);
     let import = (!offered.is_empty()).then(|| {
@@ -62,7 +67,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
     let mut rows: Vec<El> = own
         .iter()
         .enumerate()
-        .map(|(index, action)| one(look, main, index, action, busy))
+        .map(|(index, action)| one(look, main, index, action, (busy, narrow)))
         .collect();
     if rows.is_empty() {
         rows.push(
@@ -148,16 +153,14 @@ fn to_form(tx: &mut Tx) {
 }
 
 /// One action, with when it runs by itself, its command, its shortcut and the way to its form.
-fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: bool) -> El {
-    let badge = |words: &str| {
-        row()
-            .h(17.0)
-            .px(5.0)
-            .items_center()
-            .radius(4.0)
-            .border(1.0, look.line)
-            .child(text(words.to_owned()).font(TINY).color(look.muted))
-    };
+fn one(
+    look: &Look,
+    main: &Main,
+    index: usize,
+    action: &ProjectAction,
+    (busy, narrow): (bool, bool),
+) -> El {
+    let badge = |words: &str| Badge::new(words).tone(Tone::Outline).build(look.paint());
     let setup = action.raw["runOnWorktreeCreate"] == true;
     let settle = action.raw["runOnSettle"] == true;
     let title = row()
@@ -178,6 +181,7 @@ fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: boo
         .children(
             action
                 .preview_url()
+                .filter(|_| !narrow)
                 .map(|_| badge("preview · desktop only")),
         );
     let words = col().grow(1.0).min_w(0.0).gap(3.0).child(title).child(
@@ -187,7 +191,7 @@ fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: boo
             .truncate(),
     );
     let keys = keys_of(main, &format!("script.{}.run", action.id()))
-        .map(|keys| text(keys).font(TINY).color(look.muted));
+        .map(|keys| Keys::new([keys]).alone().build(look.paint()));
     let edit = small(
         &format!("edit-page-action-{index}"),
         &format!("Edit {}", visible(&action.name)),

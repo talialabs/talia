@@ -8,6 +8,7 @@ use talia_native_client::pull_talk::Item;
 use talia_native_client::pull_talk_order;
 use talia_native_client::pull_timeline::{self as timeline, Entry, Kind, Outcome, Thread};
 use talia_native_client::time::{Millis, age, millis};
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::pull_code::{Code, Tab};
@@ -38,11 +39,6 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         let old = main.pull_timeline_rows().is_some();
         page.said_error.as_deref().filter(|_| old)
     });
-    let words = if main.pull_timeline.oldest_first {
-        "Oldest first"
-    } else {
-        "Newest first"
-    };
     col()
         .key("pull-timeline")
         .grow(1.0)
@@ -59,17 +55,34 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
                         .map(|counts| counted(look, counts)),
                 )
                 .child(el().key("pull-timeline-room").grow(1.0))
-                .child(linked(look, "pull-timeline-order", words).on_press(
-                    |app: &mut App, tx: &mut Tx| {
-                        let Some(main) = app.main_mut() else { return };
-                        main.toggle_pull_timeline_order();
-                        // Turned round, it is read from its start.
-                        tx.scroll_to_y(crate::pull_head_view::scrolled(main, SCROLL), 0.0);
-                    },
-                )),
+                .child(
+                    order(look, !main.pull_timeline.oldest_first, "activity")
+                        .key("pull-timeline-order")
+                        .on_press(|app: &mut App, tx: &mut Tx| {
+                            let Some(main) = app.main_mut() else { return };
+                            main.toggle_pull_timeline_order();
+                            // Turned round, it is read from its start.
+                            tx.scroll_to_y(crate::pull_head_view::scrolled(main, SCROLL), 0.0);
+                        }),
+                ),
         )
         .children(failed.map(|error| failure(look, error)))
         .child(kept(main, body))
+}
+
+/// The button that turns a list round. It says how the list stands now, and to a screen reader what a
+/// press does. One for the timeline and the conversation.
+pub(crate) fn order(look: &Look, newest: bool, what: &str) -> El {
+    let (now, then) = match newest {
+        true => ("Newest first", "oldest"),
+        false => ("Oldest first", "newest"),
+    };
+    Button::new(now)
+        .icon(&icons::SORT)
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .build(look.paint())
+        .label(format!("Show {then} {what} first"))
 }
 
 fn many(count: u64, one: &str) -> String {
@@ -149,12 +162,14 @@ fn failure(look: &Look, error: &str) -> El {
                 .min_w(0.0)
                 .role("alert"),
         )
-        .child(link(
-            look,
-            "pull-timeline-again",
-            "Retry",
-            Main::refresh_pull,
-        ))
+        .child(
+            Button::new("Retry")
+                .size(Size::Xs)
+                .variant(Variant::Outline)
+                .build(look.paint())
+                .key("pull-timeline-again")
+                .on_press(|app: &mut App| act(app, Main::refresh_pull)),
+        )
 }
 
 /// What stands there until the activity has been read.
@@ -164,24 +179,6 @@ fn unread(look: &Look, main: &Main) -> El {
         Some(error) => failure(look, error),
         None => text("Loading timeline…").font(SMALL).color(look.muted),
     }
-}
-
-fn link(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
-    linked(look, key, words).on_press(move |app: &mut App| act(app, &run))
-}
-
-fn linked(look: &Look, key: &str, words: &str) -> El {
-    row()
-        .key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(words.to_owned())
-        .h(24.0)
-        .px(6.0)
-        .radius(6.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 
 fn drawn(look: &Look, main: &Main, detail: &Detail, rows: &[Entry], now: Millis) -> Vec<El> {
@@ -654,7 +651,7 @@ fn commit(
             .color(color)
             .label(format!("{count} {how}"))
     }));
-    let sized = lines.and_then(|(more, less)| crate::pulls_view::sized(look, more, less));
+    let sized = lines.and_then(|(more, less)| crate::diff_stat::any_lines(look, more, less));
     words.extend(sized.map(|sized| sized.key("lines")));
     let line = line(look, &icons::COMMIT, look.muted, words, at);
     if !detail.capabilities.diff {
@@ -730,16 +727,13 @@ fn lines(look: &Look, detail: &Detail, id: &str, first: &Thread, threads: &[Thre
 
 fn on_host(look: &Look, detail: &Detail, id: &str, url: String) -> El {
     let words = format!("Open review on {}", host_label(&[], "", &detail.provider));
-    row()
+    Button::new(words)
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .icon(&icons::EXTERNAL)
+        .icon_size(12.0)
+        .build(look.paint())
         .key(format!("pull-timeline-host:{id}"))
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
-        .h(22.0)
-        .gap(4.0)
-        .items_center()
-        .radius(values::CHIP)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err() {
                 act(app, |main| {
@@ -750,6 +744,4 @@ fn on_host(look: &Look, detail: &Detail, id: &str, url: String) -> El {
                 });
             }
         })
-        .child(icon(&icons::EXTERNAL, 12.0).color(look.muted))
-        .child(text(words).font(TINY).color(look.link))
 }

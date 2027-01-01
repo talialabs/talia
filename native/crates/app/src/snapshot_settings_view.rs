@@ -2,9 +2,12 @@
 //! system that cannot do a thing has no control for it.
 
 use rune::privacy::{self, Permission};
-use rune::{Color, El, ScrollSpec, ShortcutError, col, row, text};
+use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{ShortcutRecorder, shortcut_error_message};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::dialog::Dialog;
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, lacks_text_leave, unfit};
@@ -12,13 +15,13 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading, setting, setting_noted, switch};
+use crate::settings_page::{card, group, setting, setting_noted, switch};
 
 /// How wide the set-up is.
 const WIDTH: f32 = 560.0;
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
-    let page = col().key("settings-snap-shot").gap(16.0);
+    let page = col().key("settings-snap-shot").gap(values::GROUP_APART);
     let choices = Choices::of(main.device());
     let Some(desktop) = app.snapshots.as_deref() else {
         let words = setting(
@@ -143,11 +146,9 @@ fn app_text(look: &Look, app: &App, choices: &Choices) -> El {
 }
 
 pub(crate) fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
-    col()
+    group(look, name, rows)
+        .build(look.paint())
         .key(format!("section-{name}"))
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(card(look, rows))
 }
 
 pub(crate) fn said(look: &Look, words: impl Into<String>) -> El {
@@ -304,37 +305,34 @@ fn shortcut(look: &Look, app: &App) -> El {
 }
 
 pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
-    let one = |key: &'static str, label: &'static str, sound: Option<Sound>| {
-        let chosen = choices.sound == sound;
-        let variant = if chosen {
-            Variant::Default
-        } else {
-            Variant::Secondary
-        };
-        Button::new(label)
-            .variant(variant)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(move |app: &mut App| app.set_snapshot_sound(sound))
-            .key(key)
-            .checked(chosen)
+    let one = |key: &str, label: &str, sound: Option<Sound>| {
+        let one = Choice::new(key, label, choices.sound == sound);
+        one.on_press(move |app: &mut App| app.set_snapshot_sound(sound))
     };
     let hear = |key: &'static str, label: &'static str, sound: Sound| {
-        IconButton::new(&icons::PLAY, label)
-            .size(Square::Xs)
-            .icon_size(12.0)
+        Button::new(label)
+            .icon(&icons::PLAY)
+            .variant(Variant::Ghost)
+            .size(Size::Compact)
             .build(look.paint())
             .key(key)
             .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
     };
+    let all = Segmented::new("snap-shot-sound", "Sound").choices([
+        one("snap-shot-whoosh", "Whoosh", Some(Sound::Whoosh)),
+        one("snap-shot-click", "Click", Some(Sound::Click)),
+        one("snap-shot-silent", "None", None),
+    ]);
+    // Each can be heard before it is chosen. In a narrow window they stand over two lines.
     let choices = row()
+        .min_w(0.0)
+        .shrink()
         .gap(4.0)
+        .flex_wrap()
         .items_center()
-        .child(one("snap-shot-whoosh", "Whoosh", Some(Sound::Whoosh)))
+        .child(all.build(look.paint()))
         .child(hear("snap-shot-play-whoosh", "Play Whoosh", Sound::Whoosh))
-        .child(one("snap-shot-click", "Click", Some(Sound::Click)))
-        .child(hear("snap-shot-play-click", "Play Click", Sound::Click))
-        .child(one("snap-shot-silent", "None", None));
+        .child(hear("snap-shot-play-click", "Play Click", Sound::Click));
     setting(
         look,
         "Sound",
@@ -393,41 +391,60 @@ fn allow(app: &mut App, which: Permission, title: &str) {
 
 /// The set-up, over the window as in the web app (`SnapShotSetupDialog.tsx`): it holds the
 /// keyboard, and Escape or a press beside it ends it as "Finish later" does.
-pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
+pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
     let desktop = app.snapshots.as_deref()?;
-    let card = if desktop.linux().is_some() {
+    let drawn = if desktop.linux().is_some() {
         let desktop = app.snap.linux.desktop.as_ref()?;
         crate::snapshot_linux_view::dialog(look, app, desktop, app.snap.step?)
     } else {
         setup(look, app, app.snapshot_step()?)
     };
-    let card = card
-        .w((window.0 - 48.0).min(WIDTH))
-        .max_h(window.1 - 48.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if !app.snap.linux.busy && !app.snapshot_testing() {
-                app.close_snapshot_setup(false);
-            }
-        });
-    Some(
-        col()
-            .key("snap-shot-over")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    )
+    Some(drawn.build(look.paint()))
 }
 
-fn setup(look: &Look, app: &App, step: Step) -> El {
+/// The card of the set-up, with nothing in it yet.
+pub(crate) fn empty(title: impl Into<String>) -> Dialog {
+    let close = |app: &mut App| {
+        if !app.snap.linux.busy && !app.snapshot_testing() {
+            app.close_snapshot_setup(false);
+        }
+    };
+    Dialog::new("snap-shot-over", "snap-shot-setup", title, close)
+        .wide(WIDTH)
+        .bare()
+        .closes_outside(true)
+}
+
+/// What a step is about, over what it has.
+pub(crate) fn step_words(look: &Look, heading: &str, words: impl Into<String>) -> El {
+    let heading = text(heading.to_owned()).font(TITLE).color(look.text).wrap();
+    col()
+        .gap(6.0)
+        .child(heading.key("snap-shot-heading"))
+        .child(said(look, words).key("snap-shot-words"))
+}
+
+/// A button of the foot.
+pub(crate) fn foot_button(
+    look: &Look,
+    key: &'static str,
+    label: &str,
+    variant: Variant,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
+    Button::new(label)
+        .variant(variant)
+        .build(look.paint())
+        .on_press(press)
+        .key(key)
+}
+
+/// What stands in the foot where the next step has its button, while one is at work.
+pub(crate) fn works(look: &Look, key: &'static str) -> El {
+    row().items_center().child(said(look, "Working…").key(key))
+}
+
+fn setup(look: &Look, app: &App, step: Step) -> Dialog {
     let mac = app
         .snapshots
         .as_deref()
@@ -495,7 +512,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         Step::Access => None,
         Step::Shortcut => Some(recorder(look, app).items_start()),
     };
-    let close = button(
+    let close = foot_button(
         look,
         "snap-shot-later",
         if app.snap.was_on() {
@@ -508,17 +525,15 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
     );
     let next = match step {
         Step::Access if waiting => None,
-        Step::Access if app.snapshot_testing() => {
-            Some(said(look, "Working…").key("snap-shot-testing"))
-        }
-        Step::Access if mac => Some(button(
+        Step::Access if app.snapshot_testing() => Some(works(look, "snap-shot-testing")),
+        Step::Access if mac => Some(foot_button(
             look,
             "snap-shot-continue",
             "Test capture and continue",
             Variant::Default,
             App::test_snapshot_capture,
         )),
-        Step::Access => Some(button(
+        Step::Access => Some(foot_button(
             look,
             "snap-shot-continue",
             "Continue",
@@ -533,44 +548,24 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             && (app.snap.bound == Bound::On
                 || Choices::of(&app.snapshot_device()).shortcut.is_none()))
         .then(|| {
-            button(look, "snap-shot-done", "Done", Variant::Default, |app| {
+            foot_button(look, "snap-shot-done", "Done", Variant::Default, |app| {
                 app.close_snapshot_setup(true);
             })
         }),
     };
     let back = (step == Step::Shortcut).then(|| {
-        button(look, "snap-shot-back", "Back", Variant::Secondary, |app| {
+        foot_button(look, "snap-shot-back", "Back", Variant::Secondary, |app| {
             let was_on = app.snap.was_on();
             app.open_snapshot_setup(Step::Access, was_on);
         })
     });
-    col()
-        .key("snap-shot-setup")
-        .role("dialog")
-        .label("Set up snapshots")
-        .gap(12.0)
-        .padding(24.0)
-        .radius(12.0)
-        .border(1.0, look.line)
-        .fill(look.raised)
-        .child(text("Set up snapshots").font(TITLE).color(look.muted))
-        .child(text(title).font(TITLE).color(look.text))
-        .child(said(look, words))
-        .children(middle.map(|middle| middle.key("snap-shot-step")))
-        .children(
-            app.snapshot_test_failure()
-                .filter(|_| step == Step::Access)
-                .map(|why| said(look, why).role("alert").key("snap-shot-test-failed")),
-        )
-        .child(
-            // Keyed, so that the buttons stay put when a step has something above them.
-            row()
-                .key("snap-shot-buttons")
-                .gap(8.0)
-                .pt(6.0)
-                .justify_end()
-                .children(back)
-                .child(close)
-                .children(next),
-        )
+    let failed = { app.snapshot_test_failure() }.filter(|_| step == Step::Access);
+    let failed = failed.map(|why| said(look, why).role("alert").key("snap-shot-test-failed"));
+    let middle = middle.map(|middle| middle.key("snap-shot-step"));
+    let pieces = { [step_words(look, title, words)].into_iter() }
+        .chain(middle)
+        .chain(failed);
+    empty("Set up snapshots")
+        .body(pieces)
+        .foot(back.into_iter().chain([close]).chain(next))
 }

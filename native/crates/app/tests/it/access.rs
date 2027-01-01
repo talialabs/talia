@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::{ElementInfo, Env, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use talia_native::app::access::Confirm;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, poll};
@@ -170,6 +170,7 @@ fn a_device_loses_access_only_after_the_question() {
     press(&mut runtime, "revoke-phone");
     let question = main_of(&runtime).access_question().cloned();
     assert!(matches!(question, Some(Confirm::Device { name, .. }) if name == "Phone"));
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "revoke-yes");
     let (_, ask) = asked(&runtime);
     assert_eq!(
@@ -191,6 +192,7 @@ fn a_device_loses_access_only_after_the_question() {
 fn what_could_not_be_sent_says_so() {
     let mut runtime = scene("access");
     press(&mut runtime, "revoke-others");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "revoke-yes");
     assert_eq!(asked(&runtime).1, Ask::RevokeOthers);
     let refusal = Refusal {
@@ -338,7 +340,7 @@ fn two_devices_of_one_name_are_told_apart_before_the_press() {
     assert!(line(&runtime, "facts-laptop-2").contains("192.0.2.22"));
 
     press(&mut runtime, "revoke-laptop-2");
-    let asked = line(&runtime, "revoke-facts");
+    let asked = line(&runtime, "revoke-question-words");
     for part in ["192.0.2.22", "Last seen 3h ago", "Paired "] {
         assert!(asked.contains(part), "{asked}");
     }
@@ -575,6 +577,35 @@ fn the_talia_connect_address_is_in_a_link_only_when_chosen_and_open() {
     assert_eq!((scanned(&runtime), warned(&runtime)), (near, false));
 }
 
+/// The arrows pass over the address that is reached from anywhere, and the link stays as it was.
+#[test]
+fn an_arrow_over_the_talia_connect_address_does_not_put_it_in_the_link() {
+    let near = format!("http://192.0.2.10:4773/pair#token={CODE}");
+    let far = format!("https://{ANYWHERE}/pair#token={CODE}");
+    let mut runtime = scene("access-anywhere-offered");
+    runtime.update(|_, tx| tx.focus("address-0", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    assert!(element(&runtime, "address-1").focused);
+    assert!(!main_of(&runtime).link_from_anywhere("made"));
+    assert_eq!(scanned(&runtime), near);
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).link_from_anywhere("made"));
+    assert_eq!(scanned(&runtime), far);
+    // As the web app's: one of them is on, under the name of the whole.
+    let all = element(&runtime, "addresses");
+    let name = "Endpoint the pairing QR code and URL use";
+    assert_eq!(
+        (all.role, all.accessible_name.as_deref()),
+        ("radiogroup", Some(name))
+    );
+    let far = element(&runtime, "address-1");
+    let name = format!("Talia Connect: https://{ANYWHERE}");
+    assert_eq!((far.role, far.accessible_name), ("radio", Some(name)));
+}
+
 #[test]
 fn a_machine_reached_over_the_account_has_no_other_address_by_itself() {
     let mut runtime = scene("access-anywhere-offered");
@@ -742,6 +773,7 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
     until(&mut runtime, "the question", |runtime| {
         runtime.find("revoke-yes").is_some()
     });
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("revoke-yes");
     until(&mut runtime, "the device to be gone", |runtime| {
         other(runtime).is_none() && runtime.find(&format!("device-{device}")).is_none()
@@ -1078,5 +1110,15 @@ fn a_session_gives_an_agent_no_more_than_it_has() {
     assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
     assert!(main_of(&runtime).level_refusal("auto").is_some());
     main_mut(&mut runtime).choose_level("full-access");
+    assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
+
+    // The keyboard comes to it, and it says why it is not given.
+    press(&mut runtime, "app-claude");
+    press(&mut runtime, "mcp-next");
+    let auto = element(&runtime, "level-auto");
+    let name = auto.accessible_name.expect("a name");
+    assert!(name.contains("This device cannot grant this on"), "{name}");
+    assert!(auto.disabled && auto.focusable);
+    press(&mut runtime, "level-auto");
     assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
 }

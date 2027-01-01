@@ -1,6 +1,6 @@
 //! The usage of several machines side by side.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Color, ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::usage_many_scenes::{tower_settings, tower_summary};
@@ -8,7 +8,7 @@ use talia_native::{usage_rest_scenes, usage_scenes};
 use talia_native_client::usage::SUMMARY;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 fn asked_tower(runtime: &mut Runtime<App>) -> usize {
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
@@ -74,6 +74,53 @@ fn the_header_chooses_which_machines_are_added_up() {
     runtime.click("usage-machines-all");
     settle(&mut runtime);
     assert_eq!(sessions(&runtime), 110.0);
+}
+
+/// The button itself: what holds its menu has the same key.
+fn button(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    let mut all = runtime.elements().into_iter();
+    let found =
+        all.find(|one| !one.exiting && one.role == "button" && one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}"))
+}
+
+/// The colour of the sign on a button.
+fn sign_of(runtime: &Runtime<App>, key: &str) -> Color {
+    let path = button(runtime, key).path;
+    let mut all = runtime.elements().into_iter();
+    let sign = all
+        .find(|one| one.path.starts_with(&path) && one.text.is_none() && one.text_color.is_some());
+    sign.and_then(|one| one.text_color).expect("its sign")
+}
+
+#[test]
+fn a_machine_that_cannot_report_is_a_red_warning_in_the_header() {
+    let mut runtime = scene("usage-many");
+    let red = runtime.state.look(false).failed;
+    let machines = "usage-machines-trigger";
+    assert_ne!(sign_of(&runtime, machines), red);
+    runtime.click("usage-days-7");
+    settle(&mut runtime);
+    // What it saved, and then the files themselves.
+    for _ in 0..2 {
+        let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+        usage_scenes::refuse(tower, "UsageReadError", "The disk is full.");
+        settle(&mut runtime);
+    }
+    assert_eq!(sign_of(&runtime, machines), red);
+    let name = button(&runtime, machines).accessible_name;
+    assert_eq!(
+        name.as_deref(),
+        Some("All environments, some environments could not report usage")
+    );
+}
+
+#[test]
+fn in_a_narrow_window_the_period_is_a_button_that_says_what_it_chooses() {
+    let runtime = scene_in("usage-many", (400.0, 860.0), || talia_native::scenes::NOW);
+    let period = button(&runtime, "usage-period-trigger");
+    let name = period.accessible_name.unwrap_or_default();
+    assert!(name.starts_with("Usage period: "), "{name}");
 }
 
 #[test]
@@ -223,12 +270,21 @@ fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
         let main = runtime.state.main().expect("a screen");
         main.price_table().expect("the table").targets.len()
     };
+    // By the keyboard, which stays on the button while it runs and after a failure.
+    let save = |runtime: &mut Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let held = all.find(|one| one.focused).and_then(|one| one.key);
+        assert_eq!(held.as_deref(), Some("prices-save"));
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
     // All three of the page, also the one that is not connected: it says so when written to.
     assert_eq!(targets(&runtime), 3);
     // They differ in this rate: it says so, and each keeps its own until one is typed.
     type_into(&mut runtime, "price-model:gpt-6-sol-Rate(0)", "3");
-    runtime.click("prices-save");
+    runtime.update(|_, tx| tx.focus("prices-save", true));
     settle(&mut runtime);
+    save(&mut runtime);
     let desk = price_writes(&mut runtime, false);
     let tower = price_writes(&mut runtime, true);
     assert_eq!((desk.len(), tower.len()), (1, 1));
@@ -239,8 +295,7 @@ fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
         );
     }
     // Nothing is pressed or changed again while it runs.
-    runtime.click("prices-save");
-    settle(&mut runtime);
+    save(&mut runtime);
     assert_eq!(price_writes(&mut runtime, false).len(), 1);
 
     let mut saved = usage_rest_scenes::settings();
@@ -268,8 +323,7 @@ fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
         Some("Retry failed saves")
     );
 
-    runtime.click("prices-save");
-    settle(&mut runtime);
+    save(&mut runtime);
     assert_eq!(price_writes(&mut runtime, false).len(), 1);
     let again = price_writes(&mut runtime, true);
     assert_eq!(again.len(), 2);
@@ -297,4 +351,28 @@ fn a_machine_taken_out_of_apply_to_is_not_written() {
     settle(&mut runtime);
     assert_eq!(price_writes(&mut runtime, false).len(), 1);
     assert!(price_writes(&mut runtime, true).is_empty());
+}
+
+/// After a reset nothing stands behind the names, so there is room for them in the narrowest window.
+#[test]
+fn the_accounts_keep_their_names_after_a_reset() {
+    let late = || talia_native::scenes::NOW + 30 * 86_400_000;
+    let runtime = scene_in("usage-limits-three", (400.0, 860.0), late);
+    let all = runtime.elements();
+    let card = |one: &&ElementInfo| one.path.contains("usage-card-claudeAgent-");
+    let said: Vec<&str> = { all.iter().filter(card) }
+        .filter_map(|one| one.text.as_deref())
+        .collect();
+    for name in ["Work", "Spare", "Night"] {
+        assert!(
+            said.iter().any(|one| one.contains(name)),
+            "{name}: {said:?}"
+        );
+    }
+    // The word is no larger than the one behind it, unlike a number.
+    let tall = |words: &str| {
+        let all = { all.iter().filter(card) }.filter(|one| one.text.as_deref() == Some(words));
+        all.map(|one| one.rect[3]).fold(0.0, f32::max)
+    };
+    assert!(tall("reset") > 0.0 && tall("reset") < tall("Weekly") + 1.0);
 }

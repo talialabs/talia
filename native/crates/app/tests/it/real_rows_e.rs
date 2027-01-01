@@ -346,6 +346,10 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
 
     // The provider, after its consent; its models and voices come from the service.
     choose(&mut runtime, "reader", "elevenlabs");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("reader-use").is_some()
+    });
+    crate::double_press::wait(&mut runtime, 0.6);
     press(&mut runtime, "reader-use");
     choose(&mut runtime, "reader-model", "eleven_flash_v2_5");
     choose(&mut runtime, "reader-voice", "voice-bo");

@@ -3,9 +3,9 @@
 //! `app/link.rs`.
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
+use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::approval_text;
-use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, Target, destination};
+use talia_native_client::link_request::{Asked, State, Target, destination};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_parts::button::{Button, Size, Variant};
@@ -17,6 +17,7 @@ use crate::app::link_one::{Held, Way};
 use crate::app::linking::Pick;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::link_level_view;
 use crate::linking_view::{self, ANOTHER, Machines};
 use crate::look::{Look, SMALL, TITLE};
 use crate::pill_view::still_where;
@@ -444,16 +445,8 @@ fn code(open: &Dialog, shown: &Asking, why: Option<&str>, look: &Look) -> El {
 }
 
 fn access(open: &Dialog, look: &Look, layer: &mut Vec<El>) -> El {
-    let options: Vec<SelectOption> = (ACCESS.iter())
-        .map(|(id, label, about)| SelectOption::new(*id, *label).detail(*about))
-        .collect();
-    let about = ACCESS
-        .iter()
-        .find(|(id, _, _)| *id == open.access)
-        .map_or("", |(_, _, about)| *about);
-    let list = Select::options("link-access", options)
+    let list = link_level_view::list("link-access", &open.access, false, look)
         .label("What agents here may do there")
-        .current(Some(open.access.as_str()))
         .open(open.choosing)
         .disabled(open.busy)
         .on_toggle(|app: &mut App| {
@@ -485,7 +478,7 @@ fn access(open: &Dialog, look: &Look, layer: &mut Vec<El>) -> El {
         .key("access")
         .gap(4.0)
         .child(words(look, "What agents here may do there"))
-        .child(row().child(list))
+        .child(row().child(link_level_view::button(look, list)))
         .children(wished)
-        .child(words(look, format!("{about} {ACCESS_LIMIT}")))
+        .child(words(look, link_level_view::meaning(&open.access)))
 }

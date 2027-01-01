@@ -1,13 +1,17 @@
 //! "Text generators" of the providers page: what is drawn. Words and order are those of the web
 //! app's `TextGeneratorsSettings`.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::values;
+use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::dialog::{Dialog, Question, scrolls};
+use talia_native_parts::group::Group;
+use talia_native_parts::steps::Step;
+use talia_native_parts::values::{self, DIALOG_BARE_UNDER, DIALOG_PAD};
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::providers::SourceAt;
@@ -16,9 +20,9 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{card, switch};
 use crate::sign_in_view::button;
-use crate::{agent_sign, icons};
+use crate::{agent_sign, icons, keys};
 
 fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -71,10 +75,6 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             |main| main.open_generator_form(None),
         )
     });
-    let title = row()
-        .items_center()
-        .child(heading(look, "Text generators").grow(1.0))
-        .children(add);
     let rows: Vec<El> = main
         .generators()
         .into_iter()
@@ -98,11 +98,10 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         card(look, rows).key("generators")
     };
     Some(
-        col()
-            .key("text-generators")
-            .gap(10.0)
-            .child(title)
-            .child(list),
+        Group::new("Text generators", list)
+            .actions(add)
+            .build(look.paint())
+            .key("text-generators"),
     )
 }
 
@@ -208,33 +207,11 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Generator, name: &s
 
 // The dialogs.
 
-fn panel(look: &Look, key: &'static str, label: String, width: f32) -> El {
-    col()
-        .key(key)
-        .role("dialog")
-        .label(label)
-        .w(width)
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-}
-
-fn over(key: &'static str, panel: El, layer: Vec<El>) -> El {
-    col()
-        .key(key)
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(panel)
-        .children(layer)
-}
+/// As wide as the web app's wizards (`max-w-xl`) but for the edge.
+const WIZARD_WIDE: f32 = 560.0;
+/// The list of models, and how high it is at most (`max-h-80`).
+const MODELS_WIDE: f32 = 440.0;
+const MODELS_HIGH: f32 = 320.0;
 
 /// A field of the form, with its name over it.
 fn field(look: &Look, label: &str, control: El) -> El {
@@ -283,6 +260,10 @@ fn input(
         .key(key)
 }
 
+/// How wide a service's card is at least: the longest name stands in one line beside its logo and the
+/// tick. The dialog has two beside each other, and one in a window of 400.
+const SERVICE: f32 = 180.0;
+
 /// The services, one of which is chosen.
 fn services(look: &Look, wizard: &Wizard) -> El {
     let choices = PRESETS.iter().map(|one| {
@@ -299,34 +280,21 @@ fn services(look: &Look, wizard: &Wizard) -> El {
             let brand = rules::brand(one.kind, one.base_url);
             agent_sign::generator(look, brand, words, 20.0)
         };
-        let choice = el()
+        ChoiceCard::new(words, chosen)
+            .before(sign)
+            .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)))
+            .build(look.paint())
+            // Not the card's own way, which dims: the whole form is dimmed while it is checked.
+            .aria_disabled(wizard.checking)
             .key(format!("generator-service-{}", one.id))
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .checked(chosen)
-            .grow(1.0)
-            .h(56.0)
-            .radius(8.0)
-            .center()
-            .border(1.0, if chosen { look.text } else { look.line })
-            .hover_fill(look.hover)
-            .child(
-                col().gap(4.0).items_center().child(sign).child(
-                    text(words)
-                        .font(SMALL)
-                        .color(if chosen { look.text } else { look.muted })
-                        .a11y_hidden(),
-                ),
-            )
-            .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)));
-        if wizard.checking {
-            choice.aria_disabled(true)
-        } else {
-            choice
-        }
     });
-    row().key("generator-services").gap(8.0).children(choices)
+    let choices = row()
+        .key("generator-services")
+        .flex_wrap()
+        .gap(values::CHOICE_APART)
+        .children(choices.map(|one| one.min_w(SERVICE).grow(1.0)));
+    // An arrow only goes: a choice writes the address anew.
+    one_of("Service", choices).no_focus_follows()
 }
 
 fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) -> Vec<El> {
@@ -558,10 +526,13 @@ fn task(
         .key(format!("generator-row-{key}"))
         .gap(8.0)
         .items_center()
+        // The model goes under the words where they would have no room beside it.
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .flex_basis(0.0)
+                .min_w(160.0)
                 .gap(2.0)
                 .child(text(label).font(SMALL).color(look.text).wrap())
                 .children(note),
@@ -572,33 +543,16 @@ fn task(
 
 /// "Connect" and "Use it". The first can be gone back to.
 fn steps(look: &Look, step: usize) -> El {
-    let names = ["Connect", "Use it"];
-    row()
-        .key("generator-steps")
-        .gap(16.0)
-        .children(names.into_iter().enumerate().map(|(at, name)| {
-            let current = at == step;
-            let one = el()
-                .key(format!("generator-step-{at}"))
-                .role("button")
-                .focusable(at <= step)
-                .label(name)
-                .checked(current)
-                .child(
-                    text(name)
-                        .font(SMALL_MEDIUM)
-                        .color(if current { look.text } else { look.muted })
-                        .a11y_hidden(),
-                );
-            if at < step {
-                one.on_press(|app: &mut App| press(app, Main::generator_back))
-            } else {
-                one.aria_disabled(at > step)
-            }
-        }))
+    let names = ["Connect", "Use it"].into_iter().enumerate();
+    let all = names.map(|(at, name)| {
+        Step::new(format!("generator-step-{at}"), name)
+            .disabled(at > step)
+            .on_press(|app: &mut App| press(app, Main::generator_back))
+    });
+    look.steps("generator-steps", step, all)
 }
 
-fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+fn wizard(look: &Look, main: &Main) -> Option<El> {
     let wizard = main.generators.wizard.as_ref()?;
     let title = match &wizard.opened {
         Some(one) => format!("Edit {}", one.name()),
@@ -622,85 +576,81 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             )
             .collect()
     };
-    let footer = if wizard.step == 0 {
+    let close = |app: &mut App| press(app, Main::close_generator_form);
+    let dialog = Dialog::new("generator-overlay", "generator-dialog", title, close)
+        .wide(WIZARD_WIDE)
+        .words(
+            "Writes thread titles, commit messages, and other short text without starting a \
+             coding agent. Your API key is stored on this environment.",
+        )
+        .bare();
+    let dialog = if wizard.step == 0 {
         let words = match (wizard.checking, &wizard.opened) {
             (true, _) => "Connecting",
             (false, Some(_)) => "Save and continue",
             (false, None) => "Connect",
         };
-        row()
-            .key("generator-footer")
-            .gap(8.0)
-            .child(el().grow(1.0))
-            .child(button(
-                look,
-                "generator-cancel",
-                "Cancel",
-                Variant::Secondary,
-                false,
-                Main::close_generator_form,
-            ))
-            .child(button(
-                look,
-                "generator-connect",
-                words,
-                Variant::Default,
-                !main.can_connect_generator(),
-                Main::connect_generator,
-            ))
+        let cancel = button(
+            look,
+            "generator-cancel",
+            "Cancel",
+            Variant::Secondary,
+            false,
+            Main::close_generator_form,
+        );
+        let connect = button(
+            look,
+            "generator-connect",
+            words,
+            Variant::Default,
+            !main.can_connect_generator(),
+            Main::connect_generator,
+        );
+        dialog.foot([cancel, connect])
     } else {
-        row()
-            .key("generator-footer-use")
-            .gap(8.0)
-            .child(button(
-                look,
-                "generator-back",
-                "Back",
-                Variant::Ghost,
-                false,
-                Main::generator_back,
-            ))
-            .child(el().grow(1.0))
-            .child(
-                button(
-                    look,
-                    "generator-done",
-                    "Done",
-                    Variant::Default,
-                    false,
-                    Main::close_generator_form,
-                )
-                .autofocus(),
-            )
+        let back = button(
+            look,
+            "generator-back",
+            "Back",
+            Variant::Ghost,
+            false,
+            Main::generator_back,
+        );
+        let done = button(
+            look,
+            "generator-done",
+            "Done",
+            Variant::Default,
+            false,
+            Main::close_generator_form,
+        );
+        dialog.left(back).foot([done.autofocus()])
     };
-    let fields = col()
-        .key(format!("generator-body-{}", wizard.step))
-        .min_h(0.0)
-        .gap(10.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .children(body);
     // What is checked is what is saved: nothing of it changes until the answer.
+    let fields = col().gap(10.0).children(body);
     let fields = if wizard.checking {
         fields.aria_disabled(true).read_only(true).opacity(0.6)
     } else {
         fields
     };
-    let dialog = panel(look, "generator-dialog", title.clone(), 560.0)
-        .max_h((window.1 - 80.0).max(320.0))
-        .modal(false, |app: &mut App| {
-            press(app, Main::close_generator_form);
-        })
-        .child(text(title).font(TITLE).color(look.text))
-        .child(muted(
-            look,
-            "Writes thread titles, commit messages, and other short text without starting a coding agent. Your API key is stored on this environment.",
-        ))
-        .child(steps(look, wizard.step))
-        .child(fields)
-        .child(footer);
-    Some(over("generator-overlay", dialog, layer))
+    // Each step has its own place to scroll, and begins at its top. The steps stay over it.
+    let inside = format!("generator-body-{}", wizard.step);
+    let scrolls = scrolls(
+        look.paint(),
+        format!("{inside}-scroll"),
+        col()
+            .px(DIALOG_PAD)
+            .pb(DIALOG_BARE_UNDER)
+            .child(fields.key(inside.clone())),
+    );
+    let steps = col().px(DIALOG_PAD).child(steps(look, wizard.step));
+    let over = dialog
+        .plain(
+            col().gap(12.0).child(steps).child(scrolls),
+            format!("{inside}-scroll"),
+        )
+        .build(look.paint());
+    Some(over.children(layer))
 }
 
 /// The question before a generator goes.
@@ -711,55 +661,25 @@ fn question(look: &Look, main: &Main) -> Option<El> {
         "This deletes the API key stored on {}. Anything set to use this generator falls back to the text generation model.",
         main.generators_server()
     );
-    let card = panel(look, "remove-generator", title.clone(), 420.0)
-        .role("alertdialog")
-        .gap(6.0)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.generator_question_shown(tx.clock());
-            }
-        })
-        .modal(false, |app: &mut App| {
-            press(app, Main::keep_generator);
-        })
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(muted(look, said))
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    button(
-                        look,
-                        "generator-keep",
-                        "Cancel",
-                        Variant::Secondary,
-                        false,
-                        Main::keep_generator,
-                    )
-                    .autofocus()
-                    .press_on_return(),
-                )
-                .child(
-                    Button::new("Remove")
-                        .variant(Variant::DestructiveOutline)
-                        .size(Size::Xs)
-                        .build(look.paint())
-                        .on_press(|app: &mut App, tx: &mut Tx| {
-                            if let Some(main) = app.main_mut() {
-                                main.remove_generator(tx.clock(), tx.double_click_interval());
-                            }
-                        })
-                        .key("generator-remove-confirm")
-                        .press_on_return(),
-                ),
-        );
-    Some(over("remove-generator-overlay", card, Vec::new()))
+    let remove = keys::act("generator-remove-confirm", "Remove", |app, _| {
+        press(app, Main::remove_generator);
+    });
+    Some(
+        Question::new(
+            "remove-generator-overlay",
+            "remove-generator",
+            title,
+            |app: &mut App| press(app, Main::keep_generator),
+            ("generator-keep", "Cancel"),
+        )
+        .words(said)
+        .act(remove.variant(Variant::DestructiveOutline))
+        .build(look.paint()),
+    )
 }
 
 /// A generator's models, with a refresh that asks the API again.
-fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+fn models(look: &Look, main: &Main) -> Option<El> {
     let viewing = main.generators.viewing.as_ref()?;
     let one = main
         .generators()
@@ -777,125 +697,122 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         Some(List::Failed(_)) => "The model list couldn't load.".to_owned(),
         _ => "Loading the model list.".to_owned(),
     };
+    let error = match list {
+        Some(List::Failed(error)) => Some(error.clone()),
+        _ => None,
+    };
     let mut body = Vec::new();
-    match list {
-        Some(List::Failed(error)) => body.push(
-            text(error.clone())
-                .key("generator-models-error")
-                .role("alert")
-                .label(error.clone())
-                .font(SMALL.lh(18.0))
-                .color(look.failed)
-                .wrap(),
-        ),
-        Some(List::Ready(all)) => {
-            if all.len() > 8 {
-                let search = TextInput::new(&viewing.filter)
-                    .label("Search models")
-                    .placeholder("Search models")
-                    .width(None)
-                    .height(30.0)
-                    .text_style(SMALL)
-                    .on_edit(|app: &mut App| lens(app, Typed::Filter))
-                    .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                        if event.key != Key::Escape {
-                            return false;
-                        }
-                        let filter = lens(app, Typed::Filter);
-                        if filter.text.is_empty() {
-                            return false;
-                        }
-                        *filter = TextEdit::new("");
-                        true
-                    })
-                    .build(&look.kit)
-                    .key("generator-models-filter");
-                // The list comes after the view opened, so this is not the view's first focus.
-                body.push(crate::opened::opened(search, "generator-models-filter"));
-            }
-            let shown = rules::search(all, &viewing.filter.text);
-            if shown.is_empty() {
-                body.push(muted(look, "No models match.").key("generator-models-none"));
-            } else {
-                let rows = shown.into_iter().map(|model| {
-                    let other = (model.name != model.id).then(|| {
-                        text(model.id.clone())
-                            .font(TINY)
-                            .color(look.muted)
-                            .truncate()
-                    });
-                    col()
-                        .key(format!("generator-model-{}", model.id))
-                        .role("listitem")
-                        .label(model.name.clone())
-                        .px(12.0)
-                        .py(6.0)
-                        .gap(2.0)
-                        .child(
-                            text(model.name.clone())
-                                .font(SMALL)
-                                .color(look.text)
-                                .truncate(),
-                        )
-                        .children(other)
-                });
-                body.push(
-                    col()
-                        .key("generator-models-list")
-                        .role("list")
-                        .label("Models")
-                        .max_h((window.1 - 320.0).clamp(160.0, 320.0))
-                        .min_h(0.0)
-                        .radius(values::ROW_CARD)
-                        .border(1.0, look.line)
-                        .scroll(ScrollSpec {
-                            stick_bottom: false,
-                        })
-                        .children(rows),
-                );
-            }
+    if let Some(List::Ready(all)) = list {
+        if all.len() > 8 {
+            let search = TextInput::new(&viewing.filter)
+                .label("Search models")
+                .placeholder("Search models")
+                .width(None)
+                .height(30.0)
+                .text_style(SMALL)
+                .on_edit(|app: &mut App| lens(app, Typed::Filter))
+                .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                    if event.key != Key::Escape {
+                        return false;
+                    }
+                    let filter = lens(app, Typed::Filter);
+                    if filter.text.is_empty() {
+                        return false;
+                    }
+                    *filter = TextEdit::new("");
+                    true
+                })
+                .build(&look.kit)
+                .key("generator-models-filter");
+            // The list comes after the view opened, so this is not the view's first focus.
+            body.push(crate::opened::opened(search, "generator-models-filter"));
         }
-        _ => {}
+        let shown = rules::search(all, &viewing.filter.text);
+        if shown.is_empty() {
+            body.push(muted(look, "No models match.").key("generator-models-none"));
+        } else {
+            let rows = shown.into_iter().map(|model| {
+                let other = (model.name != model.id).then(|| {
+                    text(model.id.clone())
+                        .font(TINY)
+                        .color(look.muted)
+                        .truncate()
+                });
+                col()
+                    .key(format!("generator-model-{}", model.id))
+                    .role("listitem")
+                    .label(model.name.clone())
+                    .px(12.0)
+                    .py(6.0)
+                    .gap(2.0)
+                    .child(
+                        text(model.name.clone())
+                            .font(SMALL)
+                            .color(look.text)
+                            .truncate(),
+                    )
+                    .children(other)
+            });
+            let list = scrolls(look.paint(), "generator-models-list", col().children(rows));
+            body.push(
+                list.role("list")
+                    .label("Models")
+                    .max_h(MODELS_HIGH)
+                    .radius(values::ROW_CARD)
+                    .border(1.0, look.line),
+            );
+        }
     }
-    let footer = row()
-        .key("generator-models-footer")
-        .gap(8.0)
-        .child(button(
-            look,
-            "generator-refresh",
-            "Refresh",
-            Variant::Secondary,
-            viewing.refreshing,
-            Main::refresh_generator_models,
-        ))
-        .child(el().grow(1.0))
-        .child(button(
-            look,
-            "generator-models-done",
-            "Done",
-            Variant::Default,
-            false,
-            Main::close_generator_models,
-        ));
-    let dialog = panel(look, "generator-models-dialog", title.clone(), 440.0)
-        .modal(false, |app: &mut App| {
-            press(app, Main::close_generator_models);
-        })
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(muted(look, said))
-        .children(body)
-        .child(footer);
-    Some(over("generator-models-overlay", dialog, Vec::new()))
+    let refresh = button(
+        look,
+        "generator-refresh",
+        "Refresh",
+        Variant::Secondary,
+        viewing.refreshing,
+        Main::refresh_generator_models,
+    );
+    let done = button(
+        look,
+        "generator-models-done",
+        "Done",
+        Variant::Default,
+        false,
+        Main::close_generator_models,
+    );
+    let close = |app: &mut App| press(app, Main::close_generator_models);
+    let dialog = Dialog::new(
+        "generator-models-overlay",
+        "generator-models-dialog",
+        title,
+        close,
+    )
+    .wide(MODELS_WIDE)
+    .words(said)
+    .error(error)
+    .foot([refresh, done])
+    .bare()
+    .closes_outside(true);
+    let dialog = if body.is_empty() {
+        dialog
+    } else {
+        let body = col()
+            .px(DIALOG_PAD)
+            .pb(DIALOG_BARE_UNDER)
+            .gap(12.0)
+            .children(body);
+        dialog.plain(body, "generator-models-list")
+    };
+    Some(dialog.build(look.paint()))
 }
 
 /// Over the settings.
-pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+pub(crate) fn dialogs(look: &Look, main: &Main) -> Vec<El> {
     if main.providers_read_only() {
         return Vec::new();
     }
-    wizard(look, main, window)
+    wizard(look, main)
         .into_iter()
         .chain(question(look, main))
-        .chain(models(look, main, window))
+        .chain(models(look, main))
         .collect()
 }

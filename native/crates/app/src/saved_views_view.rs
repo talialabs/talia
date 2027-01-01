@@ -2,19 +2,21 @@
 //! Each takes the page as `V`: a page puts [`button`] among its controls, [`menu`] into the same
 //! tree and [`dialog`] over the window.
 
-use rune::{Align, Color, El, Side, TextEdit, Tx, col, icon, row, text};
+use rune::{Align, El, Side, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::saved_views::view_name_error;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::{Dialog, Question};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::pane_view;
+use crate::starts_view::foot;
+use crate::{icons, keys};
 
 /// The key of the button, under which the menu hangs.
 const BUTTON: &str = "saved-views";
@@ -27,8 +29,8 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// The chosen view's name, with "*" when the list has changed since.
-pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
+/// The chosen view's name, with "*" when the list has changed since. `arrow`: with the sign that it opens a list.
+pub fn button<V: ViewsPage>(look: &Look, main: &Main, arrow: bool) -> El {
     let chosen = V::saved(main).chosen(V::current(main));
     let name = chosen.map_or("Views", |(view, _)| &view.name);
     let modified = chosen.is_some_and(|(_, modified)| modified);
@@ -54,6 +56,8 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         )
         .h(32.0)
         .max_w(220.0)
+        .min_w(crate::list_page_view::CUT)
+        .shrink()
         .px(10.0)
         .gap(7.0)
         .radius(8.0)
@@ -69,7 +73,7 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
                 .truncate()
                 .min_w(0.0),
         )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint));
+        .children(arrow.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint)));
     pane_view::opens(main, BUTTON, button)
 }
 
@@ -122,8 +126,10 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
                 tx.focus_when_shown(VIEW_NAME, true);
             },
         ));
-        let row = line(Row::new("Delete view").destroys(), "view-delete");
-        rows.push(row.on_press(and_back(opener(), |app| act(app, Main::delete_view::<V>))));
+        let row = line(Row::new("Delete view…").destroys(), "view-delete");
+        rows.push(row.on_press(and_back(opener(), |app| {
+            act(app, Main::ask_delete_view::<V>)
+        })));
     }
     let scrim = crate::floats::scrim(
         "views-scrim",
@@ -155,6 +161,24 @@ fn save<V: ViewsPage>(app: &mut App) {
     act(app, |main| main.save_view::<V>(now));
 }
 
+/// Asks before the chosen view goes: what it narrows the list to is written down nowhere else.
+pub fn question<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
+    let view = main.view_deleting::<V>()?;
+    let id = view.id.clone();
+    let delete = keys::act("view-delete-yes", "Delete view", move |app, _| {
+        act(app, |main| main.delete_view::<V>(&id));
+    });
+    let title = format!("Delete view “{}”?", view.name);
+    let keep = |app: &mut App| act(app, Main::keep_view::<V>);
+    let no = ("view-delete-no", "Cancel");
+    Some(
+        Question::new("view-delete-over", "view-delete-question", title, keep, no)
+            .words("Its search, filters, and sort order are lost. You can't undo this.")
+            .act(delete.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
+}
+
 /// The dialog that names a view, over the window.
 pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
     let saved = V::saved(main);
@@ -169,80 +193,48 @@ pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
         .label("View name")
         .placeholder(V::WORDS.placeholder)
         .width(None)
-        .height(30.0)
-        .text_style(SMALL)
         .on_edit(name_field::<V>)
         .on_submit(|app: &mut App, _: &mut Tx| save::<V>(app))
         .build(&look.kit)
         .key(VIEW_NAME);
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::close_view_dialog::<V>))
-        .key("view-cancel");
-    let keep = Button::new("Save")
-        .variant(Variant::Default)
-        .size(Size::Micro)
-        .disabled(error.is_some())
-        .build(look.paint())
-        .on_press(save::<V>)
-        .key("view-keep");
-    let panel = col()
-        .key("view-dialog")
-        .role("dialog")
-        .label(title)
-        .w(420.0)
-        .max_w_full()
-        .px(20.0)
-        .py(18.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            act(app, Main::close_view_dialog::<V>);
-        })
-        .child(text(title).font(TITLE).color(look.title))
-        .child(
-            text("Save your search, filters, and sort order on this device.")
-                .font(SMALL)
-                .color(look.muted)
-                .wrap(),
-        )
-        .child(
+    let close = |app: &mut App| act(app, Main::close_view_dialog::<V>);
+    let cancel = foot(
+        look,
+        "view-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        move |app: &mut App, _: &mut Tx| close(app),
+    );
+    let keep = foot(
+        look,
+        "view-keep",
+        "Save",
+        Variant::Default,
+        error.is_some(),
+        |app: &mut App, _: &mut Tx| save::<V>(app),
+    );
+    // A name that was written is not lost by a press beside it.
+    let before = { saved.list().iter() }
+        .find(|one| Some(one.id.as_str()) == renaming)
+        .map_or(V::suggested_name(main), |view| view.name.as_str());
+    let field = col()
+        .gap(6.0)
+        .child(text("View name").font(SMALL_MEDIUM).color(look.text))
+        .child(field)
+        // Nothing is said of a field that is still empty.
+        .children(error.filter(|_| !name.is_empty()).map(|error| {
             col()
-                .gap(6.0)
-                .child(text("View name").font(SMALL_MEDIUM).color(look.text))
-                .child(field)
-                // Nothing is said of a field that is still empty.
-                .children(error.filter(|_| !name.is_empty()).map(|error| {
-                    col()
-                        .key("view-error")
-                        .role("alert")
-                        .child(text(error).font(TINY).color(look.failed).wrap())
-                })),
-        )
-        .child(
-            row()
-                .key("view-buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(cancel)
-                .child(keep),
-        );
+                .key("view-error")
+                .role("alert")
+                .child(text(error).font(TINY).color(look.failed).wrap())
+        }));
     Some(
-        col()
-            .key("view-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(panel),
+        Dialog::new("view-backdrop", "view-dialog", title, close)
+            .words("Save your search, filters, and sort order on this device.")
+            .body([field])
+            .closes_outside(name == before)
+            .foot([cancel, keep])
+            .build(look.paint()),
     )
 }

@@ -125,7 +125,7 @@ impl Worker {
                     let applied = serde_json::from_str::<ThreadItem>(value.get())
                         .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| {
-                            complete = matches!(item, ThreadItem::Synchronized);
+                            complete = matches!(item, ThreadItem::Synchronized { .. });
                             thread.apply(item)
                         });
                     match applied {
@@ -138,6 +138,13 @@ impl Worker {
                                 && let Some(kept) = &mut self.kept
                             {
                                 kept.thread_item(thread.id(), &value);
+                            }
+                            // What was heard until now is of this run of the server.
+                            if complete
+                                && let Some(log) = thread.log()
+                                && let Some(kept) = &mut self.kept
+                            {
+                                kept.thread_is_of(thread.id(), log);
                             }
                         }
                         Err(Gap(reason)) if thread.sequence().is_none() => {
@@ -223,6 +230,10 @@ impl Worker {
                 }
                 match self.answered(id, result) {
                     Some(Followup::Diff { cwd, preview }) => {
+                        match &preview {
+                            Some(known) => self.counted.insert(cwd.clone(), known.clone()),
+                            None => self.counted.remove(&cwd),
+                        };
                         let checkout = { self.checkouts.iter_mut() }.find(|one| one.cwd == cwd);
                         if let Some(checkout) = checkout {
                             checkout.preview = preview;
@@ -273,8 +284,16 @@ impl Worker {
         let command = self.commands.remove(index);
         self.answered_after(command.sent.elapsed());
         let value = match result {
-            Err(refusal) => {
-                self.unsent(command.origin, refusal);
+            Err(mut refusal) => {
+                match command.origin {
+                    Origin::Message(mut sending) => {
+                        if sending.goes_after(&mut refusal.text) {
+                            return Some(Followup::Message(sending));
+                        }
+                        self.unsent(Origin::Message(sending), refusal);
+                    }
+                    origin => self.unsent(origin, refusal),
+                }
                 return None;
             }
             Ok(value) => value.and_then(|value| serde_json::from_str::<Value>(value.get()).ok()),

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::doing;
 use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
@@ -21,9 +22,11 @@ use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
+use crate::app::pages::Page;
 use crate::app::pasted::Place;
 use crate::app::quotes::{in_words, put, written};
 use crate::app::right::Surface;
+use crate::app::to_do::BEFORE_IT;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
 mod ask;
@@ -49,7 +52,7 @@ pub struct State {
     deleting: Option<String>,
     /// Those whose delete is under way.
     going: HashSet<String>,
-    /// The side chat whose pane has the keyboard.
+    /// The side chat that the keyboard is for ([`Main::note_side_keyboard`]).
     keyboard: Option<String>,
 }
 
@@ -459,8 +462,12 @@ impl Main {
     pub fn side_running(&self, thread: &str) -> bool {
         let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         listed || { self.side_chat(thread) }.is_some_and(|chat| {
+            // Before the server has the turn there is nothing to stop. It may be at one that somebody
+            // else began.
+            let runs = { chat.view.as_ref() }.is_some_and(|view| doing::running(view).is_some());
+            let begins = !runs && self.begins_since(thread).is_some();
             let mut rows = chat.rows.iter().rev();
-            rows.any(|row| matches!(row, Row::Working { .. }))
+            !begins && rows.any(|row| matches!(row, Row::Working { .. }))
         })
     }
 
@@ -506,6 +513,7 @@ impl Main {
         }
         // Its words stay until the one before is with the server.
         if self.would_overtake(thread) {
+            self.notify(Notice::warning("Not sent").text(BEFORE_IT));
             return;
         }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
@@ -535,6 +543,8 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
+            queue: self.takes_none_yet(thread),
+            follows: self.goes_into_turn(thread),
             pictures: self.field.take(thread),
             files: self.take_files(thread),
             model,
@@ -613,8 +623,11 @@ impl Main {
     }
 
     pub fn stop_side(&mut self, thread: &str) {
-        let thread = thread.to_owned();
-        self.act(Action::Stop { thread });
+        let view = self.side_chat(thread).and_then(|chat| chat.view());
+        let run = view.and_then(doing::running).map(|run| run.id.clone());
+        self.press_stop(thread.to_owned(), run, None, |main, why| {
+            main.notify(Notice::error(why));
+        });
     }
 
     /// Stops one subagent: its run is told, and a thread of its own is stopped with it.
@@ -675,8 +688,10 @@ impl Main {
     /// The side chat that asks for this approval.
     pub(crate) fn side_asking(&self, request: &str) -> Option<String> {
         let asks = |thread: &&String| {
-            self.side_items(thread)
-                .any(|kind| matches!(kind, Kind::Approval(approval) if approval.request == request))
+            self.side_items(thread).any(|kind| {
+                matches!(kind, Kind::Approval(approval)
+                    if approval.request == request && approval.waiting.pending)
+            })
         };
         self.forks.side.chats.keys().find(asks).cloned()
     }
@@ -696,12 +711,20 @@ impl Main {
 
     /// The side chat that is shown in this pane, or would be with the panel open.
     pub(crate) fn side_shown(&self) -> Option<&str> {
-        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
-        self.workflow_beside_thread()
-            .or_else(|| match self.surface() {
-                Some(Surface::Side(thread)) => Some(thread.as_str()),
-                _ => None,
-            })
+        // A thread beside a workflow's run is read as a side chat is, in the pane with that page.
+        if self.tab_page() == Some(Page::Workflows) {
+            return self.workflow_beside_thread();
+        }
+        match self.surface() {
+            Some(Surface::Side(thread)) => Some(thread.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Whether some pane shows `thread` as a side chat.
+    pub(crate) fn shows_side(&self, thread: &str) -> bool {
+        self.of_all_panes(|main| main.side_shown() == Some(thread))
+            .contains(&true)
     }
 
     /// Follows the side chats that are shown, and makes their rows.
@@ -714,7 +737,7 @@ impl Main {
         let mut shown: Vec<_> = shown.into_iter().flatten().collect();
         // A thread beside a workflow's run is read as a side chat is, on a page over the panes.
         let beside = self.workflow_beside_thread().map(str::to_owned);
-        shown.extend(beside.map(|thread| (self.pane(), thread)));
+        shown.extend(self.page_pane(Page::Workflows).zip(beside));
         self.close_side_apps();
         let following = &mut self.forks.side.following;
         let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
@@ -783,9 +806,23 @@ impl Main {
             let asking = HashSet::new();
             let mut rows = rows_folded(view, &self.open, asks, &asking, Calls::All, folds);
             meta_last(&mut rows, view);
+            self.count_from_key(view, &mut rows);
             rows
         });
         rows.extend(self.sent_rows(thread));
+        // There is no pill here: the line under the message says that it works, from the key on.
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let says = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
+        if let Some(since) = self.begins_since(thread).filter(|_| connected && !says) {
+            rows.push(Row::Working {
+                preview: None,
+                since: Some(since),
+                paused: None,
+                compacting: false,
+                warnings: Vec::new(),
+                history: None,
+            });
+        }
         let state = &mut self.forks.side;
         if let Some(chat) = state.chats.get_mut(thread) {
             chat.rows = rows;

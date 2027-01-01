@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """Lowers the numbers of what the app still makes by hand to what the sources have now.
 
-  native/scripts/by-hand [file ...]   corners, badges, keys, words, colours, dialogs and choices of one
-                                      (crates/app/tests/it/by_hand.txt), and then every list that
-                                      has a script of its own (buttons-by-hand ...)
+  native/scripts/by-hand [file ...]   lowers them in crates/app/tests/it/: buttons_by_hand.txt,
+                                      menus_by_hand.txt, and by_hand.txt with all the rest
   native/scripts/by-hand --all        prints what every file has, and changes nothing
+  native/scripts/by-hand --sum        prints how many of each the lists have, and in how many files
 
-In a pull request name the files you changed: the lines of others stay as they are, and do not
-conflict. Counts as tests/it/by_hand.rs does. Never raises a number and adds no line: that is done
+In a pull request name the files you changed: the numbers of others stay as they are. A list has the
+name of each file, and under it its numbers. The name stays when none is left, so that there is always
+a line between two files which neither changes, and git puts two changes together by itself.
+
+Behind a number may stand why what is left stays: that is written by hand, and kept.
+
+Counts as tests/it/by_hand.rs and parts_only.rs do. Never raises a number and adds none: that is done
 by hand, with a reason.
 """
 
-import re, subprocess, sys
+import re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent / "crates/app"
-LIST = APP / "tests/it/by_hand.txt"
 
 
 def typed(number):
@@ -40,6 +44,9 @@ def choices(text):
             + after(text, '.role("button")', stays))
 
 
+ROLES = ["menu", "listbox", "menuitem", "menuitemradio", "menuitemcheckbox", "option"]
+FORMS = ['.role("{}")', '.surface("{}")', '{{"{}"}}', '=>"{}"', ',at,"{}")']
+
 KINDS = {
     "corner": corners,
     "badge": lambda text: text.count(".radius(values::BADGE)"),
@@ -49,14 +56,38 @@ KINDS = {
         re.findall(r'"#(?=[0-9a-fA-F]{6})|Color::(?:BLACK|WHITE)\.alpha\((?=[0-9])', text)),
     "dialog": lambda text: len(re.findall(r'\.role\("(?:alert)?dialog"\)|\{"(?:alert)?dialog"\}', text)),
     "choice": choices,
+    "small": lambda text: text.count("Size::Micro"),
+    "button": lambda text: text.count('.role("button")') + text.count('{"button"}'),
+    "menu": lambda text: sum(text.count(form.format(role)) for form in FORMS for role in ROLES),
 }
+LISTS = ["by_hand", "buttons_by_hand", "menus_by_hand"]
 
 
 def count(kind, name):
     file = APP / "src" / name
-    if not file.exists() or name.endswith("_scenes.rs") or (kind, name) == ("colour", "look.rs"):
+    # The scenes are invented data, and the colours are made in look.rs.
+    if kind not in ("button", "menu") and name.endswith("_scenes.rs") or (kind, name) == ("colour", "look.rs"):
         return 0
     return KINDS[kind]("".join(file.read_text().split()))
+
+
+# Why what is left of a kind in a file stays, where its line says so.
+whys = {}
+
+
+def listed(list):
+    """The numbers of each file, by its name. What is there twice, after both sides of a conflict were taken,
+    is one, with the higher number."""
+    files = {}
+    for line in list.read_text().splitlines():
+        if line.startswith("  "):
+            kind, most, *why = line.split(maxsplit=2)
+            has[kind] = max(int(most), has.get(kind, 0))
+            whys[file, kind] = why or whys.get((file, kind), [])
+        else:
+            file = line
+            has = files.setdefault(file, {})
+    return files
 
 
 if sys.argv[1:] == ["--all"]:
@@ -67,13 +98,22 @@ if sys.argv[1:] == ["--all"]:
                 print(kind, name, now)
     sys.exit()
 
+lists = {APP / f"tests/it/{name}.txt": listed(APP / f"tests/it/{name}.txt") for name in LISTS}
+if sys.argv[1:] == ["--sum"]:
+    for kind in KINDS:
+        all_of = [has[kind] for files in lists.values() for has in files.values() if kind in has]
+        print(f"{kind}: {sum(all_of)} in {len(all_of)} files")
+    sys.exit()
+
 only = {name.split("crates/app/src/")[-1] for name in sys.argv[1:]}
-lines = []
-for line in LIST.read_text().splitlines():
-    kind, name, most = line.split(" ")
-    now = min(int(most), count(kind, name)) if not only or name in only else int(most)
-    if now:
-        lines.append(f"{kind} {name} {now}\n")
-LIST.write_text("".join(lines))
-for other in sorted(HERE.glob("*-by-hand")):
-    subprocess.run([other, *sys.argv[1:]], check=True)
+for list, files in lists.items():
+    lines = []
+    for name, has in files.items():
+        if not (APP / "src" / name).exists() and (not only or name in only):
+            continue
+        lines.append(f"{name}\n")
+        for kind, most in has.items():
+            now = min(most, count(kind, name)) if not only or name in only else most
+            if now:
+                lines.append(" ".join([f"  {kind} {now}", *whys[name, kind]]) + "\n")
+    list.write_text("".join(lines))

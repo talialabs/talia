@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::find::fold;
 use crate::handoff::Handoff;
+use crate::own_words;
 use crate::shell::{Section, ThreadRow};
 use crate::shortcuts::Rule;
 use crate::shortcuts::page::{menu_keys, parse_keys, shown};
@@ -72,7 +73,9 @@ impl Facts {
             Some(Retitled {
                 request: last["requestId"].as_str()?.to_owned(),
                 status: last["status"].as_str()?.to_owned(),
-                message: last["message"].as_str().map(str::to_owned),
+                message: last["message"]
+                    .as_str()
+                    .map(|text| own_words::said(text).into_owned()),
             })
         });
         let refolds = lineage.relationship_to_parent.as_deref() != Some("subagent")

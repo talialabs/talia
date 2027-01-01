@@ -1,6 +1,7 @@
 //! Browsing a project: its tree, going to a file, searching in all files.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use rune::clipboard;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, QuitKeyEvent, Runtime};
@@ -8,7 +9,9 @@ use serde_json::{Value, json};
 use talia_native::app::conversation::Opened;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
+use talia_native::web_engine::scripted::Scripted;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::attached::{File, Source};
 use talia_native_client::{Action, Event, Store};
 use talia_native_parts::values::TIP_WAIT;
 use talia_native_testing::{Home, Server};
@@ -162,7 +165,7 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     assert_eq!(beside::tabs(&runtime), ["file:src/lamp.rs"]);
     // The side panel is wide enough for both: the tree stays beside the file.
     assert!(runtime.find("src/lamp.rs").is_some());
-    assert!(runtime.find("file-back").is_none());
+    assert!(runtime.find("file-preview").is_some());
 }
 
 #[test]
@@ -305,6 +308,87 @@ fn command_shift_f_searches_the_contents_and_opens_at_the_line() {
     assert!(runtime.find("content-search").is_none());
     assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
     assert_eq!(main_of(&runtime).opened_line("src/lamp.rs"), Some(7));
+}
+
+/// What the search in all files finds, a line of each of these numbers.
+fn found_at(runtime: &mut Runtime<App>, numbers: &[u32]) {
+    let line = |number: &u32| {
+        json!({"path": "src/lamp.rs", "lineNumber": number, "lineContent": "let lamp = Lamp;",
+            "matchRanges": [{"start": 4, "end": 8}]})
+    };
+    let lines: Vec<_> = numbers.iter().map(line).collect();
+    answer(
+        runtime,
+        "projects.searchContents",
+        json!({"truncated": false, "matches": lines}),
+    );
+}
+
+/// The row with the mark is the one the pointer moved to, and not one that came up under it.
+#[test]
+fn a_list_that_comes_up_under_a_resting_pointer_leaves_the_mark_of_the_search() {
+    let mut runtime = timed("project-files");
+    command(&mut runtime, 'f', true);
+    let (x, y) = runtime.find("results").expect("the list");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    enter_slowly(&mut runtime, "lamp");
+    wait(&mut runtime);
+    let numbers: Vec<u32> = (1..40).collect();
+    found_at(&mut runtime, &numbers);
+    let marked = |runtime: &Runtime<App>| {
+        let search = main_of(runtime).content_search();
+        search.expect("the search").selected
+    };
+    assert_eq!(marked(&runtime), 0);
+    let under = { runtime.elements().into_iter() }
+        .filter_map(|one| Some((one.key?.strip_prefix("hit-")?.parse().ok()?, one.rect)))
+        .find(|(_, [_, top, _, high]): &(usize, [f32; 4])| (*top..top + high).contains(&y));
+    let (under, _) = under.expect("a row under the pointer");
+    assert_ne!(
+        under, 0,
+        "the first row is there, which has the mark anyway"
+    );
+    runtime.pointer_move(x + 2.0, y);
+    settle(&mut runtime);
+    assert_eq!(marked(&runtime), under);
+}
+
+/// The column is as wide as in the web app, and wider for a number that has no room in it.
+#[test]
+fn the_number_of_a_line_has_room_however_long_it_is() {
+    for (last, wide) in [(9, 40.0), (12_345, 40.0), (123_456, 0.0), (12_345_678, 0.0)] {
+        let mut runtime = timed("project-files");
+        command(&mut runtime, 'f', true);
+        enter_slowly(&mut runtime, "lamp");
+        wait(&mut runtime);
+        found_at(&mut runtime, &[7, last]);
+        let all = runtime.elements();
+        let written = |words: &str| {
+            let one = all.iter().find(|one| one.text.as_deref() == Some(words));
+            one.unwrap_or_else(|| panic!("no {words}"))
+        };
+        let (short, long) = (written("7").rect, written(&last.to_string()));
+        let row = all.iter().find(|one| one.key.as_deref() == Some("hit-1"));
+        let left = row.expect("its row").rect[0];
+        let needs = long.text_size.expect("its size")[0];
+        assert!(
+            long.rect[2] >= needs - 0.5,
+            "{last}: {:?} {needs}",
+            long.rect
+        );
+        assert!(long.rect[0] >= left, "{last}: {:?} {left}", long.rect);
+        let end = |rect: [f32; 4]| rect[0] + rect[2];
+        assert!(
+            (end(short) - end(long.rect)).abs() < 0.6,
+            "{last}: one column"
+        );
+        let column = end(long.rect) - left;
+        assert!(
+            wide == 0.0 || (column - wide - 8.0).abs() < 0.6,
+            "{last}: {column}"
+        );
+    }
 }
 
 /// "Aa", "ab|" and ".*" do not say by themselves what they do.
@@ -497,18 +581,23 @@ fn reading() -> Runtime<App> {
 
 /// The same; a file that may be written is in the editor.
 fn reading_of(read_only: bool) -> Runtime<App> {
+    let contents = "fn lamp() {\n    let Lamp = lamps;\n}\n";
+    reading_text("src/lamp.rs", contents, read_only)
+}
+
+fn reading_text(path: &str, contents: &str, read_only: bool) -> Runtime<App> {
     let mut runtime = timed("project-files");
     runtime.update(|app, _| {
         app.main_mut()
             .expect("the main screen")
-            .open_project_file("src/lamp.rs", None, true);
+            .open_project_file(path, None, true);
     });
     settle(&mut runtime);
     answer(
         &mut runtime,
         "projects.readFile",
         json!({
-            "contents": "fn lamp() {\n    let Lamp = lamps;\n}\n",
+            "contents": contents,
             "truncated": false,
             "readOnly": read_only,
         }),
@@ -822,4 +911,312 @@ fn the_tree_stands_beside_the_file_and_is_made_wider() {
     assert!((rect(&runtime, "file-explorer-pane")[2] - 160.0).abs() < 1.0);
     press(&mut runtime, Key::Left);
     assert!((rect(&runtime, "file-explorer-pane")[2] - 176.0).abs() < 1.0);
+}
+
+/// Where the element with this key is drawn, if it is there and stays.
+fn place_of(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| !one.exiting && one.key.as_deref() == Some(key))
+        .map(|one| one.rect)
+}
+
+/// The edge between the conversation and the file is dragged to the right, `steps` of 10 points, and
+/// to the left where that is less than none. `look` sees each.
+pub(crate) fn narrow_by(
+    runtime: &mut Runtime<App>,
+    steps: i16,
+    mut look: impl FnMut(&Runtime<App>),
+) {
+    let edge = main_of(runtime).pane_columns()[0].id.clone();
+    let face = format!("edge:{edge}/face");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&face));
+    let [x, y, w, h] = found.expect("an edge").rect;
+    let (mut x, y) = (x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    for _ in 0..steps.abs() {
+        x += 10.0 * f32::from(steps.signum());
+        runtime.pointer_move(x, y);
+        settle(runtime);
+        look(runtime);
+    }
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+/// The same until there is no room for the tree beside the file any more: after how many steps.
+pub(crate) fn narrow_to_one(runtime: &mut Runtime<App>) -> i16 {
+    let beside = |runtime: &Runtime<App>| place_of(runtime, "file-explorer-pane").is_some();
+    assert!(beside(runtime), "both have room at first");
+    for steps in 1..=60 {
+        narrow_by(runtime, 1, |_| ());
+        if !beside(runtime) {
+            return steps;
+        }
+    }
+    panic!("the tree stays beside the file");
+}
+
+/// The panel is dragged over the width from which both have room: the file never gets less than
+/// its least, and the button of the tree stays where it is.
+#[test]
+fn the_tree_gives_way_to_the_file_in_a_narrow_panel_and_comes_back() {
+    let mut runtime = reading();
+    let button = |runtime: &Runtime<App>| place_of(runtime, "file-explorer").expect("the button");
+    let start = button(&runtime);
+    let both = place_of(&runtime, "file-explorer-pane").expect("the tree beside");
+    let mut beside = Vec::new();
+    let mut look = |runtime: &Runtime<App>| {
+        let file = place_of(runtime, "file-preview").expect("the file");
+        assert!(file[2] >= 255.0, "{file:?}");
+        let tree = place_of(runtime, "file-explorer-pane");
+        assert!(tree.is_none_or(|tree| tree[2] >= 159.0), "{tree:?}");
+        let now = button(runtime);
+        assert!((now[0] - start[0]).abs() < 1.0, "{now:?} {start:?}");
+        beside.push(tree.is_some());
+    };
+    narrow_by(&mut runtime, 11, &mut look);
+    narrow_by(&mut runtime, -11, &mut look);
+    let turns = beside.windows(2).filter(|two| two[0] != two[1]).count();
+    assert_eq!((beside[0], turns), (true, 2), "{beside:?}");
+    let now = place_of(&runtime, "file-explorer-pane").expect("the tree beside");
+    assert!((now[2] - both[2]).abs() < 1.0, "{now:?} {both:?}");
+}
+
+/// One button shows the tree and the file again, by the mouse and by the keyboard, and what was
+/// chosen for a wide panel is not touched by it.
+#[test]
+fn in_a_narrow_panel_the_tree_opens_instead_of_the_file() {
+    let mut runtime = reading();
+    let is_tree = |runtime: &Runtime<App>| {
+        // The file stays there without room while the tree is in its place.
+        let [tree, file] = ["files-head", "file-preview"]
+            .map(|key| place_of(runtime, key).is_some_and(|[_, _, wide, _]| wide > 0.0));
+        assert_ne!(tree, file, "one of them");
+        tree
+    };
+    // Hidden while there is room for it.
+    click(&mut runtime, "file-explorer");
+    assert!(!is_tree(&runtime));
+    narrow_by(&mut runtime, 11, |_| ());
+    assert!(!is_tree(&runtime));
+    assert!(shows(&runtime, "Show file explorer"));
+
+    let before = place_of(&runtime, "file-explorer");
+    click(&mut runtime, "file-explorer");
+    assert!(is_tree(&runtime));
+    assert!(shows(&runtime, "Hide file explorer"));
+    assert_eq!(place_of(&runtime, "file-explorer"), before);
+    click(&mut runtime, "file-explorer");
+    assert!(!is_tree(&runtime));
+
+    runtime.update(|_, tx| tx.focus("file-explorer", true));
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter);
+    assert!(is_tree(&runtime));
+    press(&mut runtime, Key::Enter);
+    assert!(!is_tree(&runtime), "the button keeps the keyboard");
+
+    // The row of the file leads back to it too.
+    press(&mut runtime, Key::Enter);
+    assert!(is_tree(&runtime));
+    click(&mut runtime, "src/lamp.rs");
+    assert!(!is_tree(&runtime));
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
+
+    // It is still hidden where there is room, and shown there again it stays so.
+    click(&mut runtime, "file-explorer");
+    assert!(is_tree(&runtime));
+    narrow_by(&mut runtime, -11, |_| ());
+    assert!(!is_tree(&runtime));
+    click(&mut runtime, "file-explorer");
+    assert!(place_of(&runtime, "file-explorer-pane").is_some());
+    narrow_by(&mut runtime, 11, |_| ());
+    assert!(!is_tree(&runtime));
+    narrow_by(&mut runtime, -11, |_| ());
+    assert!(place_of(&runtime, "file-explorer-pane").is_some());
+}
+
+/// Something in 200 lines, for each of which `line` is asked.
+/// A web page that the system's engine runs, behind the tree: by the button, and because the panel was
+/// made narrow.
+#[test]
+fn a_web_page_is_quiet_while_the_tree_is_in_its_place() {
+    let mut runtime = timed("file-page");
+    let engine = Scripted::default();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_web_engine(Some(Rc::new(engine.clone())), None);
+        main.draw_file_page_again();
+    });
+    settle(&mut runtime);
+    let address = json!({"relativeUrl": "/api/assets/made-up/index.html"});
+    answer(&mut runtime, "assets.createUrl", address);
+    let all = actions(&runtime);
+    let number = { all.iter().rev() }
+        .find_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Shown { .. },
+                ..
+            } => Some(*number),
+            _ => None,
+        })
+        .expect("the page is got for the engine");
+    let bytes = json!({"address": "http://127.0.0.1:1/a/index.html", "size": 1}).to_string();
+    let file = Ok(File {
+        bytes: bytes.into_bytes().into(),
+        decoded: None,
+    });
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    let page = engine.0.borrow().last().cloned().expect("it runs");
+    let quiet = || page.is_quiet.get();
+
+    let steps = narrow_to_one(&mut runtime);
+    assert!(!quiet(), "the page is what is shown");
+    click(&mut runtime, "file-explorer");
+    assert!(quiet());
+    click(&mut runtime, "file-explorer");
+    assert!(!quiet());
+    click(&mut runtime, "file-explorer");
+    assert!(quiet());
+    narrow_by(&mut runtime, -steps, |_| ());
+    assert!(!quiet(), "the tree is beside it");
+    narrow_by(&mut runtime, steps, |_| ());
+    assert!(quiet(), "without a press");
+    click(&mut runtime, "file-explorer");
+    assert!(!quiet());
+    assert_eq!(engine.0.borrow().len(), 1, "the same page all the time");
+}
+
+fn long(line: impl Fn(u8) -> String) -> String {
+    (1..=200).map(line).collect()
+}
+
+/// How high the twentieth line of [`long`] stands; in the editor all of them are one text.
+fn twentieth(runtime: &Runtime<App>) -> f32 {
+    let mut all = runtime.elements().into_iter();
+    let found = all.find(|one| {
+        let text = one.text.as_deref().unwrap_or_default();
+        !one.exiting && one.rect[2] > 0.0 && text.contains("lamp_20")
+    });
+    found.expect("the line").rect[1]
+}
+
+fn scroll_file(runtime: &mut Runtime<App>) {
+    let top = twentieth(runtime);
+    let [x, y, wide, high] = place_of(runtime, "file-preview").expect("the file");
+    runtime.wheel(x + wide / 2.0, y + high / 2.0, -200.0);
+    settle(runtime);
+    let now = twentieth(runtime);
+    assert!(top - now > 100.0, "{top} {now}");
+}
+
+/// The tree in the place of a file takes nothing from it: the same lines are seen afterwards, and of
+/// its path the end, which has less room again.
+#[test]
+fn a_file_is_where_it_was_after_the_tree_in_its_place() {
+    let code = || long(|number| format!("fn lamp_{number}() {{}}\n"));
+    let words = long(|number| format!("lamp_{number}\n\n"));
+    let table = long(|number| format!("lamp_{number},{number}\n"));
+    let name = "the_lamp_at_the_end_of_the_long_quay_of_the_harbour";
+    let all = [
+        ("rs", code(), true),
+        ("rs", code(), false),
+        ("md", words.clone(), true),
+        ("md", words, false),
+        ("csv", format!("name,number\n{table}"), true),
+    ];
+    let ends = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let end = all.find(|one| {
+            let key = one.key.as_deref().unwrap_or_default();
+            key.starts_with("file-steps-end:")
+        });
+        let [x, _, wide, _] = end.expect("the end of the path").rect;
+        let [left, _, room, _] = place_of(runtime, "file-steps").expect("the path");
+        assert!(
+            x >= left && x + wide <= left + room + 0.5,
+            "{x} {left} {room}"
+        );
+    };
+    for (kind, contents, read_only) in all {
+        let path = format!("src/{name}.{kind}");
+        let mut runtime = reading_text(&path, &contents, read_only);
+        if kind != "rs" {
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("the main screen");
+                main.set_rendered(&path, true);
+            });
+            settle(&mut runtime);
+        }
+        narrow_by(&mut runtime, 11, |_| ());
+        ends(&runtime);
+        scroll_file(&mut runtime);
+        let before = twentieth(&runtime);
+        runtime.update(|_, tx| tx.focus("file-explorer", true));
+        settle(&mut runtime);
+        for _ in 0..2 {
+            press(&mut runtime, Key::Enter);
+            assert!(place_of(&runtime, "files-head").is_some(), "{kind}");
+            press(&mut runtime, Key::Enter);
+            assert!(place_of(&runtime, "files-head").is_none(), "{kind}");
+            let after = twentieth(&runtime);
+            assert!((after - before).abs() < 1.0, "{kind}: {before} {after}");
+            ends(&runtime);
+        }
+    }
+}
+
+/// Another file that is chosen in that tree, which is read anew, begins at its top; and so does one
+/// whose tab is gone to while the tree is shown, which is here already.
+#[test]
+fn another_file_from_the_tree_in_its_place_begins_at_its_top() {
+    let contents = long(|number| format!("fn lamp_{number}() {{}}\n"));
+    let mut runtime = reading_text("src/lamp.rs", &contents, true);
+    narrow_by(&mut runtime, 11, |_| ());
+    let top = twentieth(&runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_project_file("src/quay.rs", None, false);
+    });
+    settle(&mut runtime);
+    let value = json!({"contents": contents, "truncated": false, "readOnly": true});
+    answer(&mut runtime, "projects.readFile", value.clone());
+    scroll_file(&mut runtime);
+    click(&mut runtime, "file-explorer");
+    click(&mut runtime, "src/lamp.rs");
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
+    answer(&mut runtime, "projects.readFile", value);
+    let now = twentieth(&runtime);
+    assert!((now - top).abs() < 1.0, "{top} {now}");
+
+    scroll_file(&mut runtime);
+    click(&mut runtime, "file-explorer");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("src/quay.rs".to_owned()));
+    });
+    settle(&mut runtime);
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/quay.rs"));
+    let now = twentieth(&runtime);
+    assert!((now - top).abs() < 1.0, "{top} {now}");
+}
+
+/// "Find" goes to a match that is not in sight, in the editor too.
+#[test]
+fn a_match_far_down_in_the_editor_is_scrolled_to() {
+    let contents = long(|number| format!("fn lamp_{number}() {{}}\n"));
+    let mut runtime = reading_text("src/lamp.rs", &contents, false);
+    let top = twentieth(&runtime);
+    command(&mut runtime, 'f', false);
+    enter_slowly(&mut runtime, "lamp_180");
+    assert!(shows(&runtime, "1 of 1"), "{:?}", labels(&runtime));
+    let now = twentieth(&runtime);
+    assert!(top - now > 1000.0, "{top} {now}");
 }

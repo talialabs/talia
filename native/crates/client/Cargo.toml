@@ -71,10 +71,14 @@ rune-dbus.workspace = true
 security-framework.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["signal", "test-util"] }
 talia-native-client = { path = ".", features = ["testing"] }
 rcgen.workspace = true
 talia-native-testing = { path = "../testing" }
 talia-native-contract = { path = "../contract" }
 talia-contracts-rpc.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+# A signal for one thread, as a process that ends sends it.
+nix = { workspace = true, features = ["pthread", "signal"] }

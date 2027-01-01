@@ -216,9 +216,10 @@ fn the_feature_announces_what_it_takes_and_decides() {
 /// is as it answers.
 #[tokio::test]
 async fn a_retry_is_recorded_on_the_message_and_its_card() {
+    const FIRST: &str = "run:thread:thread%3Amessage:ordinal:1";
     for (name, cards) in [("second", 2), ("queue", 1), ("steer-explicit", 2)] {
         let plain = payloads(&answer(name)).await;
-        let retried = with(name, json!({ "retryOfRunId": "run:before" }));
+        let retried = with(name, json!({ "retryOfRunId": FIRST }));
         let mut retried = payloads(&retried).await;
         let mut marked = 0;
         for (kind, payload) in &mut retried {
@@ -226,12 +227,24 @@ async fn a_retry_is_recorded_on_the_message_and_its_card() {
             let removed = payload.as_object_mut().unwrap().remove("retryOfRunId");
             assert_eq!(removed.is_some(), of_the_user, "{name}: {kind}");
             if let Some(run) = removed {
-                assert_eq!(run, "run:before", "{name}: {kind}");
+                assert_eq!(run, FIRST, "{name}: {kind}");
                 marked += 1;
             }
         }
         assert_eq!(marked, cards, "{name}");
         assert_eq!(retried, plain, "{name}");
+    }
+}
+
+/// A client hides a message that tries a run again. One that names a run this
+/// thread does not have would be hidden with nothing in its place.
+#[tokio::test]
+async fn a_retry_of_a_run_of_another_thread_is_a_plain_message() {
+    let elsewhere = json!({ "retryOfRunId": "run:thread:thread%3Aother:ordinal:1" });
+    for name in ["second", "queue", "steer-explicit"] {
+        let plain = payloads(&answer(name)).await;
+        let sent = payloads(&with(name, elsewhere.clone())).await;
+        assert_eq!(sent, plain, "{name}");
     }
 }
 

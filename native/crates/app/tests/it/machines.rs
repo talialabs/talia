@@ -20,6 +20,7 @@ use talia_native_testing::{Home, Server};
 use crate::attached_words::told;
 use crate::server::{now, until};
 use crate::settings_chat::{hold_pictures, wait_for_pictures};
+use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
 use crate::{FRAME, enter, scene, settle};
@@ -96,11 +97,20 @@ pub(crate) fn open_unopened(runtime: &mut Runtime<App>, id: &str) {
     settle(runtime);
 }
 
-/// "Remove…" of the settings, answered with yes, and out of them again.
+/// A line of the "…" of a machine's row, by its key: "machine-rename:…" or "machine-remove:…".
+pub(crate) fn in_row_menu(runtime: &mut Runtime<App>, line: &str) {
+    let (_, id) = line.split_once(':').expect("whose it is");
+    runtime.click(&format!("machine-more:{id}"));
+    settle(runtime);
+    runtime.click(line);
+    settle(runtime);
+}
+
+/// "Remove" in the menu of a row of the settings, answered with yes, and out of them again.
 pub(crate) fn forget(runtime: &mut Runtime<App>, id: &str) {
     environments(runtime);
-    runtime.click(&format!("machine-remove:{id}"));
-    settle(runtime);
+    in_row_menu(runtime, &format!("machine-remove:{id}"));
+    wait_out_a_double_click(runtime);
     runtime.click("remove-confirm");
     if let Some(main) = runtime.state.main_mut() {
         main.close_settings();
@@ -194,11 +204,13 @@ fn two_servers_are_switched_between_and_removed() {
 
     // It is forgotten only after the question.
     environments(&mut runtime);
-    runtime.click(&format!("machine-remove:{id_b}"));
+    in_row_menu(&mut runtime, &format!("machine-remove:{id_b}"));
+    settle(&mut runtime);
     runtime.click("remove-cancel");
+    settle(&mut runtime);
     assert_eq!(store.machines().len(), 2);
     forget(&mut runtime, &id_b);
-    assert_eq!(store.machines().len(), 1);
+    until(&mut runtime, "it is gone", |_| store.machines().len() == 1);
     assert!(runtime.state.machines.parked(&id_b).is_none());
     assert_eq!(open(&runtime), Some("one"));
 
@@ -206,7 +218,7 @@ fn two_servers_are_switched_between_and_removed() {
     forget(&mut runtime, &id_a);
     assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
     assert!(runtime.find("cancel-pairing").is_none());
-    assert_eq!(store.load(), None);
+    until(&mut runtime, "none is saved", |_| store.load().is_none());
     drop(runtime);
     tokio.block_on(a.kill());
 }
@@ -367,7 +379,7 @@ fn a_late_answer_does_not_bring_a_removed_server_back() {
     settle(&mut runtime);
     runtime.click("cancel-pairing");
     forget(&mut runtime, &id_b);
-    assert_eq!(store.machines().len(), 1);
+    until(&mut runtime, "it is gone", |_| store.machines().len() == 1);
     assert_eq!(runtime.state.machines.asking(), 1);
     b.go_on();
     until(&mut runtime, "the late answer", |runtime| {
@@ -403,7 +415,7 @@ fn the_warning_of_a_filled_link_says_where_connect_goes() {
 fn the_question_about_forgetting_a_server_says_where_it_is() {
     let mut runtime = scene("environments");
     environments(&mut runtime);
-    runtime.click("machine-remove:laptop");
+    in_row_menu(&mut runtime, "machine-remove:laptop");
     settle(&mut runtime);
     let says_where = runtime.elements().iter().any(|one| {
         one.path.contains("remove-question") && { one.accessible_name.as_deref() }
@@ -584,7 +596,11 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
         read();
         runtime.click(answer);
     }
-    let now = store.load().expect("a session").origin;
+    let origin = || store.load().expect("a session").origin;
+    until(&mut runtime, "the new address is saved", |_| {
+        origin() != was
+    });
+    let now = origin();
     assert!(now.starts_with("http://localhost:"), "{now}");
     assert_eq!(store.machines().len(), 1);
     until(&mut runtime, "the server at its new address", |runtime| {
@@ -1347,9 +1363,9 @@ fn an_environment_is_renamed_and_the_app_says_the_new_name() {
     assert_eq!(main_of(&runtime).environment, "Workshop two");
     environments(&mut runtime);
     let elements = runtime.elements();
-    let row = (elements.iter()).find(|one| one.path.ends_with("machine-rename:workshop"));
+    let row = (elements.iter()).find(|one| one.path.ends_with("machine-more:workshop"));
     let label = row.and_then(|one| one.label.clone());
-    assert_eq!(label.as_deref(), Some("Rename Workshop two…"));
+    assert_eq!(label.as_deref(), Some("More actions for Workshop two"));
 }
 
 #[test]
@@ -1395,13 +1411,13 @@ fn a_refused_name_stays_in_the_dialog_and_cancel_closes_it() {
 fn a_server_that_takes_no_name_and_one_not_connected_say_why() {
     let mut runtime = scene("environments");
     environments(&mut runtime);
-    runtime.click("machine-rename:workshop");
+    in_row_menu(&mut runtime, "machine-rename:workshop");
     settle(&mut runtime);
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));
     runtime.click("rename-cancel");
     settle(&mut runtime);
-    runtime.click("machine-rename:laptop");
+    in_row_menu(&mut runtime, "machine-rename:laptop");
     settle(&mut runtime);
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));

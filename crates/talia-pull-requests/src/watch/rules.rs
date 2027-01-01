@@ -12,8 +12,8 @@ use talia_prims::{DateTimeUtc, js};
 /// conflict or push news resets it.
 pub(crate) const WAKE_LIMIT: u64 = 10;
 /// How long a head may go without any check before the agent is told none
-/// reported.
-pub(crate) const NO_CHECKS_MS: i64 = 15 * 60_000;
+/// reported, or without one its branch requires.
+pub(crate) const NO_CHECKS_MS: i64 = talia_kernel::MISSING_CHECK_MS;
 /// Stands in `checksAwaitedSince` once a head's thread was told that a required
 /// check never reported, and stays until a push starts anew. It is before 1970,
 /// which no wait begins at: a test's clock may stand at 0.

@@ -5,7 +5,9 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::values;
 
 use crate::app::usage::{Breakdown, ChartOf, Metric};
@@ -32,10 +34,8 @@ const WIDE: f32 = 860.0;
 pub(crate) const LIMITS: &str = "usage-limits";
 pub(crate) const SPEND: &str = "usage-spend";
 
-/// Below this width of the page the periods are a select, and below the second they have a line of
-/// their own with the button beside them.
+/// Below this width of the page the periods are a select.
 const SEGMENTED: f32 = 760.0;
-const ONE_LINE: f32 = 500.0;
 
 /// The page, by which it is told whether the keyboard is in it, and what it opens over the window.
 const PANE: &str = "usage";
@@ -146,47 +146,14 @@ pub(crate) fn away() -> El {
 }
 
 fn button(look: &Look, key: &str, words: &str) -> El {
-    row()
+    Button::new(words)
+        .variant(Variant::Outline)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .h(28.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .border(1.0, look.line)
-        .fill(look.raised)
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
 }
 
-/// The answer the page leans to.
-fn primary(look: &Look, key: &str, words: &str) -> El {
-    row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .h(28.0)
-        .px(12.0)
-        .center()
-        .radius(7.0)
-        .fill(look.title)
-        .child(text(words).font(SMALL_MEDIUM).color(look.raised))
-}
-
-fn tool(look: &Look, key: &str, sign: &'static Icon, name: &str) -> El {
-    el().key(key)
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .help(name)
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
+fn tool(sign: &'static Icon, name: &str) -> IconButton {
+    IconButton::new(sign, name).icon_size(14.0).help(name)
 }
 
 /// "All providers", and the list that says which of them the page counts.
@@ -202,24 +169,13 @@ fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         [one] => one.label().to_owned(),
         several => format!("{} providers", several.len()),
     };
-    let trigger = row()
-        .key("usage-providers-trigger")
-        .h(28.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .role("button")
-        .focusable(true)
-        .label(words.as_str())
-        .hover_fill(look.hover)
-        .child(
-            text(words.as_str())
-                .font(SMALL)
-                .color(look.muted)
-                .truncate(),
-        )
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+    let trigger = Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Sm)
+        .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key("usage-providers-trigger");
     let pick = |hidden: Vec<Provider>| {
         move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -281,11 +237,15 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
     } else {
         period_select(look, main, layer)
     };
-    let refresh = tool(look, "usage-refresh", &icons::RESET, "Refresh usage");
     // Off while the limits are read: a press would be lost, and a held credit waits for one. Not
     // while the sessions are counted, which may take minutes the first time.
-    let refresh = if main.usage.limits_refreshing() {
-        refresh.aria_disabled(true).opacity(0.4)
+    let reads = main.usage.limits_refreshing();
+    let refresh = tool(&icons::RESET, "Refresh usage")
+        .unavailable(reads)
+        .build(look.paint())
+        .key("usage-refresh");
+    let refresh = if reads {
+        refresh
     } else {
         refresh.on_press(|app: &mut App| {
             let now = app.time();
@@ -295,50 +255,58 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
             app.refresh_all_limits(now);
         })
     };
-    let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
+    let close = tool(&icons::CLOSE, "Close usage")
         .help("Close (Esc)")
+        .build(look.paint())
+        .key("close-usage")
         .press_on_return()
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.leave_usage();
             }
         });
-    let crumbs = row()
-        .key("usage-crumbs")
-        .gap(8.0)
-        .items_center()
-        .flex_wrap()
-        .min_w(0.0)
-        .child(text("Usage").role("heading").font(TITLE).color(look.text))
-        .child(text("/").font(SMALL).color(look.faint))
-        .child(crate::usage_many_view::filter(look, main, together, layer))
-        .child(text("/").font(SMALL).color(look.faint))
-        .child(filter(look, main, layer));
+    let part = |shown: El| {
+        row()
+            .min_w(0.0)
+            .gap(8.0)
+            .items_center()
+            .child(text("/").font(SMALL).color(look.faint))
+            .child(shown)
+    };
     let tools = row()
         .key("usage-tools")
-        .flex_wrap()
+        .grow(1.0)
         .justify_end()
         .items_center()
         .gap(8.0)
         .child(period)
         .child(refresh);
-    // The same tree at both widths: a control keeps its place when the window is dragged.
-    let left = col().key("usage-left").min_w(0.0).child(crumbs);
-    let said = if width >= ONE_LINE {
-        row().items_center().child(left.grow(1.0)).child(tools)
-    } else {
-        col().child(left).child(tools)
-    };
+    // The same tree at every width: a control keeps its place when the window is dragged. What has
+    // no room in the first line goes to the next, and the button that closes stays in the first.
+    let head = row()
+        .key("usage-head")
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .flex_wrap()
+        .gap(8.0)
+        .items_center()
+        .child(text("Usage").role("heading").font(TITLE).color(look.text))
+        .child(part(crate::usage_many_view::filter(
+            look, main, together, layer,
+        )))
+        .child(part(filter(look, main, layer)))
+        .child(tools);
     row()
         .key("usage-bar")
         .min_h(52.0)
         .w_full()
         .pr(12.0)
-        .py(8.0)
+        .py(12.0)
         .gap(8.0)
-        .items_center()
+        .items_start()
         .window_drag()
-        .child(said.key("usage-head").grow(1.0).min_w(0.0).gap(8.0))
+        .child(head)
         .child(close)
 }
 
@@ -389,19 +357,14 @@ fn period_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .iter()
         .find(|one| one.0 == days)
         .map_or("Period", |one| one.1);
-    let trigger = row()
+    let trigger = Button::new(said)
+        .variant(Variant::Ghost)
+        .size(Size::Sm)
+        .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(14.0)
+        .build(look.paint())
         .key("usage-period-trigger")
-        .h(28.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .role("button")
-        .focusable(true)
-        .label(format!("Usage period: {said}"))
-        .hover_fill(look.hover)
-        .child(text(said).font(SMALL).color(look.text))
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+        .label(format!("Usage period: {said}"));
     let mut menu = Menu::new("usage-period-menu")
         .label("Usage period")
         .trigger(trigger)
@@ -722,9 +685,16 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
     let drawn: Vec<(String, String)> = (asks.iter())
         .map(|(one, ask)| (one.id.clone(), ask.instance.clone()))
         .collect();
-    let answer = |one: El, allow: bool, off: bool| {
+    let answer = |key: &str, words: &str, allow: bool, off: bool| {
+        // The page leans to yes.
+        let variant = match allow {
+            true => Variant::Default,
+            false => Variant::Outline,
+        };
+        let one = Button::new(words).variant(variant).unavailable(off);
+        let one = one.build(look.paint()).key(key);
         if off {
-            one.aria_disabled(true).opacity(0.5)
+            one
         } else {
             let drawn = drawn.clone();
             one.on_press(move |app: &mut App| {
@@ -797,16 +767,8 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
                         ))
                         .gap(8.0)
                         .justify_end()
-                        .child(answer(
-                            button(look, "usage-deny", "Don't allow"),
-                            false,
-                            saving,
-                        ))
-                        .child(answer(
-                            primary(look, "usage-grant", "Allow"),
-                            true,
-                            saving || none,
-                        )),
+                        .child(answer("usage-deny", "Don't allow", false, saving))
+                        .child(answer("usage-grant", "Allow", true, saving || none)),
                 ),
         )
 }
@@ -850,12 +812,12 @@ pub(crate) fn access_setting(
             )
         };
         let instance = instance.to_owned();
-        row()
+        Link::new(said)
+            .name(label)
+            .tone(Tone::Muted)
+            .font(SMALL)
+            .build(look.paint())
             .key(format!("provider-usage-email-{instance}"))
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .child(text(said).font(SMALL).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_login_email(&instance);

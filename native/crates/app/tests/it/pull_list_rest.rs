@@ -184,6 +184,24 @@ fn a_drag_over_close_closes_every_row_it_passed_once_and_says_so_once() {
 }
 
 #[test]
+fn a_long_drag_over_close_counts_the_rows_it_passed() {
+    let mut runtime = scene("pulls-long");
+    runtime.update(|app, _| app.main_mut().expect("main").set_pull_speed(true));
+    settle(&mut runtime);
+    let groups = main_of(&runtime).pulls.groups();
+    let rows: Vec<u64> = groups[0]
+        .entries
+        .iter()
+        .take(9)
+        .map(|one| one.number)
+        .collect();
+    let height = |number| runtime.find(&row(number)).expect("a row").1;
+    let down = height(rows[8]) - height(rows[0]);
+    drag_close(&mut runtime, rows[0], (0.0, down));
+    assert_eq!(closed(&runtime), rows);
+}
+
+#[test]
 fn a_drag_that_leaves_the_list_closes_nothing() {
     let mut runtime = scene("pulls-quick");
     let (upper, _, apart) = neighbours(&runtime);

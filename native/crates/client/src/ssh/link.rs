@@ -153,29 +153,37 @@ fn askpass(folder: &Path, app: u32) -> Option<String> {
         r#"#!/bin/sh
 q={folder}/q.$$
 ssh=$PPID
-guard=
 # ssh reads the answer until nobody holds its pipe, and hands this script a second end of that
 # pipe under a number of its own: nothing started here may keep one.
 exec 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
-# Ended from outside: its guard does not outlive it.
-trap 'kill -9 $guard 2>/dev/null; rm -rf "$q"; exit 1' HUP INT TERM
+# No trap: ssh ends this script by a signal once a security key was touched, and waits for it. One
+# that comes just before `read` waits would be taken by the shell and its trap never run. So the
+# signal ends the shell itself, which then says nothing either, and the guard clears up.
 mkdir -m 700 "$q" || exit 1
 mkfifo -m 600 "$q/answer" || exit 1
 # Open for both before the question is seen, so the answer cannot be lost or waited for.
 exec 3<>"$q/answer" || exit 1
 printf '%s' "${{SSH_ASKPASS_PROMPT:-}}" >"$q/kind"
-printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
-# Nobody waits for the answer when the app or ssh has ended. Its number is only signalled while
-# it is still this guard's parent: it may be another program's later.
+# Nobody waits for the answer when the app or ssh has ended. The script's number is only signalled
+# while it is still this guard's parent: it may be another program's later. It starts before the
+# question is seen: whatever ends the script after that, the question goes too.
 (
   me=$(exec sh -c 'echo "$PPID"')
-  while kill -0 {app} 2>/dev/null && kill -0 "$ssh" 2>/dev/null; do sleep 1; done
+  while kill -0 {app} 2>/dev/null && kill -0 "$ssh" 2>/dev/null &&
+    kill -0 $$ 2>/dev/null; do sleep 1; done
   [ "$(ps -o ppid= -p "$me" | tr -d ' ')" = "$$" ] && kill $$
+  rm -rf "$q"
 ) >/dev/null 2>&1 3>&- &
 guard=$!
+printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
 IFS= read -r answer <&3 || answer=
-# A guard just started can lose any signal but this one.
-kill -9 "$guard" 2>/dev/null
+# A guard just started can lose any signal but this one. Until it has ended: one that had no
+# processor yet still holds the answer's pipe. Bash, which is a Mac's sh, writes "Killed" as soon as
+# it sees that end, in the wait or before it: so both are kept from ssh's own words, not each.
+{{
+  kill -9 "$guard"
+  wait "$guard"
+}} 2>/dev/null
 rm -rf "$q"
 printf '%s\n' "$answer"
 "#
@@ -292,14 +300,51 @@ pub struct Opening {
     since: Instant,
 }
 
-/// Whether the person's settings refuse a key that is not known, which asking would weaken.
-/// Where `ssh -G` fails or takes too long, the key is asked about. `None` when it was given up.
-fn strict(
+/// What the person's settings say of a machine, as far as the app goes by it.
+#[derive(Clone, Copy, Default)]
+struct Settings {
+    /// They refuse a key that is not known, which asking would weaken.
+    strict: bool,
+    /// Another program makes the connection, as where there is a machine on the way (`ProxyJump`).
+    by_proxy: bool,
+}
+
+impl Settings {
+    /// As `ssh -G` lists them.
+    fn of(said: &str) -> Self {
+        let mut settings = Self::default();
+        for line in said.lines() {
+            match line.trim().split_once(' ') {
+                Some(("stricthostkeychecking", "yes" | "true")) => settings.strict = true,
+                Some(("proxyjump" | "proxycommand", how)) if how != "none" => {
+                    settings.by_proxy = true;
+                }
+                _ => {}
+            }
+        }
+        settings
+    }
+
+    /// How long `ssh` waits for the connection and the other side's first line: upstream's time. No
+    /// question of its own counts, but behind a program, that includes the questions for the machine on
+    /// the way, and somebody needs time to answer them.
+    fn connect_timeout(self) -> &'static str {
+        if self.by_proxy {
+            "ConnectTimeout=20"
+        } else {
+            "ConnectTimeout=10"
+        }
+    }
+}
+
+/// Where `ssh -G` fails or takes too long, a key that is not known is asked about. `None` when it was
+/// given up.
+fn settings(
     options: &Options,
     target: &Target,
     folder: &Path,
     mut given_up: impl FnMut() -> bool,
-) -> Option<bool> {
+) -> Option<Settings> {
     let mut command = Command::new(&options.ssh);
     if let Some(config) = &options.config {
         command.arg("-F").arg(config);
@@ -310,16 +355,16 @@ fn strict(
     }
     command.arg("--").arg(target.destination());
     // Into a file: nothing waits on a pipe that something else may hold open.
-    let settings = folder.join("settings");
-    let Ok(out) = std::fs::File::create(&settings) else {
-        return Some(false);
+    let file = folder.join("settings");
+    let Ok(out) = std::fs::File::create(&file) else {
+        return Some(Settings::default());
     };
     command
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(Stdio::null());
     let Ok(mut child) = command.spawn() else {
-        return Some(false);
+        return Some(Settings::default());
     };
     let started = Instant::now();
     let longest = options.patience.min(Duration::from_secs(20));
@@ -327,23 +372,18 @@ fn strict(
         match child.try_wait() {
             Ok(None) => {}
             Ok(Some(_)) => break,
-            Err(_) => return Some(false),
+            Err(_) => return Some(Settings::default()),
         }
         let over = given_up();
         if over || started.elapsed() > longest {
             let _ = child.kill();
             let _ = child.wait();
-            return if over { None } else { Some(false) };
+            return (!over).then(Settings::default);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    let said = std::fs::read_to_string(&settings).unwrap_or_default();
-    Some(said.lines().any(|line| {
-        matches!(
-            line.trim(),
-            "stricthostkeychecking yes" | "stricthostkeychecking true"
-        )
-    }))
+    let said = std::fs::read_to_string(&file).unwrap_or_default();
+    Some(Settings::of(&said))
 }
 
 impl Opening {
@@ -375,7 +415,7 @@ impl Opening {
             .and_then(|mut file| file.write_all(words.as_bytes()))
             .map_err(failed)?;
 
-        let Some(strict) = strict(options, target, &folder.0, given_up) else {
+        let Some(settings) = settings(options, target, &folder.0, given_up) else {
             return Ok(None);
         };
         let mut command = Command::new(&options.ssh);
@@ -388,7 +428,7 @@ impl Opening {
             "BatchMode=no",
             // An unknown key is asked about, or refused where the person's settings say so;
             // never taken by itself.
-            if strict {
+            if settings.strict {
                 "StrictHostKeyChecking=yes"
             } else {
                 "StrictHostKeyChecking=ask"
@@ -397,7 +437,7 @@ impl Opening {
             "RemoteCommand=none",
             "RequestTTY=no",
             "PermitLocalCommand=no",
-            "ConnectTimeout=20",
+            settings.connect_timeout(),
             "ServerAliveInterval=15",
             "ServerAliveCountMax=3",
         ] {

@@ -57,6 +57,7 @@ impl Internet {
             NoAnswer::NoLookup => Endpoint::NoName(None),
             NoAnswer::NoCertificates
             | NoAnswer::Request
+            | NoAnswer::Exhausted(_)
             | NoAnswer::Unreachable(_)
             | NoAnswer::Stranger(_) => Endpoint::Failed,
         }

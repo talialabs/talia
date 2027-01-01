@@ -436,6 +436,13 @@ impl Keeper {
         }
     }
 
+    /// The run of the server that the thread's place in its log is of.
+    pub(crate) fn thread_is_of(&mut self, thread: &str, log: &str) {
+        if let Some(record) = self.record(thread) {
+            record.is_of(log);
+        }
+    }
+
     /// After those of one message: `settled` when no turn of it runs, which is when the web app
     /// writes a thread.
     pub(crate) fn thread_changed(&mut self, thread: &str, settled: bool) {

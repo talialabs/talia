@@ -3,17 +3,18 @@
 use std::rc::Rc;
 
 use rune::{Env, Key, KeyEvent, Runtime};
-use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::read_aloud_scenes::{self, Told, asked, recorded, timed, worded};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
-use talia_native_client::read_aloud::{Ask, Catalog, Heard, Provider};
+use talia_native_client::read_aloud::{Ask, Catalog, Heard, Provider, Settings};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::dictation::pick;
-use crate::settle;
+use crate::threads::say_to;
 use crate::window::{actions, main_of, toasted};
+use crate::{scene_folder, scene_with, settle};
 
 const ANSWER: &str = "It **works** now. See `src/lamp.rs:12`.";
 
@@ -214,7 +215,7 @@ fn a_hosted_voice_is_chosen_only_after_the_user_has_read_where_answers_go() {
     click(&mut runtime, "reader-cancel");
     assert!(runtime.find("reader-use").is_none());
     pick(&mut runtime, "reader", "xai");
-    click(&mut runtime, "reader-use");
+    say_to(&mut runtime, "reader-use");
     assert_eq!(
         main_of(&runtime).read_aloud_settings().provider,
         Provider::Xai
@@ -426,6 +427,81 @@ fn the_models_are_searched_by_id_too() {
     assert!(runtime.find("reader-model-option-grok-tts").is_some());
 }
 
+/// The name and the id are asked each by itself, as in the web app.
+#[test]
+fn what_is_typed_is_in_the_name_or_in_the_id_of_a_model_and_not_across_them() {
+    let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "search-apart");
+    read_aloud_scenes::settings(&mut runtime.state, false);
+    settle(&mut runtime);
+    for (typed, finds) in [("grok-", true), ("tts g", false)] {
+        runtime.update(|_, tx| tx.scroll_into_view("reader-model-trigger".to_owned()));
+        settle(&mut runtime);
+        click(&mut runtime, "reader-model-trigger");
+        for letter in typed.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        let found = runtime.find("reader-model-option-grok-tts").is_some();
+        assert_eq!(found, finds, "{typed}");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+    }
+}
+
+/// The voice is this device's, so every machine reads with it. What goes wrong is said of the machine
+/// whose page it is: the rows are made later than the page, and still are that one's.
+#[test]
+fn a_voice_chosen_on_the_page_of_a_second_machine_is_that_of_both() {
+    const TOWER: &str = "env-tower";
+    let folder = scene_folder();
+    let kept = folder.join("read-aloud.json");
+    let clock = || scenes::NOW;
+    let mut runtime = scene_with(folder, "settings-everywhere-threads", SIZE, clock);
+    let told = Rc::default();
+    let reads = |main: &mut Main| {
+        let settings = Settings {
+            provider: Provider::System,
+            ..Settings::default()
+        };
+        let speaker = read_aloud_scenes::speaker(&told);
+        main.read_aloud.set_up(Some(speaker), settings);
+    };
+    reads(runtime.state.main_mut().expect("the desk"));
+    reads(runtime.state.scripted_aside(TOWER).expect("the tower"));
+    runtime.update(|app, _| app.open_settings_of(TOWER, Page::Voice));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
+    let voices = |runtime: &mut Runtime<App>| {
+        let voice = |main: &Main| main.read_aloud_settings().voice.clone();
+        let here = voice(main_of(runtime));
+        let there = runtime.state.scripted_aside(TOWER).expect("the tower");
+        (here, voice(there))
+    };
+    let said = |runtime: &Runtime<App>| {
+        let said = main_of(runtime).notices_said().into_iter();
+        said.map(|(_, title, of)| (title, of)).collect::<Vec<_>>()
+    };
+    let choose = |runtime: &mut Runtime<App>, id: &str| {
+        runtime.update(|_, tx| tx.scroll_into_view("reader-voice-trigger".to_owned()));
+        settle(runtime);
+        pick(runtime, "reader-voice", id);
+    };
+    choose(&mut runtime, "bo");
+    assert_eq!(voices(&mut runtime), ("bo".to_owned(), "bo".to_owned()));
+    assert_eq!(said(&runtime), []);
+    // Nothing can be written over a folder.
+    std::fs::remove_file(&kept).expect("the kept choice");
+    std::fs::create_dir(&kept).expect("in the way");
+    choose(&mut runtime, "ada");
+    assert_eq!(voices(&mut runtime), ("ada".to_owned(), "ada".to_owned()));
+    let said = said(&runtime);
+    let [(title, of)] = &said[..] else {
+        panic!("one message: {said:?}");
+    };
+    assert!(title.starts_with("Read aloud choice not saved"), "{title}");
+    assert_eq!(of.as_deref(), Some("Tower"));
+}
+
 #[test]
 fn the_word_timing_model_is_downloaded_and_its_download_stopped() {
     let (mut runtime, _told) = ready(Provider::Xai, ANSWER, "timing");
@@ -496,7 +572,7 @@ fn the_word_timing_model_is_deleted_only_after_a_yes() {
     assert!(posted(&runtime).is_empty());
 
     click(&mut runtime, "reader-timing-delete");
-    click(&mut runtime, "reader-timing-remove");
+    say_to(&mut runtime, "reader-timing-remove");
     assert_eq!(
         posted(&runtime),
         ["/api/voice/synthesis/local/models/remove"]

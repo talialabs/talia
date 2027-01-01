@@ -12,14 +12,14 @@
 //! as a button's beside it, and as the web app's own wider one (`segmented-wide`).
 
 use rune::tok::TextStyle;
-use rune::{Align, Color, Cursor, El, Shadow, Spring, Tx, row, text};
+use rune::{Align, Color, Cursor, El, Icon, Shadow, Spring, Tx, icon, row, text};
 use rune_kit::{Acts, headless};
 
 use crate::Paint;
 use crate::values::{
     CHIP_GAP, CHIP_PAD, CONTROL_HIGH, DIMMED, HOVER, ITEM, RING, SEGMENT_DOWN, SEGMENT_GAP,
     SEGMENT_HIGH, SEGMENT_INK, SEGMENT_ON_DARK, SEGMENT_OVER, SEGMENT_OVER_DARK, SEGMENT_PAD,
-    SEGMENT_SOFT, SEGMENT_TRACK, SEGMENTS, TEXT_CONTROL, even,
+    SEGMENT_SIGN, SEGMENT_SOFT, SEGMENT_TRACK, SEGMENTS, SIGN, TEXT_CONTROL, TEXT_META, even,
 };
 
 /// A line of the words: no taller than what is left of a segment with a little room, so that only
@@ -34,6 +34,8 @@ pub(crate) const EDGE: f32 = 1.0;
 pub struct Choice {
     key: String,
     words: String,
+    sign: Option<&'static Icon>,
+    said: Option<String>,
     on: bool,
     help: Option<String>,
     disabled: bool,
@@ -50,6 +52,8 @@ struct Dress {
     shadow: Option<Shadow>,
     high: f32,
     pad: f32,
+    /// How large its words are.
+    size: f32,
 }
 
 impl Choice {
@@ -59,12 +63,29 @@ impl Choice {
         Self {
             key: key.into(),
             words: words.into(),
+            sign: None,
+            said: None,
             on,
             help: None,
             disabled: false,
             unavailable: false,
             acts: Acts::default(),
         }
+    }
+
+    /// Seen instead of the words, which are its name and its tooltip then.
+    #[must_use]
+    pub fn sign(mut self, sign: &'static Icon) -> Self {
+        self.help = Some(self.words.clone());
+        self.sign = Some(sign);
+        self
+    }
+
+    /// Its name for what reads the screen aloud, where the words that are seen say too little.
+    #[must_use]
+    pub fn label(mut self, name: impl Into<String>) -> Self {
+        self.said = Some(name.into());
+        self
     }
 
     /// The words of its tooltip, which are read aloud after its name.
@@ -106,26 +127,30 @@ impl Choice {
         let kit = paint.kit;
         let live = !(off || self.disabled || self.unavailable);
         let font = TextStyle {
-            size: kit.text_size(TEXT_CONTROL),
+            size: kit.text_size(dress.size),
             line_height: kit.text_size(LINE),
             ..kit.ty.ui_medium
         };
         let ink = if self.on { paint.words } else { paint.muted };
-        let mut words = text(self.words.as_str())
-            .font(font)
-            .color(ink)
-            .align(Align::Center)
-            .wrap()
-            .shrink();
+        let mut words = match self.sign {
+            Some(sign) => icon(sign, SIGN).color(ink),
+            None => text(self.words.as_str())
+                .font(font)
+                .color(ink)
+                .align(Align::Center)
+                .wrap()
+                .shrink(),
+        };
         if live && !self.on {
             words = words.group_color(paint.words);
         }
+        let pad = dress.pad - self.sign.map_or(0.0, |_| SEGMENT_SIGN);
         let ease = even(HOVER);
         let mut one = row()
             .key(self.key.as_str())
             .min_h(dress.high)
             .max_w_full()
-            .px(dress.pad)
+            .px(pad)
             .py((dress.high - LINE) / 2.0)
             .center()
             .radius(ITEM)
@@ -162,7 +187,9 @@ pub struct Segmented {
     all: Vec<Choice>,
     fill: bool,
     follows: bool,
+    autofocus: bool,
     disabled: bool,
+    snug: bool,
 }
 
 impl Segmented {
@@ -175,6 +202,8 @@ impl Segmented {
             all: Vec::new(),
             fill: false,
             follows: false,
+            snug: false,
+            autofocus: false,
             disabled: false,
         }
     }
@@ -203,6 +232,20 @@ impl Segmented {
     #[must_use]
     pub fn arrows_choose(mut self) -> Self {
         self.follows = true;
+        self
+    }
+
+    /// For a bar whose own words have little room: the same with smaller words and less beside them.
+    #[must_use]
+    pub fn snug(mut self) -> Self {
+        self.snug = true;
+        self
+    }
+
+    /// A dialog that opens puts the keyboard on the chosen one.
+    #[must_use]
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
         self
     }
 
@@ -239,7 +282,12 @@ impl Segmented {
         if self.fill {
             track = track.w_full();
         }
-        let (fill, disabled) = (self.fill, self.disabled);
+        let (fill, disabled, autofocus) = (self.fill, self.disabled, self.autofocus);
+        let (pad, size) = if self.snug {
+            (CHIP_PAD, TEXT_META)
+        } else {
+            (SEGMENT_PAD + EDGE, TEXT_CONTROL)
+        };
         let all = self.all.into_iter().map(|one| {
             let dress = Dress {
                 rest: if one.on { on } else { Color::TRANSPARENT },
@@ -247,7 +295,8 @@ impl Segmented {
                 line: None,
                 shadow: one.on.then_some(raised),
                 high: SEGMENT_HIGH,
-                pad: SEGMENT_PAD + EDGE,
+                pad,
+                size,
             };
             let drawn = one.draw(paint, &dress, disabled);
             // One that only grows is never narrower than its longest word: then it goes to the next
@@ -257,7 +306,12 @@ impl Segmented {
             } else {
                 drawn.shrink()
             };
-            headless::RadioItem::new(one.key, one.words)
+            let drawn = if autofocus && one.on {
+                drawn.autofocus()
+            } else {
+                drawn
+            };
+            headless::RadioItem::new(one.key, one.said.unwrap_or(one.words))
                 .checked(one.on)
                 .disabled(one.disabled)
                 .aria_disabled(one.unavailable)
@@ -308,14 +362,15 @@ impl Chips {
             let dress = Dress {
                 rest: if one.on { on } else { Color::TRANSPARENT },
                 over: if one.on { on } else { over },
-                line: Some(paint.line),
+                line: Some(paint.edge),
                 shadow: None,
                 high: CONTROL_HIGH,
                 pad: CHIP_PAD,
+                size: TEXT_CONTROL,
             };
             let drawn = one.draw(paint, &dress, false).shrink();
             headless::Checkbox::new(one.on, drawn)
-                .label(one.words)
+                .label(one.said.unwrap_or(one.words))
                 .disabled(one.disabled)
                 .aria_disabled(one.unavailable)
                 .with_acts(one.acts)

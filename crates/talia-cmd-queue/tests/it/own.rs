@@ -209,6 +209,33 @@ async fn a_message_that_cannot_be_sent_again_does_not_hold_up_the_next() {
     assert_eq!(sent_again(&world), [again(4)]);
 }
 
+/// A retry that joined a turn and was not read stays a retry when it is sent
+/// again, on the message and on its card.
+#[tokio::test]
+async fn a_retry_that_was_not_read_stays_one() {
+    let answer = answer("unread");
+    let world = World::of(&answer);
+    let stored = &world.log.stored;
+    stored.forget_recorded();
+    stored.change(THREAD, |thread| {
+        for (list, key) in [("messages", "id"), ("turnItems", "messageId")] {
+            let rows = thread[list].as_array_mut().unwrap();
+            let row = rows.iter_mut().find(|row| row[key] == "message:2");
+            row.unwrap()["retryOfRunId"] = json!(RUN_1);
+        }
+    });
+    replay(&answer, &world).await;
+    assert_eq!(sent_again(&world), [again(2)]);
+    let writes = world.writes();
+    let sent = writes.iter().find(|write| write["commandId"] == again(2));
+    let events = sent.unwrap()["events"].as_array().unwrap().iter();
+    let marked: Vec<&str> = events
+        .filter(|event| event["payload"]["retryOfRunId"] == RUN_1)
+        .filter_map(|event| event["type"].as_str())
+        .collect();
+    assert_eq!(marked, ["message.updated", "turn-item.updated"]);
+}
+
 /// The server stopped after the turn ended and before the queue reacted.
 #[tokio::test]
 async fn the_start_of_the_server_finds_unread_messages() {

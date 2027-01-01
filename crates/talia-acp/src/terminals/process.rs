@@ -9,6 +9,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};
+use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
@@ -203,9 +204,8 @@ impl Process {
         let gone = async {
             self.exit().await;
             // In groups of their own, or not as quick as the command.
-            for pid in self.others().await {
-                let _ = kill_process(pid, Signal::TERM);
-            }
+            let mark = self.mark.clone();
+            let _ = tokio::task::spawn_blocking(move || ask_marked(&mark)).await;
             while self.group_lives().await || !self.others().await.is_empty() {
                 clock.sleep(POLL).await;
             }
@@ -296,11 +296,37 @@ fn marked(mark: &str) -> Vec<Pid> {
     if cfg!(target_os = "macos") {
         return unwatched_on_mac(&talia_mac::marked(&line));
     }
-    let wanted = line.into_bytes();
-    processes(|folder| {
-        let environ = std::fs::read(folder.join("environ")).unwrap_or_default();
-        environ.split(|byte| *byte == 0).any(|line| line == wanted)
-    })
+    let mut found = Vec::new();
+    talia_prims::marks::each(&line, |one| {
+        if !watches(one.folder()) {
+            found.push(one.pid());
+        }
+        ControlFlow::Continue(())
+    });
+    found
+}
+
+/// Asks those to end, each as soon as it is found.
+fn ask_marked(mark: &str) {
+    if cfg!(target_os = "macos") {
+        for pid in marked(mark) {
+            let _ = kill_process(pid, Signal::TERM);
+        }
+        return;
+    }
+    let line = format!("{PROCESS_MARKER}={mark}");
+    talia_prims::marks::each(&line, |one| {
+        if !watches(one.folder()) {
+            let _ = one.signal(Signal::TERM);
+        }
+        ControlFlow::Continue(())
+    });
+}
+
+/// Whether it is the script that watches a command.
+fn watches(process: &Path) -> bool {
+    let line = std::fs::read(process.join("cmdline")).unwrap_or_default();
+    line.split(|byte| *byte == 0).nth(3) == Some(WATCH_NAME.as_bytes())
 }
 
 /// Whether a group has a living process beside the script that watches it.
@@ -343,10 +369,6 @@ fn unwatched_on_mac(pids: &[i32]) -> Vec<Pid> {
 fn processes(wanted: impl Fn(&Path) -> bool) -> Vec<Pid> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();
-    };
-    let watches = |folder: &Path| {
-        let line = std::fs::read(folder.join("cmdline")).unwrap_or_default();
-        line.split(|byte| *byte == 0).nth(3) == Some(WATCH_NAME.as_bytes())
     };
     entries
         .flatten()

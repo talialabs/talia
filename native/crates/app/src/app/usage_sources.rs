@@ -15,9 +15,6 @@ use super::Main;
 use super::notices::Notice;
 use super::providers::{SourceAt, SourceDraft};
 
-/// As the question before a provider goes.
-const DOUBLE_CLICK: f64 = 0.4;
-
 #[derive(Default)]
 pub struct State {
     pub form: Option<Form>,
@@ -38,7 +35,6 @@ pub struct Form {
 pub struct Removing {
     pub id: String,
     pub label: String,
-    shown: Option<f64>,
 }
 
 impl Form {
@@ -46,6 +42,15 @@ impl Form {
     #[must_use]
     pub fn reference(&self) -> Option<&Reference> {
         self.from.as_ref()
+    }
+
+    /// Nothing was typed or picked that closing it would lose.
+    #[must_use]
+    pub fn is_untouched(&self) -> bool {
+        let typed = [&self.url, &self.key, &self.label, &self.source.reference];
+        typed.iter().all(|field| field.text.is_empty())
+            && self.source.picked.is_none()
+            && self.from.is_none()
     }
 }
 
@@ -175,7 +180,6 @@ impl Main {
         self.usage_sources.removing = one.map(|one| Removing {
             id: one.id,
             label: one.label,
-            shown: None,
         });
     }
 
@@ -189,26 +193,13 @@ impl Main {
         self.usage_sources.form.as_ref()
     }
 
-    pub fn usage_source_question_shown(&mut self, clock: f64) {
-        if let Some(asking) = &mut self.usage_sources.removing {
-            asking.shown = Some(clock);
-        }
-    }
-
     pub fn keep_usage_source(&mut self) {
         self.usage_sources.removing = None;
     }
 
-    pub fn remove_usage_source(&mut self, clock: f64, double_click: f64) {
+    /// The question was answered with yes, and read before.
+    pub fn remove_usage_source(&mut self) {
         if self.providers_read_only() {
-            return;
-        }
-        let shown = self
-            .usage_sources
-            .removing
-            .as_ref()
-            .and_then(|one| one.shown);
-        if !shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK)) {
             return;
         }
         if let Some(asking) = self.usage_sources.removing.take() {

@@ -44,6 +44,7 @@ pub enum Moves {
 pub struct Line<'a> {
     of: Cow<'a, str>,
     height: f32,
+    reach: f32,
     block: u8,
     carried: bool,
 }
@@ -54,9 +55,18 @@ impl<'a> Line<'a> {
         Self {
             of: of.into(),
             height,
+            reach: height,
             block: 0,
             carried: false,
         }
+    }
+
+    /// What is far for it ([`Moves::Near`]) goes by this height, if that is more than its own: where
+    /// low rows stand among tall ones, a tall one that comes above them is nothing far.
+    #[must_use]
+    pub fn reach(self, height: f32) -> Self {
+        let reach = self.height.max(height);
+        Self { reach, ..self }
     }
 
     /// Which part of the list it is in: a row that goes to another one fades, however near that
@@ -81,6 +91,7 @@ struct Row {
     name: Rc<str>,
     top: f32,
     height: f32,
+    reach: f32,
     block: u8,
     /// From how far above or below its place it comes.
     from: f32,
@@ -151,6 +162,10 @@ struct Order {
     glides: HashMap<Rc<str>, Glide>,
     /// What was seen when the list changed, until it is known how far it is scrolled now.
     seen: Option<Vec<Seen>>,
+    /// How far the list was to go along with that change by itself ([`Order::held`]).
+    held: f32,
+    /// It is sent to a row besides.
+    jumps: bool,
     scrolled: f32,
     /// How far the list can be scrolled, and the room above its foot where it cannot.
     most: f32,
@@ -179,6 +194,8 @@ impl Default for Order {
             turns: HashMap::new(),
             glides: HashMap::new(),
             seen: None,
+            held: 0.0,
+            jumps: false,
             scrolled: 0.0,
             most: 0.0,
             room: Live::new([0.0; 4]),
@@ -239,6 +256,7 @@ impl Order {
                     of,
                     top: 0.0,
                     height: line.height,
+                    reach: line.reach,
                     block: line.block,
                     from: 0.0,
                 }
@@ -288,7 +306,7 @@ impl Order {
         let stand: HashMap<&str, f32> = { self.rows.iter() }
             .map(|row| (&*row.name, row.top))
             .collect();
-        let held = self.held(&old);
+        let held = self.held(&old, |_| false);
         let mut above = None;
         let mut from = Vec::with_capacity(self.rows.len());
         for row in &self.rows {
@@ -329,6 +347,7 @@ impl Order {
             row.from = from;
         }
         self.seen = Some(seen);
+        self.held = held;
         !self.by_hand()
     }
 
@@ -338,15 +357,23 @@ impl Order {
         self.gives_way || self.leaves
     }
 
-    /// How far a list that is scrolled down goes along with the first row the person sees.
-    fn held(&self, old: &[Row]) -> f32 {
-        if self.scrolled < 1.0 {
+    /// How far a list that is scrolled down goes along with the first row the person sees, be it
+    /// only its lower end: the one that Rune holds it by (`first_visible_in_viewport`).
+    ///
+    /// `goes`: the rows that get another name by this change, which Rune does not know again.
+    fn held(&self, old: &[Row], goes: impl Fn(&Row) -> bool) -> f32 {
+        // The rows begin below a margin.
+        let edge = self.scrolled - self.inset[1];
+        if edge <= 0.5 {
             return 0.0;
         }
+        let end = edge + self.viewport.get()[3];
         let new: HashMap<&str, f32> = { self.rows.iter() }
+            .filter(|row| !goes(row))
             .map(|row| (&*row.name, row.top))
             .collect();
-        { old.iter().filter(|row| row.top >= self.scrolled) }
+        { old.iter() }
+            .filter(|row| row.top + row.height > edge && row.top < end)
             .find_map(|row| Some(new.get(&*row.name)? - row.top))
             .unwrap_or(0.0)
     }
@@ -373,7 +400,12 @@ impl Order {
         };
         let before: HashMap<&str, &Row> = old.iter().map(|row| (&*row.of, row)).collect();
         let across: HashSet<Rc<str>> = change.crossing.iter().cloned().collect();
-        let held = self.held(old);
+        // What goes to another part leaves the list where it is, also when it was the first in sight.
+        let goes = |row: &Row| {
+            let was = before.get(&*row.of);
+            across.contains(&row.of) || was.is_some_and(|was| was.block != row.block)
+        };
+        let held = self.held(old, goes);
         for row in &self.rows {
             if change.fading > MOST {
                 return None;
@@ -382,7 +414,7 @@ impl Order {
                 continue;
             };
             let by = was.top + self.remaining(&was.name) + held - row.top;
-            let far = how == Moves::Near && by.abs() > row.height * FAR || was.block != row.block;
+            let far = how == Moves::Near && by.abs() > row.reach * FAR || was.block != row.block;
             if far && !across.contains(&row.of) {
                 change.crossing.push(Rc::clone(&row.of));
                 change.fading += 2;
@@ -399,12 +431,22 @@ impl Order {
         self.drawn = true;
         let was = std::mem::replace(&mut self.scrolled, to);
         self.settles(to);
+        // The way to a row that the list is sent to is none that the rows go: they would all come
+        // from so far outside, and leave the list empty until they are there.
+        let sent = std::mem::take(&mut self.jumps);
+        let own = if sent {
+            (was + self.held).clamp(0.0, most.max(0.0))
+        } else {
+            to
+        };
+        // Nothing of what was in sight is there any more.
+        let far = sent && (to - own).abs() >= self.viewport.get()[3];
         for row in self.seen.take().into_iter().flatten() {
             let Some(Glide { offset, .. }) = self.glides.get(&row.name) else {
                 continue;
             };
-            let by = (row.at - was) - (row.now - to);
-            if by.abs() < 0.01 {
+            let by = (row.at - was) - (row.now - own);
+            if far || by.abs() < 0.01 {
                 offset.snap([0.0; 2]);
             } else {
                 // There at once, and on its way in the same moment.
@@ -526,6 +568,12 @@ impl Rows {
         let glide = order.glides.get(&order.name(&of.into()))?;
         let [x, y, ..] = glide.row.get();
         Some([x, y])
+    }
+
+    /// The list is sent to one of its rows, which may be far away: it is there at once, and only
+    /// what changed its place among the others glides.
+    pub fn jumps(&self) {
+        self.order.borrow_mut().jumps = true;
     }
 
     /// The list is not on the window: what it shows next is new.

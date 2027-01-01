@@ -128,6 +128,21 @@ impl Route {
         }
     }
 
+    /// [`Route::found`] at an address that the person lets be used. For tests with a real server, which
+    /// tells none on a computer's own network.
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn told(origin: &str, machine: &Machine) -> Self {
+        let found = Found {
+            origin: origin.to_owned(),
+            tailscale: false,
+            held: false,
+            sure: false,
+            account_only: false,
+        };
+        Self::found(&found, machine, &Yes::new(true))
+    }
+
     /// At an address that this device was paired with directly over the account.
     pub(crate) fn direct(direct: &Direct, machine: &Machine, yes: &Yes) -> Self {
         Self {
@@ -175,6 +190,14 @@ impl Route {
     pub(crate) fn account(&self) -> Option<&Machine> {
         match &self.way {
             Way::Connect(machine) if !machine.is_found() => Some(machine),
+            _ => None,
+        }
+    }
+
+    /// The same, also at an address that the machine told itself.
+    pub(crate) fn over_account(&self) -> Option<&Machine> {
+        match &self.way {
+            Way::Connect(machine) => Some(machine),
             _ => None,
         }
     }
@@ -550,20 +573,17 @@ impl Gate {
         }
     }
 
-    /// Opens a connection over another way, beside the one that is up. None when whoever answers
-    /// there is not asked for one: it does not answer, or it cannot be known before and is not
-    /// tried `unchecked`.
+    /// Opens a connection over another way, beside the one that is up. None when nobody answers
+    /// there. Where that cannot be known before, it is tried.
     pub(crate) fn preflight(
         &self,
         at: usize,
-        unchecked: bool,
     ) -> impl Future<Output = Option<Result<Landed, Unopened>>> + Send + use<> {
         let dialing = self.dialing();
         async move {
             match dialing.check(at).await {
-                Check::Answered => {}
-                Check::Unchecked if unchecked => {}
-                Check::Unchecked | Check::Silent => return None,
+                Check::Answered | Check::Unchecked => {}
+                Check::Silent => return None,
             }
             let (route, keys) = dialing.0.get(at)?;
             Some(keys.open(route.clone()).await)

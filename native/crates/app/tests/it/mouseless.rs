@@ -79,10 +79,31 @@ fn projects_opens_by_return_and_space_and_escape_brings_the_keyboard_back() {
         tab_to(&mut runtime, "project-list");
         stroke(&mut runtime, code, false);
         hold(&mut runtime, code);
-        assert!(runtime.find("project-list-menu").is_some(), "{code:?}");
+        assert!(runtime.find("scope-content").is_some(), "{code:?}");
         runtime.key(Key::Escape.into());
         settle(&mut runtime);
-        assert!(runtime.find("project-list-menu").is_none());
+        assert!(runtime.find("scope-content").is_none());
+        assert!(has_the_keyboard(&runtime, "project-list"), "{code:?}");
+    }
+}
+
+#[test]
+fn projects_opens_by_down_and_up_once_however_long_they_are_held() {
+    for (key, code) in [
+        (Key::Down, PhysicalKeyCode::ArrowDown),
+        (Key::Up, PhysicalKeyCode::ArrowUp),
+    ] {
+        let mut runtime = scene("environments");
+        tab_to(&mut runtime, "project-list");
+        // Held down since before: it opens nothing.
+        hold(&mut runtime, code);
+        assert!(runtime.find("scope-content").is_none(), "{code:?}");
+        runtime.key(key.into());
+        settle(&mut runtime);
+        assert!(runtime.find("scope-content").is_some(), "{code:?}");
+        runtime.key(Key::Escape.into());
+        settle(&mut runtime);
+        assert!(runtime.find("scope-content").is_none());
         assert!(has_the_keyboard(&runtime, "project-list"), "{code:?}");
     }
 }
@@ -286,7 +307,7 @@ fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
     };
     tab_to(&mut runtime, "diff-scope");
     press(&mut runtime, Key::Enter);
-    at(&runtime, "scope:uncommitted");
+    at(&runtime, "scope:branch");
     press(&mut runtime, Key::Escape);
     assert!(runtime.find("scope:uncommitted").is_none());
     at(&runtime, "diff-scope");
@@ -296,8 +317,10 @@ fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
     press(&mut runtime, Key::Enter);
     at(&runtime, "commits:back");
     press(&mut runtime, Key::Enter);
+    // At the one that is chosen, as in the web app.
+    at(&runtime, "scope:branch");
+    press(&mut runtime, Key::Up);
     at(&runtime, "scope:uncommitted");
-    press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("scope:branch").is_none());
     at(&runtime, "diff-scope");

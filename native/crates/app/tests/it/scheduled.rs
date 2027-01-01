@@ -15,7 +15,9 @@ use talia_native_client::scheduled::Schedule;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
+use crate::modal_keys::tab_goes_on;
 use crate::server::{now, until};
+use crate::threads::say_to;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
 
@@ -411,7 +413,10 @@ fn the_page_lists_every_machine_and_each_row_reaches_its_own() {
     click(&mut runtime, "task-menu-backup@env-tower-trigger");
     click(&mut runtime, "task-delete");
     assert!(said(&runtime).contains("Delete \"Back up the tower\"?"));
+    // Not by a press that was on its way when the question came.
     click(&mut runtime, "task-delete-yes");
+    assert!(runtime.find("delete-task").is_some());
+    say_to(&mut runtime, "task-delete-yes");
     assert_eq!(
         last(&mut runtime),
         Some(("scheduledTasks.delete", json!({"id": "backup"})))
@@ -565,8 +570,8 @@ fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
     assert!(runtime.find("task-form-thread-model").is_some());
 }
 
-#[test]
-fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
+/// The dialog of a stored task of Tower, where each run goes on in one thread.
+fn towers_task_goes_on() -> Runtime<App> {
     let mut runtime = with_towers_task();
     let main = runtime.state.main_mut().expect("Desk");
     let mut row = (*main.view.shell.threads[0]).clone();
@@ -588,9 +593,30 @@ fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
     click(&mut runtime, "task-edit");
     click(&mut runtime, "task-form-runs-trigger");
     click(&mut runtime, "task-form-runs-option-continue");
+    runtime
+}
+
+#[test]
+fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
+    let mut runtime = towers_task_goes_on();
     click(&mut runtime, "task-form-thread-trigger");
     click(&mut runtime, "task-form-thread-option-far-t");
     assert!(runtime.find("task-form-thread-model").is_some());
+}
+
+/// Nobody closes the list then, and what its page does no longer finds the machine. A list that is
+/// still counted would hold keys back until a restart.
+#[test]
+fn a_list_that_goes_with_its_machine_is_not_open_any_more() {
+    let mut runtime = towers_task_goes_on();
+    let listed = |runtime: &Runtime<App>| runtime.state.main().expect("Desk").is_listed_over();
+    tab_goes_on(&mut runtime, "task-form-thread");
+    click(&mut runtime, "task-form-thread-trigger");
+    assert!(listed(&runtime));
+    runtime.update(|app, tx| app.remove_machine("env-tower", tx));
+    settle(&mut runtime);
+    assert!(runtime.find("task-form-thread-content").is_none());
+    assert!(!listed(&runtime));
 }
 
 #[test]
@@ -660,7 +686,7 @@ fn the_menu_runs_a_task_and_deletes_only_after_the_question() {
 
     click(&mut runtime, "task-menu-flaky-trigger");
     click(&mut runtime, "task-delete");
-    click(&mut runtime, "task-delete-yes");
+    say_to(&mut runtime, "task-delete-yes");
     assert_eq!(asked(&runtime)[1].1, "scheduledTasks.delete");
     assert_eq!(asked(&runtime)[1].2, json!({"id": "flaky"}));
 }
@@ -670,7 +696,7 @@ fn a_refusal_after_the_page_closed_is_a_notice_with_the_tasks_title() {
     let mut runtime = shown();
     click(&mut runtime, "task-menu-flaky-trigger");
     click(&mut runtime, "task-delete");
-    click(&mut runtime, "task-delete-yes");
+    say_to(&mut runtime, "task-delete-yes");
     let number = asked(&runtime)[0].0;
     click(&mut runtime, "close-settings");
     let answer = Err(Refusal {
@@ -873,7 +899,7 @@ fn a_rotation_asks_first_and_says_a_refusal() {
     click(&mut runtime, "webhook-rotate-no");
     assert!(asked(&runtime).is_empty());
     click(&mut runtime, "webhook-rotate");
-    click(&mut runtime, "webhook-rotate-yes");
+    say_to(&mut runtime, "webhook-rotate-yes");
     // Not twice while the first is under way.
     click(&mut runtime, "webhook-rotate");
     assert!(runtime.find("rotate-webhook").is_none());
@@ -1451,7 +1477,7 @@ fn a_real_server_runs_pauses_and_deletes_a_task() {
     });
     press(&mut runtime, &format!("task-menu-{id}-trigger"));
     press(&mut runtime, "task-delete");
-    press(&mut runtime, "task-delete-yes");
+    say_to(&mut runtime, "task-delete-yes");
     until(&mut runtime, "the deletion", |runtime| {
         let main = runtime.state.main();
         let list = main.and_then(|main| main.scheduled());
@@ -1541,6 +1567,15 @@ fn a_session_that_may_not_operate_changes_nothing() {
     told(&mut runtime, list());
     for key in ["new-task", "task-switch-triage"] {
         assert_eq!(disabled(&runtime, key), Some(true), "{key}");
+    }
+    // Off, and not at work for ever: Tab passes it over.
+    // The key is that of the row which the menu puts around the button.
+    let mut actions = runtime.elements();
+    actions.retain(|one| { one.label.as_deref() }.is_some_and(|it| it.starts_with("Actions for ")));
+    assert!(!actions.is_empty());
+    for one in actions {
+        let state = (one.disabled, one.busy, one.focusable);
+        assert_eq!(state, (true, false, false), "{:?}", one.label);
     }
     click(&mut runtime, "task-menu-deploy-trigger");
     assert!(runtime.find("task-delete").is_none());

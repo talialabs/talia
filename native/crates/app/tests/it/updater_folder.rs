@@ -156,6 +156,10 @@ impl Folder {
 
     fn click(&mut self, key: &str) {
         assert!(self.runtime.find(key).is_some(), "no {key}");
+        if key.starts_with("update-") {
+            // The question takes no press that may be the second one of two.
+            crate::threads::wait_out_a_double_click(&mut self.runtime);
+        }
         self.runtime.click(key);
         settle(&mut self.runtime);
     }
@@ -997,6 +1001,7 @@ fn an_agent_that_begins_while_the_quit_asks_is_not_interrupted() {
     prepared(&mut folder.runtime);
     assert!(says(&folder.runtime, "Quit without saving?"));
     works(&mut folder, &[1]);
+    folder.runtime.frame(1.0);
     folder.runtime.click("parting-yes");
     assert_eq!(folder.runtime.take_shell_request(), None);
     assert_eq!(folder.stands(), Some(Stands::Agents(1)));

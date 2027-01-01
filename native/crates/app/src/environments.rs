@@ -1,16 +1,19 @@
 //! The paired servers: how each is reached, the line in the sidebar that one is not, and the
 //! question before one is removed. What is done to them is in the settings (`environments_page`).
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::text::MiddleTruncate;
+use rune::{El, Tx, col, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::middle;
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::Question;
 
 use crate::app::connect::is_of_account;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::opened::opened;
-use crate::{icons, keys, sidebar};
+use crate::look::{Look, TINY};
+use crate::{icons, keys};
 
 /// Over the foot of the sidebar while a server that is not on the window cannot be reached: which,
 /// and the way to the page where something can be done about it. One on the window has its banner, and
@@ -87,146 +90,110 @@ pub(crate) fn address_of(app: &App, machine: &Machine) -> String {
     over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned())
 }
 
-/// Asked before a server is switched off with something on its screen that is kept nowhere else.
-pub(crate) fn confirm_off(app: &App, look: &Look, machine: &Machine) -> Option<El> {
-    let asked = { app.machines.switching_off.as_ref() }
-        .filter(|asked| asked.environment_id == machine.environment_id)?;
-    let (title, loses) = (
-        format!("Switch off {}?", machine.label),
-        format!("Not saved or sent, and lost: {}", asked.loses),
-    );
-    let question = col()
-        .key("switch-off-question")
-        .role("alertdialog")
-        .label("Switch off environment")
-        .on_escape(|app: &mut App, tx: &mut Tx| app.answer_switch_off(false, tx))
-        .mt(2.0)
-        .padding(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
-        .child(text(loses).font(TINY).color(look.failed).wrap())
+/// How wide what follows an address is at the least: its "…", under which the whole is.
+const CUT: f32 = 12.0;
+
+/// Words that end with an address, and what more there is to say, in one line. Where the room is
+/// short, `more` goes first and then the middle of the address: its start and its port tell one from
+/// another. The whole is its tooltip, and is what is read aloud. `key` is that of the words.
+pub(crate) fn address_line(look: &Look, key: String, words: String, more: Option<&str>) -> El {
+    let small = |words: String| text(words).font(TINY).color(look.muted);
+    let first = small(words.clone()).key(key);
+    let first = match middle::tail(&words) {
+        Some(tail) => first.truncate_middle_with(MiddleTruncate {
+            tail_graphemes: Some(tail),
+            ..MiddleTruncate::default()
+        }),
+        None => first.truncate(),
+    };
+    let Some(more) = more else {
+        return first.help_when_truncated(words);
+    };
+    row()
+        .gap(3.0)
+        .help(format!("{words} · {more}"))
+        .child(first)
+        // It gives all that is missing before the address gives anything.
         .child(
-            row()
-                .gap(6.0)
-                .child(opened(
-                    sidebar::button(look, "switch-off-cancel", "Cancel", |app, tx| {
-                        app.answer_switch_off(false, tx);
-                    }),
-                    "switch-off-cancel",
-                ))
-                .child(sidebar::button(
-                    look,
-                    "switch-off-confirm",
-                    "Switch off",
-                    keys::meant(|app, tx| app.answer_switch_off(true, tx)),
-                )),
-        );
-    let stops = vec!["switch-off-cancel", "switch-off-confirm"];
-    Some(keys::holds_tab(question, "switch-off-question", stops))
+            small(format!("· {more}"))
+                .truncate()
+                .min_w(CUT)
+                .shrink_by(1000.0),
+        )
 }
 
-/// Asked before a server and its token are forgotten, in the web app's words.
-pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
-    let id = machine.environment_id.clone();
-    let unsaved = app.unsaved_files_of(&id);
-    let lost = (!unsaved.is_empty()).then(|| {
-        text(format!("Not saved yet, and lost: {}", unsaved.join(", ")))
-            .font(TINY)
-            .color(look.failed)
-            .wrap()
+/// Asked before a server is switched off with something on its screen that is kept nowhere else.
+pub(crate) fn switching_off(app: &App, look: &Look) -> Option<El> {
+    let asked = app.machines.switching_off.as_ref()?;
+    let mut known = app.machines.known.iter();
+    let machine = known.find(|one| one.environment_id == asked.environment_id)?;
+    let title = format!("Switch off {}?", machine.label);
+    let loses = format!("Not saved or sent, and lost: {}", asked.loses);
+    let keep = |app: &mut App, tx: &mut Tx| app.answer_switch_off(false, tx);
+    let off = keys::act("switch-off-confirm", "Switch off", |app, tx| {
+        app.answer_switch_off(true, tx);
     });
+    let no = ("switch-off-cancel", "Cancel");
+    Some(
+        Question::new("switch-off-over", "switch-off-question", title, keep, no)
+            .aloud(loses.clone())
+            .body([lost_words(look, loses)])
+            .act(off.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
+}
+
+/// What a question says is lost.
+fn lost_words(look: &Look, words: String) -> El {
+    text(words).font(TINY).color(look.failed).wrap_anywhere()
+}
+
+/// The question that is open before a server and its token are forgotten.
+pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
+    let id = app.machines.removing.as_deref()?;
+    let machine = { app.machines.known.iter() }.find(|one| one.environment_id == id)?;
+    Some(confirm(app, look, machine))
+}
+
+/// In the web app's words.
+fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
+    let id = machine.environment_id.clone();
+    let lost = |words: String| lost_words(look, words);
+    let unsaved = app.unsaved_files_of(&id);
+    let unsaved = (!unsaved.is_empty())
+        .then(|| lost(format!("Not saved yet, and lost: {}", unsaved.join(", "))));
     let account = crate::connect_view::stays_in_account(look, app, machine);
-    let leads = "remove-connect-settings";
-    let has_leads = { account.iter() }
-        .flat_map(|part| part.children.iter())
-        .any(|one| one.key.as_deref() == Some(leads));
-    let mut stops = vec!["remove-cancel", "remove-confirm"];
-    if has_leads {
-        stops.insert(0, leads);
-    }
-    let question = col()
-        .key("remove-question")
-        .role("alertdialog")
-        .label("Remove environment")
-        .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_remove(None))
-        .mt(2.0)
-        .padding(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(
-            text(format!("Remove {} from this device?", machine.label))
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .wrap(),
-        )
-        .child(
-            text(format!(
-                "{}{}",
-                if is_of_account(machine) {
-                    "This forgets its pairing, credentials, and cached threads here."
-                } else {
-                    "This forgets its pairing and credentials here."
-                },
-                if app.has_switch(&id) && !app.is_switched_off(&id) {
-                    " Switch it off instead to keep it saved."
-                } else {
-                    ""
-                }
-            ))
+    // Two servers may have one name. One of the account says how it is reached.
+    let address = (!is_of_account(machine)).then(|| {
+        text(crate::ssh_view::address(&machine.origin).to_owned())
             .font(TINY)
             .color(look.muted)
-            .wrap(),
+            .wrap_anywhere()
+    });
+    let forgets = if is_of_account(machine) {
+        "This forgets its pairing, credentials, and cached threads here."
+    } else {
+        "This forgets its pairing and credentials here."
+    };
+    let instead = if app.has_switch(&id) && !app.is_switched_off(&id) {
+        " Switch it off instead to keep it saved."
+    } else {
+        ""
+    };
+    let title = format!("Remove {} from this device?", machine.label);
+    let keep = |app: &mut App| app.ask_to_remove(None);
+    let remove = keys::act("remove-confirm", "Remove", move |app, tx| {
+        app.answer_removal(&id, tx);
+    });
+    let no = ("remove-cancel", "Cancel");
+    Question::new("remove-over", "remove-question", title, keep, no)
+        .words(format!("{forgets}{instead}"))
+        .body(
+            { account.into_iter().chain(address).chain(unsaved) }
+                .chain(app.machines.removing_loses.clone().map(lost)),
         )
-        .children(account)
-        // Two servers may have one name. One of the account has said above how it is reached.
-        .children((!is_of_account(machine)).then(|| {
-            text(crate::ssh_view::address(&machine.origin).to_owned())
-                .font(TINY)
-                .color(look.muted)
-                .wrap_anywhere()
-        }))
-        .children(lost)
-        .children(
-            app.machines
-                .removing_loses
-                .clone()
-                .map(|words| text(words).font(TINY).color(look.failed).wrap()),
-        )
-        .child(
-            row()
-                .gap(6.0)
-                // It has the keyboard, so that a second press of the key that asked says no.
-                .child(opened(
-                    sidebar::button(look, "remove-cancel", "Cancel", |app, _| {
-                        app.ask_to_remove(None);
-                    })
-                    .role("button")
-                    .label("Cancel")
-                    .focusable(true)
-                    .press_on_return(),
-                    "remove-cancel",
-                ))
-                .child(
-                    el().key("remove-confirm")
-                        .role("button")
-                        .label("Remove")
-                        .focusable(true)
-                        .press_on_return()
-                        .h(28.0)
-                        .px(10.0)
-                        .center()
-                        .radius(7.0)
-                        .border(1.0, look.failed)
-                        .hover_fill(look.hover)
-                        // A question that closes above moves this one under the pointer.
-                        .on_press(keys::meant(move |app, tx| app.answer_removal(&id, tx)))
-                        .child(text("Remove").font(SMALL_MEDIUM).color(look.failed)),
-                ),
-        );
-    keys::holds_tab(question, "remove-question", stops)
+        .act(remove.variant(Variant::DestructiveOutline))
+        .build(look.paint())
 }
 
 /// A thread, with two invented servers.

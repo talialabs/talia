@@ -16,7 +16,7 @@ use talia_native_parts::values;
 
 use crate::app::guest_share::{Dialog, Step};
 use crate::app::{App, Main};
-use crate::broadcast_view::Mask;
+use crate::broadcast_view::or_hidden;
 use crate::look::{BODY, Look, SMALL, TINY, TITLE};
 use crate::{composer, glance_view, icons, keys, media, recording_view, row_menu};
 
@@ -167,7 +167,8 @@ fn shown(look: &Look, open: &Dialog, server: &Arc<str>, link: &Secret) -> El {
         .fill(look.code)
         .items_center()
         .child(
-            col().data(Mask::Private).grow(1.0).min_w(0.0).child(
+            col().grow(1.0).min_w(0.0).child(or_hidden(
+                look,
                 // Secure and shown, as a pairing link.
                 text(link.reveal().to_owned())
                     .secure()
@@ -177,7 +178,8 @@ fn shown(look: &Look, open: &Dialog, server: &Arc<str>, link: &Secret) -> El {
                     .font(TINY.mono())
                     .color(look.text)
                     .wrap_anywhere(),
-            ),
+                TINY,
+            )),
         )
         .child(copy)
 }
@@ -210,7 +212,8 @@ fn actions(look: &Look, main: &Main, open: &Dialog, server: &Arc<str>) -> Vec<El
     })
     .variant(Variant::Default)
     .size(Size::Xs)
-    .disabled(creating || waits || !main.can_make_guest_link())
+    .disabled(waits || !main.can_make_guest_link())
+    .busy(creating)
     .build(look.paint())
     .on_press(move |app: &mut App| {
         if let Some(main) = app.server_mut(&of) {
@@ -238,7 +241,8 @@ pub(crate) fn mark(app: &App, main: &Main, dark: bool) -> Option<El> {
         Button::new("Stop sharing")
             .variant(Variant::Ghost)
             .size(Size::Xs)
-            .disabled(main.guest_busy(&share.id) || !main.can_answer_guests())
+            .disabled(!main.can_answer_guests())
+            .busy(main.guest_busy(&share.id))
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_with_mut(pane) {
@@ -327,7 +331,8 @@ fn waits(look: &Look, main: &Main, thread: &str, name: &str, message: &Waiting) 
         let button = Button::new(words)
             .variant(variant)
             .size(Size::Xs)
-            .disabled(main.guest_busy(&message.id) || !main.can_answer_guests())
+            .disabled(!main.can_answer_guests())
+            .busy(main.guest_busy(&message.id))
             .build(look.paint())
             .label(format!("{words} message from {name}"))
             .key(key);

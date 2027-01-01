@@ -1,0 +1,217 @@
+# The sentences of talia's server and of its agents' drivers that name the running program. On the
+# wire they stay as upstream has them, "T3 Code" or only "T3"; the app shows them with talia
+# (`own_words.rs`).
+#
+# One sentence a line, as it stands in the source of the crate it is listed under: `{…}` is what
+# the server fills in, `…` at an end is other words that may stand there. A source rule
+# (`crates/talia-source-rules/tests/it/own_words.rs`) fails when a sentence here is not in the
+# source any more, and when one of the source is neither here nor among those that stay.
+#
+# The first one that fits is taken, so a longer form stands before the shorter one it begins with.
+# What is filled in at an end never names it: then more stands there than this sentence.
+
+# talia-acp-registry
+ACP Registry is disabled in T3 Code settings.
+Set {} under this instance's environment variables in provider settings. T3 Code will detect it on the next provider refresh.
+'{}' reported global prefix {} instead of T3's managed prefix {prefix}. It may be a shim that ignores --prefix; put a real npm first on PATH.
+Could not create a T3 thread for the ACP session.
+Delete the imported T3 thread before deleting its native ACP session.
+
+# talia-acp
+This agent does not accept MCP servers that connect over HTTP, so T3 Code left them out of this session. Local command servers and signed-in servers routed through the Labs MCP gateway still work.
+{} sent nothing for {minutes} {unit}, so T3 Code stopped the turn and restarted the agent. Send a message to continue.
+
+# talia-antigravity
+Antigravity {version} only serves allowlisted editors, not T3 Code. {action} to 1.5.1 or newer, then retry.
+Antigravity {0} predates the Antigravity CLI and no longer works with this T3 Code release. Update it in Antigravity setup.…
+Antigravity is disabled in T3 Code settings.
+Antigravity {version} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {} to 1.5.1 or newer, then retry.
+Antigravity could not save the turn because its disk or database was full. Check free space on the machine running T3 Code before retrying.
+
+# talia-claude-events
+The Claude Code mod "{plugin}" is waiting for input in its terminal pane, which T3 Code cannot show. Disable the mod for sessions run from T3 Code, or run the task in the Claude Code terminal.
+T3 could not confirm Claude bypass permissions here, so Full access is running with approval checks.
+
+# talia-claude
+This provider version {what} this T3 Code release.…
+{name} {version} does not work with this T3 Code release. Update {name} to {target}, then retry.
+…It was denied access to a file or folder (EPERM). On macOS, allow T3 Code under System Settings > Privacy & Security > Files and Folders, or move the project out of Desktop, Documents, or Downloads, then retry the turn.
+
+# talia-cmd-control
+T3 Code could not confirm that your answer reached the agent. If the run stays stuck, stop it and try again.
+
+# talia-codex
+Approved {tool} for this call only. T3 Code couldn't save the project approval and will ask again next time.
+Codex returned a sign-in page for {server} that T3 Code can't open.
+Codex is disabled in T3 Code settings.
+T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here.
+
+# talia-connect
+Link this environment to T3 Connect first.
+Could not update T3 Connect Live Activity preferences.
+Could not update T3 Connect webhook settings.
+
+# talia-devices
+…Device support needs npm, which is not on the T3 server's PATH. Install npm (it comes with Node.js from nodejs.org), restart T3 Code, then retry.
+Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.
+SSH encountered a changed host key while connecting to {target} from the machine running this T3 Code server. Connect once with ssh from there to identify the affected host. If the change is expected, remove that host's old key with `ssh-keygen -R`, then verify and accept its new key.
+SSH encountered an untrusted host key while connecting to {target} from the machine running this T3 Code server. Connect once with ssh from there to identify the host and verify its key before accepting it.
+SSH login failed while connecting to {target}: {}. SSH from the machine running this T3 Code server must log in without a prompt.
+Could not resolve the host name {target} from the machine running this T3 Code server: {}.
+Could not reach {target} from the machine running this T3 Code server: {}. Check that the host is on, its SSH server is running, and the address and port are right.
+The Simlock gateway at {gateway} sent an answer T3 could not read.
+
+# talia-fx
+fx is disabled in T3 Code settings.
+
+# talia-git
+…cannot remove a locked working tree ({reason}). If T3 worktree creation was interrupted, confirm this is still your lock and that Git and all hooks have stopped. Save any local work, run 'git worktree unlock -- .' from the worktree root, then retry cleanup.
+
+# talia-handoff
+Update T3 Code on the other machine before moving a No project thread.
+Update T3 Code on the other machine before moving a thread with subagent branches.
+
+# talia-install
+This instance uses a custom executable. Clear its binary path to manage installation in T3 Code.
+T3 Code did not install this CLI, so it cannot remove it. Use the vendor's uninstall steps.
+The {name} installer finished, but T3 Code cannot find the CLI.…
+
+# talia-issues
+…No project in T3 Code is on {0}. Add any {0} project to read its issues.
+
+# talia-kiro
+Kiro is disabled in T3 Code settings.
+
+# talia-maintenance
+Version {latest} is out. T3 Code runs {path}; update it with the app or tool that installed it.
+The latest provider version is incompatible with this T3 Code release. Review provider settings.
+Update command completed, but T3 Code could not verify the provider version.
+Update command completed, but T3 Code still detects an outdated provider version.
+
+# talia-mcp
+Sign in to {server} in T3 Code for the agent to use it.
+{name} didn't register T3 Code as a client.
+T3 Code can't sign {name} in for the gateway.
+This agent can't sign MCP servers in from T3 Code.
+Saved, but T3 Code couldn't sign out of the old address: {}
+"{name}" is reserved for T3 Code.
+Signed in to {server}; reopening through T3's MCP gateway.
+
+# talia-muse
+…Muse Code does not support conversation rollback in T3 Code.
+…Muse Code does not support native forks in T3 Code.
+Muse Code is disabled in T3 Code settings.
+…T3 Code text generation cannot request user input.
+Muse Code CLI (`muse`) was not found. Install Muse Code and run `muse login` on this T3 server host.
+Failed to execute Muse Code CLI. Check its binary path on this T3 server host.
+Muse Code has not finished installing. Run `muse --version` on this T3 server host, then refresh its status.
+Muse Code SDK could not read the model catalog. Check your Muse installation and run `muse login` on this T3 server host.
+Muse Code returned no models. Run `muse login` on this T3 server host and refresh its status.
+Muse Code is not signed in. Run `muse login` on this T3 server host.
+Muse Code text generation failed. Check Muse login and availability on this T3 server host.
+
+# talia-opencode
+T3 Code could not read the OpenCode Go usage response.
+OpenCode is disabled in T3 Code settings. A server URL is configured.
+OpenCode is disabled in T3 Code settings.
+T3 Code could not locate the exact turn boundary in this OpenCode conversation.
+OpenCode is waiting on a request T3 Code couldn't answer.
+OpenCode asked for {unsupported}, which T3 Code can't show. The question was declined.
+OpenCode ended the turn with an error while T3 Code was reconnecting.
+T3 Code lost its connection to OpenCode while this subagent ran, so its result is not shown.
+T3 Code couldn't confirm how the OpenCode command ended.
+OpenCode {} does not work with this T3 Code release. Update OpenCode to {RECOMMENDED}, then retry.
+
+# talia-peers
+The linked environment's address answered HTTP {status} instead of T3 Code. That is usually a tunnel or proxy in front of it reporting that T3 Code there is down, restarting, or took too long. {next}
+{label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.
+{origin} answered, but not as a T3 Code environment this version understands.
+{label} runs a T3 Code version that does not share its threads over a link. Update it to read its threads from here.
+{label} has linked environments turned off. If it runs an older T3 Code version, update it or turn them on in its Settings → Labs.
+
+# talia-pi
+…Pi launch argument '{reserved}' is controlled by T3 Code and cannot be overridden.
+…Pi launch argument '{arg}' is not supported by T3 Code.
+…T3 Code's Pi extension did not apply the service tier
+Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup.
+T3 Code could not determine the Pi version. Update Pi, then refresh its status.
+Pi is disabled in T3 Code settings.
+T3 Code could not determine the Pi version. Update Pi and try again.
+Pi {version} does not work with this T3 Code release. Update Pi to {RECOMMENDED}, then retry.
+Pi started agent work outside an active T3 turn. The session was stopped to prevent invisible tool execution.
+
+# talia-preview
+The preview tunnel is turned off on this T3 Code server.
+Port {port} is this T3 Code server's own port.
+Could not save the browser in T3's home directory.
+Could not unpack the browser. Check free disk space in T3's home directory.
+T3's headless browser is not available on {os}-{arch}: Chrome for Testing has no headless shell for it.
+T3 could not install its headless browser: {0} Try again.
+T3 is installing its headless browser ({0}). Try again in a minute.
+This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `{command}` on the host once to allow it, then try again.
+This host is missing libraries T3's browser needs ({}). Run `{command}` on the host to install them, then try again.
+T3 server is running as root; Chrome's sandbox cannot start. Run T3 as a nonroot user. Otherwise set `T3CODE_SERVER_BROWSER_SANDBOX=0` in the T3 server's environment and restart the server; this disables Chrome's sandbox. Manual: `T3CODE_SERVER_BROWSER_SANDBOX=0 talia serve`. Systemd: add `Environment=T3CODE_SERVER_BROWSER_SANDBOX=0` under `[Service]`, reload systemd, then restart the service. `talia browser setup` cannot fix root sandboxing.
+T3's headless browser is not available.
+
+# talia-projects
+Threads without a project are off because the T3 home {base_dir} is inside the Git repository {root}. If that repository was created by mistake, move {root}/.git out of the way; otherwise point T3CODE_HOME (or --base-dir) at a folder outside it. Then restart T3 Code.
+
+# talia-providers
+Claude is disabled in T3 Code settings.
+Grok Build is disabled in T3 Code settings.
+
+# talia-provider
+T3 could not confirm whether conversation history reached the provider. Retry the turn to recover the session.
+
+# talia-pull-requests
+`gt auth status` failed. Run it on the T3 Code server to see what gt reports.
+Forgejo marks this pull request as a draft with a prefix T3 Code does not recognize. Edit the pull request title to remove the server's WIP prefix.
+Authenticate your Forgejo or Gitea server with `fj --host <server-url> auth add-token` on the T3 Code server. If fj is missing or unconfigured for that server, use `gt auth login`. A configured fj account must be repaired with fj.
+GitCafe cannot update-branch from T3 Code.
+…T3 Code used {used} for {host}. If another account can see it, pick that account in {SETTINGS}. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used the token saved in Settings for {host}{as_account}. If another account can see it, replace the token in {SETTINGS}. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used the server's environment token for {host}{as_account}, which outranks the account picked in {SETTINGS}. If another account can see it, change or unset that token. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used its T3 Code for GitHub sign-in for {host}{as_account}, which reaches only repositories where the app is installed. Change how T3 Code signs in under {SETTINGS}. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used {used} for {host}. If another account can see it, pick that account in {SETTINGS}.
+…T3 Code used the token saved in Settings for {host}{as_account}. If another account can see it, replace the token in {SETTINGS}.
+…T3 Code used the server's environment token for {host}{as_account}, which outranks the account picked in {SETTINGS}. If another account can see it, change or unset that token.
+…T3 Code used its T3 Code for GitHub sign-in for {host}{as_account}, which reaches only repositories where the app is installed. Change how T3 Code signs in under {SETTINGS}.
+
+# talia-recovery
+T3 Code restarted and stopped background work
+T3 Code restarted and resumed this turn
+
+# talia-rules
+The T3 Code server could not complete this database request. Retry once; if it still fails, check the server logs for the database error.
+The T3 Code server database is busy (SQLITE_BUSY). Wait a moment, then retry. If this keeps happening, check for another T3 Code process using the same data directory on the server.
+The T3 Code server database is locked (SQLITE_LOCKED). Wait a moment, then retry. If this keeps happening, check the server logs for the process holding the database lock.
+The T3 Code server database is read-only (SQLITE_READONLY). On the machine running the server, check that its data directory is writable and its disk is mounted read-write, then retry.
+The T3 Code server could not read or write its database (SQLITE_IOERR). On the machine running the server, check free disk space and disk health, then retry. If it still fails, check the server logs.
+The T3 Code server database appears damaged (SQLITE_CORRUPT). Preserve the server data directory and check the server logs before restoring a database backup.
+The T3 Code server could not save this change because its database or disk is full (SQLITE_FULL). Free space on the machine running the server, then retry. If space is available, check the server logs for a database size limit.
+The T3 Code server could not open a database file (SQLITE_CANTOPEN). On the machine running the server, check free disk space and that its data and temporary directories exist and are writable, then retry. If it still fails, check the server logs.
+The T3 Code server could not read its database file (SQLITE_NOTADB). Preserve the server data directory and check the configured database path and server logs before restoring a database backup.
+
+# talia-sign-ins
+Antigravity {shown} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {} to 1.5.1 or newer, then retry.
+Could not access the managed ChatGPT connection. Reconnect in T3 Code.
+This provider does not support sign-in in T3 Code.
+Could not prepare the private managed Codex token listener. Restart T3 and retry.
+
+# talia-telemetry
+{label} returned a reply T3 Code couldn't read.
+Refusing to signal the T3 server process.
+Process {pid} is not a signalable T3 backend descendant.
+
+# talia-tunnel
+T3 Code does not provide a managed relay client binary for {platform}-{arch}.
+
+# talia-turn-start
+T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.
+
+# talia-workflows
+…No project in T3 Code is on {host}. Add any {host} project to read its change requests.
+…{} is not a project in T3 Code. Add it as a project to read its change requests.
+Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).
+This server defines no workflows yet. Add a file to the workflows folder of its T3 home.

@@ -15,7 +15,7 @@ use crate::access_view::granted;
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
 use crate::connection_details_view::{At, panel, toggle};
-use crate::environments::{self, connection_of};
+use crate::environments::{address_line, connection_of};
 use crate::glance_view::machine_sign;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -24,11 +24,11 @@ use crate::preferences_view::around;
 use crate::routes_view;
 use crate::settings_page::{card, heading, switch};
 use crate::updates_view::{self, InRow};
-use crate::{machine_menu_view, machines_map_view};
+use crate::{keys, machine_menu_view, machines_map_view};
 
 /// `column`: how wide the page is.
-pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
-    let this_app = crate::access_extras_view::this_app(look, app);
+pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
+    let this_app = crate::access_extras_view::this_app(look, app, layer);
     col()
         .key("environments-page")
         .gap(12.0)
@@ -58,15 +58,21 @@ fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .child(el().grow(1.0))
         .children(room.then(|| ways_to_see(look, as_map)))
         .children(app.machines.unsaved().then(|| {
-            button(look, "save-again-here", "Save again", |app, _| {
-                app.save_again();
-            })
+            let (words, saving) = app.machines.save_again_words();
+            Button::new(words)
+                .variant(Variant::Secondary)
+                .size(Size::Compact)
+                .unavailable(saving)
+                .build(look.paint())
+                .on_press(|app: &mut App| app.save_again())
+                .key("save-again-here")
+                .press_on_return()
         }))
         .child(add);
     let body = if as_map {
         machines_map_view::map(look, app, main, column)
     } else {
-        list(look, app, main)
+        list(look, app, main, column < machines_map_view::ROOM)
     };
     // Once for all machines, over the map as over the list.
     let here = app.network_said().map(|said| {
@@ -101,11 +107,12 @@ pub(crate) fn entry_of(look: &Look, app: &App, main: &Main, id: &str) -> Option<
     let mut known = app.machines.known.iter();
     let machine = known.find(|one| node_id(&one.environment_id) == id)?;
     let pinned = main.machine_pinned(&machine.environment_id);
-    Some(entry(look, app, main, machine, (pinned, true)))
+    // The map has its list instead where the page is narrow.
+    Some(entry(look, app, main, machine, (pinned, true, false)))
 }
 
 /// The pinned servers first, and each part under its heading.
-fn list(look: &Look, app: &App, main: &Main) -> El {
+fn list(look: &Look, app: &App, main: &Main, narrow: bool) -> El {
     let mut known: Vec<&Machine> = app.machines.known.iter().collect();
     known.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
     let pinned: Vec<bool> = { known.iter() }
@@ -136,7 +143,7 @@ fn list(look: &Look, app: &App, main: &Main) -> El {
         } else if any && at == 0 {
             list = list.child(part("saved-pinned", "Pinned"));
         }
-        rows.push(entry(look, app, main, machine, (pinned[at], false)));
+        rows.push(entry(look, app, main, machine, (pinned[at], false, narrow)));
     }
     if !rows.is_empty() {
         list = list.child(rows_of(rows, pinned.last() == Some(&true)));
@@ -147,7 +154,7 @@ fn list(look: &Look, app: &App, main: &Main) -> El {
 fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())
@@ -156,18 +163,12 @@ fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> 
 
 /// A button of one server's row: its name says which.
 pub(crate) fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
-    el().key(key)
-        .role("button")
+    Button::new(words)
+        .variant(Variant::Outline)
+        .build(look.paint())
+        .key(key)
         .label(named)
-        .focusable(true)
         .press_on_return()
-        .h(28.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .border(1.0, look.line)
-        .hover_fill(look.hover)
-        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
 /// How a saved server is. `connecting`: it is being reached over SSH.
@@ -238,7 +239,6 @@ fn permissions(look: &Look, id: &str, screen: Option<&Main>) -> El {
     let line = |words: &str| text(words.to_owned()).font(TINY).color(look.muted).wrap();
     let block = col()
         .key(format!("machine-permissions-list:{id}"))
-        .max_w(448.0)
         .gap(6.0)
         .pt(8.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line);
@@ -260,13 +260,29 @@ fn permissions(look: &Look, id: &str, screen: Option<&Main>) -> El {
     }
 }
 
-/// `details`: it is alone on the map, with all that there is to it.
+/// The sign of a machine, in points.
+const SIGN: f32 = 16.0;
+
+/// Where the words of a row begin, behind its sign.
+const BESIDE: f32 = 28.0;
+
+/// What stands below the name begins where the name does. `part` is its key in the row: what comes
+/// or goes above it moves none of its buttons.
+fn below(part: &str, what: El) -> El {
+    col()
+        .key(format!("machine-below-{part}"))
+        .pl(BESIDE)
+        .child(what)
+}
+
+/// `details`: it is alone on the map, with all that there is to it. `narrow`: no row has room for its
+/// buttons beside the name, so that they stand below it in every one.
 fn entry(
     look: &Look,
     app: &App,
     main: &Main,
     machine: &Machine,
-    (pinned, details): (bool, bool),
+    (pinned, details, narrow): (bool, bool, bool),
 ) -> El {
     let id = machine.environment_id.as_str();
     // A screen hears of a new name before the list is read again.
@@ -311,7 +327,7 @@ fn entry(
                     }
             )
         );
-    let (renamed, asked, connects) = (id.to_owned(), id.to_owned(), id.to_owned());
+    let connects = id.to_owned();
     // One that turned the app away, say for its version, is not tried again by itself.
     let refused = !connecting
         && matches!(
@@ -359,9 +375,6 @@ fn entry(
     let has_routes = !app.is_this_computer(id);
     let routes = (has_routes && (details || app.lists_ways(id)))
         .then(|| routes_view::list(look, app, machine, label));
-    let asks = (app.machines.removing.as_deref() == Some(id))
-        .then(|| environments::confirm(app, look, machine))
-        .or_else(|| environments::confirm_off(app, look, machine));
     let dim = if is_off { 0.7 } else { 1.0 };
     let sign = screen.map_or(&icons::SERVER, |one| {
         machine_sign(one.drawn_config().machine())
@@ -372,17 +385,14 @@ fn entry(
         updates_view::in_row(look, id, screen, (offer.as_ref(), apart.as_ref()))
     });
     // Its version says something where it is behind.
-    let mut about = format!("{state} · {}", app.way_words(machine));
-    if let Some(offer) = &offer {
-        about = format!("{about} · {}", offer.from);
-    }
-    let about = text(about)
-        .key(format!("machine-state:{id}"))
-        .font(TINY)
-        .color(look.muted)
-        .wrap_anywhere();
+    let about = address_line(
+        look,
+        format!("machine-state:{id}"),
+        format!("{state} · {}", app.way_words(machine)),
+        offer.as_ref().map(|offer| offer.from.as_str()),
+    );
     let about = match &offer {
-        Some(offer) => about.help(format!("Update available: {} → {}", offer.from, offer.to)),
+        Some(offer) => about.help_row(format!("Update available: {} → {}", offer.from, offer.to)),
         None => about,
     };
     let toggle = app.has_switch(id).then(|| {
@@ -394,11 +404,13 @@ fn entry(
             .key(format!("machine-switch:{id}"))
             .label(format!("{does} {label}"))
             .help(does)
-            .on_press(move |app: &mut App, tx: &mut Tx| app.press_switch(&switched, tx))
+            // Nor the second of two quick presses: what was above it may have gone with the first.
+            .on_press(keys::meant(move |app, tx| app.press_switch(&switched, tx)))
     });
     let name = col()
+        .key("machine-words")
         .grow(1.0)
-        .min_w(160.0)
+        .min_w(0.0)
         .gap(3.0)
         .child(
             text(label)
@@ -410,6 +422,7 @@ fn entry(
         .child(about)
         .child(
             row()
+                .key("machine-shows")
                 .gap(4.0)
                 .children((has_routes && !details).then(|| routes_view::toggle(look, app, machine)))
                 .child(permissions_toggle(look, app, id, label))
@@ -426,6 +439,7 @@ fn entry(
         .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&id, tx))
     };
     let actions = row()
+        .key("machine-actions")
         .gap(6.0)
         .max_w_full()
         .flex_wrap()
@@ -465,25 +479,27 @@ fn entry(
             .on_press(move |app: &mut App| app.reconnect_machine(&retried))
         }))
         .children(pair.then(pair_again))
-        .child(
-            of_row(
-                look,
-                format!("machine-rename:{id}"),
-                "Rename…",
-                format!("Rename {label}…"),
-            )
-            .on_press(move |app: &mut App| app.ask_to_rename(&renamed)),
-        )
-        .child(
-            of_row(
-                look,
-                format!("machine-remove:{id}"),
-                "Remove…",
-                format!("Remove {label}…"),
-            )
-            .on_press(move |app: &mut App| app.ask_to_remove(Some(&asked))),
-        )
         .child(machine_menu_view::trigger(look, app, machine, label));
+    // In a narrow window the buttons go on a line of their own, and stay the same ones in the tree:
+    // whoever has the keyboard on one keeps it while the window is made narrower.
+    let (name, actions, gap) = if narrow {
+        let under = actions.w_full().pl(BESIDE);
+        (name.flex_basis(0.0), under, 8.0)
+    } else {
+        (name, actions, BESIDE - SIGN)
+    };
+    let sign = icon(sign, SIGN)
+        .color(look.muted)
+        .opacity(dim)
+        .mr(BESIDE - SIGN - gap);
+    let head = row()
+        .key("machine-head")
+        .gap(gap)
+        .items_center()
+        .child(sign)
+        .child(name)
+        .child(actions);
+    let head = if narrow { head.flex_wrap() } else { head };
     let permissions = { app.machines.row.lists_permissions(id) }
         .then(|| permissions(look, id, screen.filter(|_| connected)));
     col()
@@ -492,26 +508,20 @@ fn entry(
         .px(16.0)
         .py(12.0)
         .gap(8.0)
-        .child(
-            row()
-                .gap(12.0)
-                .items_center()
-                .flex_wrap()
-                .child(icon(sign, 16.0).color(look.muted).opacity(dim))
-                .child(name)
-                .child(actions),
-        )
-        .children(update.below)
+        .child(head)
+        .children(update.below.map(|says| below("update", says)))
+        // Their grips stand under the sign, and their words under the name.
         .children(routes)
-        .children(permissions)
+        .children(permissions.map(|list| below("permissions", list)))
         .children(app.without_connect(id).map(|words| {
-            text(words)
+            let words = text(words)
                 .key(format!("machine-without-connect:{id}"))
                 .font(TINY)
                 .color(look.muted)
-                .wrap()
+                .wrap();
+            below("without-connect", words)
         }))
-        .children(why.map(|(screen, why)| said_why(look, screen, id, why, refused)))
+        .children(why.map(|(screen, why)| below("why", said_why(look, screen, id, why, refused))))
         .children(shut.map(|own| {
             let try_again = || {
                 of_row(
@@ -528,15 +538,16 @@ fn entry(
             } else {
                 Some(try_again())
             };
-            col()
+            let own = col()
                 .key(format!("machine-own:{id}"))
                 .gap(4.0)
                 .items_start()
                 .child(text(own.words).font(TINY).color(look.muted).wrap())
-                .children(helps)
+                .children(helps);
+            below("own", own)
         }))
         .children(ssh.map(|(words, then)| {
-            col()
+            let over_ssh = col()
                 .key(format!("machine-ssh:{id}"))
                 .gap(4.0)
                 .items_start()
@@ -550,7 +561,7 @@ fn entry(
                         format!("Connect to {label}"),
                     )
                     .on_press(move |app: &mut App| app.ssh_connect_asked(&connects)),
-                )
+                );
+            below("ssh", over_ssh)
         }))
-        .children(asks)
 }

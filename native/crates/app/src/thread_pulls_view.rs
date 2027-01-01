@@ -17,16 +17,16 @@ use talia_native_client::review::Record;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
+use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::dialog::Dialog;
-use talia_native_parts::values;
 
 use crate::app::drag::DISTANCE;
 use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
 use crate::app::{App, Main, PaneId, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{diff_stat, icons, pane_view, pressed_words};
 
 /// The key of the dialog's field.
 const FIELD: &str = "link-pull-reference";
@@ -76,32 +76,22 @@ pub fn card(look: &Look, main: &Main) -> Vec<El> {
         return Vec::new();
     }
     let expanded = main.pulls_expanded();
-    let (sign, words) = if expanded {
-        (&icons::CHEVRON_UP, "Show less".to_owned())
-    } else {
-        (&icons::CHEVRON_DOWN, format!("Show {} more", others.len()))
+    let words = match expanded {
+        true => "Show less".to_owned(),
+        false => format!("Show {} more", others.len()),
     };
     let mut rows: Vec<El> = Vec::new();
     if expanded {
         rows.extend(others.iter().map(|link| card_row(look, link)));
     }
-    rows.push(
-        row()
-            .key("card-pulls-more")
-            .role("button")
-            .focusable(true)
-            .label(format!("{words} pull requests"))
-            .expanded(expanded)
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(sign, 14.0).color(look.muted))
-            .child(text(words).font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| act(app, Main::toggle_pulls_expanded)),
-    );
+    let name = format!("{words} pull requests");
+    let button = pressed_words::act(words)
+        .build(look.paint())
+        .key("card-pulls-more")
+        .label(name)
+        .expanded(expanded)
+        .on_press(|app: &mut App| act(app, Main::toggle_pulls_expanded));
+    rows.push(pressed_words::below_rows("card-pulls-more", 8.0, button));
     rows
 }
 
@@ -175,6 +165,7 @@ fn row_menu(look: &Look, main: &Main, link: &Link) -> Menu {
         .role("button")
         .focusable(true)
         .label(label.clone())
+        .help(label.clone())
         .hover_fill(look.hover)
         .child(icon(&icons::DOTS, 15.0).color(look.muted));
     let (copied, opened) = (link.url.clone(), link.url.clone());
@@ -332,17 +323,11 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
             format!("{size} pull requests chained by base branch.")
         };
         under = under.child(
-            row()
-                .role("img")
-                .label(words.clone())
+            Badge::new(size.to_string())
+                .size(badge::Size::Small)
+                .icon(&icons::BRANCH)
                 .help(words)
-                .px(5.0)
-                .gap(3.0)
-                .radius(values::BADGE)
-                .items_center()
-                .fill(look.hover)
-                .child(icon(&icons::BRANCH, 11.0).color(look.muted))
-                .child(small(size.to_string())),
+                .build(look.paint()),
         );
     }
     let author = snapshot.and_then(|one| one.author.as_ref());
@@ -364,13 +349,7 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
     if let Some(one) = snapshot
         && let (Some(added), Some(removed)) = (one.additions, one.deletions)
     {
-        head = head
-            .child(text(format!("+{added}")).font(TINY.mono()).color(look.done))
-            .child(
-                text(format!("-{removed}"))
-                    .font(TINY.mono())
-                    .color(look.failed),
-            );
+        head = head.child(diff_stat::lines(look, added, removed));
     }
     let changed = snapshot.and_then(|one| one.updated_at.as_deref());
     let age = changed.map(|at| issues::ago(at, now));
@@ -745,7 +724,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .on_key_preview(key);
     let link = Button::new(if pending { "Linking..." } else { "Link" })
         .variant(Variant::Default)
-        .disabled(pending || found.is_none())
+        .disabled(found.is_none())
+        .busy(pending)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::submit_link))
         .key("link-pull-submit");

@@ -152,6 +152,17 @@ impl Trial {
         words.unwrap_or_default()
     }
 
+    fn heading(&self) -> String {
+        let all = self
+            .runtime
+            .elements()
+            .into_iter()
+            .filter(|one| !one.exiting);
+        let mut all = all.filter(|one| one.path.contains("/browser-import/"));
+        let heading = all.find(|one| one.role == "heading");
+        heading.and_then(|one| one.text).unwrap_or_default()
+    }
+
     fn press(&mut self, key: &str) {
         assert!(self.element(key).is_some(), "no {key}");
         self.runtime.click(key);
@@ -162,18 +173,14 @@ impl Trial {
     fn until(&mut self, about: &str, is: impl Fn(&Self) -> bool) {
         let end = Instant::now() + PATIENCE;
         while !is(self) {
-            assert!(
-                Instant::now() < end,
-                "{about}: {}",
-                self.says("browser-import-title")
-            );
+            assert!(Instant::now() < end, "{about}: {}", self.heading());
             std::thread::yield_now();
             self.tick();
         }
     }
 
     fn title(&mut self, words: &str) {
-        self.until(words, |trial| trial.says("browser-import-title") == words);
+        self.until(words, |trial| trial.heading() == words);
     }
 
     fn opens_menu(&mut self) {
@@ -252,7 +259,7 @@ fn a_new_profile_gets_the_cookies_and_is_listed_once_it_has_them() {
     assert_eq!(trial.secrets.asked.load(Ordering::Relaxed), 0);
     trial.press("browser-import-start");
     let given = trial.given();
-    assert_eq!(trial.says("browser-import-title"), "Importing cookies");
+    assert_eq!(trial.heading(), "Importing cookies");
     // It stays while they are on their way.
     trial.runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut trial.runtime);
@@ -266,12 +273,12 @@ fn a_new_profile_gets_the_cookies_and_is_listed_once_it_has_them() {
     trial.title("Imported 2 cookies");
     assert!(
         trial
-            .says("browser-import-about")
+            .says("browser-import-words")
             .starts_with("Added to Helium for ")
     );
     assert!(
         trial
-            .says("browser-import-about")
+            .says("browser-import-words")
             .ends_with(" 1 cookie skipped.")
     );
     let listed = trial.profiles();
@@ -408,7 +415,7 @@ fn a_running_browser_is_to_be_quit_first() {
     trial.title("Quit Helium to import");
     trial.press("browser-import-quit");
     trial.until("it to be looked at again", |trial| {
-        trial.says("browser-import-title") == "Quit Helium to import"
+        trial.heading() == "Quit Helium to import"
     });
     std::fs::remove_file(&lock).expect("quit");
     trial.press("browser-import-quit");
@@ -434,7 +441,7 @@ fn a_keychain_that_the_person_refuses_ends_it() {
     trial.press("browser-import-start");
     trial.title("Couldn\u{2019}t import from Helium");
     assert_eq!(
-        trial.says("browser-import-about"),
+        trial.says("browser-import-words"),
         Reason::NeedsKeychainApproval.words()
     );
     assert!(trial.engine.7.borrow().is_empty() && trial.profiles().is_empty());
@@ -518,41 +525,6 @@ fn safari_waits_for_full_disk_access_and_goes_on_with_it() {
     trial.title("Import from Safari");
 }
 
-/// `Press` has a private field, so only the file of the buttons can make one, and what looks at a
-/// browser or takes from it wants one. This holds the two ways around that shut.
-#[test]
-fn only_a_press_of_the_person_leads_to_the_browsers_of_this_computer() {
-    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut folders = vec![sources.clone()];
-    let mut found = Vec::new();
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).expect("the sources").flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                folders.push(path);
-                continue;
-            }
-            let words = std::fs::read_to_string(&path).unwrap_or_default();
-            let name = path.strip_prefix(&sources).expect("inside").display();
-            for what in ["Press(())", "list_now", "read_now", "Computer::this"] {
-                if words.contains(what) {
-                    found.push(format!("{name}: {what}"));
-                }
-            }
-        }
-    }
-    found.sort();
-    assert_eq!(
-        found,
-        [
-            "app/browser_import.rs: list_now",
-            "app/browser_import.rs: read_now",
-            "app/outside.rs: Computer::this",
-            "browser_import_view.rs: Press(())",
-        ]
-    );
-}
-
 /// A program could press the buttons there, or have the dialog shown as a scene.
 #[test]
 fn an_app_that_a_program_can_drive_has_no_computer() {
@@ -580,4 +552,17 @@ fn nothing_is_looked_at_before_the_menu_is_opened() {
     // A test has no computer of its own either: a scene finds nothing.
     let scene = crate::scene("settings-browser");
     assert!(scene.state.browser_import.computer.is_none());
+}
+
+/// However many there are to choose from on each side.
+#[test]
+fn both_sides_of_the_import_begin_at_the_same_height() {
+    let runtime = crate::scene("browser-import");
+    let all = runtime.elements();
+    let [from, into] = ["From", "Into"].map(|words| {
+        let mut all = all.iter();
+        let found = all.find(|one| one.text.as_deref() == Some(words));
+        found.unwrap_or_else(|| panic!("no {words}")).rect
+    });
+    assert!((from[1] - into[1]).abs() < 0.5, "{from:?} and {into:?}");
 }

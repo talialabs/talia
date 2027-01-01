@@ -76,6 +76,9 @@ pub const ADDED_CAPABILITIES: &[&str] = &[
     "agentSessionList",
     "appImport",
     "appImportKeys",
+    // While the account service is out (`talia-connect`).
+    "connectOutageRenewal",
+    "connectOutageTunnel",
     "gitHubIssueSummaries",
     "limitsReadAfterReset",
     "ownKeyPairing",

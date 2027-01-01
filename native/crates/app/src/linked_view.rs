@@ -9,10 +9,12 @@ use talia_native_client::timeline::Row;
 use talia_native_parts::values;
 
 use crate::app::linked::{Connect, Read};
+use crate::app::navigate::near_end;
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines, Places};
+use crate::line_stays::{self, Spot};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::select_all::SelectAll as _;
 use crate::{icons, pane_view, thread};
@@ -271,6 +273,9 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
         .py(8.0)
         .gap(8.0)
         .items_center()
+        // The button goes under the words where they have no room beside it.
+        .flex_wrap()
+        .justify_end()
         .radius(values::CARD)
         .border(1.0, look.line)
         .child(icon(&icons::EYE, 16.0).color(look.muted))
@@ -279,9 +284,11 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
             text(format!("On {label} via {via}"))
                 .font(SMALL)
                 .color(look.muted)
+                .truncate()
                 .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
+                .shrink()
+                .flex_basis(90.0)
+                .min_w(0.0),
         )
         .children(working.then(|| text("Working").font(SMALL).color(look.muted)))
         .child(connect);
@@ -424,19 +431,36 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
             let main = app.main_with_mut(pane);
             main.is_some_and(|main| main.linked_first_in_sight(pane, at, first))
         });
+    let prefix = linked::prefix(machine, thread);
+    let spot = Spot {
+        pane,
+        timeline: format!("linked-pane-{prefix}/linked-timeline"),
+        thread: prefix,
+    };
+    let (laid, seen) = (spot.clone(), spot.clone());
     col()
         .key("linked-timeline")
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.lines.stands(tx, &laid, rect);
+            }
+            tx.live_only();
+        })
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
             let now = app.time();
             let of = (&*of_near.0, &*of_near.1);
-            let main = app.main_with_mut(pane);
+            let mut main = app.main_with_mut(pane);
+            if let Some(main) = &mut main {
+                main.lines.moved(tx, &seen, &at, !near_end(&at));
+            }
             if !main.is_some_and(|main| main.linked_near(pane, of, &at, by_hand, now)) {
                 tx.live_only();
             }
         })
         .child(drawn)
+        .children(line_stays::mark(spot))
 }

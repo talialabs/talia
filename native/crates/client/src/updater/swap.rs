@@ -36,7 +36,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
@@ -87,7 +87,7 @@ const OPEN: &str = "/usr/bin/open";
 const QUIET: Duration = Duration::from_secs(1);
 /// How long that is waited for.
 const LEAVES: Duration = Duration::from_secs(5);
-/// Written by a start of the person that ends because of an update; its time is what counts.
+/// Made longer by each start of the person that ends because of an update ([`Presses`]).
 const PRESSED: &str = "pressed";
 /// How long an app may take from its start until it has the place of the app that runs. The watcher stays
 /// that long for one that it started last, and to see whether a start by the person was taken for it.
@@ -305,20 +305,27 @@ struct Opener<'a> {
 }
 
 impl Opener<'_> {
-    /// Returns once no app was there for that long, or with false when one stays.
-    fn until_alone(&self, app: &Path) -> bool {
+    /// The presses until then, once no app was there for that long. None when one stays.
+    fn until_alone(&self, app: &Path) -> Option<Presses> {
         let until = Instant::now() + self.patience;
         let mut last = self.ended;
+        let mut known = Presses::until_now(app);
+        // One of just before. After this only whether there are more is asked, not when they came.
+        if let Some(pressed) = known.ago().and_then(|ago| Instant::now().checked_sub(ago)) {
+            last = last.max(pressed);
+        }
         loop {
-            if (self.is_counted)() {
+            // Read before the clock is: what comes later is not among them, and counts for the start.
+            let presses = Presses::until_now(app);
+            if (self.is_counted)() || presses.has_more_than(&known) {
                 last = Instant::now();
             }
-            let pressed = pressed(app).unwrap_or(Duration::MAX);
-            if last.elapsed().min(pressed) >= self.quiet {
-                return true;
+            known = presses;
+            if last.elapsed() >= self.quiet {
+                return Some(known);
             }
             if Instant::now() >= until {
-                return false;
+                return None;
             }
             std::thread::sleep(LOOK);
         }
@@ -341,15 +348,14 @@ impl Opener<'_> {
     /// another app stays, it is started all the same: a second icon is better than no app.
     fn start(&self, app: &Path, given: &[OsString]) -> io::Result<Child> {
         for _ in 0..3 {
-            if !self.until_alone(app) {
+            let Some(before) = self.until_alone(app) else {
                 break;
-            }
-            let began = Instant::now();
+            };
             let mut child = self.opens(&["-W"], app, given)?;
             let goes_on = || matches!(child.try_wait(), Ok(None));
             // One that has the place of the app is no start by a press, and one that made way has ended.
             until_runs(self.runs, goes_on, COMES);
-            let is_taken = pressed(app).is_some_and(|ago| ago <= began.elapsed());
+            let is_taken = Presses::until_now(app).has_more_than(&before);
             if !is_taken || matches!(child.try_wait(), Ok(None)) {
                 return Ok(child);
             }
@@ -358,12 +364,30 @@ impl Opener<'_> {
     }
 }
 
-/// How long ago a start by the person last made way for the update of `app`.
-fn pressed(app: &Path) -> Option<Duration> {
-    let mark = Folder::seen(app)?.join(PRESSED);
-    let when = std::fs::symlink_metadata(mark).ok()?.modified().ok()?;
-    // One from the future says nothing.
-    when.elapsed().ok()
+/// The starts of the person that ended because of an update, as their mark has them: a letter for
+/// each. Whether there was another is never asked of a clock: the time of a file may lie behind the
+/// one that the start took, and the computer's clock can be set.
+#[derive(Debug, PartialEq, Eq)]
+struct Presses(Option<(u64, Option<SystemTime>)>);
+
+impl Presses {
+    fn until_now(app: &Path) -> Self {
+        let mark = Folder::seen(app).map(|folder| folder.join(PRESSED));
+        let about = mark.and_then(|mark| std::fs::symlink_metadata(mark).ok());
+        Self(about.map(|about| (about.len(), about.modified().ok())))
+    }
+
+    /// Any change is one: the folder may have been emptied between, and a version from before writes
+    /// the same letter again. A mark that is gone is none.
+    fn has_more_than(&self, before: &Self) -> bool {
+        self.0.is_some() && self != before
+    }
+
+    /// How long ago the last one was. One from the future, where the clock was set back, was just now.
+    fn ago(&self) -> Option<Duration> {
+        let (_, when) = self.0?;
+        Some(when?.elapsed().unwrap_or_default())
+    }
 }
 
 /// Has macOS start the app, so that it is one like any other: its window comes to the front, and what
@@ -415,6 +439,16 @@ fn until_runs(runs: impl Fn() -> bool, mut goes_on: impl FnMut() -> bool, limit:
     false
 }
 
+/// One more press. Where its letter cannot be written, as on a full disk, the mark has another time at
+/// least, which is a change as well.
+fn leave_mark(folder: &Path, letter: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    let mut mark = { OpenOptions::new() }
+        .create(true)
+        .append(true)
+        .open(folder.join(PRESSED))?;
+    letter(&mut mark).or_else(|_| mark.set_modified(SystemTime::now()))
+}
+
 /// Has another process of the app wait for the watcher, with what this start was given, so that this
 /// one can end. The system does not count that one, and it never becomes the app: it hands over what
 /// it was given to the one that runs, or has the system start one ([`open`]).
@@ -424,7 +458,7 @@ fn until_runs(runs: impl Fn() -> bool, mut goes_on: impl FnMut() -> bool, limit:
 pub fn wait_apart(app: &Path, program: &Path, given: &[OsString]) -> io::Result<()> {
     // The updater can do without it.
     if let Some(folder) = Folder::seen(app) {
-        let _ = std::fs::write(folder.join(PRESSED), "1");
+        let _ = leave_mark(&folder, |mark| mark.write_all(b"1"));
     }
     spawn(alone(program).args(given).env(APART, "1")).map(drop)
 }
@@ -1347,6 +1381,8 @@ pub(super) mod tests {
         deserted: bool,
         /// As on a Mac, where the process that is started does not end as the app does.
         opens: bool,
+        /// How many starts through the system's `open` go to a press, which ends at once.
+        taken: usize,
         /// Whether the server beside the app is somebody's after so many swaps of two files.
         served: Option<fn(usize) -> bool>,
         /// Which swaps of two files do not work, counted from 1.
@@ -1388,7 +1424,10 @@ pub(super) mod tests {
         }
 
         fn start(&self, app: &Path) -> io::Result<Child> {
-            let mut child = spawn(&mut alone(app))?;
+            let mut child = match self.taken {
+                0 => spawn(&mut alone(app))?,
+                taken => through_open(app, taken)?,
+            };
             // Its line in the list is there before anybody looks.
             if says(app).is_some_and(|said| said.ends_with(OLD)) {
                 child.wait()?;
@@ -1641,6 +1680,26 @@ pub(super) mod tests {
         open
     }
 
+    /// Starts `app` as on a Mac. So many of the starts are taken by a press.
+    fn through_open(app: &Path, taken: usize) -> io::Result<Child> {
+        let mark = Folder::seen(app).unwrap().join(PRESSED);
+        let then = format!(
+            "if [ $(wc -l <\"$home/opened\") -le {taken} ]; then printf 1 >>'{}'; exit; fi\n\
+             [ \"$1\" = -n ] && shift\nexec \"$2\"",
+            mark.display()
+        );
+        let open = opens(app.parent().unwrap(), &then);
+        let opener = Opener {
+            open: &open,
+            is_counted: &|| false,
+            runs: &|| false,
+            quiet: LOOK,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        opener.start(app, &[])
+    }
+
     fn opened(home: &Path) -> Vec<String> {
         let said = std::fs::read_to_string(home.join("opened")).unwrap_or_default();
         said.lines().map(str::to_owned).collect()
@@ -1685,22 +1744,29 @@ pub(super) mod tests {
         // One that made way a moment ago is waited for, whatever the system says.
         let program = tried.home.path().join("true");
         put(&program, "#!/bin/sh\n");
-        wait_apart(&tried.app, &program, &[]).unwrap();
         let pressed_at = Instant::now();
+        wait_apart(&tried.app, &program, &[]).unwrap();
         let long_ago = pressed_at.checked_sub(MOMENT).unwrap_or(pressed_at);
         let opener = Opener {
             is_counted: &|| false,
             ended: long_ago,
             ..opener
         };
-        assert!(opener.until_alone(&tried.app));
+        assert!(opener.until_alone(&tried.app).is_some());
         assert!(pressed_at.elapsed() + LOOK >= quiet);
     }
 
     /// What the system took for the app was a start by the person, which has ended.
     #[test]
     fn an_app_whose_start_went_to_a_press_is_started_again() {
-        for (press, starts, last) in [("touch \"$pressed\"", 4, "-n -W "), ("", 1, "-W ")] {
+        // Made at the same moment as the start, and by a clock that is far behind.
+        let at_once = "printf 1 >>\"$pressed\"";
+        let behind = "printf 1 >>\"$pressed\"; touch -t 202001010000 \"$pressed\"";
+        for (press, starts, last) in [
+            (at_once, 4, "-n -W "),
+            (behind, 4, "-n -W "),
+            ("", 1, "-W "),
+        ] {
             let tried = Tried::new(&program(NEW, GOOD));
             let home = tried.home.path();
             let mark = Folder::seen(&tried.app).unwrap().join(PRESSED);
@@ -1719,6 +1785,123 @@ pub(super) mod tests {
             assert_eq!(opened.len(), starts, "{opened:?}");
             // Not for ever: then beside whatever is there.
             assert!(opened[starts - 1].starts_with(last), "{opened:?}");
+        }
+    }
+
+    /// It comes after the last look whether anybody is there, and before the start.
+    #[test]
+    fn a_press_just_before_the_start_is_not_lost() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let home = tried.home.path();
+        let open = opens(home, "");
+        let is_pressed = Cell::new(false);
+        let is_counted = || {
+            if !is_pressed.replace(true) {
+                let program = home.join("true");
+                put(&program, "#!/bin/sh\n");
+                wait_apart(&tried.app, &program, &[]).unwrap();
+            }
+            false
+        };
+        let opener = Opener {
+            open: &open,
+            is_counted: &is_counted,
+            runs: &|| false,
+            quiet: Duration::ZERO,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        let mut child = opener.start(&tried.app, &[]).unwrap();
+        assert!(child.wait().unwrap().success());
+        let opened = opened(home);
+        assert_eq!(opened.len(), 2, "{opened:?}");
+    }
+
+    #[test]
+    fn a_press_while_nobody_is_there_begins_the_quiet_moment_anew() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let program = tried.home.path().join("true");
+        put(&program, "#!/bin/sh\n");
+        // Long beside what a busy machine may take between two looks.
+        let quiet = LOOK * 20;
+        let looks = Cell::new(0);
+        let pressed_at = Cell::new(None);
+        let is_counted = || {
+            looks.set(looks.get() + 1);
+            if looks.get() == 2 {
+                pressed_at.set(Some(Instant::now()));
+                wait_apart(&tried.app, &program, &[]).unwrap();
+            }
+            false
+        };
+        let opener = Opener {
+            open: Path::new("/nowhere"),
+            is_counted: &is_counted,
+            runs: &|| false,
+            quiet,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        assert!(opener.until_alone(&tried.app).is_some());
+        assert!(pressed_at.get().unwrap().elapsed() >= quiet);
+    }
+
+    /// The computer's clock was set back after the press.
+    #[test]
+    fn a_mark_from_the_future_is_just_now() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let folder = Folder::seen(&tried.app).unwrap();
+        leave_mark(&folder, |mark| {
+            mark.set_modified(SystemTime::now() + Duration::from_secs(3600))
+        })
+        .unwrap();
+        assert_eq!(Presses::until_now(&tried.app).ago(), Some(Duration::ZERO));
+        let start = Instant::now();
+        let opener = Opener {
+            open: Path::new("/nowhere"),
+            is_counted: &|| false,
+            runs: &|| false,
+            quiet: LOOK * 4,
+            patience: DECIDES,
+            ended: start.checked_sub(MOMENT).unwrap_or(start),
+        };
+        assert!(opener.until_alone(&tried.app).is_some());
+        assert!(start.elapsed() >= LOOK * 4);
+    }
+
+    #[test]
+    fn a_press_whose_letter_cannot_be_written_is_seen_all_the_same() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let folder = Folder::seen(&tried.app).unwrap();
+        let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+        leave_mark(&folder, |mark| mark.set_modified(long_ago)).unwrap();
+        let before = Presses::until_now(&tried.app);
+        leave_mark(&folder, |_| Err(io::ErrorKind::StorageFull.into())).unwrap();
+        assert!(Presses::until_now(&tried.app).has_more_than(&before));
+    }
+
+    /// Both directions: a good version is not taken back because of a press, and one that does not
+    /// start, or that never came to run, is not kept because of one.
+    #[test]
+    fn presses_during_an_update_decide_nothing_about_the_new_version() {
+        for (new, taken, runs) in [(GOOD, 2, NEW), (BROKEN, 2, OLD), (GOOD, 99, OLD)] {
+            let tried = Tried::new(&program(NEW, new));
+            let world = Script {
+                opens: true,
+                taken,
+                ..Script::default()
+            };
+            let done = tried.finish(&world);
+            assert_eq!(tried.version(), runs, "{done:?}");
+            if runs == NEW {
+                assert_eq!(tried.starts(), [NEW]);
+                continue;
+            }
+            assert_eq!(done, Outcome::Before(Failure::DoesNotStart(NEW.to_owned())));
+            // One that runs and ends is not given more starts for it.
+            let starts = tried.starts();
+            let wanted: &[&str] = if taken == 2 { &[NEW, OLD] } else { &[] };
+            assert_eq!(starts, wanted);
         }
     }
 
@@ -1823,7 +2006,11 @@ pub(super) mod tests {
         // What it started has ended.
         assert!(!until_runs(|| false, || false, DECIDES));
         drop(app);
-        assert!(!socket::is_running(&store));
+        let start = Instant::now();
+        while socket::is_running(&store) {
+            assert!(start.elapsed() < DECIDES, "the place is not let go of");
+            std::thread::yield_now();
+        }
         // A start that only looks holds the place for a moment.
         let looks = Cell::new(0);
         let now_and_then = || {
@@ -1845,6 +2032,8 @@ pub(super) mod tests {
         assert!(!wait_while(&tried.app, DECIDES, is_signed_in));
         assert_eq!(looks.get(), 3);
         drop(mark);
+        // Of a watcher that is gone, whoever is signed out hears so too.
+        assert!(wait_for_watcher(&tried.app, DECIDES));
         assert!(wait_while(&tried.app, DECIDES, || false));
     }
 

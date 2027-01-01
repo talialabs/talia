@@ -459,6 +459,15 @@ pub struct View {
     pub brought: Brought,
 }
 
+impl View {
+    /// The thread `id`, where it is the open one or shown beside it.
+    #[must_use]
+    pub fn thread_shown(&self, id: &str) -> Option<&ThreadView> {
+        let open = self.thread.as_deref().filter(|thread| thread.id == id);
+        open.or_else(|| self.beside.get(id).map(|beside| &*beside.thread))
+    }
+}
+
 /// How it is with the addresses at home that the server told itself and that nothing encrypts
 /// ([`crate::routes::Found::asks`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -623,6 +632,7 @@ impl Client {
             brought: 0,
             threads: Vec::new(),
             checkouts: Vec::new(),
+            counted: HashMap::new(),
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
@@ -792,6 +802,8 @@ struct Worker {
     threads: Vec<Opened>,
     /// The folders of the threads that are followed.
     checkouts: Vec<Checkout>,
+    /// What the diff of each folder came to last: one that is followed again begins with it.
+    counted: HashMap<String, Preview>,
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
@@ -842,6 +854,9 @@ struct Link {
     unpacked: (Arc<AtomicU64>, u64),
 }
 
+/// What a diff is against, and the lines it adds and removes.
+type Preview = (Option<String>, u64, u64);
+
 /// The folder whose changes are followed.
 struct Checkout {
     /// None once the server has ended the stream.
@@ -850,7 +865,7 @@ struct Checkout {
     /// Of the last status the diff was asked for.
     revision: String,
     /// What the files of the branch's diff add up to, once they are known.
-    preview: Option<(Option<String>, u64, u64)>,
+    preview: Option<Preview>,
     status: Option<Changes>,
     /// The last status said that the folder is in no repository.
     no_repository: bool,
@@ -949,7 +964,10 @@ impl Worker {
             let look = Instant::now() + LOOK_EVERY;
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
-                    Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::RetryNow => {
+                        self.hears_press();
+                        return Ok(connection::Event::RetryNow);
+                    }
                     Action::Ways(ways) => if self.change_ways(ways) {
                         return Ok(connection::Event::RetryNow);
                     },
@@ -1112,7 +1130,10 @@ impl Worker {
                     | Action::LoadOlder
                     | Action::LoadOlderOf(_) => {}
                     // The attempt may have begun before there was anything to reach.
-                    Action::RetryNow => woken = true,
+                    Action::RetryNow => {
+                        self.hears_press();
+                        woken = true;
+                    }
                     Action::Ways(ways) => if self.change_ways(ways) {
                         opened.set(self.dial());
                     },
@@ -1409,6 +1430,14 @@ impl Worker {
                         self.looked(looked, there);
                         Ok(())
                     }
+                    Came::Tried(saved, came) => {
+                        self.account_tried(saved, *came);
+                        Ok(())
+                    }
+                    Came::TryAgain => {
+                        self.try_account_again();
+                        Ok(())
+                    }
                     Came::Paired(paired) => {
                         let changed = self.take_paired(paired);
                         self.go_by_new_ways(changed)
@@ -1519,6 +1548,9 @@ impl Worker {
             .can_go_on(kept.is_some_and(|kept| kept.list_goes_on(wall())));
         if let Some(sequence) = self.shell.resume_after() {
             payload["afterSequence"] = sequence.into();
+            if let Some(log) = self.shell.log() {
+                payload["eventLogId"] = log.into();
+            }
         }
         link.shell = link
             .request("orchestration.subscribeShell", &payload)

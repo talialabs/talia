@@ -2,22 +2,29 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{Color, El, Tx, col, row, text};
 use rune_kit::{MenuItem, Select, SelectOption};
 use talia_native_client::handoff::{Handoff, Known, Project, Target};
 use talia_native_client::shell::ThreadRow;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::dialog::Dialog as Shared;
+use talia_native_parts::values;
 
 use crate::app::handoff::Dialog;
 use crate::app::second_machine::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, TINY};
 use crate::notices_over_view::Said;
 use crate::pill_view::once_still;
+use crate::sign_in_view::words as words_of;
+use crate::starts_view::foot;
 use crate::{composer, icons};
 
-type Press = Box<dyn Fn(&mut Main)>;
+/// `max-w-lg`.
+const WIDE: f32 = 512.0;
+
 type Pressed = Box<dyn Fn(&mut App, &mut Tx)>;
 
 fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
@@ -48,63 +55,23 @@ pub(crate) fn said(words: impl Into<String>, color: Color) -> El {
     text(words.into()).font(TINY.lh(16.0)).color(color).wrap()
 }
 
-/// One of the things to choose from. Where it cannot be chosen it says why.
-fn choice(
-    look: &Look,
-    key: String,
-    name: &str,
-    about: Option<&str>,
-    on: bool,
-    press: Option<Press>,
-) -> El {
-    let label = match about {
-        Some(about) => format!("{name}. {about}"),
-        None => name.to_owned(),
-    };
-    let ink = if press.is_some() {
-        look.text
-    } else {
-        look.faint
-    };
-    let entry = col()
-        .key(key)
-        .role("radio")
-        .label(label)
-        .checked(on)
-        .px(12.0)
-        .py(8.0)
-        .gap(2.0)
-        .radius(8.0)
-        .border(1.0, if on { look.link } else { look.line })
-        .child(
-            text(name.to_owned())
-                .font(SMALL_MEDIUM)
-                .color(ink)
-                .truncate(),
-        )
-        .children(about.map(|about| said(about, look.muted)));
-    match press {
-        Some(press) => entry
-            .focusable(true)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| act(app, |main| press(main))),
-        None => entry.aria_disabled(true),
-    }
-}
-
+/// A machine to choose. Where it cannot be chosen it says why.
 fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
     let on = dialog
         .chosen()
         .is_some_and(|one| one.environment_id == target.environment_id);
     let id = target.environment_id.clone();
-    choice(
-        look,
-        format!("handoff-machine:{id}"),
-        &target.label,
-        target.reason.as_deref(),
-        on,
-        { target.open() }.then(|| Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press),
-    )
+    let key = format!("handoff-machine:{id}");
+    let card = ChoiceCard::new(target.label.as_str(), on).unavailable(!target.open());
+    let card = match &target.reason {
+        Some(why) => card
+            .about(why.as_str())
+            .label(format!("{}. {why}", target.label)),
+        None => card,
+    };
+    card.on_press(move |app: &mut App| act(app, |main| main.pick_machine(&id)))
+        .build(look.paint())
+        .key(key)
 }
 
 /// Projects of another machine as the lines of a list. None where there is none.
@@ -147,7 +114,7 @@ fn projects(
         );
     };
     let listing = dialog.listing;
-    let project = target.project(known, dialog.project.as_deref());
+    let project = target.project(known, dialog.picked_project());
     let list = Select::options("handoff-project", options)
         .label("Choose a project")
         .placeholder("Choose a project")
@@ -196,13 +163,17 @@ fn move_button(look: &Look, dialog: &Dialog, known: &Known) -> El {
         || "Move thread".to_owned(),
         |target| format!("Move to {}", target.label),
     );
-    let button = Button::new(&words).variant(Variant::Default).size(Size::Xs);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let Some((target, project)) = dialog.ready(known) else {
-        return button
-            .disabled(true)
-            .build(look.paint())
-            .key("handoff-move");
+        let nothing = |_: &mut App, _: &mut Tx| {};
+        return foot(
+            look,
+            "handoff-move",
+            &words,
+            Variant::Default,
+            true,
+            nothing,
+        );
     };
     let thread = dialog.thread.clone();
     let environment = target.environment_id.clone();
@@ -211,12 +182,10 @@ fn move_button(look: &Look, dialog: &Dialog, known: &Known) -> El {
         "handoff-move:{thread}:{environment}:{}",
         project.as_deref().unwrap_or_default()
     );
-    button
-        .build(look.paint())
-        .on_press(move |app: &mut App| {
-            app.start_move(&thread, &environment, project.as_deref());
-        })
-        .key(key)
+    let go = move |app: &mut App, _: &mut Tx| {
+        app.start_move(&thread, &environment, project.as_deref());
+    };
+    foot(look, &key, &words, Variant::Default, false, go)
 }
 
 /// The machine can get the thread's project.
@@ -230,14 +199,11 @@ fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
         thread: dialog.thread.clone(),
     };
     let (project, target) = (project.to_owned(), target.to_owned());
-    Button::new("Add project and move")
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App| {
-            app.ask_add_project(&project, Some(&target), Some(then.clone()));
-        })
-        .key(key)
+    let words = "Add project and move";
+    let add = move |app: &mut App, _: &mut Tx| {
+        app.ask_add_project(&project, Some(&target), Some(then.clone()));
+    };
+    foot(look, &key, words, Variant::Default, false, add)
 }
 
 /// The question of where a thread goes on, or where a project is added, of whichever server, with
@@ -268,7 +234,7 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
     // Where no project there is chosen, the thread's own can be added.
     let adds = dialog.chosen().filter(|target| {
         target.project_selection_required
-            && target.project(&known, dialog.project.as_deref()).is_none()
+            && target.project(&known, dialog.picked_project()).is_none()
             && clonable(
                 &crate::app::second_machine::targets(app, main, &project),
                 target,
@@ -303,12 +269,13 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
                     })
                     .key("handoff-link")
             })),
-        Some(Ok(targets)) => col()
-            .key("handoff-machines")
-            .role("radiogroup")
-            .label("Machine to continue on")
-            .gap(6.0)
-            .children(targets.iter().map(|target| machine(look, dialog, target))),
+        Some(Ok(targets)) => one_of(
+            "Machine to continue on",
+            col()
+                .key("handoff-machines")
+                .gap(values::CHOICE_APART)
+                .children(targets.iter().map(|target| machine(look, dialog, target))),
+        ),
     };
     // Its place is kept, so that nothing below moves when the answer comes.
     let along =
@@ -324,68 +291,41 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
             .label(words.clone())
             .child(said(words, look.text))
     });
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::close_move_question))
-        .key("handoff-cancel");
-    let card = col()
-        .key("handoff-dialog")
-        .role("dialog")
-        .label("Continue on another machine")
-        .w(460.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| act(app, Main::close_move_question))
-        .child(
-            col()
-                .key("handoff-head")
-                .gap(4.0)
-                .child(
-                    text("Continue on another machine")
-                        .font(TITLE)
-                        .color(look.text),
-                )
-                .child(said(dialog.title.clone(), look.text))
-                .child(said(
-                    "The thread moves with its conversation and its code, including commits you \
-                     have not pushed and uncommitted changes. This copy becomes read-only.",
-                    look.muted,
-                )),
-        )
-        .children(along)
-        .child(targets)
-        .children(projects(look, dialog, &known, adds.is_some(), layer))
-        .children(found_project(app, look, dialog))
-        .child(
-            row()
-                .key("handoff-buttons")
-                .gap(8.0)
-                .child(el().grow(1.0))
-                .child(cancel)
-                .child(match adds {
-                    Some(target) => add_button(look, dialog, &project, &target.environment_id),
-                    None => move_button(look, dialog, &known),
-                }),
-        );
+    let close = |app: &mut App| act(app, Main::close_move_question);
+    let cancel = foot(
+        look,
+        "handoff-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        move |app: &mut App, _: &mut Tx| close(app),
+    );
+    let asks = adds.is_some();
+    let go = match adds {
+        Some(target) => add_button(look, dialog, &project, &target.environment_id),
+        None => move_button(look, dialog, &known),
+    };
+    // Which thread it is stands before what happens to it.
+    let head = col()
+        .key("handoff-head")
+        .gap(4.0)
+        .child(words_of(look, dialog.title.clone()).color(look.text))
+        .child(words_of(
+            look,
+            "The thread moves with its conversation and its code, including commits you have not \
+             pushed and uncommitted changes. This copy becomes read-only.",
+        ));
+    let pieces = { [Some(head), along, Some(targets)].into_iter() }
+        .chain([projects(look, dialog, &known, asks, layer)])
+        .chain([found_project(app, look, dialog)]);
+    let title = "Continue on another machine";
     Some(
-        col()
-            .key("handoff-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(card),
+        Shared::new("handoff-backdrop", "handoff-dialog", title, close)
+            .wide(WIDE)
+            .body(pieces.flatten())
+            .closes_outside(true)
+            .foot([cancel, go])
+            .build(look.paint()),
     )
 }
 
@@ -517,7 +457,7 @@ fn adopt_banner(look: &Look, main: &Main) -> Option<Said> {
     let button = Button::new("Make it a normal thread")
         .variant(Variant::Ghost)
         .size(Size::Xs)
-        .disabled(main.adopting(&thread))
+        .busy(main.adopting(&thread))
         .build(look.paint())
         .on_press({
             let thread = thread.clone();

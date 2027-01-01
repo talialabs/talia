@@ -6,6 +6,7 @@ mod delegates;
 mod feature;
 mod guards;
 mod harness;
+mod log_runs;
 mod outbox;
 mod parity;
 mod prune;

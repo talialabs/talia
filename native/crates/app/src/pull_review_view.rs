@@ -1,15 +1,17 @@
 //! A row's quick actions (`PullRequestSpeedActions`) and the menu of forges beside the search.
 
-use rune::{Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
+use rune::{Drag, El, Icon, Phase, Tx, col, el, row, text};
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_review;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::issues_view::{chevron, entry};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
-use crate::pulls_view::{dropdown, dropper, tall};
+use crate::issues_view::entry;
+use crate::list_row_view::{step, tall};
+use crate::look::{Look, SMALL};
+use crate::pulls_view::{dropdown, dropper};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -25,6 +27,9 @@ fn words(action: &str) -> (&'static str, &'static str, &'static Icon) {
         _ => ("Reopen", "Reopen", &icons::PULL_REQUEST),
     }
 }
+
+/// In a narrower row the buttons are signs only, or nothing is left of the title beside them.
+pub(crate) const NAMED: f32 = 440.0;
 
 /// The buttons at a row's end while Shift is held, or while one of them runs.
 pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Option<El> {
@@ -43,33 +48,37 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Optio
         let (label, numbered, sign) = words(action);
         let entry = one.clone();
         let busy = running == Some(action);
-        let color = if action == "close" {
-            look.failed
+        let variant = if action == "close" {
+            Variant::DestructiveOutline
         } else {
-            look.text
+            Variant::Outline
         };
-        let button = row()
+        let held = running.is_some() && !busy;
+        let button = if across < NAMED {
+            IconButton::new(sign, label)
+                .size(Square::Xs)
+                .variant(variant)
+                .icon_size(12.0)
+                .help(label)
+                .loading(busy)
+                .unavailable(held)
+                .build(look.paint())
+        } else {
+            Button::new(label)
+                .size(Size::Xs)
+                .variant(variant)
+                .icon(sign)
+                .icon_size(12.0)
+                .loading(busy)
+                .unavailable(held)
+                .build(look.paint())
+        };
+        let button = button
             .key(format!("pull-quick:{action}:{key}"))
-            .role("button")
-            .focusable(true)
-            .label(format!("{numbered} #{}", one.number))
-            .h(BUTTON)
-            .px(8.0)
-            .gap(5.0)
-            .radius(7.0)
-            .items_center()
-            .fill(look.raised)
-            .border(1.0, look.line)
-            .child(if busy {
-                look.spinner(12.0, look.muted)
-            } else {
-                icon(sign, 12.0).color(color)
-            })
-            .child(text(label).font(TINY_MEDIUM).color(color));
+            .label(format!("{numbered} #{}", one.number));
         if running.is_some() {
-            return button.aria_disabled(true);
+            return button;
         }
-        let button = button.hover_fill(look.hover);
         if action == "close" {
             return sweeps_from(look, button, swept, entry, across);
         }
@@ -96,14 +105,14 @@ const DRAG: f32 = 6.0;
 const OUTSIDE: f32 = 80.0;
 /// The buttons stand at a row's right end, no further from it than this: a pointer that went
 /// further left than the rest of the row is taken to have left the list.
-const BUTTONS: f32 = 200.0;
+pub(crate) const BUTTONS: f32 = 200.0;
 const BUTTON: f32 = 24.0;
 
 /// "Close", which also closes every row it is dragged over.
 fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry, across: f32) -> El {
-    let height = tall(across);
+    let height = step(tall(across));
     // From a row's top to the top of its buttons.
-    let above = (height - BUTTON) / 2.0;
+    let above = (tall(across) - BUTTON) / 2.0;
     let leftmost = (across - BUTTONS).max(BUTTONS);
     let button = if swept {
         button.border(1.0, look.failed).a11y_selected(true)
@@ -154,30 +163,39 @@ fn chosen_label(main: &Main) -> Option<String> {
     ))
 }
 
-/// "All", or the forge the list is narrowed to.
-pub(crate) fn host_button(look: &Look, main: &Main) -> El {
+/// "All", or the forge the list is narrowed to. `arrow`: with the sign that it opens a list.
+pub(crate) fn host_button(look: &Look, main: &Main, arrow: bool) -> El {
     let chosen = chosen_label(main);
     let words = chosen.clone().unwrap_or_else(|| "All".to_owned());
     let label = format!(
         "Filter by provider: {}",
         chosen.unwrap_or_else(|| "All forges".to_owned())
     );
-    let button = row()
+    let long = words.chars().count() > "GitHub".len();
+    let button = Button::new(words)
+        .size(Size::Lg)
+        .variant(Variant::Outline)
+        .icon(&icons::PLUG)
+        .icon_size(14.0);
+    let button = if arrow {
+        button.trailing(&icons::CHEVRON_DOWN)
+    } else {
+        button
+    };
+    let button = button
+        .build(look.paint())
         .key("pull-host")
-        .role("button")
-        .focusable(true)
-        .label(label)
-        .h(32.0)
-        .px(10.0)
-        .gap(7.0)
-        .radius(8.0)
-        .items_center()
+        // As "Sort", "Filters" and "Views" beside it.
         .fill(look.raised)
-        .border(1.0, look.line)
-        .hover_fill(look.hover)
-        .child(icon(&icons::PLUG, 14.0).color(look.muted))
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
-        .child(chevron(look));
+        .label(label);
+    // "All", "GitHub" and "GitLab" are whole, and the name of the view beside them gives way. A longer
+    // one is cut too, but keeps as much room as those.
+    let button = if long {
+        let whole = if arrow { 106.0 } else { 86.0 };
+        button.max_w(220.0).min_w(whole).shrink()
+    } else {
+        button
+    };
     dropper(button, Dropdown::Host, "pull-host", main)
 }
 

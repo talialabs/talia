@@ -10,7 +10,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, scene_in, settle};
 
 /// The calls of one method that the app has asked for: their numbers and payloads.
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
@@ -121,6 +121,65 @@ fn a_written_action_stays_when_another_form_is_asked_for() {
     press(&mut runtime, "actions");
     press(&mut runtime, "edit-action-0");
     assert_eq!(typed(&runtime).as_deref(), Some("D"));
+}
+
+fn escape(runtime: &mut Runtime<App>) {
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(runtime);
+}
+
+/// What has the keyboard.
+fn at(runtime: &Runtime<App>) -> Option<String> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused).and_then(|one| one.key)
+}
+
+/// The card stays where it stands beside the conversation, as in the web app; over the window, in a
+/// narrow one, it goes last.
+#[test]
+fn escape_closes_the_icons_then_the_form_then_the_card() {
+    for (size, floats) in [(SIZE, false), ((400.0, 860.0), true)] {
+        for opener in ["add-action", "edit-action-0"] {
+            let mut runtime = scene_in("actions", size, || scenes::NOW);
+            if floats {
+                press(&mut runtime, "details-toggle");
+            }
+            press(&mut runtime, "actions");
+            press(&mut runtime, opener);
+            runtime.key(KeyEvent::from(Key::Text("D".to_owned())));
+            press(&mut runtime, "action-icon");
+            assert!(runtime.find("action-icon-test").is_some());
+
+            escape(&mut runtime);
+            assert!(runtime.find("action-icon-test").is_none(), "{opener}");
+            assert!(runtime.find("action-form").is_some(), "{opener}");
+            assert_eq!(at(&runtime).as_deref(), Some("action-icon"), "{opener}");
+
+            escape(&mut runtime);
+            assert!(runtime.find("action-form").is_none(), "{opener}");
+            assert_eq!(at(&runtime).as_deref(), Some("actions"), "{opener}");
+
+            escape(&mut runtime);
+            assert_eq!(runtime.find("actions").is_none(), floats, "{opener}");
+        }
+    }
+}
+
+#[test]
+fn the_form_of_the_first_action_gives_the_keyboard_back() {
+    let mut runtime = configured("tools");
+    press(&mut runtime, "add-first-action");
+    // From the field, which would only let go of the keyboard.
+    runtime.key(KeyEvent::from(Key::Text("D".to_owned())));
+    escape(&mut runtime);
+    assert!(runtime.find("action-form").is_none());
+    assert_eq!(at(&runtime).as_deref(), Some("add-first-action"));
+
+    press(&mut runtime, "add-first-action");
+    press(&mut runtime, "cancel-action");
+    assert!(runtime.find("action-form").is_none());
+    assert_eq!(at(&runtime).as_deref(), Some("add-first-action"));
+    assert!(calls(&runtime, "server.updateSettings").is_empty());
 }
 
 #[test]
@@ -241,8 +300,9 @@ fn an_actions_terminal_has_a_number_for_a_name() {
     let mut runtime = scene("actions");
     press(&mut runtime, "actions");
     press(&mut runtime, "run-action-1");
-    // Again at once: the server has not listed the first one's terminal yet.
-    press(&mut runtime, "run-action");
+    // Another at once: the server has not listed the first one's terminal yet, so it has its own.
+    press(&mut runtime, "actions");
+    press(&mut runtime, "run-action-0");
     let main = runtime.state.main().expect("main");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -534,6 +594,33 @@ fn an_icon_and_an_address_are_saved_with_the_action() {
     assert_eq!(list[0]["icon"], "debug");
     assert_eq!(list[0]["previewUrl"], "localhost:5173");
     assert_eq!(list[0]["autoOpenPreview"], true);
+}
+
+#[test]
+fn an_arrow_goes_over_the_icons_and_only_a_press_takes_one() {
+    let mut runtime = scene("actions-icons");
+    let on = |runtime: &Runtime<App>| -> Vec<String> {
+        let all = runtime.elements().into_iter();
+        let icons = all.filter(|one| one.effective_fill.is_some_and(|ground| ground.a > 0.0));
+        icons
+            .filter_map(|one| one.key)
+            .filter(|key| key.starts_with("action-icon-"))
+            .collect()
+    };
+    let before = on(&runtime);
+    assert_eq!(before.len(), 1, "{before:?}");
+    let first = before[0].clone();
+    runtime.update(move |_, tx| tx.focus(first, true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    assert_eq!(on(&runtime), before, "the icons are still shown");
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert!(on(&runtime).is_empty(), "choosing closes them");
+    let all = runtime.elements().into_iter();
+    let held = all.filter(|one| one.focused).find_map(|one| one.key);
+    assert_eq!(held.as_deref(), Some("action-icon"));
 }
 
 #[test]

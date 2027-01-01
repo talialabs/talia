@@ -4,23 +4,30 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, el, icon, row, text};
+use rune_kit::SelectOption;
 use rune_kit::markdown::{Case, Highlight, Markdown};
-use rune_kit::{Combobox, ComboboxOption, ComboboxState, Dialog, SelectOption};
 use talia_native_client::attached::bytes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
+use talia_native_client::find::lists;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
-use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::values;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::group::Group;
+use talia_native_parts::menu::Row;
+use talia_native_parts::searched::{Choice, Fits, Search, Searched};
+use talia_native_parts::{select as parts_select, values};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TINY_MEDIUM};
-use crate::settings_page::{app_select, card, heading, setting, setting_noted, switch};
+use crate::floats::searched;
+use crate::look::{Look, SMALL};
+use crate::pane_view::own_machine;
+use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
+use crate::sign_in_view::{asks, asks_over_window, takes_away};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
-use crate::{icons, rows};
+use crate::{icons, keys, rows};
 
 /// Under an answer: reads it, stops it, or goes on with it. `state` is how far a reading of this
 /// answer is.
@@ -123,47 +130,26 @@ fn jump(look: &Look, above: bool) -> El {
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
-    el().key(key)
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .icon_color(look.text)
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(sign, 12.0).color(look.text))
+        .build(look.paint())
+        .key(key)
 }
 
-/// The speeds, side by side.
+/// The speeds, side by side. An arrow only goes: a voice of the system begins its sentence again at
+/// another speed.
 fn speeds(look: &Look, current: f32) -> El {
-    row()
-        .key("speeds")
-        .role("radiogroup")
-        .label("Read-aloud speed")
-        .gap(2.0)
-        .children(SPEEDS.into_iter().map(|speed| {
-            let on = (speed - current).abs() < 0.01;
-            let name = format!("{speed}×");
-            let choice = el()
-                .key(format!("speed-{speed}"))
-                .h(22.0)
-                .px(6.0)
-                .radius(6.0)
-                .center()
-                .role("radio")
-                .focusable(true)
-                .label(name.clone())
-                .checked(on)
-                .hover_fill(look.hover)
-                .child(
-                    text(name)
-                        .font(TINY_MEDIUM)
-                        .color(if on { look.text } else { look.muted }),
-                )
-                .on_press(move |app: &mut App, _: &mut Tx| app.set_reading_speed(speed));
-            if on { choice.fill(look.hover) } else { choice }
-        }))
+    use talia_native_parts::choices::{Choice, Segmented};
+    let all = SPEEDS.into_iter().map(|speed| {
+        let on = (speed - current).abs() < 0.01;
+        Choice::new(format!("speed-{speed}"), format!("{speed}×"), on)
+            .on_press(move |app: &mut App| app.set_reading_speed(speed))
+    });
+    let speeds = Segmented::new("speeds", "Read-aloud speed").snug();
+    speeds.choices(all).build(look.paint())
 }
 
 /// How loud what is heard is and has just been, as the web app's `VoiceWaveform`: a bar a level,
@@ -190,9 +176,13 @@ fn frame(look: &Look) -> El {
     row()
         .mb(6.0)
         .px(8.0)
-        .h(36.0)
+        .py(5.0)
+        .min_h(36.0)
         .gap(6.0)
         .items_center()
+        // In a narrow pane the speeds and the button that stops go under the words.
+        .flex_wrap()
+        .justify_end()
         .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
@@ -238,8 +228,11 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
             text(words)
                 .font(SMALL)
                 .color(look.text)
+                .truncate()
                 .grow(1.0)
-                .truncate(),
+                .shrink()
+                .flex_basis(120.0)
+                .min_w(0.0),
         )
         .child(waveform(look, &main.reading_levels(), paused))
         .children(main.reading_left().map(|above| jump(look, above)))
@@ -256,37 +249,13 @@ fn consent(look: &Look, main: &Main, provider: Provider, layers: &mut Vec<El>) {
          shared with dictation.",
         main.environment
     );
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_reader(None);
-            }
-        });
-    let yes = Button::new(format!("Use {name}"))
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App| app.choose_reader(provider));
-    let footer = row()
-        .gap(8.0)
-        .justify_end()
-        .child(cancel.key("reader-cancel"))
-        .child(yes.key("reader-use"));
-    Dialog::new("reader-consent", format!("Read replies aloud with {name}?"))
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_reader(None);
-            }
-        })
-        .footer(footer)
-        .build(&look.kit, layers);
+    let no: (&str, fn(&mut Main)) = ("reader-cancel", |main| main.confirm_reader(None));
+    let yes = keys::act("reader-use", &format!("Use {name}"), move |app, _| {
+        app.choose_reader(provider);
+    });
+    let title = format!("Read replies aloud with {name}?");
+    let question = asks("reader-consent", &title, no).words(what).act(yes);
+    layers.push(question.build(look.paint()));
 }
 
 /// The company whose key a served voice needs (`CLOUD_SPEECH_PROVIDER_NAMES`).
@@ -302,20 +271,66 @@ fn keyed(provider: Provider) -> Option<Keyed> {
 /// The width of the lists of models and voices (`w-64`).
 const LIST: f32 = 256.0;
 
-/// What is typed finds a model or a voice by its name or by its id, as in the web app.
-fn name_or_id(option: &ComboboxOption, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    [&option.label, &option.id]
-        .iter()
-        .any(|words| words.to_lowercase().contains(&query))
+/// One of those lists under its button, for the page of `server`. What is typed finds a model or a voice
+/// by its name or by its id, as in the web app; `ids` shows the id under a name that says something else.
+struct Offered<'a> {
+    key: &'static str,
+    name: &'static str,
+    hint: &'static str,
+    none: &'static str,
+    search: &'a Search,
+    voice: bool,
+    ids: bool,
 }
 
-/// The state of one of those lists on the page of `server`.
-fn reader_search(
-    server: Arc<str>,
-    voice: bool,
-) -> impl for<'a> Fn(&'a mut App) -> &'a mut ComboboxState + 'static {
-    move |app| app.reader_search(&server, voice)
+impl Offered<'_> {
+    fn draw(
+        self,
+        look: &Look,
+        server: Arc<str>,
+        all: Vec<(String, String)>,
+        current: &str,
+        then: fn(&mut App, &str),
+        layers: &mut Vec<El>,
+    ) -> El {
+        let chosen = all.iter().find(|(id, _)| id == current);
+        let words = chosen.map_or("", |(_, name)| name.as_str());
+        let open = self.search.is_open();
+        let button = parts_select::outlined(look.paint(), words, open, false)
+            .w(LIST)
+            .label(format!("{}: {words}", self.name));
+        let choices = { all.iter() }
+            .map(|(id, name)| {
+                let row = Row::choice(name.clone(), id == current).ticked();
+                let row = if self.ids && id != name {
+                    row.second(id.clone())
+                } else {
+                    row
+                };
+                Choice::new(id.clone(), row).also(id.clone())
+            })
+            .collect();
+        let (voice, now) = (self.voice, current.to_owned());
+        let of = Arc::clone(&server);
+        let list = Searched::new(self.key, self.name, choices, move |app: &mut App| {
+            app.reader_search(&server, voice)
+        })
+        .fits(Fits {
+            words: lists::label,
+            typed: lists::in_label,
+            apart: true,
+        })
+        .owned(move |row| own_machine(&of, row))
+        .hint(self.hint)
+        .none(self.none)
+        .wide(LIST)
+        .on_take(move |app, id, _| {
+            if id != now {
+                then(app, id);
+            }
+        });
+        searched(look, list, self.search, button, layers)
+    }
 }
 
 /// "Speech provider": who reads, with the key that it needs.
@@ -384,7 +399,10 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
             app.manage_voice_key(&at, company, false);
         })
     });
-    let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
+    let controls = key
+        .into_iter()
+        .chain([outlined(look, select)])
+        .collect::<Vec<_>>();
     let control = row().gap(6.0).items_center().children(controls);
     let about = "Read completed replies with the play button beside Copy. Hosted providers \
                  receive the response text through the selected environment.";
@@ -403,37 +421,31 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
             return rows;
         };
         let model = catalog.model(current);
-        let options = catalog.models.iter().map(|one| {
+        let all = catalog.models.iter().map(|one| {
             let name = if one.name.is_empty() {
                 &one.id
             } else {
                 &one.name
             };
-            let option = ComboboxOption::new(one.id.clone(), name.clone());
-            // A model's id is shown beside a name that says something else; a voice's is not.
-            if *name == one.id {
-                option
-            } else {
-                option.detail(one.id.clone())
-            }
+            (one.id.clone(), name.clone())
         });
-        let options: Vec<ComboboxOption> = options.collect();
-        let select = Combobox::new(
-            "reader-model",
-            main.reader_model_search(),
-            &options,
-            reader_search(Arc::clone(&server), false),
-        )
-        .label("Read-aloud model")
-        .filter(name_or_id)
-        .current(model.map(|model| model.id.as_str()))
-        .search_placeholder("Search speech models")
-        .search_label("Search speech models")
-        .empty_message("No speech model matches.")
-        .width(LIST)
-        .max_height(288.0)
-        .on_choose(|app: &mut App, id, _| app.choose_read_model(id))
-        .build(&look.kit, layers);
+        let select = Offered {
+            key: "reader-model",
+            name: "Read-aloud model",
+            hint: "Search speech models",
+            none: "No speech model matches.",
+            search: main.reader_model_search(),
+            voice: false,
+            ids: true,
+        }
+        .draw(
+            look,
+            Arc::clone(&server),
+            all.collect(),
+            model.map_or("", |model| model.id.as_str()),
+            App::choose_read_model,
+            layers,
+        );
         let company = keyed(current.provider).map_or("", Keyed::name);
         let about = format!("The {company} model that reads replies aloud.");
         rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
@@ -449,25 +461,24 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
         return rows;
     }
     let default = [(String::new(), "Default".to_owned())];
-    let options: Vec<ComboboxOption> = { default.into_iter().chain(voices) }
-        .map(|(voice, name)| ComboboxOption::new(voice, name))
-        .collect();
-    let select = Combobox::new(
-        "reader-voice",
-        main.reader_voice_search(),
-        &options,
-        reader_search(server, true),
-    )
-    .label("Read-aloud voice")
-    .current(Some(current.voice.as_str()))
-    .filter(name_or_id)
-    .search_placeholder("Search voices")
-    .search_label("Search voices")
-    .empty_message("No voice matches.")
-    .width(LIST)
-    .max_height(288.0)
-    .on_choose(|app: &mut App, id, _| app.choose_read_voice(id))
-    .build(&look.kit, layers);
+    let select = Offered {
+        key: "reader-voice",
+        name: "Read-aloud voice",
+        hint: "Search voices",
+        none: "No voice matches.",
+        search: main.reader_voice_search(),
+        voice: true,
+        // A voice's id says nothing to a person.
+        ids: false,
+    }
+    .draw(
+        look,
+        server,
+        default.into_iter().chain(voices).collect(),
+        &current.voice,
+        App::choose_read_voice,
+        layers,
+    );
     let about = "An empty value uses the provider’s default voice.";
     rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
     rows
@@ -492,11 +503,9 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
         }
         rows.extend(played);
     }
-    col()
+    Group::new("Read aloud", card(look, rows).key("reader-rows"))
+        .build(look.paint())
         .key("read-aloud")
-        .gap(10.0)
-        .child(heading(look, "Read aloud").key("reader-heading"))
-        .child(card(look, rows).key("reader-rows"))
 }
 
 /// "Word timing": the server's own model, offered where the provider reports no times.
@@ -524,7 +533,7 @@ fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let installed = install.state == "installed";
     let size = bytes(install.size);
     if installed && main.word_timing_asking() {
-        deletion(look, &size, &main.environment, layers);
+        layers.push(deletion(look, &size, &main.environment));
     }
     let held = installed && !main.word_timing_deletable();
     let about = match install.state.as_str() {
@@ -579,43 +588,20 @@ fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
 }
 
 /// Asks before the word timing model is deleted.
-fn deletion(look: &Look, size: &str, machine: &str, layers: &mut Vec<El>) {
-    let close = |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.ask_delete_word_timing(false);
-        }
-    };
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(close);
-    let yes = Button::new("Delete")
-        .variant(Variant::Destructive)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.delete_word_timing();
-            }
-        });
-    let footer = row()
-        .gap(8.0)
-        .justify_end()
-        .child(cancel.key("reader-timing-keep"))
-        .child(yes.key("reader-timing-remove"));
+fn deletion(look: &Look, size: &str, machine: &str) -> El {
     let what = format!(
         "This frees {size} on {machine}. The highlight is then estimated. You can download the \
          model again."
     );
-    Dialog::new("reader-timing-question", "Delete the word timing model?")
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(close)
-        .footer(footer)
-        .build(&look.kit, layers);
+    asks_over_window(
+        look,
+        "reader-timing-question",
+        ["Delete the word timing model?", &what],
+        ("reader-timing-keep", |main| {
+            main.ask_delete_word_timing(false);
+        }),
+        takes_away("reader-timing-remove", "Delete", Main::delete_word_timing),
+    )
 }
 
 /// How it is read, and a try of it.
@@ -633,7 +619,7 @@ fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
             }
         },
     );
-    let speed = speed.build(&look.kit, layers);
+    let speed = outlined(look, speed.build(&look.kit, layers));
     let skip = current.skip_code_blocks;
     let code = switch(look, skip)
         .key("reader-skip-code")

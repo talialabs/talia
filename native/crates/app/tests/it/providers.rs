@@ -150,6 +150,9 @@ fn the_providers_are_looked_at_again_and_the_page_says_when() {
 #[test]
 fn the_wizard_adds_a_second_account() {
     let mut runtime = tall("settings-providers");
+    let all = runtime.elements().into_iter();
+    let adds = all.filter(|one| one.text.as_deref() == Some("Add provider"));
+    assert_eq!(adds.count(), 1, "the page has one way to add, not two");
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-driver-claudeAgent");
     press(&mut runtime, "add-next");
@@ -1632,6 +1635,34 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 }
 
 #[test]
+fn while_a_secret_is_checked_its_button_turns_and_keeps_the_keyboard() {
+    let mut runtime = tall("providers-sources");
+    let id = row_id(&runtime, "GITHUB_TOKEN");
+    let check = format!("provider-var-{id}-check");
+    let state = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(check.as_str()));
+        let one = one.expect("the button");
+        (one.busy, one.disabled, one.focusable)
+    };
+    press(&mut runtime, &check);
+    assert_eq!(state(&runtime), (true, true, true));
+    let asked = actions(&runtime).len();
+    let Some(&Action::Call { number, .. }) = actions(&runtime).last() else {
+        panic!("nothing was checked");
+    };
+    press(&mut runtime, &check);
+    assert_eq!(
+        actions(&runtime).len(),
+        asked,
+        "a second press asks nothing"
+    );
+    let failed = json!({"_tag": "Failed", "detail": "No such item."});
+    answer(&mut runtime, number, Ok(failed));
+    assert_eq!(state(&runtime), (false, false, true));
+}
+
+#[test]
 fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
     let mut runtime = tall("providers-sources");
     let id = row_id(&runtime, "GITHUB_TOKEN");
@@ -1862,7 +1893,7 @@ fn what_is_open_when_the_right_is_denied_goes_and_sends_nothing() {
     assert!(runtime.find("usage-remove").is_none());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.remove_usage_source(10.0, 0.4);
+        main.remove_usage_source();
     });
     assert_eq!(actions(&runtime).len(), count);
 
@@ -1897,7 +1928,7 @@ fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
         let main = app.main_mut().expect("the main screen");
         main.switch_generator("openai", false);
         main.ask_remove_generator("openai");
-        main.remove_generator(10.0, 0.4);
+        main.remove_generator();
         main.open_generator_form(None);
     });
     settle(&mut runtime);

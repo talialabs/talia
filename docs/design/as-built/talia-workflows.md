@@ -80,7 +80,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   name). A refusal is a `WorkflowForgeError` the step can catch, with the service's error as its
   `cause`. `pullRequests.wait` is a wait with
   `watch_json`; the sweep looks once a minute and ends it where upstream's `standingOf` says
-  (compared with upstream in `tests/fixtures/standing.json`).
+  (compared with upstream in `tests/fixtures/standing.json`). Unlike upstream, a check that the base
+  branch requires and the head does not list yet counts as pending in a wait on checks, as in the
+  watch of pull requests (`talia-pull-requests.md`; github.com only), and so does a branch whose required
+  names could not be read; a required one that has failed still ends the wait at once. A required check that has not come 15 minutes after nothing else runs ends the
+  wait with `checks: "pending"`, never `"passing"`; that time is in memory, so a restart begins it anew.
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
   issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
   row that says it began here, which every run that is not deleted keeps.

@@ -9,6 +9,7 @@ use talia_native_parts::values;
 use crate::app::model_picker::{Mark, Open, Whose};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::choose::tag;
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::palette_view::{keycap, keys_in_model_list};
 use crate::{agent_sign, composer, icons, pane_view};
@@ -355,14 +356,15 @@ fn rail(look: &Look, main: &Main, open: &Open) -> El {
         .children(add)
 }
 
-fn tag(look: &Look, words: &str, color: rune::Color) -> El {
+/// The word at a model that came lately, a sign of its own in the web app too.
+fn new_tag(look: &Look) -> El {
     row()
         .px(5.0)
         .h(14.0)
-        .radius(values::BADGE)
+        .radius(values::MODEL_TAG)
         .items_center()
         .border(1.0, look.line)
-        .child(text(words.to_owned()).font(BADGE).color(color))
+        .child(text("New").font(BADGE).color(look.done))
 }
 
 fn star(look: &Look, open: &Open, entry: &Entry, model: &Listed, favourite: bool) -> El {
@@ -384,6 +386,7 @@ fn star(look: &Look, open: &Open, entry: &Entry, model: &Listed, favourite: bool
         .focusable(true)
         .preserve_focus_on_press(true)
         .label(words)
+        .help(words)
         .checked(favourite)
         .w(22.0)
         .h(22.0)
@@ -437,12 +440,8 @@ fn model(
                 .color(look.text)
                 .truncate(),
         )
-        .children(model.new.then(|| tag(look, "New", look.done)))
-        .children(
-            model
-                .unavailable
-                .then(|| tag(look, "Unavailable", look.failed)),
-        )
+        .children(model.new.then(|| new_tag(look)))
+        .children(model.unavailable.then(|| tag(look, "Unavailable")))
         .children(on.then(|| icon(&icons::CHECK, 13.0).color(look.text)));
     let provider = second.then(|| {
         row()

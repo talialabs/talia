@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { better, summary, wheelNote } from "../bench/apps/report.mjs";
+import { standing } from "./standing.mjs";
 
 const [folder, run] = process.argv.slice(2);
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -124,7 +125,7 @@ const part = `<!-- benchmarks: site/benchmarks.mjs writes this -->
 | --- | ---: | ---: |
 ${table}
 
-T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
+${standing(setups)} We promise: everything in talia will become faster and smoother than in T3 Code.
 
 <sub>The middle of ${FROM_EIGHT[all - 8] ?? all} rounds with invented data, on ${["two", "three", "four", "five"][machines.length - 2]} virtual Macs of GitHub’s (M1, ${machines[0].cores} cores): talia ${about.talia} and T3 Code ${about.t3}. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
 <!-- /benchmarks -->`;

@@ -1,103 +1,93 @@
 //! The sheet of every shortcut (`layout.shortcutSheet`, `LayoutShortcutSheet`): the layout's keys
 //! first, then every other command that has one.
 
-use rune::{Color, El, ScrollSpec, col, row, text};
+use rune::{El, ScrollFade, ScrollSpec, col, el, row, text};
 use talia_native_client::shortcuts::sheet::{self, Chord, Group};
+use talia_native_parts::dialog::Dialog;
+use talia_native_parts::keys::Keys;
+use talia_native_parts::values::{DIALOG_FADE, DIALOG_PAD};
 
 use crate::app::shortcuts::WAITING;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY};
 
+/// Three columns.
+const WIDE: f32 = 760.0;
 /// The width of a column of the grid.
 const COLUMN: f32 = 220.0;
 
-pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+pub(crate) fn dialog(look: &Look, main: &Main) -> Option<El> {
     if !main.shows_shortcut_sheet() {
         return None;
     }
     let mac = cfg!(target_os = "macos");
     let rules = main.rules();
     let shown = sheet::sheet(&rules, mac, WAITING);
+    let modifier = shown.modifier.map(|keys| {
+        row()
+            .gap(5.0)
+            .items_center()
+            .child(text("Layout Mod is").font(TINY).color(look.text))
+            .child(cap(look, keys))
+    });
+    let leave = row()
+        .gap(5.0)
+        .items_center()
+        .child(text("Press").font(TINY).color(look.muted))
+        .child(cap(look, "Esc".to_owned()))
+        .child(text("to close").font(TINY).color(look.muted));
     let head = row()
+        .flex_wrap()
         .gap(16.0)
         .items_center()
-        .child(
-            col()
-                .grow(1.0)
-                .gap(4.0)
-                .child(
-                    text("Keyboard shortcuts")
-                        .font(SMALL_MEDIUM)
-                        .color(look.text),
-                )
-                .children(shown.modifier.map(|keys| {
-                    row()
-                        .gap(5.0)
-                        .items_center()
-                        .child(text("Layout Mod is").font(TINY).color(look.text))
-                        .child(cap(look, keys))
-                })),
-        )
-        .child(
-            row()
-                .gap(5.0)
-                .items_center()
-                .child(text("Press").font(TINY).color(look.muted))
-                .child(cap(look, "Esc".to_owned()))
-                .child(text("to close").font(TINY).color(look.muted)),
-        );
+        .children(modifier)
+        .child(el().grow(1.0))
+        .child(leave);
     let note = (!mac).then(|| {
         text("Off macOS, Ctrl takes the place of ⌘ and Alt+Shift moves focus.")
             .font(TINY)
             .color(look.muted)
             .wrap()
     });
+    // It has the keyboard, so that the arrows scroll it.
     let body = col()
         .key("shortcut-sheet-body")
         .role("region")
         .label("Shortcuts")
-        .max_h((window.1 - 130.0).max(120.0))
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
         .focusable(true)
-        .gap(18.0)
-        .child(grid(look, &shown.layout))
-        .child(col().h(1.0).w_full().fill(look.line))
-        .child(grid(look, &shown.others))
-        .children(note);
-    let panel = col()
-        .key("shortcut-sheet")
-        .role("dialog")
-        .label("Keyboard shortcuts")
-        .w(760.0)
-        .max_w_full()
-        .px(20.0)
-        .py(20.0)
-        .gap(18.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_shortcut_sheet();
-            }
-        })
-        .child(head)
-        .child(body);
+        .child(
+            col()
+                .px(DIALOG_PAD)
+                .pb(DIALOG_PAD)
+                .gap(18.0)
+                .child(head)
+                .child(grid(look, &shown.layout))
+                .child(col().h(1.0).w_full().fill(look.line))
+                .child(grid(look, &shown.others))
+                .children(note),
+        );
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_shortcut_sheet();
+        }
+    };
     Some(
-        col()
-            .key("shortcut-sheet-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .px(24.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(panel),
+        Dialog::new(
+            "shortcut-sheet-backdrop",
+            "shortcut-sheet",
+            "Keyboard shortcuts",
+            close,
+        )
+        .wide(WIDE)
+        .plain(body, "shortcut-sheet-body")
+        .cross("shortcut-sheet-close", &icons::CLOSE)
+        .closes_outside(true)
+        .build(look.paint()),
     )
 }
 
@@ -139,13 +129,5 @@ fn keys(look: &Look, chord: &Chord) -> El {
 }
 
 fn cap(look: &Look, words: String) -> El {
-    row()
-        .h(20.0)
-        .min_w(20.0)
-        .px(5.0)
-        .radius(5.0)
-        .center()
-        .border(1.0, look.line)
-        .fill(look.panel)
-        .child(text(words).font(TINY).color(look.muted))
+    Keys::new([words]).build(look.paint())
 }

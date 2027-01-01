@@ -18,18 +18,18 @@ talia is a free, open source desktop app for Claude Code, Codex, Antigravity, Op
 ## How fast it is
 
 <!-- benchmarks: site/benchmarks.mjs writes this -->
-| Both apps on the same Macs, 31 December 2026 | talia | T3 Code |
+| Both apps on the same Macs, 1 January 2027 | talia | T3 Code |
 | --- | ---: | ---: |
-| Memory while four agents answer | **150 MB** | 874 MB |
-| Start, until the list and a page show | **944 ms** | 3.51 s |
-| Start, until nothing changes any more | **1.39 s** | 4.35 s |
-| Open a thread of 30,000 items | **221 ms** | 499 ms |
-| Processor at rest | **0.6 %** | 2.5 % |
-| Words found in a thread of 30,000 items | 3.57 s | **1.99 s** |
+| Memory while four agents answer | **140 MB** | 871 MB |
+| Start, until the list and a page show | **1.00 s** | 4.30 s |
+| Start, until nothing changes any more | **1.68 s** | 5.39 s |
+| Open a thread of 30,000 items | **262 ms** | 673 ms |
+| Processor at rest | **0.6 %** | 3.3 % |
+| Words found in a thread of 30,000 items | **1.46 s** | 2.29 s |
 
-T3 Code is still faster at a few things. We promise: everything in talia will become faster and smoother than in T3 Code.
+T3 Code is clearly better in none of the 188 numbers we compare on Mac and Linux, and eight have no clear winner. We promise: everything in talia will become faster and smoother than in T3 Code.
 
-<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.74 and T3 Code 0.1.19-nightly.20261231.7058. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
+<sub>The middle of twelve rounds with invented data, on three virtual Macs of GitHub’s (M1, 3 cores): talia 0.1.0-rehearsal.82 and T3 Code 0.1.19-nightly.20261231.7098. The agents are played by a script, and their own memory is not counted. [Every number, and how it is taken](https://talialabs.dev/benchmarks). [How to repeat it](bench/apps/README.md).</sub>
 <!-- /benchmarks -->
 
 ## What it does

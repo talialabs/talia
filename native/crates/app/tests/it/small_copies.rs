@@ -17,7 +17,7 @@ use crate::far_pictures::{FAR, NEAR, connection, opened};
 use crate::small_menus::{entries, right};
 use crate::viewer::go_and_come_back;
 use crate::window::{actions, main_of};
-use crate::{later, scene, settle};
+use crate::{FRAME, later, scene, settle};
 
 /// The picture that was made, and what this server makes of it for a small room.
 const WHOLE: (u32, u32) = (1600, 1000);
@@ -52,6 +52,13 @@ impl Host {
     /// Every question of where a picture is, with the room it is wanted for. A project's sign is
     /// none.
     fn answer(&mut self, runtime: &mut Runtime<App>) -> Vec<Value> {
+        let asked = self.tell(runtime);
+        settle(runtime);
+        asked
+    }
+
+    /// The same, and nothing is drawn yet.
+    fn tell(&mut self, runtime: &mut Runtime<App>) -> Vec<Value> {
         let new = actions(runtime)[self.done..].to_vec();
         self.done += new.len();
         let mut asked = Vec::new();
@@ -106,7 +113,6 @@ impl Host {
                 _ => {}
             }
         }
-        settle(runtime);
         asked
     }
 
@@ -184,6 +190,29 @@ fn a_sent_picture_is_asked_for_as_large_as_it_is_drawn_and_opened_whole() {
     assert!((width_of(&runtime, "viewer-area") - coming).abs() < 1.0);
     let (_, saved) = main_of(&runtime).saved_picture().expect("it can be saved");
     assert_eq!(*saved, *png(WHOLE));
+}
+
+/// It may be here in the frame in which the key that opened its thread is let go, which for Rune is
+/// a reason to fade: it stands in the place of its box all the same.
+#[test]
+fn a_picture_that_comes_while_a_key_is_let_go_stands_at_once() {
+    let mut runtime = opened(FAR);
+    let mut host = Host::new(true);
+    host.answer(&mut runtime);
+    let of = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }
+            .filter(|one| {
+                let key = one.key.as_deref();
+                matches!(key, Some("picture-room:shot-23" | "picture:shot-23"))
+            })
+            .map(|one| (one.key.unwrap_or_default(), one.opacity))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of(&runtime), [("picture-room:shot-23".to_owned(), 1.0)]);
+    host.tell(&mut runtime);
+    runtime.update(|_, tx| tx.animated());
+    runtime.frame(FRAME);
+    assert_eq!(of(&runtime), [("picture:shot-23".to_owned(), 1.0)]);
 }
 
 #[test]

@@ -187,7 +187,7 @@ fn field(
         .build(&look.kit)
         .key("typed")
         .grow(1.0)
-        .min_w(150.0);
+        .min_w(0.0);
     let reveal = input.secret.then(|| {
         let item = item.to_owned();
         let sign: &'static Icon = if shown { &icons::EYE_OFF } else { &icons::EYE };
@@ -196,7 +196,11 @@ fn field(
             .variant(Variant::Ghost)
             .size(Square::Micro)
             .disabled(form.busy)
-            .help(format!("Show {}", input.label))
+            .help(format!(
+                "{} {}",
+                if shown { "Hide" } else { "Show" },
+                input.label
+            ))
             .on(shown)
             .build(look.paint())
             .checked(shown)
@@ -221,8 +225,17 @@ fn field(
                 .items_center()
                 .flex_wrap()
                 .children(prefix)
-                .child(box_)
-                .children(reveal),
+                // The field takes its eye along to the next line.
+                .child(
+                    row()
+                        .key("typing")
+                        .grow(1.0)
+                        .min_w(176.0)
+                        .gap(6.0)
+                        .items_center()
+                        .child(box_)
+                        .children(reveal),
+                ),
         )
 }
 
@@ -240,7 +253,8 @@ fn actions(item: &str, asked: &Request, form: &Form, look: &Look, in_pill: bool)
             button("Save securely", Variant::Default)
                 .shortcut("enter")
                 .show_shortcut()
-                .disabled(form.busy || !form.complete(asked))
+                .disabled(!form.complete(asked))
+                .busy(form.busy)
                 .build(look.paint())
                 .key("save")
                 .on_press(move |app: &mut App| {

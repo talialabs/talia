@@ -31,7 +31,7 @@ const PREVIEW_FIELDS: [&str; 9] = [
     "createdAt",
 ];
 
-fn failed(operation: &str) -> impl Fn(ReadFailure) -> Value {
+pub(crate) fn failed(operation: &str) -> impl Fn(ReadFailure) -> Value {
     move |failure| {
         let mut wire = failure.wire();
         if wire["_tag"] == "PullRequestOperationError" {

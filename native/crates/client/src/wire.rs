@@ -143,8 +143,12 @@ pub enum ShellItem {
     },
     #[serde(rename = "thread.removed", rename_all = "camelCase")]
     ThreadRemoved { sequence: i64, thread_id: String },
-    #[serde(rename = "synchronized")]
-    Synchronized,
+    /// With the run of the server that the places are of now, where the client named another one.
+    #[serde(rename = "synchronized", rename_all = "camelCase")]
+    Synchronized {
+        #[serde(default)]
+        event_log_id: Option<String>,
+    },
     #[serde(other)]
     Other,
 }
@@ -160,6 +164,9 @@ pub enum Location {
 #[serde(rename_all = "camelCase")]
 pub struct ShellSnapshot {
     pub snapshot_sequence: i64,
+    /// The run of the server that this place in its log is of. Older ones do not say it.
+    #[serde(default)]
+    pub event_log_id: Option<String>,
     #[serde(deserialize_with = "rows")]
     pub threads: Vec<Thread>,
     #[serde(deserialize_with = "rows")]
@@ -259,6 +266,7 @@ pub struct Thread {
     pub snoozed_at: Option<String>,
     /// `provider` for what an agent's own program started.
     pub creation_source: Option<String>,
+    #[serde(deserialize_with = "crate::own_words::read")]
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     /// How many items its timeline has.
@@ -402,8 +410,12 @@ pub enum ThreadItem {
     Event { sequence: i64, event: DomainEvent },
     #[serde(rename = "text-delta")]
     TextDelta(TextDelta),
-    #[serde(rename = "synchronized")]
-    Synchronized,
+    /// With the run of the server that the places are of now, where the client named another one.
+    #[serde(rename = "synchronized", rename_all = "camelCase")]
+    Synchronized {
+        #[serde(default)]
+        event_log_id: Option<String>,
+    },
     #[serde(other)]
     Other,
 }
@@ -412,6 +424,8 @@ pub enum ThreadItem {
 #[serde(rename_all = "camelCase")]
 pub struct ThreadSnapshot {
     pub snapshot_sequence: i64,
+    #[serde(default)]
+    pub event_log_id: Option<String>,
     pub projection: Projection,
     #[serde(default)]
     pub history_cursor: Option<String>,
@@ -723,6 +737,8 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
+    /// The run whose turn its message goes into once that is ready, where it came too early.
+    pub steer_when_ready_run_id: Option<String>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
     /// How its worktree or branch is made before the agent starts, of a run that needs that.

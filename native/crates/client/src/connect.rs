@@ -27,6 +27,7 @@ mod outage;
 mod over_ssh;
 mod place;
 mod proof;
+mod reads;
 mod refusal;
 pub mod requests;
 mod roster;

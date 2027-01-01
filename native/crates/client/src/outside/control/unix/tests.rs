@@ -4,6 +4,7 @@ use serde_json::Value;
 use talia_prims::js;
 
 use super::*;
+use crate::outside::interrupted::{PATIENCE, interrupted};
 
 fn upstream() -> Value {
     let text = include_str!("../../../../tests/upstream/expected/app-control.json");
@@ -324,6 +325,15 @@ fn a_socket_put_in_a_gone_ones_place_is_not_replaced() {
     assert!(address.socket.exists());
 }
 
+/// A caller is not lost because a process that the app had started ends while it is heard.
+#[test]
+fn a_process_that_ends_cuts_no_caller_off() {
+    let heard = interrupted(b"half a line", b" and the rest\n", |stream| {
+        read_line(stream, Instant::now() + PATIENCE)
+    });
+    assert!(matches!(heard, Ok(Heard::Line(line)) if line == b"half a line and the rest"));
+}
+
 /// Review: callers that say nothing, or half of it, hold eight places for five seconds and no
 /// more; the rest is hung up on, and what is asked afterwards is heard.
 #[test]
@@ -331,21 +341,27 @@ fn many_silent_callers_are_bounded_and_let_go() {
     let folder = folder();
     let address = in_folder(&folder);
     let asked = serving(listen(address.clone()).expect("a socket"));
+    let start = Instant::now();
     let silent: Vec<_> = (0..60)
         .map(|n| send(&address, if n % 2 == 0 { "" } else { "{\"version\":1," }))
         .collect();
     std::thread::sleep(Duration::from_millis(500));
-    let hung_up = { silent.iter() }
-        .filter(|stream| {
+    let hung_up = || {
+        let hung_up = silent.iter().filter(|stream| {
             stream.set_nonblocking(true).expect("set");
             // A caller whose half line was never read is told so by a reset.
             match (&mut &**stream).read(&mut [0; 8]) {
                 Ok(read) => read == 0,
                 Err(error) => error.kind() == std::io::ErrorKind::ConnectionReset,
             }
-        })
-        .count();
-    assert_eq!(hung_up, 60 - CALLERS);
+        });
+        hung_up.count()
+    };
+    // On a busy machine one is hung up on a little later, but before the eight are let go of.
+    while hung_up() < 60 - CALLERS && start.elapsed() < REQUEST.mul_f32(0.9) {
+        std::thread::yield_now();
+    }
+    assert_eq!(hung_up(), 60 - CALLERS);
     std::thread::sleep(REQUEST);
     // On a busy machine a place is free a little later, and until then a caller is hung up on.
     let mut tries = 0;

@@ -177,6 +177,28 @@ pub(crate) fn key(app: &mut App, dark: bool) {
     main.open_key_form(Provider::Xai, false);
 }
 
+/// The question before a saved key goes.
+pub(crate) fn key_goes(app: &mut App, dark: bool) {
+    settings(app, dark);
+    if let Some(main) = app.main_mut() {
+        usage_scenes::session(main);
+        main.open_key_form(Provider::Xai, true);
+    }
+}
+
+/// The question before a model's file is deleted. None is on its way: until it is there, nothing is
+/// deleted.
+pub(crate) fn model_goes(app: &mut App, dark: bool) {
+    let resting = [
+        ("Small", "installed", 0, true),
+        ("Large", "downloadable", 0, false),
+    ];
+    models_of(app, dark, &resting);
+    if let Some(main) = app.main_mut() {
+        main.confirm_delete_model(Some("small".to_owned()));
+    }
+}
+
 /// The comment of a quote while it is dictated.
 pub(crate) fn comment(app: &mut App, dark: bool) {
     crate::quotes_scenes::comment(app, dark);
@@ -445,6 +467,18 @@ pub fn model_test(app: &mut App, dark: bool) {
 
 /// The Voice settings of a server with its own engine and no model yet.
 pub fn models(app: &mut App, dark: bool) {
+    models_of(
+        app,
+        dark,
+        &[
+            ("Small", "installed", 0, true),
+            ("Parakeet", "downloading", 90, false),
+            ("Large", "downloadable", 0, false),
+        ],
+    );
+}
+
+fn models_of(app: &mut App, dark: bool, all: &[(&str, &str, u64, bool)]) {
     ready(app, dark);
     let Some(main) = app.main_mut() else {
         return;
@@ -460,12 +494,5 @@ pub fn models(app: &mut App, dark: bool) {
     main.may_read(Some(true));
     main.set_preferred_languages(vec!["en".to_owned()]);
     offered(main, true, vec![Provider::Openai]);
-    listed(
-        main,
-        &[
-            ("Small", "installed", 0, true),
-            ("Parakeet", "downloading", 90, false),
-            ("Large", "downloadable", 0, false),
-        ],
-    );
+    listed(main, all);
 }

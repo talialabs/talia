@@ -691,12 +691,13 @@ impl Main {
 
     /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
     pub fn send_queued(&mut self, run: &str) {
-        if self.missing_folder().is_some() {
-            return;
-        }
-        let Some(thread) = self.thread() else {
+        let Some(thread) = self.thread().filter(|_| self.missing_folder().is_none()) else {
             return;
         };
+        let mut queued = thread.queued.iter();
+        if queued.any(|one| one.run == run && self.stop_blocks(one)) {
+            return;
+        }
         let active = thread
             .runs
             .iter()
@@ -718,7 +719,8 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let runs: Vec<&str> = thread.queued.iter().map(|one| one.run.as_str()).collect();
+        let queue = self.waiting_queue();
+        let runs: Vec<&str> = queue.iter().map(|one| one.run.as_str()).collect();
         let at = runs.iter().position(|one| *one == run);
         let Some(before) = at.and_then(|at| queue::moved(&runs, at, down)) else {
             return;
@@ -768,7 +770,8 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let runs: Vec<&str> = thread.queued.iter().map(|one| one.run.as_str()).collect();
+        let queue = self.waiting_queue();
+        let runs: Vec<&str> = queue.iter().map(|one| one.run.as_str()).collect();
         let at = runs.iter().position(|one| *one == run);
         let Some(before) = at.and_then(|at| queue::dropped(&runs, at, to)) else {
             return;

@@ -180,9 +180,9 @@ impl Order {
 /// `sortLogicalProjectsByRanks`: the groups by their newest thread, one without a thread by the
 /// project that stands for it. In the order the user made they stay as they are.
 #[must_use]
-pub fn ranked<'a>(
+pub fn ranked<'a, 'b>(
     groups: Vec<Group<'a>>,
-    threads: impl IntoIterator<Item = (&'a str, &'a ThreadRow)>,
+    threads: impl IntoIterator<Item = (&'b str, &'b ThreadRow)>,
     order: Order,
 ) -> Vec<Group<'a>> {
     if order == Order::Manual {

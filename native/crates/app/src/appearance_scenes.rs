@@ -36,6 +36,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-package-remove-dark", |app| {
         package_asked(app, true)
     }),
+    ("appearance-theme-remove", |app| theme_asked(app, false)),
+    ("appearance-theme-remove-dark", |app| theme_asked(app, true)),
     ("appearance-html-wide", |app| wide_page(app, false)),
     ("appearance-html-wide-dark", |app| wide_page(app, true)),
     ("appearance-palette", |app| themes_of_palette(app, false)),
@@ -56,6 +58,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-large-dark", |app| large(app, true)),
     ("code-colours", |app| coloured(app, false)),
     ("code-colours-dark", |app| coloured(app, true)),
+    ("appearance-elsewhere", |app| general(app, false)),
+    ("appearance-elsewhere-dark", |app| general(app, true)),
     ("code-colours-diff", |app| coloured_diff(app, false)),
     ("code-colours-diff-dark", |app| coloured_diff(app, true)),
     ("appearance-restore", |app| restore(app, false)),
@@ -193,6 +197,21 @@ fn package_asked(app: &mut App, dark: bool) {
     app.check_leaving_theme("reef-dusk");
 }
 
+/// A theme that was added, with "Remove" pressed.
+fn theme_asked(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    app.add_theme();
+    app.theme_paste_field().replace_text(
+        r##"{"version":1,"name":"Rosewood","appearance":"light","colors":{"canvas":"#fbf3f0"}}"##
+            .to_owned(),
+    );
+    app.import_pasted_theme();
+    app.close_add_theme();
+    if let Some(main) = app.main_mut() {
+        main.ask_to_remove_theme(Some("rosewood"));
+    }
+}
+
 /// A package's themes on one card, its dark fan open.
 fn package(app: &mut App, dark: bool) {
     settings_scenes::page(app, dark, Page::Appearance);
@@ -266,6 +285,12 @@ const HARBOUR: &str = r##"{"version": 1, "name": "Harbour", "appearance": "light
 /// Code blocks in a theme that was added with its colours of code.
 fn coloured(app: &mut App, dark: bool) {
     code_blocks_scenes::code(app, dark);
+    wear_harbour(app);
+}
+
+/// The switches and lists of the settings in that theme.
+fn general(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::General);
     wear_harbour(app);
 }
 

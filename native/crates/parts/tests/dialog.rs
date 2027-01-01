@@ -10,7 +10,7 @@ use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
 use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::dialog::{Act, Dialog, Question};
-use talia_native_parts::{Paint, values};
+use talia_native_parts::{Paint, dialog, values};
 
 static DOT: Icon = Icon {
     name: "test-dot",
@@ -36,6 +36,7 @@ struct Page {
     alone: bool,
     /// The key of the ground: another one is another question.
     over: &'static str,
+    card: &'static str,
     title: &'static str,
     /// The act is at work, and what went wrong.
     busy: bool,
@@ -55,6 +56,7 @@ fn paint(kit: &Kit) -> Paint<'_> {
         words: Color::BLACK,
         muted: color("#636363"),
         line: color("#e2e2e2"),
+        edge: color("#e2e2e2"),
         hover: Color::BLACK.alpha(0.06),
         input: color("#d4d4d8"),
         red: color("#fb2c36"),
@@ -95,10 +97,16 @@ fn asked(page: &Page) -> El {
         |page: &Page, _: &Tx| page.may,
         |page: &mut Page, _: &mut Tx| page.done.push("yes"),
     );
-    let question = Question::new(page.over, "card", page.title, close, ("no", "Cancel"));
+    let variant = match page.story {
+        "question-act" => Variant::Default,
+        _ => Variant::Destructive,
+    };
+    let question = Question::new(page.over, page.card, page.title, close, ("no", "Cancel"));
     let question = match page.story {
         "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
         "question-bar" => question.shows_bar(),
+        "question-held" => question.held(page.busy),
+        "question-act" | "question-act-deletes" => question.begins_at_act(),
         _ => question,
     };
     question
@@ -107,7 +115,11 @@ fn asked(page: &Page) -> El {
         .words(words)
         .body(more)
         .error(page.error.map(str::to_owned))
-        .act(act.variant(Variant::Destructive).busy(page.busy))
+        .act(
+            act.variant(variant)
+                .busy(page.busy)
+                .disabled(page.story == "question-act" && !page.may),
+        )
         .build(paint(&page.kit))
 }
 
@@ -126,6 +138,32 @@ fn shown(page: &Page) -> El {
             .act(act.variant(Variant::Destructive))
             .build(paint(&page.kit));
     }
+    if page.story.starts_with("dialog-own-long") {
+        let own = col().key("own").scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+        let own = own.child(el().key("all").h(900.0));
+        let dialog = match page.story {
+            "dialog-own-long-words" => dialog.words("It is called this everywhere."),
+            _ => dialog,
+        };
+        return dialog.plain(own, "own").build(paint(&page.kit));
+    }
+    if page.story == "dialog-list" {
+        let scrolls = |key: &'static str| {
+            col().key(key).scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+        };
+        let rows = col().key("rows").h(600.0);
+        let row = el().key("row").h(20.0).focusable(true);
+        let list = scrolls("list").h(60.0).child(rows.child(row));
+        let all = col()
+            .key("all")
+            .child(el().key("field").h(40.0).focusable(true));
+        let own = scrolls("own").child(all.child(list).child(el().key("last").h(200.0)));
+        return dialog.untitled().plain(own, "own").build(paint(&page.kit));
+    }
     if page.story.starts_with("dialog-act") {
         let act = Act::new("yes", "Delete", |page: &mut Page, _: &mut Tx| {
             page.done.push("yes");
@@ -136,6 +174,13 @@ fn shown(page: &Page) -> El {
             "dialog-act-field" => {
                 let no = button(page, "no", "Cancel", Variant::Secondary);
                 (inside.focusable(true).autofocus(), dialog.foot([no]))
+            }
+            // As the kit builds a field: a frame that takes no keyboard, and the field in it.
+            "dialog-act-framed" => {
+                let no = button(page, "no", "Cancel", Variant::Secondary);
+                let field = el().key("field").h(40.0).focusable(true);
+                let frame = col().key("inside").child(field);
+                (frame.autofocus(), dialog.foot([no]).begins_in_body())
             }
             _ => (inside, dialog),
         };
@@ -152,6 +197,11 @@ fn shown(page: &Page) -> El {
             .foot([button(page, "no", "Cancel", Variant::Secondary)])
             .build(paint(&page.kit));
     }
+    if page.story == "dialog-at-cross" {
+        let more = button(page, "yes", "Set price", Variant::Secondary);
+        let dialog = dialog.foot([more]).cross("cross", &DOT);
+        return dialog.begins_at_cross().build(paint(&page.kit));
+    }
     if page.story == "dialog-crossed" {
         let crossed = |page: &mut Page| {
             page.done.push("cross");
@@ -159,6 +209,14 @@ fn shown(page: &Page) -> El {
         };
         let dialog = dialog.cross("cross", &DOT).cross_does(crossed);
         return dialog.build(paint(&page.kit));
+    }
+    if page.story == "dialog-in-page" {
+        let save = button(page, "save", "I understand", Variant::Default);
+        return dialog
+            .words("It is called this everywhere.")
+            .body([el().key("inside").h(40.0)])
+            .foot([save])
+            .in_page(paint(&page.kit));
     }
     if page.story == "dialog-words" {
         return dialog
@@ -172,6 +230,11 @@ fn shown(page: &Page) -> El {
         60.0
     };
     let inside = col().key("inside").h(high).child(el().grow(1.0));
+    let dialog = if page.story == "dialog-bare" {
+        dialog.bare()
+    } else {
+        dialog
+    };
     let foot = (page.story != "dialog-plain").then(|| {
         [
             button(page, "no", "Cancel", Variant::Outline),
@@ -204,8 +267,18 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         let under = el().key("under").absolute(x, y).size(wide, high);
         under.on_press(|page: &mut Page| page.open = true)
     });
-    let window = col().w_full().h_full().child(open).child(behind);
+    // As in the app: what opens a dialog can have the key of its card.
+    let named = (page.story == "dialog-list").then(|| {
+        let named = el().key("card").role("button").label("Open");
+        named.h(20.0)
+    });
+    let window = col().w_full().h_full().child(open);
+    let window = window.children(named).child(behind);
     let window = window.children(under);
+    let count = el().key(format!("open-{}", dialog::open().cards));
+    let came = el().key(format!("came-{}", dialog::open().came));
+    let window = window.child(count.absolute(0.0, 0.0));
+    let window = window.child(came.absolute(0.0, 0.0));
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
             asked(page)
@@ -232,6 +305,7 @@ fn window(story: &'static str, size: [f32; 2]) -> Runtime<Page> {
         may: true,
         alone: false,
         over: "over",
+        card: "card",
         title: "Delete it?",
         busy: false,
         error: None,
@@ -369,6 +443,37 @@ fn the_card_and_what_is_in_it_stand_where_the_webs_do() {
     );
 }
 
+/// Without the line its buttons stand nearer to what is over them.
+#[test]
+fn a_foot_without_a_line_stands_nearer() {
+    let over_and_under = |story| {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let [_, last, _, high] = rect(&runtime, "last");
+        let [_, save, _, tall] = rect(&runtime, "save");
+        let [_, card, _, all] = rect(&runtime, "card");
+        [save - last - high, card + all - save - tall]
+    };
+    let line = 1.0;
+    near(
+        "over and under the buttons",
+        &over_and_under("dialog"),
+        &[
+            values::DIALOG_PAD + line + values::DIALOG_FOOT,
+            values::DIALOG_FOOT,
+        ],
+    );
+    near(
+        "over and under those without a line",
+        &over_and_under("dialog-bare"),
+        &[
+            values::DIALOG_BARE_UNDER + values::DIALOG_BARE_OVER,
+            values::DIALOG_PAD,
+        ],
+    );
+}
+
 #[test]
 fn a_narrow_and_a_very_low_window_hide_nothing() {
     for size in [[400.0, 700.0], [400.0, 200.0], [1200.0, 180.0]] {
@@ -498,6 +603,90 @@ fn a_dialog_can_have_a_body_of_its_own_and_no_heading() {
 }
 
 #[test]
+fn a_body_of_its_own_does_not_push_against_the_heading_when_it_is_long() {
+    for high in [1200.0, 600.0, 240.0] {
+        let mut runtime = window("dialog-own-long", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let heading = values::DIALOG_PAD + values::DIALOG_TITLE_LINE;
+        let under = heading + values::DIALOG_UNDER + values::DIALOG_OVER;
+        let [_, top, _, _] = rect(&runtime, "card");
+        let own = rect(&runtime, "own");
+        assert_eq!(own[1], top + 1.0 + under, "in a window {high} high");
+        assert!(own[1] + own[3] <= high, "it ends in the window");
+    }
+}
+
+/// The words under the heading are all there, with the air under them, also when the body is long.
+#[test]
+fn a_long_body_of_its_own_does_not_cut_the_words_under_the_heading() {
+    let over = |high: f32| {
+        let mut runtime = window("dialog-own-long-words", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let own = rect(&runtime, "own");
+        assert!(
+            own[3] > 0.0,
+            "something of it is seen in a window {high} high"
+        );
+        assert!(own[1] + own[3] <= high, "it ends in the window");
+        own[1] - rect(&runtime, "card")[1]
+    };
+    let words = values::DIALOG_GAP + values::DIALOG_WORDS_LINE;
+    let heading = values::DIALOG_PAD + values::DIALOG_TITLE_LINE;
+    let under = heading + words + values::DIALOG_UNDER + values::DIALOG_OVER;
+    for high in [1200.0, 600.0, 320.0, 240.0] {
+        let over = over(high);
+        assert!(
+            (over - 1.0 - under).abs() < 0.5,
+            "{over} in a window {high} high"
+        );
+    }
+}
+
+/// A form of the app with a list in it that scrolls by itself.
+#[test]
+fn page_down_moves_the_list_the_keyboard_is_in_and_else_what_has_more() {
+    // Where the keyboard is, how high the window is, and which of the two moves: the list, the whole.
+    for (at, high, list, whole) in [
+        ("row", 600.0, true, false),
+        ("field", 600.0, true, false),
+        ("row", 200.0, true, false),
+        ("field", 200.0, false, true),
+    ] {
+        let mut runtime = window("dialog-list", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        runtime.update(move |_, tx| tx.focus(at, true));
+        pass(&mut runtime, 0.5);
+        let from = |runtime: &Runtime<Page>| {
+            let whole = rect(runtime, "all")[1];
+            [rect(runtime, "rows")[1] - whole, whole]
+        };
+        let before = from(&runtime);
+        let behind = rect(&runtime, "behind-inside");
+        press(&mut runtime, Key::PageDown);
+        pass(&mut runtime, 0.5);
+        let after = from(&runtime);
+        let moved = [after[0] < before[0] - 1.0, after[1] < before[1] - 1.0];
+        assert_eq!(
+            moved,
+            [list, whole],
+            "{at} in {high}: {before:?}, {after:?}"
+        );
+        assert_eq!(rect(&runtime, "behind-inside"), behind);
+        // At the end of the list the whole goes on, and all of it is reached.
+        for _ in 0..80 {
+            press(&mut runtime, Key::PageDown);
+        }
+        pass(&mut runtime, 0.5);
+        let [_, top, _, tall] = rect(&runtime, "own");
+        let [_, y, _, last] = rect(&runtime, "last");
+        assert!(y + last <= top + tall + 1.0, "{at} in {high}: {y}, {last}");
+    }
+}
+
+#[test]
 fn a_sign_stands_before_the_first_line_of_the_heading() {
     let sign = |title: &'static str| {
         let mut runtime = window("question-sign", [800.0, 600.0]);
@@ -549,6 +738,21 @@ fn a_question_that_shows_a_bar_has_it_where_not_all_of_it_fits() {
     assert!(element(&runtime, "thumb").is_none(), "only where asked for");
 }
 
+/// The fade alone is not seen where a piece ends just at the buttons.
+#[test]
+fn a_dialog_without_a_line_has_a_bar_where_not_all_of_it_fits() {
+    let has_a_bar = |story, high| {
+        let mut runtime = window(story, [400.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        // Where all fits it is there too, with no height.
+        element(&runtime, "thumb").is_some_and(|thumb| thumb.rect[3] > 0.0)
+    };
+    assert!(has_a_bar("dialog-bare", 200.0));
+    assert!(!has_a_bar("dialog-bare", 600.0), "all of it fits");
+    assert!(!has_a_bar("dialog", 200.0), "the line says it");
+}
+
 /// Rune names what has no key by its place among the others: a field that gets another name loses
 /// the caret, and a button the press that is under way.
 #[test]
@@ -571,6 +775,63 @@ fn what_is_in_a_dialog_keeps_its_place_when_words_and_an_error_come() {
         pass(&mut runtime, 1.0);
         assert_eq!(places(&runtime), before, "{story}");
     }
+}
+
+/// It is a part of its page: nothing lies over what is beside it, and the page has the keys.
+#[test]
+fn a_dialog_in_its_page_looks_the_same_and_holds_nothing() {
+    let mut runtime = window("dialog-in-page", [600.0, 400.0]);
+    open(&mut runtime);
+    assert!(element(&runtime, "over").is_none());
+    let card = element(&runtime, "card").expect("the card");
+    assert_eq!(card.role, "dialog");
+    assert_eq!(card.rect[2], values::DIALOG_WIDE);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.state.done.is_empty(), "Escape is the page's");
+    let mut reached = Vec::new();
+    for _ in 0..4 {
+        press(&mut runtime, Key::Tab);
+        reached.extend(focused(&runtime));
+    }
+    for stop in ["open", "save"] {
+        assert!(reached.iter().any(|one| one.ends_with(stop)), "{reached:?}");
+    }
+    runtime.click("save");
+    assert_eq!(runtime.state.done, ["save"]);
+}
+
+#[test]
+fn the_window_knows_how_many_cards_are_open_over_it() {
+    for (story, count) in [("dialog", 1), ("question", 1), ("dialog-in-page", 0)] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        assert!(element(&runtime, "open-0").is_some(), "{story}");
+        open(&mut runtime);
+        runtime.frame(FRAME);
+        let key = format!("open-{count}");
+        assert!(element(&runtime, &key).is_some(), "{story}");
+        runtime.update(|page, _| page.open = false);
+        runtime.frame(FRAME);
+        runtime.frame(FRAME);
+        assert!(element(&runtime, "open-0").is_some(), "{story}");
+    }
+}
+
+/// One question is answered and the next is there at once: as many are open as before.
+#[test]
+fn the_window_knows_a_card_that_took_the_place_of_another() {
+    let mut runtime = window("question", [800.0, 600.0]);
+    open(&mut runtime);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-1").is_some());
+    runtime.update(|page, _| page.over = "over-next");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-2").is_some());
+    // Or on the same ground.
+    runtime.update(|page, _| page.card = "card-next");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-3").is_some());
 }
 
 #[test]
@@ -625,7 +886,51 @@ fn a_question_at_work_is_not_pressed_and_says_what_went_wrong() {
     assert!(error[1] + error[3] <= rect(&runtime, "yes")[1]);
 }
 
+/// As the web has it before an update. What deletes, what cannot be pressed and what comes by itself
+/// never have the keyboard first.
+#[test]
+fn a_question_can_begin_at_an_act_that_takes_nothing_away() {
+    for (story, may, alone, first) in [
+        ("question-act", true, false, "yes"),
+        ("question-act", false, false, "no"),
+        ("question-act", true, true, "no"),
+        ("question-act-deletes", true, false, "no"),
+        ("question", true, false, "no"),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        runtime.update(|page, _| (page.may, page.alone) = (may, alone));
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let what = format!("{story}, {may}, {alone}");
+        assert_eq!(focused(&runtime).as_deref(), Some(first), "{what}");
+        press(&mut runtime, Key::Enter);
+        assert_eq!(runtime.state.done, [first], "{what}");
+    }
+}
+
 /// The hand is on its way to something else, and somebody writes, when the question comes.
+/// While a yes is on its way that cannot be stopped.
+#[test]
+fn a_question_that_is_held_dims_no_and_leaves_it_the_keyboard() {
+    let mut runtime = window("question-held", [800.0, 600.0]);
+    open(&mut runtime);
+    pass(&mut runtime, 1.0);
+    let heads = |one: &ElementInfo| one.role == "heading";
+    assert!(runtime.elements().iter().any(heads), "it has no heading");
+    let no = middle(rect(&runtime, "no"));
+    for held in [true, false] {
+        runtime.update(|page, _| page.busy = held);
+        pass(&mut runtime, 1.0);
+        assert_eq!(element(&runtime, "no").map(|no| no.disabled), Some(held));
+        assert_eq!(focused(&runtime).as_deref(), Some("no"));
+        if held {
+            press(&mut runtime, Key::Enter);
+        }
+        tap(&mut runtime, no);
+        assert_eq!(runtime.state.open, held);
+    }
+}
+
 #[test]
 fn a_question_that_comes_by_itself_is_not_answered_by_what_goes_on() {
     let alone = || {
@@ -705,7 +1010,9 @@ fn a_dialog_that_deletes_opens_with_the_keyboard_at_no() {
         ("dialog-own", "no"),
         ("dialog-act-cross", "cross"),
         ("dialog-act-field", "inside"),
+        ("dialog-act-framed", "field"),
         ("dialog-act", "card-start"),
+        ("dialog-at-cross", "cross"),
     ] {
         let mut runtime = window(story, [800.0, 600.0]);
         open(&mut runtime);
@@ -714,6 +1021,38 @@ fn a_dialog_that_deletes_opens_with_the_keyboard_at_no() {
         press(&mut runtime, Key::Text(" ".into()));
         press(&mut runtime, Key::Enter);
         assert!(!runtime.state.done.contains(&"yes"), "{story}");
+    }
+}
+
+/// Nobody went to the cross that the keyboard begins at: no hint pops up over it. Any other says
+/// to the pointer what it does.
+#[test]
+fn a_cross_the_keyboard_begins_at_opens_without_a_hint() {
+    for (story, hint) in [
+        ("dialog-act-cross", None),
+        ("dialog-at-cross", None),
+        ("dialog-crossed", Some("Close")),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let cross = element(&runtime, "cross").expect("a cross");
+        let help = cross.help.as_deref().filter(|help| !help.is_empty());
+        assert_eq!(help, hint, "{story}");
+        assert_eq!(cross.accessible_name.as_deref(), Some("Close"), "{story}");
+        if hint.is_none() {
+            press(&mut runtime, Key::Tab);
+            let back = Mods {
+                shift: true,
+                ..Mods::default()
+            };
+            runtime.key(KeyEvent {
+                key: Key::Tab,
+                mods: back,
+            });
+            pass(&mut runtime, 1.0);
+            assert!(runtime.help_tooltip().is_none(), "{story}");
+        }
     }
 }
 

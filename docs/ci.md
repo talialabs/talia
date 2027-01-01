@@ -3,7 +3,7 @@
 | when | what runs | what it decides |
 | --- | --- | --- |
 | a pull request | `ci.yml`: format, lint, the source rules, and the tests of what it changes and of what depends on that | `Check` must be green to merge. `Tests` is read by whoever merges |
-| after a merge | `warm.yml`: `main` is compiled | nothing; red gets repaired |
+| after a merge | `warm.yml`: `main` is compiled. After several merges the run that has begun ends, and then the newest `main` alone | nothing; red gets repaired |
 | every four hours, if something is new (`clock.yml`, as GitHub's own clock leaves out most of its times) | `ci.yml`: everything | nothing; the fixer of issues runs it once more and makes an issue of what stays red, which it then repairs (`autofix/README.md`) |
 | every two hours | `version.yml`: a version of the app from the newest `main` (docs/design/as-built/versions.md) | does not wait for the tests |
 
@@ -12,11 +12,18 @@ first. When two changes that are each good break `main` together, that is repair
 
 Why `Tests` is not required by GitHub: a test that is red on `main` would then stop every pull request, also the one that has nothing to do with it.
 
-`scripts/ci-plan` decides what a pull request needs: the crates it changes and those that depend on them; for the app all tests but the slow
-ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file.
-When it changes a file with pictures (`*_scenes.rs`, not the common `scenes.rs`), every control of that file's screens is pressed on one more
-machine (`App tests screens`), for at most 60 screens: what is above that is named there and left to the complete run,
-as are the screens of other files that borrow from the changed one. A control that many screens share is pressed on one of them only, here maybe
+`scripts/ci-plan` decides what a pull request needs: the crates it changes and those that depend on them; for the app all tests but the longest
+(marked `complete` in `scripts/ci-slow-tests`), and of those the ones named after a changed file. A file of the server's crates that the app's
+sources name by its path counts for the app too.
+All of `names::` runs too when a file of scenes, a part in `native/crates/parts` or Rune's kit changes: it looks at every scene, whether each
+control has a name and Tab stays in a dialog. That is one machine more.
+The app's tests are cut by time, once, where they are built (`scripts/ci-cut`). Nobody has to keep the times: a long test that is not in
+`scripts/ci-slow-tests` only makes its machine end later, and `scripts/ci-times` measures all of them anew from the logs when the parts have
+become uneven. `Tests` counts that every test ran in one of the parts.
+When it changes a file with pictures (`*_scenes.rs`, not the common `scenes.rs`), or a view or a state that has one of its name
+(`writing_view.rs`, `app/writing.rs`: `writing_scenes.rs`), every control of that file's screens is pressed on one more
+machine (`App tests screens`), for at most 60 screens, those of the changed files with pictures first: what is above that is named there and left
+to the complete run, as are the screens of other files that borrow from the changed one, and those a change in `native/crates/parts` reaches. A control that many screens share is pressed on one of them only, here maybe
 on another one than in the complete run: is it right to do nothing there, its reason goes into `EXPECTED_ON` (`tests/it/walk.rs`).
 It runs everything when the checks themselves change. All of it by hand, on any branch:
 `gh workflow run ci.yml --ref <branch>`. Some slow tests of the app: `gh workflow run native.yml --ref <branch> -f mac=false -f named="keys:: threads::"`.

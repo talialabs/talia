@@ -389,7 +389,9 @@ fn a_thread_is_started_on_the_real_server() {
     });
     // The server hears that the answer was seen, so no "Done" stays.
     until(&mut runtime, "the visit", |runtime| {
-        let row = runtime.state.main().and_then(Main::thread_row);
+        // By the server's own list: the one that is shown does not wait for it.
+        let main = runtime.state.main();
+        let row = main.and_then(|main| main.server_shell().thread(main.thread_id()?));
         row.is_some_and(|row| {
             let done = row.marks.completed.as_ref();
             done.is_some() && row.marks.visited.as_ref() >= done
@@ -942,6 +944,21 @@ fn a_time_of_ones_own_is_typed_in_the_dialog() {
         "Choose when snoozed threads return to your inbox."
     ));
     assert!(said(&runtime, "Returns "), "when two hours are over");
+    // The keyboard is on the first question, whose arrows only go.
+    let at = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.focused).and_then(|one| one.key)
+    };
+    assert_eq!(at(&runtime).as_deref(), Some("snooze-by-length"));
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    assert_eq!(at(&runtime).as_deref(), Some("snooze-by-date"));
+    assert!(runtime.find("snooze-length").is_some());
+    runtime.click("snooze-by-date");
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-moment").is_some());
+    runtime.click("snooze-by-length");
+    settle(&mut runtime);
     runtime.click("snooze-confirm");
     settle(&mut runtime);
     let sent = commands(&runtime);
@@ -2019,21 +2036,36 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
     main.choose_access("approval-required");
     settle(&mut runtime);
     say(&mut runtime, "Careful now");
-    // One more while the first is on its way.
+    // One more while the first is on its way: it would be there before the access is set, so it waits
+    // in the field, and is there with the first when that comes back.
     say(&mut runtime, "And slowly");
+    assert_eq!(sends(&runtime).len(), 1);
     let chosen = |runtime: &Runtime<App>| -> Vec<_> {
         sends(runtime)
             .iter()
             .map(|(_, message)| message.access)
             .collect()
     };
-    assert_eq!(chosen(&runtime), [Some("approval-required"); 2]);
+    assert_eq!(chosen(&runtime), [Some("approval-required")]);
     not_sent(&mut runtime, "Not connected.", false);
+    assert_eq!(sends(&runtime).len(), 1);
     assert_eq!(main_of(&runtime).access(), Some("approval-required"));
+    assert_eq!(main_of(&runtime).draft_words(), "Careful now\n\nAnd slowly");
+    // Sent again it goes once, with all of it.
     runtime.click("message");
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
-    assert_eq!(chosen(&runtime), [Some("approval-required"); 3]);
+    assert_eq!(chosen(&runtime), [Some("approval-required"); 2]);
+    let (thread, message) = sends(&runtime).pop().expect("a send");
+    assert_eq!(message.text, "Careful now\n\nAnd slowly");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Sent {
+        thread,
+        message,
+        sequence: 7,
+    });
+    settle(&mut runtime);
 
     // Once the thread has it, it goes with no message.
     let main = runtime.state.main_mut().expect("the main screen");
@@ -2047,7 +2079,8 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
     main.show_at_once(view);
     settle(&mut runtime);
     say(&mut runtime, "Go on");
-    assert_eq!(chosen(&runtime)[3], None);
+    assert_eq!(chosen(&runtime).len(), 3);
+    assert_eq!(chosen(&runtime).last(), Some(&None));
     assert_eq!(main_of(&runtime).access(), Some("approval-required"));
 }
 

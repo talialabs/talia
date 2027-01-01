@@ -83,7 +83,7 @@ fn header(look: &Look, main: &Main) -> El {
     let button = |words: &str, key: &'static str, on: bool, act: fn(&mut Main)| {
         Button::new(words)
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(!on)
             .build(look.paint())
             .key(key)
@@ -200,7 +200,7 @@ fn pane(look: &Look, main: &Main, slot: &PaneSlot, inner: (f64, f64)) -> El {
     placed([left, top, width, height])
         .key(pane_key(path))
         .radius(6.0)
-        .border(1.0, if selected { look.muted } else { look.line })
+        .border(1.0, if selected { look.muted } else { look.control })
         .fill(look.panel)
         .clip_rounded(6.0)
         .role("button")

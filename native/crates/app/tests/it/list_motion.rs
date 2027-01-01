@@ -14,7 +14,7 @@ use crate::tidy::{full_list, list_rect};
 use crate::{FRAME, rests, scene, settle};
 
 /// From one card to the next.
-const PITCH: f32 = 83.0;
+pub(crate) const PITCH: f32 = 83.0;
 
 /// A server tells of a change, as the window hears it.
 pub(crate) fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
@@ -241,9 +241,9 @@ fn every_kind_of_row_starts_from_where_it_stood() {
             let open = main.thread_id().map(str::to_owned);
             let mut rows = main.view.shell.threads.iter();
             let one = rows.find(|row| {
-                // A pinned card is so tall that the short rows below it would fade, as in the web app.
-                let id = Some(&row.id) != open.as_ref() && !row.pinned;
-                id && row.section == Section::Active && stood.iter().any(|one| one.0 == row.id)
+                Some(&row.id) != open.as_ref()
+                    && row.section == Section::Active
+                    && stood.iter().any(|one| one.0 == row.id)
             });
             one.expect("a thread of the list").id.clone()
         };
@@ -547,6 +547,64 @@ fn a_draft_that_is_discarded_lets_the_cards_close_up() {
     at(top(&runtime), below.1 - PITCH);
 }
 
+/// The pencil of a draft that is left behind comes before the title, which stands there once in every
+/// frame: none fades under the other.
+#[test]
+fn the_pencil_of_a_draft_does_not_double_the_title() {
+    for (name, whole) in [("several", true), ("folders", false)] {
+        let mut runtime = scene(name);
+        if whole {
+            full_list(&mut runtime, &[]);
+        }
+        settle(&mut runtime);
+        let list = list_rect(&runtime);
+        let in_sight = lines(&runtime).into_iter().filter(|(row, y)| {
+            let main = runtime.state.main().expect("the main screen");
+            (list[1]..list[1] + list[3] - 80.0).contains(y)
+                && main.view.shell.threads.iter().any(|one| one.id == *row)
+        });
+        let rows: Vec<_> = in_sight.map(|(row, _)| row).take(2).collect();
+        let [left, other] = &rows[..] else {
+            panic!("{name}: two threads in sight, not {rows:?}");
+        };
+        let open = |runtime: &mut Runtime<App>, thread: &str| {
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("the main screen");
+                main.open_thread(thread);
+            });
+        };
+        open(&mut runtime, left);
+        settle(&mut runtime);
+        crate::machines::write(&mut runtime, "ab");
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("the main screen");
+        let threads = &main.view.shell.threads;
+        let title = threads.iter().find(|row| row.id == *left);
+        let title = title.expect("its row").title.clone();
+        let drawn = |runtime: &Runtime<App>| {
+            let all = runtime.elements().into_iter();
+            let here = all.filter(|one| one.rect[0] < list[0] + list[2]);
+            here.filter(|one| one.text.as_deref() == Some(title.as_str()))
+                .count()
+        };
+        let pencils = |runtime: &Runtime<App>| {
+            let all = runtime.elements().into_iter();
+            all.filter(|one| one.key.as_deref() == Some("unsent"))
+                .count()
+        };
+        let stood = drawn(&runtime);
+        assert!(stood > 0, "{name}: {title} is in the list");
+        let had = pencils(&runtime);
+        open(&mut runtime, other);
+        for frame in 0..20 {
+            frames(&mut runtime, 1);
+            assert_eq!(drawn(&runtime), stood, "{name}, frame {frame}");
+        }
+        settle(&mut runtime);
+        assert_eq!(pencils(&runtime), had + 1, "{name}");
+    }
+}
+
 /// The two lists have the same threads, and have nothing to do with each other.
 #[test]
 fn another_list_does_not_move() {
@@ -592,9 +650,10 @@ fn a_row_whose_title_is_typed_in_keeps_the_keyboard() {
     assert_eq!(typed(&mut runtime, "b"), format!("{before}b"));
 }
 
-/// The thread on the screen is settled elsewhere, while the list is read at its top.
+/// A thread is settled elsewhere in the moment in which it is opened, while the list is read at its
+/// top. One that is open already is not followed.
 #[test]
-fn the_open_thread_is_found_where_it_goes() {
+fn a_thread_that_is_opened_is_found_where_it_goes() {
     let mut runtime = scene("several");
     full_list(&mut runtime, &[]);
     told(&mut runtime, |shell| put(shell, "t9", Section::Settled));
@@ -609,21 +668,27 @@ fn the_open_thread_is_found_where_it_goes() {
     settle(&mut runtime);
     runtime.pointer_move(list[0] + list[2] + 200.0, list[1] + 200.0);
     settle(&mut runtime);
-    let open = {
+    let open = |runtime: &mut Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");
         main.thread_id().expect("a thread").to_owned()
     };
-    let seen = |runtime: &Runtime<App>| {
+    let was = open(&mut runtime);
+    let seen = |runtime: &Runtime<App>, open: &str| {
         let [_, y, _, h] = list_rect(runtime);
         let mut all = lines(runtime).into_iter();
-        all.any(|(name, top)| {
-            name.split('~').next() == Some(&*open) && top >= y - 0.5 && top < y + h
-        })
+        all.any(|(name, top)| name.split('~').next() == Some(open) && top >= y - 0.5 && top < y + h)
     };
-    assert!(!seen(&runtime), "{open} is further down");
-    told(&mut runtime, |shell| put(shell, &open, Section::Settled));
+    assert!(!seen(&runtime, &was), "{was} is further down");
+    told(&mut runtime, |shell| put(shell, &was, Section::Settled));
     settle(&mut runtime);
-    assert!(seen(&runtime), "{:?}", lines(&runtime));
+    assert!(!seen(&runtime, &was), "{:?}", lines(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread("t12");
+    });
+    told(&mut runtime, |shell| put(shell, "t12", Section::Settled));
+    settle(&mut runtime);
+    assert!(seen(&runtime, "t12"), "{:?}", lines(&runtime));
 }
 
 #[test]

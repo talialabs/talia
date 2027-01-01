@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use rune::{
     Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
-    WakeKey, WheelEvent, col, el, icon, row, text,
+    WakeKey, WheelEvent, col, el, row, text,
 };
-use rune_kit::{Dialog, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
@@ -17,7 +17,8 @@ use crate::app::terminal::select::Find;
 use crate::app::{App, Main, PaneId};
 use crate::floats::Floats as _;
 use crate::look::{Look, SMALL};
-use crate::{composer, icons, links_view, pane_view, surfaces};
+use crate::sign_in_view::asks_over_window;
+use crate::{composer, icons, keys, links_view, pane_view, surfaces};
 
 /// Between the panel's edge and the letters.
 pub(crate) const PAD_X: f32 = 12.0;
@@ -94,16 +95,12 @@ fn find_button(
     glyph: &'static rune::Icon,
     on: bool,
 ) -> El {
-    el().key(name)
-        .size(22.0, 22.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .label(label)
-        .aria_disabled(!on)
-        .focusable(on)
-        .hover_fill(look.hover)
-        .child(icon(glyph, 14.0).color(if on { look.muted } else { look.faint }))
+    IconButton::new(glyph, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
+        .key(name)
 }
 
 /// Where the field's words are.
@@ -164,6 +161,7 @@ fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
         .surface("search")
         .label("Find in terminal")
         .w(320.0)
+        .max_w_full()
         .h(36.0)
         .px(4.0)
         .gap(2.0)
@@ -729,25 +727,6 @@ pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
-fn button(
-    look: &Look,
-    key: &str,
-    words: &'static str,
-    variant: Variant,
-    press: fn(&mut Main),
-) -> El {
-    Button::new(words)
-        .variant(variant)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                press(main);
-            }
-        })
-        .key(key.to_owned())
-}
-
 /// The question before a terminal is closed, as the web app asks it (`confirmTerminalClose`).
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
@@ -760,48 +739,24 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let Some((title, description)) = main.closing_question() else {
         return layers;
     };
-    let mut question = Vec::new();
-    let look = app.look(dark);
-    let footer = row()
-        .w_full()
-        .gap(8.0)
-        .justify_end()
-        .child(button(
-            look,
-            "close-cancel",
-            "Cancel",
-            Variant::Ghost,
-            |main| main.terminal.closing.clear(),
-        ))
-        .child(
-            Button::new("Confirm")
-                .variant(Variant::DestructiveOutline)
-                .size(Size::Xs)
-                .build(look.paint())
-                .on_press(|app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.confirm_close_terminal();
-                        composer::focus(main, tx);
-                    }
-                })
-                .key("close-confirm"),
-        );
-    Dialog::new("terminal-close", title)
-        .description(description)
-        .open(true)
-        .fit()
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.terminal.closing.clear();
-            }
-        })
-        .footer(footer)
-        .build(&look.kit, &mut question);
-    if *server == *app.fronted() {
-        layers.append(&mut question);
+    let act = keys::act("close-confirm", "Confirm", |app: &mut App, tx| {
+        if let Some(main) = app.main_mut() {
+            main.confirm_close_terminal();
+            composer::focus(main, tx);
+        }
+    });
+    let no: (&str, fn(&mut Main)) = ("close-cancel", |main| main.terminal.closing.clear());
+    let question = asks_over_window(
+        app.look(dark),
+        "terminal-close",
+        [&title, description],
+        no,
+        act,
+    );
+    layers.push(if *server == *app.fronted() {
+        question
     } else {
-        let question = question.into_iter();
-        layers.extend(question.map(|drawn| crate::pane_view::own_machine(&server, drawn)));
-    }
+        crate::pane_view::own_machine(&server, question)
+    });
     layers
 }

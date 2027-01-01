@@ -2,15 +2,18 @@
 //! or removes one (the web app's `CloudVoiceConfiguration`).
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Dialog, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
 use crate::app::dictation::KeyForm;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::opened::opened;
+use crate::settings_page::group;
+use crate::sign_in_view::{asks, takes_away};
 
 const FIELD: &str = "voice-key-field";
 
@@ -97,16 +100,17 @@ fn provider_row(
         .key(format!("key-row-{id}"))
         .role("group")
         .label(format!("{name}: {state}"))
-        .px(10.0)
-        .py(6.0)
+        .px(values::GROUP_WIDE)
+        .py(values::GROUP_HIGH)
         .gap(8.0)
         .items_center()
         .child(
             col()
                 .grow(1.0)
+                .shrink()
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(name).font(SMALL_MEDIUM).color(look.text))
+                .child(text(name).font(TITLE).color(look.text).wrap())
                 .child(text(state).font(TINY).color(look.muted)),
         )
         .child(change)
@@ -118,18 +122,11 @@ pub(crate) fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<
     let environment = main.environment.as_str();
     let (name, company) = (provider.label(), provider.name());
     let busy = form.saving.is_some();
-    let (title, about, yes) = if form.remove {
-        let mut about = format!(
-            "Everyone using {name} for dictation or read aloud on {environment} will lose access."
-        );
-        if main.voice_key_is_referred(provider) {
-            about.push_str(
-                " It is a reference to a secret vault: the reference is removed, the secret stays \
-                 in the vault.",
-            );
-        }
-        (format!("Remove the {company} key?"), about, "Remove key")
-    } else if !form.enable {
+    if form.remove {
+        layers.push(removal(look, main, form));
+        return;
+    }
+    let (title, about, yes) = if !form.enable {
         (
             format!("Manage {company} key"),
             format!("Anyone with dictation access to {environment} can use this API key."),
@@ -142,7 +139,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<
             "Save and enable",
         )
     };
-    let field = (!form.remove).then(|| {
+    let field = {
         let typed = TextInput::new(&form.field)
             .secure()
             .disabled(busy)
@@ -157,57 +154,66 @@ pub(crate) fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<
             .key(FIELD);
         // Rune's `autofocus` did not reach this one: the dialog's "close" had the keyboard.
         opened(typed, FIELD)
-    });
+    };
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
     let typed = !form.field.text.trim().is_empty();
-    let wrong = (typed && !form.remove && !busy && !form.ready())
+    let wrong = (typed && !busy && !form.ready())
         .then(|| note("Enter an API key, not a URL or secret reference.".to_owned()).key("odd"));
-    let referred = (!form.remove && main.voice_key_is_referred(provider)).then(|| {
+    let referred = main.voice_key_is_referred(provider).then(|| {
         note("Saving replaces the reference to your secret vault.".to_owned()).key("referred")
-    });
-    let error = form.error.clone().map(|why| {
-        text(why)
-            .key("voice-key-error")
-            .role("alert")
-            .font(TINY)
-            .color(look.failed)
-            .wrap()
     });
     let content = col()
         .gap(8.0)
-        .children(field)
+        .child(field)
         .children(wrong)
-        .children(referred)
-        .children(error);
+        .children(referred);
     let cancel = Button::new("Cancel")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+        .variant(Variant::Secondary)
         .disabled(busy)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_key_form))
         .key("voice-key-cancel");
-    let variant = if form.remove {
-        Variant::DestructiveOutline
-    } else {
-        Variant::Default
-    };
     let save = Button::new(yes)
-        .variant(variant)
-        .size(Size::Xs)
+        .variant(Variant::Default)
         .disabled(!form.ready())
+        .busy(busy)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_key))
         .key("voice-key-save");
-    Dialog::new("voice-key", title)
-        .description(about)
-        .body_padded(true)
-        .child(content)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(|app: &mut App| act(app, Main::close_key_form))
-        .footer(row().gap(8.0).justify_end().child(cancel).child(save))
-        .build(&look.kit, layers);
+    let close = |app: &mut App| act(app, Main::close_key_form);
+    let dialog = Dialog::new("voice-key-backdrop", "voice-key", title, close)
+        .words(about)
+        .body([content])
+        .error(form.error.clone())
+        .foot([cancel, save])
+        .bare()
+        // A key that was typed is not lost by a press beside it.
+        .closes_outside(form.field.text.is_empty());
+    layers.push(dialog.build(look.paint()));
+}
+
+/// The question before a key goes.
+fn removal(look: &Look, main: &Main, form: &KeyForm) -> El {
+    let provider = form.provider;
+    let environment = main.environment.as_str();
+    let (name, company) = (provider.label(), provider.name());
+    let mut about = format!(
+        "Everyone using {name} for dictation or read aloud on {environment} will lose access."
+    );
+    if main.voice_key_is_referred(provider) {
+        about.push_str(
+            " It is a reference to a secret vault: the reference is removed, the secret stays \
+             in the vault.",
+        );
+    }
+    let busy = form.saving.is_some();
+    let no: (&str, fn(&mut Main)) = ("voice-key-cancel", Main::close_key_form);
+    asks("voice-key", &format!("Remove the {company} key?"), no)
+        .words(about)
+        .error(form.error.clone())
+        .held(busy)
+        .act(takes_away("voice-key-save", "Remove key", Main::save_key).busy(busy))
+        .build(look.paint())
 }
 
 /// None when the server takes no keys.
@@ -234,25 +240,13 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             }),
     };
     Some(
-        col()
+        group(look, "API keys", rows.collect())
+            .words(
+                look.paint(),
+                format!("Saved on {environment}, which does not show them again."),
+            )
+            .build(look.paint())
             .key("voice-keys")
-            .gap(6.0)
-            .child(text("API keys").font(TITLE).color(look.text))
-            .child(
-                text(format!(
-                    "Saved on {environment}, which does not show them again."
-                ))
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-            )
-            .child(
-                col()
-                    .padding(4.0)
-                    .radius(values::CARD)
-                    .border(1.0, look.line)
-                    .children(rows),
-            )
             .children(said.map(|why| {
                 text(why)
                     .key("voice-keys-off")

@@ -45,7 +45,7 @@ fn on_main(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static 
 fn small(look: &Look, words: &str, variant: Variant, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(press)
         .key(words.to_owned())
@@ -209,13 +209,14 @@ fn frame(
         // The question before a downloaded program is removed.
         .children(questions)
         .children(notices_view::view(app, main, dark, window.0))
+        .child(notices_view::hears_dialogs())
 }
 
 /// "More agents in the ACP Registry".
 fn registry(look: &Look, main: &Main) -> El {
     let browse = Button::new("Browse")
         .variant(Variant::Outline)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(main.providers_read_only())
         .build(look.paint())
         .on_press(on_main(Main::welcome_browse_agents))
@@ -252,7 +253,7 @@ fn agents_head(look: &Look, welcome: &Welcome, config: &Value) -> El {
     let set_up = (all.len() > 1).then(|| {
         Button::new("Set up all")
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(queued)
             .build(look.paint())
             .on_press(on_main(Main::welcome_set_up_all))
@@ -501,7 +502,7 @@ fn found(app: &App, look: &Look, main: &Main, welcome: &Welcome, scan: &Scan, so
         let pick = |words: &'static str, which: Pick, done: bool| {
             Button::new(words)
                 .variant(Variant::Ghost)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 .disabled(done)
                 .build(look.paint())
                 .on_press(on_main(move |main| main.welcome_pick_all(which, now)))
@@ -577,7 +578,7 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     let back = (welcome.review || welcome.reopened).then(|| {
         Button::new("Back")
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(welcome.importing)
             .build(look.paint())
             .on_press(|app: &mut App| {
@@ -588,7 +589,7 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     let without = (ready == 0).then(|| {
         Button::new("Start without an agent")
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(welcome.importing)
             .build(look.paint())
             .on_press(|app: &mut App| app.start_welcome())
@@ -628,7 +629,7 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
 fn start(look: &Look, words: String, can: bool) -> El {
     Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(!can)
         .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
@@ -643,7 +644,7 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
         .map_or("", |one| one.label.as_str());
     let open = button::Button::new("Open")
         .variant(button::Variant::Outline)
-        .size(button::Size::Micro)
+        .size(button::Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| app.import_projects())
         .key("import-projects");
@@ -668,7 +669,7 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     if app.main().is_some_and(Main::other_app_is_there) {
         let start = Button::new("Import")
             .variant(Variant::Outline)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(app.main().is_some_and(Main::welcome_imports))
             .build(look.paint())
             .on_press(|app: &mut App| app.import_other_app())
@@ -719,7 +720,7 @@ fn other_app_page(look: &Look, config: &Value, keys: Option<bool>) -> El {
     let import = agent.is_ok().then(|| {
         let import = Button::new("Import")
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(meant_here(|app: &mut App, _: &mut Tx| {
                 app.answer_other_app(true);
@@ -731,7 +732,7 @@ fn other_app_page(look: &Look, config: &Value, keys: Option<bool>) -> El {
     let back = agent.is_err().then(|| {
         Button::new("Back to the agents")
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(meant(|app: &mut App, _: &mut Tx| {
                 app.leave_other_app_page();
@@ -741,7 +742,7 @@ fn other_app_page(look: &Look, config: &Value, keys: Option<bool>) -> El {
     });
     let skip = Button::new("Skip for now")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(meant(|app: &mut App, _: &mut Tx| {
             app.answer_other_app(false)
@@ -786,7 +787,7 @@ fn other_app(look: &Look, main: &Main, config: &Value, busy: bool) -> El {
     let ready = app_import::agent(config, "").is_ok();
     let press = Button::new("Import from T3 Code")
         .variant(Variant::Outline)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(!ready || busy)
         .build(look.paint())
         .on_press(|app: &mut App| app.import_other_app())
@@ -818,7 +819,7 @@ pub(crate) fn pairing(app: &App, look: &Look) -> Option<El> {
                 .child(
                     Button::new("Turn it on")
                         .variant(Variant::Default)
-                        .size(Size::Xs)
+                        .size(Size::Compact)
                         .build(look.paint())
                         .on_press(|app: &mut App| app.set_local_environment(true))
                         .key("here-turn-on"),
@@ -846,7 +847,7 @@ pub(crate) fn pairing(app: &App, look: &Look) -> Option<El> {
             .child(
                 Button::new("Try again")
                     .variant(Variant::Default)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App| app.retry_here())
                     .key("here-retry"),
@@ -855,7 +856,7 @@ pub(crate) fn pairing(app: &App, look: &Look) -> Option<El> {
         Some(Status::Ready { .. }) => part.child(
             Button::new("Connect to this computer")
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(|app: &mut App| app.connect_here())
                 .key("here-connect"),

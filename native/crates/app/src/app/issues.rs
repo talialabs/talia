@@ -566,6 +566,7 @@ impl Main {
     /// The list is another one from here on; `read`: the page is there to show it.
     pub(super) fn narrow_issues(&mut self, filter: Filter, read: bool) {
         self.issues.filter = filter;
+        self.readings.begin(crate::issues_view::NAMES.rows);
         self.issues.views.follow(&self.issues.filter);
         // Nor is it read again as the other one was.
         self.issues.asked += 1;
@@ -652,14 +653,12 @@ impl Main {
         self.filter_issues(|filter| filter.assignee = login);
     }
 
-    /// Shows the list beside this line of the menu "Filters".
+    /// Shows the list of this line of the menu "Filters", or puts it away again.
     pub fn open_issue_sub(&mut self, sub: Sub) {
-        if self.issues.sub == Some(sub) {
-            return;
-        }
-        self.issues.sub = Some(sub);
+        let opens = self.issues.sub != Some(sub);
+        self.issues.sub = opens.then_some(sub);
         self.clear_pick_search();
-        if matches!(sub, Sub::Labels | Sub::Assignee) {
+        if opens && matches!(sub, Sub::Labels | Sub::Assignee) {
             self.load_filter_candidates();
         }
     }

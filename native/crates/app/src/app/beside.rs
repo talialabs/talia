@@ -19,12 +19,15 @@ use rune::{TextEdit, Tx};
 use rune_kit::diff::DiffState;
 use talia_native_client::client::Action;
 use talia_native_client::tabs::Direction;
+use talia_native_parts::searched::Search;
 
 use super::going;
+use super::machines;
 use super::notices::Notice;
 use super::one_row::Row;
 use super::pane::Lent;
 use super::tabs::PaneColumn;
+use super::unwritten::Change;
 use super::{App, Main, PaneId, Screen};
 
 /// What several servers on the window have together.
@@ -78,6 +81,18 @@ pub(crate) enum Shown<'a> {
     Open(&'a str, &'a Main, PaneId),
     /// Its server could not be opened, or is not yet: that server, the pane and its tab.
     Closed(String, String, String),
+}
+
+/// The server with this pane, whether it has the keyboard or is beside the one that has it.
+fn holding<'a>(
+    screen: &'a mut Screen,
+    machines: &'a mut machines::State,
+    pane: PaneId,
+) -> Option<&'a mut Main> {
+    match screen {
+        Screen::Main(main) if main.has_pane(pane) => Some(&mut **main),
+        _ => { machines.every_parked() }.find(|main| !main.aside && main.has_pane(pane)),
+    }
 }
 
 impl App {
@@ -201,10 +216,7 @@ impl App {
         text: impl FnOnce(&mut Main) -> Option<&mut TextEdit>,
     ) -> &mut TextEdit {
         crate::pane_view::routed();
-        let main = match &mut self.screen {
-            Screen::Main(main) if main.has_pane(pane) => Some(&mut **main),
-            _ => { self.machines.every_parked() }.find(|main| !main.aside && main.has_pane(pane)),
-        };
+        let main = holding(&mut self.screen, &mut self.machines, pane);
         main.and_then(text).unwrap_or(&mut self.nowhere)
     }
 
@@ -214,11 +226,16 @@ impl App {
         pane: PaneId,
         diff: impl FnOnce(&mut Main) -> Option<&mut DiffState>,
     ) -> &mut DiffState {
-        let main = match &mut self.screen {
-            Screen::Main(main) if main.has_pane(pane) => Some(&mut **main),
-            _ => { self.machines.every_parked() }.find(|main| !main.aside && main.has_pane(pane)),
-        };
+        let main = holding(&mut self.screen, &mut self.machines, pane);
         main.and_then(diff).unwrap_or(&mut self.no_diff)
+    }
+
+    /// What is typed in the list of a diff's bases, for the pane that shows it.
+    pub(crate) fn bases_of(&mut self, pane: PaneId, thread: &str) -> &mut Search {
+        crate::pane_view::routed();
+        let main = holding(&mut self.screen, &mut self.machines, pane);
+        main.and_then(|main| main.changes.bases_of(thread))
+            .unwrap_or(&mut self.no_list)
     }
 
     /// The pane is one of the server with the keyboard.
@@ -342,7 +359,8 @@ impl App {
         let Some(id) = self.machines.current.clone() else {
             return;
         };
-        self.keep(
+        self.keep_change(
+            Change::Choose(id.clone()),
             tx,
             move |store| store.choose(&id),
             |app, _, _| app.read_machines(),
@@ -368,6 +386,9 @@ impl App {
 
     /// Opens a thread of any server in a pane beside the one with the keyboard.
     pub(crate) fn open_to_the_side(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        // Behind a page no conversation is drawn: each of them comes anew then.
+        let drawn = self.on_window(server) && { self.main() }
+            .is_some_and(|main| main.settings_page().is_none() && main.page().is_none());
         self.leave_settings_for();
         let went = self.there(server, |main| {
             main.close_page();
@@ -378,8 +399,13 @@ impl App {
         }
         self.machines.revealed = None;
         if let Some(main) = self.main_mut() {
-            tx.settle();
-            main.show_places(tx);
+            // What is read in the other panes stays where it is, also in those of another server.
+            tx.settle_keep_scroll();
+            if drawn {
+                main.show_place(tx);
+            } else {
+                main.show_places(tx);
+            }
             crate::composer::focus(main, tx);
         }
     }

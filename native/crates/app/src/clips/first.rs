@@ -21,10 +21,10 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use rune::media::{FirstPicture, MediaStream, first_picture};
+use rune::media::{FirstPicture, MediaStream, first_picture, gets_ready};
 use rune::{El, MediaSource, NativeSurface, SurfaceFit, Waker, el};
 
-use super::parts::{Parts, Wish};
+use super::parts::{self, Parts, Wish};
 use super::{Clip, State, System};
 
 /// What the relay's addresses begin with.
@@ -107,6 +107,18 @@ impl Film {
     /// None for an address that is not the relay's.
     /// It is shown in at most so many pixels, across and down.
     pub(super) fn at(address: &str, most: (u32, u32), waker: Option<Waker>) -> Option<Self> {
+        Self::decoded(address, most, waker, gets_ready)
+    }
+
+    /// `loads` gets the decoder for a file with this ending into memory. The first video of a start
+    /// waits for that longer than for the picture itself, so it is done while the file is still on
+    /// its way, beside it: not with the start, and never where there is no video.
+    fn decoded(
+        address: &str,
+        most: (u32, u32),
+        waker: Option<Waker>,
+        loads: impl FnOnce(&str) + Send + 'static,
+    ) -> Option<Self> {
         let (host, path) = address.strip_prefix("http://")?.split_once('/')?;
         if !address.starts_with(HERE) {
             return None;
@@ -115,6 +127,11 @@ impl Film {
         let (host, path) = (host.to_owned(), format!("/{path}"));
         let wish = Arc::clone(&film.look.wish);
         let reads = move || {
+            let ending = parts::ending(&path).to_owned();
+            // Where it cannot begin, the picture loads it, as what it does not know.
+            let _beside = std::thread::Builder::new()
+                .name("video-decoder".into())
+                .spawn(move || loads(&ending));
             let parts = Parts::open(host, path, Arc::clone(&wish)).ok()?;
             let parts = Arc::new(parts);
             let stream = MediaStream::new(Arc::<Parts>::clone(&parts));
@@ -678,6 +695,20 @@ mod tests {
     fn a_video_of_the_web_is_not_asked_for_in_parts() {
         assert!(Film::at("https://example.com/run.mp4", (480, 360), None).is_none());
         assert!(Film::at("http://example.com/run.mp4", (480, 360), None).is_none());
+    }
+
+    /// The server takes its time: nothing of the file is here when the decoder is loaded.
+    #[test]
+    fn the_decoder_is_loaded_while_the_file_is_on_its_way() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = server.local_addr().expect("its address").port();
+        let (tell, told) = channel();
+        let address = format!("http://127.0.0.1:{port}/secret/run.mp4");
+        let loads = move |ending: &str| tell.send(ending.to_owned()).expect("somebody listens");
+        let film = Film::decoded(&address, (480, 360), None, loads).expect("a film");
+        let ending = told.recv_timeout(Duration::from_secs(20));
+        assert_eq!(ending.as_deref(), Ok("mp4"));
+        assert!(film.look.found.get().is_none());
     }
 
     #[test]

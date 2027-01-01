@@ -1,11 +1,11 @@
 //! The conversation of a pull request's page and the composer under it.
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::TextArea;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark};
 use talia_native_client::reactions::Reaction;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
 
 use crate::app::comment_help::Field;
@@ -80,7 +80,8 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
     let save = Button::new(words)
         .variant(Variant::Default)
         .size(Size::Xs)
-        .disabled(busy || field.text.trim().is_empty())
+        .disabled(field.text.trim().is_empty())
+        .busy(busy)
         .build(look.paint())
         .on_press(save_with())
         .key("pull-comment-save");
@@ -284,13 +285,14 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     .show_shortcut()
     .disabled(
         // While it records, the button sends what will have been said.
-        busy || preparing
+        preparing
             || !mode.is_some_and(|mode| {
                 let body = &main.pull_draft().text;
                 dictated || pull_talk::can_send_review(mode, body, held, &detail.provider)
             })
             || (!plain && (main.pull_review_held_back() || main.pull_approving(&page))),
     )
+    .busy(busy)
     .build(look.paint())
     .on_press(send_with())
     .key("pull-send");
@@ -308,10 +310,11 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                 .variant(Variant::Secondary)
                 .size(Size::Xs)
                 .disabled(
-                    busy || preparing
+                    preparing
                         || (!dictated && main.pull_draft().text.trim().is_empty())
                         || main.pull_stack_held(),
                 )
+                .busy(busy)
                 .build(look.paint())
                 .on_press(keys::confirms(
                     Main::closing_asked,
@@ -338,19 +341,15 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             .items_center()
             .child(quiet(look, words).key("count"))
             .child(
-                row()
+                IconButton::new(&icons::TRASH, "Discard pending line comments")
+                    .size(Square::Xs)
+                    .icon_size(14.0)
+                    .help("Discard pending line comments")
+                    .build(look.paint())
                     .key("pull-held-discard")
-                    .role("button")
-                    .focusable(true)
-                    .label("Discard pending line comments")
-                    .size(20.0, 20.0)
-                    .radius(6.0)
-                    .center()
-                    .hover_fill(look.hover)
                     .on_press(move |app: &mut App| {
                         act(app, |main| main.discard_pull_held(&page, None));
-                    })
-                    .child(icon(&icons::CLOSE, 11.0).color(look.muted)),
+                    }),
             )
     });
     Some(

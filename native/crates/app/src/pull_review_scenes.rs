@@ -1,21 +1,28 @@
 //! Made-up states of what is done with a pull request, for pictures and tests.
 
+use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::pull_list::ListState;
 use talia_native_client::{Action, Event};
 
 use crate::app::pages::Page;
 use crate::app::pull_edit::{Kind, Part};
-use crate::app::pulls::Dropdown;
+use crate::app::pulls::{Dropdown, PullViews};
 use crate::app::{App, Main, Server};
 use crate::{issues_scenes, pulls_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pulls-quick", |app| quick(app, false)),
     ("pulls-quick-dark", |app| quick(app, true)),
+    ("pulls-quick-labels", quick_labels),
+    ("pulls-narrowed", |app| narrowed(app, false)),
+    ("pulls-narrowed-dark", |app| narrowed(app, true)),
     ("pulls-forges", |app| forges(app, false)),
     ("pulls-forges-dark", |app| forges(app, true)),
     ("pull-talk", |app| talk(app, false)),
     ("pull-talk-dark", |app| talk(app, true)),
+    ("pull-talk-path", |app| long_path(app, false)),
+    ("pull-talk-path-dark", |app| long_path(app, true)),
     ("pull-labels", |app| picking(app, Kind::Labels, false)),
     ("pull-labels-dark", |app| picking(app, Kind::Labels, true)),
     ("pull-reviewers", |app| picking(app, Kind::Reviewers, false)),
@@ -85,6 +92,46 @@ pub fn quick(app: &mut App, dark: bool) {
     }
 }
 
+/// The same with more labels than fit, with long names, and with the last one closed.
+fn quick_labels(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Pulls);
+    main.set_pull_state(ListState::All);
+    let mut rows = listing("all");
+    let many = crate::pull_list_rest_scenes::many_labels()["entries"][0]["labels"].take();
+    let names = [
+        "harbourkeeper-16",
+        "港湾灯塔守望员海上风暴",
+        "Keeper of the northern lighthouse",
+    ];
+    let entries = rows["entries"].as_array_mut().into_iter().flatten();
+    for (row, name) in entries.zip(names.iter().cycle()) {
+        row["labels"] = many.clone();
+        row["author"] = json!({"login": name});
+    }
+    if let Some(last) = rows["entries"]
+        .as_array_mut()
+        .and_then(|all| all.last_mut())
+    {
+        last["state"] = "closed".into();
+    }
+    crate::pulls_empty_scenes::answer(main, &rows);
+    main.set_pull_speed(true);
+}
+
+/// The page narrowed to one host and every state, kept as a view with a long name.
+pub fn narrowed(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_pull_state(ListState::All);
+    main.set_pull_host(Some("github.com".to_owned()));
+    main.name_view::<PullViews>(false);
+    main.pulls.views.name = TextEdit::new("Everything about the harbour lights");
+    main.save_view::<PullViews>(scenes::NOW);
+    answer(main);
+}
+
 /// The menu of the forges.
 pub fn forges(app: &mut App, dark: bool) {
     page(app, dark);
@@ -137,6 +184,17 @@ pub fn talk_activity() -> Value {
 /// The list with one that can be reviewed beside it.
 pub fn talk(app: &mut App, dark: bool) {
     open(app, dark, &talk_detail());
+}
+
+/// Where the first thread of [`long_path`] stands.
+pub const LONG_PATH: &str =
+    "packages/harbour/src/components/lamps/settings/LampBrightnessPanel.tsx";
+
+/// A thread in a file whose path is longer than a narrow pane is wide.
+fn long_path(app: &mut App, dark: bool) {
+    let mut activity = talk_activity();
+    activity["reviewThreads"][0]["path"] = LONG_PATH.into();
+    open_with(app, dark, &talk_detail(), &activity);
 }
 
 pub(crate) fn open(app: &mut App, dark: bool, detail: &Value) {

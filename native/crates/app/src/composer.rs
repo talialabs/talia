@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use rune::{
     El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration,
-    TextEdit, Tx, col, el, icon, row, text,
+    TextEdit, Transition, Tx, col, el, icon, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -30,6 +30,7 @@ use crate::app::{App, Main, PaneId};
 use crate::browse_view::TreeDrag;
 use crate::dialogs;
 use crate::field::Menu;
+use crate::forks_view::SIDE_FIELD;
 use crate::look::{Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
@@ -144,17 +145,20 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let thread = main.thread_id().unwrap_or_default();
     let signs = Rc::new(main.attached_signs(look, thread, &main.draft));
     let pictures = Rc::clone(&signs);
+    let words = dictation_view::hint(main)
+        .or(main.prompt_suggestion())
+        .unwrap_or_else(|| placeholder(main));
+    // The usual words take one line, however narrow the field is: with more of them the first letter
+    // would make it lower, and move the conversation. The others say something to be read whole.
+    let bare = main.draft.text.is_empty() && !main.draft.is_composing();
+    let lines = if bare && words == USUAL_WORDS { 1 } else { 10 };
     let field = TextArea::new(&main.draft)
         .label("Message")
-        .placeholder(
-            dictation_view::hint(main)
-                .or(main.prompt_suggestion())
-                .unwrap_or_else(|| placeholder(main)),
-        )
+        .placeholder(words)
         .caret_color(dictation_view::caret(look, main))
         .plain()
         .width(None)
-        .auto_grow(1, 10)
+        .auto_grow(1, lines)
         .disabled(!is_there)
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
@@ -214,6 +218,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     // While a list is open it is the upper part of the card.
     let listed = main.suggestions();
     let corners = mentions::corners(listed.is_some());
+    let mut floating = Vec::new();
+    let code = crate::writing_view::code(look, main, &mut floating);
     let written = col().key(over.clone()).corners(corners);
     let written = look
         .composer_face(written)
@@ -232,7 +238,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
-        .children(crate::writing_view::code(look, main))
+        .children(code)
         .child(
             row()
                 // The banner over it comes and goes.
@@ -272,7 +278,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .filter(|_| !elsewhere && main.menu_of().is_none())
                 .into_iter()
                 .flatten(),
-        );
+        )
+        .children(floating);
     let card = col()
         .key("composer")
         .w_full()
@@ -379,7 +386,11 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// conversation, goes to the end of the message, whose field has the keyboard from then on
 /// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
 pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if tx.focused().is_some() {
+    // A press on the words of a side chat gives the keyboard to its pane.
+    let side = app
+        .main()
+        .is_some_and(|main| main.side_has_keyboard().is_some());
+    if tx.focused().is_some() && !(side && pane_view::is_nowhere(tx)) {
         return false;
     }
     let mods = event.mods;
@@ -398,6 +409,13 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     // Never a letter of a secret: its field, in this pane or beside, may have lost the keyboard.
     if main.secrets.takes_stray_keys() {
         return false;
+    }
+    if let Some(side) = main.side_has_keyboard().map(str::to_owned) {
+        // A subagent without a field takes no words, and they are not for the thread beside it.
+        return !main.meant_for_gone()
+            && main.takes_thread_keys()
+            && main.writes_beside(&side)
+            && typed_in_side(main, side, letter, event, tx);
     }
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();
@@ -434,6 +452,44 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
         at_end(app, pane, &thread, tx, |app, _| {
             if let Some(main) = app.main_mut() {
                 main.draft.insert(&letter);
+            }
+        });
+    });
+    true
+}
+
+/// [`typed_beside`] in a side chat whose card with the keyboard has gone, or whose words were
+/// pressed: at the end of what is in its field.
+fn typed_in_side(
+    main: &Main,
+    side: String,
+    letter: Option<String>,
+    event: &KeyEvent,
+    tx: &mut Tx,
+) -> bool {
+    // The digits and the second press of Space were meant for its question.
+    let for_question = |letter: &String| letter == " " || letter.parse::<u8>().is_ok();
+    if main.side_asked(&side).is_some() && letter.as_ref().is_some_and(for_question) {
+        return true;
+    }
+    let pane = main.pane();
+    let event = event.clone();
+    keys::uncovered_beside(tx, move |app, tx| {
+        pane_view::act_in(app, pane, |app| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            pane_view::focus_now(main, tx, &format!("{SIDE_FIELD}{side}"), false);
+            if let Some(field) = main.side_field(&side) {
+                field.set_caret(field.text.len());
+                if let Some(letter) = &letter {
+                    field.insert(letter);
+                }
+            }
+            main.side_typed(&side);
+            follow_lists(app, Some(&side));
+            if letter.is_none() {
+                crate::writing_view::paste_in_side(app, pane, side, &event, tx);
             }
         });
     });
@@ -656,6 +712,9 @@ fn choose_files(app: &mut App, tx: &mut Tx, attach: impl FnOnce(&mut Main, &[Pat
     });
 }
 
+/// What the empty field says when nothing asks for an answer (`composerPlaceholder.ts`).
+const USUAL_WORDS: &str = "Ask anything. @ files, $ skills, / commands";
+
 /// What the empty field says.
 fn placeholder(main: &Main) -> &'static str {
     let waiting = main
@@ -664,7 +723,7 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
+        None => USUAL_WORDS,
     }
 }
 
@@ -715,8 +774,10 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && blocked.is_none() && !adding;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let by_default = main.follow_up_queues(false);
+    // Words for a turn that is about to run say it too. Without any the button keeps its look.
+    let follows = main.is_running() || has_words && main.turn_is_ahead();
     // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
-    let queues = main.follow_up_queues(main.command_held);
+    let queues = follows && main.follow_up_queues(main.command_held);
     // While the history is offered for compaction, Send does that first.
     let offer = main
         .compaction_offer()
@@ -727,7 +788,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         ("Compact and send", &icons::SEND)
     } else if queues {
         ("Queue message", &icons::SEND)
-    } else if main.is_running() {
+    } else if follows {
         ("Steer message", &icons::STEER)
     } else {
         ("Send", &icons::SEND)
@@ -751,7 +812,13 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if main.is_running() => send.help(other_way(main, by_default)),
+        None if follows && main.open_is_stopping() => {
+            send.help("Click to queue. The turn is being stopped.")
+        }
+        None if follows && main.only_queues() => {
+            send.help("Click to queue. This agent takes no message into a turn that begins.")
+        }
+        None if follows => send.help(other_way(main, by_default)),
         None => send,
     };
     if can {
@@ -805,6 +872,7 @@ fn resume(look: &Look, main: &Main, offer: &Resume) -> El {
             .radius(10.0)
             .center()
             .fill(look.code)
+            .transition(Transition::none())
             .child(spinner)
     } else {
         let button = round(look, "resume", name, &icons::RESUME, on);
@@ -869,6 +937,7 @@ fn compaction(look: &Look, main: &Main) -> Option<El> {
 
 /// Send, Stop and "Resume thread" stand in one place, and one gives way to another without a press:
 /// a turn ends, or a dictation without words. A press that was for the one does not do the other.
+/// Nor do they fade over each other where a key is pressed just then ([`round_as`]).
 fn takes_the_place(button: El, main: &Main, key: &str) -> El {
     let thread = main.thread_id().unwrap_or_default();
     keys::comes(button, format!("{}:{thread}:{key}", main.pane_key()))
@@ -901,11 +970,13 @@ fn round_as(
         .key(key)
         .role("button")
         .label(name)
+        .help(name)
         .aria_disabled(!on)
         .size(32.0, 32.0)
         .radius(10.0)
         .center()
         .fill(fill)
+        .transition(Transition::none())
         .child(icon(sign, 16.0).color(ink));
     match pill {
         Some(pill) => pill.paint(button, 32.0),

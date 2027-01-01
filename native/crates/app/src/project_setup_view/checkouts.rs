@@ -11,7 +11,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL};
-use crate::settings_page::{card, heading, setting};
+use crate::settings_page::{card, heading, outlined, setting};
 
 /// The choice that follows the device's rule.
 const INHERIT: &str = "inherit";
@@ -100,7 +100,7 @@ pub(super) fn section(
         if own.is_none() {
             select = select.current_label(Some(format!("Default ({})", rules.mode.label())));
         }
-        let control = select.build(&look.kit, layer);
+        let control = outlined(look, select.build(&look.kit, layer));
         let controls = open.into_iter().chain([control]).collect();
         rows.push(setting(look, title, folder, None, controls).key(key));
     }

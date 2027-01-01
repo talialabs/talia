@@ -9,7 +9,11 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::time::Millis;
 use talia_native_client::updates as update;
 use talia_native_parts::button::{IconButton, Square};
-use talia_native_parts::values;
+use talia_native_parts::choice_card::{
+    ChoiceCard, one_of, picture_card, picture_inside, picture_name_top, pictures,
+};
+use talia_native_parts::group::{self, Group};
+use talia_native_parts::{select, values};
 
 use crate::access_view;
 use crate::agent_sign;
@@ -22,7 +26,7 @@ use crate::archive_view;
 use crate::browser_settings_view;
 use crate::device_settings_view;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::pane_view::own_machine;
 use crate::preferences_view;
 use crate::project_setup_view;
@@ -358,7 +362,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Appearance => appearance(look, app, main, column, layer),
         Page::Layout => crate::layout_page_view::page(look, main, layer),
         Page::Voice => col()
-            .gap(24.0)
+            .gap(values::GROUP_APART)
             .children(
                 main.has_microphone()
                     .then(|| crate::voice_page_view::page(look, app, main, layer)),
@@ -379,8 +383,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Projects => project_setup_view::page(look, app, main, layer),
         Page::SourceControl => trackers_view::page(look, main, layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, layer),
-        Page::Environments => crate::environments_page::page(look, app, main, column),
-        Page::Connect => crate::connect_view::page(look, app, main),
+        Page::Environments => crate::environments_page::page(look, app, main, column, layer),
+        Page::Connect => crate::connect_view::page(look, app, main, layer),
         Page::Phone => crate::phone_view::page(look, app, main, column),
         Page::Access => access_view::page(look, app, main, layer),
         Page::Secrets => secrets_page_view::page(look, main),
@@ -433,11 +437,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         (providers_view::dialogs(look, main, window).into_iter())
             .chain(usage_sources_view::dialogs(look, main))
             .chain(crate::codex_setup_view::dialog(look, main, window))
-            .chain(text_generators_view::dialogs(look, main, window))
+            .chain(text_generators_view::dialogs(look, main))
             .chain(sign_in_view::dialogs(look, main, window))
-            .chain(trackers_view::question(look, main, window))
+            .chain(trackers_view::question(look, main))
             .chain(access_view::dialogs(look, main, window))
-            .chain(crate::network_view::question(look, app, window))
+            .chain(crate::network_view::question(look, app))
             .chain(tools_view::dialogs(look, main, window))
             .chain(secrets_page_view::dialogs(look, main, window))
             .chain(device_settings_view::dialogs(look, main, window))
@@ -447,7 +451,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(
                 // Its page, and the results of a search, have the switch that opens it.
                 (shown == Page::SnapShots || searching)
-                    .then(|| crate::snapshot_settings_view::dialog(look, app, window))
+                    .then(|| crate::snapshot_settings_view::dialog(look, app))
                     .flatten(),
             )
             .chain(
@@ -455,7 +459,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                     .then(|| crate::browser_import_view::dialog(look, app, window))
                     .flatten(),
             )
-            .chain(scheduled_view::dialogs(look, app, main, window))
+            .chain(scheduled_view::dialogs(look, app, main))
             .chain(task_dialogs(look, app, main, window))
             .chain(project_setup_view::dialogs(look, app, main, window))
             .collect()
@@ -793,26 +797,25 @@ fn header(
         )
 }
 
+/// The heading of a group, for a page that puts it beside something of its own. A new one takes
+/// [`group`].
 pub(crate) fn heading(look: &Look, words: &str) -> El {
-    row().h(24.0).items_center().child(
-        text(words.to_owned())
-            .role("heading")
-            .font(TITLE)
-            .color(look.muted),
-    )
+    group::heading(look.paint(), words)
 }
 
 /// A framed list of rows, with a line between two.
 pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
-    let rows = rows.into_iter().enumerate().map(|(index, one)| {
-        if index == 0 {
-            one
-        } else {
-            one.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        }
-    });
-    let card = col().radius(values::CARD).border(1.0, look.line);
-    look.card_face(card).children(rows)
+    look.card_face(group::card(look.paint(), rows))
+}
+
+/// A heading and its [`card`], as every page of the settings has them.
+pub(crate) fn group(look: &Look, title: &str, rows: Vec<El>) -> Group {
+    Group::new(title, card(look, rows))
+}
+
+/// A select of rune-kit's with the line around it that every one on these pages has.
+pub(crate) fn outlined(look: &Look, select: El) -> El {
+    select::line(look.paint(), select)
 }
 
 /// A setting: its name and what it means, and its control at the right.
@@ -838,8 +841,8 @@ pub(crate) fn setting_noted(
     // Where the control leaves the words less than this it goes under them, as the web app's rows
     // stack on a narrow page.
     row()
-        .px(16.0)
-        .py(14.0)
+        .px(values::GROUP_WIDE)
+        .py(values::GROUP_HIGH)
         .gap(16.0)
         .items_center()
         .flex_wrap()
@@ -850,10 +853,17 @@ pub(crate) fn setting_noted(
                 .gap(3.0)
                 .child(
                     row()
-                        .h(20.0)
+                        .min_h(20.0)
                         .gap(4.0)
                         .items_center()
-                        .child(text(title.to_owned()).font(TITLE).color(look.text))
+                        .child(
+                            text(title.to_owned())
+                                .font(TITLE)
+                                .color(look.text)
+                                .min_w(0.0)
+                                .shrink()
+                                .wrap(),
+                        )
                         .children(reset),
                 )
                 .child(
@@ -886,59 +896,39 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
 fn appearance(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let black = app.black_chrome();
-    let width = (column - 2.0 * 16.0) / 3.0;
+    let width = picture_card(3, column);
+    let inside = picture_inside(width);
     let choice = |one: Appearance, name: &'static str| {
-        let on = current == one;
-        let inner = width - 16.0;
         let frame = match one {
             Appearance::Light if black => Frame::BlackChrome,
             Appearance::Light => Frame::Light,
             Appearance::Dark => Frame::Dark,
             Appearance::System => Frame::System,
         };
-        let preview = theme_previews::wireframe(frame, inner);
-        col()
-            .key(format!("theme-{}", name.to_lowercase()))
-            .role("radio")
-            .focusable(true)
-            .label(name)
-            .checked(on)
-            .w(width)
-            .padding(7.0)
-            .gap(8.0)
-            .items_center()
-            .radius(values::CARD)
-            .border(1.0, if on { look.muted } else { look.line })
-            .fill(look.raised)
-            .child(preview)
-            .child(text(name).font(SMALL_MEDIUM).color(look.text))
+        ChoiceCard::new(name, current == one)
+            .above(theme_previews::wireframe(frame, inside))
             .on_press(move |app: &mut App| app.set_appearance(one))
+            .build(look.paint())
+            .key(format!("theme-{}", name.to_lowercase()))
     };
-    let modes = col()
-        .gap(10.0)
-        .child(heading(look, "Appearance mode"))
-        .child(
-            row()
-                .role("radiogroup")
-                .label("Appearance mode")
-                .gap(16.0)
-                .child(choice(Appearance::System, "System"))
-                .child(
-                    // The choice of its chrome lies on the card "Light", as in the web app.
-                    col()
-                        .key("theme-light-slot")
-                        .w(width)
-                        .child(choice(Appearance::Light, "Light"))
-                        .child(
-                            light_options(look, main, layer)
-                                .absolute(width - 30.0, (width - 16.0) * 120.0 / 188.0 + 14.0),
-                        ),
-                )
-                .child(choice(Appearance::Dark, "Dark")),
-        );
+    let cards = [
+        choice(Appearance::System, "System"),
+        choice(Appearance::Light, "Light"),
+        choice(Appearance::Dark, "Dark"),
+    ];
+    // An arrow only goes: a choice draws the whole app anew.
+    let cards = one_of("Appearance mode", pictures(3, column, cards)).no_focus_follows();
+    // The choice of its chrome lies on the card "Light", as in the web app, and is no part of it: it is
+    // at the end of the line with the name.
+    let button = values::BUTTON_ICON_XS.high;
+    let right = 2.0 * width + values::CHOICE_PICTURES_APART - values::CHOICE_PICTURE_PAD;
+    let top = picture_name_top(theme_previews::high(inside));
+    let options = light_options(look, main, layer).absolute(right - button, top - 2.0);
+    let modes = col().child(cards).child(options);
+    let modes = Group::new("Appearance mode", modes).build(look.paint());
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
     col()
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(modes)
         .child(appearance_view::page(look, app, main, column, layer))
 }
@@ -1203,14 +1193,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
         return col().gap(10.0).children(limited).child(body);
     }
     let adds = loaded && !locked;
-    let title = row()
-        .key("providers-title")
-        .flex_wrap()
-        .items_center()
-        .child(heading(look, "Providers").grow(1.0))
-        .children(loaded.then(|| providers_view::refresh_button(look, main, now)))
-        .children(updates_view::update_all(look, main))
-        .children(adds.then(|| providers_view::add_button(look)));
+    let actions = (loaded.then(|| providers_view::refresh_button(look, main, now)))
+        .into_iter()
+        .chain(updates_view::update_all(look, main))
+        .chain(adds.then(|| providers_view::add_button(look)));
     let mut lines: Vec<El> = { all.iter() }
         .map(|one| provider_line(look, main, one, locked))
         .collect();
@@ -1223,31 +1209,13 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                 .child(quiet(words)),
         );
     }
-    lines.extend(adds.then(|| {
-        row()
-            .key("add-provider-line")
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .label("Add provider at the end of the list")
-            .px(16.0)
-            .py(12.0)
-            .gap(12.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::PLUS, 16.0).color(look.muted))
-            .child(text("Add provider").font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_add_provider();
-                }
-            })
-    }));
+    let list = Group::new("Providers", card(look, lines).key("providers"))
+        .actions(actions)
+        .note(limited)
+        .build(look.paint());
     col()
-        .gap(10.0)
-        .child(title)
-        .children(limited)
-        .child(card(look, lines).key("providers"))
+        .gap(values::GROUP_APART)
+        .child(list.key("providers-group"))
         .children(loaded.then(|| {
             let part = usage_sources_view::section(look, main);
             preferences_view::around(look, main, "usage-providers", part)
@@ -1261,7 +1229,7 @@ fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut 
     col()
         .key("provider-body")
         .min_w(0.0)
-        .gap(12.0)
+        .gap(values::GROUP_APART)
         .child(detail(look, main, one))
         // Not even asked for where it is not shown: its open list would be drawn without it.
         .children(
@@ -1280,7 +1248,7 @@ fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut 
 
 /// What a session may only look at: shown as it is, and nothing of it can be pressed.
 fn held(parts: Vec<El>, locked: bool) -> Option<El> {
-    let parts = (!parts.is_empty()).then(|| col().gap(12.0).children(parts))?;
+    let parts = (!parts.is_empty()).then(|| col().gap(values::GROUP_APART).children(parts))?;
     Some(if locked {
         parts.key("held").disabled(true).opacity(0.5)
     } else {
@@ -1298,8 +1266,8 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
             .key(format!("provider-row-{title}"))
-            .px(16.0)
-            .py(14.0)
+            .px(values::GROUP_WIDE)
+            .py(values::GROUP_HIGH)
             .gap(6.0)
             .child(text(title.to_owned()).font(TITLE).color(look.text))
             .child(words)
@@ -1335,36 +1303,19 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
             row
         }
     }));
-    col()
+    let sign = agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0);
+    let actions = providers_view::actions(look, main, one).map(|action| {
+        if locked {
+            action.disabled(true).opacity(0.5)
+        } else {
+            action
+        }
+    });
+    group(look, &one.name, rows)
+        .sign(marked(look, main, one, sign.color(look.muted)))
+        .actions(actions)
+        .build(look.paint())
         .key("provider-detail")
-        .gap(10.0)
-        .child(
-            row()
-                .h(24.0)
-                .gap(8.0)
-                .items_center()
-                .child(marked(
-                    look,
-                    main,
-                    one,
-                    agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0)
-                        .color(look.muted),
-                ))
-                .child(
-                    text(one.name.clone())
-                        .font(TITLE)
-                        .color(look.text)
-                        .grow(1.0),
-                )
-                .children(providers_view::actions(look, main, one).map(|action| {
-                    if locked {
-                        action.disabled(true).opacity(0.5)
-                    } else {
-                        action
-                    }
-                })),
-        )
-        .child(card(look, rows))
 }
 
 /// A select that is one of the page's choices.
@@ -1414,7 +1365,7 @@ pub(crate) fn pick(
     if let Some(sign) = pick.sign {
         select = select.leading(sign);
     }
-    select.build(&look.kit, layer)
+    outlined(look, select.build(&look.kit, layer))
 }
 
 /// A select of a setting that is the app's, not one server's. `key` also names it while it is open.

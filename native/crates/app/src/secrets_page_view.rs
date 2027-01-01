@@ -10,9 +10,11 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading};
-use crate::sign_in_view::{alert, button, over_window, words};
+use crate::settings_page::card;
+use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 use crate::tools_view::{about, saying};
+use talia_native_parts::group::Group;
+use talia_native_parts::link::{Link, Tone};
 
 pub(crate) fn page(look: &Look, main: &Main) -> El {
     let section = col().key("secrets-page").gap(10.0);
@@ -61,15 +63,11 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
             .key("no-secret-providers"),
         );
     }
-    let head = row()
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .child(heading(look, "Secret providers").grow(1.0))
-        .children(add);
-    section
-        .child(marked(look, main, "secret-providers-add", head))
-        .child(marked(look, main, "secret-providers", card(look, rows)))
+    let list = marked(look, main, "secret-providers", card(look, rows));
+    let list = Group::new("Secret providers", list).actions(add);
+    // The whole group: who may not change secrets has no button that a search could lead to.
+    let list = list.build(look.paint());
+    section.child(marked(look, main, "secret-providers-add", list))
 }
 
 fn environment(main: &Main) -> String {
@@ -153,21 +151,14 @@ fn hidden(look: &Look, main: &Main, id: &str, account: &str) -> El {
         "Click to reveal account"
     };
     let id = id.to_owned();
-    row()
-        .key(format!("secret-account-{id}"))
-        .role("button")
-        .focusable(true)
-        .label("Toggle account visibility")
+    Link::new(words)
+        .name("Toggle account visibility")
+        .tone(Tone::Muted)
+        .font(SMALL)
         .help(help)
+        .build(look.paint())
+        .key(format!("secret-account-{id}"))
         .checked(shown)
-        .radius(5.0)
-        .hover_fill(look.hover)
-        .child(
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.muted)
-                .truncate(),
-        )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.show_secret_account(&id);
@@ -366,41 +357,15 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     )
             }))
     });
-    let content = col()
-        .gap(10.0)
-        .child(title(look, format!("Remove {label}?")))
-        .child(words(look, said))
-        .children(list)
-        .child(
-            row()
-                .key("buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(
-                    button(
-                        look,
-                        "secret-remove-no",
-                        "Cancel",
-                        ButtonVariant::Neutral,
-                        false,
-                        Main::keep_secret_provider,
-                    )
-                    .autofocus(),
-                )
-                .child(button(
-                    look,
-                    "secret-remove-yes",
-                    "Remove provider",
-                    ButtonVariant::Danger,
-                    false,
-                    Main::remove_secret_provider,
-                )),
-        );
-    Some(over_window(
-        look,
-        "Remove secret provider",
-        440.0_f32.min(window.0 - 32.0),
-        Main::keep_secret_provider,
-        content,
-    ))
+    let no = (
+        "secret-remove-no",
+        Main::keep_secret_provider as fn(&mut Main),
+    );
+    let remove = Main::remove_secret_provider;
+    let question = asks("secret-remove-question", &format!("Remove {label}?"), no)
+        .wide(440.0)
+        .words(said)
+        .body(list)
+        .act(takes_away("secret-remove-yes", "Remove provider", remove));
+    Some(question.build(look.paint()))
 }

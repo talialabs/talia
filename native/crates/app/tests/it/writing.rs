@@ -2,10 +2,12 @@
 //! language of a code block.
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
-use talia_native::app::App;
+use talia_native::app::{App, PaneId};
 use talia_native_client::Action;
+use talia_native_client::writing::matching_languages;
 
 use crate::attached_words::told;
+use crate::panes::{both, press};
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -179,46 +181,174 @@ fn return_in_a_code_block_is_a_line_of_code_and_two_empty_ones_leave_it() {
     );
 }
 
+/// The key of a part of the list of languages, which each pane has for itself: "-trigger", "-option-rust".
+fn of_list(runtime: &Runtime<App>, part: &str) -> String {
+    format!("code-language:{}{part}", main_of(runtime).pane_key())
+}
+
+fn has(runtime: &Runtime<App>, part: &str) -> bool {
+    let key = of_list(runtime, part);
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| one.key.as_deref() == Some(&*key) && !one.exiting)
+}
+
+fn presses(runtime: &mut Runtime<App>, part: &str) {
+    let key = of_list(runtime, part);
+    runtime.click(&key);
+    settle(runtime);
+}
+
 #[test]
 fn the_language_of_a_code_block_is_chosen_from_a_list_that_can_be_searched() {
     let mut runtime = field();
-    assert!(runtime.find("code-language").is_none());
+    assert!(!has(&runtime, "-trigger"));
     type_in(&mut runtime, "```");
     key(&mut runtime, Key::Enter, false);
     type_in(&mut runtime, "x");
-    runtime.click("code-language");
-    settle(&mut runtime);
-    assert!(runtime.find("language:rust").is_some());
+    presses(&mut runtime, "-trigger");
+    assert!(has(&runtime, "-option-asm"));
     type_in(&mut runtime, "py");
-    assert!(runtime.find("language:python").is_some());
-    assert!(runtime.find("language:rust").is_none());
+    assert!(has(&runtime, "-option-python"));
+    assert!(!has(&runtime, "-option-rust"));
     key(&mut runtime, Key::Enter, false);
     assert_eq!(draft(&runtime), "```python\nx\n```");
-    assert!(runtime.find("languages").is_none());
+    assert!(!has(&runtime, "-content"));
     // The field has the keyboard again, where the caret was.
     type_in(&mut runtime, "y");
     assert_eq!(draft(&runtime), "```python\nxy\n```");
 
-    runtime.click("code-language");
-    settle(&mut runtime);
+    presses(&mut runtime, "-trigger");
     type_in(&mut runtime, "nothing has this");
-    assert!(runtime.find("language-none").is_some());
+    assert!(!has(&runtime, "-option-python"));
+    key(&mut runtime, Key::Enter, false);
+    assert!(has(&runtime, "-content"), "there is nothing to take");
     key(&mut runtime, Key::Escape, false);
-    assert!(runtime.find("languages").is_none());
-    runtime.click("code-language");
-    settle(&mut runtime);
+    assert!(!has(&runtime, "-content"));
+    type_in(&mut runtime, "z");
+    assert_eq!(draft(&runtime), "```python\nxyz\n```");
+    presses(&mut runtime, "-trigger");
     type_in(&mut runtime, "plain");
-    runtime.click("language:");
-    settle(&mut runtime);
-    assert_eq!(draft(&runtime), "```\nxy\n```");
+    presses(&mut runtime, "-option-");
+    assert_eq!(draft(&runtime), "```\nxyz\n```");
+}
+
+/// As the web app's list, whose answers the client's tests are held to.
+#[test]
+fn a_language_is_found_by_its_name_its_word_and_by_what_else_it_is_called() {
+    let mut runtime = field();
+    type_in(&mut runtime, "```brainstorm");
+    key(&mut runtime, Key::Enter, false);
+    presses(&mut runtime, "-trigger");
+    // One that is not listed stands over the others.
+    assert!(has(&runtime, "-option-brainstorm"));
+    for (typed, own) in [
+        ("ts", false),
+        ("yml", false),
+        ("RS", false),
+        ("script", false),
+        ("sh", false),
+        ("c", false),
+        ("brain", true),
+    ] {
+        type_in(&mut runtime, typed);
+        let start = of_list(&runtime, "-option-");
+        let mut shown: Vec<_> = { runtime.elements().into_iter() }
+            .filter(|one| !one.exiting)
+            .filter_map(|one| Some((one.rect[1], one.key?.strip_prefix(&start)?.to_owned())))
+            .collect();
+        shown.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let shown: Vec<_> = shown.into_iter().map(|(_, id)| id).collect();
+        let found = matching_languages(typed).into_iter().map(|(id, _)| id);
+        let found: Vec<_> = { own.then_some("brainstorm").into_iter() }
+            .chain(found)
+            .collect();
+        assert!(!shown.is_empty(), "{typed}");
+        // Only those in sight are made.
+        assert_eq!(shown, found[..shown.len()], "{typed}");
+        for _ in typed.chars() {
+            key(&mut runtime, Key::Backspace, false);
+        }
+    }
+}
+
+#[test]
+fn the_list_of_languages_opens_with_an_arrow_and_tab_goes_on_from_its_button() {
+    let mut runtime = field();
+    type_in(&mut runtime, "```rust");
+    key(&mut runtime, Key::Enter, false);
+    let held = |runtime: &Runtime<App>| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        held.map(|one| one.path).unwrap_or_default()
+    };
+    let button = of_list(&runtime, "-trigger");
+    let on_button = |runtime: &mut Runtime<App>| {
+        let button = button.clone();
+        runtime.update(|_, tx| tx.focus(button, true));
+        settle(runtime);
+        held(runtime)
+    };
+    let at = on_button(&mut runtime);
+    key(&mut runtime, Key::Tab, false);
+    let next = held(&runtime);
+    assert_ne!(next, at);
+    on_button(&mut runtime);
+    key(&mut runtime, Key::Down, false);
+    assert!(has(&runtime, "-content"));
+    assert!(held(&runtime).contains("-search"), "{}", held(&runtime));
+    key(&mut runtime, Key::Tab, false);
+    assert!(!has(&runtime, "-content"));
+    assert_eq!(held(&runtime), next);
+}
+
+/// Two threads side by side, with the caret in a code block of each message.
+fn two_with_code() -> (Runtime<App>, [PaneId; 2]) {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    for pane in [left, right] {
+        press(&mut runtime, pane, "message");
+        type_in(&mut runtime, "```c");
+        key(&mut runtime, Key::Enter, false);
+        type_in(&mut runtime, "x");
+    }
+    (runtime, [left, right])
+}
+
+/// Each pane has a code block being written: the list hangs on its own button and writes there.
+#[test]
+fn the_languages_of_two_panes_are_those_of_their_own_messages() {
+    let (mut runtime, [left, right]) = two_with_code();
+    for (pane, other) in [(right, left), (left, right)] {
+        let words = |runtime: &Runtime<App>, pane| {
+            let main = main_of(runtime);
+            main.with_pane(pane, |main| main.draft_words())
+                .expect("the pane")
+        };
+        let before = words(&runtime, other);
+        let list =
+            main_of(&runtime).with_pane(pane, |main| format!("code-language:{}", main.pane_key()));
+        let list = list.expect("the pane");
+        runtime.click(&format!("{list}-trigger"));
+        settle(&mut runtime);
+        let [button, panel] = ["-trigger", "-content"].map(|part| {
+            let key = format!("{list}{part}");
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.key.as_deref() == Some(&*key) && !one.exiting);
+            found.unwrap_or_else(|| panic!("no {key}")).rect
+        });
+        assert!((button[0] - panel[0]).abs() < 2.0, "{button:?} {panel:?}");
+        type_in(&mut runtime, "rs");
+        key(&mut runtime, Key::Enter, false);
+        assert!(words(&runtime, pane).starts_with("```rust\n"));
+        assert_eq!(words(&runtime, other), before);
+    }
 }
 
 /// Where the element keyed `key` stands, from its top to its bottom.
 fn span(runtime: &Runtime<App>, key: &str) -> (f32, f32) {
-    let found = runtime.elements().into_iter().find(|element| {
-        let last = element.path.rsplit('/').next();
-        !element.exiting && last == Some(key)
-    });
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|element| !element.exiting && element.key.as_deref() == Some(key));
     let [_, top, _, height] = found.unwrap_or_else(|| panic!("no {key}")).rect;
     (top, top + height)
 }
@@ -229,9 +359,9 @@ fn the_list_of_languages_opens_on_the_blocks_own_language() {
     type_in(&mut runtime, "```rust");
     key(&mut runtime, Key::Enter, false);
     type_in(&mut runtime, "x");
-    runtime.click("code-language");
-    settle(&mut runtime);
-    let (list, row) = (span(&runtime, "languages"), span(&runtime, "language:rust"));
+    presses(&mut runtime, "-trigger");
+    let [list, row] =
+        ["-rows", "-option-rust"].map(|part| span(&runtime, &of_list(&runtime, part)));
     assert!(
         row.0 >= list.0 - 1.0 && row.1 <= list.1 + 1.0,
         "{row:?} in {list:?}"

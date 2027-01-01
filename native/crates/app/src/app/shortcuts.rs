@@ -692,6 +692,19 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
     }
 }
 
+/// The commands that stop the open thread's turn, or change or send its message. Dictation finds its
+/// field itself.
+fn is_of_the_message(command: &str) -> bool {
+    let queue = [
+        "thread.stop",
+        "thread.steerQueuedMessage",
+        "thread.editQueuedMessage",
+    ];
+    queue.contains(&command)
+        || command.starts_with("modelPicker.")
+        || command.starts_with("composer.") && command != "composer.dictation"
+}
+
 /// A key that went down. With `first` this is before whatever has the keyboard sees it, as the web
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
@@ -772,6 +785,15 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // nothing that waits there is sent by it.
     let acts = matches!(&*command, "thread.stop" | "thread.steerQueuedMessage");
     if acts && main.meant_for_gone() {
+        return false;
+    }
+    // With the keyboard in a side chat it is not for the turn or the message of the thread beside it
+    // (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
+    // The list of models it opened itself is its own, and so are the numbers on its rows.
+    if let Some(side) = main.side_has_keyboard()
+        && is_of_the_message(&command)
+        && !(command.starts_with("modelPicker.jump.") && main.menu_of() == Some(side))
+    {
         return false;
     }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
@@ -1027,8 +1049,9 @@ impl Main {
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.is_message_empty(),
-            turn_running: self.is_running(),
-            draft_thread_route: self.new_draft().is_some(),
+            turn_running: self.turn_is_ahead(),
+            // Once its first message is sent, the next one cannot start it in the background.
+            draft_thread_route: self.draft_page().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model) || self.picks_model(),
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: self.is_in_browser(tx),
@@ -1063,18 +1086,20 @@ impl Main {
     /// The keyboard is somewhere in the browser's tab, as `isPreviewFocused`: also in what the page
     /// asks. Or it is nowhere, and the tab is what is seen: typed words go to the message field then,
     /// and an address after ⌘L would.
-    fn is_in_browser(&self, tx: &Tx) -> bool {
+    pub(crate) fn is_in_browser(&self, tx: &Tx) -> bool {
         let is_in = [PAGE, ADDRESS, VIEW].iter().any(|key| tx.focus_within(key));
         is_in || tx.focused_path().is_none() && self.shown_browser_tab().is_some()
     }
 
-    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).
+    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`). While a
+    /// question of the thread waits it does not count as empty: Escape in it stops no turn then.
     fn is_message_empty(&self) -> bool {
         let coming = |thread| self.is_awaited(thread) || self.is_dictating_for(thread);
         self.draft.text.trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
             && self.editing_queued().is_none()
+            && self.question().is_none()
             && !self.thread_id().is_some_and(coming)
     }
 

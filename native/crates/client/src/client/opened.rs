@@ -332,6 +332,9 @@ impl Worker {
             let mut payload = subscription(one.fold.id());
             if let Some(sequence) = one.fold.sequence() {
                 payload["afterSequence"] = sequence.into();
+                if let Some(log) = one.fold.log() {
+                    payload["eventLogId"] = log.into();
+                }
             }
             let method = "orchestration.subscribeThread";
             one.request = Some(link.request(method, &payload).await?);
@@ -372,9 +375,10 @@ impl Worker {
             let request = link.request("subscribeVcsStatus", &payload).await?;
             self.checkouts.push(Checkout {
                 request: Some(request),
+                // Else the first status would show other lines until the diff is there again.
+                preview: self.counted.get(&cwd).cloned(),
                 cwd,
                 revision: String::new(),
-                preview: None,
                 status: None,
                 no_repository: false,
             });

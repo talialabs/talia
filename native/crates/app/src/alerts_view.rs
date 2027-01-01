@@ -1,6 +1,6 @@
 //! "Notifications" of the settings' General page, as the web app's.
 
-use rune::{El, col, text};
+use rune::{El, text};
 use rune_kit::SelectOption;
 use talia_native_client::alerts::{Mode, Preferences};
 use talia_native_client::preferences::JOIN_REQUESTS;
@@ -9,7 +9,7 @@ use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY};
 use crate::preferences_view::marked;
-use crate::settings_page::{Pick, card, heading, pick, setting, switch};
+use crate::settings_page::{Pick, group, pick, setting, switch};
 
 pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let chosen = app.alerts_shown();
@@ -112,9 +112,7 @@ pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El 
             .color(look.failed)
             .wrap()
     });
-    col()
-        .gap(12.0)
-        .child(heading(look, "Notifications"))
-        .child(card(look, rows))
+    group(look, "Notifications", rows)
+        .build(look.paint())
         .children(problem)
 }

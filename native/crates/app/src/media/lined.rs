@@ -148,7 +148,7 @@ impl Lined {
         );
         self.drawn(markdown, of, move |one, image, size| {
             if size.0 <= 0.0 {
-                return el().role("status").label("Loading image");
+                return stands(el()).role("status").label("Loading image");
             }
             if !lost.contains(&one.source) {
                 if coming.contains(&one.source) {

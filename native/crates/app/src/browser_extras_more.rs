@@ -1,12 +1,13 @@
 //! A browser tab's "more" menu, its device toolbar, and what stands there when the address turned
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::badge::{Badge, Tone};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
-use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Viewport};
+use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Shown, Viewport};
 use talia_native_client::browser_settings::profiles;
 
 use crate::app::{App, Main};
@@ -20,6 +21,9 @@ const MENU: &str = "browser-more";
 const DEVICES: &str = "browser-device";
 /// From this width the toolbar says what its fields are.
 const NAMED: f32 = 560.0;
+/// Below this width its fields are as narrow as four digits allow, and the name of the preset gives
+/// way: the buttons after them stay in the panel.
+const LITTLE: f32 = 360.0;
 
 fn with(app: &mut App, then: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -38,15 +42,11 @@ fn sign(
     label: &'static str,
     then: impl Fn(&mut Main) + 'static,
 ) -> El {
-    el().key(key)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(glyph, 14.0).color(look.muted))
+    IconButton::new(glyph, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key)
         .on_press(does(then))
 }
 
@@ -141,14 +141,7 @@ fn menu(look: &Look, main: &Main, tab: &Tab) -> Menu {
         .separator()
         .custom(zoom(look, &tab.id, shown.zoom()))
         .separator();
-    let made = shown.made_profile.as_ref().map(|id| {
-        let mut all = profiles::all(main.device()).into_iter();
-        let found = all.find(|one| one.id == *id);
-        found.map_or_else(|| "Removed profile".to_owned(), |one| one.name)
-    });
-    if let Some(profile) = made.or_else(|| shown.profile.map(str::to_owned)) {
-        menu = menu.group_label(format!("Profile: {profile}"));
-    }
+    menu = menu.group_label(format!("Profile: {}", profile_of(main, shown)));
     menu.item(adjust(
         "Clear cookies",
         "browser-clear-cookies",
@@ -197,15 +190,11 @@ fn presets(main: &Main, tab: &Tab) -> Menu {
 #[must_use]
 pub fn more(look: &Look, main: &Main, tab: &Tab) -> El {
     let id = tab.id.clone();
-    let trigger = el()
-        .role("button")
-        .label("Preview menu")
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::DOTS, 15.0).color(look.muted));
+    let trigger = IconButton::new(&icons::DOTS, "Preview menu")
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .on(main.browser_menu_open(&id))
+        .build(look.paint());
     menu(look, main, tab)
         .trigger(trigger)
         .on_toggle(does(move |main| {
@@ -223,24 +212,36 @@ fn open(app: &mut App, tx: &mut Tx, url: &str) {
     }
 }
 
-/// The profile of a tab that is not the usual one.
+/// The name of the tab's profile. What has gone from the settings since has none.
+fn profile_of(main: &Main, shown: &Shown) -> String {
+    let made = shown.made_profile.as_ref().map(|id| {
+        let mut all = profiles::all(main.device()).into_iter();
+        let found = all.find(|one| one.id == *id);
+        found.map_or_else(|| "Removed profile".to_owned(), |one| one.name)
+    });
+    made.unwrap_or_else(|| shown.profile.unwrap_or("Default").to_owned())
+}
+
+/// The profile of a tab that is not the one new tabs get, cut at the width `most`.
 #[must_use]
-pub fn badge(look: &Look, tab: &Tab) -> Option<El> {
-    let profile = tab.shown.profile.filter(|name| *name != "Default")?;
-    Some(
-        row()
+pub fn badge(look: &Look, main: &Main, tab: &Tab, most: f32) -> Option<El> {
+    let id = match (&tab.shown.made_profile, tab.shown.profile) {
+        (Some(id), _) => id.as_str(),
+        (None, Some("Incognito")) => profiles::INCOGNITO_ID,
+        (None, _) => profiles::DEFAULT_ID,
+    };
+    (id != profiles::default_id(main.device())).then(|| {
+        Badge::new(profile_of(main, &tab.shown))
+            .tone(Tone::Outline)
+            .cut_at(most)
+            .build(look.paint())
             .key("browser-profile")
-            .h(20.0)
-            .px(6.0)
-            .items_center()
-            .radius(6.0)
-            .border(1.0, look.edge)
-            .child(text(profile).font(TINY).color(look.muted)),
-    )
+    })
 }
 
 /// One of the two fields of the size.
 fn side(look: &Look, main: &Main, width: bool, tab: &str, off: bool) -> El {
+    let little = main.page.area.is_some_and(|area| area.width < LITTLE);
     let devices = main.browser_devices();
     let edit = if width {
         &devices.width
@@ -256,7 +257,7 @@ fn side(look: &Look, main: &Main, width: bool, tab: &str, off: bool) -> El {
     let tab = tab.to_owned();
     TextInput::new(edit)
         .label(label)
-        .width(Some(58.0))
+        .width(Some(if little { 50.0 } else { 58.0 }))
         .height(26.0)
         .text_style(SMALL)
         .invalid(!valid)
@@ -280,23 +281,13 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     let off = devices.pending();
     let wide = main.page.area.is_some_and(|area| area.width >= NAMED);
     let named = wide.then(|| text("Dimensions").font(TINY).color(look.muted).pr(4.0));
-    let trigger = row()
-        .role("button")
-        .label("Browser device preset")
-        .focusable(true)
-        .h(26.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .hover_fill(look.hover)
-        .child(
-            text(now.preset().unwrap_or("Responsive"))
-                .font(SMALL)
-                .color(look.text)
-                .truncate(),
-        )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    let trigger = Button::new(now.preset().unwrap_or("Responsive"))
+        .size(Size::Xs)
+        .variant(Variant::Ghost)
+        .trailing(&icons::CHEVRON_DOWN)
+        .on(main.browser_presets_open(&tab.id))
+        .build(look.paint())
+        .label("Browser device preset");
     let id = tab.id.clone();
     let preset = presets(main, tab)
         .trigger(trigger)
@@ -304,7 +295,9 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
             let open = main.browser_presets_open(&id);
             main.show_browser_presets((!open).then_some(&id));
         }))
-        .build_trigger(&look.kit);
+        .build_trigger(&look.kit)
+        .min_w(0.0)
+        .shrink();
     let (lock_sign, lock_words) = if devices.locked() {
         (&icons::LINK, "Unlock viewport aspect ratio")
     } else {

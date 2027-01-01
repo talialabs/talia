@@ -1,16 +1,17 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Env, Key, KeyEvent, Mods, Runtime, hex};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime, hex};
 use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::look::{Look, painted};
 use talia_native_client::appearance::{
     CONTRAST, Face, Style, Width, black_chrome, chat_width, contrast, size, style,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
-use talia_native_client::preferences::{HIDE_WINDOW_CONTROLS, effort_bars};
+use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS, effort_bars};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -18,7 +19,7 @@ use talia_native_client::themes::{self, Mode, color};
 use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
-use crate::{scene, scene_with, settle};
+use crate::{FRAME, scene, scene_with, settle};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
@@ -137,6 +138,57 @@ fn contrast_moves_the_colours_and_goes_back() {
     assert!(more.luminance() < normal.luminance(), "{more:?} {normal:?}");
     click(&mut runtime, "reset-contrast");
     assert_eq!(runtime.state.look(false).muted, normal);
+}
+
+/// What a control is drawn with on a theme, for the light and the dark screen.
+fn worn_by(colors: [themes::Colors; 2]) -> [Look; 2] {
+    Look::preview(&Device::default(), &colors, None, None)
+}
+
+#[test]
+fn the_apps_own_themes_draw_controls_with_their_own_lines() {
+    for theme in themes::built_in() {
+        let both = Mode::BOTH.map(|mode| theme.colors(mode).expect("both").clone());
+        for (look, colors) in worn_by(both.clone()).iter().zip(&both) {
+            let (paint, name) = (look.paint(), &theme.id);
+            let [line, input] = ["border", "input"].map(|role| painted(colors, role));
+            assert_eq!(
+                [paint.line, paint.edge, paint.input],
+                [line, line, input],
+                "{name}"
+            );
+            let kit = paint.kit;
+            assert_eq!(
+                [kit.c.border_base, kit.c.border_strong],
+                [line, input],
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_empty_box_and_a_card_can_be_seen_on_a_theme_from_elsewhere() {
+    let theme = |appearance: &str, canvas: &str| {
+        let text = format!(
+            r#"{{"version":1,"name":"Reef","appearance":"{appearance}","colors":{{"canvas":"{canvas}"}}}}"#
+        );
+        themes::parse_import(&text).expect("a theme").colors
+    };
+    let both = [theme("light", "#eef8ff"), theme("dark", "#00140c")];
+    let against = |ink: rune::Color, ground: rune::Color| {
+        let (a, b) = (ink.luminance(), ground.luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    for (look, colors) in worn_by(both.clone()).iter().zip(&both) {
+        let paint = look.paint();
+        for ground in [paint.ground, paint.raised] {
+            let (empty, card) = (against(paint.input, ground), against(paint.edge, ground));
+            assert!(empty > 1.34 && card > 1.17, "{empty} {card}");
+        }
+        // What only divides stays as quiet as the theme has it.
+        assert_eq!(paint.line, painted(colors, "border"));
+    }
 }
 
 #[test]
@@ -292,6 +344,63 @@ fn a_chosen_theme_colours_the_app_until_the_own_look_is_chosen_again() {
     assert_eq!(runtime.state.look(false).panel, own);
 }
 
+/// Whether the card of a theme is seen to be a chosen one: not like one that is not.
+fn is_chosen(runtime: &Runtime<App>, key: &str) -> bool {
+    let elements = runtime.elements();
+    let ground = |key: &str| {
+        let key = format!("theme-entry-{key}");
+        let card = elements.iter().find(|one| one.key.as_ref() == Some(&key));
+        card.expect("a card").effective_fill
+    };
+    ground(key) != ground("ocean")
+}
+
+#[test]
+fn the_cards_of_the_themes_in_use_are_marked_a_packages_too() {
+    let mut runtime = scene("appearance");
+    reef(&mut runtime.state, "Reef Day", "light", "#f0f8ff");
+    reef(&mut runtime.state, "Reef Night", "dark", "#001020");
+    settle(&mut runtime);
+    let all = ["t3-code", "grove", "collection-reef"];
+    let chosen = |runtime: &Runtime<App>| all.map(|key| is_chosen(runtime, key));
+    click(&mut runtime, "theme-card-grove");
+    assert_eq!(chosen(&runtime), [false, true, false]);
+    // A theme for one mode leaves the other mode to the one before, so two are in use.
+    let id = "reef-night".to_owned();
+    runtime.update(move |app, _| app.choose_variant("reef", &id, Mode::Dark));
+    settle(&mut runtime);
+    assert_eq!(chosen(&runtime), [false, true, true]);
+    click(&mut runtime, "theme-card-t3-code");
+    assert_eq!(chosen(&runtime), [true, false, false]);
+}
+
+/// In half of a narrow page its circles and buttons stood out of it, and the tick lay on a circle.
+#[test]
+fn a_package_in_use_has_room_in_a_narrow_window() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let size = (400.0, 2600.0);
+    let runtime = crate::scene_with(folder, "appearance-package", size, || scenes::NOW);
+    let all = runtime.elements();
+    let rect = |key: &str| {
+        let one = all.iter().find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [x, _, wide, _] = rect("theme-entry-collection-reef");
+    for (key, clear) in [
+        ("theme-fan-root-reef-light", 0.0),
+        // The tick and its place.
+        ("theme-fan-root-reef-dark", 27.0),
+        ("theme-remove-collection-reef", 0.0),
+    ] {
+        let one = rect(key);
+        assert!(
+            one[0] >= x && one[0] + one[2] + clear <= x + wide,
+            "{key}: {one:?}"
+        );
+    }
+}
+
 #[test]
 fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     let mut runtime = scene("appearance");
@@ -337,19 +446,46 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 2);
     assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_2040));
 
-    // The question and the button it stands for hand the keyboard to each other.
+    // The question names the theme, and gives the keyboard back to the button it came from.
     let focused = |runtime: &Runtime<App>| {
         let found = { runtime.elements().into_iter() }.find(|one| one.focused);
         found.and_then(|one| one.key)
     };
     click(&mut runtime, "theme-remove-sea");
-    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no-sea"));
-    click(&mut runtime, "theme-remove-no-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no"));
+    let titled = |one: &ElementInfo| {
+        one.role == "alertdialog" && one.accessible_name.as_deref() == Some("Remove “Sea”?")
+    };
+    assert!(runtime.elements().iter().any(titled));
+    click(&mut runtime, "theme-remove-no");
     assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-sea"));
     click(&mut runtime, "theme-remove-sea");
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "theme-remove-yes-sea");
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
     assert_eq!(worn(&runtime, Mode::Dark), "");
+}
+
+#[test]
+fn the_buttons_of_an_added_theme_stay_on_its_card_in_a_narrow_window() {
+    let runtime = crate::scene_in("appearance-theme-remove", (400.0, SIZE.1), || scenes::NOW);
+    let elements = runtime.elements();
+    let button = |one: &&ElementInfo| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("theme-remove-")
+            && !key.starts_with("theme-remove-no")
+            && !key.starts_with("theme-remove-yes")
+    };
+    let button = elements.iter().find(button).expect("the button that asks");
+    let id = button.key.as_deref().unwrap_or_default();
+    let entry = id.replace("theme-remove-", "theme-entry-");
+    let card = { elements.iter() }.find(|one| one.key.as_deref() == Some(&entry));
+    let card = card.expect("its card").rect;
+    assert!(
+        button.rect[0] + button.rect[2] <= card[0] + card[2],
+        "{:?} {card:?}",
+        button.rect
+    );
 }
 
 #[test]
@@ -575,7 +711,7 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
 
     // A quick second press restores nothing, though the question would take an answer by then.
     runtime.click("restore-defaults");
-    runtime.frame(crate::FRAME);
+    runtime.frame(FRAME);
     for pause in [0.1, 0.45] {
         crate::double_press::wait(&mut runtime, pause);
         runtime.click("restore-confirm");
@@ -931,7 +1067,14 @@ fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
     assert!(runtime.find("theme-fan-reef-night-dark").is_none());
 
     click(&mut runtime, "theme-remove-collection-reef");
-    click(&mut runtime, "theme-leaving-reef-dusk");
+    // A press at once on the button, which the tick has just made one. Not by `click`: that waits until
+    // all is at rest, and by then it may be pressed.
+    runtime.click("theme-leaving-reef-dusk");
+    runtime.frame(FRAME);
+    runtime.click("theme-leaving-remove");
+    runtime.frame(FRAME);
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 3);
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "theme-leaving-remove");
     let left: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
         .map(|one| one.id.clone())
@@ -971,7 +1114,7 @@ fn panels_open_and_close_in_the_chosen_time_and_at_once_at_zero() {
     let press = |runtime: &mut Runtime<App>, key: &str| {
         runtime.click(key);
         runtime.update(|_, _| ());
-        runtime.frame(crate::FRAME);
+        runtime.frame(FRAME);
         let first = width(runtime, "/sidebar");
         settle(runtime);
         (first, width(runtime, "/sidebar"))

@@ -67,6 +67,8 @@ and two typed letters 105 to 150 ms.
   CJK text, a plan's mentions of skills.
 - A legacy message whose composer context is still in its text is searched as
   written (`upgradeLegacyContextMessage` is not ported).
+- A message that a retry sent again (`retryOfRunId`) is not found, as in the redesign's upstream:
+  talia's app does not show it, so a hit would lead nowhere. The pinned upstream does not store it.
 - An agent's search reads and decodes every thread each time; upstream reuses
   the unchanged ones there too.
 - Upstream also keeps folded fields by their text, so past the bounds above it

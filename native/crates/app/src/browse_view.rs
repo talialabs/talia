@@ -8,6 +8,7 @@ pub(crate) use file::{find_bar, forget_painted, listing, marks, open as find_in_
 pub(crate) use head::{menu as head_menu, steps};
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use rune::{
@@ -15,9 +16,11 @@ use rune::{
     ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
-use talia_native_client::browse::{self as calls, Line, Switches};
+use talia_native_client::browse::{self as calls, Entry, Line, Switches};
 use talia_native_client::file_tools::{self, Form};
-use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::command::{self, Command, Row, hint};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::drag::DISTANCE;
@@ -25,7 +28,8 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId, Screen};
 use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::palette_view::{hint, keycap};
+use crate::palette_view::keycap;
+use crate::pressed_words;
 use crate::tree_keys;
 use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
 
@@ -33,19 +37,29 @@ use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
 pub const FILTER: &str = "files-filter";
 const PICKER_FIELD: &str = "file-picker-input";
 const SEARCH_FIELD: &str = "content-search-input";
+/// The keys of what scrolls under them.
+const PICKER_ROWS: &str = "picker-list";
+const HITS: &str = "results";
 
 const ROW: f32 = 26.0;
 const INDENT: f32 = 12.0;
-/// The width of a pane from which the tree stands beside the open file: the least the side pane
-/// has (`FileExplorerPane.tsx`, `usePreviewPanelInlineSize.ts`).
-const SIDE: f32 = 360.0;
 /// How narrow and how wide the tree beside a file can be made, and what the file keeps.
 const TREE: (f32, f32) = (160.0, 560.0);
 const FILE: f32 = 256.0;
-const PICKER_ROW: f32 = 32.0;
+/// How much a pane ends short of its column.
+const SHORT: f32 = 8.0;
+/// The width of a column from which the tree stands beside the open file: where both have their
+/// least. Below it the tree opens in the place of the file. On purpose not as the web app, which
+/// has them side by side in every side pane and leaves the file a strip (`FileExplorerPane.tsx`).
+const SIDE: f32 = TREE.0 + FILE + SHORT;
 /// How wide the path after a file's name may be: 45% of a row.
 const PICKER_PATH: f32 = 252.0;
-const HIT_ROW: f32 = 28.0;
+/// The column of the numbers of the lines that were found, which grows with a number that has no room in
+/// it, by how wide a digit is at most in a font of its size; and the file over them.
+const HIT_NUMBER: f32 = 40.0;
+const DIGIT: f32 = 0.61;
+const HIT_FILE: f32 = 30.0;
+const HIT_SIDE: f32 = 8.0;
 
 /// The web app's key of whether the file explorer is beside an open file.
 pub(crate) const EXPLORER_OPEN: &str = "t3code.fileExplorerOpen";
@@ -103,15 +117,11 @@ fn filter_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn button(look: &Look, key: &'static str, label: &'static str, sign: &'static Icon) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label(label)
-        .size(26.0, 26.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key)
 }
 
 /// The field, "Expand all folders" and "Refresh files".
@@ -190,6 +200,11 @@ fn note(look: &Look, key: &'static str, words: impl Into<String>) -> El {
         .px(12.0)
         .py(4.0)
         .child(text(words.into()).font(TINY).color(look.muted).wrap())
+}
+
+fn files_loading(look: &Look) -> El {
+    let key = "files-loading";
+    after_a_moment(key, note(look, key, "Loading files…"))
 }
 
 /// The letter and colour of Git's mark.
@@ -413,11 +428,8 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     let project = main.thread_project_name();
     let Some(tree) = main.tree() else {
-        return col().key("files").grow(1.0).min_h(0.0).child(note(
-            look,
-            "files-loading",
-            "Loading files…",
-        ));
+        let words = files_loading(look);
+        return col().key("files").grow(1.0).min_h(0.0).child(words);
     };
     let lines = tree.lines();
     let instead = tree.instead(&lines);
@@ -449,12 +461,11 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
             "More matches available. Refine your search.",
         )
     });
-    let loading = (tree.loading() && lines.is_empty() && instead.is_none())
-        .then(|| note(look, "files-loading", "Loading files…"));
+    let loading =
+        (tree.loading() && lines.is_empty() && instead.is_none()).then(|| files_loading(look));
     let body = match instead {
         Some(Instead::Failed(why)) => state(look, &icons::WARNING, "Can't list files", why).child(
-            Button::new("Retry")
-                .variant(Variant::Outline)
+            pressed_words::act("Retry")
                 .build(look.paint())
                 .key("files-retry")
                 .on_press(|app: &mut App| {
@@ -552,23 +563,7 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
 pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> Vec<El> {
     let look = app.look(dark);
     let mut buttons = Vec::new();
-    if stacked {
-        let browsing = main.browsing.as_deref() == Some(path);
-        let (words, sign) = if browsing {
-            ("Back to file", &icons::FORWARD)
-        } else {
-            ("Back to files", &icons::BACK)
-        };
-        let path = path.to_owned();
-        buttons.push(
-            button(look, "file-back", words, sign).on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.browse_in_place((!browsing).then(|| path.clone()));
-                    main.load_tree_now();
-                }
-            }),
-        );
-    }
+    let browsing = stacked && main.browsing.as_deref() == Some(path);
     let mention = path.to_owned();
     buttons.push(
         button(look, "file-add", "Add to chat", &icons::MESSAGE_PLUS).on_press(
@@ -581,32 +576,41 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
         ),
     );
     buttons.push(head::open_in(look, main, path));
-    if !(stacked && main.browsing.as_deref() == Some(path)) {
+    if !browsing {
         buttons.extend(file::buttons(app, main, path, dark));
     }
-    if !stacked {
-        let shown = !main.browse.explorer_hidden;
-        let words = if shown {
-            "Hide file explorer"
-        } else {
-            "Show file explorer"
-        };
-        let toggle = button(look, "file-explorer", words, &icons::FOLDER_TREE)
-            .checked(shown)
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    let open = main.browse.explorer_hidden;
-                    main.browse.explorer_hidden = !open;
-                    main.keep_preference(EXPLORER_OPEN, open.into());
-                    main.load_tree_now();
+    // The same button in the same place at every width, so that neither the pointer nor the
+    // keyboard loses it when the pane is made narrower.
+    let shown = if stacked {
+        browsing
+    } else {
+        !main.browse.explorer_hidden
+    };
+    let words = if shown {
+        "Hide file explorer"
+    } else {
+        "Show file explorer"
+    };
+    let path = path.to_owned();
+    let toggle = button(look, "file-explorer", words, &icons::FOLDER_TREE)
+        .checked(shown)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                if stacked {
+                    main.browse_in_place((!shown).then(|| path.clone()));
+                } else {
+                    main.browsing = None;
+                    main.browse.explorer_hidden = shown;
+                    main.keep_preference(EXPLORER_OPEN, (!shown).into());
                 }
-            });
-        buttons.push(if shown {
-            toggle.fill(look.hover)
-        } else {
-            toggle
+                main.load_tree_now();
+            }
         });
-    }
+    buttons.push(if shown {
+        toggle.fill(look.hover)
+    } else {
+        toggle
+    });
     buttons
 }
 
@@ -615,33 +619,31 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
 pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El {
     let look = app.look(dark);
     let stacked = wide < SIDE;
-    if stacked && main.browsing.as_deref() == Some(path) {
-        let head = row()
-            .key("file-head")
-            .h(36.0)
-            .px(8.0)
-            .gap(2.0)
-            .items_center()
-            .child(steps(look, main, path, true))
-            .children(file_buttons(app, main, path, dark, true));
-        return col()
-            .grow(1.0)
-            .min_h(0.0)
-            .child(head)
-            .child(tree(app, main, dark));
-    }
+    main.one_at_a_time.set(stacked);
     let head = file_view::head(look, app, main, path, dark, stacked);
+    let browsing = stacked && main.browsing.as_deref() == Some(path);
     let file = file_view::view(look, app, main, path, dark);
-    // Named alike wherever it stands: what scrolls to a line in it goes by the names.
+    let file = col()
+        .key(format!("file-turn:{}", main.file_turn(path, browsing)))
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(file);
     let file = col()
         .key("file-preview")
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
-        .child(file);
+        .child(file)
+        // Also a pane that was made narrower or wider brings the tree into its place, or takes it away.
+        .on_layout_tx(|app: &mut App, _: [f32; 4], tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.hush_behind_tree();
+            }
+            tx.live_only();
+        });
     let explorer = (!stacked && !main.browse.explorer_hidden).then(|| {
-        // The pane ends short of its column.
-        let most = (wide - 8.0 - FILE).clamp(TREE.0, TREE.1);
+        let most = (wide - SHORT - FILE).clamp(TREE.0, TREE.1);
         let width = main.explorer_width().clamp(TREE.0, most);
         col()
             .key("file-explorer-pane")
@@ -653,14 +655,22 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
             .child(tree(app, main, dark))
             .child(explorer_edge(look, width, most))
     });
-    // In a row also without the tree, so what it holds is not moved when the tree comes or goes.
+    // In a row also without the tree, so what it holds is not moved when the tree comes or goes. In
+    // the place of the file the tree only hides it: it is at the same lines afterwards.
     let body = row()
         .key("file-body")
+        .hidden(browsing)
         .grow(1.0)
         .min_h(0.0)
         .child(file)
         .children(explorer);
-    col().grow(1.0).min_h(0.0).child(head).child(body)
+    let instead = browsing.then(|| tree(app, main, dark));
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(head)
+        .child(body)
+        .children(instead)
 }
 
 /// The tree's left edge, which is dragged, and moved by the arrow keys while it has the keyboard.
@@ -843,64 +853,17 @@ fn file_sign(look: &Look, path: &str) -> El {
 /// The keys of "Go to file" and of the search in files. `open` is off while the rows shown answer
 /// what was typed before.
 fn foot(look: &Look, open: bool, last: Option<String>) -> El {
-    row()
-        .key("foot")
-        .px(12.0)
-        .h(40.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(hint(look, &["↑", "↓"], "Navigate"))
-        .children(open.then(|| hint(look, &["Enter"], "Open file")))
-        .child(hint(look, &["Esc"], "Back"))
-        .child(el().grow(1.0))
-        .children(last.map(|words| {
-            el().role("status")
-                .label(words.clone())
-                .child(text(words).font(TINY_MEDIUM).color(look.muted))
-        }))
-}
-
-fn backdrop(dark: bool, key: &'static str, panel: El) -> El {
-    col()
-        .key(key)
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .px(16.0)
-        .pt(96.0)
-        .fill(Color::BLACK.alpha(if dark { 0.45 } else { 0.2 }))
-        .hit()
-        .child(panel)
-}
-
-fn dialog(look: &Look, key: &'static str, label: String, wide: f32) -> El {
-    col()
-        .key(key)
-        .role("dialog")
-        .label(label)
-        .w(wide)
-        .max_w_full()
-        .radius(16.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        // A press on a row leaves the caret in the search field.
-        .preserve_focus_on_press(true)
-}
-
-fn words(look: &Look, words: impl Into<String>) -> El {
-    col()
-        .key("nothing")
-        .py(32.0)
-        .px(16.0)
-        .items_center()
-        .child(text(words.into()).font(SMALL).color(look.muted).wrap())
+    let paint = look.paint();
+    let hints = [
+        Some(hint(paint, &["↑", "↓"], "Navigate")),
+        open.then(|| hint(paint, &["Enter"], "Open file")),
+        Some(hint(paint, &["Esc"], "Back")),
+    ];
+    command::foot(paint, hints.into_iter().flatten(), last)
 }
 
 /// Spans that make the matched parts of `value` heavier and darker.
-fn marked(look: &Look, value: &str, ranges: &[std::ops::Range<usize>]) -> El {
+fn marked(look: &Look, value: &str, ranges: &[Range<usize>]) -> El {
     let mut spans = Vec::new();
     for range in ranges {
         spans.push(
@@ -938,7 +901,7 @@ fn picker_typed(app: &mut App, tx: &mut Tx) {
     if let Some(due) = app.main_mut().and_then(|main| main.picker_changed(now)) {
         tx.wake_at_unix_key(WAKE, due);
     }
-    tx.scroll_into_view(picker_row_key(0));
+    tx.scroll_into_view_in(PICKER_ROWS, picker_row_key(0));
 }
 
 /// The caret goes with a file opened from one of the dialogs: they give it back to the message
@@ -962,7 +925,7 @@ fn picker_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
         Key::Up | Key::Down => {
             let next = main.picker_move(event.key == Key::Down);
-            tx.scroll_into_view(picker_row_key(next));
+            tx.scroll_into_view_in(PICKER_ROWS, picker_row_key(next));
             true
         }
         Key::Enter => {
@@ -981,95 +944,82 @@ fn picker_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
+/// The path after a file's name, with what was found in it marked.
+fn found_path(look: &Look, entry: &Entry, matched: &str, in_name: &[Range<usize>]) -> El {
+    // The path marks what the name matched, not the first such letters of the folders.
+    let in_path = if in_name.is_empty() {
+        calls::letters(&entry.path, matched)
+    } else {
+        let start = entry.path.len() - calls::name(&entry.path).len();
+        let moved = in_name.iter();
+        moved
+            .map(|range| range.start + start..range.end + start)
+            .collect()
+    };
+    marked(look, &entry.path, &in_path)
+        .font(TINY)
+        .color(look.faint)
+        .truncate()
+        .max_w(PICKER_PATH)
+}
+
+/// A file that was found.
+fn picked(look: &Look, main: &Main, index: usize) -> El {
+    let shown = main.picker();
+    let shown = shown.and_then(|one| Some((one, one.found.get(index)?)));
+    let Some((one, entry)) = shown else {
+        return el();
+    };
+    let paint = look.paint();
+    let in_name = calls::letters(calls::name(&entry.path), &one.matched);
+    let lit = index == one.highlighted && !one.pending;
+    Row::new(entry.path.clone())
+        .before(
+            el().size(16.0, 16.0)
+                .center()
+                .child(file_sign(look, &entry.path)),
+        )
+        .words(command::words(
+            paint,
+            marked(look, calls::name(&entry.path), &in_name),
+        ))
+        .end(found_path(look, entry, &one.matched, &in_name))
+        .marked(lit)
+        .build(paint)
+        .position_in_set(index + 1, one.found.len())
+        .key(picker_row_key(index))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let opened = main.picker_pick(index);
+                follow(main, tx, opened);
+            }
+        })
+        // After it: what takes a press is a button by itself.
+        .role("option")
+        // As in the palette: a pointer that rests under the list chooses nothing.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => main.picker_point(index),
+                None => tx.live_only(),
+            }
+        })
+}
+
 fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
     let one = main.picker()?;
     let look = app.look(dark);
-    let field = TextInput::new(&one.input)
-        .label("Search files…")
-        .placeholder("Search files…")
-        .width(None)
-        .height(36.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(16.0)
-        .plain()
+    let paint = look.paint();
+    let marked_row =
+        (!one.pending && !one.found.is_empty()).then(|| picker_row_key(one.highlighted));
+    let field = command::field(paint, &one.input, "Search files…")
+        .active_descendant(marked_row)
         .on_change(picker_typed)
         .on_edit(picker_edit)
         .build(&look.kit)
         .key(PICKER_FIELD)
         .autofocus()
         .on_key_preview(picker_keys);
-    let mut list = Vec::new();
-    if !one.found.is_empty() {
-        list.push(
-            row().key("picker-group").px(8.0).pt(2.0).pb(4.0).child(
-                text(main.thread_project_name())
-                    .font(TINY_MEDIUM)
-                    .color(look.muted),
-            ),
-        );
-    }
-    for (index, entry) in one.found.iter().enumerate() {
-        let name = calls::name(&entry.path);
-        let in_name = calls::letters(name, &one.matched);
-        let start = entry.path.len() - name.len();
-        // The path marks what the name matched, not the first such letters of the folders.
-        let in_path = if in_name.is_empty() {
-            calls::letters(&entry.path, &one.matched)
-        } else {
-            let moved = in_name.iter();
-            moved
-                .map(|range| range.start + start..range.end + start)
-                .collect()
-        };
-        let lit = index == one.highlighted && !one.pending;
-        let line = row()
-            .key(picker_row_key(index))
-            .role("option")
-            .checked(lit)
-            .label(entry.path.clone())
-            .h(PICKER_ROW)
-            .px(8.0)
-            .gap(8.0)
-            .items_center()
-            .radius(8.0)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    let opened = main.picker_pick(index);
-                    follow(main, tx, opened);
-                }
-            })
-            // As in the palette: a pointer that rests under the list chooses nothing.
-            .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
-                match app.main_mut().filter(|_| !lit) {
-                    Some(main) => main.picker_point(index),
-                    None => tx.live_only(),
-                }
-            })
-            .child(
-                el().size(16.0, 16.0)
-                    .center()
-                    .child(file_sign(look, &entry.path)),
-            )
-            .child(
-                row().grow(1.0).min_w(0.0).child(
-                    marked(look, name, &in_name)
-                        .font(SMALL)
-                        .color(look.text)
-                        .truncate()
-                        .min_w(0.0),
-                ),
-            )
-            .child(
-                marked(look, &entry.path, &in_path)
-                    .font(TINY)
-                    .color(look.faint)
-                    .truncate()
-                    .max_w(PICKER_PATH),
-            );
-        list.push(if lit { line.fill(look.hover) } else { line });
-    }
-    if list.is_empty() {
+    let list = if one.found.is_empty() {
         let typed = !one.input.text.trim().is_empty();
         let said = if one.cwd.is_none() {
             "Open a project to search its files.".to_owned()
@@ -1084,8 +1034,26 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
         } else {
             "No files found.".to_owned()
         };
-        list.push(words(look, said));
-    }
+        let none = command::nothing(paint, said).key("nothing");
+        command::list(PICKER_ROWS, "Files", [none])
+    } else {
+        // The project's name stands over them.
+        let key = |_: &App, at: usize| match at.checked_sub(1) {
+            Some(index) => picker_row_key(index),
+            None => "picker-group".to_owned(),
+        };
+        let row = move |app: &App, at: usize| {
+            let Some(main) = app.main() else { return el() };
+            match at.checked_sub(1) {
+                Some(index) => picked(app.look(dark), main, index),
+                None => {
+                    let name = main.thread_project_name();
+                    command::heading(app.look(dark).paint(), name, true).key("picker-group")
+                }
+            }
+        };
+        command::rows(PICKER_ROWS, "Files", one.found.len() + 1, key, row)
+    };
     let waiting = (one.pending && !one.found.is_empty()).then(|| {
         if one.input.text.trim().is_empty() {
             "Indexing workspace files…".to_owned()
@@ -1093,33 +1061,18 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
             "Searching workspace files…".to_owned()
         }
     });
-    let panel = dialog(look, "file-picker", "File picker".into(), 576.0)
-        .modal_tx(true, close_picker)
-        .child(
-            row()
-                .px(8.0)
-                .py(6.0)
-                .gap(8.0)
-                .items_center()
-                .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-                .child(col().grow(1.0).min_w(0.0).child(field))
-                .child(keycap(look, "Esc")),
-        )
-        .child(
-            col()
-                .key("picker-list")
-                .role("listbox")
-                .label("Files")
-                .max_h(400.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .px(6.0)
-                .py(6.0)
-                .children(list),
-        )
-        .child(foot(look, waiting.is_none(), waiting));
-    Some(backdrop(dark, "file-picker-backdrop", panel))
+    let dialog = Command::new(
+        "file-picker-backdrop",
+        "file-picker",
+        "File picker",
+        command::held(field, PICKER_ROWS),
+        list,
+        close_picker,
+    );
+    let dialog = dialog
+        .beside(keycap(look, "Esc"))
+        .foot(foot(look, waiting.is_none(), waiting));
+    Some(dialog.build(paint))
 }
 
 fn hit_key(index: usize) -> String {
@@ -1163,7 +1116,7 @@ fn content_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
         Key::Up | Key::Down => {
             let next = main.content_move(event.key == Key::Down);
-            tx.scroll_into_view(hit_key(next));
+            tx.scroll_into_view_in(HITS, hit_key(next));
             true
         }
         Key::Enter => {
@@ -1245,50 +1198,102 @@ fn switches(look: &Look, now: Switches, disabled: bool) -> El {
         .children(buttons)
 }
 
-fn hit(look: &Look, one: &calls::Match, index: usize, lit: bool) -> El {
-    let line = row()
+/// What was found, as it is listed: each file with how much is in it, and under it the places.
+enum Found {
+    File(String, usize),
+    Hit(usize),
+}
+
+impl Found {
+    fn all(found: &[calls::Match]) -> Vec<Self> {
+        let mut all = Vec::new();
+        let mut index = 0;
+        for file in found.chunk_by(|one, next| one.path == next.path) {
+            all.push(Self::File(file[0].path.clone(), file.len()));
+            all.extend((index..index + file.len()).map(Self::Hit));
+            index += file.len();
+        }
+        all
+    }
+
+    fn key(&self) -> String {
+        match self {
+            Self::File(path, _) => format!("group:{path}"),
+            Self::Hit(index) => hit_key(*index),
+        }
+    }
+}
+
+/// How wide the numbers of these lines are (`lineNumberWidth`).
+fn number_width(look: &Look, found: &[calls::Match]) -> f32 {
+    let last = found.iter().map(|one| one.line).max().unwrap_or_default();
+    let digits = f32::from(u8::try_from(last.to_string().len()).unwrap_or(u8::MAX));
+    HIT_NUMBER.max((digits * DIGIT * look.kit.text_size(TINY.size)).ceil())
+}
+
+/// `wide`: the column of the number. `all`: how many were found.
+fn hit(look: &Look, one: &calls::Match, index: usize, lit: bool, wide: f32, all: usize) -> El {
+    let paint = look.paint();
+    let number = row().w(wide).justify_end().child(
+        text(one.line.to_string())
+            .font(TINY.mono())
+            .color(look.muted),
+    );
+    let words = marked(look, &one.words, &one.marks)
+        .font(TINY.mono())
+        .color(look.text)
+        .truncate()
+        .min_w(0.0);
+    let said = format!("{}, line {}: {}", one.path, one.line, one.words.trim());
+    Row::new(said)
+        .before(number)
+        .words(words)
+        .marked(lit)
+        .build(paint)
+        .position_in_set(index + 1, all)
         .key(hit_key(index))
-        .role("option")
-        .checked(lit)
-        .label(format!(
-            "{}, line {}: {}",
-            one.path,
-            one.line,
-            one.words.trim()
-        ))
         .focusable(true)
-        .h(HIT_ROW)
-        .px(12.0)
-        .gap(12.0)
-        .items_center()
-        .radius(8.0)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 let opened = main.content_pick(index);
                 follow(main, tx, opened);
             }
         })
-        .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside && let Some(main) = app.main_mut() {
-                main.content_point(index);
+        // After it: what takes a press is a button by itself.
+        .role("option")
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => main.content_point(index),
+                None => tx.live_only(),
             }
         })
+}
+
+/// The file over what was found in it, and how much that is.
+fn hit_file(look: &Look, path: &str, count: usize) -> El {
+    let paint = look.paint();
+    let folder = calls::parent(path).to_owned();
+    row()
+        .key(format!("group:{path}"))
+        .h(HIT_FILE)
+        .px(HIT_SIDE)
+        .gap(HIT_SIDE)
+        .items_center()
+        .child(file_sign(look, path))
         .child(
-            row().w(40.0).justify_end().child(
-                text(one.line.to_string())
-                    .font(TINY.mono())
-                    .color(look.muted),
-            ),
+            text(calls::name(path).to_owned())
+                .font(TINY_MEDIUM)
+                .color(look.text),
         )
         .child(
-            marked(look, &one.words, &one.marks)
-                .font(TINY.mono())
-                .color(look.text)
+            text(folder)
+                .font(TINY)
+                .color(look.faint)
                 .truncate()
-                .grow(1.0)
                 .min_w(0.0),
-        );
-    if lit { line.fill(look.hover) } else { line }
+        )
+        .child(el().grow(1.0))
+        .child(command::small(paint, count.to_string()))
 }
 
 fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
@@ -1300,15 +1305,10 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     } else {
         "Search project contents…".to_owned()
     };
-    let field = TextInput::new(&one.input)
-        .label(placeholder.clone())
-        .placeholder(placeholder)
-        .width(None)
-        .height(36.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(16.0)
-        .plain()
+    let paint = look.paint();
+    let found = &one.results.lines;
+    let field = command::field(paint, &one.input, placeholder)
+        .active_descendant((!found.is_empty()).then(|| hit_key(one.selected)))
         .on_change(content_typed)
         .on_edit(content_edit)
         .build(&look.kit)
@@ -1336,8 +1336,7 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(text(said).font(TINY).color(color))
     });
-    let found = &one.results.lines;
-    let body = if found.is_empty() {
+    let list = if found.is_empty() {
         let said = if one.cwd.is_none() {
             Some("Open a project to search its files.")
         } else if !one.has_query() {
@@ -1347,84 +1346,51 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         } else {
             None
         };
-        col()
-            .key("results")
-            .h(360.0)
-            .center()
-            .children(said.map(|said| text(said).font(SMALL).color(look.muted)))
+        let none = said.map(|said| command::nothing(paint, said).key("nothing"));
+        command::list(HITS, "Results", none)
     } else {
-        let mut list = Vec::new();
-        for (index, one_match) in found.iter().enumerate() {
-            if index == 0 || found[index - 1].path != one_match.path {
-                let path = &one_match.path;
-                let count = found.iter().filter(|other| other.path == *path).count();
-                let folder = calls::parent(path);
-                list.push(
-                    row()
-                        .key(format!("group:{path}"))
-                        .h(30.0)
-                        .px(12.0)
-                        .gap(8.0)
-                        .items_center()
-                        .child(file_sign(look, path))
-                        .child(
-                            text(calls::name(path).to_owned())
-                                .font(TINY_MEDIUM)
-                                .color(look.text),
-                        )
-                        .child(
-                            text(folder.to_owned())
-                                .font(TINY)
-                                .color(look.faint)
-                                .truncate()
-                                .min_w(0.0),
-                        )
-                        .child(el().grow(1.0))
-                        .child(text(count.to_string()).font(TINY).color(look.muted)),
-                );
-            }
-            list.push(hit(look, one_match, index, index == one.selected));
-        }
-        col()
-            .key("results")
-            .role("listbox")
-            .label("Results")
-            .h(360.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .px(6.0)
-            .py(6.0)
-            .children(list)
+        let wide = number_width(look, found);
+        let all = Rc::new(Found::all(found));
+        let keyed = Rc::clone(&all);
+        let count = all.len();
+        let row = move |app: &App, at: usize| {
+            let look = app.look(dark);
+            let index = match &all[at] {
+                Found::File(path, count) => return hit_file(look, path, *count),
+                Found::Hit(index) => *index,
+            };
+            let Some(search) = app.main().and_then(Main::content_search) else {
+                return el();
+            };
+            let lines = &search.results.lines;
+            let lit = index == search.selected;
+            let one = lines.get(index);
+            one.map_or_else(el, |one| hit(look, one, index, lit, wide, lines.len()))
+        };
+        command::rows(HITS, "Results", count, move |_, at| keyed[at].key(), row)
     };
     let count =
         (one.cwd.is_some() && one.has_query() && !one.pending && one.error.is_none() && !bad)
             .then(|| one.results.count());
-    let panel = dialog(
-        look,
+    let name = if one.cwd.is_some() {
+        format!("Search file contents in {project}")
+    } else {
+        "Search project contents".to_owned()
+    };
+    let dialog = Command::new(
+        "content-search-backdrop",
         "content-search",
-        if one.cwd.is_some() {
-            format!("Search file contents in {project}")
-        } else {
-            "Search project contents".to_owned()
-        },
-        720.0,
-    )
-    .modal_tx(true, close_search)
-    .child(
-        row()
-            .px(8.0)
-            .py(6.0)
-            .gap(8.0)
-            .items_center()
-            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .child(col().grow(1.0).min_w(0.0).child(field))
-            .child(switches(look, one.switches, one.cwd.is_none())),
-    )
-    .children(status)
-    .child(body)
-    .child(foot(look, true, count));
-    Some(backdrop(dark, "content-search-backdrop", panel))
+        name,
+        command::held(field, HITS),
+        list,
+        close_search,
+    );
+    let dialog = dialog
+        .tall()
+        .beside(switches(look, one.switches, one.cwd.is_none()))
+        .between(status)
+        .foot(foot(look, true, count));
+    Some(dialog.build(paint))
 }
 
 /// The dialog that is open, over the window.
