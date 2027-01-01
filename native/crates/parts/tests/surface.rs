@@ -15,6 +15,10 @@ struct Page {
     opened: bool,
     /// The line it stands on, from the left.
     line: f32,
+    /// How many layouts later the line has its width, as that of a pane in a window.
+    late: usize,
+    /// Until then it is 80 wide.
+    narrow_first: bool,
     corner: f32,
     above: f32,
     news: News<&'static str>,
@@ -53,11 +57,21 @@ fn view(page: &Page, cx: &mut Cx<Page>) -> El {
         .role("button")
         .label("Under")
         .on_press(|page: &mut Page| page.under += 1);
+    let mut line = page.line;
+    let after = (0..page.late).map(|at| {
+        let key = format!("after-{at}");
+        let one = el().key(key.clone()).w(line).h(0.0);
+        let first = if page.narrow_first { 80.0 } else { line };
+        line = cx.layout_size(&key).map_or(first, |[width, _]| width);
+        one
+    });
+    let after: Vec<El> = after.collect();
     let window = col()
+        .children(after)
         .w_full()
         .h_full()
         .child(col().h(page.above).justify_end().child(under))
-        .child(col().w(page.line).child(surface))
+        .child(col().w(line).child(surface))
         .child(col().key("below").h(100.0));
     page.news.window(window)
 }
@@ -70,6 +84,8 @@ fn empty() -> Runtime<Page> {
         whose: "",
         opened: false,
         line: 400.0,
+        late: 0,
+        narrow_first: false,
         corner: 16.0,
         above: 300.0,
         news: News::default(),
@@ -409,6 +425,50 @@ fn it_has_its_size_at_once_in_another_room() {
         frames(&mut runtime, 3);
         let width = wide(&runtime);
         assert!(width > 201.0 && width < 379.0, "{width}");
+    }
+}
+
+/// The line may have its width some layouts later, and the content's size one more: that comes in the
+/// next frame then. No frame has the box on its way between the two.
+#[test]
+fn it_does_not_follow_a_room_that_comes_late() {
+    for late in 1..=12 {
+        let mut runtime = open([700.0, 100.0]);
+        runtime.state.late = late;
+        rest(&mut runtime);
+        told(&mut runtime, |page| page.line = 120.0);
+        for _ in 0..20 {
+            told(&mut runtime, |_| ());
+            runtime.frame(FRAME);
+            let width = size(&runtime)[0];
+            assert!(width == 400.0 || width == 120.0, "{late}: {width}");
+        }
+        assert_eq!(size(&runtime)[0], 120.0, "{late}");
+    }
+}
+
+/// The window's first frames: the pane is narrow until it is known how wide the window is.
+#[test]
+fn it_does_not_grow_out_of_the_first_narrow_room() {
+    for late in 1..=12 {
+        let mut runtime = empty();
+        told(&mut runtime, |page| {
+            page.narrow_first = true;
+            page.late = late;
+            page.content = Some(("a", [300.0, 100.0]));
+        });
+        let mut widths = Vec::new();
+        for _ in 0..20 {
+            // With one layout it sees to that itself; what comes later is the window's to draw.
+            if late > 1 {
+                told(&mut runtime, |_| ());
+            }
+            runtime.frame(FRAME);
+            widths.push(size(&runtime)[0]);
+        }
+        let between = |width: &f32| *width != 80.0 && *width != 300.0;
+        assert!(!widths.iter().any(between), "{late}: {widths:?}");
+        assert_eq!(widths.last(), Some(&300.0), "{late}: {widths:?}");
     }
 }
 

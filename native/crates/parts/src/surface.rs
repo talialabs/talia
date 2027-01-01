@@ -88,6 +88,8 @@ struct Kept {
     /// what is measured here, Rune takes the new width for one already reached, and the box stays
     /// as small as it was, with what is in it cut off.
     size: RefCell<Option<[Live<f32>; 2]>>,
+    /// How wide the line was in which the content got that size.
+    line: Cell<f32>,
     /// What was last drawn; nothing while the surface is away.
     drawn: Cell<Option<Drawn>>,
     /// Whose content it has in this drawing.
@@ -107,11 +109,11 @@ impl Kept {
         self.drawn.get().is_none_or(|drawn| drawn.whose != whose)
     }
 
-    /// The line it stands on has another width than in the window: a pane that gets its room, or a
-    /// window that is dragged.
+    /// The content was laid out in a line of another width than before: a pane that gets its room,
+    /// or a window that is dragged. `line` is of the same layout as the content's size, which can
+    /// come a frame after the line itself: Rune draws only a few times for one frame.
     fn has_other_room(&self, line: f32) -> bool {
-        let drawn = self.drawn.get();
-        drawn.is_some_and(|drawn| (drawn.place[2] - line).abs() > 0.5)
+        (self.line.replace(line) - line).abs() > 0.5
     }
 
     fn is_as_large_as(&self, size: [f32; 2], at_once: bool) {
@@ -235,8 +237,10 @@ impl Surface {
             self.0.new.gone();
         }
         // It glides for what is in it, and not after the room around it.
-        let room = place.is_some_and(|[_, _, line, _]| self.0.has_other_room(line));
+        let laid_in = format!("{key}-line");
+        let [line, _] = cx.layout_size(&laid_in).unwrap_or_default();
         if let Some(measured) = measured {
+            let room = self.0.has_other_room(line);
             self.0.is_as_large_as(measured, reduced || another || room);
         }
 
@@ -249,12 +253,15 @@ impl Surface {
             .transition(Transition::none())
             .child(content);
         // Never wider than its line (the pill's `max-width: 100%`).
+        let mut laid = el().key(laid_in).h(0.0).shrink_by(0.0);
         if let Some([_, _, line, _]) = place {
             content = content.max_w(line);
+            laid = laid.w(line);
         }
         let inside = col()
             .pin(Some(-ASIDE), None, Some(-ASIDE), Some(0.0))
             .items_center()
+            .child(laid)
             .child(if reduced {
                 content
             } else {
@@ -298,6 +305,9 @@ impl Surface {
             size,
             place: [x, y, width],
         };
+        // Rune draws three times for one frame at most: the line can have its width by then, and the
+        // content not yet. Then it is drawn once more, where nothing else asks for it.
+        let settled = (line - width).abs() <= 0.5;
         // Comes into the window in the frame that first shows the change, and takes the time.
         let kept = self.0.clone();
         holder.child(
@@ -308,7 +318,9 @@ impl Surface {
                     let time = if reduced { 0.0 } else { drawn.time(old) };
                     kept.rests
                         .set(kept.rests.get().max(tx.clock() + f64::from(time)));
-                    tx.live_only();
+                    if settled {
+                        tx.live_only();
+                    }
                 }),
         )
     }

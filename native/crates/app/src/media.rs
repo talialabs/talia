@@ -328,7 +328,8 @@ impl Bare {
         let menu = menu_of(beside, origin, viewer::name_of(source, ""), false);
         let words = gone_words(alt);
         let said = text(words.clone()).font(TINY).color(self.ink);
-        room.key("gone")
+        stands(room)
+            .key("gone")
             .role("img")
             .label(words)
             .fill(self.fill)
@@ -350,7 +351,7 @@ impl Bare {
             Some(size) => (inline_width(size), size.0 / size.1),
             None => (INLINE, 16.0 / 9.0),
         };
-        stands(el().w_full())
+        el().w_full()
             .max_w(most)
             .aspect_ratio(shape)
             .center()
@@ -363,7 +364,8 @@ impl Bare {
 
     /// The room of a picture that is on its way.
     fn waits(self, room: El) -> El {
-        room.fill(self.fill)
+        stands(room)
+            .fill(self.fill)
             .border(1.0, self.line)
             .role("status")
             .label("Loading image")
