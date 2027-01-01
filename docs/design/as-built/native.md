@@ -228,7 +228,8 @@ What `native/` does with a thread. The layout of the workspace is in
   as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
   through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`).
   Those keys do in the side chat what the buttons at its field do (`Main::run_in_side`): Escape is Stop, which the web app
-  has not there; the model, the effort, what the agent may do and the branch. Its queue is not shown, so no key acts on it. Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
+  has not there; the model, the effort, what the agent may do and the branch. Its queue is not shown, so no key acts on it,
+  unlike in the web app (`SIDE_CHAT_OWN_COMMANDS`). Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
   that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
   unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
   that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
@@ -245,8 +246,8 @@ What `native/` does with a thread. The layout of the workspace is in
   words, a turn that ends) and are marked too; their presses go through `keys::meant_here`.
   `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
 - Escape never takes the keyboard from a message field, the thread's or a side chat's
-  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
-  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  (`composer::escape`). From the thread's field or a side chat's it stops the turn of
+  that one, and only while the field is empty (`Main::is_message_empty` and `is_side_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
   file, no question, no queued message being edited, nothing being dictated). The edit of a queued
   message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
 - A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,

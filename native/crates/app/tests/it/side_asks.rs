@@ -11,6 +11,7 @@ use talia_native::app::workflows::Scope;
 use talia_native::workflows_scenes;
 use talia_native_client::Action;
 
+use crate::escape::run_a_turn;
 use crate::forks::side_faults::{asked, badge, hear, item, open_aside, request, waits};
 use crate::panes::both;
 use crate::window::{actions, main_of, stops_of};
@@ -315,6 +316,7 @@ fn a_letter_in_a_pane_without_a_field_goes_nowhere() {
 #[test]
 fn the_keys_of_a_message_do_nothing_in_a_pane_without_a_field() {
     let mut runtime = without_a_field();
+    assert!(run_a_turn(&mut runtime));
     runtime.frame(1.0);
     runtime.click("side-question-text");
     settle(&mut runtime);
