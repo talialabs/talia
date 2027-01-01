@@ -1,11 +1,12 @@
 //! Another page stands at once in its pane, whichever way led to it. Every step here is a real
 //! press or key: what comes without one lands at once by itself.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::scenes;
+use talia_native_client::Store;
 use talia_native_client::tabs::{Content, Tab};
 
 use crate::beside::panel_to_tabs;
@@ -120,6 +121,35 @@ fn what_a_thread_asks_stands_at_once_with_it() {
         let all = places(&runtime);
         let asks = |one: &&Part| one.0.contains("/pill:") && one.0.contains("/pill-more/");
         assert!(all.iter().any(|one| asks(&one)), "{shown}");
+    }
+}
+
+/// In the first frame of a narrow window the sidebar still stands beside the thread. The pill is made
+/// for the room it has in each frame, and does not grow out of that of the one before.
+#[test]
+fn the_pill_of_a_narrow_window_is_whole_from_the_second_frame_on() {
+    for shown in ["handoff-card", "approval"] {
+        let folder = crate::scene_folder();
+        let host = crate::host_with(Store::new(folder), || scenes::NOW);
+        let mut runtime = host.headless_runtime((400.0, 860.0), Env::new(false, 1.0));
+        let scene = scenes::ALL.iter().find(|(name, _)| *name == shown);
+        let (_, fill) = scene.expect("a scene");
+        fill(&mut runtime.state);
+        let pill = main_of(&runtime).pill_key();
+        let mut rects = Vec::new();
+        for _ in 0..20 {
+            runtime.update(|_, _| ());
+            runtime.frame(FRAME);
+            let all = runtime.elements().into_iter();
+            let mut found = all.filter(|one| one.key.as_deref() == Some(pill.as_str()));
+            rects.push(found.next().map(|one| one.rect[2..].to_vec()));
+        }
+        let last = rects.last().expect("a frame");
+        assert!(last.is_some(), "{shown}");
+        assert!(
+            rects[1..].iter().all(|one| one == last),
+            "{shown}: {rects:?}"
+        );
     }
 }
 
