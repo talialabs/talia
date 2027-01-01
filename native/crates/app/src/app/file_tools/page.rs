@@ -337,6 +337,10 @@ impl Main {
     /// Starts a page once the window has a place for it. Whether something is to be drawn anew, and
     /// when to look again.
     pub(in crate::app) fn tick_file_web(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        // Before it is started: the tree may have come while it was got.
+        if let Some(web) = self.file_web() {
+            web.quiet(self.tree_hides_file());
+        }
         match self.file_web().map(Web::tend) {
             Some(Ok(false)) => {
                 let looks = self.page.preview.as_mut().map_or(0, |preview| {

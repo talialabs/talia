@@ -631,7 +631,14 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
-        .child(file);
+        .child(file)
+        // Also a pane that was made narrower or wider brings the tree into its place, or takes it away.
+        .on_layout_tx(|app: &mut App, _: [f32; 4], tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.hush_behind_tree();
+            }
+            tx.live_only();
+        });
     let explorer = (!stacked && !main.browse.explorer_hidden).then(|| {
         let most = (wide - SHORT - FILE).clamp(TREE.0, TREE.1);
         let width = main.explorer_width().clamp(TREE.0, most);

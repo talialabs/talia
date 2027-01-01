@@ -16,6 +16,7 @@ version moves, copy the crate again and put these changes on it.
 - `src/wkwebview/class/wry_web_view_delegate.rs`: every message is handed on. One that is
   no text, or has half a sign in it (`"\ud800"`), is an empty one, and a frame without an address has `/`.
   The program ended before at the last two, and said nothing of others: a page could send them without end.
+- `src/lib.rs` and `src/wkwebview/mod.rs`: `WebView::suspend_media`, for a page that runs on while it is hidden.
 - `src/wkwebview/tab.rs` is new, and talia's: a tab of a browser, which says what a `WebView` keeps to itself
   (failures, questions of the page, sign-in, files) and answers later. `Cargo.toml` has the features of the
   `objc2` crates for it, `src/lib.rs` its name. Nothing of wry's uses it.

@@ -108,12 +108,38 @@ impl Main {
     /// The tree is shown in the place of the file `path` of a narrow pane, or the file again. A player
     /// that is not seen is not heard.
     pub(crate) fn browse_in_place(&mut self, path: Option<String>) {
-        if path.is_some()
-            && let Some(key) = self.tab_player()
+        if path.is_some() {
+            self.one_at_a_time.set(true);
+        }
+        self.browsing = path;
+        self.hush_behind_tree();
+    }
+
+    /// Whether the tree stands in the place of the file that the pane shows.
+    pub(super) fn tree_hides_file(&self) -> bool {
+        let Some(Surface::File(path)) = self.surface() else {
+            return false;
+        };
+        self.one_at_a_time.get() && self.browsing.as_ref() == Some(path)
+    }
+
+    /// The same for its player, which may fill the window meanwhile and is seen then.
+    pub(super) fn tree_hides_player(&self, key: &str) -> bool {
+        let full = self.players.full.as_ref();
+        self.tree_hides_file() && full.is_none_or(|(_, full, _)| full != key)
+    }
+
+    /// The tree has come into the place of the file or has left it, by its button or because the pane
+    /// is as wide as it is now. A player is paused and stays so; a web page goes on as it was.
+    pub(crate) fn hush_behind_tree(&mut self) {
+        if let Some(key) = self.tab_player()
+            && self.tree_hides_player(&key)
         {
             self.pause_player(&key);
         }
-        self.browsing = path;
+        if let Some(web) = self.file_web() {
+            web.quiet(self.tree_hides_file());
+        }
     }
 
     /// The file `path` is drawn, hidden by the tree where `browsing`. What is given is another
@@ -160,6 +186,28 @@ impl Main {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only a window that was made smaller brings the tree under a film that fills it.
+    #[test]
+    fn a_film_that_fills_the_window_is_not_hidden_by_the_tree() {
+        use crate::app::App;
+        use crate::player_scenes::{CLIP, set_up_tab};
+
+        let folder = std::env::temp_dir().join("talia-native-film-and-tree");
+        let mut app = App::new(talia_native_client::Store::new(folder), || 0);
+        set_up_tab(&mut app, false, CLIP);
+        let main = app.main_mut().expect("the main screen");
+        let key = main.tab_player().expect("a player");
+        main.browsing = Some(CLIP.to_owned());
+        main.one_at_a_time.set(false);
+        assert!(!main.tree_hides_player(&key), "it stands beside the film");
+        main.one_at_a_time.set(true);
+        assert!(main.tree_hides_player(&key));
+        main.fill_with_player(&key, "the film");
+        assert!(!main.tree_hides_player(&key) && main.tree_hides_file());
+        main.close_full_player();
+        assert!(main.tree_hides_player(&key));
+    }
 
     #[test]
     fn a_name_is_taken_as_the_disk_has_it() {
