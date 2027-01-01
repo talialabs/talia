@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""ci-cut <file with the names of all tests> <n> <folder> <words...>   which of n machines runs which test of the native app (ci.yml).
+
+Writes <folder>/1 to <folder>/n, and stops unless every test that is asked for is in exactly one of them. The words: `all`, `quick` (all
+but those marked `complete` in scripts/ci-slow-tests), a module as `keys::`, or a part of a name.
+
+Cut by time: scripts/ci-slow-tests has that of the long ones, and every other counts as DEFAULT. A test program starts its tests in the
+order of their names, as many at once as the machine has processors, so a long one late in the alphabet can run alone at the end while
+three processors rest. So the long ones are dealt in some hundred ways, and the one whose longest part ends first is taken."""
+import heapq, os, random, sys
+from pathlib import Path
+
+# What the tests without a line in the list take on average, in seconds, and how many run at once.
+DEFAULT, AT_ONCE = 1.3, 4
+WAYS = 60
+
+
+def table():
+    """Of each slow test its seconds, and those that only a complete run has."""
+    lines = [line.split() for line in (Path(__file__).parent / "ci-slow-tests").read_text().splitlines() if line[:1].isdigit()]
+    return {line[1]: int(line[0]) for line in lines}, {line[1] for line in lines if "complete" in line[2:]}
+
+
+def chosen(names, words, complete):
+    def asked(name, word):
+        if word == "quick":
+            return name not in complete
+        # `keys::` is that module and not also `bare_keys::`, whose longest test takes 13 minutes.
+        return word == "all" or (name.startswith(word) if word.endswith("::") else word in name)
+    return sorted({name for name in names if any(asked(name, word) for word in words)})
+
+
+def takes(tests, slow):
+    """How long a machine needs for these."""
+    places = [0.0] * AT_ONCE
+    for name in sorted(tests):
+        heapq.heapreplace(places, places[0] + slow.get(name, DEFAULT))
+    return max(places)
+
+
+def room(coming, slow):
+    """How much work a machine can take before the long ones that are still to come there, without any of them ending later: less than
+    nothing, and the same for all machines but for the one length that all want to keep."""
+    before, least = 0, 0
+    for name in coming:
+        least = min(least, -AT_ONCE * slow[name] - before)
+        before += slow[name]
+    return min(least, -before)
+
+
+def deal(names, n, slow):
+    long = [name for name in names if name in slow]
+    best = None
+    luck = random.Random(1)
+    for way in range(WAYS if n > 1 and long else 1):
+        at, work = {}, [0.0] * n
+        for name in sorted(long, key=lambda name: (-slow[name] * (luck.uniform(0.4, 1.6) if way else 1), name)):
+            at[name] = work.index(min(work))
+            work[at[name]] += slow[name]
+        parts = [[] for _ in range(n)]
+        coming = [[name for name in long if at[name] == part] for part in range(n)]
+        free = [room(some, slow) for some in coming]
+        # In the order in which they start. A short one goes where it holds up the long ones to come least.
+        for name in names:
+            if name in at:
+                part = at[name]
+                done = free[part] - room(coming[part], slow)
+                coming[part].pop(0)
+                free[part] = done + room(coming[part], slow) - slow[name]
+            else:
+                part = free.index(max(free))
+                free[part] -= DEFAULT
+            parts[part].append(name)
+        ends = [takes(part, slow) for part in parts]
+        # The sum too, in little: an end that does not count here does when another machine is slow.
+        worth = max(ends) + sum(ends) / n / 10
+        if best is None or worth < best[0]:
+            best = worth, parts
+    return best[1]
+
+
+def main():
+    listed, n, folder, words = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]), sys.argv[4:]
+    slow, complete = table()
+    every = listed.read_text().split()
+    for name in sorted(set(slow) - set(every)):
+        print(f"warning: scripts/ci-slow-tests names {name}, which is no test now")
+    names = chosen(every, words, complete)
+    parts = deal(names, n, slow)
+    if sorted(name for part in parts for name in part) != names:
+        sys.exit("error: the parts are not all the tests, each once")
+    if not names:
+        print(f"warning: no test of the app has a name with: {' '.join(words)}")
+    os.makedirs(folder, exist_ok=True)
+    for i, part in enumerate(parts, 1):
+        (folder / str(i)).write_text("".join(f"{name}\n" for name in sorted(part)))
+        print(f"part {i}: {len(part)} tests, about {takes(part, slow) / 60:.1f} minutes")
+    (folder / "all").write_text(f"{len(names)}\n")
+    print(f"{len(names)} of {len(every)} tests")
+
+
+if __name__ == "__main__":
+    main()

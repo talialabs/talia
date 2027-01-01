@@ -10,12 +10,14 @@ use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
 use talia_native_client::preferences::LIVE_WORDS;
 use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::group::Group;
+use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
 use crate::pane_view::own_machine;
 use crate::preferences_view::around;
-use crate::settings_page::{app_select, card, heading, setting};
+use crate::settings_page::{app_select, card, outlined, setting};
 use crate::{
     icons, raw_audio_view, speech_models_view, voice_device_view, voice_engines_view,
     voice_keys_view, voice_mic_view, voice_words_view,
@@ -119,11 +121,9 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
             });
         }
     }
-    col()
-        .key("voice-settings")
-        .gap(10.0)
-        .child(heading(look, "Transcription"))
-        .child(card(look, rows).key("voice-transcription"))
+    let rows = card(look, rows).key("voice-transcription");
+    let transcription = Group::new("Transcription", rows)
+        .build(look.paint())
         .children(main.dictation_problem().map(|words| {
             text(words.to_owned())
                 .key("voice-problem")
@@ -131,7 +131,11 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
                 .font(TINY)
                 .color(look.failed)
                 .wrap()
-        }))
+        }));
+    col()
+        .key("voice-settings")
+        .gap(values::GROUP_APART)
+        .child(transcription)
         .children(voice_keys_view::section(look, main))
 }
 
@@ -276,7 +280,10 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
         }
         _ => None,
     };
-    let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
+    let controls = key
+        .into_iter()
+        .chain([outlined(look, select)])
+        .collect::<Vec<_>>();
     let control = row().gap(6.0).items_center().children(controls);
     setting(look, "Transcribe with", &about, None, vec![control])
 }

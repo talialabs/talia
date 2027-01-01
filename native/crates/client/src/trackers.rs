@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::own_words;
 use crate::providers::Reference;
 use crate::refusals;
 use crate::settings::UPDATE;
@@ -292,11 +293,13 @@ impl Tool {
                 account: one["account"].as_str().unwrap_or_default().to_owned(),
                 active: one["active"] == true,
                 authenticated: one["authenticated"] == true,
-                error: one["error"].as_str().map(str::to_owned),
+                error: one["error"]
+                    .as_str()
+                    .map(|text| own_words::said(text).into_owned()),
                 variable: one["environmentVariable"].as_str().map(str::to_owned),
             })
             .collect();
-        let detail = option(&auth["detail"]);
+        let detail = option(&auth["detail"]).map(|text| own_words::said(&text).into_owned());
         let account = option(&auth["account"])
             .filter(|_| !coming && available && provider && status == "authenticated");
         let summary = if coming {
@@ -396,7 +399,7 @@ impl Account {
             workspace: text(&one["workspace"]),
             connected: one["connected"] == true,
             account: text(&one["account"]),
-            detail: text(&one["detail"]),
+            detail: text(&one["detail"]).map(|text| own_words::said(&text).into_owned()),
             key_label: text(&one["credential"]["label"]).unwrap_or_default(),
             fields: fields
                 .into_iter()

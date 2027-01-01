@@ -56,6 +56,8 @@ struct Menu {
     at: usize,
     /// The thread and words it was opened over: it closes when they change.
     over: (Option<String>, String),
+    /// The prompt whose deletion is asked about.
+    deleting: Option<String>,
 }
 
 struct Held {
@@ -533,6 +535,7 @@ impl Main {
             None => Some(Menu {
                 at: 0,
                 over: (self.thread_id().map(str::to_owned), self.draft_words()),
+                deleting: None,
             }),
         };
     }
@@ -720,7 +723,23 @@ impl Main {
         self.ways.menu = None;
     }
 
+    /// Asks before a prompt goes that is kept nowhere else; none takes the question back.
+    pub fn ask_delete_stashed(&mut self, id: Option<&str>) {
+        if let Some(menu) = &mut self.ways.menu {
+            menu.deleting = id.map(str::to_owned);
+        }
+    }
+
+    /// The prompt that is asked about, while its list is open.
+    #[must_use]
+    pub fn stashed_deleting(&self) -> Option<&Unsent> {
+        let id = self.ways.menu.as_ref()?.deleting.as_ref()?;
+        self.stashed().iter().find(|one| one.thread == *id)
+    }
+
+    /// The question was agreed to.
     pub fn delete_stashed(&mut self, id: &str) {
+        self.ask_delete_stashed(None);
         if let Some(gone) = self.unsent.take_aside(id) {
             self.release_uploads(&gone.written.files);
         }

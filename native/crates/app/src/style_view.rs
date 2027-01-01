@@ -5,11 +5,11 @@ use rune::{El, col, el, row, text};
 use talia_native_client::appearance::{self, Style};
 use talia_native_parts::Paint;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::settings_page::heading;
 
 const BETWEEN: f32 = 12.0;
 
@@ -27,17 +27,14 @@ pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
             .gap(BETWEEN)
             .children(cards.map(|one| card(look, *one, chosen, width, across == 2)))
     });
-    col()
+    let cards = col()
+        .role("radiogroup")
+        .label("Style")
+        .gap(BETWEEN)
+        .children(rows);
+    Group::new("Style", cards)
+        .build(look.paint())
         .key("appearance-style")
-        .gap(10.0)
-        .child(heading(look, "Style"))
-        .child(
-            col()
-                .role("radiogroup")
-                .label("Style")
-                .gap(BETWEEN)
-                .children(rows),
-        )
 }
 
 fn card(look: &Look, style: Style, chosen: Style, width: f32, narrow: bool) -> El {

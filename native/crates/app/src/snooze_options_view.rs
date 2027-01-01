@@ -11,7 +11,7 @@ use crate::app::{App, Main, settings};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::preferences_view::{differs, marked};
-use crate::settings_page::{card, heading, setting_noted};
+use crate::settings_page::{group, outlined, setting_noted};
 
 const ID: &str = "snooze-options";
 
@@ -109,11 +109,9 @@ pub(crate) fn section(
         });
     let entry = marked(look, main, ID, col().child(words).child(list));
     Some(
-        col()
-            .key("section-Snooze")
-            .gap(10.0)
-            .child(heading(look, "Snooze"))
-            .child(card(look, vec![entry])),
+        group(look, "Snooze", vec![entry])
+            .build(look.paint())
+            .key("section-Snooze"),
     )
 }
 
@@ -163,7 +161,7 @@ fn select(
     then: impl Fn(&mut Main, usize, talia_native_client::time::Millis) + Clone + 'static,
 ) -> El {
     let current = current.to_string();
-    Select::options(key, list)
+    let select = Select::options(key, list)
         .label(name)
         .current(Some(current.as_str()))
         .open(main.choosing() == Some(choice))
@@ -186,7 +184,8 @@ fn select(
                 }
             }
         })
-        .build(&look.kit, layer)
+        .build(&look.kit, layer);
+    outlined(look, select)
 }
 
 fn numbered<'a>(words: impl Iterator<Item = &'a str>) -> Vec<SelectOption> {

@@ -60,7 +60,12 @@ pub(crate) fn source_select(
             }
         })
         .build(&look.kit, layer);
-    Some(col().h(30.0).center().child(select))
+    Some(
+        col()
+            .h(30.0)
+            .center()
+            .child(crate::settings_page::outlined(look, select)),
+    )
 }
 
 /// One variable that is read from a provider, as it is drawn.

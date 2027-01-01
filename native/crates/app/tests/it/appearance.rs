@@ -1,7 +1,7 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Env, Key, KeyEvent, Mods, Runtime, hex};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime, hex};
 use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
@@ -337,19 +337,46 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 2);
     assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_2040));
 
-    // The question and the button it stands for hand the keyboard to each other.
+    // The question names the theme, and gives the keyboard back to the button it came from.
     let focused = |runtime: &Runtime<App>| {
         let found = { runtime.elements().into_iter() }.find(|one| one.focused);
         found.and_then(|one| one.key)
     };
     click(&mut runtime, "theme-remove-sea");
-    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no-sea"));
-    click(&mut runtime, "theme-remove-no-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no"));
+    let titled = |one: &ElementInfo| {
+        one.role == "alertdialog" && one.accessible_name.as_deref() == Some("Remove “Sea”?")
+    };
+    assert!(runtime.elements().iter().any(titled));
+    click(&mut runtime, "theme-remove-no");
     assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-sea"));
     click(&mut runtime, "theme-remove-sea");
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "theme-remove-yes-sea");
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
     assert_eq!(worn(&runtime, Mode::Dark), "");
+}
+
+#[test]
+fn the_buttons_of_an_added_theme_stay_on_its_card_in_a_narrow_window() {
+    let runtime = crate::scene_in("appearance-theme-remove", (400.0, SIZE.1), || scenes::NOW);
+    let elements = runtime.elements();
+    let button = |one: &&ElementInfo| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("theme-remove-")
+            && !key.starts_with("theme-remove-no")
+            && !key.starts_with("theme-remove-yes")
+    };
+    let button = elements.iter().find(button).expect("the button that asks");
+    let id = button.key.as_deref().unwrap_or_default();
+    let entry = id.replace("theme-remove-", "theme-entry-");
+    let card = { elements.iter() }.find(|one| one.key.as_deref() == Some(&entry));
+    let card = card.expect("its card").rect;
+    assert!(
+        button.rect[0] + button.rect[2] <= card[0] + card[2],
+        "{:?} {card:?}",
+        button.rect
+    );
 }
 
 #[test]

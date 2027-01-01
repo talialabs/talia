@@ -11,16 +11,18 @@ use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
+use crate::app::settings::Page;
 use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
 use crate::dialogs;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
-use crate::opened::opened;
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{group, switch};
 use crate::theme_collections;
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
@@ -178,82 +180,47 @@ fn entry(
                 .color(look.muted),
         )
         .on_press(move |app: &mut App| app.choose_theme(&chosen));
-    let removing = main.theme_imports().removing.as_deref() == Some(id);
-    // The question takes the button's place, and the button the question's: the keyboard goes
-    // with them.
-    let (ask, keep) = (
-        format!("theme-remove-{key}"),
-        format!("theme-remove-no-{key}"),
-    );
-    let actions = if removing {
-        let gone = id.to_owned();
-        vec![
-            text("Remove?").font(TINY).color(look.text),
-            button("Remove", Variant::DestructiveOutline)
-                .build(look.paint())
-                .on_press(move |app: &mut App| app.remove_theme(&gone))
-                .key(format!("theme-remove-yes-{key}"))
-                .label(format!("Remove {label}")),
-            // It has the keyboard, so that a second press of the key that asked says no.
-            opened(
-                button("Keep", Variant::Secondary)
-                    .build(look.paint())
-                    .on_press(move |app: &mut App, tx: &mut Tx| {
-                        if let Some(main) = app.main_mut() {
-                            main.ask_to_remove_theme(None);
-                            tx.focus_when_shown(ask.as_str(), false);
-                        }
-                    })
-                    .key(keep.clone())
-                    .press_on_return(),
-                keep,
-            ),
-        ]
-    } else {
-        let mut actions = Vec::new();
-        if installed {
-            let edited = id.to_owned();
-            actions.push(
-                act(look, format!("theme-edit-{key}"), "Edit", move |app| {
-                    app.edit_theme(Some(&edited));
-                })
-                .label(format!("Edit {}", theme.label)),
-            );
-        }
-        let copied = id.to_owned();
+    let mut actions = Vec::new();
+    if installed {
+        let edited = id.to_owned();
         actions.push(
-            act(look, format!("theme-duplicate-{key}"), "Copy", move |app| {
-                app.duplicate_theme(&copied);
+            act(look, format!("theme-edit-{key}"), "Edit", move |app| {
+                app.edit_theme(Some(&edited));
             })
-            .label(format!("Duplicate {label}")),
+            .label(format!("Edit {}", theme.label)),
         );
-        if !id.is_empty() {
-            let export = save_file(id.to_owned());
-            actions.push(
-                button("Export", Variant::Secondary)
-                    .build(look.paint())
-                    .on_press(export)
-                    .key(format!("theme-export-{key}"))
-                    .label(format!("Export {label}")),
-            );
-        }
-        if installed {
-            let gone = id.to_owned();
-            actions.push(
-                button("Remove", Variant::Secondary)
-                    .build(look.paint())
-                    .on_press(move |app: &mut App, tx: &mut Tx| {
-                        if let Some(main) = app.main_mut() {
-                            main.ask_to_remove_theme(Some(&gone));
-                            tx.focus_when_shown(keep.as_str(), false);
-                        }
-                    })
-                    .key(ask)
-                    .label(format!("Remove {}", theme.label)),
-            );
-        }
-        actions
-    };
+    }
+    let copied = id.to_owned();
+    actions.push(
+        act(look, format!("theme-duplicate-{key}"), "Copy", move |app| {
+            app.duplicate_theme(&copied);
+        })
+        .label(format!("Duplicate {label}")),
+    );
+    if !id.is_empty() {
+        let export = save_file(id.to_owned());
+        actions.push(
+            button("Export", Variant::Secondary)
+                .build(look.paint())
+                .on_press(export)
+                .key(format!("theme-export-{key}"))
+                .label(format!("Export {label}")),
+        );
+    }
+    if installed {
+        let gone = id.to_owned();
+        actions.push(
+            button("Remove", Variant::Secondary)
+                .build(look.paint())
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.ask_to_remove_theme(Some(&gone));
+                    }
+                })
+                .key(format!("theme-remove-{key}"))
+                .label(format!("Remove {}", theme.label)),
+        );
+    }
     col()
         .key(format!("theme-entry-{key}"))
         .w(width)
@@ -271,12 +238,49 @@ fn entry(
         .child(
             row()
                 .key("actions")
+                // On a narrow card the last one goes to a next line.
+                .flex_wrap()
                 .px(8.0)
                 .pb(8.0)
                 .gap(4.0)
                 .items_center()
                 .children(actions),
         )
+}
+
+/// "Remove “…”?": asked before a theme that was added goes. Its words are not the web app's, which
+/// promise its JSON file: a theme that was made here has none until it is exported.
+pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
+    main.settings_page()
+        .filter(|page| *page == Page::Appearance)?;
+    let id = main.theme_imports().removing.clone()?;
+    let theme = { themes::installed(main.device()).into_iter() }.find(|one| one.id == id)?;
+    let keep = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.ask_to_remove_theme(None);
+        }
+    };
+    let remove = keys::act(
+        &format!("theme-remove-yes-{id}"),
+        "Remove",
+        move |app, _| {
+            app.remove_theme(&id);
+        },
+    );
+    let title = format!("Remove “{}”?", theme.label);
+    let no = ("theme-remove-no", "Cancel");
+    Some(
+        Question::new(
+            "theme-remove-over",
+            "theme-remove-question",
+            title,
+            keep,
+            no,
+        )
+        .words("You can bring it back only from its JSON file. Export it first if you have none.")
+        .act(remove.variant(Variant::DestructiveOutline))
+        .build(app.look(dark).paint()),
+    )
 }
 
 /// The history button of the own look's card.
@@ -629,11 +633,9 @@ pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     let grid = col().key("themes").padding(16.0).gap(8.0).children(rows);
     let mut held = vec![grid];
     held.push(bring(look));
-    col()
+    group(look, "Theme", held)
+        .build(look.paint())
         .key("appearance-themes")
-        .gap(10.0)
-        .child(heading(look, "Theme"))
-        .child(card(look, held))
 }
 
 fn name_field(app: &mut App) -> &mut TextEdit {

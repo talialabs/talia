@@ -9,15 +9,16 @@ Which part and which value to take when, what is missing, and where talia differ
 
 ## Values
 
-`src/values.rs` is written by `native/scripts/part-values`, never by hand. The script reads each
+`src/values.rs` and `src/values/` are written by `native/scripts/part-values`, never by hand. The script reads each
 value out of the web app's own code at the commit the app follows; refurnish lies on top for what it
 adds (the heights 28 and 32, 100 ms under the pointer, 160 ms to open, the soft shadow). Behind
 each value stands the file and the line it is from. The colours are the app's (`Paint`).
 
-- A new value: a line in the script's list, then run it. A size or a time that is written out in
+- A new value: "Changing something here", below. A size or a time that is written out in
   a part is a mistake, unless the comment beside it says why the web app has none.
 - `ease-out` is two curves: the browser's (`out`) and the class of that name (`quick`).
-- `part-values --check` runs in CI. It is red when the file was changed by hand, and when a
+- `part-values --check` runs in CI. It is red when a value was changed, added or taken away by hand, when what it is
+  made from or read at changed after it was written, and when a
   comparison with the web app is at another commit than the values.
 
 ## What moves, and when
@@ -33,6 +34,11 @@ each value stands the file and the line it is from. The colours are the app's (`
 - Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
   and `still_since` keeps a press off it while it moves.
+- Another: the work of a turn that ends (`app/fold_closes.rs`). Its steps go and the line that says
+  how long they took is there, in one frame, but the answer under them is what one reads just then,
+  and would be somewhere else in the next one: it goes up once, by an offset, in `UNFOLD`. Where the
+  thread is longer than the window its end does not move at all, and one who has scrolled up keeps
+  what one reads, as far as the scroll can take up what went; the rest is this movement too.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
@@ -80,11 +86,11 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
 - They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, of the composer, of pull requests and of the side panels are done,
-  337 by hand are left in all.
+  `scripts/by-hand --sum` says how many by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
-  one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
+  one has more, never when it has fewer. `scripts/by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
@@ -144,7 +150,7 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
-- The kit's `SegmentedControl` is left in four files, and radios by hand in more: the numbers of
+- The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
@@ -193,6 +199,8 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
   by the path of what has it: never put a box round a row for what the row is just now. Where that row
   goes, the keyboard rests in the menu on no row, so that a Return on its way presses nothing, and the
   arrows begin anew. Give a row the same key for as long as it does the same.
+  A screen reader says "Menu" there; the places where the keys begin only hand the keyboard on, and it
+  never meets them.
 - A row that opens a dialog uses `and_back` too: the dialog takes the keyboard from the button and gives it
   back there.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
@@ -201,7 +209,7 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
   a list, and a second menu beside the first, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
+  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.
 
 ## Dialogs
@@ -217,7 +225,7 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. 24 files are moved, the rest follows by area.
+  lowers the numbers, and `--sum` says what is left. It follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A dialog that is only read says
@@ -272,17 +280,66 @@ these forms:
   the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
   dark window and under black chrome.
 
-## A new part
+## A group of the settings
+
+`Group`: a heading, words under it, what is done with the whole group at its right, and a card (`group::card`)
+with rows and a line between two. The heading and the words begin where the card begins.
+
+- The numbers are the web app's (`settings/settingsLayout.tsx`), read by `part-values`: 16 at weight 600, muted;
+  4 to the words, 8 to the card, 28 between two groups (`GROUP_APART`); a row has 16 at the sides and 12 over
+  and under.
+- In the app `settings_page::group` makes it with the card that the setting "Style" dresses, and
+  `settings_page::heading` is the heading alone, for the pages not yet moved: they look the same, but keep their own
+  distances. Those are Environments and what it lists (`access_view.rs`, `access_extras_view.rs`,
+  `connect_view.rs`, `connect_requests_view.rs`, `environments_page.rs`, `ssh_many_view.rs`), Tools
+  (`tools_view.rs`), Scheduled tasks, Diagnostics, the layout editor, and the lower groups of a project's page.
+- What is optional is added so that the heading's buttons and the card keep their places in the tree.
+- On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
+  rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## Changing something here
+
+**A new value.** A line in the list of its part, `native/scripts/part_values/<part>.py`, then run
+`native/scripts/part-values`. One that is made from another says so: `less("CARD")`, or
+`on("CARD", lambda one, card: ...)`. What a value and a list are: the head of that script.
+
+**A new part.**
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
    the caller sets its key, its name and what a press does.
 2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end; and
    that no frame is asked for after it, nor in a covered window.
-3. A page in the gallery with every state: at rest, under the pointer, pressed, with the keyboard, chosen,
-   switched off, loading, open; light and dark; long words; narrow.
-4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
+3. Its values, if it has its own: a new file `part_values/<part>.py`, and run the script.
+4. Its file in the gallery: see below.
+5. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
    point, or a tenth of opacity.
-5. Somebody other than its builder looks at the frames and writes down what they saw.
+6. Somebody other than its builder looks at the frames and writes down what they saw.
+
+**A new picture.** In the part's file of the gallery, `src/bin/gallery/<part>.rs`. A new file there has two lines in
+`states.rs`, `mod` and `PARTS` (two, since `cargo fmt` passes over a file whose `mod` a macro writes). Every state
+has one: at rest, under the pointer, pressed, with the keyboard, chosen, switched off, loading, open; light and
+dark; long words; narrow. CI does not compile the gallery; this does, in `native/`:
+
+    ../scripts/heavy cargo clippy --locked -p talia-native-parts --features tooling --all-targets -- -D warnings
+
+**A list is red** (`crates/app/tests/it/*by_hand.txt`): a file has more by hand than before. Take the part or the value
+that the test names. Only where there is none, the number is raised by hand, with the reason in the pull request.
+What became less is lowered by `native/scripts/by-hand <the files you changed>`.
+
+**A file gets another name, or is split.** Its line with the name in those lists gets the new name, and a part that
+was split off a name of its own, with its share of the numbers.
+
+**Two changes meet.** Git puts two changes together where neither touches the other's lines, or a line beside them.
+So what each change would have to write anew is written nowhere: no totals in a document (`by-hand --sum` prints
+them), no checksum over a file, and in the lists a name between the numbers of two files. Where they meet:
+
+- In a list of values (`part_values/*.py`), as when both add one at its end: **keep both sides**, unless it is the same
+  value. Taking one side loses the other's value, and nothing is red.
+- In what is written (`src/values.rs`, `src/values/`): take either side, then run `native/scripts/part-values`. Do that too
+  when the check is red although git found no conflict: one changed what the other's value is made from.
+- In the two lists of `states.rs`, as with two new parts beside each other in the alphabet: keep both, in order.
+- In a list of what is by hand: take either side, or both, then run `native/scripts/by-hand <those files>`. Is the test
+  red then, the higher number was right.
 
 ## Approved pictures
 

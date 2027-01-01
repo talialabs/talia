@@ -258,6 +258,7 @@ pub struct Thread {
     pub snoozed_at: Option<String>,
     /// `provider` for what an agent's own program started.
     pub creation_source: Option<String>,
+    #[serde(deserialize_with = "crate::own_words::read")]
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     /// How many items its timeline has.

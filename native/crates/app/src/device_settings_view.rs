@@ -12,6 +12,7 @@ use talia_native_client::device_settings_clouds::{self as clouds, Kind};
 use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
 use talia_native_parts::badge::{self, Badge};
+use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
 use crate::app::device_settings::{Editor, Tool, Working};
@@ -20,7 +21,7 @@ use crate::app::{App, Main};
 use crate::device_settings_clouds_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::{around, differs, listed, marked, only_here, switch_of};
-use crate::settings_page::{card, heading};
+use crate::settings_page::card;
 use crate::sign_in_view::{alert, button, over_window, words};
 use crate::tools_view::{about, managed};
 
@@ -38,7 +39,7 @@ fn small(look: &Look, words_: impl Into<String>) -> El {
 }
 
 pub(crate) fn page(look: &Look, main: &Main) -> El {
-    let section = col().key("devices-page").gap(10.0);
+    let section = col().key("devices-page").gap(values::GROUP_APART);
     if !main.server_config().loaded() {
         return section.child(words(
             look,
@@ -64,31 +65,32 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
         |main| main.edit_device_host(None),
     );
     let add = managed(add, main.device_lock(hosts::HOSTS).as_deref());
-    // In a narrow window the buttons go under the heading: none is pushed out of reach.
-    let head = row()
-        .min_h(28.0)
-        .flex_wrap()
-        .gap(8.0)
-        .items_center()
-        .child(heading(look, title_of("device-sources", "Device sources")).grow(1.0))
-        .child(add)
-        .children(device_settings_clouds_view::adds(look, main));
     let mut sources = vec![local_row(look, main)];
     let hosts = main.listed_device_hosts();
     sources.extend(hosts.iter().map(|one| ssh_row(look, main, one)));
     sources.extend(device_settings_clouds_view::rows(look, main));
-    section
-        .child(heading(look, "Devices"))
-        .child(card(look, rows).key("devices-switches"))
+    let switches = Group::new("Devices", card(look, rows).key("devices-switches"))
+        .build(look.paint())
         .children(service.and_then(|service| setting_up(look, main, service)))
-        .children(refusing(main).map(|words_| small(look, words_).key("devices-read-only")))
-        .child(marked(look, main, "device-sources", head))
-        .children(only_here(
-            look,
-            main,
-            "Local simulators, tool versions and hosts of Expo and Simlock are those of",
-        ))
-        .child(card(look, sources).key("devices-source-list"))
+        .children(refusing(main).map(|words_| small(look, words_).key("devices-read-only")));
+    let sources = Group::new(
+        title_of("device-sources", "Device sources"),
+        card(look, sources).key("devices-source-list"),
+    )
+    .actions(
+        [add]
+            .into_iter()
+            .chain(device_settings_clouds_view::adds(look, main)),
+    )
+    .note(only_here(
+        look,
+        main,
+        "Local simulators, tool versions and hosts of Expo and Simlock are those of",
+    ))
+    .build(look.paint());
+    section
+        .child(switches)
+        .child(marked(look, main, "device-sources", sources))
 }
 
 fn editable(main: &Main) -> bool {

@@ -92,7 +92,7 @@ fn names_a_tool(line: &str) -> bool {
     })
 }
 
-fn files() -> Vec<(String, String)> {
+pub fn files() -> Vec<(String, String)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found: Vec<PathBuf> = Vec::new();
     for entry in std::fs::read_dir(&crates).into_iter().flatten().flatten() {
