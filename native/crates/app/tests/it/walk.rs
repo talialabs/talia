@@ -321,6 +321,32 @@ fn approval_is_in_sight(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     })
 }
 
+/// Whether it is the row of a question whose own field has the keyboard already, where the row leads: as
+/// after "Move to tab", which brings it there. With the keyboard anywhere else, in the field of another
+/// question too, a press has to bring it.
+fn answer_has_the_keyboard(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    if element.key.as_deref() != Some("question-waits") {
+        return false;
+    }
+    let Some(at) = focused(runtime) else {
+        return false;
+    };
+    if let Some((_, side)) = element.path.split_once("/side-pane-") {
+        let thread = side.split('/').next().unwrap_or_default();
+        return at.contains(&format!("/side-field-{thread}/"));
+    }
+    let Some(main) = runtime.state.main() else {
+        return false;
+    };
+    main.panes().into_iter().any(|pane| {
+        let here = main.with_pane(pane, |main| {
+            let pane = format!("/{}/", main.pane_key());
+            element.path.contains(&pane) && at.contains(&pane)
+        });
+        here == Some(true) && at.contains("/pill-answer/")
+    })
+}
+
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
 /// one too: which of the screens presses it, and after what, differs from run to run.
 fn is_expected(screen: &str, control: &str) -> bool {
@@ -536,6 +562,7 @@ fn walk(
             || start_is_open(&runtime, &here)
             || both_are_loading(&runtime, &here)
             || approval_is_in_sight(&runtime, &here)
+            || answer_has_the_keyboard(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;
@@ -890,6 +917,48 @@ fn the_button_of_the_settings_leads_to_their_start() {
         assert_eq!(start_is_open(&runtime, &button), is_there, "{screen}");
         assert_eq!(press(&mut runtime, &button), Some(!is_there), "{screen}");
         assert!(start_is_open(&runtime, &button), "{screen}");
+    }
+}
+
+/// The walk takes the row of a question for right as it is only while the question's field has the
+/// keyboard. From anywhere else a press brings it there, and another one leaves it there.
+#[test]
+fn the_row_of_a_question_brings_the_keyboard_to_its_answer() {
+    for (screen, tab, field) in [
+        ("question", false, "/pill-answer/"),
+        ("question-files-side", false, "/side-field-aside/"),
+        ("question-files-side", true, "/side-field-aside/"),
+    ] {
+        let mut runtime = Screens { screen }.open();
+        let row = |runtime: &Runtime<App>| {
+            let mut all = controls(runtime).into_iter();
+            let row = all.find(|one| one.key.as_deref() == Some("question-waits"));
+            row.expect("the row")
+        };
+        let is_there = |runtime: &Runtime<App>| {
+            let at = focused(runtime);
+            assert!(
+                at.as_deref().is_some_and(|at| at.contains(field)),
+                "{screen}, in a tab: {tab}: {at:?}"
+            );
+            assert!(answer_has_the_keyboard(runtime, &row(runtime)));
+        };
+        if tab {
+            runtime.click("to-tab");
+            settle(&mut runtime);
+            stand(&mut runtime);
+            is_there(&runtime);
+        }
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        let here = row(&runtime);
+        assert!(!answer_has_the_keyboard(&runtime, &here), "{screen}");
+        assert_eq!(press(&mut runtime, &here), Some(true), "{screen}: {tab}");
+        is_there(&runtime);
+        stand(&mut runtime);
+        let here = row(&runtime);
+        assert_eq!(press(&mut runtime, &here), Some(false), "{screen}: {tab}");
+        is_there(&runtime);
     }
 }
 

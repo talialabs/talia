@@ -299,6 +299,23 @@ fn the_row_of_a_question_in_a_side_chat_leads_to_its_field() {
         assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
         enter_text(&mut runtime, "Rain");
         assert_eq!(typed(&runtime), "Rain");
+
+        // As a tab the chat has the keyboard in its field from the start, and the row leads there, too.
+        runtime.frame(1.0);
+        runtime.click("to-tab");
+        settle(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some(FIELD));
+        for elsewhere in [false, true] {
+            if elsewhere {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+                assert_eq!(held(&runtime), None);
+            }
+            press_its_row(&mut runtime);
+            assert_eq!(held(&runtime).as_deref(), Some(FIELD), "{elsewhere}");
+        }
+        enter_text(&mut runtime, "y");
+        assert_eq!(typed(&runtime), "Rainy");
     }
 }
 
