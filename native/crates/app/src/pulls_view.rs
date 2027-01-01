@@ -449,7 +449,7 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         let row = pane_view::way_back(main, key);
         // On a side with too little room it would lie over the rows it belongs to.
         let (side, align) = beside_or_below(&row, LIST_WIDTH, Placement::LeftStart, 6.0).split();
-        shown.push(list(look, "pull-submenu", label, rows).anchored(
+        shown.push(list(look, "pull-submenu", label, rows).anchored_fit(
             pane_view::way_back(main, key),
             side,
             align,
@@ -482,7 +482,8 @@ fn values(
     lines.collect()
 }
 
-fn pick_search(look: &Look, main: &Main, words: &str) -> El {
+/// `first`: the key of the line below it.
+fn pick_search(look: &Look, main: &Main, words: &str, first: Option<String>) -> El {
     let input = TextInput::new(&main.pulls.pick_search)
         .label(words)
         .placeholder(words)
@@ -492,7 +493,9 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .on_edit(pick_field)
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| closes(app, event))
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            closes(app, event) || pane_view::down_to(app, event, tx, first.as_deref())
+        })
         .build(&look.kit)
         .key("pull-pick-search")
         .radius(7.0);
@@ -507,7 +510,12 @@ fn authors(look: &Look, main: &Main) -> Vec<El> {
     let (offered, _) = main.pulls.offered();
     let held = main.pulls.shown_filters().author;
     let needle = needle(main);
-    let mut rows = vec![pick_search(look, main, "Search authors")];
+    let mut rows = vec![pick_search(
+        look,
+        main,
+        "Search authors",
+        Some("pull-author-anyone".to_owned()),
+    )];
     rows.push(
         entry(
             look,
@@ -547,10 +555,11 @@ fn labels(look: &Look, main: &Main) -> Vec<El> {
         }
     }
     let needle = needle(main);
-    let mut rows = vec![pick_search(look, main, "Search labels")];
-    let matching = offered
-        .iter()
-        .filter(|name| name.to_lowercase().contains(&needle));
+    let mut matching = { offered.iter() }
+        .filter(|name| name.to_lowercase().contains(&needle))
+        .peekable();
+    let first = matching.peek().map(|name| format!("pull-label:{name}"));
+    let mut rows = vec![pick_search(look, main, "Search labels", first)];
     for name in matching {
         let on = held.iter().any(|one| one.eq_ignore_ascii_case(name));
         let picked = name.clone();

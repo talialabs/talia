@@ -140,6 +140,17 @@ pub(crate) fn focus_when_shown(main: &Main, tx: &mut Tx, key: &str, ring: bool) 
     }
 }
 
+/// The down arrow in the search field of a list goes to its first line, of this key. The field
+/// keeps the other arrows, and Tab leaves the list.
+pub(crate) fn down_to(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: Option<&str>) -> bool {
+    let down = event.key == Key::Down && event.mods == rune::Mods::default();
+    let (true, Some(first), Some(main)) = (down, first, app.main_mut()) else {
+        return false;
+    };
+    focus_when_shown(main, tx, first, true);
+    true
+}
+
 thread_local! {
     /// The text that is asked for now was looked up by its pane.
     static ROUTED: Cell<bool> = const { Cell::new(false) };

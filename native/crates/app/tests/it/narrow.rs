@@ -1521,3 +1521,120 @@ fn a_list_of_the_filters_leaves_its_line_in_sight() {
         assert!(list[0] >= 0.0 && list[0] + list[2] <= 400.0, "{list:?}");
     }
 }
+
+/// A list that is longer than the window scrolls inside it, and the keys reach its last line.
+#[test]
+fn a_long_list_of_the_filters_ends_inside_a_low_window() {
+    // Of pull requests ten labels are kept at most, of issues twenty.
+    for (scene, list, last) in [
+        (
+            "pulls-filter-labels",
+            "/pull-submenu",
+            "/pull-label:sign 09",
+        ),
+        ("issues-filter-labels", "/issue-submenu", "/label:sign 19"),
+    ] {
+        let mut runtime = crate::scene_in(scene, (400.0, 600.0), || scenes::NOW);
+        let main = runtime.state.main_mut().expect("the main screen");
+        // The list has what is picked too.
+        for at in 0..20 {
+            let label = format!("sign {at:02}");
+            match scene {
+                "pulls-filter-labels" => main.toggle_pull_label(&label),
+                _ => main.toggle_issue_label(&label),
+            }
+        }
+        settle(&mut runtime);
+        let of = |runtime: &Runtime<App>, end: &str| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.path.ends_with(end));
+            found.unwrap_or_else(|| panic!("no {end}")).rect
+        };
+        let shown = of(&runtime, list);
+        assert!(shown[1] >= 0.0 && shown[1] + shown[3] <= 600.0, "{shown:?}");
+        let below = of(&runtime, last);
+        assert!(!holds(shown, below), "{scene}: the list is not too long");
+        let focused = |runtime: &Runtime<App>| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.focused);
+            found.map(|one| one.path.clone()).unwrap_or_default()
+        };
+        // From the search field on.
+        let mut passed = Vec::new();
+        for _ in 0..30 {
+            passed.push(focused(&runtime));
+            if !focused(&runtime).ends_with(last) {
+                runtime.key(KeyEvent::from(Key::Down));
+                settle(&mut runtime);
+            }
+        }
+        let at = focused(&runtime);
+        assert!(
+            at.ends_with(last),
+            "{scene}: the keyboard was at {passed:#?}"
+        );
+        let line = of(&runtime, last);
+        assert!(holds(of(&runtime, list), line), "{scene}: {line:?}");
+    }
+}
+
+/// The list lies over the lines below its own: a second press on that line puts it away.
+#[test]
+fn a_second_press_on_a_line_of_the_filters_puts_its_list_away() {
+    for (scene, line, list) in [
+        ("pulls-filter-labels", "pulls-labels", "pull-submenu"),
+        ("issues-filter-labels", "filter-labels", "issue-submenu"),
+    ] {
+        let mut runtime = crate::scene_in(scene, (400.0, 860.0), || scenes::NOW);
+        for open in [false, true, false] {
+            runtime.click(line);
+            settle(&mut runtime);
+            assert_eq!(runtime.find(list).is_some(), open, "{scene}");
+        }
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused).expect("the keyboard");
+        assert!(focused.path.ends_with(line), "{scene}: {}", focused.path);
+    }
+}
+
+/// The keyboard gets from the search field of every such list to its lines, and a letter typed
+/// before narrows them.
+#[test]
+fn the_down_arrow_goes_from_the_search_of_a_list_to_its_first_line() {
+    for (scene, field, typed, first) in [
+        (
+            "pulls-filter-labels",
+            "pull-pick-search",
+            "",
+            "pull-label:bug",
+        ),
+        (
+            "pulls-filter-labels",
+            "pull-pick-search",
+            "lam",
+            "pull-label:lamp",
+        ),
+        ("issues-filter-labels", "issue-pick-search", "", "label:bug"),
+        (
+            "issues-filter-labels",
+            "issue-pick-search",
+            "lam",
+            "label:lamp",
+        ),
+        ("issue-labels", "issue-pick-search", "", "label:bug"),
+    ] {
+        let mut runtime = crate::scene_in(scene, (1200.0, 860.0), || scenes::NOW);
+        runtime.click(field);
+        settle(&mut runtime);
+        for letter in typed.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(Key::Down));
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused);
+        let at = focused.map(|one| one.path.as_str()).unwrap_or_default();
+        assert!(at.ends_with(&format!("/{first}")), "{scene}: {at}");
+    }
+}

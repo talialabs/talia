@@ -69,9 +69,9 @@ pub fn beside_or_below(anchor_key: &str, wide: f32, placement: Placement, gap: f
         return placement;
     }
     // Not known in the frame that draws both at once; it is drawn again when it is.
-    let (Some([x, _, w, _]), Some(window)) =
-        (rune::memo::window_layout(anchor_key), rune::memo::window_width())
-    else {
+    // Only across: a menu that scrolls moves its rows up and down with every frame.
+    let across = rune::memo::window_layout_with(anchor_key, |rect| [rect[0], rect[2]]);
+    let (Some([x, w]), Some(window)) = (across, rune::memo::window_width()) else {
         return placement;
     };
     let needed = wide + gap + MARGIN;
