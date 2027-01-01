@@ -119,7 +119,9 @@ pub(super) fn read(repository: Repository) -> Result<Value, TrackerError> {
     Ok(json!({ "templates": templates, "blankIssuesEnabled": blank }))
 }
 
-/// The one document of a YAML file; `Null` for an empty one.
+/// The one document of a YAML file; `Null` for an empty one. One that nests or
+/// repeats without end counts as unreadable: a form is left out then, and a
+/// `config.yml` fails the whole list, as upstream does with a broken one.
 fn document(text: &str) -> Option<Yaml> {
     if !talia_yaml::is_bounded(text) {
         return None;

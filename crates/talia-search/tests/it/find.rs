@@ -159,7 +159,12 @@ async fn a_thread_with_a_deeply_nested_message_is_searched() -> Result<()> {
                  '$.messageId', 'reply:deep', '$.text',
                  replace(hex(zeroblob(50000)), '0', '> ') || 'buried *words*')
              FROM orchestration_v2_projection_turn_items
-             WHERE type = 'assistant_message' AND thread_id = 'thread:auth' LIMIT 1;",
+             WHERE type = 'assistant_message' AND thread_id = 'thread:auth' LIMIT 1;
+             INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+               stream_version, event_type, occurred_at, actor_kind, payload_json,
+               metadata_json, application_event_version)
+             VALUES ('event:deep', 'thread', 'thread:auth', 1000, 'turn-item.updated',
+               '2026-09-28T00:00:00.000Z', 'server', '{}', '{}', 2);",
         )
         .await?;
     let deep = json!({ "threadId": "thread:auth", "query": "buried words", "skills": [] });

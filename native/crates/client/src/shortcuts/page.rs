@@ -442,6 +442,13 @@ pub fn words(node: Option<&When>) -> String {
 /// How deep a condition may be (`MAX_WHEN_EXPRESSION_DEPTH`).
 const DEEPEST: usize = 64;
 
+/// How long one may be, which every server checks (`MAX_KEYBINDING_WHEN_LENGTH`).
+const LONGEST: usize = 256;
+
+/// What is said under one that is longer. A chain of many thousand conditions is a tree as deep,
+/// which nothing here could go through.
+pub const LONG_WHEN: &str = "A condition has at most 256 characters.";
+
 /// What is said under a condition that cannot be read.
 pub const BAD_WHEN: &str = "Use variables with !, &&, ||, and parentheses.";
 
@@ -548,11 +555,14 @@ impl Parser {
 /// A typed condition (`parseWhenExpressionDraft`): none for an empty one.
 ///
 /// # Errors
-/// [`BAD_WHEN`] for one that cannot be read.
+/// [`BAD_WHEN`] for one that cannot be read, [`LONG_WHEN`] for one that is too long to be kept.
 pub fn parse_when(text: &str) -> Result<Option<When>, &'static str> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
+    }
+    if text.encode_utf16().count() > LONGEST {
+        return Err(LONG_WHEN);
     }
     let parsed = tokens(text).and_then(|tokens| {
         let mut parser = Parser { tokens, at: 0 };
@@ -1273,6 +1283,15 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{:#?}", &wrong[..wrong.len().min(12)]);
+    }
+
+    #[test]
+    fn a_condition_that_is_too_long_to_be_kept_is_refused() {
+        // 256 characters, and 261.
+        let chain = |count: usize| vec!["a"; count].join(" && ");
+        assert!(parse_when(&chain(52)).is_ok_and(|node| node.is_some()));
+        assert_eq!(parse_when(&chain(53)), Err(LONG_WHEN));
+        assert_eq!(parse_when(&chain(100_000)), Err(LONG_WHEN));
     }
 
     fn recorded_of(stroke: Stroke, mac: bool) -> Option<String> {

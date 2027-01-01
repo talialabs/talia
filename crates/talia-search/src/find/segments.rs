@@ -66,7 +66,7 @@ const MEDIA: [&str; 16] = [
 
 /// How deep the elements of a message may nest. The tree is built and walked by
 /// functions that call themselves, and one that outgrows its thread's stack
-/// ends the whole server. The app's Markdown stops at the same depth.
+/// ends the whole server.
 const LEVELS: usize = 128;
 
 static DISQUALIFIER: LazyLock<Regex> = LazyLock::new(|| {
@@ -735,7 +735,9 @@ impl Walk<'_> {
 }
 
 /// The events without the elements below [`LEVELS`]: their text stays, and a
-/// block still parts it from the text before and after.
+/// block still parts it from the text before and after. A list item ends its
+/// text with a line ending where a block follows, but not where one ends, so the
+/// two ends of a block are not left as the same event.
 fn bounded<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
     let mut depth = 0_usize;
     let mut kept = Vec::new();
@@ -743,24 +745,25 @@ fn bounded<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
         let left_out = match &event {
             Event::Start(tag) => {
                 depth += 1;
-                (depth > LEVELS).then(|| tag.to_end())
+                (depth > LEVELS).then(|| (tag.to_end(), Event::Rule))
             }
             Event::End(tag) => {
                 depth = depth.saturating_sub(1);
-                (depth >= LEVELS).then_some(*tag)
+                (depth >= LEVELS).then_some((*tag, Event::HardBreak))
             }
             _ => None,
         };
         match left_out {
             None => kept.push(event),
-            Some(
+            Some((
                 TagEnd::Emphasis
                 | TagEnd::Strong
                 | TagEnd::Strikethrough
                 | TagEnd::Link
                 | TagEnd::Image,
-            ) => {}
-            Some(_) => kept.push(Event::Rule),
+                _,
+            )) => {}
+            Some((_, edge)) => kept.push(edge),
         }
     }
     kept
@@ -955,7 +958,8 @@ mod tests {
                     // The words of a picture are not shown, however deep.
                     let words = found.concat().contains("deep words");
                     assert_eq!(words, open != "![", "{levels} {open}");
-                    // What is only a block around the text changes nothing.
+                    // What is only a block around the text changes nothing, as
+                    // upstream has it for as many levels as it can read.
                     if close.is_empty() {
                         assert_eq!(found, nested(1), "{levels} {open}");
                     }

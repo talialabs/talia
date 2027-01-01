@@ -5,9 +5,19 @@ use talia_native_client::thread::Kind;
 
 use super::*;
 
-const FORMS: [(&str, &str); 4] = [("> ", ""), ("- ", ""), ("> - ", ""), ("*a ", " a*")];
+/// What opens a level, what closes it, how many levels are drawn, and a text that is then seen.
+/// What nobody can see costs little stack for a level, so it needs more of them to outgrow it.
+const FORMS: [(&str, &str, usize, &str); 6] = [
+    ("> ", "", 2_000, "After"),
+    ("- ", "", 2_000, "After"),
+    ("> - ", "", 2_000, "After"),
+    ("*a ", " a*", 2_000, "After"),
+    // A part that nobody opened holds the rest of the answer.
+    ("<details>\n", "", 20_000, "Before"),
+    ("<details open>\n\n", "", 2_000, "After"),
+];
 
-fn nested((open, close): (&str, &str), levels: usize) -> String {
+fn nested(open: &str, close: &str, levels: usize) -> String {
     let (open, close) = (open.repeat(levels), close.repeat(levels));
     format!("Before\n\n{open}deep words{close}\n\nAfter")
 }
@@ -17,23 +27,33 @@ fn nested((open, close): (&str, &str), levels: usize) -> String {
 fn markdown_nested_without_end_is_parsed() {
     let parsing = std::thread::Builder::new().stack_size(2 << 20);
     let parsing = parsing.spawn(|| {
-        for form in FORMS {
-            let blocks = parse(&nested(form, 100_000));
+        for (open, close, ..) in FORMS {
+            let blocks = parse(&nested(open, close, 100_000));
             let ends = [blocks.first(), blocks.last()];
             assert!(ends.iter().all(|one| matches!(one, Some(Block::Para(_)))));
-            assert!(blocks.len() > 2);
+            assert!(blocks.len() >= 2);
         }
     });
     parsing.expect("started").join().expect("no overflow");
 }
 
-/// Drawing is the main thread's, which has 8 MiB. Far fewer levels than above, but far more than
-/// are drawn inside each other: the rest is text, and 100,000 of it are only slow to lay out.
+/// Drawing is the main thread's, which has 8 MiB. Fewer levels than above, but far more than are
+/// drawn inside each other: the rest is text, and 100,000 of it are only slow to lay out.
 #[test]
 fn an_answer_nested_without_end_is_drawn() {
     let drawing = std::thread::Builder::new().stack_size(8 << 20);
     let drawing = drawing.spawn(|| {
-        for form in FORMS {
+        let mut answers = FORMS
+            .map(|(open, close, levels, seen)| (nested(open, close, levels), seen))
+            .to_vec();
+        // The one inside the other, each deeper than it is drawn.
+        let quotes = nested("> ", "", 2_000);
+        answers.push((
+            format!("{}{quotes}", "<details open>\n\n".repeat(40)),
+            "After",
+        ));
+        for (written, seen) in answers {
+            let start = written.chars().take(20).collect::<String>();
             let mut runtime = scene("links-math");
             let main = runtime.state.main_mut().expect("the main screen");
             let mut view = main.view.clone();
@@ -43,14 +63,14 @@ fn an_answer_nested_without_end_is_drawn() {
             let Kind::Assistant { text, .. } = &mut answer.kind else {
                 panic!("the last row is the answer");
             };
-            *text = nested(form, 2_000);
+            *text = written;
             thread.items = items.into();
             view.thread = Some(thread.into());
             main.show_at_once(view);
             settle(&mut runtime);
             let words = runtime.elements().into_iter().filter_map(|one| one.text);
             let words: Vec<String> = words.map(|one| one.to_string()).collect();
-            assert!(words.iter().any(|one| one == "After"), "{form:?}");
+            assert!(words.iter().any(|one| one == seen), "{start:?}");
         }
     });
     drawing.expect("started").join().expect("no overflow");

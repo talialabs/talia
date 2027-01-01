@@ -13,15 +13,15 @@ use crate::tables::{self, Part};
 /// The texts of an answer, each a slice of it, in order.
 pub fn texts(words: &str) -> Vec<&str> {
     let mut all = Vec::new();
-    collect(words, &mut all);
+    collect(words, 0, &mut all);
     all
 }
 
-fn collect<'a>(words: &'a str, all: &mut Vec<&'a str>) {
-    for piece in pieces(words) {
+fn collect<'a>(words: &'a str, level: usize, all: &mut Vec<&'a str>) {
+    for piece in pieces(words, level) {
         match piece {
             Piece::Words(words) => all.extend(tables::parts(words).iter().map(|part| part.words)),
-            Piece::Details { body, .. } => collect(body, all),
+            Piece::Details { body, .. } => collect(body, level + 1, all),
         }
     }
 }
@@ -37,19 +37,20 @@ pub struct Folds<'a> {
 
 /// The answer's texts, drawn by `text`, inside its collapsible parts.
 pub fn parts(words: &str, folds: &Folds, text: &impl Fn(usize, &Part) -> El) -> Vec<El> {
-    walk(words, folds, text, &mut (0, 0), true)
+    walk((words, 0), folds, text, &mut (0, 0), true)
 }
 
-/// `count` numbers the texts and the parts that went before.
+/// `level` is how many parts the words are in; `count` numbers the texts and the parts that went
+/// before.
 fn walk(
-    words: &str,
+    (words, level): (&str, usize),
     folds: &Folds,
     draw: &impl Fn(usize, &Part) -> El,
     count: &mut (usize, usize),
     shown: bool,
 ) -> Vec<El> {
     let mut drawn = Vec::new();
-    for piece in pieces(words) {
+    for piece in pieces(words, level) {
         match piece {
             Piece::Words(words) => {
                 for part in tables::parts(words) {
@@ -68,7 +69,7 @@ fn walk(
                 count.1 += 1;
                 let bit = 1 << (number % 64);
                 let open = folds.all || open != (folds.toggled & bit != 0);
-                let body = walk(body, folds, draw, count, shown && open);
+                let body = walk((body, level + 1), folds, draw, count, shown && open);
                 if shown {
                     drawn.push(one(folds, number, bit, open, summary, body));
                 }

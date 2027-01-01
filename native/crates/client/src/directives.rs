@@ -3,6 +3,7 @@
 //! follow-up is its label. One in code or in a link, or one that says too little, stays as written.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::ops::Range;
 
 use crate::code_path;
@@ -29,79 +30,160 @@ fn written(words: &str, drawn: bool) -> Cow<'_, str> {
     if !has(CITATION) && !has(FOLLOW_UP) {
         return Cow::Borrowed(words);
     }
-    let code = code(words);
     let mut written = String::with_capacity(words.len());
-    render(words, 0..words.len(), &code, (drawn, LEVELS), &mut written);
+    let text = Text {
+        words,
+        code: code(words),
+        closed: closed(words),
+        drawn,
+    };
+    text.render(0..words.len(), LEVELS, &mut written);
     Cow::Owned(written)
 }
 
-fn render(
-    words: &str,
-    range: Range<usize>,
-    code: &[Range<usize>],
-    (drawn, levels): (bool, usize),
-    written: &mut String,
-) {
-    let (mut from, mut at) = (range.start, range.start);
-    while at < range.end {
-        if let Some(block) = code.iter().find(|block| block.contains(&at)) {
-            at = block.end;
-            continue;
-        }
-        let rest = &words[at..range.end];
-        let Some(next) = rest.chars().next() else {
-            break;
-        };
-        match next {
-            '\\' => at += 1 + rest[1..].chars().next().map_or(0, char::len_utf8),
-            // Nothing in a link's text or address is one.
-            '[' => at += link(rest).unwrap_or(1),
-            ':' => match directive(rest) {
-                Some(found) if !(split_by_a_table(words, at, &rest[..found.len])) => {
-                    let colons = found.colons;
-                    let said = found.said(&words[..at], drawn);
-                    match said {
-                        Some(Said::Link(markdown)) => {
-                            written.push_str(&words[from..at]);
-                            written.push_str(&markdown);
-                            from = at + found.len;
+/// A text, and what is known of it before it is read. A label's words are read as a part of it, so
+/// that nothing is gone through again for each of its brackets.
+struct Text<'a> {
+    words: &'a str,
+    /// Where the code is, in order.
+    code: Vec<Range<usize>>,
+    /// For each `[` and `(` that is closed, by its place, the place behind its other half.
+    closed: HashMap<usize, usize>,
+    drawn: bool,
+}
+
+impl Text<'_> {
+    /// `levels`: how many labels inside each other are still read.
+    fn render(&self, range: Range<usize>, levels: usize, written: &mut String) {
+        let words = self.words;
+        let (mut from, mut at) = (range.start, range.start);
+        while at < range.end {
+            let block = self.code.partition_point(|block| block.end <= at);
+            if let Some(block) = self.code.get(block).filter(|block| block.contains(&at)) {
+                at = block.end;
+                continue;
+            }
+            let rest = &words[at..range.end];
+            let Some(next) = rest.chars().next() else {
+                break;
+            };
+            match next {
+                '\\' => at += 1 + rest[1..].chars().next().map_or(0, char::len_utf8),
+                // Nothing in a link's text or address is one.
+                '[' => at = self.link(at, range.end).unwrap_or(at + 1),
+                ':' => match self.directive(at, range.end) {
+                    Some(found) if !split_by_a_table(words, at, &rest[..found.len]) => {
+                        let said = found.said(&words[..at], self.drawn);
+                        if said.is_none() {
+                            at += found.colons;
+                            continue;
                         }
-                        Some(Said::Label(label)) => {
-                            written.push_str(&words[from..at]);
-                            let start = at + label.start;
-                            let label = start..at + label.end;
-                            match levels.checked_sub(1) {
-                                Some(left) => render(words, label, code, (drawn, left), written),
-                                None => written.push_str(&words[label]),
+                        written.push_str(&words[from..at]);
+                        match said {
+                            Some(Said::Label(label)) if levels > 0 => {
+                                self.render(label, levels - 1, written);
                             }
-                            from = at + found.len;
+                            Some(Said::Label(label)) => written.push_str(&words[label]),
+                            Some(Said::Link(markdown)) => written.push_str(&markdown),
+                            None => {}
                         }
-                        None => {}
+                        at += found.len;
+                        from = at;
                     }
-                    at += if from == at + found.len {
-                        found.len
-                    } else {
-                        colons
-                    };
-                }
-                _ => at += rest.len() - rest.trim_start_matches(':').len(),
-            },
-            _ => at += next.len_utf8(),
+                    _ => at += rest.len() - rest.trim_start_matches(':').len(),
+                },
+                _ => at += next.len_utf8(),
+            }
+        }
+        written.push_str(&words[from.min(range.end)..range.end]);
+    }
+
+    /// Behind the bracket that closes the `open` at this place.
+    fn closing(&self, at: usize, open: char, end: usize) -> Option<usize> {
+        let close = *self.closed.get(&at)?;
+        (close <= end && self.words[at..].starts_with(open)).then_some(close)
+    }
+
+    /// Behind the `[text](address)` at this place.
+    fn link(&self, at: usize, end: usize) -> Option<usize> {
+        let label = self.closing(at, '[', end)?;
+        self.closing(label, '(', end)
+    }
+
+    /// The directive at this place.
+    fn directive(&self, at: usize, end: usize) -> Option<Directive> {
+        let rest = &self.words[at..end];
+        let after = rest.trim_start_matches(':');
+        let colons = rest.len() - after.len();
+        let (citation, after) = match after.strip_prefix(CITATION) {
+            Some(after) => (true, after),
+            None => (false, after.strip_prefix(FOLLOW_UP)?),
+        };
+        let goes_on = |next: char| next.is_alphanumeric() || matches!(next, '-' | '_');
+        if colons > 2 || after.starts_with(goes_on) {
+            return None;
+        }
+        let mut len = rest.len() - after.len();
+        let mut label = None;
+        if let Some(close) = self.closing(at + len, '[', end) {
+            label = Some(at + len + 1..close - 1);
+            len = close - at;
+        }
+        let mut attributes = Vec::new();
+        if let Some((found, used)) = attributes_of(&rest[len..]) {
+            attributes = found;
+            len += used;
+        }
+        let named = { label.clone() }.is_some_and(|label| !self.words[label].trim().is_empty());
+        Some(Directive {
+            colons,
+            citation,
+            label,
+            attributes,
+            len,
+            named,
+        })
+    }
+}
+
+/// See [`Text::closed`]. A backslash takes the letter behind it out.
+fn closed(words: &str) -> HashMap<usize, usize> {
+    let mut closed = HashMap::new();
+    let (mut square, mut round) = (Vec::new(), Vec::new());
+    let mut letters = words.char_indices();
+    while let Some((at, letter)) = letters.next() {
+        match letter {
+            '\\' => {
+                letters.next();
+            }
+            '[' => square.push(at),
+            '(' => round.push(at),
+            ']' | ')' => {
+                let open = if letter == ']' {
+                    &mut square
+                } else {
+                    &mut round
+                };
+                closed.extend(open.pop().map(|open| (open, at + 1)));
+            }
+            _ => {}
         }
     }
-    written.push_str(&words[from.min(range.end)..range.end]);
+    closed
 }
 
 /// A cell ends at a `|`, so a directive with one in a table's row is two halves of nothing.
 fn split_by_a_table(words: &str, at: usize, directive: &str) -> bool {
-    let line = words[..at].rfind('\n').map_or(0, |end| end + 1);
-    directive.contains('|') && words[line..].trim_start().starts_with('|')
+    directive.contains('|') && {
+        let line = words[..at].rfind('\n').map_or(0, |end| end + 1);
+        words[line..].trim_start().starts_with('|')
+    }
 }
 
 struct Directive {
     colons: usize,
     citation: bool,
-    /// Where the label's words are, from the first colon.
+    /// Where the label's words are.
     label: Option<Range<usize>>,
     attributes: Vec<(String, String)>,
     len: usize,
@@ -123,8 +205,11 @@ impl Directive {
     /// `before`: the text up to it.
     fn said(&self, before: &str, drawn: bool) -> Option<Said> {
         // Two colons make a block of its own, so it begins its line.
-        let line = before.rfind('\n').map_or(before, |end| &before[end + 1..]);
-        if self.colons == 2 && !line.trim_start_matches([' ', '>']).is_empty() {
+        let begins_line = || {
+            let line = before.rfind('\n').map_or(before, |end| &before[end + 1..]);
+            line.trim_start_matches([' ', '>']).is_empty()
+        };
+        if self.colons == 2 && !begins_line() {
             return None;
         }
         if !self.citation {
@@ -143,71 +228,12 @@ impl Directive {
     }
 }
 
-/// The directive the text begins with.
-fn directive(rest: &str) -> Option<Directive> {
-    let after = rest.trim_start_matches(':');
-    let colons = rest.len() - after.len();
-    let (citation, after) = match after.strip_prefix(CITATION) {
-        Some(after) => (true, after),
-        None => (false, after.strip_prefix(FOLLOW_UP)?),
-    };
-    let goes_on = |next: char| next.is_alphanumeric() || matches!(next, '-' | '_');
-    if colons > 2 || after.starts_with(goes_on) {
-        return None;
-    }
-    let mut len = rest.len() - after.len();
-    let mut label = None;
-    let mut named = false;
-    if let Some(end) = closing(&rest[len..], '[', ']') {
-        named = !rest[len + 1..len + end - 1].trim().is_empty();
-        label = Some(len + 1..len + end - 1);
-        len += end;
-    }
-    let mut attributes = Vec::new();
-    if let Some((found, used)) = attributes_of(&rest[len..]) {
-        attributes = found;
-        len += used;
-    }
-    Some(Directive {
-        colons,
-        citation,
-        label,
-        attributes,
-        len,
-        named,
-    })
-}
-
-/// The bytes up to the bracket that closes the one the text begins with.
-fn closing(text: &str, open: char, close: char) -> Option<usize> {
-    if !text.starts_with(open) {
-        return None;
-    }
-    let (mut depth, mut escaped) = (0_usize, false);
-    for (at, next) in text.char_indices() {
-        if escaped {
-            escaped = false;
-        } else if next == '\\' {
-            escaped = true;
-        } else if next == open {
-            depth += 1;
-        } else if next == close {
-            depth -= 1;
-            if depth == 0 {
-                return Some(at + 1);
-            }
-        }
-    }
-    None
-}
-
-/// The bytes of a `[text](address)` the text begins with.
-fn link(text: &str) -> Option<usize> {
-    let label = closing(text, '[', ']')?;
-    Some(label + closing(&text[label..], '(', ')')?)
-}
-
 type Attributes = Vec<(String, String)>;
+
+/// The most attributes that are read, and the most letters of a name: far more than any has. A list
+/// that is never closed would be gone through for each directive before its end.
+const ATTRIBUTES: usize = 64;
+const NAME: usize = 256;
 
 /// `{name="value" …}` and the bytes it takes.
 fn attributes_of(text: &str) -> Option<(Attributes, usize)> {
@@ -218,10 +244,10 @@ fn attributes_of(text: &str) -> Option<(Attributes, usize)> {
         if let Some(after) = rest.strip_prefix('}') {
             return Some((found, text.len() - after.len()));
         }
-        let end =
-            rest.find(|next: char| next.is_whitespace() || matches!(next, '=' | '}' | '"'))?;
+        let ends = |next: char| next.is_whitespace() || matches!(next, '=' | '}' | '"');
+        let (end, _) = { rest.char_indices().take(NAME) }.find(|(_, next)| ends(*next))?;
         let (name, after) = rest.split_at(end);
-        if name.is_empty() {
+        if name.is_empty() || found.len() >= ATTRIBUTES {
             return None;
         }
         let Some(value) = after.trim_start().strip_prefix('=') else {
@@ -495,6 +521,26 @@ mod tests {
         }
     }
 
+    /// Each of these took from two to twelve seconds when every bracket looked for its other half.
+    /// With the time growing by the square, this many would take minutes.
+    #[test]
+    fn what_is_never_closed_is_gone_through_once() {
+        let one = ":codex-followup[a]{prompt=\"x\"}";
+        let forms = [
+            (String::new(), ":codex-followup["),
+            (String::new(), ":codex-followup{a "),
+            (String::new(), ":codex-followup{a"),
+            (one.to_owned(), "["),
+            (one.to_owned(), "`b` "),
+        ];
+        for (before, open) in forms {
+            let rest = open.repeat(1_000_000 / open.len());
+            let shown = super::shown(&format!("{before}{rest}")).into_owned();
+            let label = if before.is_empty() { "" } else { "a" };
+            assert!(shown == format!("{label}{rest}"), "{open}");
+        }
+    }
+
     /// On as much stack as the smallest thread has.
     #[test]
     fn labels_inside_each_other_without_end_are_written_out() {
@@ -510,8 +556,8 @@ mod tests {
         let reading = reading.spawn(move || {
             assert_eq!(super::shown(&nested(super::LEVELS)), "before deep after");
             // Of the rest only the levels that were read are gone.
-            let rest = 20_000 - super::LEVELS - 1;
-            assert!(super::shown(&nested(20_000)) == nested(rest));
+            let rest = 100_000 - super::LEVELS - 1;
+            assert!(super::shown(&nested(100_000)) == nested(rest));
         });
         reading.expect("started").join().expect("no overflow");
     }
