@@ -22,7 +22,11 @@ fn labelled(runtime: &Runtime<App>, label: &str) -> (ElementInfo, Vec<ElementInf
 fn a_turn_a_diff_and_a_pull_request_say_their_lines_alike() {
     for (name, label, words) in [
         ("tools", "9 additions, 4 deletions", ["+9", "−4"]),
-        ("pulls-long", "118 additions, 30 deletions", ["+118", "−30"]),
+        (
+            "pulls-ready",
+            "118 additions, 30 deletions",
+            ["+118", "−30"],
+        ),
     ] {
         let (_, under) = labelled(&scene(name), label);
         let said: Vec<_> = under.iter().filter(|one| one.text.is_some()).collect();
