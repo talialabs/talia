@@ -2263,7 +2263,9 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search; the rows have no file icons.
+  web app's list to search (`parts::searched`), which floats by its button and
+  hangs on that of its own pane. Different: the keyboard goes back to the message
+  after a choice and after Escape.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
@@ -3418,9 +3420,6 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Two questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is switched off
-and before a route is removed.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -4042,6 +4041,11 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
   of this computer, on the pairing screen too. A request the command stopped waiting for is
   not begun.
+- On Linux a read of a socket that has a time limit can end with `Interrupted` when one of the app's processes ends,
+  and the system does not begin it again by itself. That is so without a handler for `SIGCHLD` too (seen, about one
+  run of the tests in twelve beside many processes). It goes on reading then. A Mac begins it again by itself (by
+  Apple's source, not tried). And a process that is being started holds a copy of every open file and socket until it
+  has begun: unlock a lock by hand, closing it is not enough.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
@@ -4756,6 +4760,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
   with more it wants a picture for each before it gives the first.
+- The system's decoder is loaded while the first part of the file is on its way (`gets_ready` in `rune-media-av`, by the file's
+  ending), on a thread of its own: the first time after a start that takes longer than to decode the picture. Not with the start, and
+  not for a thread without a video, as it takes about 35 MB. Not on a Mac, where the system decodes in a process of its own.
 - GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
   process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
   stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.

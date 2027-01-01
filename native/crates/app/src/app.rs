@@ -2048,6 +2048,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
     changed |= app.drop_unseen_switch();
+    changed |= app.drop_unseen_way();
     changed |=
         app.each_on_window(|app| { app.main_mut() }.is_some_and(Main::drop_unseen_questions));
     changed |= app.next_change().is_some_and(|due| due <= now);

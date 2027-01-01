@@ -59,7 +59,7 @@ use self::pipeline::WorkerHandle;
 #[cfg(target_os = "linux")]
 use self::still::StillDecoder;
 #[cfg(target_os = "linux")]
-pub use self::still::{FirstPicture, first_picture, has_players}; // talia: for a video nobody has started
+pub use self::still::{FirstPicture, first_picture, gets_ready, has_players}; // talia: for a video nobody has started
 #[cfg(target_os = "linux")]
 use self::state::{
     DecodedFrame, LinuxMediaHost, next_due, run_linux_turn, validate_source_syntax,

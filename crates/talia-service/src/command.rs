@@ -8,6 +8,7 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::manager::Manager;
@@ -523,13 +524,18 @@ pub(crate) fn in_use(user: &User) -> Refused {
 pub(crate) struct Lock {
     file: File,
     apps: PathBuf,
+    /// Somebody has it too, who keeps it when this one is done.
+    is_shared: AtomicBool,
 }
 
 const LOCK: &str = ".lock";
 
 /// Takes it, or refuses.
 pub(crate) fn lock(around: &Around) -> Result<Lock, Refused> {
-    let apps = around.home.join(APPS);
+    lock_in(around.home.join(APPS))
+}
+
+fn lock_in(apps: PathBuf) -> Result<Lock, Refused> {
     let path = apps.join(LOCK);
     let failed = |error: std::io::Error| {
         Refused(format!(
@@ -560,13 +566,18 @@ pub(crate) fn lock(around: &Around) -> Result<Lock, Refused> {
     if !is_there {
         return Err(busy());
     }
-    Ok(Lock { file, apps })
+    Ok(Lock {
+        file,
+        apps,
+        is_shared: AtomicBool::new(false),
+    })
 }
 
 impl Lock {
     /// For the standard input of `scripts/install --locked`, which then has it
     /// too, and keeps it when this program is killed.
     pub(crate) fn shared(&self) -> std::io::Result<Stdio> {
+        self.is_shared.store(true, Ordering::Relaxed);
         self.file.try_clone().map(Stdio::from)
     }
 }
@@ -582,6 +593,12 @@ impl Drop for Lock {
         {
             let _ = std::fs::remove_file(self.apps.join(LOCK));
             let _ = std::fs::remove_dir(&self.apps);
+        }
+        // By hand: a program that is started just now has a copy of the file for a
+        // moment, and with it the lock. The next one would be told that another
+        // update is at work.
+        if !*self.is_shared.get_mut() {
+            let _ = rustix::fs::flock(&self.file, rustix::fs::FlockOperation::Unlock);
         }
     }
 }
@@ -812,6 +829,38 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn only_who_shares_the_lock_keeps_it_when_it_is_let_go() {
+        let home = tempfile::tempdir().unwrap();
+        let apps = home.path().join(APPS);
+        // A version: else the lock's file goes with the lock.
+        std::fs::create_dir_all(apps.join("version")).unwrap();
+        let lock = || lock_in(apps.clone());
+
+        let held = lock().unwrap();
+        // As a program has it that is started meanwhile.
+        let copy = held.file.try_clone().unwrap();
+        assert!(lock().is_err());
+        drop(held);
+        let held = lock().unwrap();
+
+        // The installer may still be at work.
+        let installer = held.shared().unwrap();
+        drop(held);
+        assert!(lock().is_err());
+        // This one is let go by closing: a program that another test starts just now
+        // can have a copy for a moment.
+        drop(installer);
+        let begun = std::time::Instant::now();
+        while let Err(why) = lock() {
+            assert!(begun.elapsed() < Duration::from_secs(60), "{}", why.0);
+            std::thread::yield_now();
+        }
+        drop(copy);
+    }
+
     #[test]
     fn the_installer_knows_the_same_parts() {
         let installer = include_str!("../../../scripts/install");

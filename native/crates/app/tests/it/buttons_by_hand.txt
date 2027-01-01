@@ -313,4 +313,3 @@ workflows_view/opening.rs
 workflows_view/run.rs
   button 2
 writing_view.rs
-  button 1
