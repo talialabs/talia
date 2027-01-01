@@ -317,6 +317,9 @@ impl Saved {
     /// # Errors
     /// When the file cannot be written.
     pub fn change(store: &Store, with: impl FnOnce(&mut Self)) -> io::Result<()> {
+        // The app changes it on more than one thread, and each writes what it read.
+        static CHANGES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = { CHANGES.lock() }.unwrap_or_else(std::sync::PoisonError::into_inner);
         store.make_folder()?;
         let mut saved = Self::read(store);
         with(&mut saved);
