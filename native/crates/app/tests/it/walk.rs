@@ -47,12 +47,13 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// So do the lists over the field of a new thread, such as that of its refs.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 17] = [
+/// And so does every list with a search field of its own (`talia_native_parts::searched`), whose panel
+/// has a key that ends in [`A_LIST`].
+const OVER_THE_PAGE: [&str; 16] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
     "usage-segment-card-card",
-    "usage-segment-content",
     "pick-menu",
     "diff-menu",
     "issue-menu",
@@ -67,6 +68,8 @@ const OVER_THE_PAGE: [&str; 17] = [
     "draft-menu",
 ];
 
+const A_LIST: &str = "-content";
+
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
 /// round a card has left the row the card belongs to, which closes the card.
 fn under_what_came_up(all: &[ElementInfo], element: &ElementInfo) -> bool {
@@ -74,7 +77,10 @@ fn under_what_came_up(all: &[ElementInfo], element: &ElementInfo) -> bool {
     let (x, y) = (x + width / 2.0, y + height / 2.0);
     { all.iter() }
         .filter(|one| !one.exiting && !element.path.starts_with(&one.path))
-        .filter(|one| { one.key.as_deref() }.is_some_and(|key| OVER_THE_PAGE.contains(&key)))
+        .filter(|one| {
+            { one.key.as_deref() }
+                .is_some_and(|key| OVER_THE_PAGE.contains(&key) || key.ends_with(A_LIST))
+        })
         .any(|card| {
             let [left, top, width, height] = card.rect;
             x >= left && x < left + width && y >= top && y < top + height
@@ -792,6 +798,45 @@ fn files_are_attached_when_the_list_over_the_button_is_closed() {
     assert!(in_reach(&runtime).is_none(), "the list lies over it");
     runtime.key(rune::KeyEvent::from(rune::Key::Escape));
     settle(&mut runtime);
+    let here = in_reach(&runtime).expect("nothing lies over it");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
+/// The list of the languages lies over the buttons of the last answer. A press beside it closes it, and
+/// they are in reach.
+#[test]
+fn an_answer_is_copied_when_the_list_of_languages_over_its_button_is_closed() {
+    let mut runtime = Screens {
+        screen: "code-language",
+    }
+    .open();
+    let middle = |one: &ElementInfo| {
+        let [x, y, width, height] = one.rect;
+        (x + width / 2.0, y + height / 2.0)
+    };
+    let list = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| !one.exiting && one.key.as_deref().is_some_and(|key| key.ends_with(A_LIST)))
+    };
+    let [left, top, width, height] = list(&runtime).expect("the list is open").rect;
+    let under = { runtime.elements().into_iter() }.find(|one| {
+        let (x, y) = middle(one);
+        name(one) == "button \"Copy answer\""
+            && (left..left + width).contains(&x)
+            && (top..top + height).contains(&y)
+    });
+    let under = under.expect("the button lies under the list");
+    let in_reach = |runtime: &Runtime<App>| {
+        { controls(runtime).into_iter() }.find(|one| place(one) == place(&under))
+    };
+    assert!(in_reach(&runtime).is_none(), "the list lies over it");
+
+    let (_, y) = middle(&under);
+    runtime.pointer_move(left + width + 40.0, y);
+    runtime.pointer_down(left + width + 40.0, y);
+    runtime.pointer_up(left + width + 40.0, y);
+    settle(&mut runtime);
+    assert!(list(&runtime).is_none(), "a press beside it closes it");
     let here = in_reach(&runtime).expect("nothing lies over it");
     assert_eq!(press(&mut runtime, &here), Some(true));
 }
