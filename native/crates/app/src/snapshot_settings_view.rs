@@ -2,7 +2,7 @@
 //! system that cannot do a thing has no control for it.
 
 use rune::privacy::{self, Permission};
-use rune::{Color, El, ScrollSpec, ShortcutError, col, row, text};
+use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{ShortcutRecorder, shortcut_error_message};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::dialog::Dialog;

@@ -2,7 +2,7 @@
 //! for every machine or the one picked in the head, and for all projects or one. In a
 //! project, a setting that only all projects share says so instead of taking a change.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;

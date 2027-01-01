@@ -1,6 +1,6 @@
 //! The settings page Browser: what of it is not a row of the table.
 
-use rune::{Color, El, TextEdit, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profile};
@@ -17,7 +17,7 @@ use crate::app::{App, Main};
 use crate::browser_import_view;
 use crate::icons;
 use crate::keys;
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY};
 use crate::preferences_view::{marked, section, way_back};
 use crate::settings_page::{outlined, setting_noted};
 

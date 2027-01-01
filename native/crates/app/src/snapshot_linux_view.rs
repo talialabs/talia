@@ -15,7 +15,7 @@ use talia_native_parts::values;
 
 use crate::app::snapshot_settings::{Choices, Step};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TITLE};
+use crate::look::{Look, SMALL};
 use crate::preferences_view::marked;
 use crate::settings_page::{setting, switch};
 use crate::snapshot_settings_view::{
