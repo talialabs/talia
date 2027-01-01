@@ -15,9 +15,13 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
+use talia_native_client::send::Outgoing;
 use talia_native_client::{Action, Event, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
+use crate::send_flow::{
+    LAUNCH, MADE, Start, WORDS, answer, asked, list_has_it, thread_is_read, time_goes_on,
+};
 use crate::server::{now, until};
 use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
@@ -100,6 +104,49 @@ fn the_contexts_parts_are_listed_and_put_away() {
     assert!(!has(&runtime, "Messages: 42,500"), "{:?}", names(&runtime));
     press(&mut runtime, "context-parts");
     assert!(has(&runtime, "Messages: 42,500"), "{:?}", names(&runtime));
+}
+
+/// The line of the context stands from the key that starts a thread, and not only once the thread is
+/// read: what is below it makes no room for it then.
+#[test]
+fn the_contexts_line_has_its_place_from_the_key_on() {
+    let line = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| !one.exiting && one.key.as_deref() == Some("context-parts"))
+    };
+    let start = Start::default();
+    let mut runtime = start.written();
+    assert!(line(&runtime).is_none(), "nothing was started");
+    start.send(&mut runtime);
+    let first = line(&runtime).expect("from the key on");
+    assert_eq!(first.accessible_name.as_deref(), Some("Context"));
+    assert_ne!(first.role, "button", "nothing to open yet");
+    let stands = |runtime: &mut Runtime<App>, what: &str| {
+        for frame in 0..12 {
+            time_goes_on(runtime);
+            runtime.frame(FRAME);
+            let now = line(runtime).unwrap_or_else(|| panic!("{what}, frame {frame}: gone"));
+            let same = (now.rect[1] - first.rect[1]).abs() < 0.5
+                && (now.rect[3] - first.rect[3]).abs() < 0.5;
+            assert!(same, "{what}, frame {frame}: {:?}", now.rect);
+        }
+    };
+    stands(&mut runtime, "on its way");
+    let (_, launch) = asked(&runtime, LAUNCH).expect("a launch");
+    let id = launch.payload["initialMessage"]["messageId"].as_str();
+    let message = Outgoing {
+        id: id.expect("its id").to_owned(),
+        text: WORDS.to_owned(),
+        ..Outgoing::default()
+    };
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
+    stands(&mut runtime, "the server has it");
+    list_has_it(&mut runtime, None);
+    stands(&mut runtime, "the list has it");
+    thread_is_read(&mut runtime, &message);
+    stands(&mut runtime, "it is read");
+    let read = line(&runtime).and_then(|one| one.accessible_name);
+    assert!(read.is_some_and(|name| name.starts_with("Context: ")));
 }
 
 #[test]

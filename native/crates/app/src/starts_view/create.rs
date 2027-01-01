@@ -4,9 +4,10 @@ use rune::{El, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts::projects::{self, Host};
 use talia_native_parts::button::Variant;
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog;
 
-use super::pull::{button, foot};
+use super::pull::foot;
 use super::switch_line;
 use crate::app::adding::Machine;
 use crate::app::places::Step;
@@ -127,23 +128,20 @@ fn publish(look: &Look, main: &Main, on: bool, root: &str) -> Vec<El> {
     });
     let mut rows = vec![toggle];
     if several {
-        let chips = targets.iter().map(|one| {
+        let hosts = targets.iter().map(|one| {
             let kind = one.host.kind;
-            button(
-                look,
-                &format!("publish:{kind}"),
-                one.host.label,
-                Variant::Secondary,
-                false,
-                move |app: &mut App, _: &mut Tx| {
+            let on = one.host == target.host;
+            Choice::new(format!("publish:{kind}"), one.host.label, on).on_press(
+                move |app: &mut App| {
                     if let Some(main) = app.adding_main() {
                         main.publish_to(kind);
                     }
                 },
             )
-            .checked(one.host == target.host)
         });
-        rows.push(row().key("publish-hosts").gap(6.0).children(chips));
+        // An arrow only goes: a choice also turns the repository on.
+        let hosts = Segmented::new("publish-hosts", "Repository host").choices(hosts);
+        rows.push(row().child(hosts.build(look.paint())));
     }
     rows
 }

@@ -557,6 +557,31 @@ fn a_new_project_is_made_once_and_published() {
     assert_eq!(again[before].1, again[before - 1].1);
 }
 
+/// A choice of the host turns the repository on, so an arrow that only passes over one must not.
+#[test]
+fn a_new_project_goes_to_the_host_that_is_chosen_and_not_to_one_passed_over() {
+    for chosen in [false, true] {
+        let mut runtime = scene("start-new-project-hosts");
+        press(&mut runtime, "new-project-publish-switch");
+        runtime.update(|_, tx| tx.focus("publish:github", true));
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(Key::Right));
+        settle(&mut runtime);
+        assert!(element(&runtime, "publish:gitlab").expect("it").focused);
+        if chosen {
+            runtime.key(KeyEvent::from(Key::Text(" ".to_owned())));
+            settle(&mut runtime);
+        }
+        press(&mut runtime, "making-go");
+        let root = "/home/keeper/projects/lamp-room";
+        let made = json!({"projectId": first_project(&runtime), "workspaceRoot": root});
+        heard(&mut runtime, "projects.createNew", Ok(made));
+        let published = sent(&runtime, "sourceControl.publishRepository");
+        let to: Vec<_> = { published.iter() }.map(|one| &one.1["provider"]).collect();
+        assert_eq!(to, if chosen { vec!["gitlab"] } else { vec![] });
+    }
+}
+
 #[test]
 fn a_repository_is_looked_up_and_then_cloned() {
     let mut runtime = adding_a_project();

@@ -376,29 +376,36 @@ impl Main {
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
         let thread = row.id.clone();
+        self.work_begins(&thread, &id);
         // On its way from here on, so that nobody goes back in the thread between the two calls.
         self.message_sent_off(&thread);
         let Some(access) = access else {
-            self.send_again(thread, message);
+            self.send_again(thread, id, message);
             return;
         };
+        let again = id;
         // The message goes only once the thread has the access: never with more than was chosen.
         let id = self.new_id("command");
         let set = commands::access(&id, &row.id, access);
         self.call(Call::command(set), |main, answer| match answer {
-            Ok(_) => main.send_again(thread, message),
+            Ok(_) => main.send_again(thread, again, message),
             Err(refusal) => {
                 main.conversation.retrying = None;
+                main.work_gone(&thread, &again);
                 main.message_answered(&thread, None);
                 main.say_not_sent(&thread, &refusal.text, false);
             }
         });
     }
 
-    fn send_again(&mut self, thread: String, message: Value) {
+    fn send_again(&mut self, thread: String, id: String, message: Value) {
         self.call(Call::command(message), move |main, answer| {
             let taken = answer.as_ref().ok();
             let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
+            match answer {
+                Ok(_) => main.work_taken(&id, sequence),
+                Err(_) => main.work_gone(&thread, &id),
+            }
             main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;

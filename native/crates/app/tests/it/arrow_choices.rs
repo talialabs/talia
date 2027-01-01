@@ -362,6 +362,38 @@ fn permissions_and_the_reading_speed_are_chosen_with_space() {
     );
 }
 
+/// What is written stays, whichever of the two is looked at.
+#[test]
+fn the_text_of_an_issue_is_previewed_with_space() {
+    let modes = ["body-mode-write", "body-mode-preview"];
+    goes_then_chooses("issue-rewrite", &modes);
+    let (_folder, mut runtime) = alone("issue-rewrite");
+    assert!(runtime.find("issue-body-field").is_some());
+    click(&mut runtime, modes[1]);
+    assert!(runtime.find("issue-body-field").is_none());
+    assert!(runtime.find("body-preview").is_some());
+    click(&mut runtime, modes[0]);
+    assert!(runtime.find("issue-body-field").is_some());
+    assert!(runtime.find("body-preview").is_none());
+}
+
+/// How a diff and a file are shown: both are kept for the next start, so an arrow changes nothing.
+#[test]
+fn how_a_diff_and_a_file_are_seen_is_chosen_with_space() {
+    goes_then_chooses("diff", &["diff-stacked", "diff-side-by-side"]);
+    goes_then_chooses("diff-split", &["diff-stacked", "diff-side-by-side"]);
+    goes_then_chooses("file-markdown", &["view-rendered", "view-source"]);
+    goes_then_chooses("file-table", &["view-rendered", "view-source"]);
+
+    let name = |runtime: &Runtime<App>, key: &str| found(runtime, key).accessible_name;
+    let runtime = scene("diff");
+    let split = name(&runtime, "diff-side-by-side");
+    assert_eq!(split.as_deref(), Some("Split diff view"));
+    let runtime = scene("file-markdown");
+    let source = name(&runtime, "view-source");
+    assert_eq!(source.as_deref(), Some("Show markdown source"));
+}
+
 /// The device is told once, and the keyboard waits where it is until the device has answered.
 #[test]
 fn a_device_is_not_changed_on_the_way() {

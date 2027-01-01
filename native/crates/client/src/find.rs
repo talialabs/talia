@@ -14,6 +14,8 @@ use crate::shell::ThreadRow;
 use crate::store::Store;
 use crate::time::Millis;
 
+pub mod lists;
+
 pub const METHOD: &str = "orchestration.searchThreads";
 /// How long the field rests before the server is asked (`THREAD_SEARCH_DEBOUNCE_MS`).
 pub const DEBOUNCE_MS: i64 = 120;

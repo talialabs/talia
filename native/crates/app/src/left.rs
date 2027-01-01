@@ -4,6 +4,8 @@
 
 use rune::{El, ElementInfo, Key, KeyEvent, Tx};
 
+use talia_native_parts::searched::goes_on;
+
 use crate::app::{App, Main};
 use crate::keys::LAYERS;
 use crate::opened::menu_opened;
@@ -102,7 +104,8 @@ pub(crate) trait Left {
     fn closes(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
 
     /// The same for a menu, whose Escape gives the keyboard back to the button that opened it, as
-    /// the web app's does (Base UI's `returnFocus`). A keyboard that is elsewhere stays there.
+    /// the web app's does (Base UI's `returnFocus`). A keyboard that is elsewhere stays there. Tab
+    /// out of a menu over the window goes on from that button ([`goes_on`]).
     fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self;
 
     /// This opens the list with the key `list`, which is now `open`. A press leaves the keyboard
@@ -172,7 +175,21 @@ impl Left for El {
     fn closes_to(self, close: impl Fn(&mut App) + Clone + 'static, opener: Opener) -> Self {
         let own = self.key_ref().map(str::to_owned);
         let escape = close.clone();
-        self.closes_when_left(close)
+        let list = match &opener {
+            Opener::Window(button) => {
+                let (close, button) = (close.clone(), button.clone());
+                self.chain_on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                    let tab = goes_on(event, &button, tx);
+                    if tab {
+                        close(app);
+                    }
+                    tab
+                })
+            }
+            // What lies in a pane comes after its button there, and Tab goes on by itself.
+            Opener::Pane(_) | Opener::Card(_) => self,
+        };
+        list.closes_when_left(close)
             .on_escape(move |app: &mut App, tx: &mut Tx| {
                 let held = own.as_deref().is_some_and(|own| tx.focus_within(own));
                 let back = held || tx.focused().is_none();

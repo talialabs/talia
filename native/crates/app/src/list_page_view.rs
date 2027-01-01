@@ -4,7 +4,8 @@
 //! `6deba9acf3`, which is newer than the pin).
 
 use rune::{El, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
-use rune_kit::TextInput;
+use rune_kit::popover::beside_or_below;
+use rune_kit::{Placement, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::IconButton;
 
@@ -196,6 +197,9 @@ pub(crate) fn heading(
         .child(line)
 }
 
+/// How wide such a list is, and one that a line of it opens.
+const WIDE: f32 = 250.0;
+
 /// The lists that a page's buttons open: their keys, and what closes them.
 pub(crate) struct Lists {
     pub key: &'static str,
@@ -212,7 +216,7 @@ impl Lists {
             .surface("menu")
             .focus_group()
             .label(label.to_owned())
-            .w(250.0)
+            .w(WIDE)
             .max_h(420.0)
             .scroll(scrolls())
             .padding(4.0)
@@ -235,7 +239,7 @@ impl Lists {
         label: &str,
         rows: Vec<El>,
     ) -> [El; 2] {
-        self.floating(look, main, under, label, rows, (250.0, rune::Align::End))
+        self.floating(look, main, under, label, rows, (WIDE, rune::Align::End))
     }
 
     /// The same, of this width and at this end of the button.
@@ -263,7 +267,8 @@ impl Lists {
         [scrim, list]
     }
 
-    /// The list `key` beside the line `of` that opened it.
+    /// The list `key` beside the line `of` that opened it, or below that line: on a side with too
+    /// little room it would lie over the lines it belongs to.
     pub(crate) fn beside(
         &self,
         look: &Look,
@@ -272,10 +277,12 @@ impl Lists {
         (of, label): (&str, &str),
         rows: Vec<El>,
     ) -> El {
-        self.list(look, key, label, rows).anchored(
+        let line = pane_view::way_back(main, of);
+        let (side, align) = beside_or_below(&line, WIDE, Placement::LeftStart, 6.0).split();
+        self.list(look, key, label, rows).anchored_fit(
             pane_view::way_back(main, of),
-            Side::Left,
-            rune::Align::Start,
+            side,
+            align,
             6.0,
         )
     }
