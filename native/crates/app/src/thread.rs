@@ -354,9 +354,16 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             }
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
+            // Before its words are noted: one who was at the end goes there, and not back to them.
+            let lost = { app.main_with_mut(pane) }.and_then(|main| {
+                main.in_pane(pane, |main| {
+                    main.lost_end(&at, by_hand).then(|| main.scroll_key())
+                })
+            });
+            let lost = lost.flatten();
             if let Some(main) = app.main_with_mut(pane) {
-                main.lines
-                    .moved(tx, &read, &at, matches!(reads, Some(Some(_))));
+                let rests = lost.is_none() && matches!(reads, Some(Some(_)));
+                main.lines.moved(tx, &read, &at, rests);
             }
             if let Some((rows, thread)) = reads.flatten() {
                 tx.read_anchors(rows, reading_place::ROWS, move |app: &mut App, rows, tx| {
@@ -381,13 +388,10 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             if quote {
                 tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
             }
-            let lost = { app.main_with_mut(pane) }.and_then(|main| {
-                main.in_pane(pane, |main| {
-                    main.earlier_near(&at, by_hand, now);
-                    main.lost_end(&at, by_hand).then(|| main.scroll_key())
-                })
-            });
-            if let Some(timeline) = lost.flatten() {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.earlier_near(&at, by_hand, now));
+            }
+            if let Some(timeline) = lost {
                 // Else its rows would glide there, with the last of them out of sight meanwhile.
                 tx.instant();
                 tx.scroll_to_bottom_instant(timeline);

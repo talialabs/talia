@@ -13,7 +13,9 @@ use std::collections::HashMap;
 
 use rune::{El, ScrollPos, ScrollSource, TextHit, Transition, Tx, el};
 
+use crate::app::navigate::near_end;
 use crate::app::{App, PaneId};
+use crate::group_box;
 
 /// So far under the top edge it looks for the words that stand there. The second is for a top edge
 /// between two paragraphs: what is out of sight above it does not count.
@@ -41,6 +43,8 @@ struct Line {
     wide: Option<u32>,
     /// It stands somewhere above its end.
     rests: bool,
+    /// It is on the way to its end, and nothing is read until it is there or the reader takes it.
+    to_end: bool,
     held: Option<Held>,
     put: Put,
 }
@@ -78,6 +82,7 @@ impl Lines {
                     rect: [0.0; 4],
                     wide: None,
                     rests: false,
+                    to_end: false,
                     held: None,
                     put: Put::No,
                 });
@@ -87,15 +92,17 @@ impl Lines {
         if line.spot.thread != spot.thread {
             line.spot = spot.clone();
             line.rests = false;
+            line.to_end = false;
             line.held = None;
         }
         line
     }
 
-    /// The conversations of this pane are on their way to another place.
-    pub(crate) fn leave(&mut self, pane: PaneId) {
+    /// The conversations of this pane are on their way to another place, or to their end.
+    pub(crate) fn leave(&mut self, pane: PaneId, to_end: bool) {
         for line in self.0.get_mut(&pane).into_iter().flatten() {
             line.rests = false;
+            line.to_end = to_end;
             line.held = None;
         }
     }
@@ -106,6 +113,8 @@ impl Lines {
         let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
         let now = [at.offset[1], at.max[1]];
         let line = self.of(spot);
+        line.to_end &= !by_hand && !near_end(at);
+        let rests = rests && !line.to_end;
         line.rests = rests;
         if rests && !by_hand {
             let same = |put: [f32; 2]| { put.iter().zip(now) }.all(|(a, b)| (a - b).abs() < 0.5);
@@ -162,7 +171,8 @@ impl Lines {
         // The same thread can be read in two panes, and only the first is found by its keys.
         let ([x, top, _, high], [left, edge, wide, _]) = (hit.rect(), line.rect);
         let here = (left..left + wide).contains(&x);
-        let from = hit.path().find(&format!("{first}/")).filter(|_| here);
+        let from = hit.path().find(&format!("{first}/"));
+        let from = from.filter(|from| here && is_said(&hit.path()[*from..]));
         line.held = from.map(|from| Held {
             path: hit.path()[from..].to_owned(),
             top: top - edge,
@@ -182,6 +192,14 @@ impl Lines {
             None => tx.live_only(),
         }
     }
+}
+
+/// Words of an answer or of a sent message, in the conversation itself. What is printed, a failure
+/// or an opened group of steps scrolls in a room of its own, which would move in the place of the
+/// conversation. There the row stays, as Rune keeps it.
+fn is_said(path: &str) -> bool {
+    let said = |key: &str| key.starts_with("text:") || key.starts_with("sent:");
+    path.split('/').any(said) && !path.split('/').any(|key| key == group_box::STEPS)
 }
 
 /// To be put into what scrolls. It is new with every width, so that it is heard of in the frame
