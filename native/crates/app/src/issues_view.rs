@@ -1108,12 +1108,14 @@ fn line(
             author: one.author.as_ref().map(|author| author.login.as_str()),
             place: scope.then_some(one.scope.as_str()),
             before: tracker
-                .then(|| list_row_view::quiet(look, issues::provider_name(&one.tracker))),
+                .then(|| list_row_view::quiet(look, issues::provider_name(&one.tracker)))
+                .map(|name| name.truncate().min_w(0.0).shrink_by(1.0)),
             labels: labels
                 .map(|label| (label.name.as_str(), label.color.as_deref()))
                 .collect(),
             key: state::id(&Reference::of(one)),
             across,
+            beside: 0.0,
             state: None,
             time: list_row_view::quiet(look, issues::ago(&one.updated_at, now)),
             folds: false,

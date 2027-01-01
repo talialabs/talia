@@ -39,7 +39,7 @@ with two pages beside each other the words went to the other pull request (322).
 | Any other sort than "Ready to merge" and "Blocked": one flat list | `client/src/pull_list.rs` | as refurnish |
 | Row: state, title, number, checks, review, size, author, labels, and the reason in words where it needs me | `pulls_view.rs`, `pulls_stack_view.rs` | as refurnish: no branch |
 | Row that needs me: Merge, Review or Open in place of the time under the pointer; Merge asks once more for 3 s | `pull_need_view.rs`, `app/pull_review/row_merge.rs` | as refurnish; no Merge where it is part of a stack |
-| Row: labels that do not fit fold into "+N" | `pull_list_rest_view.rs` | as refurnish: one, two or three by the row's width |
+| Row: labels that do not fit fold into "+N" | `list_row_view.rs`, for the issues too | as refurnish: one, two or three by the row's width, none where its lines are narrower than 448 |
 | Row: right click on the number (open on the host, copy the link) | `pull_list_rest_view.rs` | same: anywhere on the row, and Shift+F10 on it |
 | Row: quick actions with Shift | `pull_review_view.rs` | same |
 | Row: drag over "Close" closes several (writes) | `app/pull_review/sweep.rs` | same |

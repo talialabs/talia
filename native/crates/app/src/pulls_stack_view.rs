@@ -457,6 +457,7 @@ pub(crate) fn stack(
                 .collect(),
             key: key.to_owned(),
             across,
+            beside: 0.0,
             state,
             time: list_row_view::quiet(look, ago(updated.unwrap_or_default(), now)),
             folds: true,

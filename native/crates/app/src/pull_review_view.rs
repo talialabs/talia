@@ -105,7 +105,7 @@ const DRAG: f32 = 6.0;
 const OUTSIDE: f32 = 80.0;
 /// The buttons stand at a row's right end, no further from it than this: a pointer that went
 /// further left than the rest of the row is taken to have left the list.
-const BUTTONS: f32 = 200.0;
+pub(crate) const BUTTONS: f32 = 200.0;
 const BUTTON: f32 = 24.0;
 
 /// "Close", which also closes every row it is dragged over.

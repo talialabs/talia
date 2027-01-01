@@ -28,6 +28,15 @@ const MOST_LABELS: usize = 3;
 /// Rows narrower than these have room for one chip, or for two.
 const ONE_LABEL: f32 = 576.0;
 const TWO_LABELS: f32 = 768.0;
+/// What of a row's width its lines do not have: its edges, and the sign with the room after it.
+const AROUND: f32 = 52.0;
+/// Narrower lines leave the labels out (`@md/pr-row-meta`).
+const LABELLED: f32 = 448.0;
+/// The least that a chip keeps with the room after it, and the least for "+N".
+const CHIP_LEAST: f32 = 20.0;
+const MORE_LEAST: f32 = 28.0;
+/// How much sooner than a short name the place and the labels give way.
+const FIRST: f32 = 100.0;
 /// What a row without the name of a repository has more for its labels.
 const NO_PLACE: f32 = 220.0;
 
@@ -67,6 +76,8 @@ pub(crate) struct Lines<'a> {
     pub key: String,
     /// How wide the row is.
     pub across: f32,
+    /// What of that the buttons at its end take.
+    pub beside: f32,
     /// Where it stands, before the time.
     pub state: Option<El>,
     /// When it was changed, or what is there instead.
@@ -86,21 +97,16 @@ fn author(look: &Look, login: Option<&str>) -> El {
         login: login.to_owned(),
         name: None,
     };
-    let name = quiet(look, login);
-    // Where there is little room the repository gives way first.
+    // Where there is little room the repository gives way first, before a short name.
     let long = login.chars().count() > 16;
-    let name = if long {
-        name.truncate().min_w(0.0)
-    } else {
-        name
-    };
-    let who = row()
+    row()
         .gap(5.0)
         .items_center()
+        .min_w(16.0)
         .max_w(LOGIN)
+        .shrink_by(if long { FIRST } else { 1.0 })
         .child(avatar(look, &actor))
-        .child(name);
-    if long { who.min_w(0.0).shrink() } else { who }
+        .child(quiet(look, login).truncate().min_w(0.0))
 }
 
 /// A label somebody made, as both lists show it.
@@ -126,6 +132,12 @@ fn labels(look: &Look, key: &str, labels: &[Label<'_>], across: f32) -> Option<E
     let chips = seen
         .iter()
         .map(|label| chip(look, *label, badge::Size::Small));
+    let least = CHIP_LEAST * seen.len() as f32;
+    let least = if folded.is_empty() {
+        least
+    } else {
+        least + MORE_LEAST
+    };
     let more = (!folded.is_empty()).then(|| {
         let names: Vec<&str> = folded.iter().map(|(name, _)| *name).collect();
         let names = names.join(", ");
@@ -142,8 +154,8 @@ fn labels(look: &Look, key: &str, labels: &[Label<'_>], across: f32) -> Option<E
     Some(
         row()
             .gap(4.0)
-            .min_w(0.0)
-            .shrink()
+            .min_w(least)
+            .shrink_by(FIRST)
             .items_center()
             .children(chips)
             .children(more),
@@ -167,6 +179,8 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
         .child(col().grow(1.0))
         .children(said.marks);
     let room = said.across + if said.place.is_some() { 0.0 } else { NO_PLACE };
+    let labelled = said.across - said.beside - AROUND >= LABELLED;
+    let labels = labelled.then(|| labels(look, &said.key, &said.labels, room));
     let second = row()
         .key("row-who")
         .h(UNDER)
@@ -176,9 +190,9 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
         .child(author(look, said.author))
         .children(
             said.place
-                .map(|place| quiet(look, place).truncate().min_w(0.0)),
+                .map(|place| quiet(look, place).truncate().min_w(0.0).shrink_by(FIRST)),
         )
-        .children(labels(look, &said.key, &said.labels, room))
+        .children(labels.flatten())
         .child(col().grow(1.0));
     let drawn = col().grow(1.0).min_w(0.0).gap(APART).child(first);
     if said.folds && said.across < THREE_LINES {

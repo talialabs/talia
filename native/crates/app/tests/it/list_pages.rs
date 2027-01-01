@@ -252,10 +252,10 @@ fn the_rows_are_as_high_on_both_pages_and_as_far_from_each_other() {
 #[test]
 fn a_label_without_room_is_counted_on_both_pages() {
     for (name, wide, words) in [
-        ("issues", 400.0, "1 more label: lamp"),
+        ("issues-trackers", 580.0, "1 more label: lamp"),
         (
             "pulls-labels-folded",
-            400.0,
+            580.0,
             "4 more labels: lamp, harbour, docs, stale",
         ),
         ("pulls-labels-folded", SIZE.0, "2 more labels: docs, stale"),
@@ -263,4 +263,81 @@ fn a_label_without_room_is_counted_on_both_pages() {
         assert!(crate::pulls::says(&at(name, wide), words), "{name}, {wide}");
     }
     assert!(!crate::pulls::says(&at("issues", SIZE.0), "more label"));
+}
+
+/// What is in this line of every row, and nothing of it over another or past the line's end.
+fn lines_are_clean(runtime: &Runtime<App>, line: &str, about: &str) {
+    let all = runtime.elements();
+    let end = format!("/{line}");
+    let lines: Vec<_> = { all.iter() }
+        .filter(|one| !one.exiting && one.path.ends_with(&end))
+        .collect();
+    assert!(lines.len() > 2, "{about}: {} of {line}", lines.len());
+    for one in lines {
+        let inside = format!("{}/", one.path);
+        let drawn: Vec<_> = { all.iter() }
+            .filter(|part| part.path.starts_with(&inside) && part.rect[2] > 0.0)
+            .filter(|part| matches!(part.role, "text" | "icon"))
+            .collect();
+        for (at, part) in drawn.iter().enumerate() {
+            let [x, _, wide, _] = part.rect;
+            let words = &part.text;
+            assert!(
+                x >= one.rect[0] - 0.5 && x + wide <= one.rect[0] + one.rect[2] + 0.5,
+                "{about}: {words:?} {:?} leaves {:?}",
+                part.rect,
+                one.rect
+            );
+            for other in &drawn[at + 1..] {
+                let [from, _, across, _] = other.rect;
+                assert!(
+                    x + wide <= from + 0.5 || from + across <= x + 0.5,
+                    "{about}: {words:?} {:?} is over {:?} {:?}",
+                    part.rect,
+                    other.text,
+                    other.rect
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn nothing_in_the_line_of_a_rows_author_lies_over_something_else() {
+    for wide in [288.0, 320.0, 400.0, 540.0, 580.0, 700.0, 780.0, SIZE.0] {
+        for name in [
+            "issues-trackers",
+            "pulls-labels-folded",
+            "pulls-quick-labels",
+        ] {
+            lines_are_clean(&at(name, wide), "row-who", &format!("{name}, {wide}"));
+        }
+    }
+}
+
+#[test]
+fn nothing_in_the_third_line_of_a_narrow_row_lies_over_something_else() {
+    for wide in [288.0, 320.0, 400.0, 580.0] {
+        for name in ["pulls-labels-folded", "pulls-quick-labels"] {
+            lines_are_clean(&at(name, wide), "row-state", &format!("{name}, {wide}"));
+        }
+    }
+}
+
+#[test]
+fn a_very_narrow_row_keeps_its_time_whole() {
+    let times = |wide: f32| {
+        let runtime = at("issues-trackers", wide);
+        let all = runtime.elements().into_iter();
+        let all = all.filter(|one| !one.exiting && one.path.contains("/row-who/"));
+        let times = all.filter(|one| {
+            one.text
+                .as_deref()
+                .is_some_and(|text| text.ends_with("ago"))
+        });
+        times.map(|one| one.rect[2]).collect::<Vec<_>>()
+    };
+    let whole = times(SIZE.0);
+    assert!(whole.len() > 2, "{whole:?}");
+    assert_eq!(times(288.0), whole);
 }

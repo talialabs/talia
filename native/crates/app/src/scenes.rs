@@ -523,6 +523,7 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-long", issues_scenes::long),
+    ("issues-trackers", issues_scenes::trackers),
     ("issues-narrowed", |app| {
         issues_scenes::narrowed(app, false);
     }),

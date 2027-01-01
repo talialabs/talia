@@ -777,6 +777,11 @@ fn line(
                 .collect(),
             key: one.key(),
             across,
+            beside: if quick {
+                crate::pull_review_view::BUTTONS
+            } else {
+                0.0
+            },
             state: pulls_stack_view::standing(look, main, one, need, "", ""),
             time,
             folds: true,
