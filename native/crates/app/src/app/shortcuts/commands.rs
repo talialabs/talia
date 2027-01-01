@@ -24,9 +24,9 @@ fn sendable(main: &Main) -> bool {
     written && main.editing_queued().is_none()
 }
 
-/// `composer.sendAlternate`: the other of queue and steer, while a turn runs.
+/// `composer.sendAlternate`: the other of queue and steer, while a turn runs or is about to.
 pub(super) fn send_alternate(main: &mut Main, tx: &mut Tx) -> bool {
-    if !main.is_running() || !sendable(main) {
+    if !main.turn_is_ahead() || !sendable(main) {
         return false;
     }
     main.send_as(tx, main.follow_up_queues(true));
@@ -44,10 +44,7 @@ pub(super) fn stop(main: &mut Main) -> bool {
 
 /// `thread.steerQueuedMessage`: the first queued message is sent now.
 pub(super) fn steer_queued(main: &mut Main) -> bool {
-    let first = main
-        .thread()
-        .and_then(|thread| thread.queued.first())
-        .map(|one| one.run.clone());
+    let first = main.waiting_queue().first().map(|one| one.run.clone());
     first.map(|run| main.send_queued(&run)).is_some()
 }
 
@@ -56,10 +53,9 @@ pub(super) fn edit_queued(main: &mut Main) -> bool {
     if main.draft.range() != (0, 0) || main.edit_blocked().is_some() {
         return false;
     }
-    let last = main.thread().and_then(|thread| {
-        let one = thread.queued.iter().rev().find(|one| one.editable)?;
-        Some(one.run.clone())
-    });
+    let queue = main.waiting_queue();
+    let last = queue.iter().rev().find(|one| one.editable);
+    let last = last.map(|one| one.run.clone());
     last.map(|run| main.edit_queued(&run)).is_some()
 }
 

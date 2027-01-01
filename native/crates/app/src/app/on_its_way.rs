@@ -2,6 +2,7 @@
 //! the server's own row takes its place (the web app's `optimisticUserMessages`). It is only drawn:
 //! what is kept for a refusal or a quit is `unsent.rs`'s.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use rune::{Tx, WakeKey};
@@ -11,7 +12,9 @@ use talia_native_client::devices;
 use talia_native_client::doing;
 use talia_native_client::events::Author;
 use talia_native_client::send::Outgoing;
-use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ThreadView};
+use talia_native_client::thread::{
+    Item, Joins, Kind, Queued, RunStatus, Status, Steer, ThreadView,
+};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
@@ -23,6 +26,10 @@ pub(super) const PICTURE: &str = "sending:";
 /// Three dots say that a message is still on its way, once it is for so long: a server near by has
 /// shown it by then, and they would only flash.
 const DOTS: Millis = 300;
+
+/// A message that goes into a turn is there at once when the agent is at it. What is not there after
+/// this long was not taken, and waits in the queue, where it can be changed and taken back.
+const TAKEN_WITHIN: Millis = 1_500;
 
 pub(super) const WAKE: WakeKey = WakeKey::new(301);
 
@@ -46,8 +53,49 @@ struct Sent {
     /// Where the server put it in its log, once it has answered.
     sequence: Option<i64>,
     answered: bool,
+    /// Something goes to the server before it: its pictures, another access, a compaction.
+    steps: bool,
     /// It takes so long that its row says so.
     slow: bool,
+    joining: Joining,
+}
+
+/// The server keeps a message in the queue that was sent to a turn before that was ready. It was
+/// meant for the turn and goes there by itself, so it stays in the conversation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Joining {
+    No,
+    /// The turn is not ready for it.
+    Waits,
+    /// It goes there now, since this time; none until a clock is at hand.
+    Goes(Option<Millis>),
+    /// It was not taken.
+    Over,
+}
+
+impl Joining {
+    const fn is_under_way(self) -> bool {
+        matches!(self, Self::Waits | Self::Goes(_))
+    }
+
+    /// What `view` says of the message, which has no row there. False where the conversation does
+    /// not keep it.
+    fn goes_on(&mut self, view: &ThreadView, message: &str) -> bool {
+        let mut queued = view.queued.iter();
+        let now = match queued.find(|one| one.message == message) {
+            Some(one) => one.joins,
+            // Out of the queue, and its row is still to come.
+            None => self.is_under_way().then_some(Joins::Now),
+        };
+        *self = match (now, *self) {
+            (Some(_), Self::Over) => return false,
+            (Some(Joins::Later), _) => Self::Waits,
+            (Some(Joins::Now), Self::Goes(since)) => Self::Goes(since),
+            (Some(Joins::Now), _) => Self::Goes(None),
+            (None, _) => return false,
+        };
+        true
+    }
 }
 
 #[derive(Default)]
@@ -58,6 +106,8 @@ pub struct State {
     begin: Vec<Begins>,
     /// The turns that were begun here, one of a thread at most.
     works: Vec<Works>,
+    /// The threads whose Retry waits until they have the access that was chosen.
+    setting_access: HashSet<String>,
 }
 
 /// A turn that was begun here. It is at work from the key on, as in the web app
@@ -148,6 +198,13 @@ impl State {
             let item = view.items.iter().find(|item| {
                 matches!(item.kind, Kind::User { .. }) && item.message.as_deref() == id
             });
+            if item.is_none()
+                && view.loaded
+                && !sent.queued
+                && sent.joining.goes_on(view, &sent.message)
+            {
+                return true;
+            }
             let queued = view.queued.iter().any(|one| Some(&*one.message) == id);
             // About to start: the queue leaves it out, and it may have no row yet.
             let starting = (view.rewind.starting_messages.iter()).any(|one| Some(&**one) == id);
@@ -186,7 +243,7 @@ impl Main {
     /// that the row says it.
     pub(crate) fn is_slow_to_arrive(&self, id: &str) -> bool {
         let mut all = self.on_its_way.sent.iter();
-        all.any(|sent| sent.slow && sent.item.id == id)
+        all.any(|sent| sent.slow && !sent.answered && sent.item.id == id)
     }
 
     /// The messages that are on their way, wherever they go.
@@ -202,11 +259,26 @@ impl Main {
         self.on_its_way.sent.iter().any(|sent| sent.item.id == id)
     }
 
+    /// Whether the conversation has this message, which the server still keeps in the queue.
+    fn is_joining(&self, message: &str) -> bool {
+        let mut all = self.on_its_way.sent.iter();
+        all.any(|sent| sent.joining.is_under_way() && sent.message == message)
+    }
+
+    /// What waits in the open thread's queue, without what goes into the turn by itself and stands
+    /// in the conversation already.
+    pub(crate) fn waiting_queue(&self) -> Vec<&Queued> {
+        let queued = { self.thread() }.map_or(&[][..], |thread| &thread.queued);
+        { queued.iter() }
+            .filter(|one| !self.is_joining(&one.message))
+            .collect()
+    }
+
     /// Whether a message was sent to `thread`, or a compaction with one, and the server has not
     /// told of the turn that it starts.
     pub(crate) fn is_starting_turn(&self, thread: &str) -> bool {
         let State { sent, begin, .. } = &self.on_its_way;
-        sent.iter().any(|sent| sent.thread == thread)
+        { sent.iter() }.any(|sent| sent.thread == thread && !sent.joining.is_under_way())
             || begin.iter().any(|one| one.thread == thread)
     }
 
@@ -322,7 +394,8 @@ impl Main {
     pub(super) fn show_sent(&mut self, thread: &str, message: &Outgoing) {
         let running = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         // A compaction that goes first makes it wait, whatever runs now.
-        let queued = message.compact_first || message.queue && running;
+        let ahead = running || self.turn_begins(thread);
+        let queued = message.compact_first || message.queue && ahead;
         let steers = running && !queued;
         let mut attachments: Vec<Value> = Vec::new();
         let mut pictures = Vec::new();
@@ -379,7 +452,12 @@ impl Main {
             queued,
             sequence: None,
             answered: false,
+            steps: !message.pictures.is_empty()
+                || message.access.is_some()
+                || message.leave_plan
+                || message.compact_first,
             slow: false,
+            joining: Joining::No,
         });
         // One that waits in the queue begins nothing yet: with a compaction ahead of it, that is
         // what the pill tells of.
@@ -401,15 +479,30 @@ impl Main {
         }
     }
 
-    /// A message sent to the thread now could reach the server before one that still sends its
-    /// pictures there, or before the thread itself, which its first message starts: it waits, as the
-    /// web app blocks a send for that long.
+    /// A message sent to the thread now could reach the server before one that still has a step to
+    /// take there, as its pictures or another access, or before the thread itself, which its first
+    /// message starts: it waits, as the web app blocks a send for that long.
     pub(super) fn would_overtake(&self, thread: &str) -> bool {
-        if self.starting(thread).is_some() {
+        if self.starting(thread).is_some() || self.on_its_way.setting_access.contains(thread) {
             return true;
         }
         let mut all = self.on_its_way.sent.iter();
-        all.any(|sent| sent.thread == thread && !sent.pictures.is_empty() && !sent.answered)
+        all.any(|sent| sent.thread == thread && sent.steps && !sent.answered)
+    }
+
+    /// A Retry of `thread` waits until that has another access, or no longer.
+    pub(super) fn retry_sets_access(&mut self, thread: &str, sets: bool) {
+        let threads = &mut self.on_its_way.setting_access;
+        if sets {
+            threads.insert(thread.to_owned());
+        } else {
+            threads.remove(thread);
+        }
+    }
+
+    /// The connection was replaced: nothing that was asked on the old one is answered any more.
+    pub(super) fn no_retry_sets_access(&mut self) {
+        self.on_its_way.setting_access.clear();
     }
 
     /// The server has it. Its row may still be on the way.
@@ -454,6 +547,7 @@ impl Main {
     /// What the view shows by now leaves.
     pub(super) fn settle_sent(&mut self, view: &ThreadView) {
         self.settle_came_back(view);
+        self.settle_retry(view);
         for (ours, theirs) in self.on_its_way.settle(view) {
             match theirs {
                 Some(theirs) => self.hand_picture_on(&ours, theirs),
@@ -494,9 +588,17 @@ impl Main {
                 threads.push(sent.thread.clone());
                 continue;
             };
-            if !sent.slow && now >= at + DOTS {
+            if !sent.slow && !sent.answered && now >= at + DOTS {
                 sent.slow = true;
                 threads.push(sent.thread.clone());
+            }
+            match sent.joining {
+                Joining::Goes(None) => sent.joining = Joining::Goes(Some(now)),
+                Joining::Goes(Some(since)) if now >= since + TAKEN_WITHIN => {
+                    sent.joining = Joining::Over;
+                    threads.push(sent.thread.clone());
+                }
+                _ => {}
             }
         }
         for thread in &threads {
@@ -505,12 +607,18 @@ impl Main {
         !threads.is_empty()
     }
 
-    /// When the next of them takes long.
+    /// When the next of them takes long, or was not taken into its turn.
     pub(super) fn sent_due(&self) -> Option<Millis> {
-        let waits = self.on_its_way.sent.iter().filter(|sent| !sent.slow);
-        waits
-            .filter_map(|sent| Some(sent.item.started? + DOTS))
-            .min()
+        let due = |sent: &Sent| {
+            let slow = { sent.item.started }.filter(|_| !sent.slow && !sent.answered);
+            let taken = match sent.joining {
+                // At once, for the time.
+                Joining::Goes(since) => Some(since.map_or(0, |since| since + TAKEN_WITHIN)),
+                _ => None,
+            };
+            slow.map(|at| at + DOTS).into_iter().chain(taken).min()
+        };
+        self.on_its_way.sent.iter().filter_map(due).min()
     }
 
     pub(super) fn refold_sent(&mut self, thread: &str) {

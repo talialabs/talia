@@ -548,6 +548,7 @@ async fn what_the_actions_send_is_in_the_contracts() {
         id: String::new(),
         text: "Look".to_owned(),
         queue: false,
+        follows: false,
         pictures: vec![picture],
         files: Vec::new(),
         model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
