@@ -198,6 +198,7 @@ enum Kind {
 }
 
 /// What stands before a row's words.
+#[derive(Clone)]
 enum Before {
     /// With a colour of its own, or that of every icon.
     Icon(&'static Icon, Option<Color>),
@@ -207,11 +208,14 @@ enum Before {
 }
 
 /// A row, without its key and what a press does.
+#[derive(Clone)]
 pub struct Row {
     words: String,
     kind: Kind,
     before: Option<Before>,
     second: Option<String>,
+    /// That line stays one.
+    cut: bool,
     detail: Option<String>,
     keys: Option<String>,
     leads: bool,
@@ -229,6 +233,7 @@ impl Row {
             kind: Kind::Action,
             before: None,
             second: None,
+            cut: false,
             detail: None,
             keys: None,
             leads: false,
@@ -290,6 +295,14 @@ impl Row {
     #[must_use]
     pub fn second(mut self, words: impl Into<String>) -> Self {
         self.second = Some(words.into());
+        self
+    }
+
+    /// What stands under the words is cut where it is too long, as a path. All of it is under the
+    /// pointer then.
+    #[must_use]
+    pub fn cut(mut self) -> Self {
+        self.cut = true;
         self
     }
 
@@ -446,9 +459,15 @@ impl Row {
         let words = match self.second {
             None => words.grow(1.0),
             Some(second) => {
+                let whole = second.clone();
                 let second = text(second).font(font(paint, MENU_HEAD_TEXT, 400.0));
+                let second = second.color(paint.muted);
                 let lines = col().key(LINES).min_w(0.0).grow(1.0).child(words);
-                lines.child(second.color(paint.muted).wrap())
+                lines.child(if self.cut {
+                    second.truncate().min_w(0.0).help_when_truncated(whole)
+                } else {
+                    second.wrap()
+                })
             }
         };
         let line = line

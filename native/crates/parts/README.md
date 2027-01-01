@@ -220,24 +220,34 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
 - **An open one is always known.** The state of the app has to be `searched::Hears`, or it does not
   compile. The list tells it when it is there and when it is gone, wherever it is drawn, also in a row that
   is made after the window around it. In the app that is `App::open_lists`, which `front::seen` asks. So
-  no place has to be named for the keys that wait while a list is open (`WAITS_FOR_LISTS`).
+  no place has to be named for the keys that wait while a list is open (`WAITS_FOR_LISTS`). What tells it
+  is `told`, which speaks to the window: the app gives it no machine and no pane (`pane_view::own_in`), or a
+  list whose page goes with one would be counted until a restart. A card made by hand puts it in too.
 - It is a list and no dialog: the recent threads open over it, as in the web app. Never put `modal` on one,
   nor the role `dialog`: the app would hold every key back.
 - The field has the keyboard as the list appears and keeps it. Up and Down move the mark round the rows
   past those that are off, a pointer that moves takes it along, Return takes the marked row, Escape
   closes. Home, End and the other arrows are the field's. The mark is at the chosen row, and after
-  something is typed at the first that fits. With nothing marked Return does nothing.
+  something is typed at the first that fits. With nothing marked Return does nothing; the web app's closes.
+- Tab closes it and goes on from the button, and Shift+Tab stops at the button, as in the web app: what
+  floats comes after all else in the window, so the next place would be somewhere else. `goes_on` does it, and
+  `Left::closes_to` with `Opener::Window` for a menu without a field.
 - What fits is asked anew with each key, not taken from what was last drawn: Return right after the last
   letter takes the row that fits all of them.
 - A row is a menu's `Row` in a `Choice` with an id. It is found by its words, those under them, and what
-  `also` adds; `folds` says how words are made alike (the app: `find::fold`).
+  `also` adds. `fits` says how, and the web app's lists differ in that: take the rule of the list's own code there
+  from `talia_native_client::find::lists`, whose answers are recorded from the web app's.
+- Only the rows in sight are made, as the window is laid out: with 1,000 rows a letter is there in a few
+  milliseconds. So a page's handlers do not get their machine with the page: say
+  `.owned(move |row| own_machine(&server, row))`, unless what the list does names the server itself.
 - The place keeps the `Search`, drops it in `on_close` and gives the keyboard back to the button there.
   `build` gives what closes the list on a press beside it, and the list: both go into the window's layer.
   In the app it says `Left::closes_when_left` too, for Tab.
 - Where nothing else says whether the list is open, the `Search` does: `under` takes the button, opens and
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
-- `wide` sets its width. Without it the list is as wide as its rows, and at least as its button, as in the web app:
-  the field has no width of its own, and one without any cannot have the keyboard.
+- `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
+  not known beforehand, and a field without any width cannot have the keyboard.
+- A path under a row's words is `cut`: one line, and all of it under the pointer.
 - For few rows the web app has a menu without a field: take `menu::menu`.
 
 ## Dialogs

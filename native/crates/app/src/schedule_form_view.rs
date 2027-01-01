@@ -7,13 +7,14 @@ use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextArea, TextInput};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::find::lists;
 use talia_native_client::schedule_form::{Mode, Place, Runs};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{UNENCRYPTED, WITHOUT_CONNECT};
 use talia_native_parts::choices::{Chips, Choice, Segmented};
 use talia_native_parts::menu::Row;
-use talia_native_parts::searched::{Choice as Listed, Searched};
+use talia_native_parts::searched::{Choice as Listed, Fits, Searched};
 use talia_native_parts::select;
 
 use crate::app::model_picker::{Offer, Place as ModelPlace};
@@ -458,6 +459,10 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         )
         .hint("Search all threads...")
         .none("No threads found.")
+        .fits(Fits {
+            words: lists::title,
+            typed: lists::in_title,
+        })
         .wide(THREADS)
         .off(off)
         .on_take(move |app, id, _| {

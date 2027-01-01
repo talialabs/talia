@@ -5,10 +5,10 @@
 //! changed on every connected server (`app/everywhere.rs`).
 
 use rune::{Align, El, Icon, Side, Tx, icon, row, text};
-use talia_native_client::find;
+use talia_native_client::find::lists;
 use talia_native_parts::menu::{self as parts_menu, Row};
 use talia_native_parts::popover::At;
-use talia_native_parts::searched::{Choice, Search, Searched, option_key};
+use talia_native_parts::searched::{Choice, Fits, Search, Searched, option_key};
 use talia_native_parts::values::MENU_PAD;
 
 use crate::app::everywhere::SHARED;
@@ -375,11 +375,17 @@ fn part(look: &Look, app: &App, main: &Main, page: Page, part: Part, layer: &mut
 fn menu(look: &Look, app: &App, main: &Main, page: Page, part: Part, all: Vec<Line>) -> [El; 2] {
     if all.len() > SHORT + 1 {
         let choices = { all.iter() }
-            .map(|line| Choice::new(line.id.clone(), option(look, app, line)))
+            .map(|line| {
+                // As in the web app its id finds it too.
+                Choice::new(line.id.clone(), option(look, app, line)).also(line.id.clone())
+            })
             .collect();
         let [beside, list] = Searched::new(part.key(), part.name(), choices, search)
             .hint(part.search())
-            .folds(find::fold)
+            .fits(Fits {
+                words: lists::name,
+                typed: lists::in_name,
+            })
             .wide(WIDE)
             .on_close(move |app: &mut App, tx| close_back(app, part, tx))
             .on_take(move |app, id, _| {
@@ -426,7 +432,8 @@ fn option(look: &Look, app: &App, line: &Line) -> Row {
     };
     let row = match line.detail.as_str() {
         "" => row,
-        detail => row.second(detail),
+        // A path is as long as it likes.
+        detail => row.second(detail).cut(),
     };
     let row = if line.away {
         row.detail("Offline")

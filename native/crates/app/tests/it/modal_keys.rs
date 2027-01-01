@@ -102,11 +102,8 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
     }
 }
 
-/// The list of projects over the settings has a search field from eight lines on. It is a list and no
-/// dialog: what waits for a list waits, and the recent threads open over it, as in the web app.
-#[test]
-fn a_list_with_a_search_field_is_a_list_to_the_keys() {
-    let mut runtime = scene("settings-threads");
+/// So many projects that their list has a search field.
+fn many_projects(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a screen");
         let shell = Arc::make_mut(&mut main.view.shell);
@@ -118,7 +115,66 @@ fn a_list_with_a_search_field_is_a_list_to_the_keys() {
             shell.projects.push(Arc::new(more));
         }
     });
-    settle(&mut runtime);
+    settle(runtime);
+}
+
+/// The keyboard is on the button of the list `name`, in which Tab was pressed: it goes to where it
+/// goes from there while the list is closed, and back to the button with Shift.
+#[track_caller]
+pub(crate) fn tab_goes_on(runtime: &mut Runtime<App>, name: &str) {
+    let (button, list) = (format!("{name}-trigger"), format!("{name}-content"));
+    let held = |runtime: &Runtime<App>| {
+        let held = runtime.elements().into_iter().find(|one| one.focused);
+        held.map(|one| one.path).unwrap_or_default()
+    };
+    let on_button = |runtime: &mut Runtime<App>| {
+        let button = button.clone();
+        runtime.update(|_, tx| {
+            tx.scroll_into_view(button.clone());
+            tx.focus(button, true);
+        });
+        settle(runtime);
+    };
+    let tab = |shift: bool| with(Key::Tab, shift, false, false);
+    on_button(runtime);
+    let at = held(runtime);
+    assert!(at.ends_with(&button), "{at}");
+    press(runtime, tab(false));
+    let next = held(runtime);
+    assert!(!next.is_empty() && next != at, "{name}: {next}");
+    for (shift, to) in [(false, &next), (true, &at)] {
+        on_button(runtime);
+        press(runtime, KeyEvent::from(Key::Enter));
+        assert!(runtime.find(&list).is_some(), "{name} does not open");
+        press(runtime, tab(shift));
+        assert!(runtime.find(&list).is_none(), "{name} is still open");
+        assert_eq!(&held(runtime), to, "{name}, Shift: {shift}");
+    }
+}
+
+/// As in the web app, with a search field and without.
+#[test]
+fn tab_in_a_list_over_the_settings_goes_on_from_its_button() {
+    for (at, name) in [
+        ("settings-threads", "settings-scope"),
+        ("settings-everywhere-threads", "settings-machine"),
+        ("read-aloud-settings", "reader-voice"),
+    ] {
+        let mut runtime = scene(at);
+        if name == "settings-scope" {
+            many_projects(&mut runtime);
+        }
+        settle(&mut runtime);
+        tab_goes_on(&mut runtime, name);
+    }
+}
+
+/// The list of projects over the settings has a search field from eight lines on. It is a list and no
+/// dialog: what waits for a list waits, and the recent threads open over it, as in the web app.
+#[test]
+fn a_list_with_a_search_field_is_a_list_to_the_keys() {
+    let mut runtime = scene("settings-threads");
+    many_projects(&mut runtime);
     let rule = rule("thread.recent.next", "f8", false, false, false);
     bound(&mut runtime, &json!([rule]));
     let known = |runtime: &Runtime<App>| {

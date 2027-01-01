@@ -10,17 +10,19 @@ use rune_kit::{Dialog, SelectOption};
 use talia_native_client::attached::bytes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
+use talia_native_client::find::lists;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::group::Group;
 use talia_native_parts::menu::Row;
-use talia_native_parts::searched::{Choice, Search, Searched};
+use talia_native_parts::searched::{Choice, Fits, Search, Searched};
 use talia_native_parts::{select as parts_select, values};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
 use crate::floats::searched;
 use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::pane_view::own_machine;
 use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
@@ -352,9 +354,15 @@ impl Offered<'_> {
             })
             .collect();
         let (voice, now) = (self.voice, current.to_owned());
+        let of = Arc::clone(&server);
         let list = Searched::new(self.key, self.name, choices, move |app: &mut App| {
             app.reader_search(&server, voice)
         })
+        .fits(Fits {
+            words: lists::label,
+            typed: lists::in_label,
+        })
+        .owned(move |row| own_machine(&of, row))
         .hint(self.hint)
         .none(self.none)
         .wide(LIST)

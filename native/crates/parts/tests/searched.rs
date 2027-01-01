@@ -2,13 +2,15 @@
 //! are held against is measured on the web app's own in a browser: `tests/web/searched.json`,
 //! written by `tools/parts-video/web-searched.mjs`.
 
+use rune::a11y::Role;
 use rune::{
-    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Runtime, col, el,
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Mods, Runtime, col,
+    el,
 };
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
 use talia_native_parts::menu::Row;
-use talia_native_parts::searched::{Choice, Hears, Search, Searched};
+use talia_native_parts::searched::{Choice, Fits, Hears, Search, Searched};
 use talia_native_parts::{Paint, popover, select};
 
 static DOT: Icon = Icon {
@@ -41,8 +43,8 @@ struct Page {
     open: bool,
     search: Search,
     chosen: &'static str,
-    /// More rows than there is room for, the chosen one far down.
-    many: bool,
+    /// So many rows more than there is room for, the chosen one under them.
+    many: usize,
     said: Option<&'static str>,
     /// Its [`Search`] says whether it is open, and the part makes its button.
     under: bool,
@@ -52,6 +54,7 @@ struct Page {
     taken: Vec<String>,
     /// What the list said of itself.
     lists: i32,
+    by_word: bool,
 }
 
 impl Hears for Page {
@@ -88,8 +91,9 @@ fn list(page: &Page) -> [El; 2] {
         Choice::new("second", Row::choice("Tides", false).second("At the pier")),
         choice("last", "Fogbank"),
     ];
-    if page.many {
-        choices.extend((0..40).map(|at| choice(&format!("more-{at}"), &format!("Rope {at}"))));
+    if page.many > 0 {
+        choices
+            .extend((0..page.many).map(|at| choice(&format!("more-{at}"), &format!("Rope {at}"))));
         choices.push(Choice::new("deep", Row::choice("Anchor", true)));
     }
     let list = Searched::new("list", "What to do", choices, |page: &mut Page| {
@@ -103,6 +107,17 @@ fn list(page: &Page) -> [El; 2] {
         tx.focus("opener", tx.by_keys());
     })
     .on_take(|page, id, _| page.taken.push(id.to_owned()));
+    let list = if page.by_word {
+        list.fits(Fits {
+            words: str::to_lowercase,
+            typed: |typed| {
+                let typed = typed.to_lowercase();
+                typed.split(' ').map(str::to_owned).collect()
+            },
+        })
+    } else {
+        list
+    };
     let list = match page.said {
         Some(said) => list.said(said),
         None => list,
@@ -128,6 +143,7 @@ fn under(page: &Page) -> El {
         .h_full()
         .items_start()
         .child(button)
+        .child(el().key("below").size(20.0, 20.0).focusable(true))
         .child(popover::layer())
         .children(list)
 }
@@ -145,7 +161,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .h_full()
         .items_start()
         .child(opener)
-        .child(el().key("below").size(20.0, 20.0))
+        .child(el().key("below").size(20.0, 20.0).focusable(true))
         .child(popover::layer());
     if !page.open {
         return around;
@@ -178,13 +194,14 @@ fn window(theme: &str) -> Runtime<Page> {
             open: false,
             search: Search::default(),
             chosen: "chosen",
-            many: false,
+            many: 0,
             said: None,
             under: false,
             off: false,
             hidden: false,
             taken: Vec::new(),
             lists: 0,
+            by_word: false,
         }
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
@@ -242,6 +259,11 @@ fn rows(runtime: &Runtime<Page>) -> Vec<String> {
         .filter(|one| one.role == "option" && !one.exiting)
         .filter_map(|one| Some(one.key?.strip_prefix("list-option-")?.to_owned()))
         .collect()
+}
+
+fn node<'a>(tree: &'a rune::a11y::TreeUpdate, key: &str) -> &'a rune::a11y::Node {
+    let found = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(key));
+    &found.unwrap_or_else(|| panic!("{key}")).1
 }
 
 /// The row with the mark, which the field names to a screen reader. It alone is drawn with it: the
@@ -352,7 +374,7 @@ fn the_panel_the_field_and_the_rows_have_the_boxes_of_the_web_apps() {
         "what is said under the rows",
     );
 
-    change(&mut runtime, |page| page.many = true);
+    change(&mut runtime, |page| page.many = 40);
     let high = found(&runtime, "list-content").rect[3];
     near(high - 2.0, &web["panel"]["most"], "the most it is high");
 }
@@ -489,18 +511,111 @@ fn escape_and_a_press_beside_it_close_it_and_what_was_typed_is_gone() {
 #[test]
 fn the_chosen_row_is_in_sight_as_it_opens_and_what_is_marked_stays_so() {
     let mut runtime = window("light");
-    change(&mut runtime, |page| (page.many, page.chosen) = (true, ""));
+    change(&mut runtime, |page| (page.many, page.chosen) = (40, ""));
     runtime.click("opener");
     rest(&mut runtime);
-    let inside = |runtime: &Runtime<Page>, id: &str| {
-        let list = found(runtime, "list-rows").rect;
-        let row = found(runtime, &format!("list-option-{id}")).rect;
-        row[1] >= list[1] && row[1] + row[3] <= list[1] + list[3]
-    };
     assert!(inside(&runtime, "deep"));
     stroke(&mut runtime, Key::Down);
     assert_eq!(marked(&runtime).as_deref(), Some("plain"));
     assert!(inside(&runtime, "plain"));
+
+    // The chosen row goes with the second letter and comes back without it. The mark is at the first
+    // row all the same, and Return takes one that is seen.
+    types(&mut runtime, "ro");
+    rest(&mut runtime);
+    assert_eq!(marked(&runtime).as_deref(), Some("more-0"));
+    stroke(&mut runtime, Key::Backspace);
+    assert_eq!(marked(&runtime).as_deref(), Some("plain"));
+    assert!(inside(&runtime, "plain"));
+}
+
+/// Whether a row is in sight.
+fn inside(runtime: &Runtime<Page>, id: &str) -> bool {
+    let list = found(runtime, "list-rows").rect;
+    let row = found(runtime, &format!("list-option-{id}")).rect;
+    row[1] >= list[1] && row[1] + row[3] <= list[1] + list[3]
+}
+
+#[test]
+fn of_a_thousand_rows_those_near_are_made_and_the_keys_reach_every_one() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.many = 1000);
+    change(&mut runtime, |page| page.chosen = "");
+    runtime.click("opener");
+    rest(&mut runtime);
+    assert!(inside(&runtime, "deep"));
+    for (key, to) in [
+        (Key::Down, "plain"),
+        (Key::Up, "deep"),
+        (Key::Up, "more-999"),
+    ] {
+        stroke(&mut runtime, key);
+        assert_eq!(marked(&runtime).as_deref(), Some(to));
+        assert!(inside(&runtime, to), "{to}");
+        let made = rows(&runtime).len();
+        assert!(made < 100, "{made}");
+    }
+    let tree = runtime.accessibility_tree();
+    let row = node(&tree, "list-option-more-999");
+    // After the six over it, and with the chosen one under it.
+    assert_eq!(row.position_in_set(), Some(1005));
+    assert_eq!(node(&tree, "all").size_of_set(), Some(1007));
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["more-999"]);
+}
+
+/// As the web app's: on from the button, or back to it.
+#[test]
+fn tab_closes_it_and_goes_on_from_the_button() {
+    for under in [false, true] {
+        for (shift, to) in [(false, "below"), (true, "")] {
+            let mut runtime = window("light");
+            change(&mut runtime, |page| page.under = under);
+            let (button, panel) = match under {
+                true => ("own-trigger", "own-content"),
+                false => ("opener", "list-content"),
+            };
+            runtime.click(button);
+            rest(&mut runtime);
+            types(&mut runtime, "l");
+            let mods = Mods {
+                shift,
+                ..Mods::default()
+            };
+            runtime.key(KeyEvent {
+                key: Key::Tab,
+                mods,
+            });
+            rest(&mut runtime);
+            assert!(!there(&runtime, panel), "{button}");
+            let to = if to.is_empty() { button } else { to };
+            assert!(found(&runtime, to).focus_visible, "{button}: {shift}");
+            assert!(runtime.state.taken.is_empty());
+            assert_eq!(runtime.state.lists, 0);
+        }
+    }
+}
+
+#[test]
+fn escape_closes_it_also_where_nothing_has_the_keyboard() {
+    let mut runtime = opened("light");
+    runtime.update(|_, tx| tx.blur());
+    rest(&mut runtime);
+    assert!(there(&runtime, "list-content"));
+    stroke(&mut runtime, Key::Escape);
+    assert!(!there(&runtime, "list-content"));
+}
+
+/// A list may find in another way: here each word by itself.
+#[test]
+fn the_place_says_what_fits() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.by_word = true);
+    runtime.click("opener");
+    rest(&mut runtime);
+    types(&mut runtime, "PIER tid");
+    rest(&mut runtime);
+    assert_eq!(rows(&runtime), ["second"]);
 }
 
 /// Wherever it is drawn, with rows and without: the app counts it, and there is a list on the screen.
@@ -524,6 +639,12 @@ fn an_open_list_says_so_by_itself_and_a_closed_one_is_forgotten() {
             assert!(!dialog);
             stroke(&mut runtime, Key::Escape);
             assert_eq!(runtime.state.lists, 0);
+            // The place goes with its list, and nobody closed it.
+            runtime.click("opener");
+            rest(&mut runtime);
+            assert_eq!(runtime.state.lists, 1);
+            change(&mut runtime, |page| page.open = false);
+            assert_eq!(runtime.state.lists, 0);
         }
     }
 }
@@ -537,12 +658,53 @@ fn a_screen_reader_hears_the_field_the_rows_and_which_one_is_marked() {
         let found = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(key));
         found.unwrap_or_else(|| panic!("{key}"))
     };
-    assert_eq!(of("list-rows").1.label(), Some("What to do"));
+    let (list, rows) = of("list-rows");
+    assert_eq!(rows.label(), Some("What to do"));
     let (row, node) = of("list-option-second");
     assert_eq!(node.label(), Some("Tides, At the pier"));
+    // The fifth of six: AccessKit counts from 0, and the box of the rows has the number.
+    assert_eq!(node.position_in_set(), Some(4));
+    assert_eq!(of("all").1.size_of_set(), Some(6));
     assert_eq!(of("list-option-chosen").1.is_selected(), Some(true));
     let field = { tree.nodes.iter() }.find(|(_, node)| node.active_descendant() == Some(*row));
-    assert_eq!(field.expect("the field").1.label(), Some("Search it"));
+    let field = &field.expect("the field").1;
+    assert_eq!(field.label(), Some("Search it"));
+    assert_eq!(field.role(), Role::EditableComboBox);
+    assert_eq!(field.is_expanded(), Some(true));
+    assert_eq!(field.controls(), [*list]);
+}
+
+/// What is said of the rows changes inside of something that stays, or it would not be read.
+#[test]
+fn a_screen_reader_hears_that_nothing_is_found_and_that_there_is_more() {
+    let mut runtime = opened("light");
+    let status = |runtime: &Runtime<Page>, key: &str| {
+        let tree = runtime.accessibility_tree();
+        let found = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(key));
+        let (id, node) = found.unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(node.role(), Role::Status, "{key}");
+        let words = { node.children().iter() }.filter_map(|child| {
+            let child = { tree.nodes.iter() }.find(|(id, _)| id == child)?;
+            child
+                .1
+                .value()
+                .or_else(|| child.1.label())
+                .map(str::to_owned)
+        });
+        (*id, words.collect::<String>())
+    };
+    let (none, said) = (status(&runtime, "none"), status(&runtime, "said"));
+    assert_eq!((none.1.as_str(), said.1.as_str()), ("", ""));
+    types(&mut runtime, "zz");
+    change(&mut runtime, |page| page.said = Some("Showing 6 of 9"));
+    assert_eq!(
+        status(&runtime, "none"),
+        (none.0, "No matches found.".to_owned())
+    );
+    assert_eq!(
+        status(&runtime, "said"),
+        (said.0, "Showing 6 of 9".to_owned())
+    );
 }
 
 /// A place whose [`Search`] says whether the list is open has nothing else to do for it.

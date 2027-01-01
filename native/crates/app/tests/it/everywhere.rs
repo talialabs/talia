@@ -1276,6 +1276,29 @@ fn the_arrows_pick_a_machine() {
     }
 }
 
+/// Where a later one is chosen the arrows begin there. In the web app they begin at the first.
+#[test]
+fn the_arrows_begin_at_the_machine_that_is_chosen() {
+    for (keys, to) in [
+        (vec![Key::Down, Key::Enter], "Tower"),
+        (vec![Key::Down, Key::Up, Key::Enter], "Desk"),
+    ] {
+        let mut runtime = scene("settings-everywhere-threads");
+        settle(&mut runtime);
+        pick(&mut runtime, TOWER);
+        click(&mut runtime, "settings-machine-trigger");
+        for key in keys {
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+        }
+        assert!(runtime.find("settings-machine-option-all").is_none());
+        let button = { runtime.elements().into_iter() }
+            .find(|one| one.key.as_deref() == Some("settings-machine-trigger"));
+        let name = button.and_then(|one| one.accessible_name);
+        assert_eq!(name, Some(format!("Environment scope: {to}")));
+    }
+}
+
 /// The list under a row is of the picked machine: a project in it opens there, and a reset changes
 /// nothing on another one.
 #[test]
