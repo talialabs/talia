@@ -250,6 +250,11 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             ["signal-cancel", "signal-confirm"],
         ),
         (
+            "settings-local-environment",
+            "local-environment-question",
+            ["local-environment-cancel", "local-environment-confirm"],
+        ),
+        (
             "connect-deregister",
             "connect-deregister-question",
             ["connect-deregister-cancel", "connect-deregister-confirm"],

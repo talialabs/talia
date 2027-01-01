@@ -269,9 +269,10 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
         row()
             .gap(16.0)
             .items_center()
-            .child(from.w(half))
+            // Both begin at the top, however many each has. The arrow is in the middle of the longer.
+            .child(from.w(half).self_start())
             .child(icon(&icons::ARROW_RIGHT, 16.0).color(look.muted))
-            .child(into.w(half))
+            .child(into.w(half).self_start())
     }
 }
 

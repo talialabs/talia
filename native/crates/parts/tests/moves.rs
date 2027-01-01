@@ -21,6 +21,8 @@ struct Page {
     rows: Vec<&'static str>,
     /// What stands at the foot of a short list.
     foot: Vec<&'static str>,
+    /// The height by which a row counts as gone far.
+    reach: f32,
     list: Rows,
     news: News<()>,
 }
@@ -68,7 +70,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             .build(paint(&page.kit))
             .key(key.to_owned())
     };
-    let lines = page.rows.iter().map(|name| Line::new(*name, 50.0));
+    let lines = { page.rows.iter() }.map(|name| Line::new(*name, 50.0).reach(page.reach));
     let foot = { page.foot.iter() }.map(|name| Line::new(*name, 50.0).block(1));
     let how = if page.news.asked(&()) {
         Moves::Near
@@ -146,6 +148,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
         said: Vec::new(),
         rows,
         foot: Vec::new(),
+        reach: 0.0,
         list: Rows::default(),
         news: News::default(),
     });
@@ -555,6 +558,25 @@ fn a_row_that_goes_across_the_others_or_far_fades() {
     assert_eq!(two, 2);
     rest(&mut runtime);
     near(top(&runtime, "b"), first);
+}
+
+/// Low rows among tall ones slide as far as those do.
+#[test]
+fn a_row_that_counts_as_taller_slides_further() {
+    let mut runtime = window(&["c", "d", "e"]);
+    told(&mut runtime, |page| page.reach = 80.0);
+    rest(&mut runtime);
+    let first = top(&runtime, "c");
+    moved(&mut runtime, &["a", "b", "c", "d", "e"]);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        for (at, name) in ["c", "d", "e"].into_iter().enumerate() {
+            let ([is, _, seen], leaves) = row(&runtime, name).expect("the row");
+            assert!(!leaves && seen > 0.99, "{name}, {frame}: {seen}");
+            near(is, first + 50.0 * (at as f32 + 2.0) - 100.0 * left(frame));
+        }
+    }
+    rest(&mut runtime);
 }
 
 const NAMES: [&str; 20] = [

@@ -27,8 +27,8 @@ use crate::updates_view::{self, InRow};
 use crate::{machine_menu_view, machines_map_view};
 
 /// `column`: how wide the page is.
-pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
-    let this_app = crate::access_extras_view::this_app(look, app);
+pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
+    let this_app = crate::access_extras_view::this_app(look, app, layer);
     col()
         .key("environments-page")
         .gap(12.0)
