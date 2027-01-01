@@ -439,6 +439,16 @@ fn until_runs(runs: impl Fn() -> bool, mut goes_on: impl FnMut() -> bool, limit:
     false
 }
 
+/// One more press. Where its letter cannot be written, as on a full disk, the mark has another time at
+/// least, which is a change as well.
+fn leave_mark(folder: &Path, letter: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    let mut mark = { OpenOptions::new() }
+        .create(true)
+        .append(true)
+        .open(folder.join(PRESSED))?;
+    letter(&mut mark).or_else(|_| mark.set_modified(SystemTime::now()))
+}
+
 /// Has another process of the app wait for the watcher, with what this start was given, so that this
 /// one can end. The system does not count that one, and it never becomes the app: it hands over what
 /// it was given to the one that runs, or has the system start one ([`open`]).
@@ -448,11 +458,7 @@ fn until_runs(runs: impl Fn() -> bool, mut goes_on: impl FnMut() -> bool, limit:
 pub fn wait_apart(app: &Path, program: &Path, given: &[OsString]) -> io::Result<()> {
     // The updater can do without it.
     if let Some(folder) = Folder::seen(app) {
-        let mark = { OpenOptions::new() }
-            .create(true)
-            .append(true)
-            .open(folder.join(PRESSED));
-        let _ = mark.and_then(|mut mark| mark.write_all(b"1"));
+        let _ = leave_mark(&folder, |mark| mark.write_all(b"1"));
     }
     spawn(alone(program).args(given).env(APART, "1")).map(drop)
 }
@@ -1738,8 +1744,8 @@ pub(super) mod tests {
         // One that made way a moment ago is waited for, whatever the system says.
         let program = tried.home.path().join("true");
         put(&program, "#!/bin/sh\n");
-        wait_apart(&tried.app, &program, &[]).unwrap();
         let pressed_at = Instant::now();
+        wait_apart(&tried.app, &program, &[]).unwrap();
         let long_ago = pressed_at.checked_sub(MOMENT).unwrap_or(pressed_at);
         let opener = Opener {
             is_counted: &|| false,
@@ -1809,6 +1815,69 @@ pub(super) mod tests {
         assert!(child.wait().unwrap().success());
         let opened = opened(home);
         assert_eq!(opened.len(), 2, "{opened:?}");
+    }
+
+    #[test]
+    fn a_press_while_nobody_is_there_begins_the_quiet_moment_anew() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let program = tried.home.path().join("true");
+        put(&program, "#!/bin/sh\n");
+        // Long beside what a busy machine may take between two looks.
+        let quiet = LOOK * 20;
+        let looks = Cell::new(0);
+        let pressed_at = Cell::new(None);
+        let is_counted = || {
+            looks.set(looks.get() + 1);
+            if looks.get() == 2 {
+                pressed_at.set(Some(Instant::now()));
+                wait_apart(&tried.app, &program, &[]).unwrap();
+            }
+            false
+        };
+        let opener = Opener {
+            open: Path::new("/nowhere"),
+            is_counted: &is_counted,
+            runs: &|| false,
+            quiet,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        assert!(opener.until_alone(&tried.app).is_some());
+        assert!(pressed_at.get().unwrap().elapsed() >= quiet);
+    }
+
+    /// The computer's clock was set back after the press.
+    #[test]
+    fn a_mark_from_the_future_is_just_now() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let folder = Folder::seen(&tried.app).unwrap();
+        leave_mark(&folder, |mark| {
+            mark.set_modified(SystemTime::now() + Duration::from_secs(3600))
+        })
+        .unwrap();
+        assert_eq!(Presses::until_now(&tried.app).ago(), Some(Duration::ZERO));
+        let start = Instant::now();
+        let opener = Opener {
+            open: Path::new("/nowhere"),
+            is_counted: &|| false,
+            runs: &|| false,
+            quiet: LOOK * 4,
+            patience: DECIDES,
+            ended: start.checked_sub(MOMENT).unwrap_or(start),
+        };
+        assert!(opener.until_alone(&tried.app).is_some());
+        assert!(start.elapsed() >= LOOK * 4);
+    }
+
+    #[test]
+    fn a_press_whose_letter_cannot_be_written_is_seen_all_the_same() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let folder = Folder::seen(&tried.app).unwrap();
+        let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+        leave_mark(&folder, |mark| mark.set_modified(long_ago)).unwrap();
+        let before = Presses::until_now(&tried.app);
+        leave_mark(&folder, |_| Err(io::ErrorKind::StorageFull.into())).unwrap();
+        assert!(Presses::until_now(&tried.app).has_more_than(&before));
     }
 
     /// Both directions: a good version is not taken back because of a press, and one that does not
