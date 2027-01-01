@@ -85,7 +85,7 @@ pub(super) fn lists(runtime: &mut Runtime<App>) {
 
 pub(super) fn removes(runtime: &mut Runtime<App>, way: &str) {
     runtime.click(&format!("route-remove:{way}"));
-    crate::double_press::wait(runtime, 0.6);
+    crate::double_press::wait(runtime, 0.8);
     runtime.click("remove-route-confirm");
 }
 
@@ -321,6 +321,45 @@ fn an_address_the_machine_tells_can_be_moved() {
     until(&mut runtime, "the address it told", at(&found));
     until(&mut runtime, "the order", |runtime| {
         listed(runtime) == [&*found, &*connect]
+    });
+}
+
+/// The first one was for what lay there before, as a route that goes lets the next come up.
+#[test]
+fn the_second_of_two_quick_presses_allows_no_address_without_encryption() {
+    use crate::double_press::{middle, places, press, wait};
+    let (stage, _own) = stage();
+    let (_near, found) = also_tells(&stage);
+    let mut runtime = with_both(&stage);
+    lists(&mut runtime);
+    let button = format!("route-unencrypted:{found}");
+    until_looked(&mut runtime, "the question", |runtime| {
+        runtime.find(&button).is_some()
+    });
+    let connect = account(&stage);
+    runtime.update(|app, _| app.ask_to_remove_way(Some((MACHINE, &connect))));
+    wait(&mut runtime, 1.1);
+    let there = |runtime: &Runtime<App>| runtime.find("remove-route-over").is_some();
+    assert!(there(&runtime));
+    let place = places(&runtime, &button)[0];
+    press(&mut runtime, middle(place));
+    runtime.update(|app, _| app.ask_to_remove_way(None));
+    let mut frames = 0;
+    while there(&runtime) {
+        runtime.frame(FRAME);
+        frames += 1;
+        assert!(frames < 30, "too late for a second press");
+    }
+    assert_eq!(places(&runtime, &button), [place], "it lies elsewhere now");
+    press(&mut runtime, middle(place));
+    some_frames(&mut runtime);
+    assert!(!stage.store().allows_unencrypted(MACHINE));
+    assert!(says(&runtime, QUESTION));
+
+    wait(&mut runtime, 1.1);
+    press(&mut runtime, middle(place));
+    until(&mut runtime, "the yes", |_| {
+        stage.store().allows_unencrypted(MACHINE)
     });
 }
 

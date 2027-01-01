@@ -199,8 +199,8 @@ fn digest(bytes: &[u8]) -> String {
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether the file is still what the client read. It stays locked until it is
-/// closed, so that two clients that read the same do not both write.
+/// Whether the file is still what the client read. It is locked from here on, so
+/// that two clients that read the same do not both write: [`save`] lets go of it.
 fn check_expected(file: &mut File, expected: &str) -> io::Result<bool> {
     let mut bytes = Vec::new();
     // What is not a plain file may have no end.
@@ -292,6 +292,44 @@ fn write_over(
     Err(WriteFailed { cause, lost })
 }
 
+/// Writes over `file`, which is the one at `path`. False: it is not what the client
+/// `expected`, and is left as it was.
+fn save(
+    file: &mut File,
+    path: &str,
+    new: &[u8],
+    expected: Option<&str>,
+) -> Result<bool, WriteFailed> {
+    let written = written_as_expected(file, path, new, expected);
+    // By hand: a program that is started just now has a copy of the file for a
+    // moment, and with it the lock. The next save would be refused.
+    if expected.is_some() {
+        let _ = flock(&*file, FlockOperation::Unlock);
+    }
+    written
+}
+
+fn written_as_expected(
+    file: &mut File,
+    path: &str,
+    new: &[u8],
+    expected: Option<&str>,
+) -> Result<bool, WriteFailed> {
+    // At once before the write, through the same handle.
+    if let Some(expected) = expected
+        && !check_expected(file, expected)?
+    {
+        return Ok(false);
+    }
+    // A FIFO or a device has no contents to put back.
+    if file.metadata()?.is_file() {
+        replace(file, path, new)?;
+    } else {
+        file.write_all(new)?;
+    }
+    Ok(true)
+}
+
 /// The folder that [`write`] would put the file in.
 pub(crate) fn folder(request: &Request, process_cwd: &str) -> Result<PathBuf, FileError> {
     let Target { real, .. } = target(request, process_cwd)?;
@@ -338,11 +376,6 @@ pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, Fil
         None => options.create(true),
         Some(_) => options.read(true),
     };
-    let as_expected = |file: &mut File| match &request.expected {
-        None => Ok(true),
-        // At once before the write, through the same handle.
-        Some(expected) => check_expected(file, expected),
-    };
     let contents = match keeps_bom {
         true => Cow::Owned([BOM, &request.contents].concat()),
         false => Cow::Borrowed(&request.contents),
@@ -351,16 +384,8 @@ pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, Fil
         .open(&real)
         .map_err(WriteFailed::from)
         .and_then(|mut file| {
-            if !as_expected(&mut file)? {
-                return Ok(false);
-            }
-            // A FIFO or a device has no contents to put back.
-            if !file.metadata()?.is_file() {
-                file.write_all(contents.as_bytes())?;
-                return Ok(true);
-            }
-            replace(&mut file, &real, contents.as_bytes())?;
-            Ok(true)
+            let expected = request.expected.as_deref();
+            save(&mut file, &real, contents.as_bytes(), expected)
         });
     match written {
         Ok(true) => {}
@@ -448,6 +473,36 @@ mod tests {
             self.bytes.resize(length, 0);
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_copy_of_a_saved_file_keeps_no_later_save_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("file");
+        std::fs::write(&path, "first").unwrap();
+        let open = || {
+            let mut options = OpenOptions::new();
+            options.read(true).write(true).open(&path).unwrap()
+        };
+        let save = |file: &mut File, old: &str, new: &str| {
+            let expected = digest(old.as_bytes());
+            let path = path.to_str().unwrap();
+            super::save(file, path, new.as_bytes(), Some(&expected)).unwrap()
+        };
+        let mut file = open();
+        // As a program has it that is started during the save.
+        let _copy = file.try_clone().unwrap();
+        assert!(save(&mut file, "first", "second"));
+        drop(file);
+        assert!(save(&mut open(), "second", "third"));
+
+        // Also after one that was refused.
+        let mut file = open();
+        let _copy = file.try_clone().unwrap();
+        assert!(!save(&mut file, "second", "other"));
+        drop(file);
+        assert!(save(&mut open(), "third", "fourth"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"fourth");
     }
 
     /// Saves `new` over "old text" on a disk that `spoil` set up.

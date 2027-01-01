@@ -15,7 +15,7 @@ use crate::access_view::granted;
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
 use crate::connection_details_view::{At, panel, toggle};
-use crate::environments::{self, connection_of};
+use crate::environments::connection_of;
 use crate::glance_view::machine_sign;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -24,7 +24,7 @@ use crate::preferences_view::around;
 use crate::routes_view;
 use crate::settings_page::{card, heading, switch};
 use crate::updates_view::{self, InRow};
-use crate::{machine_menu_view, machines_map_view};
+use crate::{keys, machine_menu_view, machines_map_view};
 
 /// `column`: how wide the page is.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
@@ -359,7 +359,6 @@ fn entry(
     let has_routes = !app.is_this_computer(id);
     let routes = (has_routes && (details || app.lists_ways(id)))
         .then(|| routes_view::list(look, app, machine, label));
-    let asks = environments::confirm_off(app, look, machine);
     let dim = if is_off { 0.7 } else { 1.0 };
     let sign = screen.map_or(&icons::SERVER, |one| {
         machine_sign(one.drawn_config().machine())
@@ -389,7 +388,8 @@ fn entry(
             .key(format!("machine-switch:{id}"))
             .label(format!("{does} {label}"))
             .help(does)
-            .on_press(move |app: &mut App, tx: &mut Tx| app.press_switch(&switched, tx))
+            // Nor the second of two quick presses: what was above it may have gone with the first.
+            .on_press(keys::meant(move |app, tx| app.press_switch(&switched, tx)))
     });
     let name = col()
         .grow(1.0)
@@ -547,5 +547,4 @@ fn entry(
                     .on_press(move |app: &mut App| app.ssh_connect_asked(&connects)),
                 )
         }))
-        .children(asks)
 }

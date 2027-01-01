@@ -413,7 +413,12 @@ fn read_line(stream: &mut UnixStream, until: Instant) -> io::Result<Heard> {
             return Err(io::ErrorKind::TimedOut.into());
         }
         stream.set_read_timeout(Some(left))?;
-        let count = stream.read(&mut buffer)?;
+        let count = match stream.read(&mut buffer) {
+            // A process that the app had started has ended: with a time limit the system does not
+            // read on by itself.
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            read => read?,
+        };
         if count == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
