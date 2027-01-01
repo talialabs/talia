@@ -2,11 +2,11 @@
 //! (`AttachmentFilePreview.tsx`).
 
 use rune::{El, col, row, text};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::small_menu::Act;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 
 /// Of a file of the host: it is saved, or opened there by another program. The other programs of
 /// "Open in" stand in the head.
@@ -39,9 +39,7 @@ pub(crate) fn of_file(look: &Look, app: &App, main: &Main, path: &str) -> El {
         } else {
             "no-preview-open"
         };
-        let button = Button::new(words)
-            .variant(Variant::Ghost)
-            .size(Size::Xs)
+        let button = pressed_words::act(words)
             .build(look.paint())
             .key(key)
             .on_press(move |app: &mut App| {
@@ -56,9 +54,7 @@ pub(crate) fn of_file(look: &Look, app: &App, main: &Main, path: &str) -> El {
 
 /// The button that saves it, still without what it does.
 pub(crate) fn download(look: &Look, name: &str) -> El {
-    Button::new("Download")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+    pressed_words::act("Download")
         .build(look.paint())
         .key("no-preview-download")
         .label(format!("Download {name}"))

@@ -34,4 +34,4 @@ pub mod switch;
 pub mod tooltip;
 pub mod values;
 
-pub use paint::Paint;
+pub use paint::{Kept, Paint};

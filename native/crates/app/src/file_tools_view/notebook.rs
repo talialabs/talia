@@ -4,11 +4,11 @@
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, text};
 use talia_native_client::file_tools::markdown;
 use talia_native_client::file_tools::notebook::{Cell, Kind, Output};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::Main;
 use crate::app::file_tools::notebook::{Drawn, Read};
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 use crate::{code_blocks_view, tables};
 
 /// The tallest the source of a cell stands before it scrolls.
@@ -49,9 +49,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, read: &Read) -> El {
         let of = path.to_owned();
         let words = format!("Show more cells ({} remaining)", count - shown);
         row().child(
-            Button::new(words)
-                .variant(Variant::Outline)
-                .size(Size::Sm)
+            pressed_words::act(words)
                 .build(look.paint())
                 .key("notebook-more")
                 .on_press(move |app: &mut crate::app::App| {

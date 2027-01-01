@@ -14,6 +14,7 @@ use crate::app::html::{Place, Spot};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
 use crate::own_page_view::{Fit, frame};
+use crate::pressed_words;
 use crate::{html_view, icons, pane_view};
 
 /// How tall a chapter stands before it is laid out.
@@ -66,9 +67,7 @@ fn button(
     does: fn(&mut Main, &Key),
 ) -> El {
     let key = key.clone();
-    Button::new(words)
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+    pressed_words::act(words)
         .build(look.paint())
         .key(id)
         .on_press(move |app: &mut App| {

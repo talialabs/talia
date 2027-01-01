@@ -16,7 +16,8 @@ use talia_native_client::pictures::{self, Media, Named};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::{Looked, Row};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::Kept;
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
@@ -26,6 +27,7 @@ use crate::icons;
 use crate::look::{BODY, Look, TINY};
 use crate::pane_view;
 use crate::player_view::{self, Inks};
+use crate::pressed_words;
 
 pub(crate) mod lined;
 
@@ -145,9 +147,7 @@ pub fn above(
             format!("Show {hidden} more")
         };
         let key = files_key(item);
-        Button::new(words)
-            .size(Size::Xs)
-            .variant(Variant::GhostMuted)
+        pressed_words::act(words)
             .build(look.paint())
             .key("more-files")
             .expanded(all)
@@ -411,6 +411,8 @@ pub fn inline(
     }
     let bare = Bare::of(look);
     let inks = Inks::of(look);
+    // Few words have a player, and only its buttons are drawn with this.
+    let kept = (!players.is_empty()).then(|| Kept::of(look.paint()));
     let item = item.to_owned();
     let beside = beside.map(str::to_owned);
     let pane = main.pane();
@@ -431,7 +433,7 @@ pub fn inline(
                     main.want_players_of(beside.as_deref(), &item);
                 });
                 let index = format!("media-{index}");
-                if let Some(shown) = player_shown {
+                if let Some((shown, kept)) = player_shown.as_ref().zip(kept.as_ref()) {
                     let save = saves_played(key, &name);
                     let of = player_view::Of {
                         key: key.clone(),
@@ -443,7 +445,7 @@ pub fn inline(
                         save: Some(save),
                         menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
                     };
-                    let shown = player_view::inline(inks, &of, shown).key(index);
+                    let shown = player_view::inline((inks, kept.paint()), &of, shown).key(index);
                     // Its row may be there while it is not.
                     return in_sight_of(pane, shown, vec![of.key], |_| {});
                 }
@@ -817,7 +819,7 @@ fn sent(look: &Look, file: &Attached, main: &Main) -> El {
             save: Some(Rc::new(saves(file))),
             menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
         };
-        let player = player_view::inline(Inks::of(look), &of, &shown);
+        let player = player_view::inline((Inks::of(look), look.paint()), &of, &shown);
         player.key(format!("file-card:{}", file.id))
     } else {
         let face = face(look, file).label(format!("Open {said} {}", file.name));

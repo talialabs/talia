@@ -90,7 +90,7 @@ connect_view.rs
   corner 2
 deliveries_view.rs
 details_card_view.rs
-  corner 14
+  corner 13
   colour 1
 device_settings_view.rs
 devices_fold_view.rs
@@ -128,7 +128,7 @@ environments.rs
   corner 1
 environments_page.rs
 events_view.rs
-  corner 5
+  corner 4
 everything_view.rs
   corner 3
   colour 1
@@ -149,7 +149,7 @@ find_view.rs
 folders_view.rs
   corner 3
 forks_view/lineage.rs
-  corner 6
+  corner 5
 forks_view/side.rs
   corner 2
 forks_view/side/ask.rs
@@ -181,7 +181,7 @@ html_view.rs
   colour 2
   dialog 1 the page fills the window
 issue_links_view.rs
-  corner 2
+  corner 1
 issues_view.rs
   corner 21
   choice 1
@@ -220,7 +220,7 @@ machines_map_view.rs
   choice 3
 mcp_apps_view.rs
 mcp_frame_view.rs
-  corner 5
+  corner 4
   dialog 1 the app fills the window
 mcp_sign_in_card.rs
   corner 1
@@ -275,7 +275,7 @@ pin_view.rs
 plan.rs
   corner 1
 player_view.rs
-  corner 13
+  corner 12
   colour 1
   dialog 1 the video fills the window
 preferences_view.rs
@@ -438,7 +438,7 @@ thread_groups_view.rs
 thread_menu_view.rs
   corner 1
 thread_pulls_view.rs
-  corner 6
+  corner 5
 tidy_view.rs
   corner 2
 tools_view.rs

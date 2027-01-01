@@ -22,6 +22,7 @@ use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pressed_words;
 use crate::{pane_view, settings_page};
 
 /// The title of a section of the card, which folds it where `fold` says so.
@@ -385,30 +386,20 @@ pub(crate) fn more(
     expanded: bool,
     press: fn(&mut Main),
 ) -> El {
-    let (sign, words) = if expanded {
-        (&icons::CHEVRON_UP, "Show less".to_owned())
-    } else {
-        (&icons::CHEVRON_DOWN, format!("Show {remaining} more"))
+    let words = match expanded {
+        true => "Show less".to_owned(),
+        false => format!("Show {remaining} more"),
     };
-    row()
+    let button = pressed_words::act(words)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
         .expanded(expanded)
-        .h(28.0)
-        .px(10.0)
-        .gap(10.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(TINY).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
-        })
+        });
+    row().px(10.0).child(button)
 }
 
 /// Opens it in the browser tab, or `outside` in the system's browser.

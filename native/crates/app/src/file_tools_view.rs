@@ -26,6 +26,7 @@ use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 use crate::tables;
 use crate::{
     browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
@@ -494,9 +495,7 @@ fn question(look: &Look, path: &str, found: &Disk, between: Option<&Difference>)
     };
     let button = |id: &'static str, words: &'static str, act: fn(&mut Main, &str)| {
         let path = path.to_owned();
-        Button::new(words)
-            .size(Size::Xs)
-            .variant(Variant::Secondary)
+        pressed_words::act(words)
             .build(look.paint())
             .key(id)
             .on_press(move |app: &mut App| {

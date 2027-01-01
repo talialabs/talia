@@ -8,7 +8,7 @@ use rune::{
     col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
-use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::button::{IconButton, Variant};
 use talia_native_parts::values;
 
 use crate::app::drawing::Drawing;
@@ -18,6 +18,7 @@ use crate::app::{App, Main};
 use crate::attachments;
 use crate::dialogs;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::pressed_words;
 use crate::{code_blocks_view, draw_view, icons, pane_view};
 
 /// The least width of the bar, and the size of what stands for a picture that is not there.
@@ -171,9 +172,7 @@ fn unreached(look: &Look, main: &Main, open: &Open) -> Option<El> {
         "{} is not reached, so the original is not here yet.",
         main.machine_name()
     );
-    let again = Button::new("Try again")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
+    let again = pressed_words::act("Try again")
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {

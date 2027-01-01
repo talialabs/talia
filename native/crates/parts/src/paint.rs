@@ -59,7 +59,7 @@ impl Paint<'_> {
 }
 
 /// A [`Paint`] for what is made after the page was, as the rows in sight of a long list.
-pub(crate) struct Kept {
+pub struct Kept {
     kit: Kit,
     /// In the order of the fields.
     colors: [Color; 8],
@@ -67,7 +67,8 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    pub(crate) fn of(paint: Paint) -> Self {
+    #[must_use]
+    pub fn of(paint: Paint) -> Self {
         Self {
             kit: paint.kit.clone(),
             colors: [
@@ -84,7 +85,8 @@ impl Kept {
         }
     }
 
-    pub(crate) fn paint(&self) -> Paint<'_> {
+    #[must_use]
+    pub fn paint(&self) -> Paint<'_> {
         let [ground, raised, words, muted, line, hover, input, red] = self.colors;
         Paint {
             kit: &self.kit,

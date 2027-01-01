@@ -49,7 +49,7 @@ connect_view.rs
 deliveries_view.rs
   button 1
 details_card_view.rs
-  button 9
+  button 8
 device_settings_view.rs
 devices_fold_view.rs
   button 1
@@ -71,7 +71,7 @@ environments.rs
   button 1
 environments_page.rs
 events_view.rs
-  button 3
+  button 2
 everything_view.rs
   button 1
 failed.rs
@@ -85,7 +85,7 @@ folders_view.rs
 forks_view.rs
   button 1
 forks_view/lineage.rs
-  button 6
+  button 5
 forks_view/side.rs
   button 2
 forks_view/subagents.rs
@@ -104,7 +104,6 @@ group_icon_view.rs
 html_view.rs
   button 2
 issue_links_view.rs
-  button 1
 issues_view.rs
   button 7
 layout_editor_view.rs
@@ -122,7 +121,6 @@ low_limits_view.rs
 machines_map_view.rs
   button 6
 mcp_frame_view.rs
-  button 1
 media.rs
   button 6
 model_picker_view.rs
@@ -150,12 +148,11 @@ pill_view.rs
 pin_view.rs
   button 1
 player_view.rs
-  button 3
+  button 2
 preferences_view.rs
 pressure_view.rs
   button 3
 printed.rs
-  button 1
 project_setup_view.rs
   button 1
 project_setup_view/files.rs
@@ -267,7 +264,7 @@ thread.rs
 thread_groups_view.rs
   button 1
 thread_pulls_view.rs
-  button 4
+  button 3
 tidy_view.rs
   button 1
 tools_view/approvals.rs

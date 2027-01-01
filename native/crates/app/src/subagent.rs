@@ -10,13 +10,14 @@ use talia_native_client::thread::agent_model;
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::time::{Millis, clock};
 use talia_native_client::workflows::tool::Member;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::values;
 
 use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
+use crate::pressed_words;
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -337,15 +338,11 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
     };
     let key = key.to_owned();
     row().pb(8.0).child(
-        Button::new(words)
-            .size(Size::Xs)
-            .variant(Variant::GhostMuted)
-            .trailing(&icons::CHEVRON_DOWN)
-            .icon_size(12.0)
+        pressed_words::act(words)
             .build(look.paint())
             .key("more")
-            // Its words stand under those of the lines.
-            .ml(22.0)
+            // It begins under the words of the lines.
+            .ml(30.0)
             .expanded(open)
             .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key)),
     )
@@ -360,12 +357,10 @@ pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
         "Awaiting Input"
     };
     let thread = asking.thread.clone();
-    let open = Button::new("Open")
-        .size(Size::Sm)
-        .variant(Variant::Ghost)
+    let open = pressed_words::place(look, "Open")
+        .name(format!("Open {}", asking.title))
         .build(look.paint())
         .key("answer-there")
-        .label(format!("Open {}", asking.title))
         .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -484,10 +479,7 @@ fn open_parent(look: &Look, parent: String, tight: bool) -> El {
             .help(label)
             .build(look.paint())
     } else {
-        Button::new(label)
-            .size(Size::Sm)
-            .variant(Variant::Ghost)
-            .build(look.paint())
+        pressed_words::place(look, label).build(look.paint())
     };
     button.key("open-parent").on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {
@@ -505,9 +497,7 @@ fn work_button(look: &Look, thread: &str, compact: bool) -> El {
             .icon_size(14.0)
             .help(label)
             .build(look.paint()),
-        false => Button::new(label)
-            .variant(Variant::GhostMuted)
-            .size(Size::Xs)
+        false => pressed_words::act(label)
             .icon(&icons::LIST_TREE)
             .build(look.paint()),
     };

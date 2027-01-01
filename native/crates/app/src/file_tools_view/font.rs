@@ -1,12 +1,12 @@
 //! A font in the File tab: a sample drawn with it.
 
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, text};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::file_tools::Key;
 use crate::app::file_tools::font::{SAMPLE, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 
 pub(super) fn view(look: &Look, main: &Main, key: &Key) -> El {
     match main.font_shown(key) {
@@ -17,9 +17,7 @@ pub(super) fn view(look: &Look, main: &Main, key: &Key) -> El {
                 .color(look.text);
             let again = again.then(|| {
                 let key = key.clone();
-                let button = Button::new("Try again")
-                    .variant(Variant::Outline)
-                    .size(Size::Xs)
+                let button = pressed_words::act("Try again")
                     .build(look.paint())
                     .key("font-again")
                     .on_press(move |app: &mut App| {

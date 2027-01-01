@@ -15,6 +15,7 @@ use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::menu_opened;
+use crate::pressed_words;
 use crate::rows::{self, Shown};
 
 /// The key of the path's field.
@@ -94,9 +95,7 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
         };
         let id = item.id.clone();
         row().key("plan-foot").pt(16.0).justify_center().child(
-            Button::new(words)
-                .size(Size::Sm)
-                .variant(Variant::Secondary)
+            pressed_words::act(words)
                 .build(look.paint())
                 .key("plan-more")
                 .expanded(shown.open)

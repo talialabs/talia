@@ -25,9 +25,9 @@ use rune::{
 };
 use rune_kit::TextInput;
 
+use crate::Kept;
 use crate::Paint;
 use crate::menu::{Row, font};
-use crate::paint::Kept;
 use crate::popover::{At, EDGE, as_wide_as, scrim_back, still};
 use crate::values::{
     CONTROL_HIGH, FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, SEARCHED_FIELD, SEARCHED_HIGH,

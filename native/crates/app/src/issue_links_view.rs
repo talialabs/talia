@@ -17,7 +17,7 @@ use crate::app::issues::{Opened, id as issue_id};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{avatar, person, state_sign, tool};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL_MEDIUM, TINY};
 
 /// The key of the picker's field.
 const FIELD: &str = "issue-link-search";
@@ -269,26 +269,16 @@ fn open(app: &mut App, tx: &mut Tx, link: &Link) {
 }
 
 fn more(look: &Look, expanded: bool, rest: usize) -> El {
-    let (sign, words) = if expanded {
-        (&icons::CHEVRON_UP, "Show less".to_owned())
-    } else {
-        (&icons::CHEVRON_DOWN, format!("Show {rest} more"))
+    let words = match expanded {
+        true => "Show less".to_owned(),
+        false => format!("Show {rest} more"),
     };
-    row()
+    let button = pressed_words::act(words)
+        .build(look.paint())
         .key("card-issues-more")
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
         .expanded(expanded)
-        .h(30.0)
-        .px(10.0)
-        .gap(10.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 16.0).color(look.muted))
-        .child(text(words).font(SMALL).color(look.muted))
-        .on_press(|app: &mut App| act(app, Main::toggle_issues_expanded))
+        .on_press(|app: &mut App| act(app, Main::toggle_issues_expanded));
+    row().px(10.0).child(button)
 }
 
 /// The button in an issue's head: links it to the thread it stands beside, or takes that link

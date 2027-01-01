@@ -4,11 +4,11 @@
 use rune::{Align, El, Pixels, ScrollSpec, Side, SurfaceFit, Tx, col, el, text};
 use serde_json::Value;
 use talia_native_client::browser_draw::card::{Card, card};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::diff_comments::PEEK;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::pressed_words;
 use crate::{composer, pane_view};
 
 const WIDTH: f32 = 440.0;
@@ -45,9 +45,7 @@ pub fn parts(
         "What the agent gets"
     };
     let fold = fold.to_owned();
-    let button = Button::new(name)
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
+    let button = pressed_words::act(name)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

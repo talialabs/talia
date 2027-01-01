@@ -1,6 +1,6 @@
 //! An app of an MCP server in the answer: its frame, what runs in it, and what it waits for.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, row, text};
 use serde_json::Value;
 use talia_native_client::approval_text;
 use talia_native_client::html;
@@ -14,6 +14,7 @@ use crate::app::{App, Main};
 use crate::keys;
 use crate::look::{Look, SMALL};
 use crate::page_look::css;
+use crate::pressed_words;
 use crate::web_engine::tab::{Tabs, Unfit};
 use crate::{browser_here_view, live_html_view};
 
@@ -38,16 +39,9 @@ fn variables(look: &Look) -> Value {
 }
 
 fn button(key: &str, label: &str, look: &Look) -> El {
-    el().key(key.to_owned())
-        .px(10.0)
-        .py(4.0)
-        .radius(6.0)
-        .border(1.0, look.line)
-        .role("button")
-        .focusable(true)
-        .hover_fill(look.hover)
-        .label(label.to_owned())
-        .child(text(label.to_owned()).font(SMALL).color(look.text))
+    pressed_words::act(label)
+        .build(look.paint())
+        .key(key.to_owned())
 }
 
 /// What lets the app do what it asks for, or does not.

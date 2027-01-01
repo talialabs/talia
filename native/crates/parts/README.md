@@ -112,13 +112,17 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - `Link` is the web app's `InlineButton`: no room, no ground, a line under the words while the pointer
   is there, all at once. It takes the font of the words around it. `ink` and `icon_color` are for a sign
   whose colours are a state, as a pull request's number in a row of the list.
+- In a conversation, a viewer and the side panel the app's `pressed_words` has the two looks of a small
+  word that is pressed: `act` is a grey `Compact`, for what does something where it stands ("Show more",
+  "Try again", "Retry"), `place` a `Link` in the blue of every link, only for what leads to another place
+  ("Open chat", "Open diff"). Words in a toolbar and on a whole line that is pressed stay as they are.
 - A button on a row that has the tab's or the row's own stop of the keyboard says `.focusable(false)`
   after `build`: the part is one otherwise.
 - Still by hand on purpose, beside whole rows and cards: what a thread's row shows under the pointer
   (Snooze, Settle, Unpin, Discard draft), which on the web is a kind of its own without a ground; signs
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
   the project filter, which shows the projects' own icons; the heads of code blocks and
-  the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
+  the signs of the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
   the round button that sends, which each style draws its own way, and "Resume thread" in its place;
   "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
