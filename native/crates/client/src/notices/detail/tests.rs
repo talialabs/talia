@@ -93,6 +93,7 @@ fn made(entry: &Value) -> Arc<Item> {
             let kind = Kind::Reasoning {
                 text: "hm".into(),
                 streaming: false,
+                cut: false,
             };
             item(id, run, Status::Done, kind)
         }

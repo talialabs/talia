@@ -27,6 +27,8 @@ impl Worker {
         for one in &mut self.threads {
             one.details.ask(link, &one.fold).await?;
         }
+        // What failed is being tried again.
+        self.publish_details();
         Ok(())
     }
 

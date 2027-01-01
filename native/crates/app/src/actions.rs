@@ -1384,5 +1384,5 @@ fn output(look: &Look, run: &RunView) -> El {
         .pb(6.0)
         .gap(4.0)
         .child(head)
-        .children(printed::printed(look, Some(&run.detail)))
+        .children(printed::printed(look, Some(&run.detail), None))
 }

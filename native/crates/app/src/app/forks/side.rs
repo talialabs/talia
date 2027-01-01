@@ -219,6 +219,7 @@ impl Main {
             Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
+                aside.away = self.is_away();
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }

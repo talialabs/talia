@@ -943,6 +943,8 @@ pub struct Aside {
     /// What an open tool call has asked the server for; for an approval, one for each file whose
     /// diff is shown.
     pub details: Vec<Option<Arc<Detail>>>,
+    /// Of an open step: there is no connection to ask over.
+    pub away: bool,
     /// This approval was decided, and the server has not said more of it.
     pub decided: bool,
     pub card: Card,
@@ -992,6 +994,7 @@ impl PartialEq for Aside {
             (one, other) => one.is_none() && other.is_none(),
         };
         self.card == other.card
+            && self.away == other.away
             && self.decided == other.decided
             && self.whole == other.whole
             && self.said == other.said
@@ -2795,6 +2798,7 @@ impl Main {
 
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, mut view: View) {
+        let was_away = self.is_away();
         self.connection_changes(&view);
         // The catalog is the configuration's, not the client's.
         if view.catalog.providers.is_empty() {
@@ -2802,6 +2806,9 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        if self.is_away() != was_away {
+            self.redraw_linked();
+        }
         self.keep_counts();
         self.follow_way();
         let gone = self.follow_unlisted(&before);
@@ -2829,6 +2836,7 @@ impl Main {
             self.row_session_reconnected();
             self.limits_reconnected();
             self.ask_refused_again();
+            self.steps_reconnected();
             self.trackers_reconnected();
             self.forget_credit_question();
             self.pages_reconnected();

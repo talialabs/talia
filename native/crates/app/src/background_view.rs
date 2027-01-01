@@ -9,6 +9,7 @@ use talia_native_client::time::Millis;
 use talia_native_parts::values;
 
 use crate::app::{App, Main};
+use crate::late::Late;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::sign_in_view::{button as dialog_button, over_window, strong};
 use crate::{broadcast_view, icons, printed};
@@ -267,7 +268,12 @@ fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
     });
     let output = shown.output.as_deref().and_then(|item| {
         let detail = main.own_detail(item);
-        printed::printed(look, detail.map(|detail| &**detail)).map(|printed| {
+        let late = Late {
+            item,
+            beside: None,
+            away: main.is_away(),
+        };
+        printed::printed(look, detail.map(|detail| &**detail), Some(late)).map(|printed| {
             col()
                 .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
                 .px(10.0)

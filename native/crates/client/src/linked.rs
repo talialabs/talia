@@ -34,7 +34,11 @@ pub fn follow(machine: &str, thread: &str) -> Follow {
 
 #[must_use]
 pub fn history(machine: &str, thread: &str, cursor: &str) -> Call {
-    let payload = json!({"environmentId": machine, "threadId": thread, "cursor": cursor});
+    let payload = json!({
+        "environmentId": machine, "threadId": thread, "cursor": cursor,
+        // talia's own: T3 Code's server does not look at it, and sends the page whole.
+        "acceptCompactItemBodies": true,
+    });
     Call::read("peerLinks.threadHistoryPage", payload)
 }
 

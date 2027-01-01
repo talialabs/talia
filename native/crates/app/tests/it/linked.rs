@@ -195,6 +195,7 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     };
     assert_eq!(asked.1["cursor"], "before");
     assert_eq!(asked.1["environmentId"], "env-tide");
+    assert_eq!(asked.1["acceptCompactItemBodies"], true);
     let older = item(
         "far-older",
         "assistant_message",
@@ -223,6 +224,26 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert_eq!(asked[0].1["itemId"], "far-command");
     assert_eq!(asked[0].1["threadId"], "tide-thread");
     assert!(calls(&runtime, "orchestration.getTurnItem").is_empty());
+
+    // It says why it does not come, and "Retry" asks for it once more.
+    let refusal = Refusal {
+        tag: "PeerLinkError".to_owned(),
+        text: "Tide did not answer".to_owned(),
+    };
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: asked[0].0,
+            answer: Err(refusal),
+        },
+    );
+    assert!(says(&runtime, "Couldn't load output: Tide did not answer"));
+    assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 1);
+    let retry = named(&runtime, "Retry loading output");
+    press(&mut runtime, &retry);
+    let asked = calls(&runtime, "peerLinks.threadItem");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1].1["itemId"], "far-command");
 }
 
 /// The messages `first` to `first + count - 1`, as the other machine lists them.

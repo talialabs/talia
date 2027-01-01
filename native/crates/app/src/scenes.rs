@@ -140,6 +140,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::documents_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::player_scenes::ALL,
+    crate::late_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
     crate::pill_scenes::ALL,
@@ -1773,7 +1774,7 @@ pub fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde
     }
 }
 
-fn open(app: &mut App, keys: &[&str]) {
+pub(crate) fn open(app: &mut App, keys: &[&str]) {
     if let Some(main) = app.main_mut() {
         for key in keys {
             main.toggle(key);
@@ -1976,7 +1977,7 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
     }
 }
 
-const FIXED: &str =
+pub(crate) const FIXED: &str =
     "The signal waited for **two** readings below the limit, one minute apart, so it \
 started a minute late. It now starts with the first reading and stops only after two clear ones:
 
@@ -2005,7 +2006,7 @@ What changed:
 All 14 tests pass. The [manual](https://example.com/fog) asks for a start within 30 seconds, which \
 this now meets.";
 
-fn work(run: &str) -> Vec<Arc<Item>> {
+pub(crate) fn work(run: &str) -> Vec<Arc<Item>> {
     let done = Status::Done;
     let search = tool(ToolKind::Search, "Searched", "LIMIT|Sounding");
     let read = tool(ToolKind::Other, "Read", "src/signal.rs");
@@ -2042,6 +2043,7 @@ fn work(run: &str) -> Vec<Arc<Item>> {
             Kind::Reasoning {
                 text: "Two readings are needed before it starts. They come once a minute.".into(),
                 streaming: false,
+                cut: false,
             },
         ),
         item("search", run, done, Kind::Tool(search)),
@@ -2408,7 +2410,7 @@ fn stopped(app: &mut App) {
 }
 
 /// Sets what open rows have of their items, as the client would.
-fn give(app: &mut App, details: &[(&str, Detail)]) {
+pub(crate) fn give(app: &mut App, details: &[(&str, Detail)]) {
     if let Some(main) = app.main_mut() {
         let details = details
             .iter()

@@ -12,6 +12,7 @@ use talia_store::WriteTx;
 use crate::support::{Expected, Side, ask};
 
 const RIGHT: &str = "right-environment";
+const THOUGHT: &str = "First the boats. ";
 
 fn cell(value: &Value) -> Sql {
     match value {
@@ -60,6 +61,12 @@ async fn with_a_thread() -> (Side, Side, String) {
     let id = "SELECT thread_id FROM orchestration_v2_projection_threads LIMIT 1";
     let filled = b.store.write(move |tx| {
         insert(tx, &fixture["rows"]);
+        // Long enough for the short form to have only their beginning.
+        tx.execute(
+            "UPDATE orchestration_v2_projection_turn_items
+             SET payload_json = json_set(payload_json, '$.text', ?1) WHERE type = 'reasoning'",
+            [THOUGHT.repeat(40)],
+        )?;
         Ok::<_, talia_store::Error>(tx.query_row(id, [], |row| row.get(0))?)
     });
     let id = filled.await.unwrap();
@@ -118,6 +125,24 @@ async fn a_thread_is_what_its_owner_shows() {
         ("x-t3-orchestration-protocol".to_owned(), "2".to_owned()),
     ];
     assert_eq!(page, ask("GET", &url, &headers, "").await.json());
+
+    // talia's app asks for the short form, and gets what the owner's own client does.
+    let asks = json!({ "cursor": cursor, "acceptCompactItemBodies": true });
+    let short = a
+        .call("peerLinks.threadHistoryPage", on(&thread, asks))
+        .await;
+    let url = format!("{url}&compactItemBodies=1");
+    assert_eq!(short, ask("GET", &url, &headers, "").await.json());
+    let thoughts = |page: &Value| {
+        let rows = page["items"].as_array().unwrap().iter();
+        let thoughts = rows.filter(|row| row["item"]["type"] == "reasoning");
+        let texts = thoughts.map(|row| row["item"]["text"].as_str().unwrap().len());
+        texts.collect::<Vec<_>>()
+    };
+    let (long, short) = (thoughts(&page), thoughts(&short));
+    assert!(!long.is_empty() && long.len() == short.len());
+    assert!(long.iter().all(|length| *length == THOUGHT.len() * 40));
+    assert!(short.iter().all(|length| *length < 300), "{short:?}");
 
     let item = &page["items"][0]["item"]["id"];
     let found = on(&thread, json!({ "itemId": item }));

@@ -248,7 +248,12 @@ impl PeerLinks {
 
     pub(crate) async fn thread_history(&self, payload: &Value) -> Result<Value, RpcError> {
         let cursor = payload["cursor"].as_str().unwrap_or_default();
-        let more = [("cursor", cursor), ("compactIds", "1")];
+        let mut more = vec![("cursor", cursor), ("compactIds", "1")];
+        // Upstream has this for the stream only. Its web app does not ask, and gets what it got; an
+        // owner that does not know it sends the page whole.
+        if payload["acceptCompactItemBodies"] == true {
+            more.push(("compactItemBodies", "1"));
+        }
         let contract = "OrchestrationV2ThreadHistoryPage";
         self.read_thread(&named(payload)?, HISTORY, &more, contract)
             .await

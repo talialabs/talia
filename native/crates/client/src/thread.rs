@@ -286,6 +286,8 @@ pub enum Kind {
     Reasoning {
         text: String,
         streaming: bool,
+        /// The server sent only its beginning, and the rest is to be asked for.
+        cut: bool,
     },
     /// Markdown.
     Plan {
@@ -596,6 +598,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "reasoning" => Some(Kind::Reasoning {
             text: text(&mut item.text),
             streaming,
+            cut: item.text_omitted == Some(true),
         }),
         "proposed_plan" => Some(Kind::Plan {
             text: text(&mut item.markdown),
@@ -1126,6 +1129,11 @@ impl Entry {
 }
 
 impl Entry {
+    fn is_cut(&self) -> bool {
+        let kind = self.item.as_ref().map(|item| &item.kind);
+        matches!(kind, Some(Kind::Reasoning { cut: true, .. }))
+    }
+
     /// A thought that was written out here stays whole when the server sends only its beginning at its
     /// end. Other words than those that were here are a correction, and win (`reasoningPreviewMatches`).
     fn keep_thought(&mut self, before: &Self) {
@@ -1145,8 +1153,8 @@ impl Entry {
         let begins = on_one_line(whole).starts_with(&begins);
         if begins && whole.len() > start.len() {
             let whole = whole.clone();
-            if let Kind::Reasoning { text, .. } = &mut Arc::make_mut(new).kind {
-                *text = whole;
+            if let Kind::Reasoning { text, cut, .. } = &mut Arc::make_mut(new).kind {
+                (*text, *cut) = (whole, before.is_cut());
             }
         }
     }
@@ -1820,7 +1828,9 @@ impl ThreadFold {
             .ok_or_else(|| Gap("text for an unknown item".to_owned()))?;
         let item = Arc::make_mut({ entry.item.as_mut() }.ok_or_else(misfit)?);
         let (Kind::Assistant { text, streaming }
-        | Kind::Reasoning { text, streaming }
+        | Kind::Reasoning {
+            text, streaming, ..
+        }
         | Kind::Plan { text, streaming }) = &mut item.kind
         else {
             return Err(misfit());

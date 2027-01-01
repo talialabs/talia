@@ -169,6 +169,12 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ("ProjectWriteFileInput", "expected", TEXT),
     // talia's own: a tab that stays with the server's browser (`talia-preview`)
     ("PreviewOpenInput", "headless", FLAG),
+    // talia's own: a page in the short form that the stream has (`talia-peers`)
+    (
+        "PeerLinkThreadHistoryInput",
+        "acceptCompactItemBodies",
+        FLAG,
+    ),
     // talia's own: when a project's icon file last changed (`talia-files`)
     ("AssetCreateUrlResult", "sourceChangedAt", NUMBER),
     // and the size a copy of a picture is shown in

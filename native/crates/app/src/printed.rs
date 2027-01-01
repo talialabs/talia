@@ -15,6 +15,7 @@ use talia_native_client::work;
 use talia_native_parts::values;
 
 use crate::app::{App, Aside};
+use crate::late::{self, Late, What};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::pressed_words;
 use crate::{diff_stat, links_view, rows};
@@ -51,17 +52,23 @@ pub fn body(
     label: &str,
     root: Option<&str>,
     aside: &Aside,
+    beside: Option<&str>,
 ) -> El {
     let id = &item.id;
+    let late = Late {
+        item: id,
+        beside,
+        away: aside.away,
+    };
     let detail = aside.details.first().and_then(Option::as_deref);
     match tool.kind {
-        ToolKind::Command => command(look, id, tool, aside.whole, detail),
+        ToolKind::Command => command(look, late, tool, aside.whole, detail),
         ToolKind::Edit => changed(look, item, tool, label, root, aside.call.as_deref()),
         ToolKind::Other => match detail.and_then(|detail| detail.read.as_ref()) {
             Some(read) if work::action(tool) == work::Action::Read => file(look, read, root),
             _ => match not_found(item, tool, detail, root) {
                 Some(words) => mono(look, &words).color(look.failed),
-                None => call(look, tool, detail),
+                None => call(look, tool, detail, late),
             },
         },
         ToolKind::Search | ToolKind::Web => searched(look, tool),
@@ -217,7 +224,7 @@ pub(crate) fn code(command: &str) -> String {
     approval_text::control_pictures(command.trim())
 }
 
-fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Detail>) -> El {
+fn command(look: &Look, late: Late<'_>, tool: &Tool, whole: bool, detail: Option<&Detail>) -> El {
     let code = code(&tool.subject);
     let lines = code.lines().count();
     let long = lines > COMMAND_LINES;
@@ -236,7 +243,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
         .child(col().grow(1.0).min_w(0.0).child(shell_words(look, shown)))
         .children(exit.map(|exit| text(format!("exit {exit}")).font(CODE).color(look.failed)));
     let more = long.then(|| {
-        let key = format!("{WHOLE}{id}");
+        let key = format!("{WHOLE}{}", late.item);
         let words = if whole { "Show less" } else { "Show more" };
         row().px(12.0).pb(8.0).child(
             pressed_words::act(words)
@@ -259,7 +266,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
         )
     });
     // Nothing under the line until there is something to say.
-    let printed = printed(look, detail).map(|printed| {
+    let printed = printed(look, detail, Some(late)).map(|printed| {
         col()
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .px(12.0)
@@ -274,8 +281,14 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
     shown.children(printed)
 }
 
-/// The output of a command, following its end while it grows.
-pub(crate) fn printed(look: &Look, detail: Option<&Detail>) -> Option<El> {
+/// The output of a command, following its end while it grows. `late`: of a row that asks for it.
+pub(crate) fn printed(look: &Look, detail: Option<&Detail>, late: Option<Late<'_>>) -> Option<El> {
+    let nothing = detail.is_none_or(|detail| detail.output.text.is_empty());
+    if let Some(late) = late.filter(|_| nothing)
+        && let Some(said) = late::said(look, What::Output, detail, late)
+    {
+        return Some(said);
+    }
     let Some(detail) = detail else {
         return Some(quiet(look, "Loading output…"));
     };
@@ -405,7 +418,7 @@ fn not_found(
 }
 
 /// What a tool was called with and what it answered.
-fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
+fn call(look: &Look, tool: &Tool, detail: Option<&Detail>, late: Late<'_>) -> El {
     let fetched = detail.filter(|detail| detail.fetch == Fetch::Ready);
     let args = match fetched {
         Some(detail) if !detail.args.is_empty() => &detail.args,
@@ -423,8 +436,10 @@ fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
         _ if !tool.output.is_empty() => Some(mono(look, &tool.output)),
         Some(_) => Some(quiet(look, "No output.")),
         None => match detail.map(|detail| &detail.fetch) {
-            Some(Fetch::Loading) => Some(quiet(look, "Loading output…")),
-            Some(Fetch::Failed(reason)) => Some(failed(look, reason)),
+            Some(Fetch::Loading | Fetch::Failed(_)) => Some(
+                late::said(look, What::Output, detail, late)
+                    .unwrap_or_else(|| quiet(look, "Loading output…")),
+            ),
             Some(Fetch::Gone) => Some(quiet(look, "Output is no longer available.")),
             Some(Fetch::Ready) | None => None,
         },

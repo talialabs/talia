@@ -245,7 +245,7 @@ fn is_silent(rows: &[Row], run: &str) -> bool {
     };
     let mut items = rows.iter().rev().filter_map(of_run).filter(|item| {
         // A thought of which nothing is known has no line.
-        !matches!(&item.kind, Kind::Reasoning { text, streaming }
+        !matches!(&item.kind, Kind::Reasoning { text, streaming, .. }
             if text.trim().is_empty() && !streaming)
     });
     let under_way = |item: &Item| match item.kind {
@@ -808,7 +808,7 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
         match row {
             // A thought of which nothing is known has no line.
             Row::Item(item)
-                if matches!(&item.kind, Kind::Reasoning { text, streaming }
+                if matches!(&item.kind, Kind::Reasoning { text, streaming, .. }
                     if text.trim().is_empty() && !streaming) => {}
             Row::Item(item) if is_step(&item) => {
                 // What went wrong or goes on after the last words is seen without opening anything
@@ -2033,6 +2033,7 @@ mod tests {
             let kind = Kind::Reasoning {
                 text: format!("about {id}"),
                 streaming: false,
+                cut: false,
             };
             item(id, "a", kind)
         };
@@ -2063,6 +2064,7 @@ mod tests {
             let kind = Kind::Reasoning {
                 text: format!("about {id}"),
                 streaming: false,
+                cut: false,
             };
             item(id, "a", kind)
         };
