@@ -28,6 +28,13 @@ each value stands the file and the line it is from. The colours are the app's (`
   conversation, whole, and the field is empty and small. A row that unfolds shows no words for a
   tenth of a second, and the server's news of the turn would cut it short. Only a conversation that
   was read further up runs to its end.
+- Another: a side panel, the terminal and every other pane, the sidebar and the column with a thread's
+  details open and close at once, and what the panel shows first does not fade in. Somebody opens one
+  to read or type in it, and a slide with a fade kept that from them for a third of a second. T3 Code
+  has none either. Settings → Appearance → "Panel animations" gives it a time, for who wants to see it
+  (`Main::move_panels`, `PageTurns`). The conversation beside it is narrower in the same picture, and
+  the message at its top edge stays where it is. A pane that gets another place or size is
+  there at once too.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
