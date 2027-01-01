@@ -19,6 +19,12 @@ pub(super) const G_TYPE_DOUBLE: usize = 15 << 2;
 pub(super) const G_TYPE_STRING: usize = 16 << 2;
 pub(super) const G_SIGNAL_TYPE_STATIC_SCOPE: usize = 1 << 0;
 
+// talia: `GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO`
+// (`<gst/gstelementfactory.h>`), `GST_RANK_MARGINAL` and `GST_PAD_SINK`.
+pub(super) const GST_VIDEO_DECODERS: u64 = (1 << 0) | (1 << 49);
+pub(super) const GST_RANK_MARGINAL: c_int = 64;
+pub(super) const GST_PAD_SINK: c_int = 2;
+
 // `GstFormat` (`<gst/gstformat.h>`).
 pub(super) const GST_FORMAT_TIME: c_int = 3;
 
@@ -87,6 +93,15 @@ pub(super) struct GError {
     pub(super) domain: u32,
     pub(super) code: c_int,
     pub(super) message: *mut c_char,
+}
+
+/// talia: a link of a list of GLib's.
+#[repr(C)]
+#[allow(dead_code)]
+pub(super) struct GList {
+    pub(super) data: *mut c_void,
+    pub(super) next: *mut GList,
+    pub(super) prev: *mut GList,
 }
 
 #[repr(C)]
@@ -279,6 +294,13 @@ pub(crate) struct GstApi {
     pub(super) gst_element_factory_make:
         unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_void,
     pub(super) gst_element_factory_find: Option<unsafe extern "C" fn(*const c_char) -> *mut c_void>,
+    /// talia: these four for `gets_ready`.
+    pub(super) gst_element_factory_list_get_elements:
+        Option<unsafe extern "C" fn(u64, c_int) -> *mut GList>,
+    pub(super) gst_element_factory_list_filter:
+        Option<unsafe extern "C" fn(*mut GList, *const c_void, c_int, c_int) -> *mut GList>,
+    pub(super) gst_plugin_feature_load: Option<unsafe extern "C" fn(*mut c_void) -> *mut c_void>,
+    pub(super) gst_plugin_feature_list_free: Option<unsafe extern "C" fn(*mut GList)>,
     pub(super) gst_pipeline_new: Option<unsafe extern "C" fn(*const c_char) -> *mut c_void>,
     pub(super) gst_bin_add: Option<unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int>,
     pub(super) gst_element_link: Option<unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int>,
@@ -519,6 +541,10 @@ fn load_and_init_api() -> Result<GstApi, String> {
             gst_structure_get_type: dlsym_fn(gst, c"gst_structure_get_type")?,
             gst_element_factory_make: dlsym_fn(gst, c"gst_element_factory_make")?,
             gst_element_factory_find: dlsym_opt(gst, c"gst_element_factory_find"),
+            gst_element_factory_list_get_elements: dlsym_opt(gst, c"gst_element_factory_list_get_elements"),
+            gst_element_factory_list_filter: dlsym_opt(gst, c"gst_element_factory_list_filter"),
+            gst_plugin_feature_load: dlsym_opt(gst, c"gst_plugin_feature_load"),
+            gst_plugin_feature_list_free: dlsym_opt(gst, c"gst_plugin_feature_list_free"),
             gst_pipeline_new: dlsym_opt(gst, c"gst_pipeline_new"),
             gst_bin_add: dlsym_opt(gst, c"gst_bin_add"),
             gst_element_link: dlsym_opt(gst, c"gst_element_link"),
