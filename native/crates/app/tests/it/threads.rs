@@ -2036,21 +2036,36 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
     main.choose_access("approval-required");
     settle(&mut runtime);
     say(&mut runtime, "Careful now");
-    // One more while the first is on its way.
+    // One more while the first is on its way: it would be there before the access is set, so it waits
+    // in the field, and is there with the first when that comes back.
     say(&mut runtime, "And slowly");
+    assert_eq!(sends(&runtime).len(), 1);
     let chosen = |runtime: &Runtime<App>| -> Vec<_> {
         sends(runtime)
             .iter()
             .map(|(_, message)| message.access)
             .collect()
     };
-    assert_eq!(chosen(&runtime), [Some("approval-required"); 2]);
+    assert_eq!(chosen(&runtime), [Some("approval-required")]);
     not_sent(&mut runtime, "Not connected.", false);
+    assert_eq!(sends(&runtime).len(), 1);
     assert_eq!(main_of(&runtime).access(), Some("approval-required"));
+    assert_eq!(main_of(&runtime).draft_words(), "Careful now\n\nAnd slowly");
+    // Sent again it goes once, with all of it.
     runtime.click("message");
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
-    assert_eq!(chosen(&runtime), [Some("approval-required"); 3]);
+    assert_eq!(chosen(&runtime), [Some("approval-required"); 2]);
+    let (thread, message) = sends(&runtime).pop().expect("a send");
+    assert_eq!(message.text, "Careful now\n\nAnd slowly");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Sent {
+        thread,
+        message,
+        sequence: 7,
+    });
+    settle(&mut runtime);
 
     // Once the thread has it, it goes with no message.
     let main = runtime.state.main_mut().expect("the main screen");
@@ -2064,7 +2079,7 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
     main.show_at_once(view);
     settle(&mut runtime);
     say(&mut runtime, "Go on");
-    assert_eq!(chosen(&runtime)[3], None);
+    assert_eq!(chosen(&runtime)[2..], [None]);
     assert_eq!(main_of(&runtime).access(), Some("approval-required"));
 }
 

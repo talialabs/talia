@@ -556,6 +556,8 @@ fn a_message_into_a_turn_that_is_not_ready() {
         let mut runtime = scene_in("tools", size, goes_on);
         runtime.click("message");
         type_in(&mut runtime, "Light the lamp");
+        // Until the button has its colour.
+        settle(&mut runtime);
         runtime.key(KeyEvent::from(Key::Enter));
         a_few_frames(&mut runtime);
         let first = newest(&runtime);
