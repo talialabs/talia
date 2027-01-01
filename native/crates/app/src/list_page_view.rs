@@ -3,19 +3,24 @@
 //! (`WorkItemListColumn.tsx` and `WorkItemGroupHeader` in `PullRequestListGroups.tsx`, of upstream's
 //! `6deba9acf3`, which is newer than the pin).
 
-use rune::{El, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
+use std::rc::Rc;
+
+use rune::{
+    El, GrowthSpec, Icon, ScrollAnchor, ScrollPos, Side, TextEdit, Tx, WakeKey, col, el, icon, row,
+    text,
+};
 use rune_kit::popover::beside_or_below;
 use rune_kit::{Placement, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::IconButton;
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, reading_place};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::scrolls;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::pane_view;
+use crate::{broadcast_view, list_row_view, pane_view};
 
 /// The widest the column grows, and the room at its sides.
 pub(crate) const LIST: f32 = 1000.0;
@@ -176,7 +181,7 @@ pub(crate) fn heading(
         }
     });
     let line = row()
-        .h(28.0)
+        .h(HEADING)
         .px(12.0)
         .gap(8.0)
         .items_center()
@@ -193,8 +198,206 @@ pub(crate) fn heading(
     col()
         .role("heading")
         .label(said)
-        .pt(if first { 0.0 } else { 12.0 })
+        .pt(if first { 0.0 } else { OVER_HEADING })
         .child(line)
+}
+
+/// How high a heading is, and the room over one that is not the first.
+const HEADING: f32 = 28.0;
+const OVER_HEADING: f32 = 12.0;
+
+/// Draws a part of the long column, when it comes near.
+type Draw = Box<dyn Fn(&App, &Main, &Look) -> El>;
+
+/// A part of the long column under the bar: a heading, a row, or what is between two.
+pub(crate) struct Piece {
+    key: String,
+    /// What is thought of its height until it is laid out.
+    high: f32,
+    /// It is one of the rows that are counted for a screen reader.
+    row: bool,
+    draw: Draw,
+}
+
+impl Piece {
+    pub(crate) fn new(
+        key: String,
+        high: f32,
+        draw: impl Fn(&App, &Main, &Look) -> El + 'static,
+    ) -> Self {
+        Self {
+            key,
+            high,
+            row: false,
+            draw: Box::new(draw),
+        }
+    }
+
+    /// A row, which has this key itself. What is around it is the item that is counted.
+    pub(crate) fn row(
+        key: &str,
+        high: f32,
+        draw: impl Fn(&App, &Main, &Look) -> El + 'static,
+    ) -> Self {
+        let item = move |app: &App, main: &Main, look: &Look| {
+            let row = draw(app, main, look);
+            col().w_full().role("listitem").child(row)
+        };
+        Self {
+            row: true,
+            ..Self::new(format!("item:{key}"), high, item)
+        }
+    }
+
+    pub(crate) fn heading(
+        key: String,
+        first: bool,
+        draw: impl Fn(&App, &Main, &Look) -> El + 'static,
+    ) -> Self {
+        let over = if first { 0.0 } else { OVER_HEADING };
+        Self::new(key, HEADING + over, draw)
+    }
+
+    /// What is before the row of this key.
+    pub(crate) fn between(key: &str, line: bool) -> Self {
+        let high = list_row_view::BETWEEN;
+        Self::new(format!("over:{key}"), high, move |_, _, look| {
+            list_row_view::between(look, line)
+        })
+    }
+}
+
+/// Where in `all` this one of them is.
+pub(crate) fn place_in<T>(all: &[T], one: &T) -> Option<usize> {
+    all.iter().position(|other| std::ptr::eq(other, one))
+}
+
+/// The keys of a list: what scrolls, the long column in it, and how that is called.
+pub(crate) struct Names {
+    pub scrolls: &'static str,
+    pub rows: &'static str,
+    pub label: &'static str,
+}
+
+/// The key of the long column, which no other pane has.
+fn rows_key(main: &Main, names: &Names) -> String {
+    pane_view::way_back(main, names.rows)
+}
+
+/// What scrolls under the bar. Where it is left is kept, for when the page is opened again. A list
+/// that became another one is shown from its top.
+pub(crate) fn scrolling(main: &Main, names: &'static Names, parts: Vec<El>) -> El {
+    let pane = main.pane();
+    let rows = rows_key(main, names);
+    // Another one each time the list begins anew, which takes what scrolls to its top.
+    let begins = el().key(format!(
+        "{}-begins:{}",
+        names.rows,
+        main.readings.begun(names.rows)
+    ));
+    let (to, kept) = (rows.clone(), main.readings.of(names.rows).is_some());
+    // Always there: one that came later would run then, as if the list had just been opened.
+    let begins = begins.on_mount(move |_: &mut App, tx: &mut Tx| {
+        tx.live_only();
+        if !kept {
+            tx.scroll_to_y(to.clone(), 0.0);
+        }
+    });
+    col()
+        .key(names.scrolls)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .scroll(scrolls())
+        .on_scroll_offset_state(move |_: &mut App, at: ScrollPos, tx: &mut Tx| {
+            tx.live_only();
+            let top = at.offset[1] < 1.0;
+            let keep = move |app: &mut App, rows: Vec<ScrollAnchor>, tx: &mut Tx| {
+                tx.live_only();
+                // While the list is being read there are none, and its place stays kept.
+                if rows.is_empty() {
+                    return;
+                }
+                let Some(main) = app.main_with_mut(pane) else {
+                    return;
+                };
+                if top {
+                    main.readings.forget(names.rows);
+                } else {
+                    main.readings.keep(names.rows.to_owned(), rows);
+                }
+            };
+            tx.read_anchors(rows.clone(), reading_place::ROWS, keep);
+        })
+        .child(
+            col()
+                .w_full()
+                .max_w(LIST)
+                .px(SIDE)
+                .pb(24.0)
+                .child(begins)
+                .children(parts),
+        )
+}
+
+/// The long column, the last of what scrolls. Only what is in sight or near is built, as in the
+/// sidebar: each redraw of a page would otherwise build every row of it.
+pub(crate) fn column(main: &Main, names: &Names, dark: bool, all: Vec<Piece>) -> El {
+    let pane = main.pane();
+    let key = rows_key(main, names);
+    // The first that is still there of those that were in sight when the page was left.
+    let left = main.readings.of(names.rows).and_then(|left| {
+        let still = |one: &&ScrollAnchor| all.iter().any(|piece| piece.key == one.key);
+        let one = left.iter().find(still)?;
+        let place = format!("{key}/{}", one.key);
+        Some(ScrollAnchor::new(place, one.local_offset))
+    });
+    let count = all.iter().filter(|one| one.row).count();
+    let mut before = 0;
+    let places: Vec<Option<usize>> = { all.iter() }
+        .map(|one| {
+            before += usize::from(one.row);
+            one.row.then_some(before)
+        })
+        .collect();
+    let drawn = Rc::new(all);
+    let (keys, heights) = (Rc::clone(&drawn), Rc::clone(&drawn));
+    let list = col().key(key).w_full();
+    let list = if count > 0 {
+        list.role("list").label(names.label)
+    } else {
+        list
+    };
+    // Always there, as above.
+    let list = list.on_mount(move |_: &mut App, tx: &mut Tx| {
+        tx.live_only();
+        if let Some(left) = &left {
+            tx.scroll_to_anchor(left.clone());
+        }
+    });
+    list.growth(GrowthSpec::default())
+        // At its top a list stays there, and what is new is seen.
+        .scroll_anchor_off_top()
+        .virtual_rows(
+            keys.len(),
+            list_row_view::step(list_row_view::LOW),
+            move |_: &App, at| {
+                let key = keys.get(at).map(|one| one.key.clone());
+                key.unwrap_or_default().into()
+            },
+            broadcast_view::rows(move |app: &App, at| {
+                pane_view::later(app, pane, |main| {
+                    let one = drawn.get(at);
+                    one.map_or_else(el, |one| (one.draw)(app, main, app.look(dark)))
+                })
+            }),
+        )
+        .virtual_row_estimates(move |_: &App, at| heights.get(at).map(|one| one.high))
+        .virtual_row_set_pos(move |at| {
+            let place = places.get(at).copied().flatten();
+            place.map(|place| (place, Some(count)))
+        })
 }
 
 /// How wide such a list is, and one that a line of it opens.

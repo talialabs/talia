@@ -46,6 +46,9 @@ const CASES = {
   panes: { scene: "scroll-panes", input: over(1000, 400, 0.4, flick(90)), seconds: 2.8 },
   // At the edge, not over a thread: its card would open by the clock on the wall, in another frame each time.
   list: { scene: "scroll-list", input: over(9, 500, 0.4, minus(flick(60))), seconds: 2.8 },
+  // The pages of issues and of pull requests with 200 rows.
+  issues: { scene: "issues-long", input: events("issue-list", 0.4, minus(flick(60))), seconds: 2.8 },
+  pulls: { scene: "pulls-long", input: events("pull-list", 0.4, minus(flick(60))), seconds: 2.8 },
   rest: { scene: "scroll", input: [], seconds: 3 },
   // The page with the older messages comes in the middle of a flick, in frame 96 (0.8 s).
   page: { scene: "scroll-page", input: events("timeline", 0.4, flick(90)), seconds: 2.8, env: { TALIA_PAGE: "96" }, comes: 96 },

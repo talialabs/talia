@@ -106,7 +106,7 @@ html_view.rs
 issue_links_view.rs
   button 1
 issues_view.rs
-  button 8
+  button 7
 layout_editor_view.rs
   button 4
 limits.rs
