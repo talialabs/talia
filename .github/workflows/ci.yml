@@ -384,7 +384,18 @@ jobs:
             done
           cp target/debug/talia-native ../out/ && rm ../out/said
           ls -la ../out; test "$(ls ../out | wc -l)" = 5
+          # Which machine runs which test, said once for all of them.
+          read -ra words <<<"$WORDS"
+          parts=$(jq 'map(select(contains("/"))) | length' <<<"$PARTS")
+          if [ "$parts" -gt 0 ]; then
+            (cd crates/app && ../../../out/it --list --format terse) > ../listed
+            sed -n 's/: test$//p' ../listed > ../names
+            ../scripts/ci-cut ../names "$parts" ../out/parts "${words[@]}"
+          fi
           tar --zstd -cf ../native.tar.zst -C ../out .
+        env:
+          PARTS: ${{ needs.plan.outputs.native_parts }}
+          WORDS: ${{ needs.plan.outputs.native_tests }}
       - uses: actions/upload-artifact@v4
         with:
           name: native
