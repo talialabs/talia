@@ -417,7 +417,7 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
-            follows: self.turn_begins(&thread),
+            follows: self.follows(&thread),
             pictures: self.field.take(&thread),
             files: self.take_files(&thread),
             model,

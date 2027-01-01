@@ -120,6 +120,17 @@ pub struct Queued {
     pub editable: bool,
     /// It waits for the user since a turn was stopped, and does not follow on the next one.
     pub held: bool,
+    /// It is to go into the turn that is at work, and does not wait for the end of that.
+    pub joins: Option<Joins>,
+}
+
+/// When a message goes into the turn that it was sent to before that was ready for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joins {
+    /// Once the agent has begun the turn.
+    Later,
+    /// The agent is at the turn: at once, unless the message cannot go into one.
+    Now,
 }
 
 /// The turns before those that are loaded.
@@ -1887,9 +1898,31 @@ impl ThreadFold {
                 attachments: said.attachments.clone(),
                 editable: said.editable,
                 held: run.queue_held == Some(true),
+                joins: self.joins(run),
             })
         });
         listed.collect()
+    }
+
+    fn joins(&self, waiting: &Run) -> Option<Joins> {
+        let to = waiting.steer_when_ready_run_id.as_ref()?;
+        if waiting.queue_held == Some(true) {
+            return None;
+        }
+        let run = self.runs.iter().find(|run| run.id == *to)?;
+        match run.status.as_str() {
+            "preparing" | "starting" => Some(Joins::Later),
+            "running" if !self.turn_ended(run) => {
+                let attempt = run.active_attempt_id.as_ref();
+                let runs = { self.turns.iter() }.any(|turn| {
+                    attempt.is_some()
+                        && turn.run_attempt_id.as_ref() == attempt
+                        && turn.status == "running"
+                });
+                Some(if runs { Joins::Now } else { Joins::Later })
+            }
+            _ => None,
+        }
     }
 
     fn learn(&mut self, session: forks::Session) {
@@ -1967,6 +2000,12 @@ impl ThreadFold {
         let session = { session }.rfind(|one| one.provider_instance_id == *instance);
         let mut origins = forks::Origins {
             driver: session.map(|one| one.driver.clone()),
+            takes_none: session
+                .filter(|one| {
+                    let able = one.capabilities.as_ref();
+                    able.is_some_and(|able| !able.turns.takes_messages())
+                })
+                .map(|one| one.provider_instance_id.clone()),
             hands_over: self.hands_over(),
             transfers: self.transfers.clone(),
             merge_run: lineage::merge_run(&self.runs).map(str::to_owned),

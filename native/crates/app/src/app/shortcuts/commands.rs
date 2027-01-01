@@ -44,10 +44,7 @@ pub(super) fn stop(main: &mut Main) -> bool {
 
 /// `thread.steerQueuedMessage`: the first queued message is sent now.
 pub(super) fn steer_queued(main: &mut Main) -> bool {
-    let first = main
-        .thread()
-        .and_then(|thread| thread.queued.first())
-        .map(|one| one.run.clone());
+    let first = main.queue().first().map(|one| one.run.clone());
     first.map(|run| main.send_queued(&run)).is_some()
 }
 
@@ -56,10 +53,9 @@ pub(super) fn edit_queued(main: &mut Main) -> bool {
     if main.draft.range() != (0, 0) || main.edit_blocked().is_some() {
         return false;
     }
-    let last = main.thread().and_then(|thread| {
-        let one = thread.queued.iter().rev().find(|one| one.editable)?;
-        Some(one.run.clone())
-    });
+    let queue = main.queue();
+    let last = queue.iter().rev().find(|one| one.editable);
+    let last = last.map(|one| one.run.clone());
     last.map(|run| main.edit_queued(&run)).is_some()
 }
 

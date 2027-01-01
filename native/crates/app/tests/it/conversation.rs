@@ -263,6 +263,28 @@ fn a_message_after_retry_waits_until_the_access_is_set() {
     }
 }
 
+/// That holds for the thread, not for the page that was left meanwhile.
+#[test]
+fn a_message_after_retry_waits_when_the_thread_is_opened_again() {
+    let mut runtime = scene("run-failed");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_access("approval-required");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "retry");
+    for open in ["t2", thread.as_str()] {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(open));
+        settle(&mut runtime);
+    }
+    runtime.click("message");
+    type_in(&mut runtime, "Also the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let mut all = actions(&runtime).iter();
+    assert!(!all.any(|action| matches!(action, Action::Send { .. })));
+    assert_eq!(main_of(&runtime).draft_words(), "Also the lamp");
+}
+
 #[test]
 fn nothing_flashes_over_the_field_before_the_rows_are_here() {
     let mut runtime = scene("run-failed");

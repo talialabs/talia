@@ -146,8 +146,6 @@ struct Again {
     thread: String,
     /// The message that begins the new one.
     message: String,
-    /// The thread is to have another access first, and the message has not left.
-    sets_access: bool,
     /// Where the server put the message in its log, once it has answered.
     sequence: Option<i64>,
 }
@@ -421,7 +419,6 @@ impl Main {
             run: failed.run,
             thread: thread.clone(),
             message: id.clone(),
-            sets_access: access.is_some(),
             sequence: None,
         });
         self.work_begins(&thread, &id);
@@ -435,9 +432,15 @@ impl Main {
         // The message goes only once the thread has the access: never with more than was chosen.
         let id = self.new_id("command");
         let set = commands::access(&id, &row.id, access);
+        // A second message would be there before it, also from a pane that did not ask.
+        self.retry_sets_access(&thread, true);
         self.call(Call::command(set), |main, answer| match answer {
-            Ok(_) => main.send_again(thread, again, message),
+            Ok(_) => {
+                main.retry_sets_access(&thread, false);
+                main.send_again(thread, again, message);
+            }
             Err(refusal) => {
+                main.retry_sets_access(&thread, false);
                 main.conversation.retrying = None;
                 // What waited behind it was written for the access that was chosen.
                 main.cancel_held(&thread);
@@ -448,12 +451,6 @@ impl Main {
         });
     }
 
-    /// A Retry of `thread` still waits until that has the access that was chosen.
-    pub(super) fn retry_sets_access(&self, thread: &str) -> bool {
-        let again = self.conversation.retrying.as_ref();
-        again.is_some_and(|again| again.sets_access && again.thread == thread)
-    }
-
     /// The Retry can be pressed again once nothing more comes of the last one.
     pub(super) fn settle_retry(&mut self, view: &ThreadView) {
         self.conversation
@@ -462,9 +459,6 @@ impl Main {
     }
 
     fn send_again(&mut self, thread: String, id: String, message: Value) {
-        if let Some(again) = { self.conversation.retrying.as_mut() }.filter(|it| it.message == id) {
-            again.sets_access = false;
-        }
         self.call(Call::command(message), move |main, answer| {
             let taken = answer.as_ref().ok();
             let sequence = taken.and_then(|answer| answer["sequence"].as_i64());

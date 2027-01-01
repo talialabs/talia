@@ -29,7 +29,7 @@ fn is_narrow(main: &Main) -> bool {
 }
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
-    let listed = main.thread().map_or(&[][..], |thread| &thread.queued);
+    let listed = main.queue();
     let open = main.thread_id()?;
     let sending: Vec<(&str, &str, usize)> = main.sent_queued(open).collect();
     let count = listed.len() + sending.len();
@@ -44,7 +44,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         count
     };
     // While one is dragged they stand as they would after the drop.
-    let mut order: Vec<&Queued> = listed.iter().collect();
+    let mut order: Vec<&Queued> = listed;
     if let Some((run, to)) = main.dragged_queued()
         && let Some(from) = order.iter().position(|one| one.run == run)
     {

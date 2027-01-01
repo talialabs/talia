@@ -326,6 +326,7 @@ fn a_message_into_a_turn_that_runs_changes_no_time() {
                     attachments: Vec::new(),
                     editable: true,
                     held: false,
+                    joins: None,
                 };
                 thread.queued = vec![waits].into();
             });

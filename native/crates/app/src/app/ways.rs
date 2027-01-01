@@ -327,9 +327,11 @@ impl Main {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
         };
-        let follows = self.turn_begins(thread);
-        let queue = if held.idle {
-            let ahead = follows || row.is_running();
+        let follows = self.follows(thread);
+        let queue = if self.takes_none_yet(thread) {
+            true
+        } else if held.idle {
+            let ahead = self.turn_begins(thread) || row.is_running();
             let asks = row.state == ThreadState::NeedsApproval;
             talia_native_client::preferences::queues(self.device(), ahead, asks, false)
         } else {
@@ -487,7 +489,7 @@ impl Main {
         let free = !self.ways.dismissed.contains(&value.0)
             && !self.fresh_armed()
             && !self.dictation_under_way()
-            && thread.queued.is_empty()
+            && self.queue().is_empty()
             && self.draft.text.is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()

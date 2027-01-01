@@ -1608,6 +1608,7 @@ impl Main {
         self.started = old.started;
         self.take_over_reports(old.report_box);
         self.on_its_way = old.on_its_way;
+        self.no_retry_sets_access();
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
@@ -1802,6 +1803,7 @@ mod tests {
             attachments: Vec::new(),
             editable: true,
             held: false,
+            joins: None,
         };
         thread.queued = vec![queued].into();
         let id = thread.id.clone();

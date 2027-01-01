@@ -18,7 +18,7 @@ use talia_native_client::preferences::{self, COMPOSER_CONTEXT};
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ShellFold, ThreadRow, ThreadState};
 use talia_native_client::thread::{
-    Item, Kind, Queued, RunStatus, RunTimes, Status, Steer, ThreadView,
+    Item, Joins, Kind, Queued, RunStatus, RunTimes, Status, Steer, ThreadView,
 };
 use talia_native_client::threads::Mode;
 use talia_native_client::timeline::Row;
@@ -545,6 +545,79 @@ fn a_message_whose_row_comes_before_its_turn() {
         in_two: true,
         ..Case::default()
     });
+}
+
+/// A message that is sent right after another goes into the turn of that. The server keeps it in the
+/// queue until the turn is ready, and then gives it its row: here it stands where it is all along.
+#[test]
+fn a_message_into_a_turn_that_is_not_ready() {
+    for size in [SIZE, (400.0, 860.0)] {
+        let words = "And the door";
+        let mut runtime = scene_in("tools", size, goes_on);
+        runtime.click("message");
+        type_in(&mut runtime, "Light the lamp");
+        runtime.key(KeyEvent::from(Key::Enter));
+        a_few_frames(&mut runtime);
+        let first = newest(&runtime);
+        type_in(&mut runtime, words);
+        a_few_frames(&mut runtime);
+        runtime.key(KeyEvent::from(Key::Enter));
+        runtime.frame(FRAME);
+        let second = newest(&runtime);
+        assert_eq!(second.text, words);
+        assert!(second.follows && !second.queue);
+
+        let mut film = Film::new(Place::thread(), words, &second);
+        film.look(&runtime);
+        let mut goes_on = |runtime: &mut Runtime<App>, frames: usize| {
+            for _ in 0..frames {
+                time_goes_on(runtime);
+                film.step(runtime);
+                assert!(runtime.find("queue-rows").is_none());
+            }
+        };
+        let waits = |joins: Joins| {
+            vec![Queued {
+                run: "second".into(),
+                message: second.id.clone(),
+                text: second.text.clone(),
+                attachments: Vec::new(),
+                editable: true,
+                held: false,
+                joins: Some(joins),
+            }]
+        };
+        goes_on(&mut runtime, 4);
+        server_says(&mut runtime, |thread, row| {
+            run_begins(thread, &first, NOW);
+            works(row, NOW);
+        });
+        goes_on(&mut runtime, 4);
+        server_says(&mut runtime, |thread, _| {
+            thread.queued = waits(Joins::Later).into();
+        });
+        goes_on(&mut runtime, 4);
+        let answered = Event::Sent {
+            thread: "t1".to_owned(),
+            message: second.clone(),
+            sequence: 7,
+        };
+        hear(&mut runtime, answered);
+        // The agent takes its time to begin.
+        goes_on(&mut runtime, 150);
+        server_says(&mut runtime, |thread, _| {
+            thread.queued = waits(Joins::Now).into();
+        });
+        goes_on(&mut runtime, 8);
+        // It is out of the queue a moment before its row is there.
+        server_says(&mut runtime, |thread, _| {
+            thread.queued = Vec::new().into();
+            Arc::make_mut(&mut thread.rewind).sequence = 9;
+        });
+        goes_on(&mut runtime, 8);
+        server_says(&mut runtime, |thread, _| run_begins(thread, &second, NOW));
+        goes_on(&mut runtime, 120);
+    }
 }
 
 /// The server says what is in the side chat.
@@ -1804,6 +1877,7 @@ impl Next {
             list: 1,
             begins,
             held: false,
+            joins: None,
         }
     }
 }
@@ -1827,6 +1901,7 @@ fn next_in_queue(case: &Next) -> Vec<bool> {
             attachments: Vec::new(),
             editable: true,
             held: case.held,
+            joins: None,
         }]
         .into();
         listed(row, before);
@@ -1909,6 +1984,7 @@ fn what_is_missing_later_does_not_begin_the_wait_anew() {
 fn a_message_that_is_held_is_not_waited_for() {
     let works = next_in_queue(&Next {
         held: true,
+        joins: None,
         ..Next::begins(40)
     });
     assert_eq!(works.iter().position(|works| !works), Some(1), "{works:?}");

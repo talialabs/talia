@@ -470,6 +470,15 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   may not have the turn yet: with "auto" the server queues it behind a turn that is not ready. A steer
   that is early is kept in the queue until the provider's turn runs, and goes into it then
   (`steerWhenReadyRunId`). A T3 Code server from before 2026-11-11 refuses it, and the words come back.
+- While the server keeps an early steer in the queue, the app that sent it keeps it in the conversation
+  (`Queued::joins`, `Joining` in `app/on_its_way.rs`), else it would jump to the queue and back. Whatever
+  shows or changes the queue asks `Main::queue`, which leaves it out. It goes to the queue once it is
+  held, once that turn is over, and when the agent was at the turn for 1.5 s and did not take it. Another
+  device, and this app after a restart, shows it in the queue, as the web app does.
+- Copilot takes no message into a turn, and its turn cannot be begun again with one. The server would
+  refuse an early steer, so it is queued whatever is pressed, and the button says so
+  (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
+  name (`catalog::takes_early`).
 - A message waits in the field also while the one before it, or a "Retry", still sets another access,
   leaves plan mode or compacts first: those go to the server one after the other, and a second message
   would be there before the first.

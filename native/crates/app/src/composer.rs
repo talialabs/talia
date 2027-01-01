@@ -753,6 +753,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
+        None if follows && main.only_queues() => {
+            send.help("Click to queue. This agent takes no message into a turn that begins.")
+        }
         None if follows => send.help(other_way(main, by_default)),
         None => send,
     };

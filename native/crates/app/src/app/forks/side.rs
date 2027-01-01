@@ -25,6 +25,7 @@ use crate::app::notices::Notice;
 use crate::app::pasted::Place;
 use crate::app::quotes::{in_words, put, written};
 use crate::app::right::Surface;
+use crate::app::to_do::BEFORE_IT;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
 mod ask;
@@ -511,6 +512,7 @@ impl Main {
         }
         // Its words stay until the one before is with the server.
         if self.would_overtake(thread) {
+            self.notify(Notice::warning("Not sent").text(BEFORE_IT));
             return;
         }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
@@ -540,7 +542,8 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
-            follows: self.turn_begins(thread),
+            queue: self.takes_none_yet(thread),
+            follows: self.follows(thread),
             pictures: self.field.take(thread),
             files: self.take_files(thread),
             model,

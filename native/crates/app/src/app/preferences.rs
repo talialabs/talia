@@ -9,12 +9,14 @@ use std::collections::HashMap;
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 use talia_native_client::browser_settings;
+use talia_native_client::catalog;
 use talia_native_client::doing;
 use talia_native_client::everywhere::Change;
 use talia_native_client::layout_prefs;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::Config;
+use talia_native_client::shell::ThreadState;
 use talia_native_client::shell::groups::{self, Mode, Rules};
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, limits, time};
@@ -615,29 +617,64 @@ impl Main {
             || has_begun()
     }
 
+    /// Whether a message that is sent now goes into the turn that is about to begin in `thread`,
+    /// unless it waits for the end of that.
+    pub(super) fn follows(&self, thread: &str) -> bool {
+        self.turn_begins(thread) && !self.takes_none_yet(thread)
+    }
+
+    /// The turn that is ahead in `thread` has not begun, and its agent takes no message into it:
+    /// the server would refuse one, so it waits for the end, whatever was pressed.
+    pub(crate) fn takes_none_yet(&self, thread: &str) -> bool {
+        let listed = self.view.shell.thread(thread).map(|row| &**row);
+        let early = match listed {
+            Some(row) if row.is_running() => row.state == ThreadState::Starting,
+            _ => self.turn_begins(thread),
+        };
+        let Some(row) = listed
+            .or_else(|| self.threads.row(thread))
+            .filter(|_| early)
+        else {
+            return false;
+        };
+        let instance = &self.selection_of(row).instance_id;
+        let open = self.thread().filter(|view| view.id == thread);
+        let view = open.or_else(|| self.side_chat(thread)?.view());
+        let says_so = view.is_some_and(|view| view.origins.takes_none.as_ref() == Some(instance));
+        says_so || !catalog::takes_early(self.server_config().value(), instance)
+    }
+
+    /// Whether the open thread's next message waits, whatever is pressed.
+    pub(crate) fn only_queues(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|thread| self.takes_none_yet(thread))
+    }
+
     /// Whether a message that is sent now waits for the turn ahead of it; `other` asks for the
     /// opposite of the setting.
     #[must_use]
     pub fn follow_up_queues(&self, other: bool) -> bool {
-        preferences::queues(
-            self.device(),
-            self.turn_is_ahead(),
-            self.approvals().next().is_some(),
-            other,
-        )
+        let asks = self.approvals().next().is_some();
+        self.only_queues() || preferences::queues(self.device(), self.turn_is_ahead(), asks, other)
     }
 
     /// What Return does in the message field.
     #[must_use]
     pub fn return_does(&self, command: bool, shift: bool) -> Return {
-        preferences::on_return(
+        let does = preferences::on_return(
             self.device(),
             &self.draft.text,
             command,
             shift,
             self.turn_is_ahead(),
             self.approvals().next().is_some(),
-        )
+        );
+        match does {
+            Return::Send { queue } => Return::Send {
+                queue: queue || self.only_queues(),
+            },
+            line => line,
+        }
     }
 
     /// What Return does in the field for the answer to a question.
