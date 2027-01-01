@@ -98,7 +98,7 @@ pub fn devices(app: &mut App, dark: bool) {
 pub fn profile(app: &mut App, dark: bool) {
     browser_scenes::page(app, dark);
     if let Some(main) = app.main_mut() {
-        let made = json!([{"id": "p-1", "name": "The harbour office and its visitors"}]);
+        let made = json!([{"id": "p-1", "name": "The harbour office and its visitors", "kind": "persistent"}]);
         main.keep_preference(profiles::PROFILES, made);
     }
     let snapshot = json!({

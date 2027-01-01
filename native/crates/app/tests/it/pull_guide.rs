@@ -202,7 +202,10 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     typed(&mut runtime, "k");
     assert!(says(&runtime, "Stop 1 of 2"));
     reach(&mut runtime, "pull-stop-list");
-    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
+    assert!(says(
+        &runtime,
+        "Stop 1: The lamp keeps its state, look closely, read"
+    ));
     reach(&mut runtime, "pull-stop:1");
     // Choosing a stop closes the list again.
     assert!(runtime.find("pull-stop:1").is_none());
@@ -210,7 +213,10 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Summary);
     reach(&mut runtime, "pull-tab-guide");
     reach(&mut runtime, "pull-stop-list");
-    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
+    assert!(says(
+        &runtime,
+        "Stop 1: The lamp keeps its state, look closely, read"
+    ));
 }
 
 #[test]

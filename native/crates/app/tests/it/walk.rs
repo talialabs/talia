@@ -579,12 +579,12 @@ const EXPECTED: &[(&str, &str)] = &[
         "the notice of what was done stands over the tabs until it is closed, as in the web app",
     ),
     (
-        "button \"Stop 1: The lamp keeps its state\"",
+        "button \"Stop 1: The lamp keeps its state, look closely\"",
         "the stop that is shown already: a press goes to its top, where the screen stands",
     ),
     (
-        "button \"Stop 1: The lamp keeps its state\" after button \"Ask an agent: What if the write \
-         fails?\"",
+        "button \"Stop 1: The lamp keeps its state, look closely\" after button \"Ask an agent: \
+         What if the write fails?\"",
         "the same beside the new thread",
     ),
     (
