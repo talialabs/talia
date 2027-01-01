@@ -16,7 +16,7 @@ use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Beside, Event, Refusal, shortcuts};
 
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{FRAME, scene, settle};
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
@@ -516,6 +516,40 @@ fn a_side_chats_pictures_are_its_own() {
         (names, viewer.at),
         (vec!["before.png", "The two curves"], 1)
     );
+}
+
+/// The same for a picture in an answer as for a sent one: no box goes on fading under it.
+#[test]
+fn an_answers_picture_takes_the_place_of_its_box_at_once() {
+    let (label, waits) = ("Preview The quay", "Loading image");
+    let mut runtime = scene("answer-pictures");
+    // An answer whose pictures were asked for, and are not here yet.
+    show_sized(&mut runtime);
+    let drawn = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }
+            .map(|one| (one.label.or(one.accessible_name), one.opacity, one.exiting))
+            .filter_map(|(name, seen, goes)| Some((name?, seen, goes)))
+            .filter(|(name, ..)| name == label || name == waits)
+            .collect::<Vec<_>>()
+    };
+    let before = drawn(&runtime);
+    assert!(before.iter().any(|(name, ..)| name == waits), "{before:?}");
+    assert!(!before.iter().any(|(name, ..)| name == label), "{before:?}");
+    serve(runtime.state.main_mut().expect("the main screen"));
+    // It is read on a thread of its own, so each of these frames may be the one that has it.
+    let start = std::time::Instant::now();
+    loop {
+        assert!(start.elapsed().as_secs() < 20, "no picture");
+        std::thread::yield_now();
+        runtime.update(|_, tx| tx.animated());
+        runtime.frame(FRAME);
+        let now = drawn(&runtime);
+        let whole = |(_, seen, goes): &(_, f32, bool)| *seen > 0.999 && !goes;
+        assert!(now.iter().all(whole), "{now:?}");
+        if now.iter().any(|(name, ..)| name == label) {
+            return;
+        }
+    }
 }
 
 #[test]

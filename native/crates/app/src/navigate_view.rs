@@ -3,8 +3,8 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Tx, col, el,
-    icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Transition,
+    Tx, col, el, icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -380,6 +380,8 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     Some(
         col()
             .key("overview")
+            // It is known a picture after the words it belongs to.
+            .transition(Transition::none())
             .role("navigation")
             .label("Messages")
             .w(left + wide.max(across))

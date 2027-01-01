@@ -70,6 +70,7 @@ const COMMAND: TextStyle = TextStyle::new(11.0, 400.0).mono();
 /// The pill of the pane, to be put right above the part with the message field. It takes no room there.
 pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
+    (main.pill.surface).belongs_to(main.thread_id().unwrap_or_default());
     let face = main.pill_face(app.now);
     let open = face
         .as_ref()
