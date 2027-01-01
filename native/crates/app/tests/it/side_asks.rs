@@ -5,12 +5,16 @@
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
+use talia_native::app::workflows::Scope;
+use talia_native::workflows_scenes;
 use talia_native_client::Action;
 
 use crate::forks::side_faults::{asked, badge, hear, item, open_aside, request, waits};
-use crate::window::{actions, main_of};
-use crate::{enter_text, scene, scene_in, settle};
+use crate::panes::both;
+use crate::window::{actions, main_of, stops_of};
+use crate::{beside, enter_text, scene, scene_in, settle};
 
 const ASIDE: &str = "thread-aside";
 const FIELD: &str = "side-field-thread-aside";
@@ -52,6 +56,12 @@ fn goes_to(runtime: &mut Runtime<App>, key: &'static str) {
 fn typed(runtime: &Runtime<App>) -> String {
     let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
     chat.field.text.clone()
+}
+
+/// What is chosen of the side chat's question.
+fn chosen(runtime: &Runtime<App>) -> Vec<String> {
+    let asked = main_of(runtime).side_asked(ASIDE);
+    asked.expect("a question").3.selected
 }
 
 fn index(runtime: &Runtime<App>) -> usize {
@@ -141,7 +151,8 @@ fn who_answers_with_the_keyboard_keeps_it_in_the_side_chat() {
     goes_to(&mut runtime, "side-answer");
     stroke(&mut runtime, Key::Enter);
     assert_eq!(index(&runtime), 1);
-    assert_eq!(held(&runtime).as_deref(), Some("side-answer"));
+    // As in the thread the next question has a button of its own: a second press sends nothing.
+    assert_eq!(held(&runtime), None);
     assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
 
     // The way back is gone at the first question, and the keyboard is at its choices.
@@ -216,8 +227,125 @@ fn a_press_in_the_side_chat_makes_the_digits_its_own() {
     runtime.click("side-choice:0");
     settle(&mut runtime);
     stroke(&mut runtime, Key::Text("2".to_owned()));
+    assert_eq!(chosen(&runtime), ["Tides"]);
     untouched(&runtime, "after a press");
     assert_eq!(badge(&runtime, "choice:1"), None);
+}
+
+/// Plain words take no keyboard: the pane as a whole has it then, and the keys are the side chat's.
+#[test]
+fn a_press_on_the_words_of_a_side_chat_makes_its_keys_its_own() {
+    let mut runtime = beside_a_question(&[two()], &waits());
+    runtime.click("message");
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    runtime.click("side-question-text");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+    assert_eq!(badge(&runtime, "side-choice:1").as_deref(), Some("2"));
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    assert_eq!(chosen(&runtime), ["Tides"]);
+    untouched(&runtime, "a digit");
+    stroke(&mut runtime, Key::Text("x".to_owned()));
+    assert_eq!(typed(&runtime), "x");
+    untouched(&runtime, "a letter");
+}
+
+/// A subagent of the agent's own program takes no messages: what stands in the field elsewhere is
+/// on the card.
+#[test]
+fn a_question_of_a_pane_without_a_field_is_answered_on_its_card() {
+    let mut runtime = scene("tools");
+    open_aside(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        let row = shell.threads.iter_mut().find(|row| row.id == ASIDE);
+        let row = std::sync::Arc::make_mut(row.expect("its line"));
+        row.runs_under.clone_from(&row.kin.parent);
+        (row.kin.agent, row.kin.side_chat) = (true, false);
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let mut both = two();
+    both["questions"][1]["multiSelect"] = json!(true);
+    hear(&mut runtime, &[both], &waits());
+    assert!(runtime.find(FIELD).is_none());
+    let mut press = |key: &str| {
+        runtime.frame(1.0);
+        runtime.click(key);
+        settle(&mut runtime);
+        index(&runtime)
+    };
+    assert_eq!(press("side-choice:0"), 0);
+    assert_eq!(press("side-answer"), 1);
+    assert_eq!(press("side-previous"), 0);
+    assert_eq!(press("side-answer"), 1);
+    for key in ["side-choice:0", "side-choice:1", "side-answer"] {
+        press(key);
+    }
+    let here = (ASIDE.to_owned(), "ask".to_owned());
+    assert_eq!(answered(&runtime), [here]);
+}
+
+/// The page with the runs shows a thread beside one of them: it has the keys only in the pane with
+/// that page.
+#[test]
+fn a_thread_beside_a_run_takes_no_keys_of_another_pane() {
+    let mut runtime = scene_in("beside-question", (1_900.0, 900.0), crate::goes_on);
+    let (left, right) = both(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.focus_pane(left);
+        main.set_config(&workflows_scenes::config());
+        main.open_page(Page::Workflows);
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_workflows(&[workflows_scenes::list()]);
+        main.set_workflows_scope(Scope::NeedsYou);
+        main.set_workflow_detail(&workflows_scenes::release_with_links());
+        main.show_workflows_detail(true);
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let links = main.workflow_links(None).in_app;
+        let thread = links.into_iter().find(|one| one.thread().is_some());
+        let thread = thread.cloned().expect("a thread of the run");
+        main.toggle_workflow_beside(thread);
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).workflow_beside().is_some());
+    let goes_into = |runtime: &mut Runtime<App>, pane| {
+        runtime.update(move |app, tx| {
+            app.main_mut().expect("the main screen").focus_pane(pane);
+            tx.blur();
+        });
+        runtime.frame(1.0);
+        settle(runtime);
+    };
+    goes_into(&mut runtime, left);
+    let run = main_of(&runtime).side_has_keyboard().map(str::to_owned);
+    assert_eq!(run.as_deref(), Some("thread-notes"));
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    goes_into(&mut runtime, right);
+    untouched(&runtime, "on the page");
+    assert_eq!(main_of(&runtime).side_has_keyboard(), None);
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    assert_ne!(of_thread(&runtime), (0, Vec::new()), "the thread's");
+
+    // And a real side chat, beside the same page.
+    open_aside(&mut runtime);
+    hear(&mut runtime, &[two()], &waits());
+    runtime.frame(1.0);
+    runtime.click("side-choice:0");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    assert_eq!(chosen(&runtime), ["Tides"]);
 }
 
 #[test]
@@ -321,7 +449,8 @@ fn an_approval_that_a_side_chat_only_inherited_is_decided_in_its_thread() {
 }
 
 /// Return and Escape approve and decline without a button, where the settings say so: that is the
-/// open thread's approval, and never while the keyboard is in the side chat.
+/// open thread's approval, and never while the keyboard is in the side chat. Nor does Escape stop
+/// the turn of that thread, wherever in the side chat the keyboard is, or nowhere after a press there.
 #[test]
 fn bare_keys_in_a_side_chat_decide_nothing_in_the_thread() {
     let (run, pending) = may();
@@ -335,26 +464,41 @@ fn bare_keys_in_a_side_chat_decide_nothing_in_the_thread() {
         stroke(&mut runtime, key.clone());
         assert!(answered(&runtime).is_empty(), "{key:?}");
     }
+    for bare in [true, false] {
+        for at in [Some("approval-words-box"), Some("approve"), None] {
+            let mut runtime = both_ask_to(std::slice::from_ref(&run), &pending);
+            runtime.state.bare_keys_approve = bare;
+            let open = beside::talk(&runtime, |main| {
+                assert!(main.is_running());
+                main.thread_id().expect("a thread").to_owned()
+            });
+            let path = place(&runtime, at.unwrap_or("approve"), true);
+            crate::no_second_approve::tab_to(&mut runtime, &path);
+            if at.is_none() {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+            }
+            assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+            stroke(&mut runtime, Key::Escape);
+            assert!(stops_of(&runtime, &open).is_empty(), "{at:?}, {bare}");
+            assert!(answered(&runtime).is_empty(), "{at:?}, {bare}");
+        }
+    }
 }
 
 #[test]
 fn a_digit_answers_the_question_where_the_keyboard_is() {
-    let picked = |runtime: &Runtime<App>| {
-        let side = main_of(runtime).side_asked(ASIDE);
-        (of_thread(runtime).1, side.expect("a question").3.selected)
-    };
-    let mut runtime = scene("question");
-    open_aside(&mut runtime);
-    hear(&mut runtime, &[two()], &waits());
+    let picked = |runtime: &Runtime<App>| (of_thread(runtime).1, chosen(runtime));
+    let mut runtime = beside_a_question(&[two()], &waits());
     goes_to(&mut runtime, "side-choice:0");
     stroke(&mut runtime, Key::Text("2".to_owned()));
     let (thread, side) = picked(&runtime);
     assert_eq!((thread.len(), side), (0, vec!["Tides".to_owned()]));
 
-    let mut runtime = scene("question");
-    open_aside(&mut runtime);
-    hear(&mut runtime, &[two()], &waits());
-    goes_to(&mut runtime, "choice:0");
+    // With Tab, as the pill has to have opened before its choices take the keyboard.
+    let mut runtime = beside_a_question(&[two()], &waits());
+    let path = place(&runtime, "choice:0", false);
+    crate::no_second_approve::tab_to(&mut runtime, &path);
     stroke(&mut runtime, Key::Text("2".to_owned()));
     let (thread, side) = picked(&runtime);
     assert_eq!((thread.len(), side.len()), (1, 0));
@@ -402,6 +546,8 @@ fn untouched(runtime: &Runtime<App>, case: &str) {
     let others = answered(runtime).into_iter();
     let others: Vec<_> = others.filter(|(thread, _)| thread != ASIDE).collect();
     assert!(others.is_empty(), "{case}: {others:?}");
+    let message = beside::talk(runtime, |main| main.draft.text.clone());
+    assert_eq!(message, "", "{case}: in the thread's message");
 }
 
 /// The last choice goes by itself after a moment, and its card is switched off. Another digit then

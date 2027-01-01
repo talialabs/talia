@@ -386,7 +386,11 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// conversation, goes to the end of the message, whose field has the keyboard from then on
 /// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
 pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if tx.focused().is_some() {
+    // A press on the words of a side chat gives the keyboard to its pane.
+    let side = app
+        .main()
+        .is_some_and(|main| main.side_has_keyboard().is_some());
+    if tx.focused().is_some() && !(side && pane_view::is_nowhere(tx)) {
         return false;
     }
     let mods = event.mods;

@@ -212,13 +212,16 @@ What `native/` does with a thread. The layout of the workspace is in
   since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
   there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
-  the buttons below a question in the pill are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app. In a side chat it stays in the chat: on "Next", which is the same
-  button for each part, and in the field once the question or the approval is answered (`Main::compose_beside`).
+  the buttons below a question, in the pill and in a side chat's field, are others for each part. After a choice made by
+  key the keyboard is on the next part's choice, as in the web app. In a side chat it is in the field once the question or
+  the approval is answered (`Main::compose_beside`).
   One rule says whose a key is (`Main::side_has_keyboard`, kept by `note_side_keyboard` before each key and in `poll`): with the
   keyboard nowhere, because its card is gone or switched off, it is still for the side chat in the pane that had it last or
-  was pressed in, until the person is at something else in the window. So a digit, a letter, Return or Escape never falls
-  through to what the thread beside it asks. A card that goes, whoever answered, gives the keyboard to the chat's field,
+  was pressed in, until the person is at something else in the window. A press on plain words gives the keyboard to the pane
+  as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
+  through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`; of the web
+  app's `SIDE_CHAT_OWN_COMMANDS` the side chat has none yet). A thread beside a workflow's run counts only in the pane with
+  that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
   unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
   that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.

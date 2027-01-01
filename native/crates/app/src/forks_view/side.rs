@@ -216,6 +216,8 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         Above::Nothing => None,
     };
     // A subagent of the agent's own program takes no messages.
+    let writes =
+        row.is_none_or(|row| row.runs_under.is_none()) || matches!(words.above, Above::Side);
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
         (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread, narrow)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
@@ -225,7 +227,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         .children(above.map(|above| above.key("side-above")))
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
-        .children(ask::card(look, main, thread, app.in_field))
+        .children(ask::card(look, main, thread, [app.in_field, writes]))
         .children(asked_for(app, look, main, chat, thread))
         .children(
             attachments::low(look, main, &main.side_files(thread)).map(|strip| strip.mx(INSET)),
@@ -641,7 +643,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     let mentioned = thread.to_owned();
     let given = thread.to_owned();
     // A question's answer is written here, and sent or gone on with from here.
-    let (placeholder, previous, goes_on) = match ask::answer(look, main, thread) {
+    let (placeholder, previous, goes_on) = match ask::answer(look, main, thread, true) {
         Some(answer) => (answer.placeholder, answer.previous, Some(answer.goes_on)),
         None => ("Ask anything...", None, None),
     };
@@ -762,9 +764,16 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         )
         // Its place is there without it too: the field beside it would be made anew, and lose the
         // keyboard.
-        .child(previous.unwrap_or_else(|| el().absolute(0.0, 0.0).size(0.0, 0.0)))
+        .child(
+            match previous {
+                Some(previous) => row().child(previous),
+                None => el().absolute(0.0, 0.0).size(0.0, 0.0),
+            }
+            .key("side-before"),
+        )
         .child(
             col()
+                .key("side-writes")
                 .grow(1.0)
                 .flex_basis(composer::FIELD_LEAST)
                 .min_w(0.0)
@@ -773,6 +782,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         )
         .child(
             row()
+                .key("side-sends")
                 .gap(8.0)
                 .items_end()
                 .child(attach(look, &files))

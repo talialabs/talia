@@ -870,7 +870,7 @@ pub(crate) fn seen(
         let picked = main.question_seen(side.as_deref(), clock);
         let typed = side.is_none() && std::mem::take(&mut main.pill.typed_on);
         let gone = |key: &str| key.contains("choice:") || key == ANSWER || key == "side-previous";
-        let free = tx.focused().is_none_or(gone);
+        let free = tx.focused().is_none_or(gone) || side.is_some() && pane_view::is_nowhere(tx);
         if !free || !(picked || typed) {
             return;
         }

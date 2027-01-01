@@ -155,12 +155,15 @@ fn a_press_in_a_side_chat_gives_its_keys_back() {
     hear(&mut runtime, &[side_card("cancelled")], &json!([]));
     a_moment(&mut runtime);
     press_at(&mut runtime, x + 40.0, 200.0);
-    // The press gave the panel the keyboard. Without it, what is typed goes to the message, which
-    // it would not while the side chat still held it back.
+    // The press gave the panel the keyboard. Without it, what is typed goes to the message of the side
+    // chat, which was pressed in; it would not while the card still held it back.
     runtime.update(|_, tx| tx.blur());
     settle(&mut runtime);
     type_in(&mut runtime, "Hi");
-    assert_eq!(&*main_of(&runtime).draft.text, "Hi");
+    let main = main_of(&runtime);
+    let side = main.side_chat("thread-aside").expect("the side chat");
+    assert_eq!(side.field.text, "Hi");
+    assert_eq!(&*main.draft.text, "");
 }
 
 #[test]

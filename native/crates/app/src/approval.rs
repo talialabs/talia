@@ -32,7 +32,7 @@ pub(crate) const LOST_CHILD: &str =
 const LINE: usize = 300;
 
 /// The room that "Approve" and "Decline" need.
-const ANSWER_LEAST: f32 = 84.0;
+const ANSWER_LEAST: f32 = 80.0;
 
 /// What an approval is drawn with.
 struct Drawn<'a> {
@@ -753,7 +753,24 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         .gap(if wide { 6.0 } else { 8.0 });
     if wide {
         let review = review.map(|review| row().justify_end().child(review));
-        let answers = answers.children(decline).children(primary).children(others);
+        let answers = match drawn.in_pill {
+            true => answers.children(decline).children(primary).children(others),
+            // One over the other in a very narrow pane, and the menu keeps its place.
+            false => answers
+                .items_end()
+                .child(
+                    row()
+                        .key("answer")
+                        .flex_wrap()
+                        .gap(6.0)
+                        .grow(1.0)
+                        .flex_basis(0.0)
+                        .min_w(0.0)
+                        .children(decline)
+                        .children(primary),
+                )
+                .children(others),
+        };
         return col().key("decide").gap(6.0).children(review).child(answers);
     }
     col().key("decide").child(
