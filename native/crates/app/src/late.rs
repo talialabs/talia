@@ -7,7 +7,7 @@ use talia_native_client::readable_error;
 
 use crate::app::App;
 use crate::look::{Look, TINY};
-use crate::{pressed_words, rows};
+use crate::{pane_view, pressed_words, rows};
 
 /// What is missing.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,7 +41,7 @@ pub(crate) fn said(look: &Look, what: What, detail: Option<&Detail>, late: Late<
     let (words, ink, again) = match fetch {
         Fetch::Ready | Fetch::Gone => return None,
         // It comes by itself then, so there is nothing to press.
-        _ if late.away => {
+        Fetch::Loading if late.away => {
             let words = match what {
                 What::Thought => {
                     "Not connected. The rest of this thought loads when the connection is back."
@@ -53,11 +53,17 @@ pub(crate) fn said(look: &Look, what: What, detail: Option<&Detail>, late: Late<
         Fetch::Loading => return None,
         Fetch::Failed(why) => {
             let why = readable_error::line(why);
-            let words = match why.is_empty() {
+            let mut words = match why.is_empty() {
                 true => format!("Couldn't load {}.", what.name()),
                 false => format!("Couldn't load {}: {why}", what.name()),
             };
-            (words, look.failed, true)
+            if late.away {
+                if !words.ends_with(['.', '!', '?', '…']) {
+                    words.push('.');
+                }
+                words.push_str(" It is tried again when the connection is back.");
+            }
+            (words, look.failed, !late.away)
         }
     };
     let retry = again.then(|| retry(look, what, detail.is_some_and(|detail| detail.again), late));
@@ -82,6 +88,7 @@ pub(crate) fn said(look: &Look, what: What, detail: Option<&Detail>, late: Late<
 /// It stays, and keeps the keyboard, until the answer is there.
 fn retry(look: &Look, what: What, asked: bool, late: Late<'_>) -> El {
     let (item, beside) = (late.item.to_owned(), late.beside.map(str::to_owned));
+    let (row, near) = (item.clone(), beside.clone());
     pressed_words::act(if asked { "Retrying…" } else { "Retry" })
         .busy(asked)
         .build(look.paint())
@@ -95,6 +102,17 @@ fn retry(look: &Look, what: What, asked: bool, late: Late<'_>) -> El {
             rows::hold(app, tx);
             if let Some(main) = app.main_mut() {
                 main.retry_detail(beside.as_deref(), &item);
+            }
+        })
+        // It goes when the answer is there, or the connection is not. Where the window is split
+        // Rune gives the keyboard to nothing then: the row's own line has it next.
+        .on_focus_change(move |app: &mut App, has: bool, tx: &mut Tx| {
+            if let Some(main) = app.main()
+                && !has
+                && tx.focused().is_none()
+                && !main.offers_retry(near.as_deref(), &row)
+            {
+                pane_view::focus_now(main, tx, &row, true);
             }
         })
 }

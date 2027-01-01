@@ -224,7 +224,7 @@ mod tests {
 
     fn refused() -> Result<Option<Box<RawValue>>, Refusal> {
         Err(Refusal {
-            tag: "OrchestrationGetTurnItemError".to_owned(),
+            tag: "OrchestrationV2GetThreadProjectionError".to_owned(),
             text: WHY.to_owned(),
         })
     }

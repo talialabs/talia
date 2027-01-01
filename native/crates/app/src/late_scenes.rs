@@ -15,6 +15,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("late-again", |app| again(app, false)),
     ("late-away", |app| away(app, false)),
     ("late-away-dark", |app| away(app, true)),
+    ("late-failed-away", |app| {
+        failed(app, false);
+        disconnect(app);
+    }),
 ];
 
 const WHY: &str = "The database is locked by another program.";
@@ -78,6 +82,10 @@ fn away(app: &mut App, dark: bool) {
             ("run-tests", Detail::loading()),
         ],
     );
+    disconnect(app);
+}
+
+fn disconnect(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.view.connection = Connection::Waiting {
             failures: 3,
