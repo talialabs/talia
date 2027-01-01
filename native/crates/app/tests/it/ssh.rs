@@ -85,6 +85,7 @@ impl Machines {
     /// From now on a connection that is begun neither gets there nor fails.
     pub(crate) fn hangs(&self) {
         let at = self.folder.path();
+        let _ = std::fs::remove_file(at.join("goes-on"));
         let scenario = json!({ "home": at.join("there"), "hangs": true });
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }

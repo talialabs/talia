@@ -33,6 +33,8 @@ while at < len(args):
 destination, command = rest[0], rest[1:]
 if settings:
     print("stricthostkeychecking", scenario.get("strict", "ask"))
+    for name, value in scenario.get("settings", {}).items():
+        print(name, value)
     sys.exit(0)
 
 

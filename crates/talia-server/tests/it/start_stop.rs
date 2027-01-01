@@ -194,8 +194,8 @@ async fn a_server_that_waits_for_the_data_can_be_stopped() {
 
 /// A server whose data another one still holds, once it says that it waits for it.
 async fn waiting(home: &Home) -> (tokio::process::Child, Log) {
-    let mut next = command(home).spawn().unwrap();
-    let mut log = Log::follow(next.stderr.take().unwrap());
+    let mut next = command(home).spawn().expect("a server");
+    let mut log = Log::follow(next.stderr.take().expect("its output"));
     let waits = log.wait(|line| {
         line.contains("waiting until the server before")
             .then_some(())

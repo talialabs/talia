@@ -332,7 +332,7 @@ fn changes(runtime: &mut Runtime<App>, times: usize, apart: i64) {
 }
 
 /// The last of several changes came after the try began: that one may hang on the way of before, for
-/// the twenty seconds that `ssh` gives it.
+/// the ten seconds that `ssh` gives it, or longer.
 #[test]
 fn a_try_that_hangs_since_before_a_change_is_replaced_once_after_eight_seconds() {
     let (machines, mut runtime, id) = unasked();
@@ -342,19 +342,30 @@ fn a_try_that_hangs_since_before_a_change_is_replaced_once_after_eight_seconds()
     passes(6_099);
     some_frames(&mut runtime);
     assert_eq!(machines.sign_ins(), tries + 1, "too soon");
-    // The changes come once more, and go on while the next one hangs as well.
+    // The network changes once more, and goes on while the next one hangs as well.
+    machines.hangs_and_fails(NO_ROUTE);
     changes(&mut runtime, 1, 0);
     passes(1);
     until(&mut runtime, "the next try", |_| {
         machines.sign_ins() > tries + 1
     });
     changes(&mut runtime, 12, 1_000);
-    assert_eq!(machines.sign_ins(), tries + 2, "again for the same changes");
-    // Another change, after a quiet while: this one has had its time.
+    changes(&mut runtime, 1, 10_000);
+    assert_eq!(machines.sign_ins(), tries + 2, "a second time");
+
+    // That one ended by itself: what is tried after it can be replaced again.
+    machines.goes_on();
+    let wait = until_waits(&mut runtime, &id);
+    machines.hangs();
+    passes(wait);
+    until(&mut runtime, "the try after it", |_| {
+        machines.sign_ins() > tries + 2
+    });
     machines.asks(&[]);
-    changes(&mut runtime, 1, 2_001);
+    changes(&mut runtime, 1, 1_000);
+    passes(7_000);
     until(&mut runtime, "the connection", connected);
-    assert_eq!(machines.sign_ins(), tries + 3);
+    assert_eq!(machines.sign_ins(), tries + 4);
 }
 
 /// Nobody knows from outside whether it hangs or is slow, or whether a key waits to be approved.
@@ -372,18 +383,24 @@ fn a_slow_sign_in_gets_there_through_a_change_of_the_network() {
     assert_eq!(machines.sign_ins(), tries + 1);
 }
 
+/// One that takes less than eight seconds gets there at once, and a longer one with the second try.
 #[test]
 fn changes_that_keep_coming_do_not_stop_a_sign_in() {
     let (machines, mut runtime, id) = unasked();
     machines.hangs();
     let tries = hanging(&machines, &mut runtime, &id);
-    // Also where each is one of its own.
     changes(&mut runtime, 6, 500);
     changes(&mut runtime, 1, 3_000);
     assert_eq!(machines.sign_ins(), tries + 1);
+    changes(&mut runtime, 1, 3_000);
+    until(&mut runtime, "the second try", |_| {
+        machines.sign_ins() > tries + 1
+    });
+    changes(&mut runtime, 5, 3_000);
+    assert_eq!(machines.sign_ins(), tries + 2);
     machines.goes_on();
     until(&mut runtime, "the connection", connected);
-    assert_eq!(machines.sign_ins(), tries + 1);
+    assert_eq!(machines.sign_ins(), tries + 2);
 }
 
 /// As upstream remembers a wake: the wait after it is the first one, not the next longer one.

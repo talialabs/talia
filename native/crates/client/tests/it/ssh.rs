@@ -300,6 +300,28 @@ fn ssh_is_told_to_do_nothing_but_what_is_asked_of_it() {
     ));
 }
 
+/// `ssh` counts a question for a machine on the way as time in which the connection is not there.
+#[test]
+fn a_question_for_a_machine_on_the_way_has_longer_than_a_connection() {
+    let target = Target::typed("devbox", "", "").expect("a target");
+    for (settings, limit) in [
+        (json!({}), "ConnectTimeout=10"),
+        (json!({ "proxycommand": "none" }), "ConnectTimeout=10"),
+        (json!({ "proxyjump": "gate" }), "ConnectTimeout=20"),
+        (
+            json!({ "proxycommand": "gate -W %h:%p" }),
+            "ConnectTimeout=20",
+        ),
+    ] {
+        let scripted = Scripted::new(json!({ "settings": settings }));
+        drop(connect(&scripted.options(), &target, |_, _| String::new()).expect("connected"));
+        let runs = scripted.runs();
+        let master = runs.iter().find(|run| run.iter().any(|arg| arg == "-M"));
+        let master = master.expect("a master");
+        assert!(master.iter().any(|arg| arg == limit), "{master:?}");
+    }
+}
+
 /// A Mac's `sh` is bash, which tells of a program that was killed unless it is waited for.
 #[test]
 fn the_question_s_script_adds_no_words_to_those_of_ssh() {

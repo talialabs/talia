@@ -298,14 +298,51 @@ pub struct Opening {
     since: Instant,
 }
 
-/// Whether the person's settings refuse a key that is not known, which asking would weaken.
-/// Where `ssh -G` fails or takes too long, the key is asked about. `None` when it was given up.
-fn strict(
+/// What the person's settings say of a machine, as far as the app goes by it.
+#[derive(Clone, Copy, Default)]
+struct Settings {
+    /// They refuse a key that is not known, which asking would weaken.
+    strict: bool,
+    /// Another program makes the connection, as where there is a machine on the way (`ProxyJump`).
+    by_proxy: bool,
+}
+
+impl Settings {
+    /// As `ssh -G` lists them.
+    fn of(said: &str) -> Self {
+        let mut settings = Self::default();
+        for line in said.lines() {
+            match line.trim().split_once(' ') {
+                Some(("stricthostkeychecking", "yes" | "true")) => settings.strict = true,
+                Some(("proxyjump" | "proxycommand", how)) if how != "none" => {
+                    settings.by_proxy = true;
+                }
+                _ => {}
+            }
+        }
+        settings
+    }
+
+    /// How long `ssh` waits for the connection and the other side's first line: upstream's time. No
+    /// question of its own counts, but behind a program, that includes the questions for the machine on
+    /// the way, and somebody needs time to answer them.
+    fn connect_timeout(self) -> &'static str {
+        if self.by_proxy {
+            "ConnectTimeout=20"
+        } else {
+            "ConnectTimeout=10"
+        }
+    }
+}
+
+/// Where `ssh -G` fails or takes too long, a key that is not known is asked about. `None` when it was
+/// given up.
+fn settings(
     options: &Options,
     target: &Target,
     folder: &Path,
     mut given_up: impl FnMut() -> bool,
-) -> Option<bool> {
+) -> Option<Settings> {
     let mut command = Command::new(&options.ssh);
     if let Some(config) = &options.config {
         command.arg("-F").arg(config);
@@ -316,16 +353,16 @@ fn strict(
     }
     command.arg("--").arg(target.destination());
     // Into a file: nothing waits on a pipe that something else may hold open.
-    let settings = folder.join("settings");
-    let Ok(out) = std::fs::File::create(&settings) else {
-        return Some(false);
+    let file = folder.join("settings");
+    let Ok(out) = std::fs::File::create(&file) else {
+        return Some(Settings::default());
     };
     command
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(Stdio::null());
     let Ok(mut child) = command.spawn() else {
-        return Some(false);
+        return Some(Settings::default());
     };
     let started = Instant::now();
     let longest = options.patience.min(Duration::from_secs(20));
@@ -333,23 +370,18 @@ fn strict(
         match child.try_wait() {
             Ok(None) => {}
             Ok(Some(_)) => break,
-            Err(_) => return Some(false),
+            Err(_) => return Some(Settings::default()),
         }
         let over = given_up();
         if over || started.elapsed() > longest {
             let _ = child.kill();
             let _ = child.wait();
-            return if over { None } else { Some(false) };
+            return (!over).then(Settings::default);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    let said = std::fs::read_to_string(&settings).unwrap_or_default();
-    Some(said.lines().any(|line| {
-        matches!(
-            line.trim(),
-            "stricthostkeychecking yes" | "stricthostkeychecking true"
-        )
-    }))
+    let said = std::fs::read_to_string(&file).unwrap_or_default();
+    Some(Settings::of(&said))
 }
 
 impl Opening {
@@ -381,7 +413,7 @@ impl Opening {
             .and_then(|mut file| file.write_all(words.as_bytes()))
             .map_err(failed)?;
 
-        let Some(strict) = strict(options, target, &folder.0, given_up) else {
+        let Some(settings) = settings(options, target, &folder.0, given_up) else {
             return Ok(None);
         };
         let mut command = Command::new(&options.ssh);
@@ -394,7 +426,7 @@ impl Opening {
             "BatchMode=no",
             // An unknown key is asked about, or refused where the person's settings say so;
             // never taken by itself.
-            if strict {
+            if settings.strict {
                 "StrictHostKeyChecking=yes"
             } else {
                 "StrictHostKeyChecking=ask"
@@ -403,7 +435,7 @@ impl Opening {
             "RemoteCommand=none",
             "RequestTTY=no",
             "PermitLocalCommand=no",
-            "ConnectTimeout=20",
+            settings.connect_timeout(),
             "ServerAliveInterval=15",
             "ServerAliveCountMax=3",
         ] {

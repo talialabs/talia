@@ -31,11 +31,10 @@ const LOST: Millis = 10_000;
 /// A look at the window begins no try so soon after the last one: a server that refuses the sign-in
 /// may close the connection without saying so, and shuts out who comes too often.
 const LOOKED: Millis = 30_000;
-/// Changes of the network that follow each other within this time are one.
-const BURST: Millis = 2_000;
 /// So long a try has from its own start before a change of the network puts another one in its place.
 /// A slow sign-in, or one that waits for a key to be approved outside of the app, gets there; upstream
-/// lets every one finish. One that hangs on the way of before would take the twenty seconds of `ssh`.
+/// lets every one finish. One that hangs on the way of before would take the ten seconds of `ssh`, or
+/// more where a program of the person's settings makes the connection.
 const SETUP: Millis = 8_000;
 
 /// How long the server has to answer through a connection from before a sleep (upstream's
@@ -108,7 +107,8 @@ pub(super) struct Tries {
     /// The network changed while the try runs: when another one takes its place, if it has not got
     /// there by then.
     anew: Option<Millis>,
-    /// That has happened for the changes that are still coming: not again for the same ones.
+    /// That has happened since one last ended by itself or got there: the next one has all the time it
+    /// needs, so that one that takes longer gets there too, however often the network changes.
     replaced: bool,
     /// The person was told of it since it was last there.
     told: bool,
@@ -257,7 +257,7 @@ impl Tries {
 
     pub(super) fn failed(&mut self, reason: Failure, now: Millis, chance: f64) {
         self.tried = Some(now);
-        self.anew = None;
+        (self.anew, self.replaced) = (None, false);
         let is_later = matches!(self.state, Standing::Connecting { failures } if failures > 0);
         // Once, so that somebody who comes and goes does not take the waits away.
         self.eased = std::mem::take(&mut self.woken) && !self.eased && is_later;
@@ -270,7 +270,7 @@ impl Tries {
     }
 
     fn gives_up(&mut self, reason: Failure, now: Millis) {
-        (self.woken, self.anew) = (false, None);
+        (self.woken, self.anew, self.replaced) = (false, None, false);
         let way_out = WayOut::None;
         self.follow(Event::Refused { reason, way_out }, now, 0.0);
     }
@@ -477,14 +477,6 @@ impl App {
         }
         self.ssh_looks(wake);
         let now = self.time();
-        if wake == Wake::Network {
-            let before = self.ssh.network_changed.replace(now);
-            if before.is_none_or(|before| !(0..=BURST).contains(&(now - before))) {
-                for tries in self.ssh.tries.values_mut() {
-                    tries.replaced = false;
-                }
-            }
-        }
         let pressed_for: HashSet<String> = { self.ssh.attempts.iter() }
             .filter(|attempt| attempt.wanted)
             .filter_map(|attempt| match &attempt.purpose {
