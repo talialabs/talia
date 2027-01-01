@@ -391,6 +391,28 @@ fn a_message_field_keeps_a_width_to_type_in() {
     }
 }
 
+/// The words of the empty field take one line there too: it is as high before the first letter as
+/// after it, in every frame, and the conversation stands still.
+#[test]
+fn the_first_letter_leaves_a_narrow_field_as_high_as_it_was() {
+    for width in [400.0, 700.0, 1_360.0] {
+        let mut runtime = sized("light", (width, 860.0));
+        let high = |runtime: &Runtime<App>| place_of(runtime, "light", "composer")[3];
+        let stood = high(&runtime);
+        for letter in ["a", "b"] {
+            crate::machines::write(&mut runtime, letter);
+            for frame in 0..20 {
+                let now = high(&runtime);
+                assert!(
+                    (now - stood).abs() < 0.5,
+                    "{width}, {letter}, frame {frame}: {stood} became {now}"
+                );
+                runtime.frame(crate::FRAME);
+            }
+        }
+    }
+}
+
 /// The side chat's field keeps its width the same way.
 #[test]
 fn a_side_chats_field_keeps_a_width_to_type_in() {

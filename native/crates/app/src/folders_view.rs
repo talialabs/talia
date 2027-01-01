@@ -446,6 +446,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
             Some(field) => field,
             None if lit => sidebar::retitled(look, thread, font).grow(1.0),
             None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
+                .key(sidebar::TITLED)
                 .group_color(look.title)
                 .truncate()
                 .grow(1.0)

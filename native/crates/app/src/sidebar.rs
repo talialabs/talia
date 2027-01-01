@@ -1542,7 +1542,7 @@ fn card(
         None if lit => retitled(look, thread, font),
         None => {
             let title = text(thread.title.as_str()).font(font).color(ink);
-            let title = list::at_once(title.group_color(look.title));
+            let title = list::at_once(title.group_color(look.title)).key(TITLED);
             if layout.title_wraps() {
                 title.wrap().max_lines(2)
             } else {
@@ -1697,6 +1697,10 @@ pub(crate) fn waits_to_sync(look: &Look) -> El {
         .color(look.muted)
         .label(SYNCS)
 }
+
+/// The title in a thread's row. By key: the pencil before it comes and goes, and would take its
+/// place, so that the title stood there twice while one of them faded.
+pub(crate) const TITLED: &str = "titled";
 
 /// The pen of a thread that something is written in.
 pub(crate) fn unsent(look: &Look) -> El {
@@ -1905,7 +1909,7 @@ pub(crate) fn wakes(look: &Look, when: &str) -> El {
 /// The title while the server writes another.
 pub(crate) fn retitled(look: &Look, thread: &ThreadRow, font: TextStyle) -> El {
     let title = text(thread.title.as_str()).font(font).color(look.muted);
-    title_light::over(look, title.truncate())
+    title_light::over(look, title.truncate()).key(TITLED)
 }
 
 fn slim(
@@ -1957,6 +1961,7 @@ fn slim(
             Some(field) => field,
             None if lit => retitled(look, thread, font).grow(1.0),
             None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
+                .key(TITLED)
                 .group_color(look.title)
                 .grow(1.0)
                 .truncate(),

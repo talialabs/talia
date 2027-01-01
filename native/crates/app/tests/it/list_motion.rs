@@ -547,6 +547,56 @@ fn a_draft_that_is_discarded_lets_the_cards_close_up() {
     at(top(&runtime), below.1 - PITCH);
 }
 
+/// The pencil of a draft that is left behind comes before the title, which stands there once in every
+/// frame: none fades under the other.
+#[test]
+fn the_pencil_of_a_draft_does_not_double_the_title() {
+    for (name, whole) in [("several", true), ("folders", false)] {
+        let mut runtime = scene(name);
+        if whole {
+            full_list(&mut runtime, &[]);
+        }
+        settle(&mut runtime);
+        crate::machines::write(&mut runtime, "ab");
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("the main screen");
+        let left = main.thread_id().expect("a thread").to_owned();
+        let threads = &main.view.shell.threads;
+        let title = threads.iter().find(|row| row.id == left);
+        let title = title.expect("its row").title.clone();
+        let list = list_rect(&runtime);
+        let drawn = |runtime: &Runtime<App>| {
+            let all = runtime.elements().into_iter();
+            let here = all.filter(|one| one.rect[0] < list[0] + list[2]);
+            here.filter(|one| one.text.as_deref() == Some(title.as_str()))
+                .count()
+        };
+        let pencils = |runtime: &Runtime<App>| {
+            let all = runtime.elements().into_iter();
+            all.filter(|one| one.key.as_deref() == Some("unsent"))
+                .count()
+        };
+        let stood = drawn(&runtime);
+        assert!(stood > 0, "{name}: {title} is in the list");
+        let had = pencils(&runtime);
+        let other = lines(&runtime).into_iter().map(|(row, _)| row).find(|row| {
+            let main = runtime.state.main().expect("the main screen");
+            *row != left && main.view.shell.threads.iter().any(|one| one.id == *row)
+        });
+        let other = other.expect("another thread");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_thread(&other);
+        });
+        for frame in 0..20 {
+            frames(&mut runtime, 1);
+            assert_eq!(drawn(&runtime), stood, "{name}, frame {frame}");
+        }
+        settle(&mut runtime);
+        assert_eq!(pencils(&runtime), had + 1, "{name}");
+    }
+}
+
 /// The two lists have the same threads, and have nothing to do with each other.
 #[test]
 fn another_list_does_not_move() {
