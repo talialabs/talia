@@ -941,7 +941,7 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> 
         .children(branches(look, "pull-head-branch", detail))
         .child(quiet(
             look,
-            format!("+{} −{} · {files}", detail.additions, detail.deletions),
+            format!("+{} -{} · {files}", detail.additions, detail.deletions),
         ));
     let (pane, key) = (main.pane(), main.pull_key().unwrap_or_default());
     Some(
