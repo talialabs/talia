@@ -45,7 +45,7 @@ three days: `gh run download <id> -n walk-1`. `parity/known.tsv` lists the steps
 An agent repairs issues by itself: `autofix/README.md`. `agent-policy.yml` holds its branches, `agent/…`, to `autofix/gate.py` of `main`; every other
 pull request passes it at once.
 
-By hand only: `native.yml` (the app on a Mac; `-f built=<run>` tries the red button again with the app that run built, and with `-f trial=tab` a browser's tab instead), `macos.yml` (the server on a Mac), `scenarios.yml` (upstream's end-to-end scenarios),
+By hand only: `native.yml` (the app on a Mac; `-f built=<run>` tries the red button again with the app that run built, and with `-f trial=tab` a browser's tab instead; the run may be one of `version.yml`, so a change of `mac-run` is tried on a branch in minutes, with no version made), `macos.yml` (the server on a Mac), `scenarios.yml` (upstream's end-to-end scenarios),
 `space.yml` (how much of a disk an import takes on ext4, btrfs, XFS and APFS, and the import's tests on each; also by a push to `ci-space/<name>`).
 
 Talia Connect's account service has its own two: `connect-tests.yml` tests a pull request that changes it or the pin, `connect.yml` puts it

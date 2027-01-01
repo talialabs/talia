@@ -46,7 +46,7 @@ impl Trial {
         settle(&mut self.runtime);
     }
 
-    fn looks(&self) -> Vec<Script> {
+    pub(super) fn looks(&self) -> Vec<Script> {
         scripts(self.did(0))
     }
 

@@ -487,14 +487,17 @@ SWIFT
   room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
   note "        tab: window $x $y $width $height, page $room"
   x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
-  # The round button of the address row, the third from its end.
-  touch_ $((${room% *} - 89)) -25
+  # The buttons of the page from its right upper corner: the one that marks, the round one that records. In a panel as narrow as
+  # here they are in the upper of two lines, with the address under them. Read by a test of the app (browser_here/mac_run.rs),
+  # which is red when they stand elsewhere.
+  local mark_x=-122 record_x=-89 buttons_y=-66
+  touch_ $((${room% *} + record_x)) $buttons_y
   shows "the person records the page" "/ \"Home\" .* recorded=true"
   touch_ 60 25
   shows "a link leads on" "/two \"Two\" loading=false back=true .* recorded=true"
   picture tab-recorded
-  # Where it was before: the time beside the button has moved it a little to the left.
-  touch_ $((${room% *} - 89)) -25
+  # The same place: the button has become wider to the left, with the time in it.
+  touch_ $((${room% *} + record_x)) $buttons_y
   shows "and ends it" "/two \"Two\" .* recorded=false"
   local movie=
   for _ in $(seq 40); do
@@ -512,7 +515,7 @@ SWIFT
   keys 'keystroke "a z"'
   shows "typed words are the page's" '"typed a z"'
   # The button to the left of the round one. The page is below the app's drawing then, and gets no press and no key.
-  touch_ $((${room% *} - 122)) -25
+  touch_ $((${room% *} + mark_x)) $buttons_y
   shows "the page is marked" "marks=Some\\(\\(0, Select\\)\\)"
   # The link to a file: the tools stand over the first.
   touch_ 20 178
@@ -524,7 +527,7 @@ SWIFT
   shows "with its words it goes into the message" "marks=None"
   sleep 1
   picture tab-marks-added
-  touch_ $((${room% *} - 122)) -25
+  touch_ $((${room% *} + mark_x)) $buttons_y
   shows "the page is marked again" "marks=Some\\(\\(0, Select\\)\\)"
   keys 'keystroke "d"'
   shows "a letter takes a tool" "marks=Some\\(\\(0, Draw\\)\\)"
