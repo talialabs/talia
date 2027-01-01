@@ -1030,8 +1030,10 @@ impl App {
         }
         if let Some(Strays { may_go, .. }) = self.ssh.strays {
             let elsewhere = tx.focused().is_some_and(|key| key != STRAYS);
-            // The person has gone somewhere, as with Tab.
-            if elsewhere && may_go {
+            // The person has gone somewhere, as with Tab, or out of everything. Before the window is
+            // drawn with the strays nothing has the keyboard either.
+            let is_out = tx.focused().is_none() && self.ssh.strays_drawn.get();
+            if (elsewhere || is_out) && may_go {
                 self.ssh.strays = None;
                 return false;
             }

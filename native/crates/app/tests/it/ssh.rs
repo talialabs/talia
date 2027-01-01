@@ -1235,8 +1235,11 @@ fn tab_and_escape_leave_what_an_ended_question_left_behind() {
         crate::settle(&mut runtime);
         assert!(!has_the_keyboard(&runtime, "ssh-strays"), "{leaves:?}");
         assert_eq!(draft(&runtime), before, "{leaves:?}");
+        let mut at = None;
+        runtime.update(|_, tx| at = tx.focused().map(str::to_owned));
         crate::enter_text(&mut runtime, "x");
-        assert!(runtime.find("ssh-strays").is_none(), "{leaves:?}");
+        let is_there = runtime.find("ssh-strays").is_some();
+        assert!(!is_there, "{leaves:?} went to {at:?}");
         // With the keyboard nowhere a letter goes to the message.
         if leaves == Key::Escape {
             assert_eq!(draft(&runtime).len(), before.len() + 1);
