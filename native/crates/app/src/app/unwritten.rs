@@ -15,13 +15,30 @@ use talia_native_client::{Machine, Session, Store};
 use super::server_ways::Ways;
 use super::{App, Screen};
 
+/// The ways whose place a new one takes: the one that was meant, and where that one may never have
+/// come into the file, those whose place it was to have itself. The first that is there goes.
+pub(super) type Gone = Vec<String>;
+
+/// Which one that is. None of them: it is one more, and none goes that nobody named.
+fn first_there<'a>(gone: &'a Gone, ways: &[String]) -> Option<&'a str> {
+    let there = gone.iter().find(|way| ways.contains(way));
+    there.or(gone.first()).map(String::as_str)
+}
+
+/// Saves a session in the place of the way that goes.
+pub(super) fn save_in(store: &Store, session: &Session, gone: &Gone) -> std::io::Result<()> {
+    let (_, mut ways) = store.machines_by_way();
+    let ways = ways.remove(&session.environment_id).unwrap_or_default();
+    store.save_for(session, first_there(gone, &ways))
+}
+
 /// What was asked of the store and is not answered yet.
 pub(super) enum Change {
-    /// [`Store::save_for`], and then `shown` is the current one again.
+    /// [`save_in`], and then `shown` is the current one again.
     Save {
         environment_id: String,
         origin: String,
-        meant: Option<String>,
+        gone: Gone,
         shown: Option<String>,
     },
     /// [`Store::choose`], also as part of [`Store::switch`].
@@ -49,12 +66,19 @@ impl Change {
         }
     }
 
+    /// Whether the session that it saves comes instead of that of this way.
+    pub(super) fn comes_instead(&self, id: &str, way: &str) -> bool {
+        matches!(self, Self::Save { environment_id, origin, gone, .. }
+            if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
+    }
+
     pub(super) fn removes(&self, id: &str) -> bool {
         matches!(self, Self::Remove(removed) if removed == id)
     }
 }
 
 /// The saved servers as they will be.
+#[derive(Default)]
 struct Soon {
     /// Each with the addresses of its ways, in the order they are tried.
     servers: Vec<(String, Vec<String>)>,
@@ -73,7 +97,7 @@ impl Soon {
     }
 
     /// A way that was paired, in the place of the one that gives way to it.
-    fn pair(&mut self, id: &str, origin: &str, meant: Option<&str>) {
+    fn pair(&mut self, id: &str, origin: &str, gone: &Gone) {
         let Some(ways) = self.ways_mut(id) else {
             let server = (id.to_owned(), vec![origin.to_owned()]);
             return self.servers.push(server);
@@ -81,7 +105,7 @@ impl Soon {
         if ways.iter().any(|way| way == origin) {
             return;
         }
-        let gone = routes::gives_way(ways, origin, meant).map(str::to_owned);
+        let gone = routes::gives_way(ways, origin, first_there(gone, ways)).map(str::to_owned);
         ways.retain(|way| Some(way) != gone.as_ref());
         add(ways, origin);
     }
@@ -97,17 +121,22 @@ impl Soon {
             Change::Save {
                 environment_id,
                 origin,
-                meant,
+                gone,
                 shown,
             } => {
-                self.pair(environment_id, origin, meant.as_deref());
+                self.pair(environment_id, origin, gone);
                 self.choose(environment_id);
                 if let Some(shown) = shown {
                     self.choose(shown);
                 }
             }
             Change::Choose(id) => self.choose(id),
-            Change::Remove(id) => self.servers.retain(|(of, _)| of != id),
+            Change::Remove(id) => {
+                self.servers.retain(|(of, _)| of != id);
+                if self.current.as_ref() == Some(id) {
+                    self.current = self.servers.first().map(|(id, _)| id.clone());
+                }
+            }
             Change::AddWay {
                 environment_id,
                 origin,
@@ -181,8 +210,8 @@ impl App {
             .or_else(|| all.find(|id| is_on(id)))
             .cloned();
         soon.current = current;
-        for (session, replaces) in self.machines.held() {
-            soon.pair(&session.environment_id, &session.origin, replaces);
+        for (session, gone) in self.machines.held() {
+            soon.pair(&session.environment_id, &session.origin, gone);
         }
         soon
     }
@@ -201,11 +230,56 @@ impl App {
         if ways.contains(&session.origin) {
             return None;
         }
+        // Its place may have been taken by one that the list of ways does not show yet.
+        let taken = |meant: &str| {
+            let mut all = self.saves_of(&session.environment_id);
+            let by =
+                all.rfind(|(way, gone)| ways.contains(way) && gone.iter().any(|one| one == meant));
+            by.map(|(way, _)| way.as_str())
+        };
+        let meant = meant.map(|meant| match ways.iter().any(|way| way == meant) {
+            true => meant,
+            false => taken(meant).unwrap_or(meant),
+        });
         let gone = |meant| routes::gives_way(ways, &session.origin, meant);
         { meant.and_then(|meant| gone(Some(meant))) }
             .or_else(|| gone(None))
             .or_else(|| ways.first().map(String::as_str))
             .map(str::to_owned)
+    }
+
+    /// The ways to this server that are not in the file yet, in the order they were paired, each with
+    /// those whose place it takes: on their way first, then those that are held.
+    fn saves_of(&self, id: &str) -> impl DoubleEndedIterator<Item = (&String, &Gone)> {
+        let waits = self
+            .machines
+            .unwritten
+            .iter()
+            .filter_map(move |change| match change {
+                Change::Save {
+                    environment_id,
+                    origin,
+                    gone,
+                    ..
+                } if environment_id == id => Some((origin, gone)),
+                _ => None,
+            });
+        let held = { self.machines.held() }
+            .filter(move |(session, _)| session.environment_id == id)
+            .map(|(session, gone)| (&session.origin, gone));
+        waits.chain(held)
+    }
+
+    /// The ways whose place this session takes once it is saved: what the question named goes,
+    /// whatever the file has by then.
+    pub(super) fn gone_for(&self, session: &Session) -> Gone {
+        let id = &session.environment_id;
+        let way = { self.machines.replaced(id).map(str::to_owned) }
+            .or_else(|| self.gives_way(session, None));
+        let same = way.as_ref().unwrap_or(&session.origin);
+        let before = self.saves_of(id).rfind(|(way, _)| *way == same);
+        let before = before.map(|(_, gone)| gone.clone()).unwrap_or_default();
+        way.into_iter().chain(before).collect()
     }
 
     /// [`App::gives_way`] for what was asked on the pairing screen, where "Pair again" of one way may
@@ -226,5 +300,127 @@ impl App {
         let soon = self.soon_after(&self.machines.known, &self.machines.ways);
         let mut all = soon.servers.iter();
         all.any(|(id, _)| !self.is_switched_off(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::connect::over_connect;
+
+    use super::*;
+
+    const WAYS: [&str; 8] = [
+        "http://127.0.0.1:1",
+        "http://127.0.0.1:2",
+        "http://192.168.1.5:3773",
+        "https://one.example",
+        "https://two.example",
+        "http://one.ssh.invalid",
+        "http://two.ssh.invalid",
+        "https://abc.connect.invalid",
+    ];
+
+    fn session(id: &str, origin: &str) -> Session {
+        Session {
+            origin: origin.to_owned(),
+            environment_id: id.to_owned(),
+            label: id.to_owned(),
+            token: if over_connect(origin) { "" } else { "made up" }.into(),
+        }
+    }
+
+    /// As the jobs do it that the changes stand for.
+    fn written(store: &Store, change: &Change) {
+        match change {
+            Change::Save {
+                environment_id,
+                origin,
+                gone,
+                shown,
+            } => {
+                save_in(store, &session(environment_id, origin), gone).unwrap();
+                if let Some(shown) = shown {
+                    store.choose(shown).unwrap();
+                }
+            }
+            Change::Choose(id) => drop(store.choose(id).unwrap()),
+            Change::Remove(id) => store.remove(id).unwrap(),
+            Change::AddWay {
+                environment_id,
+                origin,
+            } => drop(store.add_way(&session(environment_id, origin)).unwrap()),
+            Change::RemoveWay {
+                environment_id,
+                origin,
+            } => drop(store.remove_way(environment_id, origin).unwrap()),
+        }
+    }
+
+    type Seen = (Vec<(String, Vec<String>)>, Option<String>);
+
+    fn seen(store: &Store) -> Seen {
+        let (known, mut ways) = store.machines_by_way();
+        let current = known.iter().find(|one| one.current);
+        let current = current.map(|one| one.environment_id.clone());
+        let servers = known.into_iter().map(|one| {
+            let ways = ways.remove(&one.environment_id).unwrap_or_default();
+            (one.environment_id, ways)
+        });
+        (servers.collect(), current)
+    }
+
+    /// The store and what is laid over the file have rules of their own for the same changes: they
+    /// come to the same after each of many, in an order that is the same in every run.
+    #[test]
+    fn what_waits_is_laid_over_the_file_as_the_store_writes_it() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut soon = Soon::default();
+        let mut state: u64 = 2027;
+        let mut next = |most: usize| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040);
+            usize::try_from((state >> 33) % most as u64).unwrap()
+        };
+        let mut changed = [0; 5];
+        for step in 0..600 {
+            let id = ["one", "two", "three"][next(3)].to_owned();
+            let origin = WAYS[next(WAYS.len())].to_owned();
+            let kind = [0, 0, 0, 1, 2, 3, 3, 3, 4, 4][next(10)];
+            let change = match kind {
+                0 => Change::Save {
+                    environment_id: id,
+                    origin,
+                    gone: (0..next(3))
+                        .map(|_| WAYS[next(WAYS.len())].to_owned())
+                        .collect(),
+                    shown: [None, Some("one"), Some("two")][next(3)].map(str::to_owned),
+                },
+                1 => Change::Choose(id),
+                2 => Change::Remove(id),
+                // One over the account is never paired.
+                3 if over_connect(&origin) => continue,
+                3 => Change::AddWay {
+                    environment_id: id,
+                    origin,
+                },
+                _ => Change::RemoveWay {
+                    environment_id: id,
+                    origin,
+                },
+            };
+            let before = seen(&store);
+            written(&store, &change);
+            soon.take(&change);
+            let after = seen(&store);
+            assert_eq!(
+                (soon.servers.clone(), soon.current.clone()),
+                after,
+                "step {step}"
+            );
+            changed[kind] += usize::from(before != after);
+        }
+        assert!(changed.iter().all(|&times| times > 10), "{changed:?}");
     }
 }

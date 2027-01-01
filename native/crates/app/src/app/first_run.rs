@@ -1565,6 +1565,8 @@ mod review {
     struct Keychain {
         open: AtomicBool,
         entries: Mutex<HashMap<String, String>>,
+        /// It gives nothing up.
+        keeps: AtomicBool,
     }
 
     impl Vault for Keychain {
@@ -1582,6 +1584,9 @@ mod review {
         }
 
         fn delete(&self, account: &str) -> std::io::Result<bool> {
+            if self.keeps.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("locked"));
+            }
             Ok(self.entries.lock().unwrap().remove(account).is_some())
         }
     }
@@ -1633,52 +1638,61 @@ mod review {
         assert!(app.main().is_some());
     }
 
+    const ONE_TWO: [&str; 2] = ["https://one.example", "https://two.example"];
+
     /// A server with two ways in the store, and the app that knows it.
-    fn two_ways(store: &Store) -> App {
-        store
-            .save(&elsewhere("elsewhere", "https://one.example"))
-            .unwrap();
-        let more = store.add_way(&elsewhere("elsewhere", "https://two.example"));
+    fn two_ways(store: &Store, id: &str, [one, two]: [&str; 2]) -> App {
+        store.save(&elsewhere(id, one)).unwrap();
+        let more = store.add_way(&elsewhere(id, two));
         assert_eq!(more.unwrap(), talia_native_client::Added::Saved);
         App::new(store.clone(), || 0)
     }
 
-    /// "Pair again" at a way, and the server answers at another address: what the question names.
-    fn paired_again(app: &mut App, way: &str, origin: &str) -> Option<String> {
+    /// "Pair again" at a way, and the server answers at another address: what the question names, and
+    /// the yes to it. Where there is nothing to ask, it is taken at once.
+    fn paired_again(app: &mut App, id: &str, way: &str, origin: &str) -> Option<String> {
         app.screen = Screen::Pairing(Box::default());
         if let Screen::Pairing(pairing) = &mut app.screen {
-            pairing.again = Some(("elsewhere".to_owned(), way.to_owned()));
+            pairing.again = Some((id.to_owned(), way.to_owned()));
         }
-        let session = Box::new(elsewhere("elsewhere", origin));
-        let was = app.gives_way_asked(&session)?;
+        let session = elsewhere(id, origin);
+        let Some(was) = app.gives_way_asked(&session) else {
+            app.take_session(session);
+            return None;
+        };
         if let Screen::Pairing(pairing) = &mut app.screen {
             pairing.phase = Phase::Replace {
                 was: was.clone(),
-                session,
+                session: Box::new(session),
                 asked: -60_000,
             };
         }
+        app.answer_replace(true);
         Some(was)
     }
 
-    fn ways(store: &Store) -> Vec<String> {
+    fn ways_of(store: &Store, id: &str) -> Vec<String> {
         let (_, mut ways) = store.machines_by_way();
-        let mut ways = ways.remove("elsewhere").expect("it is saved");
+        let mut ways = ways.remove(id).expect("it is saved");
         ways.sort();
         ways
+    }
+
+    fn ways(store: &Store) -> Vec<String> {
+        ways_of(store, "elsewhere")
     }
 
     #[test]
     fn with_two_ways_the_one_that_was_meant_goes_and_the_other_is_no_question() {
         let home = tempfile::tempdir().unwrap();
         let store = Store::new(home.path());
-        let mut app = two_ways(&store);
+        let mut app = two_ways(&store, "elsewhere", ONE_TWO);
         let held = hold(&store);
         let [one, two] = ["https://one.example", "https://two.example"];
         let [three, four] = ["https://three.example", "https://four.example"];
         for (way, origin) in [(two, three), (one, four)] {
-            assert_eq!(paired_again(&mut app, way, origin).as_deref(), Some(way));
-            app.answer_replace(true);
+            let was = paired_again(&mut app, "elsewhere", way, origin);
+            assert_eq!(was.as_deref(), Some(way));
         }
         let asks = |origin| app.gives_way(&elsewhere("elsewhere", origin), None);
         assert!(asks(three).is_none() && asks(four).is_none());
@@ -1689,11 +1703,15 @@ mod review {
     }
 
     /// A Keychain that took the two ways and says no from then on.
-    fn two_ways_and_locked(home: &std::path::Path) -> (Arc<Keychain>, Store, App) {
+    fn two_ways_and_locked(
+        home: &std::path::Path,
+        id: &str,
+        ways: [&str; 2],
+    ) -> (Arc<Keychain>, Store, App) {
         let keychain = Arc::new(Keychain::default());
         keychain.open.store(true, Ordering::SeqCst);
         let store = Store::new(home).kept_in(keychain.clone());
-        let app = two_ways(&store);
+        let app = two_ways(&store, id, ways);
         keychain.open.store(false, Ordering::SeqCst);
         (keychain, store, app)
     }
@@ -1704,14 +1722,14 @@ mod review {
     fn a_pairing_instead_of_one_that_was_not_saved_takes_the_place_that_one_had() {
         for heard in [false, true] {
             let home = tempfile::tempdir().unwrap();
-            let (keychain, store, mut app) = two_ways_and_locked(home.path());
+            let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
             let [one, two] = ["https://one.example", "https://two.example"];
             let three = "https://three.example";
             // Not the one that the store would choose by itself.
             let by_itself = app.gives_way(&elsewhere("elsewhere", three), None);
             assert_eq!(by_itself.as_deref(), Some(two));
-            assert_eq!(paired_again(&mut app, one, three).as_deref(), Some(one));
-            app.answer_replace(true);
+            let was = paired_again(&mut app, "elsewhere", one, three);
+            assert_eq!(was.as_deref(), Some(one));
             if heard {
                 app.hear_all_kept();
                 assert!(app.machines.unsaved());
@@ -1799,6 +1817,147 @@ mod review {
         let kept = store.open("here").expect("kept").expect("its token");
         assert_eq!(kept.token, "the later".into());
         assert!(!app.machines.unsaved());
+    }
+
+    /// The Keychain is open, and "Save again" is pressed.
+    fn saved_again(app: &mut App, keychain: &Keychain) {
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved());
+    }
+
+    /// The one that was not saved was for an address that the file has: it takes no place.
+    #[test]
+    fn after_a_way_was_paired_again_and_not_saved_the_one_that_the_question_names_goes() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let three = "https://three.example";
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+        assert_eq!(paired_again(&mut app, "elsewhere", one, one), None);
+        app.hear_all_kept();
+        assert!(app.machines.unsaved());
+        let was = paired_again(&mut app, "elsewhere", one, three);
+        assert_eq!(was.as_deref(), Some(one));
+        app.hear_all_kept();
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways(&store), [three, two]);
+    }
+
+    #[test]
+    fn of_two_ways_that_were_not_saved_both_are_held() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [one, two] = ONE_TWO;
+            let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+            let [three, four] = ["https://three.example", "https://four.example"];
+            for (way, origin) in [(one, three), (two, four)] {
+                let was = paired_again(&mut app, "elsewhere", way, origin);
+                assert_eq!(was.as_deref(), Some(way));
+                if heard {
+                    app.hear_all_kept();
+                }
+            }
+            app.hear_all_kept();
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [four, three], "heard: {heard}");
+            // Each with its token, and none of those that went.
+            assert_eq!(keychain.entries.lock().unwrap().len(), 2);
+        }
+    }
+
+    #[test]
+    fn this_computers_sign_in_at_a_new_port_leaves_another_way_that_is_held() {
+        let home = tempfile::tempdir().unwrap();
+        let [_, two] = ONE_TWO;
+        let three = "https://three.example";
+        let here = session(1).origin;
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "here", [&here, two]);
+        let was = paired_again(&mut app, "here", two, three);
+        assert_eq!(was.as_deref(), Some(two));
+        app.hear_all_kept();
+        app.signed_in_here(session(2));
+        assert_eq!(question(&app), None);
+        app.hear_all_kept();
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways_of(&store, "here"), ["http://127.0.0.1:2", three]);
+    }
+
+    /// The list still shows the way that was paired again, as it goes by the file.
+    #[test]
+    fn a_way_paired_again_once_more_names_the_one_that_has_its_place() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [lan, public] = ["http://192.168.1.5:3773", "https://one.example"];
+            let [three, four] = ["https://three.example", "https://four.example"];
+            let (keychain, store, mut app) =
+                two_ways_and_locked(home.path(), "elsewhere", [lan, public]);
+            let was = paired_again(&mut app, "elsewhere", public, three);
+            assert_eq!(was.as_deref(), Some(public));
+            if heard {
+                app.hear_all_kept();
+            }
+            let was = paired_again(&mut app, "elsewhere", public, four);
+            assert_eq!(was.as_deref(), Some(three), "heard: {heard}");
+            app.hear_all_kept();
+            // The first was never saved: what it was to replace goes for the second.
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [lan, four], "heard: {heard}");
+        }
+    }
+
+    #[test]
+    fn a_removal_that_fails_leaves_what_was_held() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+        let three = "https://three.example";
+        paired_again(&mut app, "elsewhere", one, three);
+        app.hear_all_kept();
+        keychain.keeps.store(true, Ordering::SeqCst);
+        app.remove_machine("elsewhere", &mut Tx::default());
+        assert!(!app.machines.unsaved() && app.machines.unsaved_words().is_none());
+        app.hear_all_kept();
+        assert!(app.machines.unsaved() && app.machines.unsaved_words().is_some());
+        keychain.keeps.store(false, Ordering::SeqCst);
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways(&store), [three, two]);
+    }
+
+    #[test]
+    fn a_way_that_is_being_added_or_taken_away_counts_already() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let [one, two] = ONE_TWO;
+        let mut app = two_ways(&store, "elsewhere", ONE_TWO);
+        let three = "https://three.example";
+        let asks = |app: &App, origin| app.gives_way(&elsewhere("elsewhere", origin), None);
+        assert_eq!(asks(&app, three).as_deref(), Some(two));
+        let held = hold(&store);
+        app.remove_way("elsewhere", two, &mut Tx::default());
+        assert_eq!(asks(&app, three).as_deref(), Some(one));
+        app.take_way(elsewhere("elsewhere", three), None, (true, 0));
+        assert_eq!(asks(&app, three), None);
+        assert_eq!(ways(&store), [one, two]);
+        drop(held);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [one, three]);
+    }
+
+    #[test]
+    fn the_pairing_page_names_every_server_that_was_not_saved() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path()).kept_in(Arc::new(Keychain::default()));
+        let mut app = App::new(store, || 0);
+        app.take_session(elsewhere("elsewhere", "https://box.example"));
+        app.hear_all_kept();
+        let one = "“Elsewhere” was not saved: ";
+        assert!(app.machines.unsaved_words().expect("one").starts_with(one));
+        app.signed_in_here(session(1));
+        app.hear_all_kept();
+        let words = app.machines.unsaved_words().expect("two");
+        let both = "“Elsewhere” and “This computer” were not saved: ";
+        assert!(words.starts_with(both), "{words}");
     }
 
     // ---- Review of 27c763351 ----

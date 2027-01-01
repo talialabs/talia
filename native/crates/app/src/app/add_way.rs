@@ -190,6 +190,10 @@ impl App {
                 app.read_machines();
                 let words = match added {
                     Ok(Added::Saved) => {
+                        // An older sign-in at this address is not saved over it.
+                        app.let_go_unkept(|held| {
+                            held.environment_id == *id && held.origin == session.origin
+                        });
                         app.note_an_hour(&session);
                         None
                     }

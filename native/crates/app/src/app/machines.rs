@@ -21,7 +21,7 @@ use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Opened, Session, Store};
 
 use super::server_ways::Ways;
-use super::unwritten::Change;
+use super::unwritten::{Change, Gone, save_in};
 use super::{App, Main, Pairing, Phase, Screen, Server, pull_sharing};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -52,7 +52,7 @@ pub struct State {
     /// Counts what was chosen to be shown: an answer that comes after a later choice changes
     /// nothing on the screen.
     pub(super) turn: u64,
-    /// The servers that were paired and not saved, one session of each: their codes are used up, so
+    /// The sign-ins that were not saved, one for each way to a server: their codes are used up, so
     /// they are held to be saved again.
     unkept: Vec<Unkept>,
     /// How often each server was paired since the start: what was asked of the store for an
@@ -145,10 +145,10 @@ impl Goes {
     }
 }
 
-struct Unkept {
+pub(super) struct Unkept {
     session: Session,
-    /// The way that it takes the place of, where that was asked.
-    replaces: Option<String>,
+    /// The ways that it takes the place of.
+    gone: Gone,
     /// Why it was not saved.
     why: String,
     /// The server on whose screen that was said, and the message's number there.
@@ -224,11 +224,10 @@ impl State {
         self.held().next().is_some()
     }
 
-    /// The sessions that are held to be saved again, each with the way that it takes the place of.
+    /// The sessions that are held to be saved again, each with the ways that it takes the place of.
     /// One whose server is being removed goes with it, and is there again if that fails.
-    pub(super) fn held(&self) -> impl DoubleEndedIterator<Item = (&Session, Option<&str>)> {
-        self.still_held()
-            .map(|held| (&held.session, held.replaces.as_deref()))
+    pub(super) fn held(&self) -> impl DoubleEndedIterator<Item = (&Session, &Gone)> {
+        self.still_held().map(|held| (&held.session, &held.gone))
     }
 
     fn still_held(&self) -> impl DoubleEndedIterator<Item = &Unkept> {
@@ -243,14 +242,29 @@ impl State {
         self.unwritten.iter().any(|change| change.saves().is_some())
     }
 
-    /// What the pairing screen says of the server that waits to be saved again.
+    /// What the pairing screen says of the servers that wait to be saved again.
     #[must_use]
     pub(crate) fn unsaved_words(&self) -> Option<String> {
-        let held = self.still_held().next_back()?;
-        Some(format!(
-            "“{}” was not saved: {}. Save it again, or you will have to pair it again.",
-            held.session.label, held.why
-        ))
+        let why = &self.still_held().next_back()?.why;
+        let mut names: Vec<String> = Vec::new();
+        for held in self.still_held() {
+            let name = format!("“{}”", held.session.label);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let last = names.pop()?;
+        Some(if names.is_empty() {
+            format!(
+                "{last} was not saved: {why}. Save it again, or you will have to pair it again."
+            )
+        } else {
+            let others = names.join(", ");
+            format!(
+                "{others} and {last} were not saved: {why}. Save them again, or you will have to \
+                 pair them again."
+            )
+        })
     }
 
     /// A way to this server was paired and is not in the store.
@@ -925,32 +939,35 @@ impl App {
 
     /// Keeps a session. One that is not taken is held, to be saved again.
     pub(super) fn save(&mut self, session: Session) {
+        let gone = self.gone_for(&session);
+        self.save_for(session, gone);
+    }
+
+    fn save_for(&mut self, session: Session, gone: Gone) {
         self.note_an_hour(&session);
         let id = session.environment_id.clone();
-        let replaces = self.replaces_once_saved(&session);
-        self.let_go_unkept(&id);
-        let made = self.machines.times_paired(&id);
         // The one that is shown stays the current one, also when another was saved; on the pairing
         // page, the one that was shown before it.
         let shown = { self.machines.current.clone() }
             .or_else(|| self.current_soon())
             .filter(|id| *id != session.environment_id);
         let held = session.clone();
-        let instead = replaces.clone();
+        let instead = gone.clone();
         // Any other session of it is kept without a word on that: it may be switched off by now, here
         // or by another running app.
         let turns_on = self.machines.on_again.get(&id).copied();
         let change = Change::Save {
             environment_id: id.clone(),
             origin: session.origin.clone(),
-            meant: replaces.clone(),
+            gone: gone.clone(),
             shown: shown.clone(),
         };
+        self.let_go_unkept(|held| change.comes_instead(&held.environment_id, &held.origin));
         self.keep_change(
             change,
             None,
             move |store| {
-                store.save_for(&session, instead.as_deref())?;
+                save_in(store, &session, &instead)?;
                 if turns_on.is_some() {
                     store.switch_off(&session.environment_id, false)?;
                 }
@@ -960,13 +977,13 @@ impl App {
                 Ok::<_, std::io::Error>(())
             },
             move |app, kept, _| {
-                // One that is held by now is of an earlier sign-in, whose answer came before.
-                app.let_go_unkept(&id);
                 if kept.is_ok() && app.machines.on_again.get(&id).copied() == turns_on {
                     app.machines.on_again.remove(&id);
                 }
+                // Not where a later one comes instead of it.
+                let mut later = app.machines.unwritten.iter();
                 if let Err(error) = kept
-                    && app.machines.times_paired(&id) == made
+                    && !later.any(|change| change.comes_instead(&id, &held.origin))
                 {
                     // The pairing screen says it by itself, for as long as it is so.
                     let on = app.machines.current.clone();
@@ -981,7 +998,7 @@ impl App {
                     });
                     app.machines.unkept.push(Unkept {
                         session: held,
-                        replaces,
+                        gone,
                         why: error.to_string(),
                         told,
                     });
@@ -992,50 +1009,29 @@ impl App {
         );
     }
 
-    /// The way whose place this session takes in the file. Where an earlier one of the same server is
-    /// held, or may still fail, that one's goes: the new one comes instead of it.
-    fn replaces_once_saved(&self, session: &Session) -> Option<String> {
-        let (id, origin) = (&session.environment_id, &session.origin);
-        let replaces = self.machines.replaced(id);
-        let mut held = self.machines.unkept.iter();
-        let before = held.find(|held| {
-            let way = &held.session.origin;
-            held.session.environment_id == *id && (way == origin || Some(way.as_str()) == replaces)
-        });
-        if let Some(before) = before {
-            return before.replaces.clone();
-        }
-        let same = |change: &Change| match change {
-            Change::Save {
-                environment_id,
-                origin: at,
-                meant,
-                ..
-            } if environment_id == id && at == origin => meant.clone(),
-            _ => None,
-        };
-        { replaces.map(str::to_owned) }
-            .or_else(|| self.machines.unwritten.iter().rev().find_map(same))
-    }
-
     /// Every one that waits for it.
     pub fn save_again(&mut self) {
-        let waits = { self.machines.held() }.map(|(session, _)| session.environment_id.clone());
-        for id in waits.collect::<Vec<_>>() {
-            if let Some(held) = self.let_go_unkept(&id) {
-                self.machines.replaces = held.replaces.map(|way| (id, way));
-                self.save(held.session);
-                self.machines.replaces = None;
+        let waits = { self.machines.held() }.map(|(session, _)| session.clone());
+        for session in waits.collect::<Vec<_>>() {
+            let same = |held: &Session| {
+                held.environment_id == session.environment_id && held.origin == session.origin
+            };
+            for held in self.let_go_unkept(same) {
+                self.save_for(held.session, held.gone);
             }
         }
     }
 
-    /// Takes the session of this server that is held, and the message of it where that still stands.
-    fn let_go_unkept(&mut self, environment_id: &str) -> Option<Unkept> {
-        let mut waits = self.machines.unkept.iter();
-        let at = waits.position(|held| held.session.environment_id == environment_id)?;
-        let mut held = self.machines.unkept.remove(at);
-        if let Some((on, number)) = held.told.take() {
+    /// Takes the sessions out that are held and that `goes` says, and the message of each where
+    /// that still stands.
+    pub(super) fn let_go_unkept(&mut self, goes: impl Fn(&Session) -> bool) -> Vec<Unkept> {
+        let all = std::mem::take(&mut self.machines.unkept);
+        let (mut gone, stay): (Vec<_>, _) = all.into_iter().partition(|held| goes(&held.session));
+        self.machines.unkept = stay;
+        for held in &mut gone {
+            let Some((on, number)) = held.told.take() else {
+                continue;
+            };
             let main = if self.machines.current.as_deref() == Some(on.as_str()) {
                 self.main_mut()
             } else {
@@ -1047,7 +1043,7 @@ impl App {
                 main.dismiss_notice(number);
             }
         }
-        Some(held)
+        gone
     }
 
     /// The answer to whether a saved server may have the new address.
@@ -1228,6 +1224,10 @@ impl App {
                 Ok::<_, std::io::Error>(())
             },
             move |app, result, tx| {
+                // What is held by now was paired before the removal was asked for.
+                if result.is_ok() {
+                    app.let_go_unkept(|held| held.environment_id == id);
+                }
                 // Paired again meanwhile: the removal was of what there was before.
                 if app.machines.times_paired(&id) != made {
                     app.read_machines();
@@ -1290,7 +1290,7 @@ impl App {
     pub(super) fn forget(&mut self, environment_id: &str, goes: Goes, tx: Option<&mut Tx>) {
         let (why, drafts, is_off) = (goes.words(), goes == Goes::Removed, goes == Goes::Off);
         if !is_off {
-            self.let_go_unkept(environment_id);
+            self.let_go_unkept(|held| held.environment_id == environment_id);
         }
         self.connect.forgets(environment_id);
         self.machines
