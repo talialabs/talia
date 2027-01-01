@@ -2,12 +2,14 @@
 //! steps, the saved ChatGPT accounts, the question before signing out, and the notice over the
 //! message field.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{El, ScrollFade, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::values;
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::dialog::{Act, Dialog, Question};
+use talia_native_parts::values::{self, DIALOG_FADE, DIALOG_PAD};
 
 use crate::app::codex_setup;
 use crate::app::settings::Page;
@@ -16,7 +18,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::notices_over_view::Said;
 use crate::pill_view::once_still;
-use crate::{sign_in_terminal_view, terminal_view};
+use crate::{keys, sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
@@ -372,38 +374,14 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let choice = |id: &str, name: &str| {
         let on = chosen == id;
         let way = id.to_owned();
-        row()
-            .key(format!("pick-{id}"))
-            .role("radio")
-            .focusable(true)
-            .label(name)
-            .checked(on)
-            .px(12.0)
-            .py(12.0)
-            .gap(12.0)
-            .items_center()
-            .radius(8.0)
-            .border(1.0, if on { look.muted } else { look.line })
-            .child(
-                el().size(14.0, 14.0)
-                    .radius(7.0)
-                    .center()
-                    .border(1.0, look.muted)
-                    .children(on.then(|| el().size(8.0, 8.0).radius(4.0).fill(look.text))),
-            )
-            .child(
-                col().grow(1.0).min_w(0.0).child(
-                    text(name.to_owned())
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .wrap(),
-                ),
-            )
+        ChoiceCard::new(name, on)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.pick_account(&way);
                 }
             })
+            .build(look.paint())
+            .key(format!("pick-{id}"))
     };
     let saved = auth.saved_accounts().map(|way| choice(&way.id, &way.name));
     let removable = auth
@@ -446,15 +424,14 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     "On OpenAI, sign in with the account you choose here.",
                 )),
         )
-        .child(
+        .child(one_of(
+            "ChatGPT account to connect",
             col()
                 .key("account-choices")
-                .role("radiogroup")
-                .label("ChatGPT account to connect")
-                .gap(8.0)
+                .gap(values::CHOICE_APART)
                 .children(saved)
                 .child(choice(sign_in::OTHER_ACCOUNT, "Use a different account")),
-        )
+        ))
         .children(main.sign_in_problem().map(|problem| alert(look, problem)))
         .child(
             row()
@@ -859,7 +836,8 @@ fn method_picker(
     )
 }
 
-/// A dialog in the middle of the window, over a shade. Escape and a press beside it close it.
+/// A dialog in the middle of the window, over a shade, with its own heading and buttons in `content`.
+/// Escape and a press beside it close it. All of it scrolls where the window is too low.
 pub(crate) fn over_window(
     look: &Look,
     name: &str,
@@ -902,36 +880,47 @@ fn dialog_over_window(
     content: El,
     press_beside_closes: bool,
 ) -> El {
-    let card = col()
-        .key(key.to_owned())
-        .role("dialog")
-        .label(name.to_owned())
-        .w(width)
-        .max_w_full()
-        .padding(20.0)
-        .gap(14.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(press_beside_closes, move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                close(main);
-            }
+    let inside = format!("{key}-inside");
+    let content = col()
+        .key(inside.clone())
+        .scroll(ScrollSpec {
+            stick_bottom: false,
         })
-        .child(content);
-    col()
-        // By key: a dialog or a list that appears before it would else make it anew, and a press
-        // made at that moment would be lost.
-        .key(format!("{key}-backdrop"))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(card)
+        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
+        .scroll_margin(DIALOG_PAD)
+        .child(col().padding(DIALOG_PAD).child(content));
+    let close = move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            close(main);
+        }
+    };
+    Dialog::new(format!("{key}-backdrop"), key, name, close)
+        .wide(width)
+        .untitled()
+        .plain(content, inside)
+        .closes_outside(press_beside_closes)
+        .build(look.paint())
+}
+
+/// Asks before `act` is done. `no` is the key of "Cancel" and what it does, as Escape; a press beside
+/// it does nothing.
+pub(crate) fn asks_over_window(
+    look: &Look,
+    key: &str,
+    [title, about]: [&str; 2],
+    (no, keep): (&str, fn(&mut Main)),
+    act: Act,
+) -> El {
+    let keep = move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            keep(main);
+        }
+    };
+    let ground = format!("{key}-backdrop");
+    Question::new(ground, key, title, keep, (no, "Cancel"))
+        .words(about)
+        .act(act.variant(Variant::DestructiveOutline))
+        .build(look.paint())
 }
 
 fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
@@ -1052,42 +1041,21 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     all
 }
 
-fn sign_out_question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+fn sign_out_question(look: &Look, main: &Main) -> Option<El> {
     let id = main.signing_out()?;
     let subject = main.sign_in_subject(id)?;
-    let content = col()
-        .gap(14.0)
-        .child(words(
-            look,
-            sign_in::sign_out_question(&subject.name, &main.environment),
-        ))
-        .child(
-            row()
-                .gap(8.0)
-                .justify_end()
-                .child(button(
-                    look,
-                    "sign-out-no",
-                    "Cancel",
-                    Variant::Secondary,
-                    false,
-                    |main| main.answer_sign_out(false),
-                ))
-                .child(button(
-                    look,
-                    "sign-out-yes",
-                    "Sign out",
-                    Variant::DestructiveOutline,
-                    false,
-                    |main| main.answer_sign_out(true),
-                )),
-        );
-    Some(over_window(
+    let (title, about) = sign_in::sign_out_question(&subject.name, &main.environment);
+    let act = keys::act("sign-out-yes", "Sign out", |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.answer_sign_out(true);
+        }
+    });
+    Some(asks_over_window(
         look,
         "sign-out",
-        400.0_f32.min(window.0 - 32.0),
-        |main| main.answer_sign_out(false),
-        content,
+        [&title, about],
+        ("sign-out-no", |main| main.answer_sign_out(false)),
+        act,
     ))
 }
 
@@ -1096,7 +1064,7 @@ fn sign_out_question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
 pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     let mut all = sign_in_dialog(look, main, window);
     all.extend(account_picker(look, main, window));
-    all.extend(sign_out_question(look, main, window));
+    all.extend(sign_out_question(look, main));
     all
 }
 

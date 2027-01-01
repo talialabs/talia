@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
+use talia_native_parts::badge::{self, Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::values;
+use talia_native_parts::keys::Keys;
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
 use crate::app::{App, Main};
@@ -168,13 +169,10 @@ fn toolbar(look: &Look, main: &Main) -> El {
 
 fn name(look: &Look, command: &str, source: Source) -> El {
     let badge = (source != Source::Default).then(|| {
-        row()
-            .h(18.0)
-            .px(6.0)
-            .radius(values::BADGE)
-            .center()
-            .fill(look.hover)
-            .child(text(source.name()).font(TINY).color(look.muted))
+        Badge::new(source.name())
+            .tone(Tone::Outline)
+            .size(badge::Size::Small)
+            .build(look.paint())
     });
     row()
         .key("name")
@@ -207,26 +205,16 @@ fn pressable(look: &Look, key: &'static str, label: String) -> El {
         .hover_fill(look.hover)
 }
 
-/// The keys of a binding, each in its own cap, or "Unassigned".
-fn caps(look: &Look, line: &Row) -> Vec<El> {
+/// The keys of a binding, each in its own cap, or "Unassigned". The button around them says them.
+fn caps(look: &Look, line: &Row) -> El {
     let bound = line.binding.as_ref().filter(|_| !line.unassigned);
     let Some(rule) = bound else {
-        return vec![text("Unassigned").font(SMALL).color(look.muted)];
+        return text("Unassigned").font(SMALL).color(look.muted);
     };
-    page::caps(&rule.shortcut, cfg!(target_os = "macos"))
-        .into_iter()
-        .map(|cap| {
-            row()
-                .h(20.0)
-                .min_w(20.0)
-                .px(5.0)
-                .radius(5.0)
-                .center()
-                .border(1.0, look.line)
-                .fill(look.panel)
-                .child(text(cap).font(TINY).color(look.muted))
-        })
-        .collect()
+    Keys::new(page::caps(&rule.shortcut, cfg!(target_os = "macos")))
+        .alone()
+        .build(look.paint())
+        .a11y_hidden()
 }
 
 fn warning(look: &Look, commands: &[String]) -> Option<El> {
@@ -274,7 +262,7 @@ fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]
             let label = format!("Edit shortcut for {command}: {shown}");
             let line_id = id.clone();
             pressable(look, "keys", label)
-                .children(caps(look, line))
+                .child(caps(look, line))
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     act(app, |main| main.change_binding(&line_id, false));
                     tx.focus(CAPTURE, false);

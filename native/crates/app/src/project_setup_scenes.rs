@@ -41,6 +41,25 @@ fn project(app: &mut App, dark: bool) {
     }
 }
 
+/// The project has actions: one with every sign there is and a shortcut, and a plain one.
+fn actions(app: &mut App, dark: bool) {
+    chooser(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = config();
+    config["settings"]["projectSettingsFolded"] = json!(true);
+    config["settings"]["defaultProjectScripts"] = json!([
+        {"id": "serve", "name": "Serve the tide tables", "command": "make serve PORT=5173",
+            "icon": "play", "runOnWorktreeCreate": true, "runOnSettle": true,
+            "previewUrl": "http://localhost:5173"},
+        {"id": "lint", "name": "Lint", "command": "make lint", "icon": "lint",
+            "runOnWorktreeCreate": false},
+    ]);
+    config["keybindings"] = json!([{"command": "script.serve.run", "shortcut": {"key": "s",
+        "metaKey": false, "ctrlKey": false, "shiftKey": true, "altKey": true, "modKey": true}}]);
+    main.set_config(&config);
+    main.open_project_page("p1");
+}
+
 fn picker(app: &mut App, dark: bool) {
     project(app, dark);
     if let Some(main) = app.main_mut() {
@@ -208,6 +227,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("project-settings", |app| project(app, false)),
     ("project-account", |app| account(app, false)),
     ("project-settings-dark", |app| project(app, true)),
+    ("project-actions", |app| actions(app, false)),
+    ("project-actions-dark", |app| actions(app, true)),
     ("project-icon-picker", |app| picker(app, false)),
     ("project-icon-picker-dark", |app| picker(app, true)),
 ];

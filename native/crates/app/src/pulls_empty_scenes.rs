@@ -13,6 +13,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("pulls-empty-dark", |app| nothing(app, true)),
     ("pulls-empty-filtered", filtered),
     ("pulls-empty-search", search),
+    ("pulls-loading", |app| loading(app, false)),
+    ("pulls-loading-dark", |app| loading(app, true)),
     ("pulls-signed-out", |app| signed_out(app, false)),
     ("pulls-signed-out-dark", |app| signed_out(app, true)),
 ];
@@ -60,6 +62,13 @@ fn open(app: &mut App, dark: bool, configured: bool) {
     if let Some(main) = app.main_mut() {
         main.open_page(Page::Pulls);
         answer(main, &bare(configured));
+    }
+}
+
+fn loading(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_page(Page::Pulls);
     }
 }
 

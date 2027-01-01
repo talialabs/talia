@@ -25,6 +25,7 @@ use super::notices::Notice;
 use super::one_row::Row;
 use super::pane::Lent;
 use super::tabs::PaneColumn;
+use super::unwritten::Change;
 use super::{App, Main, PaneId, Screen};
 
 /// What several servers on the window have together.
@@ -342,7 +343,8 @@ impl App {
         let Some(id) = self.machines.current.clone() else {
             return;
         };
-        self.keep(
+        self.keep_change(
+            Change::Choose(id.clone()),
             tx,
             move |store| store.choose(&id),
             |app, _, _| app.read_machines(),

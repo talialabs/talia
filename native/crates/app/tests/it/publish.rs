@@ -150,15 +150,6 @@ fn type_in(runtime: &mut Runtime<App>, words: &str) {
     settle(runtime);
 }
 
-/// Presses a choice of a segmented control by its words.
-fn pick(runtime: &mut Runtime<App>, words: &str) {
-    let mut all = runtime.elements().into_iter();
-    let found = all.find(|one| one.accessible_name.as_deref() == Some(words));
-    let path = found.unwrap_or_else(|| panic!("no {words}")).path;
-    runtime.click(&path);
-    settle(runtime);
-}
-
 /// The folder's state as the server's stream says it.
 fn git(runtime: &mut Runtime<App>, branch: Option<&'static str>, remote: bool) {
     change(runtime, move |main| {
@@ -241,15 +232,15 @@ fn a_replaced_connection_says_it_may_have_been_made() {
 #[test]
 fn who_can_see_it_is_sent_and_a_new_dialog_is_private_again() {
     let mut runtime = scene("publish");
-    pick(&mut runtime, "Public");
+    press(&mut runtime, "publish-public");
     assert!(says(&runtime, "Creates a public repository"));
     with_both_hosts(&mut runtime);
     press(&mut runtime, "publish-name");
     type_in(&mut runtime, "lamp");
     assert!(says(&runtime, "Creates a private repository"));
-    pick(&mut runtime, "Public");
-    pick(&mut runtime, "Private");
-    pick(&mut runtime, "Public");
+    press(&mut runtime, "publish-public");
+    press(&mut runtime, "publish-private");
+    press(&mut runtime, "publish-public");
     press(&mut runtime, "publish-submit");
     assert_eq!(sent(&runtime, PUBLISH)[0].1["visibility"], "public");
 }
@@ -389,6 +380,92 @@ fn a_host_that_is_not_ready_opens_where_it_is_set_up() {
     let page = main_of(&runtime).settings_page();
     assert_eq!(page, Some(Page::SourceControl));
     assert!(sent(&runtime, PUBLISH).is_empty());
+}
+
+#[test]
+fn a_card_says_whether_its_host_is_being_looked_at_or_needs_setup() {
+    let mut runtime = scene("publish");
+    assert!(says(&runtime, "GitLab, Setup required"));
+    assert!(!says(&runtime, "GitHub, "));
+    change(&mut runtime, Main::close_publish_dialog);
+    change(&mut runtime, Main::open_publish_dialog);
+    assert!(says(&runtime, "GitLab, Checking"));
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_some());
+}
+
+#[test]
+fn a_server_that_could_not_check_the_hosts_is_asked_again_by_a_press() {
+    let mut runtime = scene("publish");
+    change(&mut runtime, Main::close_publish_dialog);
+    change(&mut runtime, Main::open_publish_dialog);
+    press(&mut runtime, "publish-name");
+    type_in(&mut runtime, "lamp");
+    let discoveries = |runtime: &Runtime<App>| sent(runtime, "server.discoverSourceControl");
+    let number = discoveries(&runtime).last().expect("asked").0;
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    };
+    answer(&mut runtime, number, Err(refusal));
+    for host in ["GitHub", "GitLab"] {
+        let name = format!("{host}, Could not check. Try again");
+        assert!(says(&runtime, &name), "{name}");
+    }
+    let before = discoveries(&runtime).len();
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_some());
+    assert_eq!(discoveries(&runtime).len(), before + 1);
+    assert!(says(&runtime, "GitLab, Checking"));
+    let number = discoveries(&runtime).last().expect("asked").0;
+    answer(&mut runtime, number, Ok(hosts()));
+    assert!(says(&runtime, "keeper/lamp"));
+}
+
+#[test]
+fn what_was_typed_is_there_again_after_a_host_was_set_up() {
+    let mut runtime = scene("publish");
+    press(&mut runtime, "publish-owner");
+    type_in(&mut runtime, "s");
+    press(&mut runtime, "publish-public");
+    let place = "github.com/keepers/lighthouse";
+    assert!(says(&runtime, place));
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_none());
+    change(&mut runtime, Main::close_settings);
+    change(&mut runtime, Main::open_publish_dialog);
+    let asked = sent(&runtime, "server.discoverSourceControl");
+    let number = asked.last().expect("asked").0;
+    answer(&mut runtime, number, Ok(hosts()));
+    assert!(says(
+        &runtime,
+        &format!("Creates a private repository at {place}")
+    ));
+    // Only once: a dialog that was closed begins anew.
+    with_both_hosts(&mut runtime);
+    assert!(!says(&runtime, place));
+}
+
+#[test]
+fn an_arrow_over_a_ready_host_chooses_nothing_and_keeps_the_owner() {
+    let mut runtime = scene("publish");
+    with_both_hosts(&mut runtime);
+    press(&mut runtime, "publish-owner");
+    type_in(&mut runtime, "s");
+    press(&mut runtime, "publish-name");
+    type_in(&mut runtime, "lamp");
+    runtime.update(|_, tx| tx.focus("publish-host:github", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    let mut all = runtime.elements().into_iter();
+    let at = all.find(|one| one.focused).and_then(|one| one.key);
+    assert_eq!(at.as_deref(), Some("publish-host:gitlab"));
+    assert_eq!(main_of(&runtime).publish_host().kind, "github");
+    assert!(says(&runtime, "github.com/keepers/lamp"));
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).publish_host().kind, "gitlab");
 }
 
 #[test]

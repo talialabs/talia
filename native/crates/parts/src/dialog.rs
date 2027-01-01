@@ -32,8 +32,8 @@ use std::time::Duration;
 
 use rune::tok::TextStyle;
 use rune::{
-    Color, El, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade, ScrollSpec,
-    Transition, Tx, TxHandler, col, el, row, runtime_slot, text,
+    Color, El, ElementInfo, Icon, IntoPressHandler, Key, KeyEvent, Live, PointerEvent, ScrollFade,
+    ScrollSpec, Transition, Tx, TxHandler, col, el, row, runtime_slot, text,
 };
 use rune_kit::{ScrollBar, ScrollBarStyle};
 
@@ -169,12 +169,15 @@ impl Card {
         });
         let least = DIALOG_PAD + paint.kit.text_size(DIALOG_TITLE_LINE);
         let pad = |piece: El| piece.px(DIALOG_PAD).pt(DIALOG_PAD);
-        let gives_way = |piece: El| col().scroll(PLAIN).shrink().min_h(least).child(piece);
+        let gives_way =
+            |piece: El, least: f32| col().scroll(PLAIN).shrink().min_h(least).child(piece);
         if let Some((plain, _)) = self.plain.take() {
             let stays = title.is_some() || words.is_some();
             let stays = stays.then(|| {
                 let head = col().gap(DIALOG_GAP).children(title).children(words);
-                gives_way(pad(head).pb(DIALOG_UNDER + DIALOG_OVER))
+                // The air under it stays, however long the rest is.
+                let air = DIALOG_UNDER + DIALOG_OVER;
+                gives_way(pad(head).pb(air), least + air)
             });
             let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
             return [stays, Some(plain.shrink().min_h(0.0)), error];
@@ -212,7 +215,7 @@ impl Card {
         let all = all.children(words).children(rest);
         let all = all.px(DIALOG_PAD).pt(over).pb(DIALOG_PAD);
         // One line of it always stays, and what is longer gives way too.
-        let title = title.map(|title| gives_way(pad(col().child(title))));
+        let title = title.map(|title| gives_way(pad(col().child(title)), least));
         [title, Some(self.scroller(paint, all, None)), None]
     }
 
@@ -313,6 +316,7 @@ impl Card {
         let foot = self.foot(paint);
         let waits = std::mem::take(&mut self.waits);
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
+        let named = self.key.clone();
         let mut card = col()
             .key(self.key)
             .role(self.role)
@@ -341,7 +345,11 @@ impl Card {
                     _ => return false,
                 };
                 // Rune gives these keys to whatever scrolls behind the dialog where nothing in it does.
-                tx.scroll_page(scrolls.clone(), pages);
+                let (card, first) = (named.clone(), scrolls.clone());
+                tx.read_elements_erased(move |_, shown, tx| {
+                    tx.scroll_page(pages_in(shown, &card, first, pages > 0), pages);
+                    tx.live_only();
+                });
                 tx.live_only();
                 true
             })
@@ -365,6 +373,54 @@ impl Card {
             .transition_motion(even(DIALOG), even(DIALOG))
             .hit()
             .child(card)
+    }
+}
+
+/// What Page Up and Page Down move in the card, as a path or a key: the innermost around the keyboard
+/// that goes on that way, else that of the key `first`, else any. A form can have a list with its own
+/// scrolling, and at the end of the list the form goes on.
+fn pages_in(shown: &[ElementInfo], card: &str, first: String, down: bool) -> String {
+    let inside = |one: &ElementInfo, of: &ElementInfo| {
+        let rest = one.path.strip_prefix(of.path.as_str());
+        rest.is_some_and(|rest| rest.starts_with('/'))
+    };
+    let there: Vec<&ElementInfo> = shown.iter().filter(|one| !one.exiting).collect();
+    // By its role too: a button behind it can have the same key. The last one lies over the others.
+    let is_card = |one: &&ElementInfo| {
+        ["dialog", "alertdialog"].contains(&one.role) && one.key.as_deref() == Some(card)
+    };
+    let Some(card) = there.iter().copied().rfind(is_card) else {
+        return first;
+    };
+    let scrolls = |one: &ElementInfo| one.scroll_axes[1] && inside(one, card);
+    let scrollers: Vec<&ElementInfo> = there.iter().copied().filter(|one| scrolls(one)).collect();
+    let goes_on = |one: &ElementInfo| {
+        let [_, top, _, high] = one.rect;
+        there.iter().any(|it| {
+            let [_, y, _, long] = it.rect;
+            let past = match down {
+                true => y + long > top + high + 1.0,
+                false => y < top - 1.0,
+            };
+            // What lies in another one inside it is cut by that, and is no more of this one.
+            let cut = |inner: &&ElementInfo| inside(inner, one) && inside(it, inner);
+            past && inside(it, one) && !scrollers.iter().any(cut)
+        })
+    };
+    let more: Vec<&ElementInfo> = scrollers
+        .iter()
+        .copied()
+        .filter(|one| goes_on(one))
+        .collect();
+    let held = there.iter().find(|one| one.focused);
+    let around =
+        |one: &ElementInfo| held.is_some_and(|held| held.path == one.path || inside(held, one));
+    // They come in the order of the tree: the last one around the keyboard is the innermost.
+    let innermost = more.iter().rev().find(|one| around(one));
+    let known = || more.iter().find(|one| one.key.as_ref() == Some(&first));
+    match innermost.or_else(known).or(more.first()) {
+        Some(one) => one.path.clone(),
+        None => first,
     }
 }
 
@@ -442,7 +498,8 @@ impl Dialog {
     }
 
     /// A body with its own room and its own scrolling, from edge to edge, instead of
-    /// [`Self::body`]. `scrolls` is the key of what Page Up and Page Down move in it.
+    /// [`Self::body`]. `scrolls` is the key of what Page Up and Page Down move in it, where the
+    /// keyboard is in nothing that scrolls.
     #[must_use]
     pub fn plain(mut self, body: El, scrolls: impl Into<String>) -> Self {
         self.0.plain = Some((body, scrolls.into()));

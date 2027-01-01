@@ -34,6 +34,8 @@ const THREE_LINES: f32 = 632.0;
 /// Under this width of the list the search has a line of its own, and beside the buttons it is
 /// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
 const ONE_LINE: f32 = 512.0;
+/// In a narrower row the age gives way to the quick actions.
+const AGED: f32 = 340.0;
 const SEARCH_MIN: f32 = 224.0;
 
 /// How tall each row is in a list whose rows are `across` points: a drag from one row's "Close"
@@ -636,10 +638,6 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
     }
 }
 
-fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
-    crate::pulls_empty_view::notice(look, title, words, action.into_iter().collect())
-}
-
 fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
@@ -647,6 +645,10 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, press))
         .key(key.to_owned())
+}
+
+fn loading(look: &Look) -> El {
+    crate::pull_list_rest_view::loading(look, "pull-loading", "Loading pull requests…", 7)
 }
 
 fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El> {
@@ -662,7 +664,7 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
         return vec![crate::pull_list_rest_view::failed(look, main, error)];
     }
     let Some(listing) = state.listing() else {
-        return vec![crate::pull_list_rest_view::loading(look)];
+        return vec![loading(look)];
     };
     // Signed out everywhere, or nothing could be read: the notice says it all.
     let replaced = groups.is_empty() && crate::pulls_empty_view::says_the_hosts(main);
@@ -693,8 +695,15 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
         );
     }
     if groups.is_empty() {
-        if state.loading() {
-            rows.push(notice(look, "Loading pull requests…", None, None));
+        if state.asks_anew() {
+            let query = state.search.text.trim();
+            rows.push(if query.is_empty() {
+                loading(look)
+            } else {
+                let shown = talia_native_client::pull_empty::short_query(query);
+                let words = format!("Searching every host for “{shown}”");
+                crate::pull_list_rest_view::loading(look, "pull-loading", &words, 5)
+            });
         } else {
             rows.extend(crate::pulls_empty_view::empty(look, main));
         }
@@ -726,7 +735,10 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
             }
         }
     }
-    if state.has_more() {
+    // A list without rows says itself whether there is more to read.
+    let said =
+        groups.is_empty() && (state.asks_anew() || crate::pulls_empty_view::offers_more(main));
+    if state.has_more() && !said {
         rows.push(
             col()
                 .key("pull-more-row")
@@ -878,7 +890,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
             .h(16.0)
             .gap(8.0)
             .items_center()
-            .children(said.state)
+            .children(said.state.map(El::shrink))
             .child(col().grow(1.0))
             .child(said.time);
         drawn.child(second).child(third)
@@ -891,8 +903,9 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
 /// the list. `rail`: it is a layer of an unfolded stack.
 fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
     let entry = one.clone();
-    let line = line(look, main, one, now, rail, across)
-        .children(crate::pull_review_view::quick(look, main, one, across))
+    let quick = crate::pull_review_view::quick(look, main, one, across);
+    let line = line(look, main, one, now, rail, across, quick.is_some())
+        .children(quick)
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             act(app, |main| main.open_pull_row_menu(&entry, at));
         });
@@ -903,16 +916,32 @@ fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, acro
     }
 }
 
-fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
+/// `quick`: its quick actions stand beside the words.
+fn line(
+    look: &Look,
+    main: &Main,
+    one: &Entry,
+    now: i64,
+    rail: Option<El>,
+    across: f32,
+    quick: bool,
+) -> El {
     let (glyph, color, words) = sign(look, one);
     let pressed = one.clone();
     let mut marks = Vec::new();
     if rail.is_none() {
         marks.extend(pulls_stack_view::chip(look, main, one));
     }
-    marks.extend(pulls_stack_view::size(look, main, &[one], None));
+    // Beside the quick actions the title of a narrow row needs the room of what else is there.
+    if !(quick && across < crate::pull_review_view::NAMED) {
+        marks.extend(pulls_stack_view::size(look, main, &[one], None));
+    }
     let need = main.pulls.need_of(one);
-    let time = when(look, ago(&one.updated_at, now));
+    let time = if quick && across < AGED {
+        el()
+    } else {
+        when(look, ago(&one.updated_at, now))
+    };
     let time = match need {
         Some(need) => crate::pull_need_view::instead_of(look, main, one, need, time),
         None => time,

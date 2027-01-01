@@ -4,6 +4,7 @@
 use rune::{El, ScrollFade, ScrollSpec, col, el, row, text};
 use talia_native_client::shortcuts::sheet::{self, Chord, Group};
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::keys::Keys;
 use talia_native_parts::values::{DIALOG_FADE, DIALOG_PAD};
 
 use crate::app::shortcuts::WAITING;
@@ -128,13 +129,5 @@ fn keys(look: &Look, chord: &Chord) -> El {
 }
 
 fn cap(look: &Look, words: String) -> El {
-    row()
-        .h(20.0)
-        .min_w(20.0)
-        .px(5.0)
-        .radius(5.0)
-        .center()
-        .border(1.0, look.line)
-        .fill(look.panel)
-        .child(text(words).font(TINY).color(look.muted))
+    Keys::new([words]).build(look.paint())
 }

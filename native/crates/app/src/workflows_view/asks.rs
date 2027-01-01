@@ -8,6 +8,7 @@ use rune_kit::TextInput;
 use talia_native_client::workflows::Question;
 use talia_native_client::workflows::list::{Asked, Choice};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::keys::Keys;
 
 use super::small_button;
 use crate::app::workflows::Deciding;
@@ -258,15 +259,7 @@ fn closed(look: &Look, perhaps_by_us: bool) -> El {
 
 /// The key that picks a choice.
 fn number(look: &Look, index: usize) -> Option<El> {
-    (index < 9).then(|| {
-        row()
-            .px(4.0)
-            .h(16.0)
-            .items_center()
-            .radius(4.0)
-            .fill(look.code)
-            .child(text((index + 1).to_string()).font(TINY).color(look.muted))
-    })
+    (index < 9).then(|| Keys::new([(index + 1).to_string()]).build(look.paint()))
 }
 
 fn answered(look: &Look, choice: &str) -> El {

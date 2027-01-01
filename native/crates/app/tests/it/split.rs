@@ -154,6 +154,55 @@ fn the_keyboard_goes_from_pane_to_pane_and_stays_at_the_edge() {
     );
 }
 
+/// What is under the pointer does not move away before the button is let go.
+#[test]
+fn the_side_panel_follows_a_press_once_it_is_over() {
+    the_side_panel_follows_after(|runtime, [x, y]| runtime.pointer_up(x, y));
+}
+
+/// Nothing tells the app then that the button was let go: the next move in the window does.
+#[test]
+fn the_side_panel_follows_a_press_that_ends_outside_the_window() {
+    the_side_panel_follows_after(|runtime, [x, y]| {
+        runtime.pointer_move(-40.0, -40.0);
+        runtime.pointer_up(-40.0, -40.0);
+        runtime.pointer_leave();
+        settle(runtime);
+        runtime.pointer_move(x, y);
+    });
+}
+
+#[test]
+fn the_side_panel_follows_a_press_when_another_window_comes_to_the_front() {
+    the_side_panel_follows_after(|runtime, _| runtime.window_focus(false));
+}
+
+fn the_side_panel_follows_after(ends: impl Fn(&mut Runtime<App>, [f32; 2])) {
+    let mut runtime = scene("beside-two");
+    runtime.update(|app, _| app.main_mut().expect("a server").open_diff());
+    settle(&mut runtime);
+    let of_the_panel = |runtime: &Runtime<App>| {
+        let panel = main_of(runtime).layout().and_then(|layout| layout.panel());
+        panel.and_then(|panel| Some(panel.thread()?.thread.clone()))
+    };
+    assert_eq!(of_the_panel(&runtime).as_deref(), Some("t1"));
+    let right = pane_of(&runtime, "t3");
+    let field = inside(&runtime, right, "message");
+    let [x, y, width, height] = rect(&runtime, &field);
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    runtime.pointer_down(x, y);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pane(), right);
+    assert_eq!(of_the_panel(&runtime).as_deref(), Some("t1"), "it moved");
+    let [left, _, wide, _] = rect(&runtime, &field);
+    assert_eq!([left + wide / 2.0, wide], [x, width], "the field moved");
+    ends(&mut runtime, [x, y]);
+    settle(&mut runtime);
+    assert_ne!(of_the_panel(&runtime).as_deref(), Some("t1"), "it stayed");
+}
+
 #[test]
 fn a_press_in_a_pane_gives_it_the_keyboard_and_still_does_its_work() {
     let mut runtime = scene("beside-streaming");

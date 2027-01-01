@@ -1456,8 +1456,14 @@ impl Service<'_> {
             "" | "inactive" | "failed" => {}
             _ => {
                 let since = &state.since;
+                // launchd keeps how the last one ended, and this one looks at the folder first.
+                let or_waits = if state.exit_status == "78" {
+                    ", or it waits for another talia that has the data folder"
+                } else {
+                    ""
+                };
                 return Ok(format!(
-                    "talia is starting (since {since}). With a large database that can take \
+                    "talia is starting (since {since}){or_waits}. With a large database that can take \
                      minutes after an update; the log says what it does.\n"
                 ));
             }

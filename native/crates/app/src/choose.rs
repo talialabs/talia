@@ -3,16 +3,16 @@
 //! is not shown.
 
 use rune::{
-    Align, El, FocusGroupAxis, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextStyle, Tx,
-    col, el, icon, row, text,
+    Align, El, FocusGroupAxis, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el,
+    icon, row, text,
 };
 use rune_kit::{ScrollBar, ScrollBarStyle};
 use talia_native_client::catalog::MODES;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
+use talia_native_parts::badge::{Badge, Size, Tone};
 use talia_native_parts::popover;
-use talia_native_parts::values;
 
 use crate::agent_sign::Account;
 use crate::app::model_picker::Whose;
@@ -197,17 +197,11 @@ const UNAVAILABLE: f32 = 78.0;
 
 /// A small word in a frame (`Badge`, outlined).
 pub(crate) fn tag(look: &Look, words: &str) -> El {
-    row()
-        .h(16.0)
-        .px(4.0)
-        .radius(values::BADGE)
-        .shrink_by(0.0)
-        .items_center()
-        .border(1.0, look.line)
-        .child(text(words.to_owned()).font(TAG).color(look.muted))
+    Badge::new(words)
+        .tone(Tone::Outline)
+        .size(Size::Small)
+        .build(look.paint())
 }
-
-const TAG: TextStyle = TextStyle::new(10.0, 500.0);
 
 /// Whether the program does not have this model now, which only the server can say.
 fn is_unavailable(main: &Main, one: &ModelSelection) -> bool {
@@ -248,14 +242,20 @@ fn said(
 /// `of`: the side chat under whose field the line stands, else the thread's own.
 pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: bool) -> El {
     let opens = |menu, name: &str, signs: Vec<El>, words: &str| {
-        let shown = if narrow && menu != Menu::Model {
-            ""
-        } else {
-            words
-        };
+        // What an agent may do is not to be overlooked: in a side chat it keeps its words, and the
+        // model's name gives way to them.
+        let keeps = menu == Menu::Model || of.is_some() && menu == Menu::Access;
+        let shown = if narrow && !keeps { "" } else { words };
         opens(look, main, (of, menu), name, signs, (words, shown))
     };
-    let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
+    // Closer together in a narrow side chat, which says more than signs.
+    let (aside, gap) = if narrow && of.is_some() {
+        (4.0, 4.0)
+    } else {
+        (12.0, 8.0)
+    };
+    let line = row().h(30.0).px(aside).gap(gap);
+    let line = line.items_center().justify_end();
     let row_of = match of {
         Some(side) => main.view.shell.thread(side).map(|row| &**row),
         None => main.thread_row(),

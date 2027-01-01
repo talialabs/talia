@@ -8,4 +8,5 @@ VALUES = [
     ("CHOICE_GAP", "Between its sign, its words and its tick.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* gap-([\d.]+) ", step),
     ("CHOICE_PAD_WIDE", "Beside what is in it.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* px-([\d.]+) ", step),
     ("CHOICE_PAD_HIGH", "Over and under it.", "web", SIDE + "settings/AddProviderInstanceDialog.tsx", CHOICE + r"[^\"]* py-([\d.]+) ", step),
+    ("CHOICE_APART", "Between two cards.", "web", SIDE + "mcp/UseInAnotherAppDialog.tsx", r'className="grid grid-cols-3 gap-([\d.]+) ', step),
 ]

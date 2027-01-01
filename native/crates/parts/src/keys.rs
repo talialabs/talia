@@ -67,18 +67,17 @@ impl Keys {
     }
 }
 
-/// The keys of a binding that is written in a line, "Ctrl+Shift+N" or "⇧⌘N": of one stroke, not of
-/// several after each other. A plus at the end is the key.
+/// The keys of a binding that is written in a line, "Ctrl+Shift+N" or "⇧⌘N", also with several keys
+/// after what is held, "⌥⌘ ← →". A plus with nothing before it is the key.
 fn split(binding: &str) -> Vec<String> {
     let mut caps = Vec::new();
     let mut cap = String::new();
-    let mut letters = binding.chars().peekable();
-    while let Some(letter) = letters.next() {
-        let ends = letters.peek().is_none();
-        if letter != '+' || ends {
+    for letter in binding.chars() {
+        let between = letter == ' ' || letter == '+' && !cap.is_empty();
+        if !between {
             cap.push(letter);
         }
-        if !cap.is_empty() && !ends && (letter == '+' || HELD.contains(&letter)) {
+        if !cap.is_empty() && (between || HELD.contains(&letter)) {
             caps.push(std::mem::take(&mut cap));
         }
     }

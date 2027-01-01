@@ -261,7 +261,7 @@ fn entry(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) -> 
         // The button goes under who said what where it leaves that no room.
         .flex_wrap()
         .justify_end()
-        .child(line.grow(1.0).flex_basis(0.0).min_w(240.0))
+        .child(line.grow(1.0).shrink().flex_basis(240.0).min_w(0.0))
         .children(fix);
     let below = open.then(|| {
         col()

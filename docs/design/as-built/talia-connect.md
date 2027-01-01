@@ -432,6 +432,9 @@ Decided on the way, and not in the task:
   tunnel goes first; `talia connect` does not begin while there is one.
 - `unlink` closes the way in before it asks the service, and asks it also when
   this machine has no link: the last time it may not have answered.
+  Where no server runs it removes the link itself, under the lock and before it
+  asks: one that an app brings meanwhile, with a server that has just started,
+  stays, and `unlink` says so.
 - Without a server every command first ends the `cloudflared` that a killed one
   left, as `talia tunnel` does; what takes its port next would be public.
 - A tunnel without an id is refused. Upstream takes one and has it repaired at

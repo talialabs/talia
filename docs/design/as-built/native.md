@@ -30,7 +30,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates and proxy, hosted pairing links | `client/src/transport.rs`, `proxy.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/unwritten.rs` (what the file will say once everything that waits is written: ask that, not the file, before a decision), `app/one_list.rs` |
 
 ## What surprised
 
@@ -1156,9 +1156,13 @@ task).
 - Another page stands at once in its pane, whichever way led to it (`app/page_turns.rs`), as in the web app. Rune fades by itself what a press
   puts in and takes out, for a third of a second; what has another page than the window has is told to land. Rune may draw several times for
   one press and keeps the last drawing, so what the window has is noted by an element that is mounted with it, never while drawing. The
-  palette and the menus keep their own fade over it, and a pane that comes beside another still slides. A thread that still loads, and a tab
-  beside a conversation that is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
-  pane would else be blank until the server has answered. The settings and the usage are in a place of their own (`covers`), which stays and has no
+  palette and the menus keep their own fade over it. A pane that comes beside another, goes, or gets another place or size lands at once too,
+  unless "Panel animations" has a time. A thread that still loads, and a tab beside a conversation that does not say itself that it loads
+  (`says_that_it_loads`) and is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
+  pane would else be blank until the server has answered. So has such a thread in a new pane that took the place or the room of another, as where one
+  pane fills the window, also when that one stays beside it with a page of the new thread. For the same reason a side panel that goes because
+  one goes to a thread that still loads slides away, also at a time of zero. In a narrower pane the message at the top edge stays, not the line inside it: in the middle of a long answer the
+  words above it take more lines, and push it down. Rune holds rows, as the web app's list does. The settings and the usage are in a place of their own (`covers`), which stays and has no
   size while it is empty: only so can they go at once. Left for a thread that still loads, they fade.
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
@@ -3322,8 +3326,11 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
   remote, from a detached head, or for an owner or name the server would read
   as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
-  A host that is not ready is not chosen; its reason is its tooltip and its
-  tile opens the source control settings. Only tried with scripted answers.
+  A host that is not ready is not chosen; its card says "Setup required", its
+  reason is its tooltip, and a press opens the source control settings (an arrow
+  only goes over it). What was typed is there again when the dialog opens next for
+  that folder, but it is private again. When the server could not say what is
+  ready, the press asks it again. Only tried with scripted answers.
 - The list's order is kept on the device under the web app's key. It orders by
   what the rows say.
 
@@ -5568,9 +5575,17 @@ and writes on them with the theme's text colour, so this is left as it is there.
   or device floats over the conversation; an MCP app's row is never widened.
 - The sidebar, the details column and the panes open and close on an ease-out
   of the chosen length, at once at zero and where the system asks for less
-  movement. `Main::move_panels` is called where one of them changes
-  (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
-  of the setting.
+  movement. Zero is the default, as in the released T3 Code; the redesigned web
+  app has 150 ms. Who never chose a time had 150 ms before and has none now, and so has
+  who chose 150 ms: a choice that is the default was never kept, so the two
+  cannot be told apart. It is a choice of this device, and no server has it.
+  `Main::move_panels` is called where the sidebar or the column changes. For
+  the panes `tabs_view::focus` asks for the time (`Main::move_panes`), and at
+  zero `page_turns.rs` sees any that came or went, also by a link that leads
+  to no `focus`, with the tabs over them; where no pane comes, goes or moves the tabs
+  still do. The exception is a pane that goes, or makes room, for a thread that still
+  loads: it slides. `motion_preview.rs` is the
+  little window of the setting.
 
 A change of the look (theme, light and dark, code colours, font) reaches what is
 already drawn: every restyle gives the look a new `stamp`. A memo names
@@ -5703,7 +5718,8 @@ What the review of this settled:
 - A sign-in made by itself takes nothing from the person: the screen of that server goes over to
   the new connection as when it is paired by hand, a pairing screen with something on it stays,
   and a server elsewhere with the same id is asked about before it is replaced.
-- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+- Exit 78 (another still has the folder) is tried again soon, then 2 s after each. It is spoken of
+  three minutes after the first one; each start waits up to 10 s for the folder itself. A server that has
   not answered for three minutes is spoken of and waited for, not killed (a long migration).
 - A record that gives no sign-in and is of no known server is doubted once: its process id and
   port may be another's by now.
@@ -6444,7 +6460,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
   those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
   is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
-  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
+  be saved, the rest does not begin: the next would most likely not be saved either, and uses up its code. "was in T3 Code" marks what the plain
   `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
   newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
   added there since is in the list only when the settings of `ssh` name it, and without the mark.

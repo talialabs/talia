@@ -6,11 +6,12 @@ use rune_kit::ButtonVariant;
 use talia_native_client::deliveries::{Delivery, Summary, Tone};
 use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
+use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::values;
 
 use crate::app::deliveries::Deliveries;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{alert, button, over_window, words};
 
 /// The dialog, while it is open.
@@ -109,19 +110,13 @@ fn shown(look: &Look, open: &Deliveries, now: Millis) -> El {
 }
 
 fn badge(look: &Look, one: &Summary) -> El {
-    let color = match one.tone() {
-        Tone::Good => look.done,
-        Tone::Bad => look.failed,
-        Tone::Warning => look.text,
-        Tone::Quiet => look.muted,
+    let tone = match one.tone() {
+        Tone::Good => badge::Tone::Of(look.done),
+        Tone::Bad => badge::Tone::Of(look.failed),
+        Tone::Warning => badge::Tone::Of(look.waiting),
+        Tone::Quiet => badge::Tone::Outline,
     };
-    row()
-        .h(18.0)
-        .px(6.0)
-        .radius(values::BADGE)
-        .border(1.0, look.line)
-        .items_center()
-        .child(text(one.label()).font(TINY_MEDIUM).color(color))
+    Badge::new(one.label()).tone(tone).build(look.paint())
 }
 
 fn age(one: &Summary, now: Millis) -> Option<String> {

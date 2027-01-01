@@ -194,7 +194,10 @@ fn detail(
     let part = |key: &'static str, rows: Vec<El>| {
         (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
     };
-    let actions = actions::section(look, main, &id);
+    let narrow = app
+        .laid_out_width()
+        .is_some_and(|wide| wide < actions::NARROW);
+    let actions = actions::section(look, main, &id, narrow);
     let mut below = vec![around(look, main, "project-actions", actions)];
     if !main.is_scratch(project) {
         let folders = places::repositories(look, main, project);
