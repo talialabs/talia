@@ -611,6 +611,10 @@ fn a_sign_keeps_the_words_as_its_name_and_the_height_of_the_segment() {
     }
     let seen = runtime.help_tooltip().map(|(words, _)| words.to_owned());
     assert_eq!(seen.as_deref(), Some("Cost"));
+    // The tooltip says the name again, and is not read aloud after it.
+    let nodes = runtime.accessibility_tree().nodes;
+    let heard = nodes.iter().find(|(_, node)| node.label() == Some("Cost"));
+    assert_eq!(heard.expect("it").1.description(), None);
     runtime.click("segment-1");
     rest(&mut runtime);
     assert_eq!(runtime.state.on, Some(1));
