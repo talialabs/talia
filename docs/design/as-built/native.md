@@ -3418,10 +3418,9 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Four questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is removed, before
-a route is removed, before a machine is deregistered and before signing out of
-Talia Connect. The one about the local environment does not keep Tab yet.
+Two questions that stand in their page keep Tab with `keys::holds_tab` and are
+not modal, the pointer stays free beside them: before a machine is switched off
+and before a route is removed.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -5349,8 +5348,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 
 ## Settings: local environment
 
-- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
-  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch at the
+  top of Environments, asked before it changes. The question goes when its page is left. Off is a mark on this device; the app then stops the
   server it started and starts none, also after a restart, and the pairing screen offers to turn it
   on. A server installed with `talia service` is not the app's and keeps running. Offered only where
   the app has a program of a server.
