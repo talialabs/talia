@@ -507,6 +507,9 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issues-view-name", |app| {
+        issues_scenes::view_name(app, false)
+    }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
@@ -574,6 +577,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page-here", |app| html_scenes::drawn_here(app, false)),
     ("html-page-here-dark", |app| {
         html_scenes::drawn_here(app, true)
+    }),
+    ("html-page-against", |app| {
+        html_scenes::drawn_against(app, false);
+    }),
+    ("html-page-against-dark", |app| {
+        html_scenes::drawn_against(app, true);
     }),
     ("html-page-here-large", |app| {
         html_scenes::drawn_large(app, false);
@@ -2816,6 +2825,7 @@ fn field(app: &mut App, dark: bool) {
         text: "Then update the notes for the keeper.".into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
     }]
     .into();
     show(app, dark, thread);

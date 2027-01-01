@@ -17,6 +17,8 @@ const EVENT_TABLES = ["orchestration_events", "orchestration_v2_events"];
 // Written when a server first tidies its log, a minute after it started: whether
 // a scenario lasts that long, and what was stored by then, is the machine's to say.
 const TIDIED = new Set(["event-log-prune-mark", "legacy-receipts-through"]);
+// One for each run of the server, which the pin does not write yet (upstream's 7d8f43233).
+const RUN = "event-log-run:";
 
 const parse = (text) => {
   try {
@@ -58,7 +60,7 @@ function databaseRecords(file, commands) {
         if (EVENT_TABLES.includes(name)) {
           events.push(...readRows(db, name, "order by sequence").map((row) => ({ table: name, ...row })));
         } else {
-          const rows = readRows(db, name, "").filter((row) => !TIDIED.has(row.projection_name));
+          const rows = readRows(db, name, "").filter((row) => !TIDIED.has(row.projection_name) && !row.projection_name?.startsWith?.(RUN));
           records.push({ label: `db ${name}`, kind: "db", scope: `db:${name}`, value: rows, unordered: true });
         }
       } catch (error) {

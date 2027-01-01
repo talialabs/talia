@@ -74,7 +74,8 @@ events with and without deltas and compact form.
   snapshot. `GET /api/orchestration/shell?resumeFrom=` answers `{resumable: true}` by
   the same rule (`missed.rs`). Which ones changed is asked of the log, whose newest
   event of a thread is never deleted; no event is loaded, so there is no limit of
-  bytes. Upstream loads the events up to 8 MiB, or asks a list in memory that a
+  bytes. With `eventLogId` the number has to be of this log (`talia-log`, `log_runs.rs`), else it gets a snapshot.
+  Upstream loads the events up to 8 MiB, or asks a list in memory that a
   restart empties, so it sends a snapshot more often.
 - When events were deleted, or more than 1,000 behind, a subagent's row is sent also
   when only its transcript changed.

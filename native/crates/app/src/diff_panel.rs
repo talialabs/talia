@@ -7,6 +7,9 @@ use rune::{El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::popover::At;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::notices::Notice;
@@ -19,13 +22,22 @@ use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::floats::Floats as _;
 use crate::icons;
-use crate::left::Left as _;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::left::{Left as _, Opener, and_back};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::menu_opened;
 use crate::pane_view;
 
 const ROW: f32 = 32.0;
 /// Narrower than this the header of two pickers has no counts and no layout switch (`@max-[30rem]`).
 const CRAMPED: f32 = 480.0;
+
+/// The lists over the tab, of which one is open, and the most one takes of the window.
+const LIST: &str = "diff-menu";
+const HIGH: f32 = 360.0;
+/// The buttons that open them.
+const SCOPE: &str = "diff-scope";
+const REPOSITORY: &str = "diff-repository";
+const SECTION: &str = "diff-section";
 
 /// The diff of a thread that a pane shows.
 fn state<'a>(app: &'a App, pane: PaneId, thread: &str) -> &'a DiffState {
@@ -67,22 +79,22 @@ fn scope_words(main: &Main, turns: &[Turn]) -> String {
 
 /// A button of the header that is only a sign.
 fn sign(look: &Look, key: &'static str, label: &str, which: &'static Icon) -> El {
-    el().key(key)
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(which, label)
+        .icon_size(14.0)
         .help(label)
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(which, 14.0).color(look.muted))
+        .build(look.paint())
+        .key(key)
 }
 
 /// The same for a switch.
 fn switch(look: &Look, key: &'static str, label: &str, which: &'static Icon, on: bool) -> El {
-    let button = sign(look, key, label, which).checked(on);
-    if on { button.fill(look.hover) } else { button }
+    IconButton::new(which, label)
+        .icon_size(14.0)
+        .help(label)
+        .on(on)
+        .build(look.paint())
+        .key(key)
+        .checked(on)
 }
 
 /// "Diff layout": the two views side by side, as one switch.
@@ -239,29 +251,35 @@ fn tools(look: &Look, main: &Main, wide: f32) -> Vec<El> {
 fn header(look: &Look, main: &Main, wide: f32) -> El {
     let words = scope_words(main, &main.diff_turns());
     let scope = row()
-        .key("diff-scope")
+        .key(SCOPE)
         .role("button")
         .focusable(true)
         .label(format!("Diff scope: {words}"))
-        .opens_list(main.scope_menu_is_open(), "diff-menu", |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.diff_mut().menu = None;
-            }
-        })
+        .opens_menu(
+            main.scope_menu_is_open(),
+            LIST,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    // One of the lists behind it closes as well.
+                    if main.scope_menu_is_open() {
+                        main.diff_mut().menu = None;
+                    } else {
+                        main.open_diff_menu(Menu::Scope);
+                    }
+                }
+            },
+            |app| {
+                if let Some(main) = app.main_mut() {
+                    main.diff_mut().menu = None;
+                }
+            },
+        )
         .h(28.0)
         .px(8.0)
         .gap(6.0)
         .radius(8.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            let open = app.main().is_some_and(Main::scope_menu_is_open);
-            if !open {
-                open_list(app, tx, Menu::Scope);
-            } else if let Some(main) = app.main_mut() {
-                main.diff_mut().menu = None;
-            }
-        })
         .min_w(0.0)
         .child(
             text(words)
@@ -311,7 +329,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
     });
-    let scope = at(main, "diff-scope", scope);
+    let scope = at(main, SCOPE, scope);
     // What gives way in a narrow panel; the buttons at the right keep their place.
     let said = row()
         .grow(1.0)
@@ -348,19 +366,6 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
         )
 }
 
-/// Opens one of the tab's lists, from its button or from a row of another. One that the keyboard
-/// opens has the keyboard, as a menu of a web page.
-fn open_list(app: &mut App, tx: &mut Tx, menu: Menu) {
-    let by_keys = tx.by_keys();
-    if let Some(main) = app.main_mut() {
-        main.diff_mut().by_keys = by_keys;
-        main.open_diff_menu(menu);
-        if by_keys && main.diff().menu.is_some() {
-            tx.focus_next_in("diff-menu", true);
-        }
-    }
-}
-
 /// What a press opens the commit's page with, where the forge has one.
 fn host_link(look: &Look, key: String, sha: &str, address: String) -> El {
     row()
@@ -372,8 +377,9 @@ fn host_link(look: &Look, key: String, sha: &str, address: String) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             // The list of commits closes, as a menu does.
-            if let Some(main) = app.main_mut() {
-                main.diff_mut().menu = None;
+            let list = { app.main_mut() }.and_then(|main| main.diff_mut().menu.take());
+            if list.is_some() {
+                Opener::pane(SCOPE).after_choice(app, tx);
             }
             if !crate::links_view::open_web(app, &address, tx)
                 && let Some(main) = app.main_mut()
@@ -407,10 +413,15 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .role("button")
             .focusable(true)
             .label(format!("Repository: {words}"))
-            .opens_list(
+            .opens_menu(
                 main.diff().menu == Some(menu),
-                "diff-menu",
-                |app: &mut App| {
+                LIST,
+                move |app, _| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_diff_menu(menu);
+                    }
+                },
+                |app| {
                     if let Some(main) = app.main_mut() {
                         main.diff_mut().menu = None;
                     }
@@ -424,7 +435,6 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| open_list(app, tx, menu))
             .child(
                 text(words)
                     .font(SMALL)
@@ -442,12 +452,12 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
     if git && !main.diff_repositories().is_empty() {
         let words = main.diff_repository().map(|one| one.name);
         let words = words.unwrap_or_else(|| main.diff_folder_name());
-        crumbs.push(crumb("diff-repository", words, Menu::Repository));
+        crumbs.push(crumb(REPOSITORY, words, Menu::Repository));
     }
     if !main.diff_sections().is_empty() {
         let words = main.diff_section().map(|one| one.name.clone());
         let words = words.unwrap_or_else(|| ALL_REPOSITORIES.to_owned());
-        crumbs.push(crumb("diff-section", words, Menu::Sections));
+        crumbs.push(crumb(SECTION, words, Menu::Sections));
     }
     crumbs
 }
@@ -459,10 +469,14 @@ fn repositories(look: &Look, main: &Main) -> Vec<El> {
     let at = main.diff_repository().map(|one| one.path);
     let folder = (!main.has_no_repository()).then(|| {
         let words = main.diff_folder_name();
-        let on = at.is_none();
-        choice("repository:folder".to_owned(), words, on, look, |main| {
-            main.choose_repository(None);
-        })
+        let row = Row::choice(words, at.is_none());
+        choice(
+            "repository:folder".to_owned(),
+            row,
+            look,
+            REPOSITORY,
+            |main| main.choose_repository(None),
+        )
     });
     let others = main.diff_repositories().into_iter().enumerate();
     let others = others.map(|(index, one)| {
@@ -470,9 +484,9 @@ fn repositories(look: &Look, main: &Main) -> Vec<El> {
         let path = one.path;
         choice(
             format!("repository:{index}"),
-            one.name,
-            on,
+            Row::choice(one.name, on),
             look,
+            REPOSITORY,
             move |main| main.choose_repository(Some(path.clone())),
         )
     });
@@ -482,47 +496,41 @@ fn repositories(look: &Look, main: &Main) -> Vec<El> {
 /// The repositories the shown turn changed.
 fn sections(look: &Look, main: &Main) -> Vec<El> {
     let at = main.diff_section().map(|one| one.key.clone());
-    let on = at.is_none();
     let all = choice(
         "section:all".to_owned(),
-        ALL_REPOSITORIES.to_owned(),
-        on,
+        Row::choice(ALL_REPOSITORIES, at.is_none()),
         look,
+        SECTION,
         |main| main.choose_section(None),
     );
     let each = main.diff_sections().iter().enumerate();
     let each = each.map(|(index, one)| {
         let on = at.as_deref() == Some(one.key.as_str());
         let key = one.key.clone();
-        let row = choice(
-            format!("section:{index}"),
-            one.name.clone(),
-            on,
-            look,
-            move |main| main.choose_section(Some(key.clone())),
-        );
         // Where it lies is said when its name does not say it.
         let inside = &one.relative_path;
-        let place = (!inside.is_empty() && *inside != one.name).then(|| {
-            text(inside.clone())
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-                .min_w(0.0)
-        });
-        row.children(place)
+        let row = Row::choice(&one.name, on);
+        let row = if inside.is_empty() || *inside == one.name {
+            row
+        } else {
+            row.second(inside)
+        };
+        choice(
+            format!("section:{index}"),
+            row,
+            look,
+            SECTION,
+            move |main| main.choose_section(Some(key.clone())),
+        )
+        .label(one.name.clone())
     });
     std::iter::once(all).chain(each).collect()
 }
 
-/// Where a list of the Diff tab opens. Another pane may show a diff too, and a list is placed by
-/// one key only.
-fn place(main: &Main, button: &str) -> String {
-    format!("{}:{button}", main.pane_key())
-}
-
+/// Where a list of the Diff tab opens. Another pane may show a diff too.
 fn at(main: &Main, name: &str, button: El) -> El {
-    row().key(place(main, name)).min_w(0.0).child(button)
+    let place = row().key(pane_view::way_back(main, name));
+    place.min_w(0.0).child(button)
 }
 
 /// What is said in place of files.
@@ -571,23 +579,15 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(text(words).font(TINY).color(look.muted))
         }
         Phase::Failed(reason) => {
-            let again = el()
+            let again = Button::new("Try again")
+                .variant(Variant::Outline)
+                .build(look.paint())
                 .key("diff-again")
-                .role("button")
-                .focusable(true)
-                .label("Try again")
-                .h(28.0)
-                .px(12.0)
-                .radius(8.0)
-                .border(1.0, look.edge)
-                .center()
-                .hover_fill(look.hover)
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.refresh_diff();
                     }
-                })
-                .child(text("Try again").font(TINY_MEDIUM).color(look.text));
+                });
             says(look, "Couldn't load this diff", Some(reason.clone()))
                 .child(el().h(4.0))
                 .child(again)
@@ -599,23 +599,15 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             } else {
                 format!("{tests} test files hidden")
             };
-            let show = el()
+            let show = Button::new("Show test files")
+                .variant(Variant::Outline)
+                .build(look.paint())
                 .key("diff-show-tests")
-                .role("button")
-                .focusable(true)
-                .label("Show test files")
-                .h(28.0)
-                .px(12.0)
-                .radius(8.0)
-                .border(1.0, look.edge)
-                .center()
-                .hover_fill(look.hover)
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.toggle_hide_tests();
                     }
-                })
-                .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
+                });
             says(look, &words, None).child(el().h(4.0)).child(show)
         }
         // As the web app: nothing was read, which says nothing about changes.
@@ -831,17 +823,12 @@ fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
         shown
     };
     let path = entry.path.clone();
-    let copy = el()
+    let copy = IconButton::new(&icons::COPY, "Copy file path")
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
         .key(format!("file-copy:{index}"))
-        .role("button")
-        .focusable(true)
-        .label("Copy file path")
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .hover_fill(look.hover)
-        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(path.clone()))
-        .child(icon(&icons::COPY, 12.0).color(look.muted));
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(path.clone()));
     row()
         .key(format!("file:{index}"))
         .role("button")
@@ -902,67 +889,43 @@ fn note(look: &Look, file: Option<&File>) -> El {
         .child(text(words).font(TINY).color(look.muted).wrap())
 }
 
-/// One choice of a list over the tab.
+/// One choice of a list over the tab, which opened from `button`.
 fn choice(
     key: String,
-    words: String,
-    on: bool,
+    row: Row,
     look: &Look,
+    button: &'static str,
     then: impl Fn(&mut Main) + 'static,
 ) -> El {
-    row()
+    row.build(look.paint())
         .key(key)
-        .role("menuitemradio")
-        .focusable(true)
-        .label(words.clone())
-        .checked(on)
-        .h(28.0)
-        .px(8.0)
-        .gap(12.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(and_back(Opener::pane(button), move |app| {
             if let Some(main) = app.main_mut() {
                 then(main);
             }
-        })
-        .child(text(words).font(TINY_MEDIUM).color(look.text).grow(1.0))
-        .child(
-            el().w(14.0)
-                .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
-        )
-}
-
-fn rule(look: &Look) -> El {
-    el().h(1.0).mx(4.0).my(4.0).fill(look.line)
+        }))
 }
 
 /// A line that leads to another list, or back from it.
 fn way(look: &Look, key: &str, words: &str, back: bool, to: Menu) -> El {
-    let line = row()
-        .key(key.to_owned())
-        .role("menuitem")
-        .focusable(true)
-        .label(if back { "Back" } else { words }.to_owned())
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| open_list(app, tx, to));
-    let words = text(words.to_owned())
-        .font(TINY_MEDIUM)
-        .color(look.text)
-        .grow(1.0);
-    if back {
-        line.child(icon(&icons::CHEVRON_LEFT, 12.0).color(look.muted))
-            .child(words)
+    let line = Row::new(words);
+    let (line, said) = if back {
+        (line.icon(&icons::CHEVRON_LEFT), "Back")
     } else {
-        line.child(words)
-            .child(icon(&icons::CHEVRON, 12.0).color(look.muted))
-    }
+        (line.leads(), words)
+    };
+    line.build(look.paint())
+        .key(key.to_owned())
+        .label(said.to_owned())
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_diff_menu(to);
+            }
+            // The other list has the keyboard, if that chose.
+            if tx.by_keys() {
+                menu_opened(tx, LIST, false);
+            }
+        })
 }
 
 fn scopes(look: &Look, main: &Main) -> Vec<El> {
@@ -971,7 +934,8 @@ fn scopes(look: &Look, main: &Main) -> Vec<El> {
     let latest = turns.first().map(|turn| turn.ordinal);
     let is_latest = matches!(at, Scope::Turn(chosen) if chosen.is_none() || chosen == latest);
     let pick = |key: &str, words: &str, on, scope| {
-        choice(key.to_owned(), words.to_owned(), on, look, move |main| {
+        let row = Row::choice(words, on);
+        choice(key.to_owned(), row, look, SCOPE, move |main| {
             main.choose_scope(scope);
         })
     };
@@ -997,7 +961,7 @@ fn scopes(look: &Look, main: &Main) -> Vec<El> {
             Scope::Turn(None),
         ));
     }
-    rows.push(rule(look));
+    rows.push(menu::separator(look.paint()).key("scope-rule"));
     if !turns.is_empty() {
         rows.push(way(look, "scope:turns", "Turn", false, Menu::Turns));
     }
@@ -1011,38 +975,20 @@ fn turns(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
     let latest = turns.first().map(|turn| turn.ordinal);
     let mut rows = vec![
         way(look, "turns:back", "Turn", true, Menu::Scope),
-        rule(look),
+        menu::separator(look.paint()).key("turns-rule"),
     ];
     rows.extend(turns.iter().map(|turn| {
         let ordinal = turn.ordinal;
         let scope = Scope::Turn(Some(ordinal));
         let on = at == scope || at == Scope::Turn(None) && latest == Some(ordinal);
         let words = format!("Turn {ordinal}");
-        let when = turn.completed.map(|at| time::clock(at, now));
-        row()
-            .key(format!("scope:turn:{ordinal}"))
-            .role("menuitemradio")
-            .focusable(true)
-            .label(words.clone())
-            .checked(on)
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.choose_scope(scope);
-                }
-            })
-            .child(text(words).font(TINY_MEDIUM).color(look.text))
-            .child(el().grow(1.0))
-            .children(when.map(|when| text(when).font(TINY).color(look.muted)))
-            .child(
-                el().w(14.0)
-                    .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
-            )
+        let row = Row::choice(&words, on);
+        let row = match turn.completed {
+            Some(at) => row.detail(time::clock(at, now)),
+            None => row,
+        };
+        let key = format!("scope:turn:{ordinal}");
+        choice(key, row, look, SCOPE, move |main| main.choose_scope(scope)).label(words)
     }));
     rows
 }
@@ -1050,15 +996,9 @@ fn turns(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
 fn commit_rows(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
     let mut rows = vec![
         way(look, "commits:back", "Commits", true, Menu::Scope),
-        rule(look),
+        menu::separator(look.paint()).key("commits-rule"),
     ];
-    let said = |words: String| {
-        col()
-            .key("commits-said")
-            .px(8.0)
-            .py(6.0)
-            .child(text(words).font(TINY).color(look.muted).wrap())
-    };
+    let said = |words: String| menu::note(look.paint(), words).key("commits-said");
     let list = match main.diff_commits() {
         None => {
             rows.push(said("Loading commits...".to_owned()));
@@ -1074,57 +1014,34 @@ fn commit_rows(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
     rows.extend(list.commits.iter().map(|commit| {
         let on = shown == Some(commit.sha.as_str());
         let sha = commit.sha.clone();
-        let when = commit.committed.map(|at| commits::ago(at, now));
-        let line = row()
-            .key(format!("commit:{}", commit.sha))
-            .role("menuitemradio")
-            .focusable(true)
-            .label(commit.subject.clone())
-            .checked(on)
-            .h(28.0)
-            .px(8.0)
-            .gap(12.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.choose_commit(&sha);
-                }
-            })
-            .child(
-                text(commit.subject.clone())
-                    .font(TINY_MEDIUM)
-                    .color(look.text)
-                    .truncate()
-                    .min_w(0.0)
-                    .grow(1.0),
-            )
-            .children(when.map(|when| text(when).font(TINY).color(look.muted)))
-            .child(
-                text(commits::short(&commit.sha).to_owned())
-                    .font(TINY.mono())
-                    .color(look.muted),
-            );
-        let line = if on { line.fill(look.hover) } else { line };
-        let Some(address) = main.commit_address(&commit.sha) else {
-            return line;
+        let line = Row::choice(&commit.subject, on);
+        let line = match commit.committed {
+            Some(at) => line.detail(commits::ago(at, now)),
+            None => line,
         };
-        let link = host_link(
-            look,
-            format!("commit-link:{}", commit.sha),
-            &commit.sha,
-            address,
-        )
-        .role("menuitem")
-        .size(24.0, 24.0)
-        .justify_center()
-        .child(icon(&icons::EXTERNAL, 12.0).color(look.muted));
+        let key = format!("commit:{}", commit.sha);
+        let line = choice(key, line, look, SCOPE, move |main| main.choose_commit(&sha))
+            .label(commit.subject.clone())
+            .grow(1.0)
+            .min_w(0.0);
+        // As in the web app, the hash is what leads to the forge, where there is one.
+        let hash = text(commits::short(&commit.sha).to_owned())
+            .font(TINY.mono())
+            .color(look.muted);
+        let hash = match main.commit_address(&commit.sha) {
+            Some(address) => {
+                let key = format!("commit-link:{}", commit.sha);
+                host_link(look, key, &commit.sha, address)
+                    .role("menuitem")
+                    .child(hash)
+            }
+            None => row().items_center().child(hash),
+        };
         row()
-            .gap(2.0)
+            .key(format!("commit-line:{}", commit.sha))
             .items_center()
-            .child(line.grow(1.0).min_w(0.0))
-            .child(link)
+            .child(line)
+            .child(hash.h(28.0).px(8.0))
     }));
     if list.commits.is_empty() {
         rows.push(said("No commits on this branch.".to_owned()));
@@ -1141,40 +1058,54 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         return Vec::new();
     };
     let look = app.look(dark);
-    let (anchor, label, rows) = match menu {
-        Menu::Scope => ("diff-scope", "Diff scope", scopes(look, main)),
-        Menu::Turns => ("diff-scope", "Turns", turns(look, main, app.now)),
-        Menu::Commits => ("diff-scope", "Commits", commit_rows(look, main, app.now)),
-        Menu::Repository => ("diff-repository", "Repository", repositories(look, main)),
-        Menu::Sections => ("diff-section", "Repository", sections(look, main)),
-        Menu::Base => (
-            "diff-base",
-            "Comparison target",
-            diff_base::rows(look, main),
-        ),
-    };
-    let anchor = place(main, anchor);
-    let back = main.diff().by_keys.then(|| anchor.clone());
-    let scrim = crate::floats::scrim("diff-scrim", anchor.clone(), |app: &mut App| {
+    let close = |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.diff_mut().menu = None;
         }
-    });
+    };
+    let (button, label, wide, rows) = match menu {
+        Menu::Scope => (SCOPE, "Diff scope", 230.0, scopes(look, main)),
+        Menu::Turns => (SCOPE, "Turns", 230.0, turns(look, main, app.now)),
+        Menu::Commits => (SCOPE, "Commits", 384.0, commit_rows(look, main, app.now)),
+        Menu::Repository => (REPOSITORY, "Repository", 288.0, repositories(look, main)),
+        Menu::Sections => (SECTION, "Repository", 288.0, sections(look, main)),
+        Menu::Base => return bases(look, main, close),
+    };
+    let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
+    let at = At {
+        anchor: pane_view::way_back(main, button).into(),
+        side: rune::Side::Bottom,
+        align: rune::Align::Start,
+    };
+    let list = menu::menu::<App>(look.paint(), at, HIGH, rows)
+        .key(LIST)
+        .label(label)
+        .w(wide)
+        .closes_to(close, Opener::pane(button));
+    vec![scrim, list]
+}
+
+/// The list of what the branch's changes are counted against. Its search field has the keyboard, so
+/// it is no menu of the shared parts yet.
+fn bases(look: &Look, main: &Main, close: fn(&mut App)) -> Vec<El> {
+    let button = "diff-base";
+    let back = { main.diff().by_keys }.then(|| pane_view::way_back(main, button));
+    let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
     let list = col()
-        .key("diff-menu")
+        .key(LIST)
         // It reaches over the thread beside the tab.
         .surface("menu")
-        .label(label)
+        .label("Comparison target")
         // Arrows, Home and End go from row to row; Return presses one.
         .focus_group()
-        .anchored(anchor, rune::Side::Bottom, rune::Align::Start, 4.0)
-        .w(match menu {
-            Menu::Commits => 384.0,
-            Menu::Base => 290.0,
-            Menu::Repository | Menu::Sections => 288.0,
-            Menu::Scope | Menu::Turns => 230.0,
-        })
-        .max_h(360.0)
+        .anchored(
+            pane_view::way_back(main, button),
+            rune::Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        )
+        .w(290.0)
+        .max_h(HIGH)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -1184,12 +1115,8 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.diff_mut().menu = None;
-            }
-        })
-        .children(rows);
+        .closes(close)
+        .children(diff_base::rows(look, main));
     let list = match back {
         Some(button) => list.focus_return(button),
         None => list,

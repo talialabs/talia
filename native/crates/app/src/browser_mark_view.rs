@@ -1,10 +1,10 @@
 //! What is shown over the live page while it is marked: the tools, the boxes and lines, and what
 //! is said of it all with the buttons that add it to the message.
 
-use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, Tx, col, el, row, text};
 use rune_kit::TextArea;
 use talia_native_client::browser_draw::{INK, place};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
 use crate::app::comment_help::Field;
@@ -34,21 +34,19 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
         return None;
     }
     let on = main.picking_element();
-    let button = el()
+    let name = if on {
+        "Cancel annotation"
+    } else {
+        "Annotate preview"
+    };
+    let button = IconButton::new(&icons::POINTER, name)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .icon_color(if on { look.text } else { look.muted })
+        .on(on)
+        .build(look.paint())
         .key("browser-pick")
-        .role("button")
-        .label(if on {
-            "Cancel annotation"
-        } else {
-            "Annotate preview"
-        })
         .checked(on)
-        .focusable(true)
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::POINTER, 14.0).color(if on { look.text } else { look.muted }))
         .on_press(|app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -62,7 +60,7 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
                 }
             }
         });
-    Some(if on { button.fill(look.hover) } else { button })
+    Some(button)
 }
 
 /// The marking is over, and with it the fields that had the keyboard: a page of this computer has it

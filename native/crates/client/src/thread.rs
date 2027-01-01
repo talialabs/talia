@@ -117,6 +117,8 @@ pub struct Queued {
     pub attachments: Vec<Value>,
     /// A guest's message the owner can take away, not rewrite.
     pub editable: bool,
+    /// It waits for the user since a turn was stopped, and does not follow on the next one.
+    pub held: bool,
 }
 
 /// The turns before those that are loaded.
@@ -1143,6 +1145,8 @@ pub struct ThreadFold {
     /// What is here came from the copy on this computer.
     copied: bool,
     sequence: Option<i64>,
+    /// The run of the server that `sequence` is of, as in the list ([`crate::shell::ShellFold`]).
+    log: Option<String>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
@@ -1181,6 +1185,7 @@ impl ThreadFold {
             id: id.into(),
             copied: false,
             sequence: None,
+            log: None,
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
@@ -1222,6 +1227,16 @@ impl ThreadFold {
     #[must_use]
     pub fn sequence(&self) -> Option<i64> {
         self.sequence
+    }
+
+    /// The run of the server that [`ThreadFold::sequence`] is of (`eventLogId`).
+    pub(crate) fn log(&self) -> Option<&str> {
+        self.log.as_deref()
+    }
+
+    /// The server, or the copy, says of which run it is.
+    pub(crate) fn is_of(&mut self, log: Option<String>) {
+        self.log = log.or(self.log.take());
     }
 
     pub(crate) fn fetchable(&self, item: &str) -> Option<Fetchable> {
@@ -1343,7 +1358,8 @@ impl ThreadFold {
                 }
                 self.text(&delta)
             }
-            ThreadItem::Synchronized => {
+            ThreadItem::Synchronized { event_log_id } => {
+                self.is_of(event_log_id);
                 self.copied = false;
                 Ok(std::mem::take(&mut self.behind))
             }
@@ -1362,11 +1378,13 @@ impl ThreadFold {
     fn restore(&mut self, snapshot: ThreadSnapshot) {
         let ThreadSnapshot {
             snapshot_sequence,
+            event_log_id,
             projection,
             history_cursor,
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.is_of(event_log_id);
         self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
@@ -1863,6 +1881,7 @@ impl ThreadFold {
                 text: said.text.clone(),
                 attachments: said.attachments.clone(),
                 editable: said.editable,
+                held: run.queue_held == Some(true),
             })
         });
         listed.collect()

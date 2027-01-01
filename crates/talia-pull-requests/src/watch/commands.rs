@@ -20,6 +20,7 @@ use talia_model::{
 };
 use talia_prims::DateTimeUtc;
 
+use super::rules::MISSING_TOLD;
 use crate::links::{end_watch, fresh, key_of};
 
 /// A field that is there and neither `undefined` nor `null`.
@@ -93,7 +94,10 @@ fn started(link: &PullRequestLink, wanted: &WatchCommand, now: Timestamp) -> Wat
             Some(ended) => ended.awaiting_baseline,
             None => Some(Some(Baseline::All)),
         },
-        checks_awaited_since: ended.and_then(|w| w.checks_awaited_since.clone()),
+        // Who watches again is told again of a required check that never comes.
+        checks_awaited_since: ended
+            .and_then(|w| w.checks_awaited_since.clone())
+            .filter(|since| since.as_deref() != Some(MISSING_TOLD)),
         checks_pending: pending.then_some(Some(true)),
         pushed_at: None,
         until: None,

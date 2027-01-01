@@ -35,7 +35,8 @@ const CLEAN: &str = "Worktree is clean. Make changes before committing.";
 const NO_ORIGIN: &str = "Add an \"origin\" remote before pushing.";
 const DIVERGED: &str = "Branch has diverged from upstream. Rebase/merge first.";
 const UP_TO_DATE: &str = "Branch is up to date. No action needed.";
-const BUSY: &str = "Git action in progress.";
+/// Why nothing can be chosen while an action goes on.
+pub const BUSY: &str = "Git action in progress.";
 
 impl Items {
     #[must_use]

@@ -387,6 +387,23 @@ impl ThreadRow {
         }
     }
 
+    /// The row as the server will tell it once it has heard that the user saw the thread as of `at`.
+    pub fn visit(&mut self, at: &str) {
+        let Some(seen) = crate::time::millis(at) else {
+            return;
+        };
+        self.glance.visit(&self.facts, seen);
+        self.facts.visit(seen);
+        self.marks.visited = Some(at.to_owned());
+        let news = matches!(
+            self.state,
+            ThreadState::Completed | ThreadState::Failed | ThreadState::Woke
+        );
+        if news && self.run.completed.is_none_or(|done| done <= seen) {
+            self.state = ThreadState::Idle;
+        }
+    }
+
     /// A subagent or a side chat of it waits for the user. That is the thread's own raised hand:
     /// no snooze holds it, and it cannot be snoozed (`threadRaisedHandWhileSnoozed`, `canSnooze`).
     fn ask(&mut self, asking: Asking) {
@@ -1063,6 +1080,9 @@ fn model_name(model: &str) -> String {
 #[derive(Default)]
 pub struct ShellFold {
     sequence: Option<i64>,
+    /// The run of the server that `sequence` is of, by which it knows its log after a backup was put
+    /// back. An older server does not say it.
+    log: Option<String>,
     /// The sequence before the first item that could not be read, since the last snapshot.
     unread: Option<i64>,
     /// What is here came from the copy on this computer, and the server has not said yet what is
@@ -1088,6 +1108,11 @@ impl ShellFold {
         self.sequence
     }
 
+    /// The run of the server that [`ShellFold::sequence`] is of (`eventLogId`).
+    pub(crate) fn log(&self) -> Option<&str> {
+        self.log.as_deref()
+    }
+
     /// Whether the view changed.
     pub fn apply(&mut self, item: ShellItem) -> bool {
         match item {
@@ -1096,7 +1121,10 @@ impl ShellFold {
                 snapshot,
                 resolved_roots: Some(roots),
             } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
-            ShellItem::Synchronized => self.caught_up(),
+            ShellItem::Synchronized { event_log_id } => {
+                self.log = event_log_id.or(self.log.take());
+                self.caught_up()
+            }
             ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
@@ -1249,6 +1277,7 @@ impl ShellFold {
         self.settled = Arc::default();
         self.gone.clear();
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.log = snapshot.event_log_id.or(self.log.take());
         self.unread = None;
         let known = std::mem::take(&mut self.projects);
         let projects = snapshot.projects.into_iter().map(|mut project| {
@@ -1482,6 +1511,44 @@ mod tests {
             // Its own thread is not at work, so nothing there is offered to be stopped.
             assert_eq!(row("a").state, ThreadState::Idle);
         }
+    }
+
+    /// What is shown at once is what the server's next list says, whatever the thread did.
+    #[test]
+    fn a_thread_that_was_seen_reads_as_the_server_will_tell_it() {
+        let ended = "2026-12-21T10:20:00.000Z";
+        let snoozed = json!({"snoozedUntil": "2026-12-23T09:00:00.000Z",
+            "snoozedAt": "2026-12-21T10:10:00.000Z"});
+        let mut marked = 0;
+        for status in ["completed", "failed", "interrupted", "running", "idle"] {
+            for more in [
+                json!({}),
+                json!({"latestRunQuiet": true}),
+                json!({"lastErrorClass": "usage_limit"}),
+                json!({"settledOverride": "settled"}),
+                snoozed.clone(),
+            ] {
+                let mut before = thread("a", 1, status);
+                let runs = status == "running" || status == "idle";
+                before["latestRunCompletedAt"] = (!runs).then_some(ended).into();
+                before["updatedAt"] = ended.into();
+                before["lastVisitedAt"] = "2026-12-21T10:05:00.000Z".into();
+                for (key, value) in more.as_object().expect("an object") {
+                    before[key] = value.clone();
+                }
+                let mut after = before.clone();
+                after["lastVisitedAt"] = ended.into();
+                let row = |one| {
+                    let one = serde_json::from_value::<Thread>(one).expect("a thread");
+                    super::row(&one, &[])
+                };
+                let (mut seen, told) = (row(before), row(after));
+                marked += usize::from(seen.state != told.state);
+                seen.visit(ended);
+                assert!(seen == told, "{status} {more}: {seen:?}\n{told:?}");
+            }
+        }
+        assert!(marked > 0, "none of them had a word that goes");
     }
 
     /// `partitionThreadList` goes by `settledOverride` alone: a request takes no thread out.

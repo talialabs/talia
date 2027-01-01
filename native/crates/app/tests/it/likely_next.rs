@@ -394,6 +394,23 @@ fn for_a_hidden_window_a_slow_one_comes_again_after_the_others() {
     assert_eq!(asked(&runtime).last(), Some(&vec![]));
 }
 
+/// The machine got an older backup back: the copy still has the turn that the row lost.
+#[test]
+fn one_whose_last_turn_is_gone_comes_again() {
+    let mut runtime = under_way();
+    runtime.update(|app, tx| app.window_seen(false, tx));
+    for id in ["t3", "t4", "t5"] {
+        comes(&mut runtime, id);
+    }
+    assert_eq!(asked(&runtime).last(), Some(&vec![]));
+    told(&mut runtime, |shell| {
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == "t4");
+        Arc::make_mut(row.expect("the thread")).at -= 60_000;
+    });
+    passes(&mut runtime, 2_000.0);
+    assert_eq!(asked(&runtime).last(), Some(&vec!["t4"]));
+}
+
 #[test]
 fn eight_of_those_that_wait_come_and_five_with_the_others() {
     for (state, most) in [(ThreadState::Completed, 8), (ThreadState::Idle, 5)] {

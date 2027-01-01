@@ -113,6 +113,26 @@ fn a_machine_is_added_after_its_code_was_shown() {
     assert!(!shows(&runtime, TITLE));
 }
 
+/// Nor does a key that was on its way when it opened, wherever the keyboard is.
+#[test]
+fn a_key_right_after_the_question_opened_adds_no_machine() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    runtime.update(|_, tx| tx.focus("join-add", true));
+    runtime.key(KeyEvent::from(Key::Enter));
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), []);
+    assert!(has(&runtime, "join-question"));
+    wait(&mut runtime, 1.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    let all = answers(&stage);
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(all[0].0.ends_with("/approve"), "{all:?}");
+}
+
 #[test]
 fn return_lets_nothing_in_when_the_question_has_just_opened() {
     let stage = Stage::new();

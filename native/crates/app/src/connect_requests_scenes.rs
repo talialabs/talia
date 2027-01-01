@@ -15,6 +15,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("join-question-dark", |app| question(app, true, 0)),
     ("join-question-no-match", |app| question(app, false, 2)),
     ("join-question-no-match-dark", |app| question(app, true, 2)),
+    ("join-question-saving", |app| {
+        question(app, false, 0);
+        app.show_answering();
+    }),
     ("join-account", |app| account(app, false)),
     ("join-account-dark", |app| account(app, true)),
     ("join-first", |app| first(app, false)),
