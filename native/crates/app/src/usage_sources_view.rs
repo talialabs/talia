@@ -14,7 +14,7 @@ use crate::app::usage_sources::{Field, Form};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{group, setting};
+use crate::settings_page::{group, row_button, setting};
 use crate::sign_in_view::{asks, button, takes_away};
 
 /// The dialog and the question.
@@ -41,11 +41,10 @@ fn saved(look: &Look, main: &Main, one: Source) -> El {
     };
     let remove = (!main.providers_read_only()).then(|| {
         let id = one.id.clone();
-        button(
+        row_button(
             look,
             &format!("usage-source-remove-{}", one.id),
             "Remove",
-            Variant::Ghost,
             false,
             move |main| main.ask_remove_usage_source(&id),
         )

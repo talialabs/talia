@@ -7,7 +7,8 @@ use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::archive::{Entry, Group};
 use talia_native_client::issues::ago;
 use talia_native_client::time::Millis;
-use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::button::{IconButton, Variant};
+use talia_native_parts::group::row_action;
 
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -168,9 +169,7 @@ fn list(look: &Look, app: &App, main: &Main) -> El {
                 .wrap(),
             )
             .child(
-                Button::new("Clear search")
-                    .variant(Variant::Ghost)
-                    .size(Size::Xs)
+                row_action("Clear search")
                     .build(look.paint())
                     .key("archive-clear")
                     .on_press(|app: &mut App| act(app, Main::clear_archive_search))
@@ -232,7 +231,7 @@ fn button(
         look.text
     };
     IconButton::new(sign, format!("{words} {title}"))
-        .variant(Variant::Outline)
+        .variant(Variant::Secondary)
         .icon_size(14.0)
         .icon_color(color)
         .unavailable(busy)

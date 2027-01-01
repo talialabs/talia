@@ -16,19 +16,12 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view::Asked;
-use crate::settings_page::{card, heading, outlined, switch};
+use crate::settings_page::{card, heading, outlined, row_button, switch};
 use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 
 /// Settings, Tools: the server's MCP servers and those found in the agents.
 pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let add = button(
-        look,
-        "mcp-add",
-        "Add server",
-        Variant::Secondary,
-        false,
-        Main::add_mcp_server,
-    );
+    let add = row_button(look, "mcp-add", "Add server", false, Main::add_mcp_server);
     let add = managed(add, main.mcp_add_managed().as_deref());
     col()
         .gap(10.0)
@@ -113,11 +106,10 @@ fn servers(look: &Look, main: &Main) -> El {
                 look,
                 "Couldn't check your MCP servers",
                 Some(alert(look, why)),
-                Some(button(
+                Some(row_button(
                     look,
                     "mcp-retry",
                     "Try again",
-                    Variant::Secondary,
                     false,
                     Main::check_servers,
                 )),
@@ -156,11 +148,10 @@ fn servers(look: &Look, main: &Main) -> El {
                         .child(hint(look, said))
                         .child(hint(look, GATEWAY)),
                 )
-                .child(button(
+                .child(row_button(
                     look,
                     "mcp-gateway-on",
                     "Turn on MCP gateway",
-                    Variant::Secondary,
                     false,
                     Main::turn_mcp_gateway_on,
                 )),
@@ -273,25 +264,19 @@ fn server_row(
         let owner = owner.clone();
         let words_ = if out { "Signing out…" } else { "Sign out" };
         actions = actions.child(
-            button(
-                look,
-                "mcp-sign-out",
-                words_,
-                Variant::Secondary,
-                out,
-                move |main| main.sign_out_mcp_server(owner.as_deref(), &of),
-            )
+            row_button(look, "mcp-sign-out", words_, out, move |main| {
+                main.sign_out_mcp_server(owner.as_deref(), &of)
+            })
             .label(format!("Sign out of {name}")),
         );
     } else if Main::offers_mcp_sign_in(server) {
         let of = name.clone();
         let owner = owner.clone();
         actions = actions.child(
-            button(
+            row_button(
                 look,
                 "mcp-sign-in",
                 "Sign in",
-                Variant::Default,
                 false,
                 move |main| match &owner {
                     Some(project) => main.begin_project_sign_in(project, &of),
@@ -314,11 +299,10 @@ fn server_row(
             "Check again"
         };
         actions = actions.child(
-            button(
+            row_button(
                 look,
                 "mcp-check",
                 words_,
-                Variant::Secondary,
                 checking,
                 move |main| match &owner {
                     Some(project) => main.check_project_servers(project),
@@ -436,11 +420,10 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 look,
                 "Couldn't read your agents' configs",
                 Some(alert(look, why)),
-                Some(button(
+                Some(row_button(
                     look,
                     "agents-retry",
                     "Try again",
-                    Variant::Secondary,
                     false,
                     Main::read_agent_servers,
                 )),
@@ -556,14 +539,9 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 
 fn turn_on_agent(look: &Look, main: &Main, name: &str) -> El {
     let of = name.to_owned();
-    let turn = button(
-        look,
-        "agent-turn-on",
-        "Turn on",
-        Variant::Secondary,
-        false,
-        move |main| main.switch_agent_server_on(&of),
-    )
+    let turn = row_button(look, "agent-turn-on", "Turn on", false, move |main| {
+        main.switch_agent_server_on(&of)
+    })
     .label(format!("Turn {name} back on for agents in talia"));
     managed(turn, main.mcp_managed("disabledAgentMcpServers").as_deref())
 }
@@ -609,14 +587,9 @@ fn found_row(
             .child(el().size(6.0, 6.0).radius(3.0).fill(look.waiting))
             .child(text("Unsupported").font(TINY).color(look.muted))
     } else {
-        let add = button(
-            look,
-            "agent-add",
-            "Add",
-            Variant::Secondary,
-            false,
-            move |main| main.take_agent_server(at),
-        )
+        let add = row_button(look, "agent-add", "Add", false, move |main| {
+            main.take_agent_server(at)
+        })
         .label(format!("Add {} to talia", one.name));
         managed(add, main.mcp_add_managed().as_deref())
     };

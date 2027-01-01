@@ -6,7 +6,7 @@ use talia_native_client::catalog;
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 use talia_native_client::settings::Config;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::dictation::{Book, SHARED_WORDS};
@@ -22,9 +22,7 @@ use crate::trackers_writing_view::{Own, model_row, seed};
 use crate::voice_page_view::lines;
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
-    Button::new(label.to_owned())
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    row_action(label.to_owned())
         .disabled(off)
         .build(look.paint())
         .on_press(press)

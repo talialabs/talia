@@ -13,7 +13,7 @@ use crate::app::{App, Main};
 use crate::device_settings_view::{Source, editable_of, seen, source};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::outlined;
+use crate::settings_page::{outlined, row_button};
 use crate::sign_in_view::{alert, button, over_window, words};
 use crate::tools_view::managed;
 
@@ -38,11 +38,10 @@ pub(crate) fn adds(look: &Look, main: &Main) -> Vec<El> {
                 Kind::Eas => ("device-add-eas", "Add Expo host"),
                 Kind::Simlock => ("device-add-simlock", "Add Simlock pool"),
             };
-            let add = button(
+            let add = row_button(
                 look,
                 key,
                 label,
-                ButtonVariant::Neutral,
                 !editable_of(main, kind.setting()),
                 move |main| main.edit_cloud_host(kind, None),
             );
@@ -76,11 +75,10 @@ fn host_row(look: &Look, main: &Main, kind: Kind, host: &Value) -> El {
         }
         let waiting = main.device_settings.retrying.contains(&id);
         let (id, label) = (id.clone(), label.clone());
-        button(
+        row_button(
             look,
             &format!("device-retry-{id}"),
             if waiting { "Retrying…" } else { "Retry" },
-            ButtonVariant::Neutral,
             waiting || !main.changes_devices(),
             move |main| main.retry_saved_host(&id.clone(), &label),
         )
@@ -88,20 +86,18 @@ fn host_row(look: &Look, main: &Main, kind: Kind, host: &Value) -> El {
     let off = !editable_of(main, kind.setting());
     let lock = main.device_lock(kind.setting());
     let of = id.clone();
-    let edit = button(
+    let edit = row_button(
         look,
         &format!("device-edit-{id}"),
         "Edit",
-        ButtonVariant::Neutral,
         off,
         move |main| main.edit_cloud_host(kind, Some(&of)),
     );
     let of = id.clone();
-    let remove = button(
+    let remove = row_button(
         look,
         &format!("device-remove-{id}"),
         "Remove",
-        ButtonVariant::Neutral,
         off,
         move |main| main.ask_remove_cloud_host(kind, &of),
     );

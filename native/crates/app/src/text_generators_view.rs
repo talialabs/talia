@@ -20,7 +20,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, switch};
+use crate::settings_page::{card, row_button, switch};
 use crate::sign_in_view::button;
 use crate::{agent_sign, icons, keys};
 
@@ -66,14 +66,9 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         return None;
     }
     let add = (!main.providers_read_only()).then(|| {
-        button(
-            look,
-            "generators-add",
-            "Add generator",
-            Variant::Secondary,
-            false,
-            |main| main.open_generator_form(None),
-        )
+        row_button(look, "generators-add", "Add generator", false, |main| {
+            main.open_generator_form(None)
+        })
     });
     let rows: Vec<El> = main
         .generators()

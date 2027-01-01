@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, Mods, PayloadHover, PointerEvent, Tx, col, el, ico
 use talia_native_client::row_layout::{Form, Item, Layout, Line, Token};
 use talia_native_client::shell::ThreadRow;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::group::Group;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::list::{self, Pointed};
 
 use crate::app::glance::Marks;
@@ -770,8 +770,7 @@ pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
         )
     });
     let words = if open { "Done" } else { "Customize" };
-    let customize = Button::new(words)
-        .variant(Variant::Outline)
+    let customize = row_action(words)
         .build(look.paint())
         .key("row-customize")
         .on_press(|app: &mut App| {

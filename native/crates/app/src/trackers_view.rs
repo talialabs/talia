@@ -5,9 +5,9 @@ use rune_kit::TextInput;
 use talia_native_client::providers;
 use talia_native_client::trackers::{self, Account, State, Tool};
 use talia_native_parts::badge::{Badge, Tone};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
 use talia_native_parts::dialog::Question;
-use talia_native_parts::group::Group;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::app::notices::Notice;
@@ -19,8 +19,8 @@ use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::{around, only_here};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, switch};
-use crate::sign_in_view::{alert, button, redacted, strong, words};
+use crate::settings_page::{card, row_button, switch};
+use crate::sign_in_view::{alert, redacted, strong, words};
 use crate::trackers_writing_view;
 
 mod app_sign_in;
@@ -50,18 +50,17 @@ fn failed(look: &Look, key: &str, what: &str, why: &str, again: fn(&mut Main)) -
         .key(key.to_owned())
         .gap(6.0)
         .child(alert(look, &format!("{what}: {why}")))
-        .child(row().child(button(
+        .child(row().child(row_button(
             look,
             &format!("{key}-retry"),
             "Retry",
-            Variant::Secondary,
             false,
             again,
         )))
 }
 
 fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let rescan = button(
+    let rescan = row_button(
         look,
         "rescan",
         if main.scanning_tools() {
@@ -69,7 +68,6 @@ fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         } else {
             "Rescan"
         },
-        Variant::Ghost,
         main.scanning_tools(),
         Main::scan_tools,
     );
@@ -176,7 +174,7 @@ fn head(
 fn toggle(look: &Look, main: &Main, key: &str, name: &str, target: Target) -> El {
     let open = main.tracker_form().is_some_and(|form| form.of == target);
     let label = if open { "Close" } else { "Manage" };
-    button(look, key, label, Variant::Ghost, false, move |main| {
+    row_button(look, key, label, false, move |main| {
         main.toggle_tracker_form(target.clone());
     })
     .label(format!("{label} {name}"))
@@ -290,9 +288,7 @@ fn offer(look: &Look, main: &Main, one: &Tool, on: bool) -> El {
 
 /// Opens a page in the browser.
 fn link(look: &Look, key: &str, label: &str, url: String) -> El {
-    let button = Button::new(label.to_owned())
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    let button = row_action(label.to_owned())
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err()
@@ -355,23 +351,15 @@ fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
         || main.locked(account).is_some()
         || main.form_managed().is_some()
         || !main.has_token_to_save();
-    button(
-        look,
-        "save-token",
-        label,
-        Variant::Secondary,
-        off,
-        Main::save_token,
-    )
+    row_button(look, "save-token", label, off, Main::save_token)
 }
 
 fn remove(look: &Look, main: &Main, label: &str, removal: Removal) -> El {
     let key = format!("remove:{}", removal.key());
-    button(
+    row_button(
         look,
         &key,
         label,
-        Variant::Ghost,
         main.locked(removal.is_account()).is_some() || main.removal_managed(&removal).is_some(),
         move |main| {
             main.ask_forget(removal.clone());
@@ -578,14 +566,7 @@ fn fields_form(look: &Look, main: &Main, one: &trackers::Fielded, form: &Form) -
     let label = if form.saving { "Saving…" } else { "Save" };
     let idle = !main.knows_tokens() || !main.has_fields_to_send();
     let off = form.saving || idle || main.locked(false).is_some();
-    let save = button(
-        look,
-        "save-token",
-        label,
-        Variant::Secondary,
-        off,
-        Main::save_token,
-    );
+    let save = row_button(look, "save-token", label, off, Main::save_token);
     col()
         .key("fields-form")
         .px(16.0)
@@ -650,16 +631,9 @@ fn accounts(look: &Look, main: &Main) -> El {
             format!("Add {} account", first.name)
         };
         let key = format!("add:{}", first.tracker);
-        button(
-            look,
-            &key,
-            &label,
-            Variant::Ghost,
-            adding_one,
-            move |main| {
-                main.toggle_tracker_form(target.clone());
-            },
-        )
+        row_button(look, &key, &label, adding_one, move |main| {
+            main.toggle_tracker_form(target.clone());
+        })
     });
     let adds: Vec<El> = adds.collect();
     let mut rows: Vec<El> = all.iter().map(|one| account(look, main, one)).collect();
@@ -722,14 +696,9 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
 fn new_account(look: &Look, main: &Main, first: &Account, form: &Form) -> El {
     let about = format!("For the new {} account.", first.name);
     let tracker = first.tracker.clone();
-    let cancel = button(
-        look,
-        "add-cancel",
-        "Cancel",
-        Variant::Ghost,
-        false,
-        move |main| main.toggle_tracker_form(Target::Add(tracker.clone())),
-    );
+    let cancel = row_button(look, "add-cancel", "Cancel", false, move |main| {
+        main.toggle_tracker_form(Target::Add(tracker.clone()))
+    });
     col()
         .key("new-account")
         .child(

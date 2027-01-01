@@ -1,15 +1,13 @@
 //! The last section of Settings, Tools: the tools Codex was told to always allow, folded away.
 
 use rune::{El, col, el, icon, row, text};
-use rune_kit::ButtonVariant;
 use talia_native_client::tools::{self, Approval};
 
 use super::{attention, saying};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, TINY, TITLE};
-use crate::settings_page::card;
-use crate::sign_in_view::button;
+use crate::settings_page::{card, row_button};
 
 pub(super) fn remembered(look: &Look, main: &Main) -> Option<El> {
     let approvals = main.codex_approvals();
@@ -53,14 +51,9 @@ pub(super) fn remembered(look: &Look, main: &Main) -> Option<El> {
     if open {
         rows.extend(approvals.iter().map(|one| approval(look, main, one)));
         let every = approvals.clone();
-        let reset = button(
-            look,
-            "approvals-reset",
-            "Reset all",
-            ButtonVariant::Ghost,
-            false,
-            move |main| main.revoke_codex_approvals(&every),
-        );
+        let reset = row_button(look, "approvals-reset", "Reset all", false, move |main| {
+            main.revoke_codex_approvals(&every)
+        });
         rows.push(
             row()
                 .key("approvals-foot")
@@ -78,14 +71,9 @@ fn approval(look: &Look, main: &Main, one: &Approval) -> El {
     let provider = tools::provider_name(main.server_config().settings(), &one.instance);
     let named = format!("Revoke approval for {}, {checkout}, {provider}", one.tool);
     let revoked = vec![one.clone()];
-    let revoke = button(
-        look,
-        "approval-revoke",
-        "Revoke",
-        ButtonVariant::Neutral,
-        false,
-        move |main| main.revoke_codex_approvals(&revoked),
-    )
+    let revoke = row_button(look, "approval-revoke", "Revoke", false, move |main| {
+        main.revoke_codex_approvals(&revoked)
+    })
     .label(named);
     let about = row()
         .key("approval-of")

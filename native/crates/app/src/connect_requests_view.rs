@@ -8,6 +8,7 @@ use talia_native_client::connect::{Decision, HostRequest};
 use talia_native_client::issues;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::dialog::Question;
+use talia_native_parts::group::row_action;
 
 use crate::app::App;
 use crate::broadcast_view::{Mask, hiding, or_hidden};
@@ -140,9 +141,7 @@ pub(crate) fn section(look: &Look, app: &App, narrow: bool) -> Option<El> {
                     .wrap(),
             )
             .child(
-                Button::new("Retry")
-                    .variant(Variant::Secondary)
-                    .size(Size::Compact)
+                row_action("Retry")
                     .build(look.paint())
                     .on_press(|app: &mut App, _: &mut Tx| app.ask_host_requests())
                     .key("join-retry")
@@ -244,7 +243,12 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64, narrow: bool
         ],
         None => vec![no_match(look)],
     };
-    let reject = answer("join-reject", "Reject", Variant::Ghost, Decision::Reject);
+    let reject = answer(
+        "join-reject",
+        "Reject",
+        Variant::Secondary,
+        Decision::Reject,
+    );
     let (beside, below): (Vec<El>, Option<El>) = if narrow {
         let answers = row()
             .pt(6.0)

@@ -6,7 +6,8 @@ use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
 use talia_native_parts::badge::{self, Badge, Tone};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::group::row_action;
 use talia_native_parts::keys::Keys;
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
@@ -132,7 +133,7 @@ fn toolbar(look: &Look, main: &Main) -> El {
     let open = IconButton::new(&icons::FILE, "Open keybindings.json")
         .size(Square::Lg)
         .icon_size(14.0)
-        .variant(Variant::Outline)
+        .variant(Variant::Secondary)
         .unavailable(closed)
         .help("Open keybindings.json")
         .build(look.paint())
@@ -146,10 +147,8 @@ fn toolbar(look: &Look, main: &Main) -> El {
         })
         .press_on_return();
     let adding = main.binding_edit().is_some_and(|edit| edit.row.is_none());
-    let add = Button::new("Add keybinding")
+    let add = row_action("Add keybinding")
         .icon(&icons::PLUS)
-        .size(Size::Xs)
-        .variant(Variant::Secondary)
         .disabled(adding)
         .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
@@ -466,9 +465,8 @@ fn save(look: &Look, main: &Main) -> El {
     } else {
         "Save"
     };
-    Button::new(words)
+    row_action(words)
         .variant(Variant::Default)
-        .size(Size::Xs)
         .disabled(!main.binding_can_be_saved())
         .busy(main.saving_binding().is_some())
         .build(look.paint())
@@ -557,9 +555,7 @@ fn new_line(look: &Look, main: &Main, layer: &mut Vec<El>, edit: &Edit, rows: &[
     let mac = cfg!(target_os = "macos");
     let when = edit.condition().map(|node| page::words(node.as_ref()));
     let conflicts = page::conflicts(rows, None, &edit.key, &when.unwrap_or_default(), mac);
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let cancel = row_action("Cancel")
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::cancel_binding))
         .key("keybinding-cancel")

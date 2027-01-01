@@ -11,7 +11,7 @@ use talia_native_client::dictation::browser::{
 use talia_native_client::dictation::{Model, Models};
 use talia_native_client::find::lists;
 use talia_native_parts::badge::{Badge, Tone};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::searched::{Choice, Fits, Searched};
 use talia_native_parts::values;
@@ -34,10 +34,7 @@ const SORTS: [(Sort, &str); 4] = [
 
 /// The button of one of the two lists.
 fn button(look: &Look, words: &str) -> El {
-    Button::new(words.to_owned())
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
+    row_action(words.to_owned()).build(look.paint())
 }
 
 /// How wide the button of the languages gets, however many are chosen (`max-w-56`).

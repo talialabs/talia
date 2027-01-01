@@ -9,9 +9,10 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::{Dialog, Question, scrolls};
+use talia_native_parts::group::row_action;
 use talia_native_parts::steps::Step;
 use talia_native_parts::values::{DIALOG_BARE_UNDER, DIALOG_PAD};
 
@@ -22,7 +23,7 @@ use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, group, outlined};
+use crate::settings_page::{card, group, outlined, row_button};
 use crate::sign_in_view::button;
 use crate::starts_view::foot;
 
@@ -270,16 +271,9 @@ fn secret_field(look: &Look, main: &Main, one: Input, saved: bool, clear: Option
         },
     );
     let store = (typed && scope == Scope::Detail).then(|| {
-        button(
-            look,
-            &save_key,
-            "Save",
-            Variant::Secondary,
-            false,
-            move |main| {
-                save(main, saves, true);
-            },
-        )
+        row_button(look, &save_key, "Save", false, move |main| {
+            save(main, saves, true);
+        })
         .label(save_name)
     });
     let clear = clear
@@ -496,11 +490,10 @@ fn arguments(look: &Look, main: &Main, scope: Scope, typed: &[(u64, TextEdit)]) 
             Some(row)
         })
         .collect();
-    let add = button(
+    let add = row_button(
         look,
         &format!("{prefix}-arg-add"),
         "Add argument",
-        Variant::Secondary,
         false,
         move |main| main.add_argument(scope),
     );
@@ -600,22 +593,20 @@ fn colour(look: &Look, main: &Main, scope: Scope, name: &str) -> Option<(El, Opt
             .build(&look.kit)
             .key(format!("{prefix}-colour-picker"));
         let act = if has {
-            button(
+            row_button(
                 look,
                 &format!("{prefix}-colour-clear"),
                 "Clear color",
-                Variant::Ghost,
                 false,
                 move |main| {
                     main.commit_colour(scope, None);
                 },
             )
         } else {
-            button(
+            row_button(
                 look,
                 &format!("{prefix}-colour-add"),
                 "Add color",
-                Variant::Secondary,
                 false,
                 move |main| {
                     main.commit_colour(scope, Some(hsv));
@@ -860,11 +851,10 @@ fn variables(
         .enumerate()
         .map(|(index, one)| variable_row(look, main, layer, sources, one, index + 1))
         .collect();
-    let add = button(
+    let add = row_button(
         look,
         "provider-var-add",
         "Add variable",
-        Variant::Secondary,
         false,
         Main::add_variable,
     );
@@ -1030,9 +1020,7 @@ pub(crate) fn refresh_button(look: &Look, main: &Main, now: Millis) -> El {
         None => "Refresh",
     };
     let connected = matches!(main.view.connection, Connection::Connected { .. });
-    Button::new(words)
-        .variant(Variant::GhostMuted)
-        .size(Size::Xs)
+    row_action(words)
         .icon(&icons::ROTATE)
         .turning(busy)
         .disabled(!connected)
@@ -1046,11 +1034,10 @@ pub(crate) fn refresh_button(look: &Look, main: &Main, now: Millis) -> El {
 
 /// The "Add provider" press beside the page's title.
 pub(crate) fn add_button(look: &Look) -> El {
-    button(
+    row_button(
         look,
         "add-provider",
         "Add provider",
-        Variant::Secondary,
         false,
         Main::open_add_provider,
     )

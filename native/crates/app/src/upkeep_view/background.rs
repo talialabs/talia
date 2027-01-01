@@ -4,8 +4,9 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::group::row_action;
 
 use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
@@ -42,9 +43,7 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         },
     );
     let configure = (current == "advanced").then(|| {
-        Button::new("Configure")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        row_action("Configure")
             .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {

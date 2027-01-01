@@ -1,8 +1,10 @@
 about_view.rs
   choice 1
 access_extras_view.rs
+  row 1 the main button of a question
 access_view.rs
   corner 3
+  row 2 "Approve" answers a question, and the main button of a dialog
 action_view.rs
   corner 2
 actions.rs
@@ -25,6 +27,7 @@ app/providers.rs
   colour 1
 appearance_view.rs
   choice 1
+  row 1 it opens a list, as a select
 approval.rs
   corner 2
   small 1
@@ -63,6 +66,7 @@ browser_here_view.rs
   corner 1
 browser_import_view.rs
   corner 1
+  row 1 a dialog
 browser_mark_view.rs
   corner 4
   choice 1
@@ -87,7 +91,10 @@ comment_help_view.rs
 composer.rs
   corner 3
   choice 1
+connect_requests_view.rs
+  row 1 "Add machine" answers a question
 connect_setup_view.rs
+  row 5 a dialog
 connect_view.rs
   corner 2
 connection_details_view.rs
@@ -96,14 +103,20 @@ deliveries_view.rs
 details_card_view.rs
   corner 13
   colour 1
+  row 1
+device_settings_clouds_view.rs
+  row 1 a dialog
 device_settings_view.rs
+  row 1 a dialog
 devices_fold_view.rs
   corner 2
   choice 1
 devices_tools_view.rs
   corner 1
+  row 3
 devices_view.rs
   corner 14
+  row 5
 dictation_view.rs
   corner 9
 diff_base.rs
@@ -133,6 +146,7 @@ environments.rs
   corner 1
 environments_page.rs
   small 1
+  row 1 in a line of small text
 events_view.rs
   corner 4
 everything_view.rs
@@ -143,6 +157,7 @@ failed.rs
   corner 3
 fault_reports_view.rs
   corner 2
+  row 1 what sends the text that is open
 file_tools_view.rs
   corner 2
 file_tools_view/notebook.rs
@@ -152,6 +167,8 @@ file_tools_view/sheets.rs
   colour 3
 find_view.rs
   corner 4
+first_run_view.rs
+  row 23
 folders_view.rs
   corner 3
 forks_view/lineage.rs
@@ -210,6 +227,7 @@ linked_view/rows.rs
 linking_view.rs
   corner 2
   colour 1
+  row 2 a dialog
 links_view.rs
   corner 2
 list_page_view.rs
@@ -252,6 +270,7 @@ motion_preview.rs
 navigate_view.rs
   corner 2
 network_view.rs
+  row 1 a dialog
 new_thread.rs
   corner 3
 notices_view.rs
@@ -289,20 +308,25 @@ player_view.rs
   dialog 1 the video fills the window
 preferences_view.rs
   small 2
+  row 2 in a line of small text
 pressure_view.rs
   corner 4
   dialog 1 a list at the sign that opens it
 printed.rs
   words 1
   colour 33
+project_setup_view.rs
+  row 1 the way back
 project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
 project_setup_view/picker.rs
 project_setup_view/places.rs
   corner 2
+  row 1 a dialog
 providers_view.rs
   corner 4
+  row 7 a dialog
 publish_view.rs
 pull_artifacts_view.rs
   corner 2
@@ -364,8 +388,10 @@ report_box_view.rs
   corner 6
 routes_view.rs
   small 3
+  row 3 in a line of small text
 row_layout_view.rs
   corner 4
+  row 2
 row_samples_view.rs
   corner 3
   colour 4
@@ -373,12 +399,15 @@ rows.rs
   corner 4
 saved_views_view.rs
   corner 1
+schedule_form_view.rs
+  row 1 a dialog
 scheduled_view.rs
 secret_card.rs
   corner 1
   small 1
 secret_source_view.rs
 secrets_page_view.rs
+  row 1 a dialog
 settings_list_view.rs
   corner 3
 settings_page.rs
@@ -394,17 +423,24 @@ shortcut_sheet_view.rs
 shortcuts_view.rs
   corner 3
   choice 1
+  row 1 the main button of a form
 sidebar.rs
   corner 8
+  row 2
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
+  row 19
 snapshot_linux_view.rs
+  row 5 "Save" of a form, what folds "Advanced", and a dialog
 snapshot_settings_view.rs
+  row 3 a dialog
 snooze_dialog.rs
   corner 2
 spread_view.rs
   corner 1
+ssh_many_view.rs
+  row 2 a dialog
 ssh_view.rs
   corner 2
   dialog 1 it came while somebody typed: it stands at the side and holds nothing back
@@ -422,6 +458,7 @@ starts_view/repositories.rs
 strip_view.rs
   corner 1
 style_view.rs
+  row 3 the samples of a style
 subagent.rs
   corner 2
 surfaces.rs
@@ -434,6 +471,7 @@ terminal_view.rs
   corner 2
 text_generators_view.rs
   corner 1
+  row 4 dialogs
 theme_collections.rs
   corner 3
   choice 2
@@ -447,6 +485,7 @@ themes_view.rs
   corner 3
   colour 1
   dialog 2 the editor stands beside what it colours; "Add a theme" can go
+  row 4 dialogs
 thread.rs
   corner 4
 thread_groups_view.rs
@@ -459,6 +498,7 @@ tidy_view.rs
   corner 2
 tools_view.rs
   corner 2
+  row 5 dialogs
 tools_view/approvals.rs
   corner 1
 tools_view/attention.rs
@@ -466,6 +506,7 @@ tools_view/attention.rs
 trackers_view.rs
 trackers_view/app_sign_in.rs
   corner 2
+  row 1 the main button of a form
 trackers_view/rules.rs
   corner 2
 turn_fold_view.rs
@@ -475,6 +516,8 @@ updates_view.rs
 updates_view/install.rs
   corner 1
 upkeep_view.rs
+upkeep_view/background.rs
+  row 1 the signs beside a number
 usage_chart.rs
   corner 1
   colour 6
@@ -485,10 +528,12 @@ usage_limits_view.rs
 usage_many_view.rs
 usage_rest_view.rs
 usage_sources_view.rs
+  row 1 a dialog
 usage_view.rs
   corner 9
   words 3
   colour 1
+  row 6
 viewer_view.rs
   corner 4
   colour 9
@@ -496,6 +541,8 @@ viewer_view.rs
 voice_device_view.rs
 voice_engines_view.rs
   corner 2
+voice_keys_view.rs
+  row 1 a dialog
 voice_mic_view.rs
   corner 5
 voice_models_view.rs
@@ -503,6 +550,8 @@ warnings_view.rs
   corner 2
 ways_view.rs
   corner 2
+webhook_view.rs
+  row 1 a dialog
 window_frame_view.rs
 workflows_view.rs
   corner 5

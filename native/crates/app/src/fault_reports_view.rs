@@ -6,8 +6,8 @@ use rune::{El, col, el, icon, row, text};
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
 use talia_native_client::{report_box, settings};
-use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::group::Group;
+use talia_native_parts::button::Variant;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::about_view::link_button;
@@ -19,8 +19,8 @@ use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::preferences_view::listed as listed_names;
-use crate::settings_page::{card, group, setting, switch};
-use crate::sign_in_view::{alert, button, words};
+use crate::settings_page::{card, group, row_button, setting, switch};
+use crate::sign_in_view::{alert, words};
 use crate::tools_view::saying;
 
 /// What the button is for, to somebody who has never pressed it.
@@ -80,9 +80,7 @@ fn own(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
         Sign::Working => ("One is being written.", "Open"),
         Sign::NeedsYou => ("One needs you.", "Open"),
     };
-    let write = Button::new(label)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let write = row_action(label)
         .build(look.paint())
         .on_press(App::show_report_box)
         .key("report-write")
@@ -173,11 +171,10 @@ fn kept(look: &Look, main: &Main, now: i64) -> El {
     let section = |list: El| Group::new("Reports of faults in talia", list);
     let key = "settings-reports";
     if let Some(problem) = main.fault_reports_problem() {
-        let again = button(
+        let again = row_button(
             look,
             "reports-again",
             "Try again",
-            Variant::Secondary,
             false,
             Main::read_reports,
         );
@@ -248,11 +245,10 @@ fn listed(look: &Look, main: &Main, list: &Reports, one: &Report, now: i64) -> E
         State::Sent(None) => "Sent, not confirmed",
     };
     let id = one.id.clone();
-    let look_at = button(
+    let look_at = row_button(
         look,
         &format!("report-look-{}", one.id),
         if open { "Close" } else { "Look at it" },
-        Variant::Secondary,
         false,
         move |main| main.show_report(&id),
     );
@@ -363,9 +359,8 @@ fn press(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
     } else {
         "Send to GitHub"
     };
-    Button::new(label)
+    row_action(label)
         .variant(Variant::Default)
-        .size(Size::Xs)
         .disabled(list.left == 0)
         .busy(sending)
         .build(look.paint())

@@ -10,6 +10,7 @@ use talia_native_client::offline::details::advice;
 use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::group::row_action;
 
 use crate::access_view::granted;
 use crate::app::connect::is_of_account;
@@ -152,9 +153,7 @@ fn list(look: &Look, app: &App, main: &Main, narrow: bool) -> El {
 }
 
 fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Compact)
+    row_action(words)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())
@@ -163,8 +162,7 @@ fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> 
 
 /// A button of one server's row: its name says which.
 pub(crate) fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
-    Button::new(words)
-        .variant(Variant::Outline)
+    row_action(words)
         .build(look.paint())
         .key(key)
         .label(named)

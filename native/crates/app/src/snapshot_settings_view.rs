@@ -4,9 +4,10 @@
 use rune::privacy::{self, Permission};
 use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{ShortcutRecorder, shortcut_error_message};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::notices::Notice;
@@ -56,15 +57,9 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                 .items_start()
                 .child(said(look, status(app, &choices)).key("snap-shot-status"))
                 .children((on && !complete(app)).then(|| {
-                    button(
-                        look,
-                        "snap-shot-set-up",
-                        "Set up",
-                        Variant::Secondary,
-                        |app| {
-                            app.open_snapshot_setup(Step::Access, true);
-                        },
-                    )
+                    button(look, "snap-shot-set-up", "Set up", |app| {
+                        app.open_snapshot_setup(Step::Access, true);
+                    })
                 })),
         );
     let mut capture = vec![marked(look, main, "snap-shot-enabled", enable)];
@@ -159,16 +154,8 @@ pub(crate) fn said(look: &Look, words: impl Into<String>) -> El {
         .wrap()
 }
 
-fn button(
-    look: &Look,
-    key: &'static str,
-    label: &str,
-    variant: Variant,
-    press: fn(&mut App),
-) -> El {
-    Button::new(label)
-        .variant(variant)
-        .size(Size::Xs)
+fn button(look: &Look, key: &'static str, label: &str, press: fn(&mut App)) -> El {
+    row_action(label)
         .build(look.paint())
         .on_press(press)
         .key(key)
@@ -281,15 +268,9 @@ pub(crate) fn recorder(look: &Look, app: &App) -> El {
     })
     .build(&look.kit);
     let again = matches!(app.snap.bound, Bound::Failed(_)).then(|| {
-        button(
-            look,
-            "snap-shot-again",
-            "Try again",
-            Variant::Secondary,
-            |app| {
-                app.sync_snapshot_shortcut();
-            },
-        )
+        button(look, "snap-shot-again", "Try again", |app| {
+            app.sync_snapshot_shortcut();
+        })
     });
     col()
         .gap(6.0)
@@ -310,10 +291,8 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
         one.on_press(move |app: &mut App| app.set_snapshot_sound(sound))
     };
     let hear = |key: &'static str, label: &'static str, sound: Sound| {
-        Button::new(label)
+        row_action(label)
             .icon(&icons::PLAY)
-            .variant(Variant::Ghost)
-            .size(Size::Compact)
             .build(look.paint())
             .key(key)
             .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
@@ -355,7 +334,7 @@ fn permission(
     let control = if granted {
         said(look, "Allowed").key(key)
     } else {
-        button(look, key, "Allow", Variant::Secondary, ask)
+        button(look, key, "Allow", ask)
     };
     // What the press did, until the answer is known.
     let waiting = asked.filter(|_| !granted).map(|opened| {

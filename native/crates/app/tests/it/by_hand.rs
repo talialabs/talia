@@ -88,6 +88,14 @@ const KINDS: &[Kind] = &[
         "take Size::Compact. Words of 11 points in a button are for a line of text and a toolbar: where \
          it is one, add it to by_hand.txt with the reason in the pull request",
     ),
+    (
+        "row",
+        row_looks,
+        "what can be done with a row of the settings, or with a group beside its heading, is grey and \
+         of one size: take row_button of settings_page.rs, or row_action of \
+         talia_native_parts::group. For the main button of a dialog or a form in the same file add to \
+         by_hand.txt, with the reason in the pull request",
+    ),
 ];
 
 /// How often `word` comes with something behind it that `counts`.
@@ -121,6 +129,31 @@ fn colours(text: &str) -> usize {
     after(text, "\"#", six)
         + after(text, "Color::BLACK.alpha(", starts_with_digit)
         + after(text, "Color::WHITE.alpha(", starts_with_digit)
+}
+
+/// In a file of the settings, which one knows by what it takes from there: the looks that no button of
+/// a row has, and the buttons that name none and so are black.
+fn row_looks(text: &str) -> usize {
+    let settings = ["settings_page::", "row_action", "Group::new("];
+    if !settings.iter().any(|one| text.contains(one)) {
+        return 0;
+    }
+    let named = text.replace("badge::Variant::", "");
+    let looks = ["Outline", "Ghost", "GhostMuted", "Default", "Contrast"];
+    let other = after(&named, "Variant::", |rest| {
+        let word = rest.split(|one: char| !one.is_alphanumeric()).next();
+        word.is_some_and(|word| looks.contains(&word))
+    });
+    let black = after(text, "Button::new(", |rest| {
+        let chain = rest.split(".build(").next().unwrap_or(rest);
+        !chain.contains(".variant(")
+    });
+    let black = black
+        - after(text, "IconButton::new(", |rest| {
+            let chain = rest.split(".build(").next().unwrap_or(rest);
+            !chain.contains(".variant(")
+        });
+    other + black + after(text, "Size::Xs", |_| true)
 }
 
 /// Radios, and buttons by hand that say whether they are on.
@@ -180,6 +213,28 @@ fn what_is_counted() {
     assert_eq!(of("choice", ".role(\"button\").label(x).checked(on)"), 1);
     assert_eq!(of("choice", ".role(\"button\").child(a.checked(on))"), 0);
     assert_eq!(of("choice", ".role(\"button\");b.checked(on)"), 0);
+    let page = "usecrate::settings_page::card;";
+    let row = |text: &str| of("row", &format!("{page}{text}"));
+    assert_eq!(row("Button::new(a).variant(Variant::Ghost).build(x)"), 1);
+    assert_eq!(
+        row("Button::new(a).variant(Variant::Outline).size(Size::Xs).build(x)"),
+        2
+    );
+    assert_eq!(row("button(look,a,b,ButtonVariant::Contrast,off,press)"), 1);
+    assert_eq!(
+        row("Button::new(a).build(x).b(Button::new(c).variant(v).build(x))"),
+        1
+    );
+    assert_eq!(row("IconButton::new(a).build(x)"), 0);
+    assert_eq!(
+        row("row_action(a).variant(Variant::DestructiveOutline).build(x)"),
+        0
+    );
+    assert_eq!(row("badge::Variant::Outline;Square::Xs"), 0);
+    assert_eq!(
+        of("row", "Button::new(a).variant(Variant::Ghost).build(x)"),
+        0
+    );
     assert_eq!(of("small", "a.size(Size::Micro).size(Square::Micro)"), 1);
 }
 
