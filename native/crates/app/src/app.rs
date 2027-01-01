@@ -379,6 +379,8 @@ pub struct App {
     pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     /// And what a list with a search writes once it has gone.
     pub(crate) no_list: talia_native_parts::searched::Search,
+    /// The dialogs that are open over the window, as the messages know them.
+    dialogs: talia_native_parts::dialog::Open,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -1082,6 +1084,7 @@ impl App {
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             no_list: talia_native_parts::searched::Search::default(),
+            dialogs: talia_native_parts::dialog::Open::default(),
             now: clock(),
             clock,
             steady: clock,

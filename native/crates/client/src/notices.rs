@@ -166,11 +166,20 @@ impl<T> Stack<T> {
             Hold::Away => self.away = on,
         }
         if on {
-            for clock in self.entries.iter_mut().filter_map(|e| e.clock.as_mut()) {
-                clock.stop(now);
-            }
+            self.stop(now);
         }
         self.settle();
+    }
+
+    /// Stops every clock. The next [`Stack::tick`] starts those of the messages that can be seen.
+    pub fn stop(&mut self, now: Millis) {
+        for clock in self.entries.iter_mut().filter_map(|e| e.clock.as_mut()) {
+            clock.stop(now);
+        }
+    }
+
+    pub fn items_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.entries.iter_mut().map(|entry| &mut entry.item)
     }
 
     /// Takes away those whose time is over. `shown` says whether one can be seen now: the time of
@@ -245,6 +254,18 @@ mod tests {
         stack.tick(30_000, |_| true);
         assert_eq!(stack.next_due(), Some(30_600));
         assert!(stack.tick(30_600, |_| true));
+    }
+
+    #[test]
+    fn the_time_of_one_that_is_put_aside_goes_on_when_it_is_seen_again() {
+        let mut stack = Stack::default();
+        stack.push("one", Some(1_000));
+        stack.tick(0, |_| true);
+        stack.stop(400);
+        assert_eq!(stack.next_due(), None);
+        assert!(!stack.tick(10_000, |_| false));
+        stack.tick(20_000, |_| true);
+        assert_eq!(stack.next_due(), Some(20_600));
     }
 
     #[test]
