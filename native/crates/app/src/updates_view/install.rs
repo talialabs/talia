@@ -143,10 +143,14 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
             row()
                 .gap(12.0)
                 .items_center()
+                // The buttons go under the words where these would have no room.
+                .flex_wrap()
+                .justify_end()
                 .child(
                     col()
                         .grow(1.0)
-                        .min_w(0.0)
+                        .flex_basis(0.0)
+                        .min_w(180.0)
                         .gap(2.0)
                         .child(text("Runtime").font(TITLE).color(look.text))
                         .child(

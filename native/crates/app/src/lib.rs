@@ -985,6 +985,9 @@ fn over_the_panes(
     over.extend(rewind_view::overlay(look, main));
     over.extend(saved_views_view::dialog::<IssueViews>(look, main));
     over.extend(saved_views_view::dialog::<PullViews>(look, main));
+    over.extend(saved_views_view::question::<IssueViews>(look, main));
+    over.extend(saved_views_view::question::<PullViews>(look, main));
+    over.extend(ways_view::question(look, main, app.now));
     over.extend(issue_links_view::picker(app, main, dark));
     over.extend(workflows_view::dialogs(look, main, window));
     over.extend(thread_pulls_view::dialog(app, main, dark));
@@ -1072,6 +1075,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .child(page)
                 // Else the last press on a server's screen would go on to count here.
                 .child(hears_every_press())
+                .children(environments::removing(app, look))
                 .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
@@ -1266,6 +1270,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(everything_view::window(app, dark));
     questions.extend(connect_setup_view::dialog(app, dark, cx.window_size()));
     questions.extend(connect_requests_view::question(app, dark));
+    questions.extend(environments::removing(app, look));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let removing = subject
@@ -1398,6 +1403,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(
             app.main()
                 .and_then(|main| theme_collections::removing(app, main, dark)),
+        )
+        .children(
+            app.main()
+                .and_then(|main| themes_view::removing(app, main, dark)),
         )
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))

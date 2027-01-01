@@ -36,6 +36,14 @@ pub(crate) fn stash(app: &mut App, dark: bool) {
     main.toggle_stash_menu();
 }
 
+/// The same, with the first one's cross pressed.
+pub(crate) fn stash_asked(app: &mut App, dark: bool) {
+    stash(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let first = main.stashed().first().map(|one| one.thread.clone());
+    main.ask_delete_stashed(first.as_deref());
+}
+
 pub(crate) fn held(app: &mut App, dark: bool) {
     let Some(main) = open(app, dark) else {
         return;

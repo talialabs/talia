@@ -39,7 +39,9 @@ else:
         scope, native = "--workspace", True
     if "scripts/install" in changed and "talia-service" not in scope and scope != "--workspace":
         scope = f"{scope} -p talia-service".strip()
-    modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")} - {"main"}
+    modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")}
+    # The last two are built by the source rules, which always run.
+    modules -= {"main", "by_hand", "parts_only"}
     for path in changed:
         m = re.match(r"native/crates/app/(?:tests/it|src/app|src)/([^/.]+)", path)
         name = m and re.sub(r"_(view|scenes)$", "", m[1])

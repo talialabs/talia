@@ -507,6 +507,12 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issues-view-delete", |app| {
+        issues_scenes::view_asked(app, false)
+    }),
+    ("issues-view-delete-dark", |app| {
+        issues_scenes::view_asked(app, true)
+    }),
     ("issues-view-name", |app| {
         issues_scenes::view_name(app, false)
     }),
@@ -1161,6 +1167,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-stash-delete", |app| {
+        ways_scenes::stash_asked(app, false)
+    }),
+    ("ways-stash-delete-dark", |app| {
+        ways_scenes::stash_asked(app, true)
+    }),
     ("ways-held", |app| ways_scenes::held(app, false)),
     ("ways-held-dark", |app| ways_scenes::held(app, true)),
     ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
@@ -2825,6 +2837,7 @@ fn field(app: &mut App, dark: bool) {
         text: "Then update the notes for the keeper.".into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
     }]
     .into();
     show(app, dark, thread);

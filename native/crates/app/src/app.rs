@@ -270,6 +270,7 @@ pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
+mod turn_ends;
 pub mod turns;
 mod unencrypted;
 pub mod unsent;
@@ -802,6 +803,7 @@ pub struct Main {
     pub many: many::State,
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
+    ends: turn_ends::State,
     pub ways: ways::State,
     pub(crate) feedback: feedback::State,
     recall: recall::State,
@@ -2039,6 +2041,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
     changed |= app.drop_unseen_switch();
+    changed |=
+        app.each_on_window(|app| { app.main_mut() }.is_some_and(Main::drop_unseen_questions));
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
     changed |= low_limits::tick(app, now, tx);
@@ -2117,7 +2121,10 @@ impl Main {
             }
             changed |= main.release_pill(now);
             changed |= main.age_pill(now);
+            changed |= main.name_step(now);
+            let list = Arc::clone(&main.view.shell);
             wakes.at(VISIT, main.visit(now));
+            changed |= !Arc::ptr_eq(&list, &main.view.shell);
         });
         self.every_pane(|main| {
             main.forget_failed_visit();
@@ -2152,6 +2159,7 @@ impl Main {
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
         wakes.at(REWIND, self.rewind_clock(now));
         wakes.at(on_its_way::WAKE, self.sent_due());
+        wakes.at(turn_ends::WAKE, self.ends_due());
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.found_light_tick(now);
@@ -2414,6 +2422,7 @@ impl Main {
             many: many::State::default(),
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
+            ends: turn_ends::State::default(),
             ways: ways::State::default(),
             feedback: feedback::State::default(),
             recall: recall::State::default(),
@@ -2543,6 +2552,9 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+        // What was answered was said after the news that are kept, and is not to come before them.
+        let told = { events.iter() }.any(|event| !matches!(event, Event::Streamed { .. }));
+        let news = self.whole_ends(news, self.time_noted(), told);
         let mut changed = false;
         if let Some(mut view) = news {
             events = self.hear_refused(&view, events);

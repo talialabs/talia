@@ -211,6 +211,12 @@ impl Main {
         let Some(payload) = payload else {
             return;
         };
+        if action == RowAction::MarkUnread {
+            self.show_unseen(thread);
+            if let Some(pane) = self.pane_of(thread) {
+                self.in_pane(pane, |main| main.visits.mark_unread(thread));
+            }
+        }
         self.send_row_action(&row, action, payload, |_, _| {});
     }
 
