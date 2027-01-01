@@ -121,7 +121,9 @@ impl Exec {
     /// step that does not return, which would then run beside its own second
     /// try. A group id may be another's by now, so the group is ended only when
     /// a process of it carries the mark it was started with.
-    pub(crate) fn end_left(&self) {
+    pub(crate) async fn end_left(&self) {
+        // Read here: should nobody wait for the search any more, it still means
+        // the old host, and not one that was started since.
         let Ok(record) = std::fs::read_to_string(self.host_dir.join(RECORD)) else {
             return;
         };
@@ -131,9 +133,13 @@ impl Exec {
         let Some(group) = group.parse().ok().and_then(Pid::from_raw) else {
             return;
         };
-        if marked(group, mark)
-            && let Err(error) = kill_process_group(group, Signal::KILL)
-        {
+        let mark = mark.to_owned();
+        let end = move || match marked(group, &mark) {
+            true => kill_process_group(group, Signal::KILL).map_err(std::io::Error::from),
+            false => Ok(()),
+        };
+        let ended = tokio::task::spawn_blocking(end).await;
+        if let Err(error) = ended.unwrap_or_else(|error| Err(error.into())) {
             tracing::warn!(%error, "an old workflow host could not be ended");
         }
     }
@@ -159,28 +165,20 @@ fn marked(group: Pid, mark: &str) -> bool {
 pub(crate) fn marked_without_proc(group: Pid, wanted: &str) -> bool {
     talia_mac::carrying(wanted)
         .into_iter()
-        .any(|pid| Pid::from_raw(pid).and_then(|pid| getpgid(Some(pid)).ok()) == Some(group))
+        .any(|pid| is_of(pid, group))
 }
 
 fn marked_in_proc(group: Pid, wanted: &str) -> bool {
-    let wanted = wanted.as_bytes();
-    let Ok(processes) = std::fs::read_dir("/proc") else {
-        return false;
-    };
-    processes.flatten().any(|entry| {
-        group_of(&entry.path()) == Some(group.as_raw_nonzero().get())
-            && std::fs::read(entry.path().join("environ"))
-                .is_ok_and(|held| held.split(|byte| *byte == 0).any(|line| line == wanted))
-    })
+    let mut is_marked = false;
+    talia_prims::marks::each(wanted, |pid, _| {
+        is_marked |= is_of(pid, group);
+    });
+    is_marked
 }
 
-/// The process group a `/proc` entry says it is of. `getpgid` cannot be asked:
-/// a kernel thread's group is 0, which it takes for impossible.
-fn group_of(process: &Path) -> Option<i32> {
-    let stat = std::fs::read_to_string(process.join("stat")).ok()?;
-    // The name, in brackets, may itself have spaces and brackets.
-    let (_, rest) = stat.rsplit_once(')')?;
-    rest.split_ascii_whitespace().nth(2)?.parse().ok()
+/// Whether a process is of `group`.
+fn is_of(pid: i32, group: Pid) -> bool {
+    Pid::from_raw(pid).and_then(|pid| getpgid(Some(pid)).ok()) == Some(group)
 }
 
 /// Writes one of the host's own files, readable by this user only.
