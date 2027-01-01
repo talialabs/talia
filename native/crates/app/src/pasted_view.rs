@@ -81,7 +81,8 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
     };
     let secured = place.clone();
     let secure = small(words, Variant::Secondary)
-        .disabled(duplicates || busy || !main.can_store_keys())
+        .disabled(duplicates || !main.can_store_keys())
+        .busy(busy)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.secure_keys_at(&secured)))
         .key("secure");
@@ -186,7 +187,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .key("show");
     let replace = duplicate.then(|| {
         let button = small("Replace existing", Variant::Warning)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.replace_key(id)))
             .key("replace");

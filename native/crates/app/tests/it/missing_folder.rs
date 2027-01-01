@@ -121,6 +121,34 @@ fn check_again_asks_for_the_folder_and_the_thread_goes_on_once_it_is_back() {
     assert_eq!(looks(&runtime).len(), 4);
 }
 
+/// The button is off while it is asked, and has the keyboard all the same: after an answer and after
+/// one that is no answer Return asks again.
+#[test]
+fn check_again_keeps_the_keyboard_while_it_is_asked_and_afterwards() {
+    let mut runtime = scene("folder-missing");
+    runtime.update(|_, tx| tx.focus("check-folder", true));
+    settle(&mut runtime);
+    let held = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let held = all.find(|one| one.focused).expect("what has the keyboard");
+        assert_eq!(held.key.as_deref(), Some("check-folder"));
+        (held.busy, held.disabled)
+    };
+    let enter = |runtime: &mut Runtime<App>| {
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+        looks(runtime).len()
+    };
+    for asked in [2, 3] {
+        assert_eq!(held(&runtime), (false, false));
+        assert_eq!(enter(&mut runtime), asked);
+        assert_eq!(held(&runtime), (true, true));
+        assert_eq!(enter(&mut runtime), asked, "once while it is asked");
+        answer(&mut runtime, entry(Value::Null));
+    }
+    assert_eq!(held(&runtime), (false, false));
+}
+
 #[test]
 fn nothing_is_sent_into_a_folder_that_is_gone_and_the_words_stay() {
     let mut runtime = scene("folder-missing");

@@ -302,7 +302,8 @@ fn overtaken(look: &Look, main: &Main) -> El {
     let mut push = Button::new("Push")
         .variant(Variant::Outline)
         .size(Size::Xs)
-        .disabled(why.is_some() || main.git_busy())
+        .disabled(why.is_some())
+        .busy(main.git_busy())
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::publish_push))
         .key("publish-push");

@@ -507,7 +507,8 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     let button = Button::new(words)
         .variant(variant)
         .size(Size::Xs)
-        .disabled(matches!(offered, Approval::Sending | Approval::Unsure));
+        .disabled(offered == Approval::Unsure)
+        .busy(offered == Approval::Sending);
     let button = helped(button)
         .build(look.paint())
         .on_press(keys::confirms(

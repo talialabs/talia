@@ -525,7 +525,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
     let trigger = IconButton::new(&icons::DOTS, format!("Actions for {}", task.title))
         .size(Square::Sm)
         .icon_size(16.0)
-        .disabled(busy)
+        .busy(busy)
         .build(look.paint());
     let mut menu = Menu::new(format!("task-menu-{}", on.key))
         .label(format!("Actions for {}", task.title))

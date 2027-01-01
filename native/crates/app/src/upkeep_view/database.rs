@@ -114,7 +114,7 @@ fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<[El; 2]> {
         })
         .variant(Variant::Secondary)
         .size(Size::Xs)
-        .disabled(reclaiming)
+        .busy(reclaiming)
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {

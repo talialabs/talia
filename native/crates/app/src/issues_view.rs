@@ -1212,6 +1212,7 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
         .variant(Variant::Secondary)
         .size(Size::Micro)
         .disabled(reading.is_some())
+        .busy(reading == Some(host.as_str()))
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.more_issues(&host)))
         .key(key);
@@ -1913,7 +1914,8 @@ fn editor_buttons(look: &Look, id: &str, what: Wording, editor: &Rewriting, disa
     let save = Button::new(words)
         .variant(Variant::Secondary)
         .size(Size::Micro)
-        .disabled(editor.saving || disabled)
+        .disabled(disabled)
+        .busy(editor.saving)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.save_issue_text(&of, what)))
         .key(format!("{prefix}-save"));
@@ -2222,7 +2224,7 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             Button::new(words)
                 .variant(Variant::Ghost)
                 .size(Size::Micro)
-                .disabled(opened.loading_older)
+                .busy(opened.loading_older)
                 .build(look.paint())
                 .on_press(move |app: &mut App| act(app, |main| main.older_issue_comments(&of)))
                 .key("issue-older"),
@@ -2334,6 +2336,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .shortcut(SUBMIT_KEYS)
         .show_shortcut()
         .disabled(locked || empty)
+        .busy(opened.posting)
         .build(look.paint())
         // It stands where the box was pressed that the field came for.
         .on_press(keys::meant(|app: &mut App, _: &mut Tx| {

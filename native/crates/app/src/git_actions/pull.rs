@@ -326,7 +326,8 @@ pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
     let load = Button::new("Load new commits")
         .variant(Variant::Secondary)
         .size(Size::Xs)
-        .disabled(page.reading || page.merging)
+        .disabled(page.merging)
+        .busy(page.reading)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -495,7 +496,8 @@ fn merge(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let merge = Button::new(words)
         .variant(Variant::Default)
         .size(Size::Xs)
-        .disabled(page.merging || page.reading || main.pull_branch_running().is_some())
+        .disabled(page.reading || main.pull_branch_running().is_some())
+        .busy(page.merging && !enabling)
         .build(look.paint())
         .on_press(merge_press())
         .key("pull-merge")
