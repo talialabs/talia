@@ -7,7 +7,7 @@ use talia_native_client::Action;
 use talia_native_client::writing::matching_languages;
 
 use crate::attached_words::told;
-use crate::panes::both;
+use crate::panes::{both, press};
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -304,14 +304,12 @@ fn the_list_of_languages_opens_with_an_arrow_and_tab_goes_on_from_its_button() {
 fn two_with_code() -> (Runtime<App>, [PaneId; 2]) {
     let mut runtime = scene("beside-streaming");
     let (left, right) = both(&runtime);
-    let main = runtime.state.main_mut().expect("the main screen");
     for pane in [left, right] {
-        main.in_pane(pane, |main| {
-            main.set_draft_words("```c\nx\n```");
-            main.draft.set_caret("```c\nx".len());
-        });
+        press(&mut runtime, pane, "message");
+        type_in(&mut runtime, "```c");
+        key(&mut runtime, Key::Enter, false);
+        type_in(&mut runtime, "x");
     }
-    settle(&mut runtime);
     (runtime, [left, right])
 }
 
@@ -331,11 +329,12 @@ fn the_languages_of_two_panes_are_those_of_their_own_messages() {
         let list = list.expect("the pane");
         runtime.click(&format!("{list}-trigger"));
         settle(&mut runtime);
-        let find = |runtime: &Runtime<App>, part: &str| {
-            let (x, y, wide, high) = runtime.find(&format!("{list}{part}")).expect("shown");
-            [x, y, wide, high]
-        };
-        let (button, panel) = (find(&runtime, "-trigger"), find(&runtime, "-content"));
+        let [button, panel] = ["-trigger", "-content"].map(|part| {
+            let key = format!("{list}{part}");
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.key.as_deref() == Some(&*key) && !one.exiting);
+            found.unwrap_or_else(|| panic!("no {key}")).rect
+        });
         assert!((button[0] - panel[0]).abs() < 2.0, "{button:?} {panel:?}");
         type_in(&mut runtime, "rs");
         key(&mut runtime, Key::Enter, false);
