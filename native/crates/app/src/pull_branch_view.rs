@@ -46,6 +46,7 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 .variant(Variant::Secondary)
                 .size(Size::Xs)
                 .disabled(busy)
+                .busy(running == Some("update-branch"))
                 .build(look.paint())
                 .on_press(keys::confirms(
                     move |main| {
@@ -307,6 +308,7 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
         .size(Size::Xs)
         .icon(&icons::PLAY)
         .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
+        .busy(running == Some(ACTION))
         .build(look.paint())
         .on_press(keys::confirms(
             |main: &Main| main.pull_action_asked(ACTION),
@@ -432,6 +434,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
                 .variant(Variant::Ghost)
                 .size(Size::Xs)
                 .disabled(busy || sent)
+                .busy(running == Some(action))
                 .build(look.paint())
                 .on_press(keys::confirms(
                     move |main: &Main| main.pull_action_asked(action),

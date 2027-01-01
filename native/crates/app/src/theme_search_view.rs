@@ -55,6 +55,7 @@ fn result(look: &Look, search: &Search, extension: &Extension, installed: bool) 
     let chosen = extension.clone();
     let install = button(words, Variant::Secondary)
         .disabled(search.installing.is_some())
+        .busy(installing)
         .build(look.paint())
         .on_press(move |app: &mut App| app.install_theme_extension(&chosen, false))
         .key(format!("theme-install-{id}"))

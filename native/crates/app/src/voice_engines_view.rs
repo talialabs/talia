@@ -219,7 +219,7 @@ pub fn test_button(look: &Look, main: &Main, model: &Model) -> Option<El> {
         Button::new("Test model".to_owned())
             .variant(Variant::Outline)
             .size(Size::Xs)
-            .disabled(running)
+            .busy(running)
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 app.only_this_records();

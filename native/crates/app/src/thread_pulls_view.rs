@@ -734,7 +734,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .on_key_preview(key);
     let link = Button::new(if pending { "Linking..." } else { "Link" })
         .variant(Variant::Default)
-        .disabled(pending || found.is_none())
+        .disabled(found.is_none())
+        .busy(pending)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::submit_link))
         .key("link-pull-submit");

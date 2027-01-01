@@ -108,6 +108,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - At work (`loading`) a button keeps its size, its place and the keyboard: what turns takes the place
   of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
   ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
+- `busy` is the same for one whose words say what goes on ("Saving…"): dimmed, read aloud as busy, and
+  nothing turns. Both win over `disabled`, which takes the keyboard away and so is never for what the
+  button's own press began; a source rule (`busy_buttons.rs`) looks for that.
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
 - `Link` is the web app's `InlineButton`: no room, no ground, a line under the words while the pointer
   is there, all at once. It takes the font of the words around it. `ink` and `icon_color` are for a sign
