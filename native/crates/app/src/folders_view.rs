@@ -24,7 +24,7 @@ use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::project_setup_view::icon as project_icon;
 use crate::sidebar::{self, ThreadDrag};
-use crate::{glance_view, icons, short_list};
+use crate::{glance_view, icons, short_list, title_light};
 
 /// A folder's heading with the room above it.
 pub(crate) const HEADING: f32 = 40.0;
@@ -446,7 +446,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
             Some(field) => field,
             None if lit => sidebar::retitled(look, thread, font).grow(1.0),
             None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
-                .key(sidebar::TITLED)
+                .key(title_light::TITLED)
                 .group_color(look.title)
                 .truncate()
                 .grow(1.0)

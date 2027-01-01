@@ -557,14 +557,30 @@ fn the_pencil_of_a_draft_does_not_double_the_title() {
             full_list(&mut runtime, &[]);
         }
         settle(&mut runtime);
+        let list = list_rect(&runtime);
+        let in_sight = lines(&runtime).into_iter().filter(|(row, y)| {
+            let main = runtime.state.main().expect("the main screen");
+            (list[1]..list[1] + list[3] - 80.0).contains(y)
+                && main.view.shell.threads.iter().any(|one| one.id == *row)
+        });
+        let rows: Vec<_> = in_sight.map(|(row, _)| row).take(2).collect();
+        let [left, other] = &rows[..] else {
+            panic!("{name}: two threads in sight, not {rows:?}");
+        };
+        let open = |runtime: &mut Runtime<App>, thread: &str| {
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("the main screen");
+                main.open_thread(thread);
+            });
+        };
+        open(&mut runtime, left);
+        settle(&mut runtime);
         crate::machines::write(&mut runtime, "ab");
         settle(&mut runtime);
         let main = runtime.state.main().expect("the main screen");
-        let left = main.thread_id().expect("a thread").to_owned();
         let threads = &main.view.shell.threads;
-        let title = threads.iter().find(|row| row.id == left);
+        let title = threads.iter().find(|row| row.id == *left);
         let title = title.expect("its row").title.clone();
-        let list = list_rect(&runtime);
         let drawn = |runtime: &Runtime<App>| {
             let all = runtime.elements().into_iter();
             let here = all.filter(|one| one.rect[0] < list[0] + list[2]);
@@ -579,15 +595,7 @@ fn the_pencil_of_a_draft_does_not_double_the_title() {
         let stood = drawn(&runtime);
         assert!(stood > 0, "{name}: {title} is in the list");
         let had = pencils(&runtime);
-        let other = lines(&runtime).into_iter().map(|(row, _)| row).find(|row| {
-            let main = runtime.state.main().expect("the main screen");
-            *row != left && main.view.shell.threads.iter().any(|one| one.id == *row)
-        });
-        let other = other.expect("another thread");
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("the main screen");
-            main.open_thread(&other);
-        });
+        open(&mut runtime, other);
         for frame in 0..20 {
             frames(&mut runtime, 1);
             assert_eq!(drawn(&runtime), stood, "{name}, frame {frame}");

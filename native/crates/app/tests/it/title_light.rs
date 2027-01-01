@@ -28,7 +28,7 @@ fn retitles(runtime: &mut Runtime<App>, on: bool) {
 fn titles(runtime: &Runtime<App>) -> Vec<ElementInfo> {
     let mut all = runtime.elements();
     all.retain(|one| {
-        one.path.contains("t29/card") && one.path.contains("/light/") && one.text.is_some()
+        one.path.contains("t29/card") && one.path.contains("/titled/") && one.text.is_some()
     });
     all
 }
@@ -89,6 +89,45 @@ fn a_light_runs_over_a_title_that_is_written_anew_and_its_words_stay() {
         }
         retitles(&mut runtime, false);
         assert_eq!(light(&runtime), None, "{what}");
+    }
+}
+
+/// The plain title is there in the first frame, whole and alone, also where other words have come.
+#[test]
+fn what_is_written_takes_the_place_of_the_light_in_one_frame() {
+    for short_list in [false, true] {
+        let (mut runtime, _folder) = if short_list {
+            let (runtime, folder) = short("several");
+            (runtime, Some(folder))
+        } else {
+            (scene("several"), None)
+        };
+        full_list(&mut runtime, &[]);
+        let shown = |runtime: &Runtime<App>| {
+            let mut all = runtime.elements();
+            all.retain(|one| one.path.contains("t29/card") && one.path.contains("/titled"));
+            all.retain(|one| one.text.is_some());
+            let all = all.into_iter();
+            all.map(|one| (one.text.unwrap_or_default(), one.opacity))
+                .collect::<Vec<_>>()
+        };
+        // The short list has it a second time, for the pointer.
+        let before = shown(&runtime);
+        for name in ["Tide table 29", "Ebb and flood"] {
+            retitles(&mut runtime, true);
+            assert!(shown(&runtime).len() > before.len(), "{short_list}");
+            told(&mut runtime, |shell| {
+                let row = { shell.threads.iter_mut() }.find(|row| row.id == "t29");
+                let row = Arc::make_mut(row.expect("the thread"));
+                name.clone_into(&mut row.title);
+                row.retitling = false;
+                row.retitling_since = None;
+            });
+            runtime.frame(1.0 / 60.0);
+            let plain = before.iter().map(|(_, seen)| (name.to_owned(), *seen));
+            let plain: Vec<_> = plain.collect();
+            assert_eq!(shown(&runtime), plain, "short list: {short_list}");
+        }
     }
 }
 
