@@ -328,7 +328,7 @@ fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
         [
             cell(name.to_owned(), look.text).role("img").label(said),
             cell(format!("+{more}"), look.done).pl(16.0).a11y_hidden(),
-            cell(format!("−{less}"), look.failed).pl(16.0).a11y_hidden(),
+            cell(format!("-{less}"), look.failed).pl(16.0).a11y_hidden(),
         ]
     };
     for (name, lines) in known.rows() {

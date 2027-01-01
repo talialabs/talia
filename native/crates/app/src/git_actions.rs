@@ -994,7 +994,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             .child(include)
             .child(named)
             .children(count("+", file.insertions, look.muted))
-            .children(count("−", file.deletions, look.muted))
+            .children(count("-", file.deletions, look.muted))
     });
     col()
         .key("commit-files")
