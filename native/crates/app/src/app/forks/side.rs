@@ -543,7 +543,7 @@ impl Main {
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
             queue: self.takes_none_yet(thread),
-            follows: self.follows(thread),
+            follows: self.goes_into_turn(thread),
             pictures: self.field.take(thread),
             files: self.take_files(thread),
             model,

@@ -718,7 +718,7 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let queue = self.queue();
+        let queue = self.waiting_queue();
         let runs: Vec<&str> = queue.iter().map(|one| one.run.as_str()).collect();
         let at = runs.iter().position(|one| *one == run);
         let Some(before) = at.and_then(|at| queue::moved(&runs, at, down)) else {
@@ -769,7 +769,7 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let queue = self.queue();
+        let queue = self.waiting_queue();
         let runs: Vec<&str> = queue.iter().map(|one| one.run.as_str()).collect();
         let at = runs.iter().position(|one| *one == run);
         let Some(before) = at.and_then(|at| queue::dropped(&runs, at, to)) else {

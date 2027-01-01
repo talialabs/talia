@@ -327,7 +327,7 @@ impl Main {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
         };
-        let follows = self.follows(thread);
+        let follows = self.goes_into_turn(thread);
         let queue = if self.takes_none_yet(thread) {
             true
         } else if held.idle {
@@ -489,7 +489,7 @@ impl Main {
         let free = !self.ways.dismissed.contains(&value.0)
             && !self.fresh_armed()
             && !self.dictation_under_way()
-            && self.queue().is_empty()
+            && self.waiting_queue().is_empty()
             && self.draft.text.is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()

@@ -1877,7 +1877,6 @@ impl Next {
             list: 1,
             begins,
             held: false,
-            joins: None,
         }
     }
 }
@@ -1984,7 +1983,6 @@ fn what_is_missing_later_does_not_begin_the_wait_anew() {
 fn a_message_that_is_held_is_not_waited_for() {
     let works = next_in_queue(&Next {
         held: true,
-        joins: None,
         ..Next::begins(40)
     });
     assert_eq!(works.iter().position(|works| !works), Some(1), "{works:?}");

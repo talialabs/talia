@@ -29,7 +29,7 @@ fn is_narrow(main: &Main) -> bool {
 }
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
-    let listed = main.queue();
+    let listed = main.waiting_queue();
     let open = main.thread_id()?;
     let sending: Vec<(&str, &str, usize)> = main.sent_queued(open).collect();
     let count = listed.len() + sending.len();

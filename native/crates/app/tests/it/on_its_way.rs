@@ -11,6 +11,7 @@ use talia_native::viewer_scenes::serve;
 use talia_native_client::alerts::Facts;
 use talia_native_client::connection;
 use talia_native_client::devices::component;
+use talia_native_client::forks::Origins;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::thread::{
     Item, Joins, Kind, Queued, RunStatus, RunTimes, Status, Steer, ThreadView,
@@ -1077,7 +1078,10 @@ fn a_second_message_waits_for_the_end_where_the_agent_takes_none() {
         let row = main_of(&runtime).view.shell.thread("t1").expect("its row");
         let instance = row.selection.instance_id.clone();
         server_says(&mut runtime, |view| {
-            Arc::make_mut(&mut view.origins).takes_none = Some(instance);
+            view.origins = Arc::new(Origins {
+                takes_none: Some(instance),
+                ..Origins::default()
+            });
         });
         let first = send(&mut runtime, "One");
         assert!(!first.queue && !first.follows);

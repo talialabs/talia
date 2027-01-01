@@ -619,7 +619,7 @@ impl Main {
 
     /// Whether a message that is sent now goes into the turn that is about to begin in `thread`,
     /// unless it waits for the end of that.
-    pub(super) fn follows(&self, thread: &str) -> bool {
+    pub(super) fn goes_into_turn(&self, thread: &str) -> bool {
         self.turn_begins(thread) && !self.takes_none_yet(thread)
     }
 

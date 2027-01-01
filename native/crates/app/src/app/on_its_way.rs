@@ -267,7 +267,7 @@ impl Main {
 
     /// What waits in the open thread's queue, without what goes into the turn by itself and stands
     /// in the conversation already.
-    pub(crate) fn queue(&self) -> Vec<&Queued> {
+    pub(crate) fn waiting_queue(&self) -> Vec<&Queued> {
         let queued = { self.thread() }.map_or(&[][..], |thread| &thread.queued);
         { queued.iter() }
             .filter(|one| !self.is_joining(&one.message))

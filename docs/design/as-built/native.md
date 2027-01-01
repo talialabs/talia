@@ -472,7 +472,7 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   (`steerWhenReadyRunId`). A T3 Code server from before 2026-11-11 refuses it, and the words come back.
 - While the server keeps an early steer in the queue, the app that sent it keeps it in the conversation
   (`Queued::joins`, `Joining` in `app/on_its_way.rs`), else it would jump to the queue and back. Whatever
-  shows or changes the queue asks `Main::queue`, which leaves it out. It goes to the queue once it is
+  shows or changes the queue asks `Main::waiting_queue`, which leaves it out. It goes to the queue once it is
   held, once that turn is over, and when the agent was at the turn for 1.5 s and did not take it. Another
   device, and this app after a restart, shows it in the queue, as the web app does.
 - Copilot takes no message into a turn, and its turn cannot be begun again with one. The server would
