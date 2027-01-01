@@ -1441,9 +1441,11 @@ impl ThreadFold {
     }
 
     fn note(&mut self, records: Vec<agent::Record>) {
-        let records = records.into_iter();
-        self.subagents
-            .extend(records.map(|record| (record.id.clone(), Arc::new(record))));
+        let records = records.into_iter().map(|mut record| {
+            own_words::rename_in_record(&mut record);
+            (record.id.clone(), Arc::new(record))
+        });
+        self.subagents.extend(records);
     }
 
     /// Puts into each approval and question where its request stands, and into each subagent's

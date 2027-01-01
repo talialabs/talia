@@ -5,6 +5,9 @@
 # the server fills in, `…` at an end is other words that may stand there. A source rule
 # (`crates/talia-source-rules/tests/it/own_words.rs`) fails when a sentence here is not in the
 # source any more, and when one of the source is neither here nor among those that stay.
+#
+# The first one that fits is taken, so a longer form stands before the shorter one it begins with.
+# What is filled in at an end never says "T3 Code": then more stands there than this sentence.
 
 # talia-acp-registry
 ACP Registry is disabled in T3 Code settings.
@@ -123,12 +126,18 @@ Threads without a project are off because the T3 home {base_dir} is inside the G
 
 # talia-providers
 Claude is disabled in T3 Code settings.
+Grok Build is disabled in T3 Code settings.
 
 # talia-pull-requests
 `gt auth status` failed. Run it on the T3 Code server to see what gt reports.
 Forgejo marks this pull request as a draft with a prefix T3 Code does not recognize. Edit the pull request title to remove the server's WIP prefix.
 Authenticate your Forgejo or Gitea server with `fj --host <server-url> auth add-token` on the T3 Code server. If fj is missing or unconfigured for that server, use `gt auth login`. A configured fj account must be repaired with fj.
 GitCafe cannot update-branch from T3 Code.
+…T3 Code used {used} for {host}. If another account can see it, pick that account in {SETTINGS}. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used the token saved in Settings for {host}{as_account}. If another account can see it, replace the token in {SETTINGS}. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used the server's environment token for {host}{as_account}, which outranks the account picked in {SETTINGS}. If another account can see it, change or unset that token. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…T3 Code used its T3 Code for GitHub sign-in for {host}{as_account}, which reaches only repositories where the app is installed. Change how T3 Code signs in under {SETTINGS}. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
+…Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.
 …T3 Code used {used} for {host}. If another account can see it, pick that account in {SETTINGS}.
 …T3 Code used the token saved in Settings for {host}{as_account}. If another account can see it, replace the token in {SETTINGS}.
 …T3 Code used the server's environment token for {host}{as_account}, which outranks the account picked in {SETTINGS}. If another account can see it, change or unset that token.

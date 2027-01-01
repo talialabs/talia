@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+use crate::thread::agent::Record;
 use crate::wire::TurnItem;
 
 const THEIRS: &str = "T3 Code";
@@ -69,18 +70,29 @@ fn holes<'a>(text: &'a str, parts: &[&str]) -> Option<Vec<&'a str>> {
         text = after;
     }
     holes.push(text.strip_suffix(last)?);
-    Some(holes)
+    // What is open at an end could take a whole other sentence with it, which would then keep the
+    // other name beside this one: better the whole text as it came.
+    let open = |words: &str| !words.contains(char::is_alphanumeric);
+    let more = |hole: Option<&&str>| hole.is_some_and(|hole| hole.contains(THEIRS));
+    let mixed = open(first) && more(holes.first()) || open(last) && more(holes.last());
+    (!mixed).then_some(holes)
 }
 
 /// The sentence's own words with this app's name.
 fn ours(words: &str) -> String {
     /// The app on GitHub is called so whoever signs in with it.
     const ON_GITHUB: &str = "T3 Code for GitHub";
+    const ON_A_MAC: &str = "allow talia (or T3 Code) under";
     let words: Vec<String> = words
         .split(ON_GITHUB)
         .map(|words| {
             words
-                .replace(THEIRS, OURS)
+                // A Mac lists the app there that started the server, and the words do not say which.
+                .replace("allow T3 Code under", ON_A_MAC)
+                .split(ON_A_MAC)
+                .map(|words| words.replace(THEIRS, OURS))
+                .collect::<Vec<_>>()
+                .join(ON_A_MAC)
                 .replace("T3 server", "talia server")
                 .replace("T3 home", "talia home")
                 // talia's server does not read the variable.
@@ -168,6 +180,16 @@ pub(crate) fn rename_in_item(item: &mut TurnItem) {
     rename_in(&mut item.failure);
     if let Value::String(detail) = &mut item.detail {
         rename(detail);
+    }
+}
+
+/// The same for what the server records about a subagent beside its item: as there, the result of
+/// one that ended well is what the agent wrote.
+pub(crate) fn rename_in_record(record: &mut Record) {
+    if let Some(result) = &mut record.result
+        && record.status != "completed"
+    {
+        rename(result);
     }
 }
 

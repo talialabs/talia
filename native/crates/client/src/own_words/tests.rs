@@ -20,7 +20,7 @@ fn every_sentence_of_the_table_names_talia() {
             let text = filled(line, with);
             let shown = said(&text);
             assert!(shown.contains("talia"), "{line}");
-            let rest = shown.replace("T3 Code for GitHub", "");
+            let rest = { shown.replace("T3 Code for GitHub", "") }.replace(" (or T3 Code)", "");
             assert!(!rest.contains("T3"), "{shown}");
             assert_eq!(said(&shown), shown, "a second time changes nothing");
         }
@@ -30,11 +30,58 @@ fn every_sentence_of_the_table_names_talia() {
 #[test]
 fn what_the_server_filled_in_stays() {
     for line in lines().filter(|line| parts(line).len() > 1) {
-        let theirs = filled(line, "«T3 Code»");
+        // What is open at an end may not say it, as the next test has it.
+        let parts = parts(line);
+        let (last, rest) = parts.split_last().expect("words");
+        let mut theirs = String::new();
+        let mut inside = 0;
+        for (at, words) in rest.iter().enumerate() {
+            let is_open = |words: &str| !words.contains(char::is_alphanumeric);
+            let ends = at == 0 && is_open(words) || at + 1 == rest.len() && is_open(last);
+            inside += usize::from(!ends);
+            theirs.push_str(words);
+            theirs.push_str(if ends { "Lantern" } else { "«T3 Code»" });
+        }
+        theirs.push_str(last);
         let shown = said(&theirs);
-        let holes = parts(line).len() - 1;
-        assert_eq!(shown.matches("«T3 Code»").count(), holes, "{shown}");
+        assert_eq!(shown.matches("«T3 Code»").count(), inside, "{shown}");
         assert!(shown.contains("talia"), "{shown}");
+    }
+}
+
+#[test]
+fn two_sentences_in_one_text_never_have_two_names() {
+    let first = "Saved, but T3 Code couldn't sign out of the old address: ";
+    for text in [
+        format!("{first}T3 Code did not answer."),
+        "T3 Code did not answer. T3 Code text generation cannot request user input.".to_owned(),
+    ] {
+        assert_eq!(said(&text), text);
+    }
+    assert_eq!(
+        said(&format!("{first}no answer.")),
+        "Saved, but talia couldn't sign out of the old address: no answer."
+    );
+}
+
+/// Every text that the server makes of what GitHub does not find; its own test holds them the same.
+#[test]
+fn what_github_does_not_find_says_talia_throughout() {
+    let all: Vec<String> =
+        serde_json::from_str(include_str!("not_found.json")).expect("a list of texts");
+    assert_eq!(all.len(), 20);
+    for theirs in all {
+        let own = |text: &str| {
+            text.replace("T3 Code for GitHub", "the app")
+                .replace("T3 Code", "talia")
+        };
+        let shown = said(&theirs);
+        assert_eq!(
+            shown.replace("T3 Code for GitHub", "the app"),
+            own(&theirs),
+            "{theirs}"
+        );
+        assert!(shown.contains("Until then talia's own features"), "{shown}");
     }
 }
 
@@ -56,7 +103,7 @@ fn some_sentences_in_full() {
              Code under System Settings > Privacy & Security > Files and Folders, or move the \
              project out of Desktop, Documents, or Downloads, then retry the turn.",
             "The turn failed. It was denied access to a file or folder (EPERM). On macOS, allow \
-             talia under System Settings > Privacy & Security > Files and Folders, or move the \
+             talia (or T3 Code) under System Settings > Privacy & Security > Files and Folders, or move the \
              project out of Desktop, Documents, or Downloads, then retry the turn.",
         ),
         (
@@ -187,4 +234,15 @@ fn a_moves_last_error_says_talia() {
     let none: crate::handoff::Handoff =
         serde_json::from_value(json!({"lastError": null})).expect("a move");
     assert_eq!(none.last_error, None);
+}
+
+#[test]
+fn what_an_installer_came_to_says_talia() {
+    let theirs = "The Codex installer finished, but T3 Code cannot find the CLI.";
+    let ours = Some("The Codex installer finished, but talia cannot find the CLI.");
+    let state = json!({"phase": "failed", "message": theirs});
+    let script = crate::updates::install::Install::read(&state).expect("a state");
+    assert_eq!(script.message.as_deref(), ours);
+    let codex = crate::codex_setup::Install::read(&state);
+    assert_eq!(codex.message.as_deref(), ours);
 }

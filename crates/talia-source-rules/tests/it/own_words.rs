@@ -102,11 +102,6 @@ const STAY: &[(&str, &str, &str)] = &[
     ),
     (
         "talia-pull-requests/src/github/errors.rs",
-        "Until then T3 Code's own",
-        TOOL,
-    ),
-    (
-        "talia-pull-requests/src/github/errors.rs",
         "Could not refresh the T3 Code for GitHub",
         NAME,
     ),
@@ -176,10 +171,18 @@ fn texts(code: &str) -> Vec<String> {
     found
 }
 
+/// What the server says where a credential does not reach: the sentence of each
+/// stands in the table with this one behind it too.
+const STAKES: &str = " Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.";
+
+/// Sentences that stand in data.
+const DATA: &str = include_str!("../../../talia-providers/data/disabled.json");
+
 fn table() -> impl Iterator<Item = &'static str> {
     let lines = TABLE.lines();
     let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
-    lines.map(|line| line.trim_matches('…'))
+    let lines = lines.map(|line| line.trim_matches('…'));
+    lines.map(|line| line.strip_suffix(STAKES).unwrap_or(line))
 }
 
 #[test]
@@ -190,7 +193,11 @@ fn a_sentence_that_names_the_running_program_is_known_to_the_app() {
     let mut stood = HashSet::new();
     let mut stayed = HashSet::new();
     let mut unknown = Vec::new();
-    for (name, text) in &files {
+    let data = (
+        "talia-providers/data/disabled.json".to_owned(),
+        DATA.to_owned(),
+    );
+    for (name, text) in files.iter().chain([&data]) {
         let other = OF_THE_OTHER.iter().any(|of| name.starts_with(of));
         if other || !text.contains("T3 Code") {
             continue;

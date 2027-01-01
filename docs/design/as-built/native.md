@@ -7956,5 +7956,9 @@ a tool's output. So copying, finding in the thread, reading aloud and notices ha
 shown. `thread/limit.rs` compares an item's error with its session's and gets both as they came. The file of
 a thread that an agent reads has the wire's words.
 
+A text that holds more than one sentence is changed whole or not at all: longer forms stand first in the
+table, and what is open at an end of a sentence may not say "T3 Code". The Mac's "Files and Folders" lists the
+app that started the server, which the words do not say, so that sentence names both.
+
 A new sentence with "T3 Code" in a crate fails the source rule `own_words` until it is in the table or
 among those that stay, with a reason.
