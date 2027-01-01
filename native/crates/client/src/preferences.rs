@@ -2247,7 +2247,7 @@ mod tests {
             }
             // The redesigned web app says 150 ms. T3 Code as it is released has none, and so has this app.
             if one.key == crate::appearance::PANEL_ANIMATION {
-                assert_eq!(read(held, one.key), Some(json!(150)));
+                assert_eq!(read(held, one.key), Some(&json!(150)));
                 assert_eq!(one.default.json(), json!(0));
                 continue;
             }
