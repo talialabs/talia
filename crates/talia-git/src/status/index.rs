@@ -11,6 +11,7 @@ use std::sync::{Mutex, PoisonError};
 use crate::core::Exec;
 use crate::driver::GitDriver;
 use crate::process::Env;
+use crate::worktrees::{Swapping, swapping};
 
 const CAPACITY: usize = 2_048;
 
@@ -112,7 +113,12 @@ fn copy_index(index: &Path, path: PathBuf) -> io::Result<Scratch> {
 }
 
 /// Moves `copy` over `index` under git's own lock, unless the index moved on.
-fn swap_in(copy: &Path, index: &Path, original: Stamp) -> io::Result<Option<Stamp>> {
+fn swap_in(
+    copy: &Path,
+    index: &Path,
+    original: Stamp,
+    _swapping: &Swapping,
+) -> io::Result<Option<Stamp>> {
     let lock = lock_path(index);
     std::fs::File::create_new(&lock)?;
     let swapped = (|| {
@@ -207,7 +213,7 @@ impl GitDriver {
             state.record(index, original, second);
             return Ok(());
         }
-        if let Some(swapped) = swap_in(copy, index, original)? {
+        if let Some(swapped) = swap_in(copy, index, original, &swapping().await)? {
             state.record(index, swapped, second);
         }
         Ok(())

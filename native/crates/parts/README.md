@@ -36,7 +36,13 @@ each value stands the file and the line it is from. The colours are the app's (`
   and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
-- A menu floats. It never pushes what is under it.
+- A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
+  gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
+  or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or
+  the window is left. The list
+  takes no press of the pointer right after it (`shift_guard::Guard::foot`). Two at the foot of the thread list do
+  not follow this yet and still move it: the news of an update (`updates_view::sidebar`) and a machine that is
+  lost (`environments::lost`).
 - What approves, sends, stops or deletes takes no press while it moves, and never comes under the
   pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
 - A row that would cross the others fades out where it was and in where it lands.
@@ -45,6 +51,18 @@ each value stands the file and the line it is from. The colours are the app's (`
   covered or hidden draws nothing.
 - What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
   row, the list or the window it is in.
+
+## What comes with the pointer
+
+- It never lies over words. It has a place of its own that is free without the pointer (the cross of
+  a limit's warning), or it takes the place of something small that is then gone (`list::over` in the
+  place of `list::under`: a thread's age, a count), or the line is drawn a second time with the
+  buttons in it, so that a long name ends before them (`list::either`).
+- What is `under` needs to hear of the pointer from the row. An element with a `hover_fill` hears for
+  itself only: in a row with a button beside it, its ground is a `group_fill`.
+- Over a picture or a page it may lie: there is no place beside it.
+- `crates/app/tests/it/over_words.rs` brings up everything of this sort in every scene and is red
+  when its box meets one of words. What takes a place or lies over a picture is named there.
 
 ## Buttons
 
@@ -62,7 +80,7 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings, of the sidebar and its lists, and of the thread and its cards are done,
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, of the composer, of pull requests and of the side panels are done,
   `scripts/by-hand --sum` says how many by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
@@ -88,7 +106,14 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   that change into another one or pulse; "Undo" at the sidebar's foot, whose word gives way to its icon;
   the project filter, which shows the projects' own icons; the heads of code blocks and
   the players, which are drawn where only some colours are at hand and not the whole `Paint`; the
-  lines that fold work open; what stands on a picture; the grip and the marks beside a thread.
+  lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
+  the round button that sends, which each style draws its own way, and "Resume thread" in its place;
+  "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
+  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected; what lies
+  on a dark ground over a picture or a page; switches of words (`Aa`, `.*`, the drawing tools), which
+  are a choice; the reviewers' button of a pull request, whose words wrap.
+- A `help` that is set after `build` is read aloud too, but not where it begins with the name or is a
+  part of it. Give the button its own (`.help()` before `build`) where that must be said.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## Badges and keys
@@ -156,16 +181,26 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
   first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
   that its reason is heard, and does nothing.
 - In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
-  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
-  where that stands: in a pane, on the thread's card, over the window.
+  that closes its menu: after a choice, by the keys or by the pointer, the keyboard is back on the button, and not
+  on what stands next to the row that went. `Opener` says where that stands: in a pane, on the thread's card, over the window.
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
+- A list that does not float but lies in a card, as the Git actions, is `inside`: the same rows and keys
+  without the panel. `note` is a line that only says something, as while the rows are on their way.
+  `leads` puts an arrow at the end of a row whose list takes this one's place. A row may stand in a
+  `row()` with something beside it, as a link: the keys go to both.
+- Rows may come, go and change while the menu is open, and the keyboard stays on its row. Rune holds it
+  by the path of what has it: never put a box round a row for what the row is just now. Where that row
+  goes, the keyboard rests in the menu on no row, so that a Return on its way presses nothing, and the
+  arrows begin anew. Give a row the same key for as long as it does the same.
+- A row that opens a dialog uses `and_back` too: the dialog takes the keyboard from the button and gives it
+  back there.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
-  a list, and a row that opens a second menu, have no part yet.
+  a list, and a second menu beside the first, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
   `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.

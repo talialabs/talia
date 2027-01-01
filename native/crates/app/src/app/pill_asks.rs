@@ -1,7 +1,7 @@
 //! What waits for an answer in the pill: the approvals and questions of the open thread and of
-//! those under it. One is shown at a time, their order does not change, and the shown one stays
-//! until it is answered or the arrows go to another. After an answer the pill says so for a moment
-//! before the next one comes.
+//! those under it, and what the user has to do for what runs ([`super::to_do`]). One is shown at a
+//! time, their order does not change, and the shown one stays until it is answered or the arrows go
+//! to another. After an answer the pill says so for a moment before the next one comes.
 
 use std::sync::Arc;
 
@@ -21,8 +21,8 @@ const SAID_FOR: Millis = 1_200;
 pub struct State {
     /// The request that is shown.
     shown: Option<String>,
-    /// The person went to it.
-    by_hand: bool,
+    /// The person went to it, past these requests, which waited then.
+    by_hand: Option<Vec<String>>,
     /// What was just answered.
     said: Option<Said>,
 }
@@ -35,7 +35,7 @@ struct Said {
 /// One request that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Waits {
-    /// [`About::Approval`], [`About::Asked`] or [`About::Card`].
+    /// [`About::Approval`], [`About::Asked`], [`About::Card`] or [`About::ForUser`].
     pub about: About,
     /// For a card, its item.
     pub request: String,
@@ -54,7 +54,8 @@ pub struct Shown {
 }
 
 impl Main {
-    /// All that wait: what the thread itself asks, then what those under it ask, approvals first.
+    /// All that wait: what the thread itself asks, then what those under it ask, approvals first,
+    /// and last what is to be done, for which no agent stands still.
     fn pill_waits(&self) -> Vec<Waits> {
         if !self.has_pill() {
             return Vec::new();
@@ -91,6 +92,12 @@ impl Main {
             below
                 .map(|(thread, of)| one(About::Asked, &of.request, Some(thread), of.waiting.reply)),
         );
+        all.extend(self.to_do().into_iter().map(|(request, _)| Waits {
+            about: About::ForUser,
+            request,
+            child: None,
+            lost: false,
+        }));
         all
     }
 
@@ -173,6 +180,9 @@ impl Main {
             return Some(says(About::Answered, said.words.to_owned()));
         }
         let shown = self.pill_ask()?;
+        if shown.waits.about == About::ForUser {
+            return self.to_do_face();
+        }
         let child = self.pill_ask_of(&shown);
         let words = match (shown.waits.about, child) {
             (About::Approval, Some(child)) => format!("Approval from {}", child.title),
@@ -194,13 +204,16 @@ impl Main {
     }
 
     /// Looks at what waits now. The shown one stays, but a question that nobody has begun to
-    /// answer makes way for an approval.
+    /// answer makes way for an approval, and what is to be done for whatever an agent asks. Closed,
+    /// that makes way whatever is written there: the agent stands still, and nobody would see why.
+    /// Gone to by hand, it stays in front of what waited then, and not of what comes later.
+    /// Closed over one thing to do, the pill goes to one that is new.
     pub(super) fn settle_pill_ask(&mut self) {
         let all = self.pill_waits();
         let place = |request: &String| all.iter().position(|one| one.request == *request);
         let at = self.pill.asks.shown.as_ref().and_then(place);
         if let Some(gone) = self.pill.asks.shown.take_if(|_| at.is_none()) {
-            self.pill.asks.by_hand = false;
+            self.pill.asks.by_hand = None;
             if let Some(words) = self.answered_here(&gone) {
                 let until = self.time_noted() + SAID_FOR;
                 self.pill.asks.said = Some(Said { words, until });
@@ -210,8 +223,25 @@ impl Main {
             return;
         }
         let first = { all.iter() }.find(|one| !one.lost).or(all.first());
+        let closed = |one: &Waits| {
+            one.about == About::ForUser
+                && (self.is_shut(&one.request) || !self.pill_is_open(About::ForUser))
+        };
+        let by_hand = self.pill.asks.by_hand.as_ref();
+        let comes = |one: &&Waits| {
+            let passed = by_hand.is_some_and(|passed| passed.contains(&one.request));
+            one.about != About::ForUser && !one.lost && !passed
+        };
         let next = match at.and_then(|at| all.get(at)) {
-            Some(shown) if shown.about == About::Approval || self.pill.asks.by_hand => Some(shown),
+            Some(shown) if closed(shown) => match first {
+                Some(first) if first.about != About::ForUser => Some(first),
+                _ => Some(shown),
+            },
+            Some(shown) if shown.about == About::ForUser => match all.iter().find(comes) {
+                Some(one) if !self.has_begun(shown) => Some(one),
+                _ => Some(shown),
+            },
+            Some(shown) if shown.about == About::Approval || by_hand.is_some() => Some(shown),
             Some(shown) => match first {
                 Some(first) if first.about == About::Approval && !self.has_begun(shown) => {
                     Some(first)
@@ -220,10 +250,13 @@ impl Main {
             },
             None => first,
         };
-        let next = next.map(|one| one.request.clone());
+        let shut = |one: &&Waits| one.about == About::ForUser && self.is_shut(&one.request);
+        let new = next.filter(shut).and_then(|_| self.new_to_do());
+        let next = new.or_else(|| next.map(|one| one.request.clone()));
         if next != self.pill.asks.shown {
             let came = next.is_some();
             self.pill.answering = false;
+            self.pill.asks.by_hand = None;
             self.pill.asks.shown = next;
             if came {
                 self.pill_is_asked();
@@ -304,11 +337,14 @@ impl Main {
 
     /// Opens the pill at this request.
     pub(crate) fn show_ask(&mut self, request: &str) {
+        let waited = self.pill_waits().into_iter().map(|one| one.request);
         self.pill.asks = State {
             shown: Some(request.to_owned()),
-            by_hand: true,
+            by_hand: Some(waited.collect()),
             said: None,
         };
+        // Before it is looked at: from one that is closed the pill goes to one that is new.
+        self.unshut(request);
         self.settle_requests();
         self.open_ask();
     }

@@ -32,12 +32,10 @@ approval.rs
 archive_view.rs
   corner 2
 ask.rs
-  corner 16
+  corner 12
   choice 3
-attached_view.rs
-  corner 2
 attachments.rs
-  corner 7
+  corner 5
   colour 6
 background_view.rs
   corner 1
@@ -48,7 +46,7 @@ beside_view.rs
 branch_menu_view.rs
   corner 3
 browse_view.rs
-  corner 9
+  corner 8
   dialog 1
   choice 1
 browse_view/file.rs
@@ -57,13 +55,13 @@ browse_view/file.rs
 browse_view/head.rs
   corner 2
 browser_extras.rs
-  corner 2
+  corner 1
   colour 1
   dialog 2
 browser_extras_more.rs
-  corner 4
+  corner 1
 browser_float_view.rs
-  corner 4
+  corner 2
 browser_here_view.rs
   corner 1
 browser_import_view.rs
@@ -71,8 +69,8 @@ browser_import_view.rs
   colour 1
   dialog 1
 browser_mark_view.rs
-  corner 5
-  choice 2
+  corner 4
+  choice 1
 browser_record_paint.rs
   colour 1
 browser_settings_view.rs
@@ -83,7 +81,7 @@ browser_style_view.rs
   corner 3
   choice 1
 browser_view.rs
-  corner 12
+  corner 7
   colour 1
   dialog 1
 callouts.rs
@@ -97,7 +95,7 @@ code_blocks_view.rs
 comment_help_view.rs
   corner 3
 composer.rs
-  corner 4
+  corner 3
   choice 1
 connect_requests_view.rs
   corner 1
@@ -110,8 +108,6 @@ connect_setup_view.rs
 connect_view.rs
   corner 4
   dialog 2
-corner_view.rs
-  corner 1
 deliveries_view.rs
   badge 1
 details_card_view.rs
@@ -124,23 +120,20 @@ devices_fold_view.rs
   corner 2
   choice 1
 devices_tools_view.rs
-  corner 2
-  choice 3
+  corner 1
 devices_view.rs
   corner 14
 dictation_view.rs
-  corner 10
+  corner 9
 diff_base.rs
   corner 2
 diff_comments.rs
-  corner 3
+  corner 2
   dialog 1
 diff_panel.rs
-  corner 15
+  corner 7
   choice 1
 diff_stat.rs
-  corner 1
-diff_tree.rs
   corner 1
 draft_heading_view.rs
   corner 3
@@ -152,7 +145,7 @@ drag_view.rs
 draw.rs
   colour 2
 draw_view.rs
-  corner 5
+  corner 4
   colour 2
   choice 3
 environments.rs
@@ -171,8 +164,8 @@ failed.rs
 fault_reports_view.rs
   corner 2
 file_tools_view.rs
-  corner 5
-  choice 2
+  corner 3
+  choice 1
 file_tools_view/notebook.rs
   corner 1
 file_tools_view/sheets.rs
@@ -185,18 +178,18 @@ folders_view.rs
 forks_view/lineage.rs
   corner 6
 forks_view/side.rs
-  corner 3
+  corner 2
 forks_view/side/ask.rs
   corner 1
 forks_view/subagents.rs
   corner 4
 git_actions.rs
-  corner 9
+  corner 6
   badge 1
 git_actions/pull.rs
   corner 2
 git_actions/repositories.rs
-  corner 5
+  corner 2
 glance_card_view.rs
   corner 4
 glance_view.rs
@@ -217,7 +210,7 @@ handoff_view.rs
   dialog 1
   choice 2
 html_view.rs
-  corner 4
+  corner 2
   colour 2
   dialog 1
 issue_links_view.rs
@@ -296,9 +289,9 @@ notices_view.rs
 own_page_view.rs
   corner 1
 pages_view.rs
-  corner 3
-pages_view/panel.rs
   corner 2
+pages_view/panel.rs
+  corner 1
 pairing.rs
   corner 1
 palette_view.rs
@@ -312,7 +305,7 @@ pasted_view.rs
   colour 1
   dialog 1
 pdf_view.rs
-  corner 2
+  corner 1
   colour 3
 pill_view.rs
   corner 3
@@ -320,7 +313,7 @@ pill_view.rs
 pin_view.rs
   corner 1
 plan.rs
-  corner 6
+  corner 2
 player_view.rs
   corner 13
   colour 1
@@ -353,11 +346,11 @@ publish_view.rs
   dialog 1
   choice 2
 pull_artifacts_view.rs
-  corner 3
+  corner 2
 pull_checks_view.rs
   corner 2
 pull_code_view.rs
-  corner 6
+  corner 1
 pull_comment_view.rs
   corner 4
 pull_description_view.rs
@@ -365,40 +358,28 @@ pull_description_view.rs
 pull_edit_view.rs
   corner 2
 pull_guide_lines_view.rs
-  corner 4
+  corner 2
 pull_guide_view.rs
-  corner 10
+  corner 8
   badge 1
 pull_head_view.rs
-  corner 7
-pull_lines_view.rs
-  corner 1
+  corner 4
 pull_list_rest_view.rs
   corner 3
 pull_media_view.rs
   corner 1
-pull_review_view.rs
-  corner 2
 pull_stack_view.rs
-  corner 4
+  corner 3
   colour 1
   dialog 1
-  choice 2
 pull_talk_list_view.rs
   corner 3
-pull_talk_view.rs
-  corner 2
-  choice 2
-pull_timeline_view.rs
-  corner 1
 pulls_stack_view.rs
-  corner 7
+  corner 6
   dialog 1
 pulls_view.rs
   corner 5
 pullwork_view.rs
-  corner 1
-queue_view.rs
   corner 1
 quotes_view.rs
   corner 4
@@ -515,7 +496,7 @@ tabs_view.rs
 task_line_view.rs
   corner 1
 terminal_view.rs
-  corner 3
+  corner 2
 text_generators_view.rs
   corner 3
   colour 1
@@ -577,9 +558,6 @@ upkeep_view.rs
   corner 1
   colour 1
   dialog 1
-upkeep_view/diagnostics.rs
-  corner 1
-  choice 2
 usage_chart.rs
   corner 1
   colour 6

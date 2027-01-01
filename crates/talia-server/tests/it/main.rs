@@ -1,3 +1,4 @@
+mod at_home;
 mod boot;
 #[path = "../../../talia-import/tests/it/busy.rs"]
 mod busy;
@@ -5,6 +6,7 @@ mod client;
 mod clone_killed;
 mod commands;
 mod connect_hooks;
+mod connect_outage;
 mod connect_request;
 mod desktop;
 mod documents;

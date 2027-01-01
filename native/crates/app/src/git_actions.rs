@@ -7,27 +7,38 @@ pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Dialog, TextArea};
-use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
+use talia_native_client::commits::{BUSY, Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::menu::{self, Row};
 use talia_native_parts::values;
 
 use crate::app::commits::Success;
 use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::left::Left as _;
+use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
 
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
 
-/// Shows or puts away the list of editors.
-fn toggle_editors(app: &mut App) {
+/// The list of editors, and what opens it: beside the environment, or in a row of its own.
+const EDITORS: &str = "editors";
+const BY_MACHINE: &str = "environment-editors";
+const BY_ITSELF: &str = "open-in-editors";
+
+/// The list of Git actions, and what opens that of the thread's folder.
+const ACTIONS: &str = "git-menu";
+const OPTIONS: &str = "git-options";
+
+/// Shows or puts away the list of editors, for the button with the key `from`.
+fn toggle_editors(app: &mut App, from: &'static str) {
     if let Some(main) = app.main_mut() {
-        main.commits.editors_open = !main.commits.editors_open;
+        let commits = &mut main.commits;
+        commits.editors_open = commits.editors_open.is_none().then_some(from);
         // One list at a time, so that Escape closes the one that was opened last.
         main.close_git_menus();
     }
@@ -35,7 +46,7 @@ fn toggle_editors(app: &mut App) {
 
 fn close_editors(app: &mut App) {
     if let Some(main) = app.main_mut() {
-        main.commits.editors_open = false;
+        main.commits.editors_open = None;
     }
 }
 
@@ -54,10 +65,13 @@ fn end(look: &Look, key: &str, name: String, sign: &'static Icon) -> El {
 }
 
 /// What opens the list of editors at the end of a row.
-fn chooser(look: &Look, main: &Main, key: &str) -> El {
-    end(look, key, "Choose editor".to_owned(), &icons::CHEVRON_DOWN)
-        .opens_list(main.commits.editors_open, "editors", close_editors)
-        .on_press(toggle_editors)
+fn chooser(look: &Look, main: &Main, key: &'static str) -> El {
+    end(look, key, "Choose editor".to_owned(), &icons::CHEVRON_DOWN).opens_menu(
+        main.commits.editors_open.is_some(),
+        EDITORS,
+        move |app, _| toggle_editors(app, key),
+        close_editors,
+    )
 }
 
 /// The row of the environment. Where the thread has a folder, its name opens the list of editors, and at its
@@ -70,17 +84,17 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         .key("environment")
         .role("button")
         .focusable(true)
-        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.commits.editors_open = false;
-            }
-        })
+        .opens_menu(
+            main.commits.editors_open.is_some(),
+            EDITORS,
+            |app, _| toggle_editors(app, "environment"),
+            close_editors,
+        )
         .label(format!("Run on: {}", main.environment))
         .radius(8.0)
         .hover_fill(look.hover)
         .grow(1.0)
-        .min_w(0.0)
-        .on_press(toggle_editors);
+        .min_w(0.0);
     machine(look, main, name)
 }
 
@@ -99,7 +113,7 @@ pub fn machine(look: &Look, main: &Main, name: El) -> El {
         .items_center()
         .child(name)
         .children(open)
-        .child(chooser(look, main, "environment-editors"))
+        .child(chooser(look, main, BY_MACHINE))
 }
 
 fn open_preferred(app: &mut App) {
@@ -143,69 +157,72 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         .child(text(words).font(SMALL_MEDIUM).color(look.title).truncate());
     let name = match preferred {
         Some(_) => name.on_press(open_preferred),
-        None => name
-            .opens_list(main.commits.editors_open, "editors", close_editors)
-            .on_press(toggle_editors),
+        None => name.opens_menu(
+            main.commits.editors_open.is_some(),
+            EDITORS,
+            |app, _| toggle_editors(app, "open-in"),
+            close_editors,
+        ),
     };
     row()
         .key("open-in-row")
         .items_center()
         .child(name)
-        .child(chooser(look, main, "open-in-editors"))
+        .child(chooser(look, main, BY_ITSELF))
 }
 
 /// "Open in …" and all the editors, under the environment's row. Where they end their group, the
 /// card's line stands under them.
 pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
-    if !main.commits.editors_open {
-        return None;
-    }
-    let line = |key: String, words: String, chosen: bool, editor: Option<&'static str>| {
-        row()
+    let opener = Opener::card(main.commits.editors_open?);
+    let line = |key: String, row: Row, words: &str, editor: Option<&'static str>| {
+        row.icon(&icons::CODE)
+            .build(look.paint())
             .key(key)
-            .role("menuitem")
-            .focusable(true)
-            .label(words.clone())
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::CODE, 14.0).color(look.muted))
-            .child(text(words).font(TINY_MEDIUM).color(look.text).grow(1.0))
-            .children(chosen.then(|| {
-                let keys = if cfg!(target_os = "macos") {
-                    "⌘O"
-                } else {
-                    "Ctrl+O"
-                };
-                text(keys).font(TINY).color(look.faint)
-            }))
-            .on_press(move |app: &mut App| {
+            .label(words.to_owned())
+            .on_press(and_back(opener.clone(), move |app| {
                 if let Some(main) = app.main_mut() {
                     main.open_folder(editor);
                 }
-            })
+            }))
     };
     let preferred = main.folder_preferred();
+    let installed = main.folder_editors();
+    let unreachable = main.folder_unreachable();
+    let none = installed.is_empty() && unreachable.is_none();
+    // Words alone are nothing for the keyboard, so then they have it themselves.
+    let bare = installed.is_empty() && preferred.is_none();
+    let note = |key: &str, words: String| {
+        menu::note(look.paint(), words)
+            .key(key.to_owned())
+            .focusable(bare)
+    };
     let first = preferred.map(|(_, name)| {
         let words = if name == "Files" || name == "Finder" || name == "File Explorer" {
             "Open in editor".to_owned()
         } else {
             format!("Open in {name}")
         };
-        line("open-preferred".to_owned(), words, true, None)
+        let keys = if cfg!(target_os = "macos") {
+            "⌘O"
+        } else {
+            "Ctrl+O"
+        };
+        let row = Row::new(&words).keys(keys);
+        line("open-preferred".to_owned(), row, &words, None)
     });
-    let installed = main.folder_editors();
-    let unreachable = main.folder_unreachable();
-    let none = installed.is_empty() && unreachable.is_none();
-    let all = { installed.into_iter() }
-        .map(|(id, name)| line(format!("open-in:{id}"), name.to_owned(), false, Some(id)));
+    let mut rows: Vec<El> = first.into_iter().collect();
+    rows.push(menu::heading(look.paint(), "Open in…"));
+    rows.extend(
+        { installed.into_iter() }
+            .map(|(id, name)| line(format!("open-in:{id}"), Row::new(name), name, Some(id))),
+    );
+    rows.extend(none.then(|| note("open-none", NO_EDITORS.to_owned())));
+    rows.extend(unreachable.map(|why| note("open-unreachable", why)));
+    rows.extend(main.folder_hint().map(|hint| note("open-hint", hint)));
     Some(
-        col()
-            .key("editors")
-            .role("menu")
+        menu::inside(rows)
+            .key(EDITORS)
             .label("Open in…")
             .max_h(232.0)
             .scroll(ScrollSpec {
@@ -214,41 +231,8 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
             .px(8.0)
             .py(6.0)
             .border_sides([1.0, 0.0, if ends { 0.0 } else { 1.0 }, 0.0], look.line)
-            .children(first)
-            .child(
-                row()
-                    .h(24.0)
-                    .px(8.0)
-                    .items_center()
-                    .child(text("Open in…").font(TINY).color(look.muted)),
-            )
-            .children(all)
-            .children(none.then(|| note(look, "open-none", NO_EDITORS.to_owned())))
-            .children(unreachable.map(|why| note(look, "open-unreachable", why)))
-            .children(main.folder_hint().map(|hint| note(look, "open-hint", hint)))
-            .closes(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.commits.editors_open = false;
-                }
-            }),
+            .closes_to(close_editors, opener),
     )
-}
-
-/// A line of the list that only says something.
-fn note(look: &Look, key: &str, words: String) -> El {
-    row()
-        .key(key.to_owned())
-        .px(8.0)
-        .py(4.0)
-        .label(words.clone())
-        .child(
-            text(words)
-                .font(TINY)
-                .color(look.muted)
-                .wrap()
-                .grow(1.0)
-                .min_w(0.0),
-        )
 }
 
 /// Escape ends the question of a merge.
@@ -303,20 +287,24 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
                 }
             }),
     };
-    let more = square("git-options", "Git action options")
+    let more = square(OPTIONS, "Git action options")
         .focusable(true)
-        .opens_list(main.commits.menu, "git-menu", |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_git_menus();
-            }
-        })
+        .opens_menu(
+            main.commits.menu,
+            ACTIONS,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_git_menu();
+                }
+            },
+            |app| {
+                if let Some(main) = app.main_mut() {
+                    main.close_git_menus();
+                }
+            },
+        )
         .hover_fill(look.hover)
         .help("Git action options")
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_git_menu();
-            }
-        })
         .child(icon(&icons::DOTS, 14.0).color(look.muted));
     row()
         .items_center()
@@ -362,7 +350,8 @@ pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let (progress, success) = (main.git_progress(), main.git_success());
     rows.extend(outcome(look, progress, success, now));
     if let Some(cwd) = main.status_folder().filter(|_| main.commits.menu) {
-        rows.push(menu(look, main, status, cwd));
+        let opener = Opener::card(OPTIONS);
+        rows.push(menu(look, main, status, cwd, &opener, Vec::new()));
     }
     rows
 }
@@ -479,49 +468,45 @@ fn initialize(look: &Look, main: &Main) -> El {
         })
 }
 
-/// One row of the list. `why` is why it cannot be chosen.
+/// One row of the list, which `opener` opened and has the keyboard again after it. A dialog that the
+/// row opens takes it from there, and gives it back there.
 fn choice(
     look: &Look,
     key: &'static str,
     sign: &'static Icon,
     item: &Item,
     aside: Option<String>,
+    opener: &Opener,
     choose: impl Fn(&mut Main) + 'static,
 ) -> El {
-    let off = item.why.is_some();
-    let ink = if off { look.faint } else { look.text };
-    let line = row()
-        .key(key)
-        .role("menuitem")
-        .label(item.label.clone())
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .child(icon(sign, 14.0).color(if off { look.faint } else { look.muted }))
-        .child(
-            text(item.label.clone())
-                .font(TINY_MEDIUM)
-                .color(ink)
-                .grow(1.0),
-        )
-        .children(aside.map(|aside| text(aside).font(TINY).color(look.faint)));
-    match &item.why {
-        Some(why) => line.aria_disabled(true).help(why.clone()),
+    let line = Row::new(&item.label).icon(sign);
+    let line = match aside {
+        Some(aside) => line.detail(aside),
+        None => line,
+    };
+    let line = match &item.why {
+        Some(why) => line.off(why).build(look.paint()),
         None => line
-            .focusable(true)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
+            .build(look.paint())
+            .on_press(and_back(opener.clone(), move |app| {
                 if let Some(main) = app.main_mut() {
                     choose(main);
                 }
-            }),
-    }
+            })),
+    };
+    line.key(key).label(item.label.clone())
 }
 
-/// "Git actions", of the thread's folder or of a listed repository: each acts on `cwd`.
-fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
+/// "Git actions", of the thread's folder or of a listed repository: each acts on `cwd`. `more` are
+/// rows under them.
+fn menu(
+    look: &Look,
+    main: &Main,
+    status: &Status,
+    cwd: &str,
+    opener: &Opener,
+    more: Vec<El>,
+) -> El {
     let items = main.git_items_in(cwd);
     let on = |act: fn(&mut Main, &str)| {
         let cwd = cwd.to_owned();
@@ -546,91 +531,85 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
         && status.ahead == 0)
         .then(|| "Behind upstream. Pull/rebase first.".to_owned());
     let warning = |words: String, color| text(words).font(TINY).color(color).px(8.0).py(6.0).wrap();
-    col()
-        .key("git-menu")
-        .role("menu")
-        .focus_group()
+    let mut rows = vec![menu::heading(look.paint(), "Git actions")];
+    rows.extend(items.commit.as_ref().map(|item| {
+        let act = on(Main::open_commit_dialog_in);
+        choice(look, "git-commit", &icons::COMMIT, item, files, opener, act)
+    }));
+    let commit_push = on(|main, cwd| main.run_git_in(cwd, Stacked::CommitPush));
+    let push = on(|main, cwd| main.run_git_in(cwd, Stacked::Push));
+    let create = on(|main, cwd| main.run_git_in(cwd, Stacked::CreatePr));
+    let line = |key, sign, item: Option<&Item>, act| {
+        item.map(|item| choice(look, key, sign, item, None, opener, act))
+    };
+    rows.extend(line(
+        "git-commit-push",
+        &icons::PUSH,
+        items.commit_push.as_ref(),
+        commit_push,
+    ));
+    rows.extend(line(
+        "git-push",
+        &icons::PUSH_CLOUD,
+        items.push.as_ref(),
+        push,
+    ));
+    rows.extend(line(
+        "git-pull",
+        &icons::PULL,
+        items.pull.as_ref(),
+        on(Main::pull_in),
+    ));
+    rows.extend(line(
+        "git-create",
+        &icons::PULL_REQUEST,
+        items.create.as_ref(),
+        create,
+    ));
+    rows.extend(line(
+        "git-sync",
+        &icons::SYNC,
+        items.sync.as_ref(),
+        on(Main::sync_in),
+    ));
+    if main.status_folder() == Some(cwd) && main.can_publish() {
+        // The last one for a repository with no place to push to.
+        let publish = Item {
+            label: "Publish repository...".to_owned(),
+            why: main.git_busy().then(|| BUSY.to_owned()),
+        };
+        let act = Main::open_publish_dialog;
+        rows.push(choice(
+            look,
+            "git-publish",
+            &icons::PUSH_CLOUD,
+            &publish,
+            None,
+            opener,
+            act,
+        ));
+    }
+    rows.extend(detached.map(|words| warning(words, look.waiting)));
+    rows.extend(behind.map(|words| warning(words, look.waiting)));
+    rows.extend(
+        main.git_error_in(cwd)
+            .map(|words| warning(words.to_owned(), look.failed)),
+    );
+    rows.extend(more);
+    menu::inside(rows)
+        .key(ACTIONS)
         .label("Git actions")
         .px(8.0)
         .py(6.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(
-            row()
-                .h(24.0)
-                .px(8.0)
-                .items_center()
-                .child(text("Git actions").font(TINY).color(look.muted)),
+        .closes_to(
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_git_menus();
+                }
+            },
+            opener.clone(),
         )
-        .children(items.commit.as_ref().map(|item| {
-            let act = on(Main::open_commit_dialog_in);
-            choice(look, "git-commit", &icons::COMMIT, item, files, act)
-        }))
-        .children(items.commit_push.as_ref().map(|item| {
-            let act = on(|main, cwd| main.run_git_in(cwd, Stacked::CommitPush));
-            choice(look, "git-commit-push", &icons::PUSH, item, None, act)
-        }))
-        .children(items.push.as_ref().map(|item| {
-            let act = on(|main, cwd| main.run_git_in(cwd, Stacked::Push));
-            choice(look, "git-push", &icons::PUSH_CLOUD, item, None, act)
-        }))
-        .children(items.pull.as_ref().map(|item| {
-            let act = on(Main::pull_in);
-            choice(look, "git-pull", &icons::PULL, item, None, act)
-        }))
-        .children(items.create.as_ref().map(|item| {
-            let act = on(|main, cwd| main.run_git_in(cwd, Stacked::CreatePr));
-            let sign = &icons::PULL_REQUEST;
-            choice(look, "git-create", sign, item, None, act)
-        }))
-        .children(items.sync.as_ref().map(|item| {
-            let act = on(Main::sync_in);
-            choice(look, "git-sync", &icons::SYNC, item, None, act)
-        }))
-        .children(
-            (main.status_folder() == Some(cwd) && main.can_publish())
-                .then(|| publish_row(look, main.git_busy())),
-        )
-        .children(detached.map(|words| warning(words, look.waiting)))
-        .children(behind.map(|words| warning(words, look.waiting)))
-        .children(
-            main.git_error_in(cwd)
-                .map(|words| warning(words.to_owned(), look.failed)),
-        )
-        .closes(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_git_menus();
-            }
-        })
-}
-
-/// The list's last row for a repository with no place to push to.
-fn publish_row(look: &Look, busy: bool) -> El {
-    let line = row()
-        .key("git-publish")
-        .role("menuitem")
-        .label("Publish repository...")
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted))
-        .child(
-            text("Publish repository...")
-                .font(TINY_MEDIUM)
-                .color(if busy { look.faint } else { look.text })
-                .grow(1.0),
-        );
-    if busy {
-        return line.aria_disabled(true);
-    }
-    line.focusable(true)
-        .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_publish_dialog();
-            }
-        })
 }
 
 /// The dialogs that are open, over the whole window.

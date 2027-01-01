@@ -37,7 +37,7 @@ use crate::text::ascii_trim;
 use talia_prims::js::trim as js_trim;
 
 pub use base::WorktreeStart;
-pub(crate) use index_refresh::IndexRefreshes;
+pub(crate) use index_refresh::{IndexRefreshes, Swapping, is_locked, swapping};
 pub use inspect::{ShippedRef, WorktreeState};
 pub use remote::{BaseCommit, RemoteBranch};
 pub use remove::{

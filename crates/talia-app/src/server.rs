@@ -83,6 +83,31 @@ pub trait ServedAddress: Send + Sync {
 #[derive(Clone, Copy, Debug)]
 pub struct ViaTunnel;
 
+/// Put on every request that came to the port that is open on the local network for the devices of
+/// the Talia Connect account alone ([`HomeDoor`]). By which listener it came decides, nothing that
+/// is in it. Sign-in then takes the session of such a device and no other.
+#[derive(Clone, Copy, Debug)]
+pub struct ViaHome;
+
+/// Whether the devices of the account are to reach this server on its local network without the
+/// tunnel. `talia-connect` provides it: a person says so, and it ends with the link.
+pub trait HomeWish: Send + Sync {
+    fn wanted(&self) -> watch::Receiver<bool>;
+}
+
+/// The port that is open for them. `talia-server` provides it.
+pub trait HomeDoor: Send + Sync {
+    /// Whether it can be opened at all: whoever says themselves where the server listens has decided.
+    fn possible(&self) -> bool;
+    /// Where it is open now, as `directEndpoints` of the config has them, each marked with
+    /// [`ACCOUNT_ONLY`].
+    fn endpoints(&self) -> watch::Receiver<Vec<Value>>;
+}
+
+/// The field of an address of the config at which only devices of the account get in: no pairing link
+/// leads there, and no other server. Talia's own; upstream's apps pass over it.
+pub const ACCOUNT_ONLY: &str = "accountOnly";
+
 /// The host name this server has on the internet, always reached by HTTPS.
 /// `talia-tunnel` provides it.
 pub trait PublicHost: Send + Sync {

@@ -259,7 +259,7 @@ impl Relay {
         };
         let (facts, begins) = tokio::time::timeout(PATIENCE, looked_at(keys, path, first))
             .await
-            .map_err(|_| HttpError::Silent)??;
+            .map_err(|_| keys.late())??;
         let size = facts.size;
         let film = of.and_then(|of| self.film(keys, of, facts));
         if let Some(film) = &film {

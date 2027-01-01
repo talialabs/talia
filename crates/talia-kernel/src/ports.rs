@@ -3861,9 +3861,23 @@ pub trait ProjectClones: Send + Sync {
     fn refusal(&self, project_id: &ProjectId) -> Option<&'static str>;
 }
 
+/// The method of [`PullRequestActions`] for who waits for checks: `detail` as
+/// the host has it now, from the background's share of the quota, with
+/// `missingRequiredChecks`, the names of the checks that the base branch
+/// requires and the head does not list yet. Left out when there are none.
+/// `requiredChecksUnread` is `true` when the branch requires checks and which
+/// ones could not be read.
+pub const WATCHED_DETAIL: &str = "watchedDetail";
+
+/// How long a required check may stay unlisted, with nothing else running,
+/// before who waits for it is told that it did not come.
+pub const MISSING_CHECK_MS: i64 = 15 * 60_000;
+
 /// `PullRequestService` as the agents' tools ask it: a method of the web app's
 /// `pullRequests.*` by name, with that method's payload, answered or refused as
 /// there. Implemented by `talia-pull-requests`.
+///
+/// [`WATCHED_DETAIL`] is besides those.
 #[async_trait]
 pub trait PullRequestActions: Send + Sync {
     async fn pull_requests(

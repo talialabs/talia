@@ -30,3 +30,17 @@ fn a_query_cannot_claim_a_route() {
     session.set_route(Route::Direct);
     assert_eq!(session.route(), Route::Direct);
 }
+
+#[test]
+fn a_query_does_not_say_whether_it_came_to_the_port_at_home() {
+    let mut session = ClientSession::default();
+    session.set_via_home(true);
+    assert!(session.is_via_home());
+    let claimed = session.query.clone();
+    let mut another = ClientSession {
+        query: claimed,
+        ..ClientSession::default()
+    };
+    another.set_via_home(false);
+    assert!(!another.is_via_home());
+}

@@ -8,7 +8,7 @@ use rune_kit::TextInput;
 use talia_native_client::attached::bytes;
 use talia_native_client::browser::{Tab, origin};
 use talia_native_client::browser_extras::{Chooser, endings};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
@@ -293,15 +293,11 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
     };
     let dismiss = id.clone();
     let close = (offered.state != Saving::Saving).then(|| {
-        el().key(format!("browser-download:dismiss:{id}"))
-            .role("button")
-            .label(format!("Dismiss {name}"))
-            .focusable(true)
-            .size(24.0, 24.0)
-            .radius(7.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::CLOSE, 13.0).color(look.muted))
+        IconButton::new(&icons::CLOSE, format!("Dismiss {name}"))
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .build(look.paint())
+            .key(format!("browser-download:dismiss:{id}"))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss_browser_download(&dismiss);

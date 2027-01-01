@@ -13,11 +13,9 @@ appearance_view.rs
 approval.rs
   button 1
 ask.rs
-  button 5
-attached_view.rs
-  button 2
+  button 1
 attachments.rs
-  button 5
+  button 3
 background_view.rs
   button 2
 banners_view.rs
@@ -25,23 +23,19 @@ banners_view.rs
 branch_menu_view.rs
   button 1
 browse_view.rs
-  button 3
+  button 2
 browse_view/file.rs
   button 1
 browse_view/head.rs
   button 2
-browser_extras.rs
-  button 1
-browser_extras_more.rs
-  button 3
 browser_float_view.rs
-  button 3
+  button 1
 browser_mark_view.rs
-  button 2
+  button 1
 browser_style_view.rs
   button 3
 browser_view.rs
-  button 7
+  button 2
 choose.rs
   button 1
 code_blocks_view.rs
@@ -49,10 +43,8 @@ code_blocks_view.rs
 comment_help_view.rs
   button 2
 composer.rs
-  button 4
+  button 3
 connect_view.rs
-  button 1
-corner_view.rs
   button 1
 deliveries_view.rs
   button 1
@@ -67,17 +59,15 @@ devices_tools_view.rs
 devices_view.rs
   button 6
 dictation_view.rs
-  button 7
+  button 5
 diff_comments.rs
-  button 2
-diff_panel.rs
-  button 8
-diff_tree.rs
   button 1
+diff_panel.rs
+  button 4
 draft_heading_view.rs
   button 2
 draw_view.rs
-  button 2
+  button 1
 environments.rs
   button 3
 environments_page.rs
@@ -89,7 +79,7 @@ everything_view.rs
 failed.rs
   button 3
 file_tools_view.rs
-  button 4
+  button 2
 find_view.rs
   button 1
 folders_view.rs
@@ -99,7 +89,7 @@ forks_view.rs
 forks_view/lineage.rs
   button 6
 forks_view/side.rs
-  button 3
+  button 2
 forks_view/subagents.rs
   button 3
 git_actions.rs
@@ -115,7 +105,7 @@ glance_view.rs
 group_icon_view.rs
   button 2
 html_view.rs
-  button 4
+  button 2
 issue_links_view.rs
   button 1
 issues_view.rs
@@ -151,8 +141,6 @@ notices_view.rs
 offline_view.rs
   button 1
 pages_view.rs
-  button 2
-pages_view/panel.rs
   button 1
 palette_view.rs
   button 1
@@ -160,14 +148,10 @@ panel.rs
   button 3
 pasted_view.rs
   button 1
-pdf_view.rs
-  button 1
 pill_view.rs
   button 3
 pin_view.rs
   button 1
-plan.rs
-  button 2
 player_view.rs
   button 3
 preferences_view.rs
@@ -187,11 +171,11 @@ project_setup_view/places.rs
 providers_view.rs
   button 2
 pull_artifacts_view.rs
-  button 2
+  button 1
 pull_checks_view.rs
   button 1
 pull_code_view.rs
-  button 6
+  button 1
 pull_comment_view.rs
   button 1
 pull_description_view.rs
@@ -199,16 +183,12 @@ pull_description_view.rs
 pull_edit_view.rs
   button 1
 pull_guide_lines_view.rs
-  button 2
+  button 1
 pull_guide_view.rs
-  button 5
-pull_head_view.rs
   button 3
 pull_lines_view.rs
-  button 2
+  button 1
 pull_media_view.rs
-  button 2
-pull_review_view.rs
   button 2
 pull_sharing_view.rs
   button 1
@@ -216,14 +196,12 @@ pull_stack_view.rs
   button 1
 pull_talk_list_view.rs
   button 1
-pull_talk_view.rs
-  button 1
 pull_timeline_view.rs
-  button 6
-pulls_stack_view.rs
   button 4
+pulls_stack_view.rs
+  button 3
 queue_view.rs
-  button 5
+  button 1
 quotes_view.rs
   button 2
 read_aloud_view.rs
@@ -285,8 +263,6 @@ surfaces.rs
 tabs_view.rs
   button 1
 task_line_view.rs
-  button 1
-terminal_view.rs
   button 1
 text_generators_view.rs
   button 2

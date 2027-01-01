@@ -491,6 +491,8 @@ const NO_THREADS: &[&str] = &[
     "live",
     "machine-off-all",
     "pairing",
+    "pairing-code-kept",
+    "pairing-code-spent",
     "shop-sessions",
     "ssh-add",
     "ssh-host-key-dark",

@@ -240,7 +240,7 @@ pub struct State {
 #[derive(Default)]
 pub struct Open {
     pub menu: Option<Menu>,
-    /// The keyboard opened the list: it has the keyboard, and gives it back to its button.
+    /// The keyboard opened the list of bases, which gives it back to its button.
     pub(crate) by_keys: bool,
     /// The file that was last picked in the list.
     pub picked: Option<String>,

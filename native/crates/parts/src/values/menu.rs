@@ -73,6 +73,12 @@ pub const MENU_RULE_SIDE: f32 = 8.0;
 pub const MENU_RULE_HIGH: f32 = 4.0;
 // ecad5346b83a
 
+/// The arrow of a row that opens another list is this much nearer to the edge.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:388`
+pub const MENU_LEADS_PULL: f32 = 2.0;
+// aeb354410c94
+
 /// Left and right in the button of a select.
 ///
 /// `refurnish, apps/web/src/components/ui/select.tsx:40`

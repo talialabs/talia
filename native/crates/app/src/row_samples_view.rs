@@ -108,6 +108,7 @@ impl Ground<'_> {
             issues: signs.issues,
             agent: agent_sign::logo(look, "claudeAgent", 12.0).color(look.claude.alpha(0.6)),
             buttons: None,
+            pointed: None,
         };
         let (lines, height) = thread_card(look, layout, &marks, pieces);
         let word = shown.mark.map_or("idle", Mark::spoken);

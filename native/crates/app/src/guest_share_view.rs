@@ -123,6 +123,9 @@ fn terms(main: &Main, open: &Dialog, app: &App) -> &'static str {
     if matches!(open.step, Step::Created(_)) {
         return "The link works once and expires in 24 hours. It is shown only here: copy it now.";
     }
+    if main.is_at_the_port_at_home() {
+        return guest_share::UNENCRYPTED;
+    }
     // The server would refuse it.
     if main.guest_messages_wait(&open.thread) {
         return "Answer the waiting messages first. Then you can make a new link.";

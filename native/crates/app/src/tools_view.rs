@@ -4,10 +4,11 @@ mod approvals;
 mod attention;
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{SegmentedControl, Select, SelectOption, TextArea, TextInput};
+use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use crate::app::tools::{Editor, Field, Mode, Signer, Step};
@@ -1000,22 +1001,22 @@ fn plain(look: &Look, editor: &Editor, which: Field, key: &str, label: &str, hin
 
 fn picked(
     look: &Look,
+    key: &str,
+    name: &str,
     options: [(&str, &str); 2],
     at: usize,
-    name: &str,
     pick: fn(&mut Main, usize),
 ) -> El {
-    let [(first, first_key), (second, second_key)] = options;
-    SegmentedControl::new(&[first, second], Some(at))
-        .label(name)
-        .segment_key(0, first_key)
-        .segment_key(1, second_key)
-        .on_pick(move |app: &mut App, chosen, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                pick(main, chosen);
-            }
-        })
-        .build(&look.kit)
+    let options = options.into_iter().enumerate();
+    Segmented::new(key, name)
+        .choices(options.map(|(one, (words, key))| {
+            Choice::new(key, words, one == at).on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    pick(main, one);
+                }
+            })
+        }))
+        .build(look.paint())
 }
 
 fn form_fields(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
@@ -1040,20 +1041,14 @@ fn form_fields(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
         of(&|one| matches!(one, Problem::Name { .. })),
     ));
     if editor.mode == Mode::Add {
-        fields = fields.child(
-            row().key("mcp-kind-row").child(
-                picked(
-                    look,
-                    [("Command", "mcp-kind-command"), ("URL", "mcp-kind-url")],
-                    usize::from(http),
-                    "How talia reaches it",
-                    |main, at| {
-                        main.choose_mcp_kind(if at == 1 { Kind::Url } else { Kind::Command })
-                    },
-                )
-                .key("mcp-kind"),
-            ),
-        );
+        fields = fields.child(row().key("mcp-kind-row").child(picked(
+            look,
+            "mcp-kind",
+            "How talia reaches it",
+            [("Command", "mcp-kind-command"), ("URL", "mcp-kind-url")],
+            usize::from(http),
+            |main, at| main.choose_mcp_kind(if at == 1 { Kind::Url } else { Kind::Command }),
+        )));
     }
     if http {
         let url = plain(look, editor, Field::Url, "mcp-url", "URL", "https://");
@@ -1251,19 +1246,17 @@ fn registration(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
                 .color(look.text)
                 .grow(1.0),
         )
-        .child(
-            picked(
-                look,
-                [
-                    ("Automatic", "mcp-registration-automatic"),
-                    ("Manual", "mcp-registration-manual"),
-                ],
-                usize::from(manual),
-                "Client registration",
-                |main, at| main.register_mcp_client(at == 1),
-            )
-            .key("mcp-registration"),
-        );
+        .child(picked(
+            look,
+            "mcp-registration",
+            "Client registration",
+            [
+                ("Automatic", "mcp-registration-automatic"),
+                ("Manual", "mcp-registration-manual"),
+            ],
+            usize::from(manual),
+            |main, at| main.register_mcp_client(at == 1),
+        ));
     let said = if manual {
         "Use a client you registered with the server, for servers such as Google's that don't let \
          talia register one."

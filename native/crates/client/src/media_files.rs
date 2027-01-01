@@ -38,7 +38,7 @@ pub(crate) async fn of_server(
     let asked = keys.request(Request::builder().uri(path), Bytes::new(), false);
     let answer = tokio::time::timeout(PATIENCE, asked)
         .await
-        .map_err(|_| not_reached("The server did not answer.".to_owned()))?
+        .map_err(|_| not_reached(keys.late().to_string()))?
         .map_err(|error| match error {
             Unanswered::NotSent(why) => not_reached(why),
             Unanswered::Lost(why) => {

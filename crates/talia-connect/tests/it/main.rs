@@ -7,6 +7,7 @@ mod apps;
 mod closing;
 mod commands;
 mod endings;
+mod home;
 mod hooks;
 mod linking;
 mod looks;

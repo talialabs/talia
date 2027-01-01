@@ -168,6 +168,14 @@ impl Refusal {
         }
     }
 
+    /// Neither the service nor the machine has a part in it.
+    pub(super) fn by_a_proxy(why: String) -> Self {
+        Self {
+            short: Some("The proxy that is set on this device does not work."),
+            ..Self::new(Kind::Later, why).at(Stop::by_a_proxy())
+        }
+    }
+
     pub(super) fn unreadable() -> Self {
         Self::new(
             Kind::Later,

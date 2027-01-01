@@ -13,7 +13,8 @@
 //! become the app that runs: the new version would hand over to it and end, and its own files may
 //! still be swapped. So the watcher holds [`WATCHED`] from before the app quits until it has decided,
 //! and a start that is not the watcher's own waits for that ([`is_watched`], [`wait_for_watcher`])
-//! and goes on as the version that lies under the app's name then.
+//! and goes on as the version that lies under the app's name then. On a Mac it does so out of the
+//! Dock's sight ([`wait_apart`]): an app that starts beside another gets a second icon there.
 //!
 //! Where the server is a file of its own beside the app ([`super::pair`]), it is swapped first and
 //! comes back last. So between the two steps it is always the version before that lies under the
@@ -26,6 +27,8 @@
 //!
 //! Removing [`FIRST`] is how the new version says that it runs. It needs no room on a full disk.
 
+use std::cell::Cell;
+use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, Read as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -44,6 +47,7 @@ use super::place::{self, Folder, failed};
 use super::unpack::{Seal, seal};
 use super::{Failure, Package, Ready, fetch};
 use crate::first_run::Marker;
+use crate::outside::socket;
 use crate::{Store, releases};
 
 /// The one argument of the watcher.
@@ -77,6 +81,19 @@ const MOMENT: Duration = Duration::from_secs(15);
 /// How long another start waits for the watcher: longer than all that it waits for itself.
 pub const DECIDES: Duration = Duration::from_secs(180);
 const LOOK: Duration = Duration::from_millis(50);
+const OPEN: &str = "/usr/bin/open";
+/// How long the system has to count no app before one is started. The Dock hears later than others that
+/// one has ended: with 0.4 s between the two there was a second icon, with 0.5 s and more there was none.
+const QUIET: Duration = Duration::from_secs(1);
+/// How long that is waited for.
+const LEAVES: Duration = Duration::from_secs(5);
+/// Written by a start of the person that ends because of an update; its time is what counts.
+const PRESSED: &str = "pressed";
+/// How long an app may take from its start until it has the place of the app that runs. The watcher stays
+/// that long for one that it started last, and to see whether a start by the person was taken for it.
+const COMES: Duration = Duration::from_secs(15);
+/// In the surroundings of a start that waits for the watcher as a process of its own ([`wait_apart`]).
+pub const APART: &str = "TALIA_WAITS_FOR_UPDATE";
 
 /// Written before the swap, removed when it is settled. As upstream's `desktop-update-install.json`
 /// it says all by itself: an app of `from` that finds it knows that `to` did not hold.
@@ -136,6 +153,10 @@ pub trait World {
     /// # Errors
     /// When it cannot be started.
     fn start(&self, app: &Path) -> io::Result<Child>;
+    /// Returns when the app that was started last holds the place of the app that runs, has ended, or
+    /// takes too long. The watcher stays until then: a start by the person that waits for it would
+    /// else become the app beside the one that is just starting.
+    fn until_it_runs(&self, _started: &mut Child) {}
     /// Whether that process ends as the app does. Else only [`LEFT`] says that it ended well.
     fn ends_as_the_app(&self) -> bool {
         true
@@ -169,6 +190,8 @@ pub trait World {
     fn moment(&self) -> Duration {
         MOMENT
     }
+    /// The app that ran, or one that was started, has ended just now.
+    fn ended(&self) {}
     fn passed(&self, _step: Step) {}
 }
 
@@ -181,6 +204,8 @@ pub struct Here {
     ours: Option<u32>,
     /// Where an app notes the server that it started.
     store: Option<Store>,
+    /// When the last app was seen to end.
+    ended: Cell<Instant>,
 }
 
 impl Here {
@@ -191,6 +216,7 @@ impl Here {
             idle: || None,
             ours: None,
             store: None,
+            ended: Cell::new(Instant::now()),
         }
     }
 
@@ -223,7 +249,9 @@ fn alone(program: &Path) -> Command {
         .stderr(Stdio::null())
         // Of the start before.
         .env_remove("XDG_ACTIVATION_TOKEN")
-        .env_remove("DESKTOP_STARTUP_ID");
+        .env_remove("DESKTOP_STARTUP_ID")
+        // `open` hands its surroundings on: the app would take itself for the process that waits.
+        .env_remove(APART);
     command
 }
 
@@ -243,6 +271,164 @@ fn spawn(command: &mut Command) -> io::Result<Child> {
     }
 }
 
+/// Whether macOS counts talia among the apps that run. Not when that cannot be found out.
+fn is_counted() -> bool {
+    let mut ask = alone(Path::new("/usr/bin/lsappinfo"));
+    ask.args(["find", "bundleID=dev.talialabs.talia.native"]);
+    let Ok(mut child) = ask.stdout(Stdio::piped()).spawn() else {
+        return false;
+    };
+    if ends_within(&mut child, MOMENT / 15) != Some(true) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+    }
+    let said = child.stdout.take().and_then(short);
+    said.is_some_and(|said| !said.trim().is_empty())
+}
+
+/// How an app is started on a Mac: beside no other. One that starts while another is still counted, or
+/// went only just before, gets an icon of its own in the Dock, and the one that is kept there stays
+/// without its dot.
+struct Opener<'a> {
+    /// The system's `open`.
+    open: &'a Path,
+    is_counted: &'a dyn Fn() -> bool,
+    /// Whether an app runs that has the place of the app.
+    runs: &'a dyn Fn() -> bool,
+    /// How long none was there before one is started.
+    quiet: Duration,
+    /// How long that is waited for.
+    patience: Duration,
+    /// When the last one is known to have ended.
+    ended: Instant,
+}
+
+impl Opener<'_> {
+    /// Returns once no app was there for that long, or with false when one stays.
+    fn until_alone(&self, app: &Path) -> bool {
+        let until = Instant::now() + self.patience;
+        let mut last = self.ended;
+        loop {
+            if (self.is_counted)() {
+                last = Instant::now();
+            }
+            let pressed = pressed(app).unwrap_or(Duration::MAX);
+            if last.elapsed().min(pressed) >= self.quiet {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(LOOK);
+        }
+    }
+
+    fn opens(&self, options: &[&str], app: &Path, given: &[OsString]) -> io::Result<Child> {
+        let mut open = alone(self.open);
+        open.args(options).arg(app);
+        if !given.is_empty() {
+            open.arg("--args").args(given);
+        }
+        spawn(&mut open)
+    }
+
+    /// Starts `app`. The process ends no sooner than it.
+    ///
+    /// A press may still come between the last look and the start. So the system is not told to start
+    /// one beside another (`-n`): it then takes the start by the press for the app, which ends at once
+    /// and leaves its mark ([`wait_apart`]), and the app is started once more. In the end, and where
+    /// another app stays, it is started all the same: a second icon is better than no app.
+    fn start(&self, app: &Path, given: &[OsString]) -> io::Result<Child> {
+        for _ in 0..3 {
+            if !self.until_alone(app) {
+                break;
+            }
+            let began = Instant::now();
+            let mut child = self.opens(&["-W"], app, given)?;
+            let goes_on = || matches!(child.try_wait(), Ok(None));
+            // One that has the place of the app is no start by a press, and one that made way has ended.
+            until_runs(self.runs, goes_on, COMES);
+            let is_taken = pressed(app).is_some_and(|ago| ago <= began.elapsed());
+            if !is_taken || matches!(child.try_wait(), Ok(None)) {
+                return Ok(child);
+            }
+        }
+        self.opens(&["-n", "-W"], app, given)
+    }
+}
+
+/// How long ago a start by the person last made way for the update of `app`.
+fn pressed(app: &Path) -> Option<Duration> {
+    let mark = Folder::seen(app)?.join(PRESSED);
+    let when = std::fs::symlink_metadata(mark).ok()?.modified().ok()?;
+    // One from the future says nothing.
+    when.elapsed().ok()
+}
+
+/// Has macOS start the app, so that it is one like any other: its window comes to the front, and what
+/// the person allowed talia holds for it. Where one starts already, that one comes forward.
+#[must_use]
+pub fn open(app: &Path, given: &[OsString]) -> bool {
+    let opener = Opener {
+        open: Path::new(OPEN),
+        is_counted: &is_counted,
+        runs: &|| false,
+        quiet: QUIET,
+        patience: LEAVES,
+        ended: Instant::now(),
+    };
+    opener.until_alone(app);
+    let opened = opener.opens(&[], app, given);
+    opened.is_ok_and(|mut open| {
+        let ended = ends_within(&mut open, MOMENT);
+        if ended.is_none() {
+            let _ = open.kill();
+            let _ = open.wait();
+        }
+        ended == Some(true)
+    })
+}
+
+/// Whether this user still sits at the Mac: its console is given back at a sign-out. A plain process
+/// is not ended by that, and must not wait on.
+#[must_use]
+pub fn is_signed_in() -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let console = std::fs::metadata("/dev/console");
+    console.is_ok_and(|console| console.uid() == rustix::process::geteuid().as_raw())
+}
+
+/// Whether `runs` said so three times in a row, before `limit` and while `goes_on`. A start that only
+/// looks holds the place of the app for a moment.
+fn until_runs(runs: impl Fn() -> bool, mut goes_on: impl FnMut() -> bool, limit: Duration) -> bool {
+    let until = Instant::now() + limit;
+    let mut held = 0;
+    while Instant::now() < until && goes_on() {
+        held = if runs() { held + 1 } else { 0 };
+        if held == 3 {
+            return true;
+        }
+        std::thread::sleep(LOOK);
+    }
+    false
+}
+
+/// Has another process of the app wait for the watcher, with what this start was given, so that this
+/// one can end. The system does not count that one, and it never becomes the app: it hands over what
+/// it was given to the one that runs, or has the system start one ([`open`]).
+///
+/// # Errors
+/// When it cannot be started.
+pub fn wait_apart(app: &Path, program: &Path, given: &[OsString]) -> io::Result<()> {
+    // The updater can do without it.
+    if let Some(folder) = Folder::seen(app) {
+        let _ = std::fs::write(folder.join(PRESSED), "1");
+    }
+    spawn(alone(program).args(given).env(APART, "1")).map(drop)
+}
+
 impl World for Here {
     fn verify(&self, app: &Path, version: &str) -> Result<(), Failure> {
         super::signature::verify(app, version)
@@ -251,11 +437,31 @@ impl World for Here {
     fn start(&self, app: &Path) -> io::Result<Child> {
         if cfg!(target_os = "macos") {
             // Through the system, so that it is an app like any other. It waits for the app's end.
-            let mut open = alone(Path::new("/usr/bin/open"));
-            open.args(["-n", "-W"]).arg(app).args(["--args", STARTED]);
-            open.spawn()
+            let given = [OsString::from(STARTED)];
+            let runs = || self.store.as_ref().is_some_and(socket::is_running);
+            let opener = Opener {
+                open: Path::new(OPEN),
+                is_counted: &is_counted,
+                runs: &runs,
+                quiet: QUIET,
+                patience: LEAVES,
+                ended: self.ended.get(),
+            };
+            opener.start(app, &given)
         } else {
             spawn(alone(&self.package.program(app)).arg(STARTED))
+        }
+    }
+
+    fn ended(&self) {
+        self.ended.set(Instant::now());
+    }
+
+    fn until_it_runs(&self, started: &mut Child) {
+        // Elsewhere there is no harm in it: whichever comes second hands over and ends.
+        if let Some(store) = self.store.as_ref().filter(|_| cfg!(target_os = "macos")) {
+            let goes_on = || matches!(started.try_wait(), Ok(None));
+            until_runs(|| socket::is_running(store), goes_on, COMES);
         }
     }
 
@@ -527,9 +733,15 @@ pub fn is_watched(app: &Path) -> bool {
 /// Returns when the watcher is gone, or after `patience` with false.
 #[must_use]
 pub fn wait_for_watcher(app: &Path, patience: Duration) -> bool {
+    wait_while(app, patience, || true)
+}
+
+/// The same, and with false as soon as `goes_on` says no.
+#[must_use]
+pub fn wait_while(app: &Path, patience: Duration, goes_on: impl Fn() -> bool) -> bool {
     let until = Instant::now() + patience;
     while is_watched(app) {
-        if Instant::now() >= until {
+        if Instant::now() >= until || !goes_on() {
             return false;
         }
         std::thread::sleep(LOOK);
@@ -619,6 +831,7 @@ pub fn finish(
     // Until the app is gone, whatever it has said.
     let whole = from.by_ref().take(4_096).read_line(&mut line).is_ok() && line.ends_with('\n');
     let _ = io::copy(&mut from, &mut io::sink());
+    world.ended();
     let order: Option<Order> = whole.then(|| serde_json::from_str(&line).ok()).flatten();
     let ready = order.and_then(|order| {
         Some(Ready {
@@ -633,14 +846,22 @@ pub fn finish(
     match outcome {
         Ok(Shows::Now) => Outcome::Runs,
         Ok(Shows::AndEnded) => {
-            let _ = world.start(app);
+            start_last(app, world);
             Outcome::Runs
         }
         Ok(Shows::NotYet) => Outcome::Undecided,
         Err(why) => {
-            let _ = world.start(app);
+            start_last(app, world);
             Outcome::Before(why)
         }
+    }
+}
+
+/// Nothing is decided any more by how this one goes.
+fn start_last(app: &Path, world: &dyn World) {
+    world.ended();
+    if let Ok(mut started) = world.start(app) {
+        world.until_it_runs(&mut started);
     }
 }
 
@@ -1025,7 +1246,6 @@ pub fn become_before(package: Package, app: &Path) -> io::Error {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use std::cell::Cell;
     use std::os::unix::fs::PermissionsExt as _;
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -1132,6 +1352,8 @@ pub(super) mod tests {
         /// Which swaps of two files do not work, counted from 1.
         stuck: Option<fn(usize) -> bool>,
         swaps: Cell<usize>,
+        /// How often an app that was started last was waited for.
+        stayed: Cell<usize>,
     }
 
     impl Script {
@@ -1172,6 +1394,11 @@ pub(super) mod tests {
                 child.wait()?;
             }
             Ok(child)
+        }
+
+        fn until_it_runs(&self, started: &mut Child) {
+            assert!(started.id() > 0);
+            self.stayed.set(self.stayed.get() + 1);
         }
 
         fn ends_as_the_app(&self) -> bool {
@@ -1403,6 +1630,222 @@ pub(super) mod tests {
         told(&tried.app, &failed);
         std::fs::set_permissions(&folder, rights(0o700)).unwrap();
         assert!(!not_applied(&tried.app, OLD).unwrap().told);
+    }
+
+    /// `open`, which writes down what it was asked and then does `then`.
+    fn opens(home: &Path, then: &str) -> PathBuf {
+        let open = home.join("open");
+        let text =
+            format!("#!/bin/sh\nhome=$(dirname \"$0\")\necho \"$*\" >>\"$home/opened\"\n{then}\n");
+        put(&open, &text);
+        open
+    }
+
+    fn opened(home: &Path) -> Vec<String> {
+        let said = std::fs::read_to_string(home.join("opened")).unwrap_or_default();
+        said.lines().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_mac_starts_an_app_only_once_none_was_there_for_a_moment() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let home = tried.home.path();
+        let quiet = LOOK * 4;
+        let looks = Cell::new(0);
+        let gone = Cell::new(Instant::now());
+        // Gone, there again by a press, and gone for good.
+        let is_counted = || {
+            assert_eq!(opened(home).len(), 0, "started beside another");
+            looks.set(looks.get() + 1);
+            let is_there = [1, 3, 4].contains(&looks.get());
+            if is_there {
+                gone.set(Instant::now());
+            }
+            is_there
+        };
+        let open = opens(home, "exec sleep 60");
+        let opener = Opener {
+            open: &open,
+            is_counted: &is_counted,
+            runs: &|| true,
+            quiet,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        let given = [OsString::from(STARTED)];
+        let mut child = opener.start(&tried.app, &given).unwrap();
+        assert!(gone.get().elapsed() >= quiet);
+        // Not told to start one beside another.
+        let once = format!("-W {} --args {STARTED}", tried.app.display());
+        until_runs(|| !opened(home).is_empty(), || true, DECIDES);
+        assert_eq!(opened(home), [once]);
+        let _ = child.kill();
+        let _ = child.wait();
+
+        // One that made way a moment ago is waited for, whatever the system says.
+        let program = tried.home.path().join("true");
+        put(&program, "#!/bin/sh\n");
+        wait_apart(&tried.app, &program, &[]).unwrap();
+        let pressed_at = Instant::now();
+        let long_ago = pressed_at.checked_sub(MOMENT).unwrap_or(pressed_at);
+        let opener = Opener {
+            is_counted: &|| false,
+            ended: long_ago,
+            ..opener
+        };
+        assert!(opener.until_alone(&tried.app));
+        assert!(pressed_at.elapsed() + LOOK >= quiet);
+    }
+
+    /// What the system took for the app was a start by the person, which has ended.
+    #[test]
+    fn an_app_whose_start_went_to_a_press_is_started_again() {
+        for (press, starts, last) in [("touch \"$pressed\"", 4, "-n -W "), ("", 1, "-W ")] {
+            let tried = Tried::new(&program(NEW, GOOD));
+            let home = tried.home.path();
+            let mark = Folder::seen(&tried.app).unwrap().join(PRESSED);
+            let open = opens(home, &format!("pressed='{}'\n{press}", mark.display()));
+            let opener = Opener {
+                open: &open,
+                is_counted: &|| false,
+                runs: &|| false,
+                quiet: LOOK,
+                patience: DECIDES,
+                ended: Instant::now(),
+            };
+            let mut child = opener.start(&tried.app, &[]).unwrap();
+            assert!(child.wait().unwrap().success());
+            let opened = opened(home);
+            assert_eq!(opened.len(), starts, "{opened:?}");
+            // Not for ever: then beside whatever is there.
+            assert!(opened[starts - 1].starts_with(last), "{opened:?}");
+        }
+    }
+
+    /// Where the variable is set, which only another process can have: the test starts itself with it.
+    #[test]
+    fn an_app_that_the_waiting_process_opens_does_not_take_itself_for_it() {
+        if std::env::var_os(APART).is_none() {
+            let name = "updater::swap::tests::an_app_that_the_waiting_process_opens_does_not_take_itself_for_it";
+            let ran = Command::new(std::env::current_exe().unwrap())
+                .args([name, "--exact"])
+                .env(APART, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+            assert!(ran.status.success() && said.contains("1 passed"), "{said}");
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let then = format!("echo \"${{{APART}-not set}}\" >>\"$home/opened\"");
+        let open = opens(home.path(), &then);
+        let opener = Opener {
+            open: &open,
+            is_counted: &|| false,
+            runs: &|| false,
+            quiet: LOOK,
+            patience: DECIDES,
+            ended: Instant::now(),
+        };
+        let mut child = opener.opens(&[], Path::new("/a/talia.app"), &[]).unwrap();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(opened(home.path()), ["/a/talia.app", "not set"]);
+        // The process that waits has it.
+        let program = home.path().join("waits");
+        put(
+            &program,
+            &format!(
+                "#!/bin/sh\necho \"${{{APART}-not set}}\" >\"$0.new\"\nmv \"$0.new\" \"$0.said\"\n"
+            ),
+        );
+        wait_apart(Path::new("/a/talia.app"), &program, &[]).unwrap();
+        let said = home.path().join("waits.said");
+        assert!(until_runs(|| said.exists(), || true, DECIDES));
+        assert_eq!(std::fs::read_to_string(said).unwrap(), "1\n");
+    }
+
+    /// Whoever has the console, a machine of GitHub's or a person's: what the system's own program says.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn who_sits_at_the_mac_is_who_has_its_console() {
+        let ask = |program: &str, given: &[&str]| {
+            let said = Command::new(program).args(given).output().unwrap();
+            String::from_utf8(said.stdout).unwrap().trim().to_owned()
+        };
+        let console = ask("/usr/bin/stat", &["-f", "%u", "/dev/console"]);
+        assert_eq!(is_signed_in(), console == ask("/usr/bin/id", &["-u"]));
+    }
+
+    #[test]
+    fn an_app_that_stays_does_not_keep_the_new_one_from_starting() {
+        let home = tempfile::tempdir().unwrap();
+        let open = opens(home.path(), "");
+        let opener = Opener {
+            open: &open,
+            is_counted: &|| true,
+            runs: &|| false,
+            quiet: LOOK,
+            patience: LOOK * 2,
+            ended: Instant::now(),
+        };
+        let mut child = opener.start(Path::new("/a/talia.app"), &[]).unwrap();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(opened(home.path()), ["-n -W /a/talia.app"]);
+    }
+
+    #[test]
+    fn the_watcher_stays_until_the_app_it_started_last_runs() {
+        let refuses = Script {
+            refuses: true,
+            ..Script::default()
+        };
+        // Refused, undone, and one that runs: that one has said so itself.
+        for (new, world, stays) in [
+            (GOOD, refuses, 1),
+            (BROKEN, Script::default(), 1),
+            (GOOD, Script::default(), 0),
+        ] {
+            let tried = Tried::new(&program(NEW, new));
+            tried.finish(&world);
+            assert_eq!(world.stayed.get(), stays);
+        }
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path().join("own"));
+        assert!(!socket::is_running(&store));
+        let runs = || socket::is_running(&store);
+        assert!(!until_runs(runs, || true, LOOK * 4));
+        let Ok(socket::Claim::Run(app)) =
+            socket::claim(&store, &crate::outside::Request::default())
+        else {
+            panic!("another app runs");
+        };
+        assert!(until_runs(runs, || true, DECIDES));
+        // What it started has ended.
+        assert!(!until_runs(|| false, || false, DECIDES));
+        drop(app);
+        assert!(!socket::is_running(&store));
+        // A start that only looks holds the place for a moment.
+        let looks = Cell::new(0);
+        let now_and_then = || {
+            looks.set(looks.get() + 1);
+            looks.get() % 3 != 0
+        };
+        assert!(!until_runs(now_and_then, || true, LOOK * 8));
+    }
+
+    #[test]
+    fn a_start_that_waits_ends_with_the_session() {
+        let tried = Tried::new(&program(NEW, GOOD));
+        let mark = watched(Folder::take(&tried.app).unwrap().path()).unwrap();
+        let looks = Cell::new(0);
+        let is_signed_in = || {
+            looks.set(looks.get() + 1);
+            looks.get() < 3
+        };
+        assert!(!wait_while(&tried.app, DECIDES, is_signed_in));
+        assert_eq!(looks.get(), 3);
+        drop(mark);
+        assert!(wait_while(&tried.app, DECIDES, || false));
     }
 
     #[test]

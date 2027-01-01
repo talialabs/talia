@@ -5,6 +5,7 @@ use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{host_with, scenes};
 use talia_native_client::Store;
+use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 use talia_native_client::tabs::Direction;
 
 use crate::window::main_of;
@@ -672,6 +673,37 @@ fn a_row_keeps_its_controls_in_their_places_at_every_width() {
     }
 }
 
+/// The periods of the older history stay in one line, with what stands beside them.
+#[test]
+fn the_periods_of_the_older_history_stay_in_one_line() {
+    for width in [400.0, 1360.0] {
+        let all = narrow("settings-diagnostics-older", width).elements();
+        let middle = |key: &str| {
+            let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+            let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {key} at {width}")).rect;
+            assert!(
+                x >= 0.0 && x + w <= width,
+                "{width}: {key} leaves the window"
+            );
+            y + h / 2.0
+        };
+        let first = middle("older-window-300000");
+        for key in [
+            "older-window-900000",
+            "older-window-1800000",
+            "older-window-3600000",
+            "older-checked",
+            "refresh-older",
+        ] {
+            let at = middle(key);
+            assert!(
+                (at - first).abs() < 1.0,
+                "{width}: {key} at {at}, not {first}"
+            );
+        }
+    }
+}
+
 /// A long span name stays in its column and out of the cause beside it.
 #[test]
 fn a_long_span_name_wraps_in_its_column() {
@@ -698,7 +730,7 @@ fn a_long_span_name_wraps_in_its_column() {
 #[test]
 fn the_new_tab_button_of_a_full_strip_is_not_under_the_corners_buttons() {
     // Narrow, the smallest window, and wide with the card put away.
-    for width in [800.0, 640.0, 1200.0] {
+    for width in [800.0, 640.0, 400.0, 1200.0] {
         let mut runtime = crate::scene_in("many-tabs", (width, 640.0), || scenes::NOW);
         if width > 1000.0 {
             runtime.update(|app, _| {
@@ -745,4 +777,242 @@ fn the_list_gives_way_in_the_smallest_window() {
     sized(&mut runtime, talia_native::LEAST_SIZE);
     sized(&mut runtime, (900.0, 640.0));
     assert!(hidden(&runtime));
+}
+
+/// The smallest window, as high as a usual one.
+const SMALLEST: (f32, f32) = (400.0, 860.0);
+
+fn smallest(scene: &str) -> Runtime<App> {
+    let mut runtime = crate::scene_in(scene, SMALLEST, || scenes::NOW);
+    settle(&mut runtime);
+    runtime
+}
+
+fn place_of(runtime: &Runtime<App>, scene: &str, key: &str) -> [f32; 4] {
+    let all = runtime.elements();
+    let found = { all.iter() }.find(|one| !one.exiting && one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key} in {scene}")).rect
+}
+
+/// What has these keys is inside of what has the key `outer`, and that is in the window.
+fn all_inside(scene: &str, outer: &str, keys: &[&str]) {
+    let runtime = smallest(scene);
+    let held = place_of(&runtime, scene, outer);
+    let window = [0.0, 0.0, SMALLEST.0, SMALLEST.1];
+    assert!(holds(window, held), "{scene}: {outer} {held:?}");
+    for key in keys {
+        let one = place_of(&runtime, scene, key);
+        assert!(one[2] > 0.0, "{scene}: {key} has no width");
+        assert!(holds(held, one), "{scene}: {key} {one:?} in {held:?}");
+    }
+}
+
+/// Without the list a narrow window is the thread's: only a margin stays at its left, and the
+/// button that brings the list back stands before the tabs.
+#[test]
+fn a_hidden_list_leaves_no_strip_in_the_smallest_window() {
+    let mut runtime = smallest("tools");
+    let panel = place_of(&runtime, "tools", "panel");
+    assert!(panel[0] <= 8.5 && panel[2] >= 380.0, "{panel:?}");
+    let show = place_of(&runtime, "tools", "show-sidebar");
+    assert!(show[1] + show[3] <= panel[1] + 0.5, "{show:?} {panel:?}");
+    for key in ["tab-strip", "corner-buttons"] {
+        let other = place_of(&runtime, "tools", key);
+        assert!(!over(show, other), "{show:?} is over {key} {other:?}");
+    }
+    let corner = place_of(&runtime, "tools", "corner-buttons");
+    let middle = |[_, y, _, h]: [f32; 4]| y + h / 2.0;
+    assert!((middle(show) - middle(corner)).abs() < 0.5, "{show:?}");
+    let add = place_of(&runtime, "tools", "new-tab");
+    assert!(!over(add, corner), "{add:?} is under {corner:?}");
+
+    // It is pressed where it is seen, and the list is there; pressed again it is gone.
+    let middle = (show[0] + show[2] / 2.0, show[1] + show[3] / 2.0);
+    runtime.pointer_move(middle.0, middle.1);
+    runtime.pointer_down(middle.0, middle.1);
+    runtime.pointer_up(middle.0, middle.1);
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).sidebar_hidden);
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).sidebar_hidden);
+    assert!(place_of(&runtime, "tools", "panel")[0] <= 8.5);
+}
+
+/// In the lowest window too, and with the window's own buttons put away it begins at the edge.
+#[test]
+fn the_button_of_a_hidden_list_stands_before_the_tabs_in_a_low_window() {
+    let mut runtime = crate::scene_in("tools", talia_native::LEAST_SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    for hidden in [false, true] {
+        runtime.update(move |app, _| app.set_look(HIDE_WINDOW_CONTROLS, hidden.into()));
+        settle(&mut runtime);
+        let show = place_of(&runtime, "tools", "show-sidebar");
+        let tabs = place_of(&runtime, "tools", "tab-strip");
+        let panel = place_of(&runtime, "tools", "panel");
+        assert_eq!(show[0] < 40.0, hidden, "{show:?}");
+        assert!(show[0] + show[2] <= tabs[0] + 0.5, "{show:?} {tabs:?}");
+        assert!(show[1] + show[3] <= panel[1] + 0.5, "{show:?} {panel:?}");
+        assert!(panel[0] <= 8.5 && panel[3] > 200.0, "{panel:?}");
+    }
+}
+
+/// A list that the user hid: its button keeps the keyboard while the window is dragged across the
+/// width where it goes from its column to the row of tabs, and back.
+#[test]
+fn the_button_of_a_hidden_list_keeps_the_keyboard_at_every_width() {
+    let mut runtime = crate::scene_in("tools", (900.0, 640.0), || scenes::NOW);
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.focus("show-sidebar", true));
+    settle(&mut runtime);
+    for width in [900.0, 513.0, 511.0, 400.0, 640.0] {
+        runtime.set_viewport((width, 640.0), 1.0);
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused);
+        let focused = focused.and_then(|one| one.key.as_deref());
+        assert_eq!(focused, Some("show-sidebar"), "{width}");
+    }
+}
+
+#[test]
+fn the_dialogs_of_text_generators_stay_in_the_smallest_window() {
+    all_inside(
+        "generators-add",
+        "generator-dialog",
+        &[
+            "generator-service-openai",
+            "generator-service-custom",
+            "generator-cancel",
+            "generator-connect",
+        ],
+    );
+    all_inside(
+        "generators-key-source",
+        "generator-dialog",
+        &["generator-key-row", "generator-connect"],
+    );
+    all_inside(
+        "generators-use",
+        "generator-dialog",
+        &["generator-back", "generator-done"],
+    );
+    let runtime = smallest("generators-use");
+    fits(&runtime, SMALLEST.0, "generators-use");
+    all_inside("generators-remove", "remove-generator", &[]);
+}
+
+#[test]
+fn the_head_of_a_pull_request_keeps_its_buttons_in_the_smallest_window() {
+    all_inside(
+        "pull-head",
+        "pull-crumbs",
+        &[
+            "pull-repository",
+            "pull-number",
+            "pull-private",
+            "pull-refresh",
+            "pull-checkout",
+            "pull-more-actions",
+        ],
+    );
+    // What it says of its state wraps beside the sign.
+    let runtime = smallest("pull-checks-methods");
+    let all = runtime.elements();
+    let line = place_of(&runtime, "pull-checks-methods", "pull-state-line");
+    let words = { all.iter() }
+        .find(|one| one.role == "text" && one.path.contains("/pull-sentence/"))
+        .expect("the sentence");
+    assert!(holds(line, words.rect), "{:?} in {line:?}", words.rect);
+}
+
+#[test]
+fn a_drawing_is_finished_in_the_smallest_window() {
+    all_inside(
+        "drawing",
+        "bar",
+        &[
+            "drawing-tools",
+            "undo-drawing",
+            "stroke-colors",
+            "cancel-drawing",
+            "done-drawing",
+        ],
+    );
+}
+
+#[test]
+fn changed_prices_are_saved_in_the_smallest_window() {
+    let keys = ["prices-close", "prices-discard", "prices-save"];
+    all_inside("usage-prices", "prices-content", &keys);
+    // Which machine they go to is read whole.
+    let runtime = smallest("usage-prices");
+    let all = runtime.elements();
+    let words = { all.iter() }
+        .find(|one| {
+            let words = one.text.as_deref();
+            words.is_some_and(|words| words.starts_with("Changes apply to"))
+        })
+        .expect("where they apply");
+    assert!(words.rect[2] >= 160.0, "{:?}", words.rect);
+}
+
+/// The cross is in the first line, beside the name, and the head has two lines at the most.
+#[test]
+fn the_head_of_the_smallest_usage_page_is_low() {
+    let runtime = smallest("usage");
+    let bar = place_of(&runtime, "usage", "usage-bar");
+    let close = place_of(&runtime, "usage", "close-usage");
+    let refresh = place_of(&runtime, "usage", "usage-refresh");
+    assert!(bar[3] <= 92.0, "{bar:?}");
+    assert!(close[1] <= 16.0 && holds(bar, close), "{close:?}");
+    assert!(holds(bar, refresh) && !over(close, refresh), "{refresh:?}");
+}
+
+/// The agent and the age of a session are not drawn over its title.
+#[test]
+fn the_titles_of_sessions_to_import_are_read_in_the_smallest_window() {
+    let runtime = smallest("import-sessions");
+    let all = runtime.elements();
+    let rows = { all.iter() }.filter(|one| {
+        let key = one.key.as_deref();
+        key.is_some_and(|key| key.starts_with("session:"))
+    });
+    let mut seen = 0;
+    for line in rows {
+        let drawn = within(&all, &line.path);
+        let drawn: Vec<_> = drawn.iter().filter(|one| one.role == "text").collect();
+        for (at, one) in drawn.iter().enumerate() {
+            for other in &drawn[at + 1..] {
+                assert!(
+                    !over(one.rect, other.rect),
+                    "{:?} {:?} is over {:?} {:?}",
+                    one.text,
+                    one.rect,
+                    other.text,
+                    other.rect
+                );
+            }
+        }
+        seen += 1;
+    }
+    assert!(seen > 2, "{seen} sessions");
+}
+
+/// The button that reads the traces again ends where their card does, and that of the issues is not
+/// alone in a line of its own.
+#[test]
+fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
+    let scene = "settings-diagnostics";
+    let runtime = smallest(scene);
+    let card = place_of(&runtime, scene, "trace-totals");
+    let again = place_of(&runtime, scene, "refresh-traces");
+    let end = card[0] + card[2];
+    assert!(again[0] + again[2] <= end + 0.5, "{again:?} {card:?}");
+
+    let runtime = smallest("issues");
+    let again = place_of(&runtime, "issues", "issue-refresh");
+    let hosts = place_of(&runtime, "issues", "issue-tracker");
+    assert!(over([0.0, again[1], 400.0, again[3]], hosts), "{again:?}");
 }

@@ -285,6 +285,8 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     if wide <= 0.0 {
         return None;
     }
+    // The buttons end where the words begin, as the marks do.
+    let across = (gutter - left).min(20.0);
     let tall = navigate::overview_height(items, height);
     let marks = navigate::mark_count(items, tall);
     let hover = main.navigate.hover.filter(|&at| at < items);
@@ -352,12 +354,13 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
         let button = IconButton::new(sign, label)
             .size(Square::Micro)
             .variant(Variant::Ghost)
-            .icon_size(14.0)
+            .icon_size(across.min(14.0))
             .icon_color(look.text)
             .help(label)
             .unavailable(none)
             .build(look.paint())
             .key(key)
+            .w(across)
             .opacity(if main.navigate.over { 1.0 } else { 0.0 })
             .hit();
         if none {
@@ -376,7 +379,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .key("overview")
             .role("navigation")
             .label("Messages")
-            .w(left + wide.max(20.0))
+            .w(left + wide.max(across))
             .pl(left)
             .h(room)
             .gap(6.0)

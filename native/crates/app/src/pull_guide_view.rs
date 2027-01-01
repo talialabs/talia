@@ -4,7 +4,7 @@
 use rune::{El, Icon, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::pull_code::Tab;
@@ -538,9 +538,8 @@ struct Shown<'a> {
 /// "Stop 1 of 3": in a narrow tab it opens the list of stops.
 fn which(look: &Look, main: &Main, shown: &Shown, count: usize) -> El {
     let words = format!("Stop {} of {count}", shown.at + 1);
-    let said = text(words.clone()).font(TINY).color(look.muted);
     if shown.wide >= NARROW {
-        return said.grow(1.0);
+        return text(words).font(TINY).color(look.muted).grow(1.0);
     }
     let open = shown.rail_open;
     let page = main.pull_key().unwrap_or_default();
@@ -549,21 +548,14 @@ fn which(look: &Look, main: &Main, shown: &Shown, count: usize) -> El {
     } else {
         &icons::CHEVRON_DOWN
     };
-    let button = row()
+    let button = Button::new(words)
+        .size(Size::Xs)
+        .variant(Variant::GhostMuted)
+        .trailing(sign)
+        .build(look.paint())
         .key("pull-stop-list")
-        .role("button")
-        .focusable(true)
         .expanded(open)
-        .label(words)
-        .px(6.0)
-        .py(3.0)
-        .gap(4.0)
-        .items_center()
-        .radius(6.0)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_guide_rail(&page)))
-        .child(said)
-        .child(icon(sign, 12.0).color(look.muted));
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_guide_rail(&page)));
     row().grow(1.0).child(button)
 }
 
@@ -581,23 +573,18 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
     let step = |forward| pull_guide::step(at, forward, count);
     let (back, next) = (step(false), step(true));
     let arrow = |key: &str, words: &str, sign: &'static Icon, off: bool, to: usize| {
-        let button = row()
-            .key(key.to_owned())
-            .role("button")
-            .label(words.to_owned())
-            .help(words.to_owned())
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
+        let button = IconButton::new(sign, words)
+            .size(Square::Xs)
+            .variant(Variant::Outline)
+            .icon_size(14.0)
+            .help(words)
             .disabled(off)
-            .child(icon(sign, 14.0).color(if off { look.faint } else { look.text }));
+            .build(look.paint())
+            .key(key.to_owned());
         if off {
             return button;
         }
-        button
-            .focusable(true)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, to))
+        button.on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, to))
     };
     let top = row()
         .key("pull-stop-top")
