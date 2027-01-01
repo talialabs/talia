@@ -457,7 +457,11 @@ fn reads_on_at(size: (f32, f32), widths: &[f32]) {
         runtime.secondary_down(x, y);
         runtime.secondary_up(x, y);
         drawn(&mut runtime);
-        runtime.click("thread-menu-open-to-the-side");
+        // Not `click`: it lands all that moves first, and with it the conversation at its end.
+        let (x, y) = { runtime.find("thread-menu-open-to-the-side") }.expect("the menu's item");
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
         runtime.frame(FRAME);
         assert!(timeline(&runtime)[2] < wide - 100.0);
         stays(&runtime, "a second pane opens");
@@ -550,10 +554,17 @@ fn a_thread_that_runs_to_its_end_gets_there_when_a_panel_opens_meanwhile() {
     let end = room_under(&runtime);
     runtime.wheel(OVER.0, OVER.1, 1_500.0);
     drawn(&mut runtime);
-    runtime.click("to-end");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_end();
+        talia_native::navigate_view::show(main, tx);
+        tx.animated();
+    });
     for _ in 0..4 {
         runtime.frame(FRAME);
     }
+    let soon = room_under(&runtime);
+    assert!(soon < end - 100.0, "still on its way: {soon}");
     let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
     runtime.key(KeyEvent { key, mods });
     drawn(&mut runtime);

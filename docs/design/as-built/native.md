@@ -43,7 +43,9 @@ What `native/` does with a thread. The layout of the workspace is in
   (`app/src/line_stays.rs`). Not with `El::scroll_anchor`: it holds in every commit, and so against
   a fold that opens and the work that closes. Nor from `on_layout` or `on_scroll_offset_state`:
   what they ask for shows one frame late. A view that reads the layout is drawn again in the same
-  commit, and what is mounted there is heard before that frame is shown.
+  commit, and what is mounted there is heard before that frame is shown. Only words of an answer or a
+  sent message are held: `scroll_key_to` moves the nearest room that scrolls, and a group of steps or
+  printed output is one.
 - That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
   small pages are followed by up to three more (`client/src/earlier.rs`, the web's
   `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a
