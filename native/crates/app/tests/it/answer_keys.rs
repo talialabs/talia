@@ -2,6 +2,10 @@
 //! by what is open and by where the keyboard is. Each case says what is sent. After it the key is
 //! held and nothing more is sent, and nothing is ever sent to another thread.
 //!
+//! Escape that answers nothing stops the turn of the thread that has the keyboard, once, unless
+//! something open or a text field takes it: an approval or a question that waits changes nothing
+//! about that, as in the web app (`thread.stop`).
+//!
 //! Return and Escape on none of the buttons are switched off as the app comes
 //! (`App::bare_keys_approve`); the table has both ways.
 
@@ -69,7 +73,10 @@ pub(crate) fn done(runtime: &Runtime<App>) -> Vec<String> {
         Action::Answer { thread, .. } => Some(format!("Answer {thread}")),
         Action::Dismiss { thread, .. } => Some(format!("Dismiss {thread}")),
         Action::Send { thread, .. } => Some(format!("Send {thread}")),
-        Action::Stop { thread } => Some(format!("Stop {thread}")),
+        Action::Call { call, .. } if call.payload["type"] == "thread.stop" => {
+            let thread = call.payload["threadId"].as_str().expect("a thread");
+            Some(format!("Stop {thread}"))
+        }
         _ => None,
     });
     let picked = beside::talk(runtime, |main| {
@@ -90,6 +97,8 @@ enum At {
     Other,
     /// The message field, with a message half written.
     Message,
+    /// The message field, with nothing in it.
+    Empty,
     /// The search of the sidebar.
     Search,
     Menu,
@@ -143,8 +152,10 @@ fn begin(asks: &'static str, at: At) -> Runtime<App> {
             let mut all = runtime.elements().into_iter();
             assert!(all.any(|one| one.focused && one.key.as_deref() == Some(key)));
         }
-        At::Message => {
-            main_mut(&mut runtime).draft.insert("go");
+        At::Message | At::Empty => {
+            if at == At::Message {
+                main_mut(&mut runtime).draft.insert("go");
+            }
             runtime.click(FIELD);
             settle(&mut runtime);
         }
@@ -255,9 +266,13 @@ fn differs(asks: &'static str, on: bool, table: &[(At, [&str; 4])]) -> Vec<Strin
             if done(&runtime) != after {
                 wrong.push(format!("{case}, held: {:?}", added(&done(&runtime))));
             }
-            // Pressed once more it does not answer a second time, nor in another thread.
+            // Pressed once more it does not answer a second time, nor in another thread, and it does
+            // not stop the turn twice.
             stroke(&mut runtime, code, false);
             let all = done(&runtime);
+            if all.iter().filter(|one| one.starts_with("Stop")).count() > 1 {
+                wrong.push(format!("{case}, stopped twice: {all:?}"));
+            }
             let answers = ["Accept", "Decline", "Answer", "Dismiss"];
             let sent = all
                 .iter()
@@ -272,28 +287,31 @@ fn differs(asks: &'static str, on: bool, table: &[(At, [&str; 4])]) -> Vec<Strin
 }
 
 const NONE: [&str; 4] = [""; 4];
+/// No key answers, and Escape is the turn's.
+const STOPS: [&str; 4] = ["", "", "", "Stop t1"];
 
 /// The rows that are the same with and without the bare keys.
 const APPROVAL: &[(At, [&str; 4])] = &[
-    (At::Button, ["", "Accept t1", "Accept t1", ""]),
-    (At::Other, ["", "Decline t1", "Decline t1", ""]),
+    (At::Button, ["", "Accept t1", "Accept t1", "Stop t1"]),
+    (At::Other, ["", "Decline t1", "Decline t1", "Stop t1"]),
     (At::Search, NONE),
     (At::Menu, NONE),
     (At::List, NONE),
     (At::Dialog, NONE),
     (At::Details, NONE),
     (At::Hover, NONE),
-    (At::Pane, NONE),
-    (At::Fresh, NONE),
-    (At::Closed, NONE),
+    (At::Pane, ["", "", "", "Stop t3"]),
 ];
 
 #[test]
 fn an_approval_is_answered_by_its_buttons_alone() {
     let mut wrong = differs("approval", false, APPROVAL);
     let bare = [
-        (At::Nowhere, NONE),
-        (At::Above, NONE),
+        (At::Nowhere, STOPS),
+        (At::Above, STOPS),
+        (At::Fresh, STOPS),
+        (At::Closed, STOPS),
+        // Escape drops the recording.
         (At::Recording, NONE),
     ];
     wrong.extend(differs("approval", false, &bare));
@@ -307,6 +325,9 @@ fn an_approval_is_answered_by_bare_keys_where_they_are_switched_on() {
         (At::Nowhere, ["", "Accept t1", "", "Decline t1"]),
         // The pill keeps it in sight.
         (At::Above, ["", "Accept t1", "", "Decline t1"]),
+        // Too early to be meant for it, so the key does nothing at all.
+        (At::Fresh, NONE),
+        (At::Closed, NONE),
         // Escape drops the recording first.
         (At::Recording, ["", "Accept t1", "", ""]),
     ];
@@ -317,22 +338,26 @@ fn an_approval_is_answered_by_bare_keys_where_they_are_switched_on() {
 #[test]
 fn a_question_is_answered_by_its_digits_and_its_choices() {
     const FIRST: [&str; 4] = ["Pick 0200 m", "", "", ""];
+    const FIRST_OR_STOP: [&str; 4] = ["Pick 0200 m", "", "", "Stop t1"];
     let table = [
-        (At::Nowhere, FIRST),
+        (At::Nowhere, FIRST_OR_STOP),
         (
             At::Button,
-            ["Pick 0200 m", "Pick 0200 m", "Pick 0200 m", ""],
+            ["Pick 0200 m", "Pick 0200 m", "Pick 0200 m", "Stop t1"],
         ),
-        (At::Other, ["Pick 0200 m", "Pick 0500 m", "Pick 0500 m", ""]),
+        (
+            At::Other,
+            ["Pick 0200 m", "Pick 0500 m", "Pick 0500 m", "Stop t1"],
+        ),
         (At::Search, NONE),
         (At::Menu, NONE),
         (At::List, NONE),
         (At::Dialog, NONE),
         (At::Details, NONE),
         (At::Hover, FIRST),
-        (At::Pane, NONE),
-        (At::Fresh, NONE),
-        (At::Closed, FIRST),
+        (At::Pane, ["", "", "", "Stop t3"]),
+        (At::Fresh, STOPS),
+        (At::Closed, FIRST_OR_STOP),
         (At::Recording, FIRST),
     ];
     let mut wrong = differs("question", false, &table);
@@ -349,5 +374,21 @@ fn in_the_message_field_return_alone_answers_with_what_is_written() {
         let question = [(At::Message, ["", "Send t1", "", ""])];
         wrong.extend(differs("question", on, &question));
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+}
+
+/// In an empty message field Escape stops the turn, but not while a question waits
+/// (`composerShortcutEmpty`).
+#[test]
+fn escape_in_an_empty_message_field_stops_no_turn_that_asks_a_question() {
+    for (asks, expected) in [("approval", "Stop t1"), ("question", "")] {
+        let mut runtime = begin(asks, At::Empty);
+        // How far a question is stands there from the start.
+        let mut all = done(&runtime);
+        stroke(&mut runtime, PhysicalKeyCode::Escape, false);
+        if !expected.is_empty() {
+            all.insert(0, expected.to_owned());
+        }
+        assert_eq!(done(&runtime), all, "{asks}");
     }
 }

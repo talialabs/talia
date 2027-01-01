@@ -507,7 +507,8 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     let button = Button::new(words)
         .variant(variant)
         .size(Size::Xs)
-        .disabled(matches!(offered, Approval::Sending | Approval::Unsure));
+        .disabled(offered == Approval::Unsure)
+        .busy(offered == Approval::Sending);
     let button = helped(button)
         .build(look.paint())
         .on_press(keys::confirms(
@@ -923,6 +924,7 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> 
     if main.pull_head_folded(tab) {
         return Some(short(app, look, main, page, detail));
     }
+    let [more, less] = crate::diff_stat::signed(detail.additions, detail.deletions);
     let files = if detail.changed_files == 1 {
         "1 file".to_owned()
     } else {
@@ -941,10 +943,7 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> 
                 .key("pull-age")
         }))
         .children(branches(look, "pull-head-branch", detail))
-        .child(quiet(
-            look,
-            format!("+{} -{} · {files}", detail.additions, detail.deletions),
-        ));
+        .child(quiet(look, format!("{more} {less} · {files}")));
     let (pane, key) = (main.pane(), main.pull_key().unwrap_or_default());
     Some(
         col()

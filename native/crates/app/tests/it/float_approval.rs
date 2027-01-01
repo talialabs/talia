@@ -449,11 +449,12 @@ fn narrow_beside(runtime: &mut Runtime<App>) {
 /// ends just short of an "Approve"; in the narrowest it hangs from the end of its button, over one.
 #[test]
 fn the_list_of_what_a_diff_is_against_keeps_a_press_from_approve() {
-    over_approve("diff-menu", |size| {
+    over_approve("diff-against-content", |size| {
         let mut runtime = scene_in("diff-base", size, clock);
         rest(&mut runtime);
         asking(&mut runtime, size);
         narrow_beside(&mut runtime);
-        found(&runtime, "diff-menu").is_some().then_some(runtime)
+        let list = found(&runtime, "diff-against-content");
+        list.is_some().then_some(runtime)
     });
 }

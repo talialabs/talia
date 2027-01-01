@@ -1,6 +1,7 @@
 mod agent_signs;
 mod bodies;
 mod browser_press;
+mod busy_buttons;
 // These two stand beside the lists that `native/scripts/by-hand` lowers.
 #[path = "../../../../native/crates/app/tests/it/by_hand.rs"]
 mod by_hand;

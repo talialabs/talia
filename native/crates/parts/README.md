@@ -111,6 +111,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - At work (`loading`) a button keeps its size, its place and the keyboard: what turns takes the place
   of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
   ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
+- `busy` is the same for one whose words say what goes on ("Saving…"): dimmed, read aloud as busy, and
+  nothing turns. Both win over `disabled`, which takes the keyboard away and so is never for what the
+  button's own press began; a source rule (`busy_buttons.rs`) looks for that.
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
 - `Link` is the web app's `InlineButton`: no room, no ground, a line under the words while the pointer
   is there, all at once. It takes the font of the words around it. `ink` and `icon_color` are for a sign
@@ -233,6 +236,8 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
   that closes its menu: after a choice, by the keys or by the pointer, the keyboard is back on the button, and not
   on what stands next to the row that went. `Opener` says where that stands: in a pane, on the thread's card, over the window.
+- `select::holds` puts a sign before a select's words and something after them, as the "default" of a branch.
+  `popover::as_wide_as` makes its list as wide as the button.
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
@@ -299,11 +304,24 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
 - Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
   typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- Where Shift adds a row to those that are on, or takes it out, `on_more` hears it, by a press and by Return. A press
+  without Shift takes that row alone and closes the list: the project filter. `begins` says at which row the mark is then.
+- A row can have buttons and signs at its end (`Row::end`), some of them only while it is marked or the pointer or the
+  keyboard is in it (`end_over`). Say `tab_inside`: Tab goes from the field to them, and from the last one on from the
+  button that opened the list. What a sign means is `heard`. Where the button with the keyboard goes, and no other is
+  there, the field has it again. A `Row::check` that is `ticked` keeps the room of its tick, so no button moves under
+  the pointer as it is turned on.
+- Where a server finds the rows, `on_typed` is the moment to ask it: the `Search` has what is typed. Until the answer the
+  list shows what fits of the rows it has, and the place says with `said` or `none` that more are on their way.
+- `columns` are names over the rows, for what stands at their end: "Remote" over the switches of a diff's base.
+- `foot` stands under the rows and does not scroll with them, as the filter by machine. Its rows are `Row::alone`.
 - `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
 - `back_to` is for a list about a text, which gets the keyboard back in place of the button.
+- The field is called what its `hint` says. Where that has dots or is a question, give it a name: `named`.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
   not known beforehand, and a field without any width cannot have the keyboard.
-- A path under a row's words is `cut`: one line, and all of it under the pointer.
+- A path under a row's words is `cut`: one line, and all of it under the pointer. In a row of one line `cut` is for what
+  stands at the end (`detail`), as the branch that a new one comes from.
 - For few rows the web app has a menu without a field: take `menu::menu`.
 
 ## Dialogs

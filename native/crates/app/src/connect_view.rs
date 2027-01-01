@@ -584,7 +584,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     })
     .variant(Variant::Secondary)
     .size(Size::Compact)
-    .disabled(roster.asking)
+    .busy(roster.asking)
     .build(look.paint())
     .on_press(|app: &mut App, _: &mut Tx| {
         app.refresh_connect();

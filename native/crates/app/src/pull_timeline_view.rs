@@ -651,7 +651,7 @@ fn commit(
             .color(color)
             .label(format!("{count} {how}"))
     }));
-    let sized = lines.and_then(|(more, less)| crate::pulls_view::sized(look, more, less));
+    let sized = lines.and_then(|(more, less)| crate::diff_stat::any_lines(look, more, less));
     words.extend(sized.map(|sized| sized.key("lines")));
     let line = line(look, &icons::COMMIT, look.muted, words, at);
     if !detail.capabilities.diff {

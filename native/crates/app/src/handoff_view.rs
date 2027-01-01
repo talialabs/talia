@@ -457,7 +457,7 @@ fn adopt_banner(look: &Look, main: &Main) -> Option<Said> {
     let button = Button::new("Make it a normal thread")
         .variant(Variant::Ghost)
         .size(Size::Xs)
-        .disabled(main.adopting(&thread))
+        .busy(main.adopting(&thread))
         .build(look.paint())
         .on_press({
             let thread = thread.clone();

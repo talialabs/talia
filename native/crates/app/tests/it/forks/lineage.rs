@@ -21,7 +21,7 @@ use super::{answered, asked};
 use crate::double_press::{middle, places, press, wait};
 use crate::held_keys::tab_to;
 use crate::server::{now, until};
-use crate::window::{actions, main_of, toast, toasted};
+use crate::window::{actions, main_of, stops_of, toast, toasted};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
 fn change(runtime: &mut Runtime<App>, run: impl FnOnce(&mut Main) + 'static) {
@@ -267,14 +267,18 @@ fn a_thread_lists_its_subagents_and_stops_one_of_them() {
 
     runtime.click("agent-stop:thread:oil-thread");
     settle(&mut runtime);
-    let (number, payload) = asked(&runtime);
-    assert_eq!(payload["type"], "subagent.stop");
+    let told = actions(&runtime).iter().find_map(|action| match action {
+        Action::Call { number, call } if call.payload["type"] == "subagent.stop" => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    let (number, payload) = told.expect("its run is told");
     assert_eq!(payload["threadId"], "t1");
     assert_eq!(payload["runId"], "r1");
     assert_eq!(payload["subagentId"], "oil");
     // The server runs it in a thread of its own, which is stopped too.
-    let stopped = |one: &Action| matches!(one, Action::Stop { thread } if thread == "oil-thread");
-    assert!(actions(&runtime).iter().any(stopped));
+    assert_eq!(stops_of(&runtime, "oil-thread").len(), 1);
     // Until the server has answered, no other is stopped.
     let other = "agent-stop:thread:wick-thread";
     assert!(row(&runtime, other).expect("its Stop").disabled);

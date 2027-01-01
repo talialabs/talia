@@ -21,6 +21,7 @@ pub struct Page {
     pub heard: RefCell<Vec<String>>,
     pub ends: RefCell<Option<Lost>>,
     pub ground: Cell<[u8; 3]>,
+    pub is_quiet: Cell<bool>,
     pub picture: Pixels,
     pub is_boxed: bool,
 }
@@ -214,6 +215,10 @@ impl Web for Rc<Page> {
 
     fn tend(&self) -> Result<bool, Lost> {
         self.ends.borrow_mut().take().map_or(Ok(true), Err)
+    }
+
+    fn quiet(&self, is: bool) {
+        self.is_quiet.set(is);
     }
 
     fn said(&self) -> Vec<Said> {
