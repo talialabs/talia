@@ -601,7 +601,7 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
         .pb(8.0)
         .child(top(app, main, dark))
         .child(panel)
-        .children(surfaces::over(app, main, dark, &held.surface))
+        .children(surfaces::over(app, main, dark, &held.surface, wide))
 }
 
 /// The widest the rows of a new tab become, and those of the empty side pane.
