@@ -843,6 +843,7 @@ impl Main {
             self.pulls.first_page();
         }
         self.pulls.filter = filter;
+        self.readings.begin(crate::pulls_view::NAMES.rows);
         self.keep_pulls();
         self.note_projects(Page::Pulls);
         self.sync_pulls();
@@ -859,6 +860,7 @@ impl Main {
         }
         self.pulls.first_page();
         self.pulls.filter = filter;
+        self.readings.begin(crate::pulls_view::NAMES.rows);
         self.pulls.views.follow(&self.pulls.filter);
         if read {
             self.sync_pulls();
@@ -953,6 +955,7 @@ impl Main {
         let text = self.pulls.search.text.trim().to_owned();
         if text != self.pulls.sent {
             self.pulls.sent = text;
+            self.readings.begin(crate::pulls_view::NAMES.rows);
             self.pulls.first_page();
             self.sync_pulls();
         }

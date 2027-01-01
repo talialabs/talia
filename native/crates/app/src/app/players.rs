@@ -793,6 +793,7 @@ impl Main {
             Some(_) => Some(None),
         };
         let own_tab = self.tab_player();
+        let own_tab = own_tab.filter(|key| !self.tree_hides_player(key));
         let gone = |key: &str| match &aside {
             _ if is_of_tab(key) => own_tab.as_deref() != Some(key),
             None => left,

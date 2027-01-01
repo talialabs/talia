@@ -479,6 +479,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   refuse an early steer, so it is queued whatever is pressed, and the button says so
   (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
   name (`catalog::takes_early`).
+- A turn that is being stopped counts as running until its agent has ended, and the server refuses what
+  is meant for it: what is sent then is queued (`Main::is_stopping`, by the press here or the server's
+  word). The press is forgotten once its run has ended (`settle_stops`), as `prepared-run.retry` begins
+  the same run again. A message from before the Stop that is still on its way comes back if the Stop was
+  pressed here (`Sending::stopped`), and is sent once more, queued, if it came from elsewhere
+  (`Sending::goes_after`).
 - A message waits in the field also while the one before it, or a "Retry", still sets another access,
   leaves plan mode or compacts first: those go to the server one after the other, and a second message
   would be there before the first.
@@ -3369,7 +3375,12 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
-dialog included; `notices_view.rs` draws it. An error that is about a thread
+included; `notices_view.rs` draws it. A dialog puts the messages that stood there
+before it aside, of every server, with their time stopped, and they come back when it
+closes (`App::dialogs_are`). What comes while it is open (what came of it, an error) is
+over it and can be pressed. The web app lays all of them over its dialogs; here they hid
+the question in a narrow window. It counts the cards of `parts::dialog`, so a dialog still
+made by hand does not do it. An error that is about a thread
 (a send, a fork, a compaction) is `Main::say`: the line in the message field,
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
@@ -4235,9 +4246,18 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
-- The tree stands beside the file from 360 points on (`browse_view::SIDE`), under one head for both; its
+- The tree stands beside the file where both have their least, 160 and 256 points
+  (`browse_view::SIDE`), under one head for both; on purpose not as the web app, which has them side by
+  side from 360 points on and leaves the file a strip. Its
   edge is dragged or moved with the arrow keys, and its width is kept on this device
-  (`t3code.fileExplorerWidth`). In a narrower pane it covers the file.
+  (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
+  file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
+  then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`). Nothing is heard of a hidden
+  file, whether the button hid it or a pane made narrower (`Main::hush_behind_tree`): a film or a sound is paused
+  and stays so, and a web page goes on as it was. On a Mac its media are suspended
+  (`WebView::suspend_media`), on Linux it is muted and runs on. The web app's tree never covers a
+  file, and with another tab in front its page is gone, as here.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff

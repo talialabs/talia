@@ -103,12 +103,11 @@ devices_view.rs
 dictation_view.rs
   corner 9
 diff_base.rs
-  corner 2
 diff_comments.rs
   corner 2
   dialog 1 it opens at the chip that was pressed, and a press beside it closes it
 diff_panel.rs
-  corner 5
+  corner 4
 diff_stat.rs
   corner 1
 draft_heading_view.rs
@@ -145,7 +144,7 @@ file_tools_view/sheets.rs
   corner 1
   colour 3
 find_view.rs
-  corner 7
+  corner 4
 folders_view.rs
   corner 3
 forks_view/lineage.rs
@@ -157,7 +156,7 @@ forks_view/side/ask.rs
 forks_view/subagents.rs
   corner 4
 git_actions.rs
-  corner 6
+  corner 5
 git_actions/pull.rs
   corner 2
 git_actions/repositories.rs
@@ -183,7 +182,7 @@ html_view.rs
 issue_links_view.rs
   corner 2
 issues_view.rs
-  corner 22
+  corner 21
   choice 1
 labs_view.rs
 layout_editor_view.rs
@@ -208,6 +207,8 @@ links_view.rs
   corner 2
 list_page_view.rs
   corner 2
+list_row_view.rs
+  corner 1
 look.rs
   words 1
 low_limits_view.rs
@@ -319,10 +320,10 @@ pull_stack_view.rs
 pull_talk_list_view.rs
   corner 3
 pulls_stack_view.rs
-  corner 5
+  corner 4
   dialog 1 a list at the button that opens it
 pulls_view.rs
-  corner 2
+  corner 1
 pullwork_view.rs
   corner 1
 quotes_view.rs
@@ -437,7 +438,7 @@ thread_menu_view.rs
 thread_pulls_view.rs
   corner 6
 tidy_view.rs
-  corner 3
+  corner 2
 tools_view.rs
   corner 2
 tools_view/approvals.rs
@@ -466,8 +467,6 @@ usage_limits_view.rs
 usage_many_view.rs
 usage_rest_view.rs
 usage_sources_view.rs
-  corner 1
-  colour 1
 usage_view.rs
   corner 9
   words 3

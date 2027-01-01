@@ -51,7 +51,8 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
     let save = Button::new(words)
         .variant(Variant::Default)
         .size(Size::Xs)
-        .disabled(busy || !ready)
+        .disabled(!ready)
+        .busy(busy)
         .build(look.paint())
         .on_press(save(page, part))
         .key(format!("{key}-save"));

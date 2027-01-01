@@ -555,7 +555,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .key("move-cancel");
     let confirm = Button::new(if pending { "Saving…" } else { go })
         .variant(Variant::Default)
-        .disabled(pending || chosen.is_none())
+        .disabled(chosen.is_none())
+        .busy(pending)
         .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.server_mut(&moved) {

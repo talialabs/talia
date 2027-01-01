@@ -340,6 +340,15 @@ impl Worker {
         link: &mut Link,
         mut sending: Box<Sending>,
     ) -> Result<(), Ended> {
+        if sending.stopped {
+            // Stop was pressed while its pictures went up: nothing of the message itself has gone.
+            let refusal = Refusal {
+                tag: String::new(),
+                text: crate::send::STOPPED.to_owned(),
+            };
+            self.unsent(Origin::Message(sending), refusal);
+            return Ok(());
+        }
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
         // Every step of a message may arrive twice: the server takes each once, by its id.
@@ -386,6 +395,9 @@ impl Worker {
     }
 
     async fn start(&mut self, link: &mut Link, call: Call, origin: Origin) -> Result<(), Ended> {
+        if call.payload["type"] == "thread.stop" {
+            self.stops(&call.payload["threadId"]);
+        }
         let mut command = Command {
             method: call.method,
             payload: call.payload,
@@ -399,6 +411,17 @@ impl Worker {
         let sent = command.send(link).await;
         self.commands.push(command);
         sent
+    }
+
+    /// A Stop goes out: what was sent to `thread` before it starts nothing after it.
+    fn stops(&mut self, thread: &Value) {
+        for command in &mut self.commands {
+            if let Origin::Message(sending) = &mut command.origin
+                && *thread == sending.thread
+            {
+                sending.stopped = true;
+            }
+        }
     }
 
     pub(super) fn turn_page(&mut self, page: Page) {

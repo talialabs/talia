@@ -217,3 +217,158 @@ fn the_name_of_a_group_stands_over_the_titles_of_its_rows() {
         assert!((words[0] - title[0]).abs() < 1.0, "{words:?} {title:?}");
     }
 }
+
+#[test]
+fn the_rows_are_as_high_on_both_pages_and_as_far_from_each_other() {
+    let high = |runtime: &Runtime<App>, start: &str| {
+        let rows = runtime.elements().into_iter().filter(|one| {
+            let key = one.key.as_deref();
+            !one.exiting && one.role == "link" && key.is_some_and(|key| key.starts_with(start))
+        });
+        rows.map(|one| one.rect).collect::<Vec<_>>()
+    };
+    for (wide, pull) in [(SIZE.0, 61.0), (400.0, 82.0)] {
+        for (name, start, tall) in [
+            ("issues", "issue:", 61.0),
+            ("pulls", "pull:", pull),
+            ("pulls-stack-open", "pull:", pull),
+        ] {
+            let rows = high(&at(name, wide), start);
+            assert!(rows.len() > 1, "{name}, {wide}: {rows:?}");
+            assert!(
+                rows.iter().all(|row| (row[3] - tall).abs() < 0.1),
+                "{rows:?}"
+            );
+            // Under one heading, and in an unfolded stack.
+            let near = rows.windows(2).any(|two| {
+                let apart = two[1][1] - two[0][1];
+                (apart - tall - 1.0).abs() < 0.1
+            });
+            assert!(near, "{name}, {wide}: {rows:?}");
+        }
+    }
+}
+
+#[test]
+fn a_label_without_room_is_counted_on_both_pages() {
+    for (name, wide, words) in [
+        ("issues-trackers", 780.0, "1 more label: lamp"),
+        (
+            "pulls-labels-folded",
+            820.0,
+            "4 more labels: lamp, harbour, docs, stale",
+        ),
+        ("pulls-labels-folded", SIZE.0, "2 more labels: docs, stale"),
+        // Beside the buttons that Shift shows there is room for one less.
+        (
+            "pulls-quick-labels",
+            1100.0,
+            "3 more labels: harbour, docs, stale",
+        ),
+    ] {
+        assert!(crate::pulls::says(&at(name, wide), words), "{name}, {wide}");
+    }
+    assert!(!crate::pulls::says(&at("issues", SIZE.0), "more label"));
+}
+
+/// What is in this line of every row, and nothing of it over another or past the line's end.
+fn lines_are_clean(runtime: &Runtime<App>, line: &str, about: &str) {
+    let all = runtime.elements();
+    let end = format!("/{line}");
+    let lines: Vec<_> = { all.iter() }
+        .filter(|one| !one.exiting && one.path.ends_with(&end))
+        .collect();
+    assert!(lines.len() > 2, "{about}: {} of {line}", lines.len());
+    for one in lines {
+        let inside = format!("{}/", one.path);
+        let drawn: Vec<_> = { all.iter() }
+            .filter(|part| part.path.starts_with(&inside) && part.rect[2] > 0.0)
+            .filter(|part| matches!(part.role, "text" | "icon"))
+            // Under the pointer a button takes the place of the time, and only one of the two is seen.
+            .filter(|part| part.opacity * part.layer_opacity > 0.01)
+            .collect();
+        for (at, part) in drawn.iter().enumerate() {
+            let [x, _, wide, _] = part.rect;
+            let words = &part.text;
+            assert!(
+                x >= one.rect[0] - 0.5 && x + wide <= one.rect[0] + one.rect[2] + 0.5,
+                "{about}: {words:?} {:?} leaves {:?}",
+                part.rect,
+                one.rect
+            );
+            for other in &drawn[at + 1..] {
+                let [from, _, across, _] = other.rect;
+                assert!(
+                    x + wide <= from + 0.5 || from + across <= x + 0.5,
+                    "{about}: {words:?} {:?} is over {:?} {:?}",
+                    part.rect,
+                    other.text,
+                    other.rect
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn nothing_in_the_line_of_a_rows_author_lies_over_something_else() {
+    for wide in [288.0, 320.0, 400.0, 580.0, 700.0, 820.0, 1100.0, SIZE.0] {
+        for name in [
+            "issues-trackers",
+            "pulls-labels-folded",
+            "pulls-quick-labels",
+        ] {
+            lines_are_clean(&at(name, wide), "row-who", &format!("{name}, {wide}"));
+        }
+    }
+}
+
+#[test]
+fn nothing_in_the_third_line_of_a_narrow_row_lies_over_something_else() {
+    for wide in [288.0, 320.0, 400.0, 580.0] {
+        for name in ["pulls-labels-folded", "pulls-quick-labels"] {
+            lines_are_clean(&at(name, wide), "row-state", &format!("{name}, {wide}"));
+        }
+    }
+}
+
+#[test]
+fn under_the_pointer_a_rows_button_lies_over_nothing() {
+    for (wide, line) in [
+        (288.0, "row-state"),
+        (400.0, "row-state"),
+        (SIZE.0, "row-who"),
+    ] {
+        let mut runtime = at("pulls-labels-folded", wide);
+        let [x, y, _, high] = of(&runtime, &crate::pulls::row(44));
+        runtime.pointer_move(x + 60.0, y + high / 2.0);
+        settle(&mut runtime);
+        let seen = |runtime: &Runtime<App>, words: &str| {
+            let mut all = runtime.elements().into_iter();
+            all.any(|one| {
+                let inside = one.path.contains("pull-need:") && one.path.contains("#44");
+                inside && one.text.as_deref() == Some(words) && one.opacity > 0.9
+            })
+        };
+        assert!(seen(&runtime, "Review"), "{wide}");
+        lines_are_clean(&runtime, line, &format!("the pointer on a row, {wide}"));
+    }
+}
+
+#[test]
+fn a_very_narrow_row_keeps_its_time_whole() {
+    let times = |wide: f32| {
+        let runtime = at("issues-trackers", wide);
+        let all = runtime.elements().into_iter();
+        let all = all.filter(|one| !one.exiting && one.path.contains("/row-who/"));
+        let times = all.filter(|one| {
+            one.text
+                .as_deref()
+                .is_some_and(|text| text.ends_with("ago"))
+        });
+        times.map(|one| one.rect[2]).collect::<Vec<_>>()
+    };
+    let whole = times(SIZE.0);
+    assert_eq!(whole.len(), 6, "{whole:?}");
+    assert_eq!(times(288.0), whole);
+}

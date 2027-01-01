@@ -117,6 +117,90 @@ fn an_error_while_settings_is_open_is_seen_and_copied() {
     assert!(keyed(&runtime, "settings").is_some());
 }
 
+/// What a dialog asks can be read whole. What stood there before it is not lost meanwhile, and what
+/// came of the dialog itself is seen and can be pressed.
+#[test]
+fn a_dialog_puts_the_messages_before_it_aside_and_not_those_that_come_while_it_is_open() {
+    let mut runtime = window();
+    say(&mut runtime, Notice::success("Saved"));
+    let clone = say(&mut runtime, Notice::loading("Cloning…"));
+    pass(&mut runtime, 4_000);
+    assert_eq!(labels(&runtime), ["Cloning…"]);
+    let main = runtime.state.main_mut().expect("a window");
+    main.open_snooze_form("t1", NOW.get());
+    pass(&mut runtime, 0);
+    assert!(keyed_by(&runtime, "snooze-dialog").role == "dialog");
+    assert!(labels(&runtime).is_empty(), "{:?}", labels(&runtime));
+    pass(&mut runtime, 60_000);
+
+    // That it goes on is no news. What came of it is.
+    let main = runtime.state.main_mut().expect("a window");
+    main.replace_notice(clone, Notice::loading("Cloning… 40%"));
+    pass(&mut runtime, 0);
+    assert!(labels(&runtime).is_empty());
+    let error = say(&mut runtime, Notice::error("Failed to snooze thread"));
+    assert_eq!(labels(&runtime), ["Failed to snooze thread"]);
+    runtime.click(&format!("notice-{error}/close"));
+    pass(&mut runtime, 0);
+    assert!(labels(&runtime).is_empty());
+    keyed_by(&runtime, "snooze-dialog");
+    // No time runs for a message that comes to where the pointer rests.
+    runtime.pointer_move(5.0, 800.0);
+    let main = runtime.state.main_mut().expect("a window");
+    main.replace_notice(clone, Notice::success("Cloned"));
+    pass(&mut runtime, 0);
+    assert_eq!(labels(&runtime), ["Cloned"]);
+    pass(&mut runtime, 5_000);
+    assert!(labels(&runtime).is_empty());
+
+    runtime.key(KeyEvent::from(Key::Escape));
+    pass(&mut runtime, 0);
+    // The second that was left of its five.
+    assert_eq!(labels(&runtime), ["Saved"]);
+    pass(&mut runtime, 999);
+    assert_eq!(labels(&runtime), ["Saved"]);
+    pass(&mut runtime, 1);
+    assert!(labels(&runtime).is_empty());
+}
+
+#[test]
+fn a_dialog_over_a_dialog_puts_aside_what_came_over_the_first() {
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_in("shortcut-sheet", SIZE, clock);
+    say(&mut runtime, Notice::error("Failed to rename thread"));
+    assert_eq!(labels(&runtime), ["Failed to rename thread"]);
+    let main = runtime.state.main_mut().expect("a window");
+    main.open_snooze_form("t1", NOW.get());
+    pass(&mut runtime, 0);
+    assert!(labels(&runtime).is_empty());
+    say(&mut runtime, Notice::error("Failed to snooze thread"));
+    assert_eq!(labels(&runtime), ["Failed to snooze thread"]);
+    let main = runtime.state.main_mut().expect("a window");
+    main.close_snooze_form();
+    pass(&mut runtime, 0);
+    keyed_by(&runtime, "shortcut-sheet");
+    assert!(keyed(&runtime, "notice-1").is_some() && keyed(&runtime, "notice-2").is_some());
+}
+
+/// As the next question of SSH does: as many are open as before, and it can be read whole too.
+#[test]
+fn a_dialog_in_the_place_of_another_puts_aside_what_came_over_that_one() {
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_in("shortcut-sheet", SIZE, clock);
+    say(&mut runtime, Notice::error("Failed to rename thread"));
+    assert_eq!(labels(&runtime), ["Failed to rename thread"]);
+    let main = runtime.state.main_mut().expect("a window");
+    main.close_shortcut_sheet();
+    main.open_snooze_form("t1", NOW.get());
+    pass(&mut runtime, 0);
+    keyed_by(&runtime, "snooze-dialog");
+    assert!(labels(&runtime).is_empty());
+    let main = runtime.state.main_mut().expect("a window");
+    main.close_snooze_form();
+    pass(&mut runtime, 0);
+    assert_eq!(labels(&runtime), ["Failed to rename thread"]);
+}
+
 #[test]
 fn a_message_goes_after_five_seconds_but_not_under_the_pointer() {
     let mut runtime = window();

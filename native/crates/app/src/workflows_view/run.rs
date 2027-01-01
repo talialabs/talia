@@ -565,7 +565,7 @@ fn stop(look: &Look, main: &Main, run: &Run) -> El {
     Button::new("Stop".to_owned())
         .variant(Variant::DestructiveOutline)
         .size(Size::Micro)
-        .disabled(main.run_is_busy(&run.id))
+        .busy(main.run_is_busy(&run.id))
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -581,7 +581,8 @@ fn resume(look: &Look, main: &Main, run: &Run) -> El {
     Button::new(if busy { "Resuming…" } else { "Resume" }.to_owned())
         .variant(Variant::Default)
         .size(Size::Micro)
-        .disabled(busy || run.retired)
+        .disabled(run.retired)
+        .busy(busy)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

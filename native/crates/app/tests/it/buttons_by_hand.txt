@@ -106,7 +106,7 @@ html_view.rs
 issue_links_view.rs
   button 1
 issues_view.rs
-  button 8
+  button 7
 layout_editor_view.rs
   button 4
 limits.rs
@@ -268,7 +268,7 @@ thread_groups_view.rs
 thread_pulls_view.rs
   button 4
 tidy_view.rs
-  button 2
+  button 1
 tools_view/approvals.rs
   button 1
 turn_fold_view.rs

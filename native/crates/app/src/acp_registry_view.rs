@@ -71,6 +71,7 @@ fn agent_row(look: &Look, main: &Main, agent: &Agent, preparing: Option<&str>) -
         .variant(Variant::Secondary)
         .size(Size::Micro)
         .disabled(added || preparing.is_some())
+        .busy(!added && preparing == Some(agent.id.as_str()))
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

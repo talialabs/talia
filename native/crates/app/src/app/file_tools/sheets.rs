@@ -918,6 +918,10 @@ impl Main {
         most: [f32; 2],
         room: [f32; 2],
     ) -> (Option<[f32; 2]>, bool) {
+        // Hidden by the tree of a narrow pane.
+        if room[0] <= 0.0 {
+            return (None, false);
+        }
         let seen = self.with_sheet(key, |view, _, sheet, layout| {
             let mut go = None;
             let mut at = offset;
