@@ -293,11 +293,18 @@ fn an_action_is_added_changed_and_deleted_on_the_page() {
     // Escape leaves the form, and only the form.
     runtime.click("edit-page-action-0");
     settle(&mut runtime);
+    runtime.click("action-icon");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("action-icon-test").is_none());
     assert!(runtime.find("action-form").is_some());
+    assert_eq!(at(&runtime).as_deref(), Some("action-icon"));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find("action-form").is_none());
     assert!(runtime.find("add-page-action").is_some());
+    assert_eq!(at(&runtime).as_deref(), Some("edit-page-action-0"));
 
     runtime.click("edit-page-action-0");
     settle(&mut runtime);
@@ -365,6 +372,44 @@ fn what_the_folders_file_offers_is_imported_on_the_page() {
     );
     assert!(runtime.find("import-scripts").is_none());
     assert!(main_of(&runtime).t3_file_invalid());
+}
+
+/// What has the keyboard.
+fn at(runtime: &Runtime<App>) -> Option<String> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused).and_then(|one| one.key)
+}
+
+/// Return on what has this key.
+fn press_by_key(runtime: &mut Runtime<App>, key: &'static str) {
+    runtime.update(|_, tx| tx.focus(key, true));
+    settle(runtime);
+    assert_eq!(at(runtime).as_deref(), Some(key));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+#[test]
+fn saving_an_icon_gives_the_keyboard_back_to_the_button_that_chose_it() {
+    let mut runtime = page_of_p1();
+    press_by_key(&mut runtime, "choose-icon");
+    runtime.click("icon-search");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "anchor");
+    runtime.click("icon-anchor");
+    press_by_key(&mut runtime, "icon-save");
+    let (number, _) = asked(&runtime, "projects.mutate");
+    assert!(runtime.find("icon-save").is_none(), "the picker stayed");
+    assert_eq!(at(&runtime).as_deref(), Some("choose-icon"));
+    // It opens nothing until the server has answered.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("icon-save").is_none());
+    answer(&mut runtime, number, json!({}));
+    assert_eq!(at(&runtime).as_deref(), Some("choose-icon"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("icon-save").is_some());
 }
 
 #[test]
