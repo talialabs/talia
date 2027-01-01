@@ -63,6 +63,10 @@ struct Page {
     buttons: bool,
     /// So many of these are gone, and the foot with the first.
     gone: usize,
+    /// Its columns have names.
+    columns: bool,
+    /// What the place was asked for, as the list was typed in.
+    asked: Vec<String>,
     /// The keyboard goes to another place than the button.
     elsewhere: bool,
     /// So far down stands the button.
@@ -151,7 +155,13 @@ fn list(page: &Page) -> [El; 2] {
         page.search = Search::default();
         tx.focus("opener", tx.by_keys());
     })
-    .on_take(|page, id, _| page.taken.push(id.to_owned()));
+    .on_take(|page, id, _| page.taken.push(id.to_owned()))
+    .on_typed(|page, _| page.asked.push(page.search.query().to_owned()));
+    let list = if page.columns {
+        list.columns("Signal", "Remote")
+    } else {
+        list
+    };
     let list = if page.by_word {
         list.fits(Fits {
             words: str::to_lowercase,
@@ -277,6 +287,8 @@ fn window(theme: &str) -> Runtime<Page> {
             several: false,
             buttons: false,
             gone: 0,
+            columns: false,
+            asked: Vec::new(),
             elsewhere: false,
             down: 0.0,
         }
@@ -1116,4 +1128,44 @@ fn the_foot_stays_under_the_rows_however_many_there_are() {
         assert!(panel[1] + panel[3] <= SIZE.1);
     }
     assert!((foot.0[3] - foot.1[3]).abs() < 0.5);
+}
+
+/// A place that asks somebody for the rows hears each letter, and has what is typed by then.
+#[test]
+fn the_place_hears_what_is_typed() {
+    let mut runtime = opened("light");
+    assert!(runtime.state.asked.is_empty());
+    types(&mut runtime, "fo");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.asked.last().map(String::as_str), Some("fo"));
+    // The arrows and a closed list are not typing.
+    let heard = runtime.state.asked.len();
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Escape);
+    assert_eq!(runtime.state.asked.len(), heard);
+}
+
+#[test]
+fn the_names_of_the_columns_stand_over_the_words_and_the_end_of_the_rows() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        (page.several, page.columns) = (true, true)
+    });
+    runtime.click("opener");
+    rest(&mut runtime);
+    let place = |words: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.text.as_deref() == Some(words));
+        one.unwrap_or_else(|| panic!("no {words}")).rect
+    };
+    // Not the first row, whose words the button has too.
+    let (name, end, row) = (place("Signal"), place("Remote"), place("Lamp signal"));
+    assert!((name[0] - row[0]).abs() < 0.5, "{name:?} over {row:?}");
+    let line = found(&runtime, "list-option-lamp").rect;
+    let right = line[0] + line[2] - 8.0;
+    assert!(
+        (end[0] + end[2] - right).abs() < 0.5,
+        "{end:?} over {line:?}"
+    );
+    assert!(name[1] + name[3] <= found(&runtime, "list-rows").rect[1] + 0.5);
 }

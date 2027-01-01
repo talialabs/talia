@@ -30,10 +30,11 @@ use crate::menu::{Row, font};
 use crate::paint::Kept;
 use crate::popover::{At, EDGE, as_wide_as, scrim_back, still};
 use crate::values::{
-    CONTROL_HIGH, FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, SEARCHED_FIELD, SEARCHED_HIGH,
-    SEARCHED_NONE, SEARCHED_NONE_LINE, SEARCHED_OVER, SEARCHED_SAID_HIGH, SEARCHED_SAID_LINE,
-    SEARCHED_SAID_SIDE, SEARCHED_SIDE, SEARCHED_SIGN, SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN,
-    SEARCHED_TEXT, SEARCHED_UNDER, SEARCHED_UP, SEARCHED_WORDS,
+    CONTROL_HIGH, FOCUS_INK, MENU_GAP, MENU_HEAD_TEXT, MENU_ICON, MENU_PAD, MENU_ROW_PAD,
+    SEARCHED_FIELD, SEARCHED_HIGH, SEARCHED_NONE, SEARCHED_NONE_LINE, SEARCHED_OVER,
+    SEARCHED_SAID_HIGH, SEARCHED_SAID_LINE, SEARCHED_SAID_SIDE, SEARCHED_SIDE, SEARCHED_SIGN,
+    SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN, SEARCHED_TEXT, SEARCHED_UNDER, SEARCHED_UP,
+    SEARCHED_WORDS,
 };
 
 /// The state of an app that knows whether a list is open.
@@ -204,6 +205,7 @@ pub struct Searched<A> {
     name: Option<String>,
     none: String,
     said: Option<String>,
+    columns: Option<[String; 2]>,
     choices: Vec<Choice>,
     fits: Fits,
     means: Means,
@@ -216,6 +218,7 @@ pub struct Searched<A> {
     reach: Reach<A>,
     take: Take<A>,
     more: Option<Take<A>>,
+    typed: Option<Act<A>>,
     foot: Option<El>,
     inside: bool,
     close: Act<A>,
@@ -311,6 +314,7 @@ impl<A: Hears> Searched<A> {
             name: None,
             none: "No matches found.".to_owned(),
             said: None,
+            columns: None,
             choices,
             fits: Fits::default(),
             means: |_| None,
@@ -323,6 +327,7 @@ impl<A: Hears> Searched<A> {
             reach: Rc::new(reach),
             take: Rc::new(|_, _, _| {}),
             more: None,
+            typed: None,
             foot: None,
             inside: false,
             close: Rc::new(|_, _| {}),
@@ -355,6 +360,22 @@ impl<A: Hears> Searched<A> {
     #[must_use]
     pub fn said(mut self, words: impl Into<String>) -> Self {
         self.said = Some(words.into());
+        self
+    }
+
+    /// What the rows have under each other, said over them: their words, and what is at their end. For
+    /// rows that have a tick before their words ([`Row::check`]).
+    #[must_use]
+    pub fn columns(mut self, words: impl Into<String>, end: impl Into<String>) -> Self {
+        self.columns = Some([words.into(), end.into()]);
+        self
+    }
+
+    /// Hears that something else is typed, for a place that asks somebody for the rows that fit. The
+    /// [`Search`] has it already. Until they come the list shows what fits of those it has.
+    #[must_use]
+    pub fn on_typed(mut self, typed: impl Fn(&mut A, &mut Tx) + 'static) -> Self {
+        self.typed = Some(Rc::new(typed));
         self
     }
 
@@ -594,6 +615,18 @@ impl<A: Hears> Searched<A> {
                 .child(quiet(words, MENU_HEAD_TEXT, SEARCHED_SAID_LINE, 500.0)),
             None => said,
         };
+        let columns = self.columns.map(|[words, end]| {
+            let name = |words: String| quiet(words, MENU_HEAD_TEXT, SEARCHED_SAID_LINE, 500.0);
+            // Under the field's line, and over the words and the end of the rows.
+            let side = MENU_PAD + MENU_ROW_PAD;
+            let columns = row().key("columns").shrink_by(0.0).items_center();
+            columns
+                .pl(side + MENU_ICON + MENU_GAP)
+                .pr(side)
+                .pt(SEARCHED_SAID_HIGH)
+                .child(name(words).grow(1.0))
+                .child(name(end).shrink_by(0.0))
+        });
         let content = format!("{key}-content");
         // It stays on the side where it stands, also when what is typed leaves so few rows that they
         // would fit on the other: the field stays under the eyes (Base UI's `lazyFlip`). Rune still
@@ -620,6 +653,7 @@ impl<A: Hears> Searched<A> {
             // Also where the keyboard is beside the field.
             .on_escape(move |app: &mut A, tx: &mut Tx| escape(app, tx))
             .child(field)
+            .children(columns)
             .child(list)
             .child(nothing)
             .child(said)
@@ -762,7 +796,7 @@ impl<A: Hears> Searched<A> {
         let key = format!("{}-search", self.key);
         let first = key.clone();
         let (edit, typed) = (Rc::clone(&self.reach), Rc::clone(&self.reach));
-        let of_typed = Rc::clone(rows);
+        let (of_typed, hears) = (Rc::clone(rows), self.typed.clone());
         let input = TextInput::new(&search.query)
             .label(self.name.as_ref().unwrap_or(&self.hint).clone())
             .placeholder(self.hint.clone())
@@ -780,6 +814,9 @@ impl<A: Hears> Searched<A> {
                 if let (open, Some(at)) = of_typed.marked(search) {
                     let list = format!("{}-rows", of_typed.key);
                     tx.scroll_into_view_in(list, of_typed.key_of(open[at]));
+                }
+                if let Some(hears) = &hears {
+                    hears(app, tx);
                 }
             })
             .build(paint.kit)

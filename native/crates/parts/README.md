@@ -308,6 +308,9 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   button that opened the list. What a sign means is `heard`. Where the button with the keyboard goes, and no other is
   there, the field has it again. A `Row::check` that is `ticked` keeps the room of its tick, so no button moves under
   the pointer as it is turned on.
+- Where a server finds the rows, `on_typed` is the moment to ask it: the `Search` has what is typed. Until the answer the
+  list shows what fits of the rows it has, and the place says with `said` or `none` that more are on their way.
+- `columns` are names over the rows, for what stands at their end: "Remote" over the switches of a diff's base.
 - `foot` stands under the rows and does not scroll with them, as the filter by machine. Its rows are `Row::alone`.
 - `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
 - `back_to` is for a list about a text, which gets the keyboard back in place of the button.
