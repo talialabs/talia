@@ -575,7 +575,9 @@ impl App {
         };
         if ssh {
             self.ssh_know(&id);
-        } else if !self.keeps_ssh(&id, &saved) {
+        } else if !self.keeps_ssh(&id, &saved)
+            && !self.machines.awaits_ssh(&id, self.machines.replaced(&id))
+        {
             self.ssh_unlink(&id);
         }
         let way = (id.clone(), saved.clone());

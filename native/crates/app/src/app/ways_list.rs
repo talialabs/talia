@@ -279,7 +279,10 @@ impl App {
         };
         let place = (environment_id.to_owned(), way.to_owned());
         self.machines.locked.remove(&place);
-        if over_ssh(way) && !self.ways_of(&machine).iter().any(|way| over_ssh(way)) {
+        if over_ssh(way)
+            && !self.ways_of(&machine).iter().any(|way| over_ssh(way))
+            && !self.machines.awaits_ssh(environment_id, None)
+        {
             self.ssh_unlink(environment_id);
         }
         let target = self.ssh.target(environment_id);

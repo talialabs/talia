@@ -1422,6 +1422,8 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("pairing", |app| pairing(app, false)),
     ("pairing-dark", |app| pairing(app, true)),
+    ("pairing-over-ssh", |app| pairing_over_ssh(app, false)),
+    ("pairing-over-ssh-dark", |app| pairing_over_ssh(app, true)),
     ("pairing-code-kept", |app| {
         for_the_account(app, false, &HttpError::CodeKept);
     }),
@@ -1443,6 +1445,25 @@ fn pairing(app: &mut App, dark: bool) {
         "http://127.0.0.1:4773/pair",
         "There is no code in this link. Paste the whole line after “Pairing URL:”.",
     )));
+}
+
+/// "Pair again" at an address was answered over SSH, where the server has a route over SSH already.
+fn pairing_over_ssh(app: &mut App, dark: bool) {
+    app.dark = Some(dark);
+    let mut pairing = Pairing::default();
+    pairing.again = Some(("lighthouse".into(), "https://lighthouse.example".into()));
+    pairing.hosts = Some(["keeper@workshop".into(), "keeper@harbor".into()]);
+    pairing.phase = crate::app::Phase::Replace {
+        was: "http://harbor.ssh.invalid".into(),
+        session: Box::new(talia_native_client::Session {
+            origin: "http://workshop.ssh.invalid".into(),
+            environment_id: "lighthouse".into(),
+            label: "Lighthouse".into(),
+            token: "made up".into(),
+        }),
+        asked: -60_000,
+    };
+    app.screen = Screen::Pairing(Box::new(pairing));
 }
 
 /// The same with a link to the port that a machine opens at home for the devices of its account.

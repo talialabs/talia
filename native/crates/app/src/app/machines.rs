@@ -15,12 +15,13 @@ use talia_native_client::connect::Heard;
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
+use talia_native_client::ssh::over_ssh;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Opened, Session, Store};
 
 use super::server_ways::Ways;
-use super::unwritten::{Change, Gone, Taken, same_place, save_in};
+use super::unwritten::{Change, Gone, Taken, Unnamed, same_place, save_in};
 use super::{App, Main, Pairing, Phase, Screen, Server, pull_sharing};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -145,7 +146,7 @@ impl Goes {
 
 /// What came of a session that was taken to the store.
 struct Written {
-    saved: std::io::Result<()>,
+    saved: std::io::Result<Option<Unnamed>>,
     /// Switching the server on, where it is saved.
     on: std::io::Result<()>,
     /// Naming the one that is shown as the current one again, where it is saved.
@@ -164,7 +165,7 @@ fn write(
     let saved = save_in(store, session, gone);
     taken.note(saved.is_ok());
     let on = match saved.is_ok() && turns_on {
-        true => store.switch_off(&session.environment_id, false).map(drop),
+        true => switch_on(store, &session.environment_id),
         false => Ok(()),
     };
     let shown = match shown.filter(|_| saved.is_ok()) {
@@ -172,6 +173,14 @@ fn write(
         None => Ok(()),
     };
     Written { saved, on, shown }
+}
+
+/// Switches a server on that was just paired. One that is not switched off needs nothing.
+pub(super) fn switch_on(store: &Store, id: &str) -> std::io::Result<()> {
+    match store.switch_off(id, false) {
+        Err(error) if store.switched_off().contains(id) => Err(error),
+        _ => Ok(()),
+    }
 }
 
 pub(super) struct Unkept {
@@ -311,6 +320,17 @@ impl State {
     pub(crate) fn save_again_words(&self) -> (&'static str, bool) {
         let saving = self.unsaved() && self.still_held().all(|held| held.again);
         (if saving { "Saving…" } else { "Save again" }, saving)
+    }
+
+    /// Whether a way over SSH to this server is held or on its way to the store, other than `but`:
+    /// how to get there stays noted for it.
+    pub(super) fn awaits_ssh(&self, id: &str, but: Option<&str>) -> bool {
+        let held = self.still_held().map(|held| &held.session);
+        let held = held.filter(|session| session.environment_id == id);
+        let waits = { self.unwritten.iter() }.filter_map(|change| change.writes(id));
+        { held.map(|session| session.origin.as_str()) }
+            .chain(waits.map(|(way, _)| way))
+            .any(|way| over_ssh(way) && Some(way) != but)
     }
 
     /// The press of "Save again" does not count any more for what is held for this way.
@@ -1065,6 +1085,9 @@ impl App {
                 {
                     app.machines.on_again.remove(&id);
                 }
+                let unnamed = saved.as_ref().is_ok_and(Option::is_some);
+                let stays =
+                    { saved.as_ref().ok() }.and_then(|unnamed| unnamed.as_ref()?.stays.clone());
                 // Not where a later one comes instead of it.
                 let mut later = app.machines.unwritten.iter();
                 if let Err(error) = saved
@@ -1092,6 +1115,9 @@ impl App {
                 app.read_machines();
                 app.save_asked_again();
                 app.say_half_written(&id, on, shown);
+                if unnamed {
+                    app.say_unnamed(&id, stays.as_deref());
+                }
                 app.ssh_many_next();
             },
         );
@@ -1111,6 +1137,23 @@ impl App {
             let title = format!("“{label}” will be switched off at the next start");
             self.notify_shown(Notice::warning(title).text(error.to_string()));
         }
+    }
+
+    /// A route over SSH was added while the question stood, which so did not name it.
+    fn say_unnamed(&mut self, id: &str, stays: Option<&str>) {
+        let Some(label) = self.name_of(id) else {
+            return;
+        };
+        let mut words =
+            "Another one was added meanwhile. The one saved now took its place".to_owned();
+        if let Some(way) = stays {
+            words = format!(
+                "{words}, and {} stays",
+                ssh_view::name_of_way(way).unwrap_or(way)
+            );
+        }
+        let title = format!("“{label}” keeps one route over SSH");
+        self.notify_shown(Notice::info(title).text(format!("{words}.")));
     }
 
     /// Every one that waits for it.

@@ -44,17 +44,41 @@ pub(super) fn same_place(one: &str, other: &str) -> bool {
     one == other || (over_ssh(one) && over_ssh(other))
 }
 
-/// Which one that is. None of them: it is one more, and none goes that nobody named.
-fn first_there<'a>(gone: &'a Gone, ways: &[String]) -> Option<&'a str> {
-    let there = gone.iter().find(|way| ways.contains(way));
-    there.or(gone.first()).map(String::as_str)
+/// Which one that is. None of them: it is one more, and none goes that nobody named. Only a new way
+/// over SSH always takes the place of one over SSH, where there is one: a server has one of those.
+fn first_there<'a>(gone: &'a [String], ways: &'a [String], origin: &str) -> Option<&'a str> {
+    let there = |way: &&String| ways.contains(way);
+    if over_ssh(origin) && !ways.iter().any(|way| way == origin) {
+        let named = gone.iter().filter(there).find(|way| over_ssh(way));
+        if let Some(way) = named.or_else(|| ways.iter().find(|way| over_ssh(way))) {
+            return Some(way);
+        }
+    }
+    gone.iter().find(there).or(gone.first()).map(String::as_str)
+}
+
+/// The way that gave its place was there only after the question: nobody named it.
+#[derive(Debug)]
+pub(super) struct Unnamed {
+    /// What was named in its stead, and is still there.
+    pub(super) stays: Option<String>,
 }
 
 /// Saves a session in the place of the way that goes.
-pub(super) fn save_in(store: &Store, session: &Session, gone: &Gone) -> std::io::Result<()> {
+pub(super) fn save_in(
+    store: &Store,
+    session: &Session,
+    gone: &Gone,
+) -> std::io::Result<Option<Unnamed>> {
     let (_, mut ways) = store.machines_by_way();
     let ways = ways.remove(&session.environment_id).unwrap_or_default();
-    store.save_for(session, first_there(gone, &ways))
+    let goes = first_there(gone, &ways, &session.origin);
+    store.save_for(session, goes)?;
+    let is = |one: &String| goes == Some(one.as_str());
+    let unnamed = ways.iter().any(is) && !gone.iter().any(is);
+    Ok(unnamed.then(|| Unnamed {
+        stays: gone.iter().find(|way| ways.contains(way)).cloned(),
+    }))
 }
 
 /// What was asked of the store and is not answered yet.
@@ -114,7 +138,7 @@ impl Change {
 
     /// The way to this server that gets a token by it, and whether the store took that. Every change
     /// that writes a token is here, and its answer goes to [`App::newer_one_has`].
-    fn writes(&self, id: &str) -> Option<(&str, &Taken)> {
+    pub(super) fn writes(&self, id: &str) -> Option<(&str, &Taken)> {
         match self {
             Self::Save {
                 environment_id,
@@ -182,7 +206,8 @@ impl Soon {
         if ways.iter().any(|way| way == origin) {
             return;
         }
-        let gone = routes::gives_way(ways, origin, first_there(gone, ways)).map(str::to_owned);
+        let gone =
+            routes::gives_way(ways, origin, first_there(gone, ways, origin)).map(str::to_owned);
         ways.retain(|way| Some(way) != gone.as_ref());
         add(ways, origin);
     }
@@ -321,10 +346,6 @@ impl App {
         if ways.contains(&session.origin) {
             return None;
         }
-        // It has one over SSH, whatever was meant.
-        if let Some(ssh) = ways.iter().find(|way| same_place(way, &session.origin)) {
-            return Some(ssh.clone());
-        }
         // Its place may have been taken by one that the list of ways does not show yet.
         let taken = |meant: &str| {
             let mut all = self.saves_of(&session.environment_id);
@@ -336,6 +357,13 @@ impl App {
             true => meant,
             false => taken(meant).unwrap_or(meant),
         });
+        // A way over SSH takes the place of one over SSH, whatever was meant: a file from before may
+        // have more than one.
+        let mut over_ssh = { ways.iter() }.filter(|way| same_place(way, &session.origin));
+        let first = over_ssh.clone().next();
+        if let Some(way) = over_ssh.find(|way| meant == Some(way.as_str())).or(first) {
+            return Some(way.clone());
+        }
         let gone = |meant| routes::gives_way(ways, &session.origin, meant);
         { meant.and_then(|meant| gone(Some(meant))) }
             .or_else(|| gone(None))
