@@ -349,6 +349,42 @@ async fn a_message_arrives_once_however_the_connection_ends() {
     }
 }
 
+/// The turn was being stopped as the message came: nobody is told, and it goes again to wait.
+#[tokio::test(start_paused = true)]
+async fn a_message_for_a_turn_that_stops_goes_again_by_itself() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut link, mut server) = link().await;
+    let message = Outgoing {
+        id: "message".to_owned(),
+        text: "Light the lamp".to_owned(),
+        follows: true,
+        ..Outgoing::default()
+    };
+    let send = Action::Send {
+        thread: "thread".to_owned(),
+        message,
+    };
+    assert!(worker.act(&mut link, send).await.is_ok());
+    assert_eq!(arrived(&mut server).await[0].1["deliveryIntent"], "steer");
+    let refusal = || Refusal {
+        tag: "OrchestrationV2DispatchCommandError".to_owned(),
+        text: "Target run r is stopping and cannot be steered.".to_owned(),
+    };
+    let request = worker.commands[0].request.expect("asked");
+    let Some(Followup::Message(again)) = worker.answered(request, Err(refusal())) else {
+        panic!("it does not go again");
+    };
+    assert!(said.try_recv().is_err());
+    assert!(worker.step(&mut link, again).await.is_ok());
+    let second = arrived(&mut server).await;
+    assert_eq!(second[0].1["dispatchMode"]["type"], "queue_after_active");
+    assert_eq!(second[0].1["messageId"], "message");
+    // Once: what is refused again comes back to the person.
+    let request = worker.commands[0].request.expect("asked");
+    assert!(worker.answered(request, Err(refusal())).is_none());
+    assert!(matches!(said.try_recv(), Ok(Event::NotSent { .. })));
+}
+
 #[test]
 fn one_answer_that_is_here_at_once_says_that_the_line_is_quick() {
     let (mut worker, _actions, _said) = worker();

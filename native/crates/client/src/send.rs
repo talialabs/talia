@@ -108,8 +108,13 @@ pub(crate) struct Sending {
     access_set: bool,
     plan_left: bool,
     compacted: bool,
+    /// The turn that it was to go into took it no more.
+    too_late: bool,
     step: Step,
 }
+
+/// How the server ends the refusal of a message for a turn that is being stopped, or is over.
+const TOO_LATE: &str = "cannot be steered.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
@@ -131,6 +136,7 @@ impl Sending {
             access_set: false,
             plan_left: false,
             compacted: false,
+            too_late: false,
             step: Step::Message,
         }
     }
@@ -170,7 +176,7 @@ impl Sending {
         self.step = Step::Message;
         // A message that is to wait says so whatever the list says, as in the web app: the turn
         // may be one the list has not heard of yet, and the server would steer it into that.
-        let waits = self.message.queue || self.message.compact_first;
+        let waits = self.message.queue || self.message.compact_first || self.too_late;
         // For the same reason a message that goes into a turn says that: left to itself, the server
         // would queue it behind a turn that is not ready for it yet.
         let ahead = self.running || self.message.follows;
@@ -184,6 +190,10 @@ impl Sending {
             let text = words::text(&message.text, &message.pictures, &message.files);
             commands::message(&self.id, &self.thread, text, delivery)
         };
+        if self.too_late {
+            // The server has refused the command of the message's own id. The message keeps it.
+            payload["commandId"] = id.into();
+        }
         if let Some(stored) = &self.stored {
             payload["attachments"] = stored.clone();
         }
@@ -213,6 +223,14 @@ impl Sending {
     /// The last request was the message itself, not a step before it.
     pub fn at_message(&self) -> bool {
         self.step == Step::Message
+    }
+
+    /// Takes a refusal of the last request. True when the message goes once more: its turn was being
+    /// stopped as it came, which can be known there alone, and now it waits for the end of that.
+    pub fn goes_after(&mut self, refusal: &str) -> bool {
+        let again = self.at_message() && !self.too_late && refusal.ends_with(TOO_LATE);
+        self.too_late |= again;
+        again
     }
 
     /// Takes the answer to the last request. False when the message itself was taken.
@@ -436,6 +454,32 @@ mod tests {
             let waits = dispatch["dispatchMode"]["type"] == "queue_after_active";
             assert_eq!(waits, queue, "{case}");
         }
+    }
+
+    /// A Stop from another window, or one that came while the pictures went up.
+    #[test]
+    fn a_message_whose_turn_is_stopped_as_it_comes_waits_for_the_end_of_that() {
+        let refusal = "Target run r is stopping and cannot be steered.";
+        let message = Outgoing {
+            text: "and this".into(),
+            access: Some("full-access"),
+            ..Outgoing::default()
+        };
+        let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
+        sending.next("command:2");
+        assert!(!sending.goes_after(refusal), "its access was refused");
+        sending.goes_on(None);
+        let (_, first) = sending.next("command:3");
+        assert_eq!(first["deliveryIntent"], "steer");
+        assert!(!sending.goes_after("Thread t is not active."));
+
+        assert!(sending.goes_after(refusal));
+        let (_, again) = sending.next("command:4");
+        assert_eq!(again["dispatchMode"]["type"], "queue_after_active");
+        assert_eq!(again.get("deliveryIntent"), None);
+        assert_eq!(again["messageId"], "command:1");
+        assert_eq!(again["commandId"], "command:4");
+        assert!(!sending.goes_after(refusal), "once");
     }
 
     #[test]

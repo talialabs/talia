@@ -1097,6 +1097,128 @@ fn a_second_message_waits_for_the_end_where_the_agent_takes_none() {
     }
 }
 
+/// How one sees that the turn is being stopped: by the Stop that was pressed here, or by the
+/// server's word of one from elsewhere.
+fn stop_turn(runtime: &mut Runtime<App>, here: bool) {
+    if here {
+        runtime.click("stop");
+        return settle(runtime);
+    }
+    server_says(runtime, |view| {
+        let mut runs = view.runs.to_vec();
+        runs.last_mut().expect("a turn").stop_asked = true;
+        view.runs = runs.into();
+    });
+}
+
+/// The run still counts as running until its agent has stopped, and the server refuses whatever is
+/// meant for it then. So all that is sent waits for the end, however it is sent.
+#[test]
+fn a_message_sent_while_the_turn_stops_waits_for_the_end() {
+    for here in [true, false] {
+        for (setting, other, _) in WAYS {
+            for button in [false, true] {
+                let case = format!("here {here}, {setting}, other {other}, button {button}");
+                let mut runtime = scene("streaming");
+                runtime.update(|app, _| {
+                    let main = app.main_mut().expect("paired");
+                    main.keep_preference("followUpBehavior", json!(setting));
+                });
+                stop_turn(&mut runtime, here);
+                write(&mut runtime, "Is it still on?");
+                let send = keyed(&runtime, "send");
+                assert_eq!(send.label.as_deref(), Some("Queue message"), "{case}");
+                if button {
+                    runtime.click("send");
+                } else {
+                    runtime.key(return_key(other));
+                }
+                settle(&mut runtime);
+                let message = sent(&runtime).pop().expect(&case).1;
+                assert_eq!(message.text, "Is it still on?", "{case}");
+                assert!(message.queue && !message.follows, "{case}");
+                assert_eq!(stands_in(&runtime, &message), (false, true), "{case}");
+                assert_eq!(main_of(&runtime).draft_words(), "", "{case}");
+            }
+        }
+    }
+}
+
+/// The turn that "Retry" began is stopped before the list has heard of it.
+#[test]
+fn a_message_sent_while_the_turn_of_a_retry_stops_waits_for_the_end() {
+    let mut runtime = scene("run-failed");
+    later(1.0);
+    settle(&mut runtime);
+    runtime.click("retry");
+    settle(&mut runtime);
+    server_says(&mut runtime, |view| {
+        let mut runs = view.runs.to_vec();
+        let mut run = runs.last().expect("the failed one").clone();
+        run.id = "again".into();
+        run.status = RunStatus::Running;
+        run.completed = None;
+        run.stop_asked = true;
+        runs.push(run);
+        view.runs = runs.into();
+    });
+    let message = send(&mut runtime, "Is it still on?");
+    assert!(message.queue && !message.follows);
+}
+
+/// A message that waits for the pictures of the one before it was written for the turn that ran.
+#[test]
+fn a_message_that_waited_goes_behind_a_turn_that_was_stopped_meanwhile() {
+    for is_open in [true, false] {
+        let mut runtime = scene("streaming");
+        let first = two_messages(&mut runtime);
+        assert!(!first.queue);
+        stop_turn(&mut runtime, true);
+        if !is_open {
+            open(&mut runtime, "t2");
+        }
+        accepted(&mut runtime, "t1", &first, 7);
+        let (thread, second) = sent(&runtime).pop().expect("a send");
+        assert_eq!(
+            (thread.as_str(), second.text.as_str()),
+            ("t1", "And then that")
+        );
+        assert!(second.queue && !second.follows, "open: {is_open}");
+    }
+}
+
+#[test]
+fn a_side_chats_message_waits_while_its_turn_stops() {
+    let mut runtime = side_scene("tools");
+    for stops in [false, true] {
+        let stop = item("stop", "run_interrupt_request", json!({}));
+        let items = if stops { vec![stop] } else { Vec::new() };
+        side_faults::hear(&mut runtime, &items, &json!([]));
+        runtime.click(&format!("side-field-{ASIDE}"));
+        enter(&mut runtime, "Is it still on?");
+        settle(&mut runtime);
+        let (thread, message) = sent(&runtime).pop().expect("a send");
+        assert_eq!(thread, ASIDE);
+        assert_eq!(message.queue, stops);
+        assert!(!message.follows || !stops);
+        accepted(&mut runtime, ASIDE, &message, 7);
+    }
+}
+
+/// "Send now" means the turn that runs: there is none to go into, and none to start yet.
+#[test]
+fn a_queued_message_is_not_sent_into_a_turn_that_stops() {
+    let mut runtime = scene("field");
+    settle(&mut runtime);
+    assert!(!keyed(&runtime, "send-queued").disabled);
+    stop_turn(&mut runtime, false);
+    assert!(keyed(&runtime, "send-queued").disabled);
+    let before = actions(&runtime).len();
+    runtime.update(|app, _| app.main_mut().expect("paired").send_queued("r2"));
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+}
+
 #[test]
 fn a_refused_queued_message_leaves_the_queue() {
     let mut runtime = scene("streaming");

@@ -289,7 +289,11 @@ fn queued(
     });
     let run = one.run.clone();
     let send = main.missing_folder().is_none().then(|| {
-        send_now(look, main, index == 0, narrow).on_press(crate::keys::meant_for(move |main| {
+        let send = send_now(look, main, index == 0, narrow);
+        if main.open_is_stopping() {
+            return send;
+        }
+        send.on_press(crate::keys::meant_for(move |main| {
             main.send_queued(&run);
         }))
     });
@@ -330,20 +334,24 @@ fn queued(
 /// those keys send that one (`QueuedRunsControl.tsx`), where there is room. Without the web app's
 /// arrow, which is that of "Move up" here.
 fn send_now(look: &Look, main: &Main, first: bool, narrow: bool) -> El {
-    let does = if main.is_running() {
+    let stopping = main.open_is_stopping();
+    let does = if stopping {
+        "Wait until the turn has stopped"
+    } else if main.is_running() {
         "Send into the current turn"
     } else {
         "Start a turn with this message"
     };
     let keys = palette_view::keys_of(main, "thread.steerQueuedMessage");
     let help = match keys.as_ref().filter(|_| first) {
-        Some(keys) => format!("{does} ({keys})"),
-        None => does.to_owned(),
+        Some(keys) if !stopping => format!("{does} ({keys})"),
+        _ => does.to_owned(),
     };
     Button::new("Send now")
         .size(Size::Xs)
         .variant(Variant::GhostMuted)
         .help(help)
+        .disabled(stopping)
         .build(look.paint())
         .key("send-queued")
         .children(keys.filter(|_| !narrow).map(|keys| {

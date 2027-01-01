@@ -281,7 +281,15 @@ impl Worker {
         self.answered_after(command.sent.elapsed());
         let value = match result {
             Err(refusal) => {
-                self.unsent(command.origin, refusal);
+                match command.origin {
+                    Origin::Message(mut sending) => {
+                        if sending.goes_after(&refusal.text) {
+                            return Some(Followup::Message(sending));
+                        }
+                        self.unsent(Origin::Message(sending), refusal);
+                    }
+                    origin => self.unsent(origin, refusal),
+                }
                 return None;
             }
             Ok(value) => value.and_then(|value| serde_json::from_str::<Value>(value.get()).ok()),

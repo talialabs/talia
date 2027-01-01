@@ -1,5 +1,6 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::doing;
 use talia_native_client::side;
 use talia_native_client::thread::RunStatus;
 use talia_native_client::turns::resume;
@@ -416,7 +417,8 @@ impl Main {
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
-            queue,
+            // A Stop can have come while it waited to be sent.
+            queue: queue || self.takes_none_yet(&thread),
             follows: self.goes_into_turn(&thread),
             pictures: self.field.take(&thread),
             files: self.take_files(&thread),
@@ -464,6 +466,29 @@ impl Main {
     pub(super) fn turn_stop_due(&self, now: Millis) -> Option<Millis> {
         let stop = self.turn_stops.get(self.thread_id()?)?;
         Some(stop.asked + STOP_PENDING_MAX).filter(|due| *due > now)
+    }
+
+    /// Whether the turn that runs in `thread` was stopped, here or elsewhere, and has not ended:
+    /// nothing that is sent reaches its agent any more (`runStopRequested`). However long that takes.
+    #[must_use]
+    pub(crate) fn is_stopping(&self, thread: &str) -> bool {
+        let pressed = self.turn_stops.get(thread);
+        let pressed = pressed.and_then(|stop| stop.run.as_deref());
+        let open = self.thread().filter(|view| view.id == thread);
+        if let Some(view) = open.or_else(|| self.side_chat(thread)?.view()) {
+            return doing::running(view)
+                .is_some_and(|run| run.stop_asked || pressed == Some(run.id.as_str()));
+        }
+        let row = self.view.shell.thread(thread);
+        row.zip(pressed)
+            .is_some_and(|(row, run)| row.facts.runs(run))
+    }
+
+    /// [`Self::is_stopping`] of the open thread.
+    #[must_use]
+    pub(crate) fn open_is_stopping(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|thread| self.is_stopping(thread))
     }
 
     fn running_run(&self) -> Option<&str> {
