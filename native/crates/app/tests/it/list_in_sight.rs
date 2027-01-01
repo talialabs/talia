@@ -2,11 +2,11 @@
 //! should see, hear or feel it.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
-use talia_native::SIZE;
 use talia_native::app::App;
 use talia_native::app::pages::Page;
+use talia_native::{SIZE, scenes};
 
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 /// The scene, its scrolling part, how the keys of its rows begin, and its page.
 const LISTS: [(&str, &str, &str, Page); 2] = [
@@ -49,10 +49,14 @@ fn scroll(runtime: &mut Runtime<App>, by: f32) {
 
 #[test]
 fn only_the_rows_that_are_near_are_built_and_every_one_is_reached() {
-    for (name, list, start, _) in LISTS {
-        let mut runtime = scene(name);
+    // In the narrow window a pull request has a third line.
+    let wide = [SIZE.0, 400.0];
+    for (wide, (name, list, start, _)) in
+        wide.into_iter().flat_map(|wide| LISTS.map(|it| (wide, it)))
+    {
+        let mut runtime = scene_in(name, (wide, SIZE.1), || scenes::NOW);
         let built = rows(&runtime, start).len();
-        assert!((15..ALL / 2).contains(&built), "{name}: {built}");
+        assert!((8..ALL / 2).contains(&built), "{name}: {built}");
         let mut met = std::collections::BTreeSet::new();
         for _ in 0..60 {
             let (top, end) = sight(&runtime, list);
@@ -60,13 +64,14 @@ fn only_the_rows_that_are_near_are_built_and_every_one_is_reached() {
             // No hole where a person looks.
             let seen = all.iter().filter(|(_, from, to)| *to > top && *from < end);
             let seen: Vec<_> = seen.collect();
-            assert!(seen.len() > 8, "{name}: {seen:?}");
+            assert!(seen.len() > 5, "{name}: {seen:?}");
             for two in seen.windows(2) {
                 // At most a heading of 40 points is between two.
                 assert!(two[1].1 - two[0].2 < 42.0, "{name}: {two:?}");
             }
             met.extend(all.into_iter().map(|(key, ..)| key));
-            scroll(&mut runtime, -400.0);
+            runtime.wheel(wide * 0.6, SIZE.1 * 0.6, -400.0);
+            settle(&mut runtime);
         }
         assert_eq!(met.len(), ALL, "{name}");
     }
@@ -138,5 +143,47 @@ fn a_screen_reader_hears_the_place_of_a_row_among_all() {
             scroll(&mut runtime, -400.0);
         }
         assert_eq!(places(&runtime).last(), Some(&ALL), "{name}");
+    }
+}
+
+#[test]
+fn a_row_far_out_of_sight_keeps_the_keyboard_with_its_ring() {
+    for (name, list, start, _) in LISTS {
+        let mut runtime = scene(name);
+        let (key, ..) = rows(&runtime, start).swap_remove(2);
+        let asked = key.clone();
+        runtime.update(move |_, tx| tx.focus(asked, true));
+        settle(&mut runtime);
+        let place = first_seen(&runtime, list, start);
+        scroll(&mut runtime, -7000.0);
+        assert!(
+            rows(&runtime, start).iter().all(|(one, ..)| *one != key),
+            "{name}"
+        );
+        scroll(&mut runtime, 7000.0);
+        assert_eq!(first_seen(&runtime, list, start), place, "{name}");
+        let held = { runtime.elements().into_iter() }.find(|one| one.focused);
+        let held = held.unwrap_or_else(|| panic!("{name}: nothing has the keyboard"));
+        assert_eq!(held.key, Some(key), "{name}");
+        assert!(held.focus_visible, "{name}");
+    }
+}
+
+#[test]
+fn end_and_home_go_to_the_last_row_and_back() {
+    for (name, list, start, _) in LISTS {
+        let mut runtime = scene(name);
+        let first = first_seen(&runtime, list, start);
+        let asked = first.0.clone();
+        runtime.update(move |_, tx| tx.focus(asked, true));
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(Key::End));
+        settle(&mut runtime);
+        let (_, end) = sight(&runtime, list);
+        let (last, from, _) = rows(&runtime, start).pop().expect("a row");
+        assert!(from < end && from > end - 200.0, "{name}: {last} at {from}");
+        runtime.key(KeyEvent::from(Key::Home));
+        settle(&mut runtime);
+        assert_eq!(first_seen(&runtime, list, start), first, "{name}");
     }
 }
