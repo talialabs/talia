@@ -50,7 +50,12 @@ struct Outlined {
 
 impl Part for Outlined {
     fn draw(self, page: &Gallery) -> El {
-        alone(select::outlined(page.paint(), "Whole", false, self.disabled))
+        alone(select::outlined(
+            page.paint(),
+            "Whole",
+            false,
+            self.disabled,
+        ))
     }
 }
 
