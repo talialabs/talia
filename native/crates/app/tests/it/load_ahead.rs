@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::{App, poll};
 use talia_native_client::{Action, Beside};
 
 use crate::drag_motion::card;
 use crate::list_motion::told;
+use crate::palette::chord;
 use crate::short_drag::{rect, short_in};
 use crate::tidy::full_list;
 use crate::window::{actions, main_of};
@@ -167,4 +168,56 @@ fn a_thread_that_leaves_the_list_is_let_go() {
     settle(&mut runtime);
     passes(&mut runtime, 1.0);
     assert!(!ahead(&runtime).last().expect("said").contains(&"t28"));
+}
+
+/// The pointer goes from the row into the menu, and nobody knows how long the menu is read.
+#[test]
+fn a_thread_stays_loaded_while_its_menu_is_open() {
+    let mut runtime = cards();
+    let (x, y) = point_card(&mut runtime, "t27");
+    passes(&mut runtime, 50.0);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    runtime.frame(FRAME);
+    assert_eq!(ahead(&runtime), [["t27"]]);
+    runtime.pointer_move(1_000.0, 400.0);
+    runtime.frame(FRAME);
+    passes(&mut runtime, 5_000.0);
+    assert_eq!(ahead(&runtime).len(), 1);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_row_menu();
+    });
+    passes(&mut runtime, 0.0);
+    passes(&mut runtime, 999.0);
+    assert_eq!(ahead(&runtime).len(), 1);
+    passes(&mut runtime, 1.0);
+    assert_eq!(ahead(&runtime), [vec!["t27"], vec![]]);
+}
+
+/// Return has no pointer that rests on a row before it: the lit row is loaded once it stays lit.
+#[test]
+fn what_return_opens_in_the_palette_is_loaded_once_the_typing_rests() {
+    let mut runtime = cards();
+    runtime.pointer_move(1_000.0, 400.0);
+    let title = { main_of(&runtime).view.shell.thread("t27") }
+        .expect("the thread")
+        .title
+        .clone();
+    chord(&mut runtime);
+    for letter in title.chars() {
+        passes(&mut runtime, 100.0);
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        runtime.frame(FRAME);
+    }
+    passes(&mut runtime, 149.0);
+    assert!(ahead(&runtime).is_empty(), "{:?}", ahead(&runtime));
+    passes(&mut runtime, 1.0);
+    assert_eq!(ahead(&runtime), [["t27"]]);
+    // It is read for a while, and Return finds it loaded.
+    passes(&mut runtime, 5_000.0);
+    assert_eq!(ahead(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    runtime.frame(FRAME);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t27"));
+    assert_eq!(ahead(&runtime).len(), 1);
 }

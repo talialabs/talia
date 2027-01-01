@@ -72,6 +72,7 @@ pub(in crate::client) fn worker() -> (
         brought: 0,
         threads: Vec::new(),
         checkouts: Vec::new(),
+        counted: HashMap::new(),
         run: None,
         commands: Vec::new(),
         followed: Vec::new(),
