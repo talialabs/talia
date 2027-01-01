@@ -888,7 +888,7 @@ fn what_changed_is_in_sight_when_delete_now_asks_again_in_a_low_window() {
         runtime.key(KeyEvent::from(Key::PageDown));
         runtime.frame(FRAME);
     }
-    settle(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "delete-now-confirm");
     assert!(whole(&runtime, "delete-now-changed"));
     assert_eq!(asked(&runtime).len(), 1, "{:?}", asked(&runtime));

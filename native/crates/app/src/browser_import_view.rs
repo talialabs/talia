@@ -255,7 +255,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
     };
     let from = list("From", from.collect());
     let into = list("Into", new.into_iter().chain(into).collect());
-    let both = if window.0 < NARROW {
+    if window.0 < NARROW {
         let arrow = icon(&icons::ARROW_DOWN, 16.0).color(look.muted);
         col()
             .gap(12.0)
@@ -272,8 +272,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
             .child(from.w(half))
             .child(icon(&icons::ARROW_RIGHT, 16.0).color(look.muted))
             .child(into.w(half))
-    };
-    both
+    }
 }
 
 fn tile(

@@ -1126,6 +1126,8 @@ fn delete_now_asks_again_when_the_rules_of_another_server_change() {
     crate::double_press::wait(&mut runtime, 1.0);
     tower(&mut runtime, logs(7));
     again(&mut runtime);
+    // One more line moves the button, and it takes no press that was on its way to it.
+    crate::double_press::wait(&mut runtime, 1.0);
     click(&mut runtime, "delete-now-confirm");
     assert_eq!(runs(&mut runtime), (0, 0));
     assert!(words(&runtime).contains("The rules changed while you were asked."));
