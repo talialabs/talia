@@ -174,6 +174,11 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .icon_size(14.0)
         .variant(Variant::Ghost)
         .size(Square::Micro)
+        .help(format!(
+            "{} {}",
+            if shown { "Hide" } else { "Show" },
+            key.name
+        ))
         .on(shown)
         .build(look.paint())
         .checked(shown)

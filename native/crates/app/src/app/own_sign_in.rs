@@ -12,6 +12,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::Marker;
 use talia_native_client::{Action, Refusal, Session};
 
+use super::unwritten::{Change, Taken};
 use super::{App, Main};
 
 #[derive(Default)]
@@ -170,12 +171,26 @@ impl App {
         }
         let made = self.machines.times_paired(&id);
         let (kept, session) = (session.clone(), session.clone());
-        self.keep(
+        let taken = Taken::default();
+        let change = Change::Renew {
+            environment_id: id.clone(),
+            origin: session.origin.clone(),
+            taken: taken.clone(),
+        };
+        self.keep_change(
+            change,
             None,
-            move |store| store.renew(&kept),
+            move |store| {
+                let renewed = store.renew(&kept);
+                taken.note(matches!(renewed, Ok(true)));
+                renewed
+            },
             move |app, renewed, _| {
+                // The one before is ended: it is not to be saved over this one.
+                let is_kept = matches!(renewed, Ok(true));
+                app.newer_one_came(&id, &session.origin, is_kept);
                 // One that was not kept is not gone over to: the next start would be shut out.
-                if !matches!(renewed, Ok(true)) {
+                if !is_kept {
                     app.end_what_was_made(&id);
                 // A server that was paired by hand meanwhile stays so until the next start.
                 } else if app.machines.times_paired(&id) == made {

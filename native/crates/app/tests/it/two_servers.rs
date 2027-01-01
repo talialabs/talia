@@ -846,6 +846,22 @@ fn the_card_is_of_the_server_with_the_keyboard() {
     assert!(!shown(&runtime));
 }
 
+/// The servers of a scene count the ids of their tabs themselves, "Tower" from a hundred on: on the
+/// window no two have the same. (A real server's are random.)
+#[test]
+fn the_tabs_of_two_scripted_servers_have_their_own_ids() {
+    let mut runtime = crate::scene("two-servers");
+    let main = runtime.state.main_mut().expect("Desk");
+    for _ in 0..120 {
+        main.new_tab();
+    }
+    let layout = main.layout().expect("what is open");
+    let all: Vec<&str> = layout.tabs().map(|tab| tab.id.as_str()).collect();
+    let each: std::collections::HashSet<&str> = all.iter().copied().collect();
+    assert!(all.len() > 120, "{}", all.len());
+    assert_eq!(all.len(), each.len());
+}
+
 /// Gives the first pane of a server of a scene the keyboard.
 pub(crate) fn keyboard_to(runtime: &mut Runtime<App>, id: &str) {
     let there = runtime.state.machines.parked(id).expect("beside it");

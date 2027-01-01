@@ -1,22 +1,29 @@
 //! The model browser on Settings → Voice (`SpeechModelBrowser`): search, the languages and the
 //! order, and what a row says of its model (`ModelBenchmarks`, the badges).
 
-use rune::{El, Icon, ScrollSpec, Tx, col, row, text};
+use std::sync::Arc;
+
+use rune::{Align, El, Icon, ScrollSpec, Side, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::dictation::browser::{
     Role, Sort, Tier, decimal, language_label, order_languages,
 };
 use talia_native_client::dictation::{Model, Models};
-use talia_native_client::pull_edit::fold;
+use talia_native_client::find::lists;
 use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::menu::{self, Row};
+use talia_native_parts::searched::{Choice, Fits, Searched};
 use talia_native_parts::values;
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
+use crate::floats::searched;
 use crate::icons;
-use crate::look::{Look, SMALL, TINY};
-use crate::voice_device_view::{entry, list};
+use crate::left::{Left as _, Opener, and_back};
+use crate::look::{Look, SMALL};
+use crate::pane_view::own_machine;
+use crate::voice_device_view::{choices, close};
 
 const SORTS: [(Sort, &str); 4] = [
     (Sort::Recommended, "Recommended"),
@@ -25,133 +32,136 @@ const SORTS: [(Sort, &str); 4] = [
     (Sort::Speed, "Fastest"),
 ];
 
-/// A button that opens one of the two lists.
-fn menu_button(
-    look: &Look,
-    main: &Main,
-    pick: Pick,
-    key: &'static str,
-    label: String,
-    words: &str,
-) -> El {
-    let open = main.voice_picking() == Some(pick);
+/// The button of one of the two lists.
+fn button(look: &Look, words: &str) -> El {
     Button::new(words.to_owned())
         .variant(Variant::Outline)
         .size(Size::Xs)
         .build(look.paint())
-        .key(key)
-        .label(label)
-        .expanded(open)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_model_menu((!open).then_some(pick));
-            }
-        })
 }
 
-fn language_list(look: &Look, main: &Main, spoken: &[String], chosen: &[String]) -> [El; 2] {
-    let browser = main.model_browser();
-    let needle = fold(browser.language_search().text.trim());
-    let field = TextInput::new(browser.language_search())
-        .label("Search languages".to_owned())
-        .placeholder("Search languages".to_owned())
-        .width(None)
-        .height(28.0)
-        .text_style(SMALL)
-        .on_edit(|app: &mut App| app.field(|main| Some(main.model_language_search_mut())))
-        .build(&look.kit)
-        .key("speech-language-search");
-    let toggle = |code: Option<&str>| {
-        let code = code.map(str::to_owned);
-        move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.choose_model_language(code.as_deref());
-            }
-        }
+/// How wide the button of the languages gets, however many are chosen (`max-w-56`).
+const CHOSEN: f32 = 224.0;
+
+/// The languages that the models are chosen by. Several can be, so the list stays open.
+fn languages(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    listed: &Models,
+    chosen: &[String],
+    layers: &mut Vec<El>,
+) -> El {
+    let names = chosen.iter().map(|code| language_label(code));
+    let now = if chosen.is_empty() {
+        "All languages".to_owned()
+    } else {
+        names.collect::<Vec<_>>().join(", ")
     };
-    let mut entries = vec![field];
-    if needle.is_empty() {
-        let key = "speech-languages:all".to_owned();
-        entries.push(entry(
-            look,
-            key,
-            "All languages",
-            chosen.is_empty(),
-            toggle(None),
-        ));
+    let button = button(look, &now)
+        .max_w(CHOSEN)
+        .label(format!("Filter by language: {now}"));
+    let mut spoken: Vec<String> = Vec::new();
+    for code in listed.models.iter().flat_map(|model| &model.languages) {
+        if !spoken.contains(code) {
+            spoken.push(code.clone());
+        }
     }
-    let ordered = order_languages(spoken, &main.preferred_languages());
-    let shown = ordered.iter().filter_map(|code| {
-        let name = language_label(code);
-        (needle.is_empty() || code.contains(&needle) || fold(&name).contains(&needle))
-            .then_some((code, name))
-    });
-    let before = entries.len();
-    entries.extend(shown.map(|(code, name)| {
-        let key = format!("speech-languages:{code}");
-        entry(look, key, &name, chosen.contains(code), toggle(Some(code)))
+    let all = Row::check("All languages", chosen.is_empty());
+    let mut choices = vec![Choice::new(ALL, all).unsearched()];
+    let ordered = order_languages(&spoken, &main.preferred_languages());
+    choices.extend(ordered.into_iter().map(|code| {
+        let row = Row::check(language_label(&code), chosen.contains(&code));
+        Choice::new(code.clone(), row).also(code)
     }));
-    if entries.len() == before {
-        entries.push(
-            text("No languages match.")
-                .font(TINY)
-                .color(look.muted)
-                .key("speech-languages:none"),
-        );
-    }
-    list(
-        look,
-        "speech-language-filter",
+    let server: Arc<str> = app.shown_server().into();
+    let of = Arc::clone(&server);
+    let list = Searched::new(
+        "speech-languages",
         "Browse models by language",
-        entries,
+        choices,
+        move |app: &mut App| app.model_languages_search(&server),
     )
+    .hint("Search languages")
+    .none("No languages match.")
+    .fits(Fits {
+        words: lists::name,
+        typed: lists::in_name,
+        apart: true,
+    })
+    .owned(move |row| own_machine(&of, row))
+    .wide(240.0)
+    .at(Side::Bottom, Align::End)
+    .stays()
+    .on_take(|app, id, _| {
+        if let Some(main) = app.main_mut() {
+            main.choose_model_language((id != ALL).then_some(id));
+        }
+    });
+    let search = main.model_browser().language_search();
+    searched(look, list, search, button, layers)
 }
 
-fn sort_list(look: &Look, main: &Main, chosen: &[String]) -> [El; 2] {
+/// The id of "All languages" between the codes of the languages.
+const ALL: &str = "all";
+
+const SORT: &str = "speech-sort";
+
+/// The order of the models, and whether only those are listed that are there.
+fn order(look: &Look, main: &Main, chosen: &[String], layers: &mut Vec<El>) -> El {
     let browser = main.model_browser();
-    let by = chosen.first().map_or("en", String::as_str);
-    let mut entries: Vec<El> = SORTS
-        .iter()
-        .map(|&(sort, words)| {
+    let only = browser.downloaded_only;
+    let open = main.voice_picking() == Some(Pick::Sort);
+    if open {
+        let paint = look.paint();
+        let by = chosen.first().map_or("en", String::as_str);
+        let mut rows = vec![menu::heading(paint, "Sort by")];
+        rows.extend(SORTS.map(|(sort, words)| {
             let said = if sort == Sort::Accuracy {
                 format!("Most accurate in {}", language_label(by))
             } else {
                 words.to_owned()
             };
-            let key = format!("speech-sort:{words}");
-            entry(
-                look,
-                key,
-                &said,
-                browser.sort == sort,
-                move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.sort_models(sort);
-                        main.open_model_menu(None);
-                    }
-                },
-            )
-        })
-        .collect();
-    let key = "speech-sort:downloaded".to_owned();
-    let only = browser.downloaded_only;
-    entries.push(entry(
-        look,
-        key,
-        "Downloaded only",
-        only,
-        |app: &mut App| {
+            let choose = move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.sort_models(sort);
+                    main.pick_voice(None);
+                }
+            };
+            let row = Row::choice(said, browser.sort == sort).ticked();
+            row.build(paint)
+                .key(format!("{SORT}:{words}"))
+                .on_press(and_back(Opener::window(SORT), choose))
+        }));
+        rows.push(menu::separator(paint));
+        // It stays open: this one can go with each order.
+        let toggle = |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_downloaded_only();
             }
-        },
-    ));
-    list(look, "speech-sort", "Sort by", entries)
+        };
+        let row = Row::check("Downloaded only", only).build(paint);
+        rows.push(row.key(format!("{SORT}:downloaded")).on_press(toggle));
+        layers.extend(choices(look, (SORT, "Sort by"), rows));
+    }
+    let found = SORTS.iter().find(|(sort, _)| *sort == browser.sort);
+    let now = found.map_or("Recommended", |(_, words)| words);
+    let only = if only { ", downloaded only" } else { "" };
+    let toggle = move |app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.pick_voice((!open).then_some(Pick::Sort));
+        }
+    };
+    button(look, now)
+        .key(SORT)
+        .label(format!("Sort and filter models: {now}{only}"))
+        .opens_menu(open, "voice-pick", toggle, close)
 }
 
 /// Search, the languages and the order.
 pub fn toolbar(
     look: &Look,
+    app: &App,
     main: &Main,
     listed: &Models,
     chosen: &[String],
@@ -176,53 +186,13 @@ pub fn toolbar(
             }
         });
     }
-    let mut spoken: Vec<String> = Vec::new();
-    for model in &listed.models {
-        for code in &model.languages {
-            if !spoken.contains(code) {
-                spoken.push(code.clone());
-            }
-        }
-    }
-    let names = chosen.iter().map(|code| language_label(code));
-    let languages = if chosen.is_empty() {
-        "All languages".to_owned()
-    } else {
-        names.collect::<Vec<_>>().join(", ")
-    };
-    let found = SORTS.iter().find(|(sort, _)| *sort == browser.sort);
-    let sort = found.map_or("Recommended", |(_, words)| words);
-    let only = if browser.downloaded_only {
-        ", downloaded only"
-    } else {
-        ""
-    };
-    match main.voice_picking() {
-        Some(Pick::Languages) => layers.extend(language_list(look, main, &spoken, chosen)),
-        Some(Pick::Sort) => layers.extend(sort_list(look, main, chosen)),
-        _ => {}
-    }
     row()
         .key("speech-model-toolbar")
         .gap(8.0)
         .items_center()
         .child(search)
-        .child(menu_button(
-            look,
-            main,
-            Pick::Languages,
-            "speech-language-filter",
-            format!("Filter by language: {languages}"),
-            &languages,
-        ))
-        .child(menu_button(
-            look,
-            main,
-            Pick::Sort,
-            "speech-sort",
-            format!("Sort and filter models: {sort}{only}"),
-            sort,
-        ))
+        .child(languages(look, app, main, listed, chosen, layers))
+        .child(order(look, main, chosen, layers))
 }
 
 /// The rows, in a box that scrolls.

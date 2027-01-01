@@ -65,9 +65,7 @@ pub enum Pick {
     Hardware,
     /// When an idle model leaves the server's memory.
     Unload,
-    /// The languages the list of models is filtered by.
-    Languages,
-    /// The order of that list.
+    /// The order of the list of models.
     Sort,
 }
 
@@ -809,6 +807,7 @@ impl Main {
         self.dictation.deleting = None;
         self.dictation.asked = None;
         self.dictation.picking = None;
+        self.close_model_languages();
         if self.voice_looked_at() {
             // Whether it may change a key on this server.
             self.check_session();

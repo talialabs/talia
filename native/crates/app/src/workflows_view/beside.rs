@@ -107,7 +107,19 @@ fn item(app: &App, main: &Main, dark: bool, look: &Look, reference: &Reference) 
             .child(crate::git_actions::pull::view(app, look, main));
     }
     match reference.thread() {
-        Some(thread) => held.child(crate::forks_view::beside_pane(app, main, dark, thread)),
+        Some(thread) => {
+            let page = main.workflows_width();
+            // On a narrow page it has the list's place.
+            let list = if main.workflows_narrow() {
+                0.0
+            } else {
+                super::list_width(page)
+            };
+            let wide = page - list;
+            held.child(crate::forks_view::beside_pane(
+                app, main, dark, thread, wide,
+            ))
+        }
         // Only what the app can show is opened here.
         None => held,
     }

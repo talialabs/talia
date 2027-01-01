@@ -54,6 +54,5 @@ starts_view/repositories.rs
 trackers_view/rules.rs
   menu 1
 voice_device_view.rs
-  menu 2
 writing_view.rs
   menu 2

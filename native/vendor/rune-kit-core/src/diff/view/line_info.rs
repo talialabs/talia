@@ -81,7 +81,7 @@ impl View {
                 let (g, hover) = (l.glyph(16.0), Anim::INSTANT);
                 let chevron = icon(glyph, g).color(l.faint).group_color(l.text).absolute((w - g) / 2.0, (h - g) / 2.0);
                 let btn = row().key(how.key()).w(w).h(h).fill(l.separator).hover_group().hover_motion(hover, hover);
-                let btn = btn.cursor(Cursor::Pointer).role("button").label(label).child(chevron);
+                let btn = btn.cursor(Cursor::Pointer).role("button").label(label.clone()).help(label).child(chevron);
                 self.bind.bind_expand(btn, f, gap, how, true)
             });
             inner = inner.child(

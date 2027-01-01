@@ -13,8 +13,9 @@ use talia_native_client::dictation::{
     project_words,
 };
 use talia_native_client::time::Millis;
+use talia_native_parts::searched::Search;
 
-use super::{Main, Notice, Open, Pick};
+use super::{App, Main, Notice, Open};
 use crate::microphone::{Hear, Opened, REFUSED};
 
 const INTERRUPTED: &str = "Voice recording was interrupted.";
@@ -83,7 +84,8 @@ struct Sent {
 #[derive(Default)]
 pub struct Browser {
     search: TextEdit,
-    language_search: TextEdit,
+    /// The open list of languages.
+    language_search: Search,
     /// None until the person has chosen: their own language is then taken.
     languages: Option<Vec<String>>,
     pub sort: Sort,
@@ -97,7 +99,7 @@ impl Browser {
     }
 
     #[must_use]
-    pub fn language_search(&self) -> &TextEdit {
+    pub fn language_search(&self) -> &Search {
         &self.language_search
     }
 }
@@ -140,6 +142,15 @@ fn title(change: ModelChange) -> &'static str {
         ModelChange::Unload => "Could not unload the model",
         ModelChange::Hardware => "Could not change transcription hardware",
         ModelChange::UnloadTimeout => "Could not change when the model unloads",
+    }
+}
+
+impl App {
+    /// What the search of the languages over `server`'s models writes.
+    pub(crate) fn model_languages_search(&mut self, server: &str) -> &mut Search {
+        self.search_on(server, |main| {
+            Some(&mut main.dictation.engines.browser.language_search)
+        })
     }
 }
 
@@ -252,8 +263,8 @@ impl Main {
         &mut self.dictation.engines.browser.search
     }
 
-    pub fn model_language_search_mut(&mut self) -> &mut TextEdit {
-        &mut self.dictation.engines.browser.language_search
+    pub(super) fn close_model_languages(&mut self) {
+        self.dictation.engines.browser.language_search.close();
     }
 
     pub fn clear_model_search(&mut self) {
@@ -295,16 +306,6 @@ impl Main {
             },
         }
         self.dictation.engines.browser.languages = Some(chosen);
-    }
-
-    /// Opens or closes the list of languages or of orders.
-    pub fn open_model_menu(&mut self, pick: Option<Pick>) {
-        self.dictation
-            .engines
-            .browser
-            .language_search
-            .replace_text("");
-        self.pick_voice(pick);
     }
 
     pub fn sort_models(&mut self, sort: Sort) {

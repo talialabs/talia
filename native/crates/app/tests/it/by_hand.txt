@@ -500,7 +500,6 @@ viewer_view.rs
   colour 9
   dialog 1
 voice_device_view.rs
-  corner 2
 voice_engines_view.rs
   corner 2
 voice_mic_view.rs
