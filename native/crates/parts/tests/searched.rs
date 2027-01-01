@@ -995,14 +995,20 @@ fn with_shift_a_row_joins_those_that_are_on_and_the_list_stays() {
     shifted(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.taken, ["more lamp"]);
     assert!(there(&runtime, "list-content"));
-    assert_eq!(named(&runtime.accessibility_tree()).as_deref(), Some("lamp"));
+    assert_eq!(
+        named(&runtime.accessibility_tree()).as_deref(),
+        Some("lamp")
+    );
     stroke(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.taken, ["more lamp", "lamp"]);
     assert!(!there(&runtime, "list-content"));
     // It opens at the one that is on.
     runtime.click("opener");
     rest(&mut runtime);
-    assert_eq!(named(&runtime.accessibility_tree()).as_deref(), Some("lamp"));
+    assert_eq!(
+        named(&runtime.accessibility_tree()).as_deref(),
+        Some("lamp")
+    );
 }
 
 #[test]

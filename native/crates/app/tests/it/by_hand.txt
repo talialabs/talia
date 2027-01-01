@@ -146,7 +146,7 @@ file_tools_view/sheets.rs
   corner 1
   colour 3
 find_view.rs
-  corner 7
+  corner 4
 folders_view.rs
   corner 3
 forks_view/lineage.rs
@@ -158,7 +158,7 @@ forks_view/side/ask.rs
 forks_view/subagents.rs
   corner 4
 git_actions.rs
-  corner 6
+  corner 5
 git_actions/pull.rs
   corner 2
 git_actions/repositories.rs
@@ -451,7 +451,7 @@ thread_menu_view.rs
 thread_pulls_view.rs
   corner 6
 tidy_view.rs
-  corner 3
+  corner 2
 tools_view.rs
   corner 2
 tools_view/approvals.rs

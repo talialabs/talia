@@ -5,9 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{
-    El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, row, text,
-};
+use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, row, text};
 use talia_native_client::find::{self, Match};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::groups::Member;

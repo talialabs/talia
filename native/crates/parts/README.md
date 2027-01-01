@@ -213,6 +213,8 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
   that closes its menu: after a choice, by the keys or by the pointer, the keyboard is back on the button, and not
   on what stands next to the row that went. `Opener` says where that stands: in a pane, on the thread's card, over the window.
+- `select::holds` puts a sign before a select's words and something after them, as the "default" of a branch.
+  `popover::as_wide_as` makes its list as wide as the button.
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
@@ -278,6 +280,12 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
 - Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
   typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- Where Shift adds a row to those that are on, or takes it out, `on_more` hears it, by a press and by Return. A press
+  without Shift takes that row alone and closes the list: the project filter. `begins` says at which row the mark is then.
+- A row can have buttons and signs at its end (`Row::end`), some of them only while it is marked or the pointer or the
+  keyboard is in it (`end_over`). Say `tab_inside`: Tab goes from the field to them, and from the last one on from the
+  button that opened the list. What a sign means is `heard`.
+- `foot` stands under the rows and does not scroll with them, as the filter by machine. Its rows are `Row::alone`.
 - `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
 - `back_to` is for a list about a text, which gets the keyboard back in place of the button.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are

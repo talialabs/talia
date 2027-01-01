@@ -258,7 +258,9 @@ fn the_project_filter_lists_the_threads_of_what_is_picked() {
             .iter()
             .any(|one| one == "Projects: Harbour map")
     );
-    assert!(runtime.find("scope-option-add").is_some() && runtime.find("scope-option-all").is_some());
+    assert!(
+        runtime.find("scope-option-add").is_some() && runtime.find("scope-option-all").is_some()
+    );
 
     // The list of projects is searched.
     runtime.click("scope-search");

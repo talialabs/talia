@@ -8,9 +8,9 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::thread_groups::Group;
-use talia_native_client::settings::Machine;
 use talia_native_client::tidy::{self, Pick, Several};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::list;
@@ -171,7 +171,11 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
             // Said of the server whose data is on this machine, where the web app says it of the
             // one that sent its page. An address says as little of a forwarded port.
             let here = screen.is_some_and(|screen| screen.has_these_files());
-            let row = if here { row.detail("This machine") } else { row };
+            let row = if here {
+                row.detail("This machine")
+            } else {
+                row
+            };
             row.alone(look.paint())
                 .key(format!("machine:{id}"))
                 .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -200,13 +204,7 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
             .child(every)
             .children(each)
     });
-    Some(
-        col()
-            .shrink()
-            .min_h(0.0)
-            .child(line)
-            .children(choices),
-    )
+    Some(col().shrink().min_h(0.0).child(line).children(choices))
 }
 
 fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {

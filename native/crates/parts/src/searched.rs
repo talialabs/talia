@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
-use rune::memo::{anchor_placement, layout_with};
+use rune::memo::anchor_placement;
 use rune::{
     Align, AutoComplete, Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, ScrollSpec,
     Side, TextEdit, Tx, col, el, icon, row, text,
@@ -28,9 +28,9 @@ use rune_kit::TextInput;
 use crate::Paint;
 use crate::menu::{Row, font};
 use crate::paint::Kept;
-use crate::popover::{At, EDGE, scrim_back, still};
+use crate::popover::{At, EDGE, as_wide_as, scrim_back, still};
 use crate::values::{
-    CONTROL_HIGH, FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, MENU_WIDE, SEARCHED_FIELD, SEARCHED_HIGH,
+    CONTROL_HIGH, FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, SEARCHED_FIELD, SEARCHED_HIGH,
     SEARCHED_NONE, SEARCHED_NONE_LINE, SEARCHED_OVER, SEARCHED_SAID_HIGH, SEARCHED_SAID_LINE,
     SEARCHED_SAID_SIDE, SEARCHED_SIDE, SEARCHED_SIGN, SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN,
     SEARCHED_TEXT, SEARCHED_UNDER, SEARCHED_UP, SEARCHED_WORDS,
@@ -620,10 +620,7 @@ impl<A: Hears> Searched<A> {
         let panel = match self.wide {
             Some(wide) => panel.w(wide),
             // Its field has no width of its own, and one without any cannot have the keyboard.
-            None => {
-                let anchor = layout_with(button, |rect| rect[2].to_bits()).map(f32::from_bits);
-                panel.min_w(anchor.unwrap_or_default().max(MENU_WIDE))
-            }
+            None => as_wide_as(panel, button),
         };
         let beside = move |app: &mut A, tx: &mut Tx| close(app, tx);
         [scrim_back(format!("{key}-scrim"), button, beside), panel]

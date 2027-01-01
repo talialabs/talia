@@ -13,8 +13,7 @@ use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::menu::{self, Row};
-use talia_native_parts::popover::At;
-use talia_native_parts::select;
+use talia_native_parts::{popover, select};
 
 use crate::app::commits::Success;
 use crate::app::pullwork::At;
@@ -688,7 +687,12 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             // The keyboard starts here, as the web app's does: on the dialog's "×" a space
             // typed before the message field is pressed would close it.
             .autofocus()
-            .opens_menu(open, BRANCHES, |app, _| choosing(app, |now| !now), close_branches)
+            .opens_menu(
+                open,
+                BRANCHES,
+                |app, _| choosing(app, |now| !now),
+                close_branches,
+            )
             // After it: what takes a press is a button by itself.
             .role("combobox"),
     );
@@ -866,22 +870,19 @@ fn branches(look: &Look, new: bool, branch: &str, default: bool) -> [El; 2] {
         // After it: what takes a press is a button by itself.
         row.role("menuitemradio")
     });
-    let at = At {
+    let at = popover::At {
         anchor: BRANCH.into(),
         side: Side::Bottom,
         align: Align::Start,
     };
-    let list = menu::menu::<App>(paint, at, 200.0, rows)
+    let list = menu::menu::<App>(paint, at, 200.0, rows);
+    let list = popover::as_wide_as(list, BRANCH)
         .key(BRANCHES)
         .label("Branch")
-        .w(428.0)
         // It lies over the dialog and not in it, and the key of the dialog's button commits here too.
         .on_key(commits_by_key)
         .closes_to(close_branches, Opener::window(BRANCH));
-    [
-        scrim("commit-branches-scrim", BRANCH, close_branches),
-        list,
-    ]
+    [scrim("commit-branches-scrim", BRANCH, close_branches), list]
 }
 
 /// Commits by Return with Cmd or Ctrl.
