@@ -132,6 +132,17 @@ fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
 const NARROW: f32 = 440.0;
 /// In a panel narrower than this the address has a line of its own, under the buttons.
 const TWO_LINES: f32 = 360.0;
+/// What an address of this computer needs with the longest port, `http://localhost:65535/`, and the
+/// button that comes with the pointer: cut in its port, it would name another server.
+const WITH_PORT: f32 = 180.0;
+/// What else stands in the one line of a tab that names its profile.
+const BESIDE_PORT: f32 = 344.0;
+/// How much wider the button of a recording is while it says the time.
+const RECORDING: f32 = 60.0;
+/// Beside the address in a line of its own: the room at both ends, and before the address.
+const AROUND: f32 = 30.0;
+/// The least of a profile's name that says anything.
+const LEAST_NAME: f32 = 48.0;
 
 /// The address in the computer's own browser, on the pointer's arrival at the field. `at_once`: it
 /// does not fade, as the words take its place when it goes.
@@ -277,9 +288,17 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .child(address)
         .children(first)
         .children(outside);
-    let profile = browser_extras_more::badge(look, main, tab);
-    let least = TWO_LINES + profile.as_ref().map_or(0.0, |_| values::PROFILE_WIDE + 6.0);
-    let low = main.page.area.is_some_and(|area| area.width < least);
+    let width = main.page.area.map(|area| area.width);
+    // In a very narrow panel the name gives way, and the address is still read whole.
+    let name = width.map_or(values::PROFILE_WIDE, |width| width - AROUND - WITH_PORT);
+    let name = name.clamp(LEAST_NAME, values::PROFILE_WIDE);
+    let profile = browser_extras_more::badge(look, main, tab, name);
+    let recording = main.page_recording_time(&tab.id).map_or(0.0, |_| RECORDING);
+    let least = match profile {
+        Some(_) => WITH_PORT + BESIDE_PORT + recording,
+        None => TWO_LINES,
+    };
+    let low = width.is_some_and(|width| width < least);
     let high = if low { 84.0 } else { 50.0 };
     // The page's way to being there, under the row: over it, so nothing moves when it goes.
     let loading = tab.loading.then(|| {

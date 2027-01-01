@@ -7,6 +7,7 @@ use talia_native_client::unsent::Unsent;
 use talia_native_client::ways::snippet;
 use talia_native_parts::button::Variant;
 use talia_native_parts::dialog::Question;
+use talia_native_parts::keys::Keys;
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -80,7 +81,8 @@ pub fn suggestion(look: &Look, main: &Main) -> Option<El> {
             .px(8.0)
             .radius(10.0)
             .center()
-            .child(text("⇥ Tab").font(TINY_MEDIUM).color(look.muted))
+            // The button says what it does.
+            .child(Keys::new(["⇥ Tab"]).build(look.paint()).a11y_hidden())
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.accept_suggestion();
