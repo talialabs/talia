@@ -26,7 +26,8 @@ fn rows(runtime: &Runtime<App>, thread: &str) -> Vec<(f32, f32)> {
         path.next();
         !one.exiting && name && path.next().is_some_and(|list| lists.contains(&list))
     };
-    { runtime.elements().iter().filter(is_row) }
+    let all = runtime.elements();
+    { all.iter().filter(is_row) }
         .map(|one| (one.rect[1], one.opacity * one.layer_opacity))
         .collect()
 }
