@@ -101,6 +101,11 @@ impl Main {
         all
     }
 
+    /// Whether the pill has this request among those that wait.
+    pub(crate) fn waits_in_pill(&self, request: &str) -> bool {
+        self.pill_waits().iter().any(|one| one.request == request)
+    }
+
     /// The thread's own cards that ask for a secret or a link.
     fn open_cards(&self) -> impl Iterator<Item = &Arc<Item>> {
         let items = self

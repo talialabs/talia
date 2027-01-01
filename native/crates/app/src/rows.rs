@@ -507,7 +507,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::McpSignIn(asked) => {
             mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
         }
-        // It is answered in the pill, which this opens.
+        // It is answered in the pill, which this opens, or beside another thread in the card of that side.
         Kind::Question(asked) if asked.waiting.pending => {
             let first = asked.questions.first();
             let words = first.map_or_else(String::new, |one| question_words::line(&one.question));
@@ -520,10 +520,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 .hover_fill(look.hover)
                 .on_press({
                     let request = asked.request.clone();
+                    let beside = shown.beside.map(str::to_owned);
                     move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
-                            main.go_to_ask(&request);
-                            ask::to_pill(main, tx);
+                            ask::go_to(main, &request, beside.as_deref(), tx);
                         }
                     }
                 })

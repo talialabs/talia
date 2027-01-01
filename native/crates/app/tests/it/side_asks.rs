@@ -274,6 +274,66 @@ fn without_a_field() -> Runtime<App> {
     runtime
 }
 
+/// The row of the question in the side chat's conversation. The thread's own may have one, too.
+fn press_its_row(runtime: &mut Runtime<App>) {
+    let mut all = runtime.elements().into_iter();
+    let row = all.find(|one| one.path.contains(ASIDE) && one.path.ends_with("/question-waits"));
+    let [x, y, wide, high] = row.expect("the row").rect;
+    let (x, y) = (x + wide / 2.0, y + high / 2.0);
+    runtime.frame(1.0);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+/// "Question waiting" leads to the answer: here to the side chat's own, and never to that of the thread
+/// beside it, which asks as well.
+#[test]
+fn the_row_of_a_question_in_a_side_chat_leads_to_its_field() {
+    let alone = asking(&[two()], &waits());
+    for mut runtime in [alone, beside_a_question(&[two()], &waits())] {
+        runtime.click("message");
+        settle(&mut runtime);
+        press_its_row(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some(FIELD));
+        assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+        enter_text(&mut runtime, "Rain");
+        assert_eq!(typed(&runtime), "Rain");
+
+        // As a tab the chat has the keyboard in its field from the start, and the row leads there, too.
+        runtime.frame(1.0);
+        runtime.click("to-tab");
+        settle(&mut runtime);
+        assert_eq!(held(&runtime).as_deref(), Some(FIELD));
+        for elsewhere in [false, true] {
+            if elsewhere {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+                assert_eq!(held(&runtime), None);
+            }
+            press_its_row(&mut runtime);
+            assert_eq!(held(&runtime).as_deref(), Some(FIELD), "{elsewhere}");
+        }
+        enter_text(&mut runtime, "y");
+        assert_eq!(typed(&runtime), "Rainy");
+    }
+}
+
+/// One that takes no messages is asked in the pill of the thread it runs under, where there is a field.
+#[test]
+fn the_row_of_a_question_in_a_pane_without_a_field_leads_somewhere() {
+    let mut runtime = without_a_field();
+    runtime.click("message");
+    settle(&mut runtime);
+    press_its_row(&mut runtime);
+    let at = held(&runtime);
+    let places = ["pill-answer", "side-choice:0"];
+    assert!(
+        at.as_deref().is_some_and(|at| places.contains(&at)),
+        "{at:?}"
+    );
+}
+
 /// What stands in the field elsewhere is on the card.
 #[test]
 fn a_question_of_a_pane_without_a_field_is_answered_on_its_card() {

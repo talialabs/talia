@@ -246,10 +246,10 @@ impl Main {
         std::mem::take(&mut self.picked_by_key)
     }
 
-    /// The keyboard was brought to the question in the pill: a second press right after that is not
+    /// The keyboard was brought to the question in the pill, or in this side chat: a second press right after that is not
     /// one on its answer.
-    pub(crate) fn question_reached(&mut self, clock: f64) {
-        if let Some(shown) = self.question_since(None) {
+    pub(crate) fn question_reached(&mut self, side: Option<&str>, clock: f64) {
+        if let Some(shown) = self.question_since(side) {
             *shown = Some(clock);
         }
     }
