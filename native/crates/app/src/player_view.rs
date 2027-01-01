@@ -751,14 +751,16 @@ fn lost((inks, paint): Dressed<'_>, of: &Of, face: &Face) -> El {
     let said = Said::of(of, face);
     let title = name_of(inks, &said.title);
     let why = row().h(LINE).min_w(0.0).items_center();
+    // In a message it is narrow: its name has the room of the sign, and the words say the same.
+    let sign = (!of.sent).then(|| {
+        el().size(36.0, 36.0)
+            .radius(8.0)
+            .center()
+            .fill(inks.hover)
+            .child(icon(&icons::WARNING, 16.0).color(inks.muted))
+    });
     sound_frame(inks, of)
-        .child(
-            el().size(36.0, 36.0)
-                .radius(8.0)
-                .center()
-                .fill(inks.hover)
-                .child(icon(&icons::WARNING, 16.0).color(inks.muted)),
-        )
+        .children(sign)
         .child(
             col()
                 .grow(1.0)

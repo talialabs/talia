@@ -399,7 +399,7 @@ pub(crate) fn more(
                 press(main);
             }
         });
-    row().px(10.0).child(button)
+    pressed_words::below_rows(key, 10.0, button)
 }
 
 /// Opens it in the browser tab, or `outside` in the system's browser.

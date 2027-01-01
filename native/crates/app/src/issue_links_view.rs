@@ -279,7 +279,7 @@ fn more(look: &Look, expanded: bool, rest: usize) -> El {
         .key("card-issues-more")
         .expanded(expanded)
         .on_press(|app: &mut App| act(app, Main::toggle_issues_expanded));
-    row().px(10.0).child(button)
+    pressed_words::below_rows("card-issues-more", 10.0, button)
 }
 
 /// The button in an issue's head: links it to the thread it stands beside, or takes that link

@@ -1215,6 +1215,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-work-dark", |app| subagent_scenes::work(app, true)),
     ("tool-calls", |app| tool_call_scenes::calls(app, false)),
     ("tool-calls-dark", |app| tool_call_scenes::calls(app, true)),
+    ("put-away", |app| put_away(app, false)),
+    ("put-away-dark", |app| put_away(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -1995,6 +1997,20 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// A thread that was settled five minutes ago, with the line under its last message that says so.
+fn put_away(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let open = main.thread_id().unwrap_or_default().to_owned();
+    let mut shell = (*main.view.shell).clone();
+    for row in shell.threads.iter_mut().filter(|row| row.id == open) {
+        let mut settled = (**row).clone().settled();
+        settled.settled_at = Some(talia_native_client::usage::iso(NOW - 5 * 60_000));
+        *row = Arc::new(settled);
+    }
+    main.view.shell = Arc::new(shell);
 }
 
 /// The panel beside the thread, at the changes.

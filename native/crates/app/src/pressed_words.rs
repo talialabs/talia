@@ -3,6 +3,7 @@
 //! Words in a toolbar, on a whole line that is pressed and in a card that asks something have looks
 //! of their own.
 
+use rune::{El, row};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::link::Link;
 
@@ -18,4 +19,10 @@ pub(crate) fn act(words: impl Into<String>) -> Button {
 /// "Open chat": what leads to another place.
 pub(crate) fn place(look: &Look, words: &str) -> Link {
     Link::new(words).font(SMALL).ink(look.link)
+}
+
+/// The `button` of this `key` under the rows of a list, as far in as their words are. Its place has
+/// a key too: rows come and go over it with the press, and the keyboard stays on it.
+pub(crate) fn below_rows(key: &str, side: f32, button: El) -> El {
+    row().key(format!("{key}-row")).px(side).child(button)
 }

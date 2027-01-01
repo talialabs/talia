@@ -91,7 +91,7 @@ pub fn card(look: &Look, main: &Main) -> Vec<El> {
         .label(name)
         .expanded(expanded)
         .on_press(|app: &mut App| act(app, Main::toggle_pulls_expanded));
-    rows.push(row().px(8.0).child(button));
+    rows.push(pressed_words::below_rows("card-pulls-more", 8.0, button));
     rows
 }
 

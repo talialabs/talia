@@ -244,6 +244,22 @@ fn what_the_system_cannot_play_is_read_here_or_says_so() {
     assert_eq!(face(&runtime, RUN).lost, None);
 }
 
+#[test]
+fn a_lost_sound_in_a_message_keeps_room_for_its_name() {
+    let host = host_with(Store::new(scene_folder()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "players-lost")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let name = { elements.iter() }.find(|one| one.text.as_deref() == Some("Lamp hum.m4a"));
+    let [.., wide, _] = name.expect("the name").rect;
+    // Beside two buttons and the sign for saving; with a sign of its own it had 45.
+    assert!(wide > 70.0, "{wide}");
+}
+
 /// How often the address of the last file asked for was asked for, and its number.
 fn asked(runtime: &Runtime<App>) -> (usize, u64) {
     let all = actions(runtime);

@@ -704,6 +704,6 @@ fn paged(
                     press(main);
                 }
             });
-        row().px(10.0).child(button)
+        pressed_words::below_rows(key, 10.0, button)
     })
 }
