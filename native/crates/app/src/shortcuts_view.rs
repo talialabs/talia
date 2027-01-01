@@ -380,7 +380,11 @@ fn capture(look: &Look, edit: &Edit, command: &str) -> El {
     } else {
         (edit.key.clone(), look.text)
     };
-    let border = if edit.recording { look.link } else { look.line };
+    let border = if edit.recording {
+        look.link
+    } else {
+        look.control
+    };
     row()
         .key(CAPTURE)
         .w_full()

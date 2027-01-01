@@ -275,7 +275,7 @@ impl ChoiceCard {
         let (line, ground, over) = if self.on {
             (paint.ring(), chosen, chosen)
         } else {
-            (paint.line, Color::TRANSPARENT, over)
+            (paint.edge, Color::TRANSPARENT, over)
         };
         // One with a large picture stands on a page, and is raised from it as the page's other cards are.
         let [ground, over] = [ground, over].map(|one| {

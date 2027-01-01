@@ -539,7 +539,7 @@ fn chips(look: &Look, main: &Main, layout: &Layout, line: Line) -> Vec<El> {
         let pressed = key.clone();
         let chip = piece(look, &format!("row-item:{key}"), &words)
             .label(format!("{verb} {}", token.item.label()))
-            .border(1.0, if on { look.title } else { look.line });
+            .border(1.0, if on { look.title } else { look.control });
         let chip = if line == Line::Hidden {
             chip.on_press(move |app: &mut App, tx: &mut Tx| {
                 let held = app.place_row_item(&pressed, Line::Bottom, usize::MAX);

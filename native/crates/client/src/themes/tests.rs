@@ -68,6 +68,106 @@ fn one_changed_colour_takes_its_family_with_it() {
     }
 }
 
+/// The contrast of `ink` on each surface a control may lie on, the least of them.
+fn least_on_surfaces(colors: &Colors, ink: &str) -> f64 {
+    let rgb = |text: &str| {
+        let [r, g, b, a] = color::painted(color::parse(text).expect("a colour"));
+        ([r, g, b].map(|one| (one * 255.0).round()), a)
+    };
+    let over = |(ink, a): ([f64; 3], f64), ground: [f64; 3]| {
+        std::array::from_fn(|at| ink[at] * a + ground[at] * (1.0 - a))
+    };
+    let canvas = rgb(colors.get("canvas")).0;
+    let surfaces = ["canvas", "surface", "surfaceRaised", "surfaceOverlay"];
+    let all = surfaces.map(|surface| {
+        let ground = over(rgb(colors.get(surface)), canvas);
+        contrast(over(rgb(ink), ground), ground)
+    });
+    all.into_iter().fold(f64::INFINITY, f64::min)
+}
+
+/// Themes as people bring them: two colours alone, guided ones, files, VS Code's, with surfaces that
+/// are light on a dark ground and the other way round.
+fn examples() -> Vec<(String, Colors)> {
+    let mut all = Vec::new();
+    for (canvas, accent, appearance) in [
+        ("#eef8ff", "#0077aa", "light"),
+        ("#001828", "#22aadd", "dark"),
+        ("#201030", "#cc66aa", "dark"),
+        ("#00140c", "#33cc88", "dark"),
+        ("#fbf3f0", "#a8384f", "light"),
+        ("#000000", "#000000", "dark"),
+        ("#ffffff", "#ffffff", "light"),
+        ("#777777", "#777777", "dark"),
+    ] {
+        let text = format!(
+            r#"{{"version":1,"name":"One","appearance":"{appearance}","colors":{{"canvas":"{canvas}","accent":"{accent}"}}}}"#
+        );
+        let theme = parse_import(&text).expect("a theme");
+        all.push((format!("file {canvas}"), theme.colors));
+        let guided = vivid(mode(appearance), canvas, accent);
+        all.push((format!("guided {canvas}"), guided));
+    }
+    for (canvas, menu) in [
+        ("#1e1e1e", "#f0f0f0"),
+        ("#fafafa", "#101010"),
+        ("#1e1e1e", "#1e1e1e"),
+    ] {
+        let text = format!(
+            r#"{{"name":"Code","colors":{{"editor.background":"{canvas}","menu.background":"{menu}","panel.border":"{canvas}"}}}}"#
+        );
+        let theme = parse_import(&text).expect("a theme");
+        all.push((format!("vs code {canvas} {menu}"), theme.colors));
+    }
+    for (text, written, _) in expected().files {
+        if written.is_some() {
+            let theme = parse_value(&serde_json::from_str(&text).expect("json")).expect("a theme");
+            all.extend(
+                theme
+                    .variant
+                    .map(|colors| (format!("other side of {text}"), colors)),
+            );
+            all.push((text, theme.colors));
+        }
+    }
+    all
+}
+
+#[test]
+fn a_control_can_be_seen_on_every_theme_from_elsewhere() {
+    let mut faint = 0;
+    for (name, colors) in examples() {
+        for (role, least) in [("input", BOX), ("border", EDGE)] {
+            let (said, shown) = (colors.get(role), seen(&colors, role, least));
+            let (before, after) = (
+                least_on_surfaces(&colors, said),
+                least_on_surfaces(&colors, &shown),
+            );
+            assert!(after >= least - 0.001, "{name}: {role} {shown} has {after}");
+            if before >= least {
+                assert_eq!(shown, said, "{name}: {role} was to be seen");
+            } else {
+                faint += 1;
+                // A quiet theme stays quiet: no more than it takes.
+                assert!(after < least + 0.12, "{name}: {role} {shown} has {after}");
+            }
+        }
+    }
+    assert!(faint > 8, "only {faint} were faint");
+}
+
+#[test]
+fn what_the_app_ships_is_known_by_its_colours() {
+    for theme in built_in() {
+        for mode in Mode::BOTH {
+            let mut colors = theme.colors(mode).expect("both").clone();
+            assert!(is_shipped(&colors), "{}", theme.id);
+            colors.set("accent", "#123456".to_owned());
+            assert!(!is_shipped(&colors), "{}", theme.id);
+        }
+    }
+}
+
 #[test]
 fn ids_of_names() {
     for (name, id) in expected().ids {
