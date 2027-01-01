@@ -36,6 +36,7 @@ fn a_press_beside_closes_what_holds_nothing_typed() {
         ("publish-done", "publish-dialog"),
         ("shortcut-sheet", "shortcut-sheet"),
         ("usage-model", "usage-model"),
+        ("usage-source-add", "usage-source-dialog"),
         ("snapshot-settings-set-up", "snap-shot-setup"),
         ("browser-import", "browser-import"),
         ("generators-models", "generator-models-dialog"),
@@ -64,6 +65,15 @@ fn a_press_beside_loses_nothing_that_was_typed() {
     press_beside(&mut runtime);
     assert!(
         seen(&runtime, "generator-dialog").is_some(),
+        "the key is lost"
+    );
+
+    crate::still::forget();
+    let mut runtime = scene("usage-source-add");
+    crate::providers::type_in(&mut runtime, "usage-key", "a");
+    press_beside(&mut runtime);
+    assert!(
+        seen(&runtime, "usage-source-dialog").is_some(),
         "the key is lost"
     );
 
@@ -249,6 +259,16 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
     for (name, card, buttons) in [
         ("add-secret", "add-secret", ["secret-cancel", "secret-add"]),
         ("add-elsewhere", "add-dialog", ["add-cancel", "add-go"]),
+        (
+            "usage-source-add",
+            "usage-source-dialog",
+            ["usage-source-cancel", "usage-source-add"],
+        ),
+        (
+            "usage-source-remove",
+            "usage-remove",
+            ["usage-remove-cancel", "usage-remove-confirm"],
+        ),
         (
             "issues-view-name",
             "view-dialog",
@@ -605,6 +625,12 @@ fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
             "provider-delete",
             "remove-cancel",
             "remove-confirm",
+        ),
+        (
+            "usage-sources",
+            "usage-source-remove-cliproxy-lamp.example.net-8318",
+            "usage-remove-cancel",
+            "usage-remove-confirm",
         ),
         (
             "settings-browser",

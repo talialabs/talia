@@ -17,7 +17,7 @@ use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Task, Wizard};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, switch};
@@ -773,6 +773,7 @@ fn models(look: &Look, main: &Main) -> Option<El> {
                     .scroll(ScrollSpec {
                         stick_bottom: false,
                     })
+                    .scroll_fade(ScrollFade::feather(DIALOG_FADE))
                     .children(rows),
             );
         }

@@ -374,8 +374,11 @@ these forms:
 - `shows_bar` (`Question`, `Dialog`) puts a bar beside what scrolls for as long as not all of it fits.
   For what one yes agrees to unread otherwise, as several commands: they are counted over the first
   too.
-- `bare` leaves out the line over the foot, as the web app's wizards and forms do. A question has the
-  line, and so has what is agreed to with one press.
+- **The line over the foot:** a question has it, and so has a dialog with an `Act`. A form or a wizard
+  has none: it says `bare()`, as `variant="bare"` in the web app. Without the line something else has
+  to show in a low window that more is below: the body fades out at the buttons. `body` does that by
+  itself. A `plain` body brings its own scrolling and says `scroll_fade(ScrollFade::feather(DIALOG_FADE))`
+  at what scrolls, with `DIALOG_BARE_UNDER` under its last piece.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed

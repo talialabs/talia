@@ -194,6 +194,7 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 mod list_page_view;
+mod list_row_view;
 pub mod live_html_view;
 mod logo;
 pub mod look;
