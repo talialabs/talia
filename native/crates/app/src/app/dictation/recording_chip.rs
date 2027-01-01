@@ -335,7 +335,7 @@ impl Main {
             && self.page().is_none()
             && (self.thread_id() == Some(thread)
                 || self.pane_of(thread).is_some()
-                || self.side_shown() == Some(thread))
+                || self.shows_side(thread))
     }
 
     pub(super) fn recording_player_changes_at(&self) -> Option<Millis> {

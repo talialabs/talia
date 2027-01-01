@@ -4,14 +4,15 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el, icon,
-    memo, row, text,
+    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el,
+    icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{GONE, Kind, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
@@ -36,6 +37,9 @@ mod ask;
 
 /// The key of a side chat's field, before its thread.
 pub(crate) const SIDE_FIELD: &str = "side-field-";
+
+/// The key of a side chat's pane, before the thread.
+pub(crate) const SIDE_PANE: &str = "side-pane-";
 
 /// How far the web app keeps the side chat's words and field from the panel's sides.
 const INSET: f32 = 2.0 * COLUMN_PAD;
@@ -170,12 +174,12 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
     let look = app.look(dark);
     let within = thread.to_owned();
     let frame = col()
-        .key(format!("side-pane-{thread}"))
+        .key(format!("{SIDE_PANE}{thread}"))
         .role("group")
         .label(words.group)
-        .on_focus_within_change(move |app: &mut App, inside: bool, _: &mut Tx| {
+        .on_focus_within_change(move |app: &mut App, inside: bool, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.side_keyboard(&within, inside);
+                main.side_keyboard(&within, inside, tx);
             }
         })
         .grow(1.0)
@@ -196,7 +200,9 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
-        return frame.children(words.loading.map(|loading| hint(look, loading)));
+        return frame.children(
+            { words.loading }.map(|words| after_a_moment("side-loading", hint(look, words))),
+        );
     };
     let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
@@ -213,6 +219,8 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         Above::Nothing => None,
     };
     // A subagent of the agent's own program takes no messages.
+    let writes =
+        row.is_none_or(|row| row.runs_under.is_none()) || matches!(words.above, Above::Side);
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
         (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread, narrow)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
@@ -222,7 +230,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         .children(above.map(|above| above.key("side-above")))
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
-        .children(ask::card(look, main, thread, app.in_field))
+        .children(ask::card(look, main, thread, [app.in_field, writes]))
         .children(asked_for(app, look, main, chat, thread))
         .children(
             attachments::low(look, main, &main.side_files(thread)).map(|strip| strip.mx(INSET)),
@@ -593,6 +601,40 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     })
 }
 
+/// What is pasted into the field of a side chat. False when the field is to paste it itself.
+pub(crate) fn pasted_in(app: &mut App, content: &ClipboardContent, thread: &str) -> bool {
+    app.release_undo_keys();
+    let formatted = crate::writing_view::words_of(content);
+    let content = formatted.as_ref().unwrap_or(content);
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    // A question's answer has files of its own, beside those of the message.
+    let files = main.side_files(thread);
+    if crate::writing_view::files_of(main, content, &files)
+        || crate::writing_view::picture_of(main, content, &files)
+    {
+        return true;
+    }
+    let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
+        { main.side_field(thread) }
+            .and_then(|field| crate::writing_view::with_links(content, field))
+    });
+    // The field would find no words on the clipboard.
+    let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
+    let written = match linked {
+        Some(text) => {
+            main.paste_side_linked(thread, &text);
+            true
+        }
+        None => main.paste_side_keys(thread, content.text()),
+    };
+    if written {
+        composer::follow_lists(app, Some(thread));
+    }
+    written
+}
+
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> El {
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
@@ -600,18 +642,24 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     let (pasted, secret) = (thread.to_owned(), thread.to_owned());
     // A question's answer has files of its own, beside those of the message.
     let files = main.side_files(thread);
-    let (pictured, copied, dropped) = (files.clone(), files.clone(), files.clone());
+    let (pictured, dropped) = (files.clone(), files.clone());
     let mentioned = thread.to_owned();
     let given = thread.to_owned();
-    let label = match main.side_is_agent(thread) {
-        true => "Subagent message",
-        false => "Side chat message",
+    // A question's answer is written here, and sent or gone on with from here.
+    let (placeholder, previous, goes_on) = match ask::answer(look, main, thread, true) {
+        Some(answer) => (answer.placeholder, answer.previous, Some(answer.goes_on)),
+        None => ("Ask anything...", None, None),
+    };
+    let label = match (goes_on.is_some(), main.side_is_agent(thread)) {
+        (true, _) => crate::ask::OWN,
+        (_, true) => "Subagent message",
+        (_, false) => "Side chat message",
     };
     let signs = Rc::new(main.attached_signs(look, thread, &chat.field));
     let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label(label)
-        .placeholder("Ask anything...")
+        .placeholder(placeholder)
         .plain()
         .width(None)
         .auto_grow(1, 8)
@@ -648,34 +696,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         // A key is kept out of this field too.
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
-                app.release_undo_keys();
-                let formatted = crate::writing_view::words_of(content);
-                let content = formatted.as_ref().unwrap_or(content);
-                let Some(main) = app.main_mut() else {
-                    return false;
-                };
-                if crate::writing_view::files_of(main, content, &copied)
-                    || crate::writing_view::picture_of(main, content, &copied)
-                {
-                    return true;
-                }
-                let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
-                    { main.side_field(&secret) }
-                        .and_then(|field| crate::writing_view::with_links(content, field))
-                });
-                // The field would find no words on the clipboard.
-                let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
-                let written = match linked {
-                    Some(text) => {
-                        main.paste_side_linked(&secret, &text);
-                        true
-                    }
-                    None => main.paste_side_keys(&secret, content.text()),
-                };
-                if written {
-                    composer::follow_lists(app, Some(&secret));
-                }
-                written
+                pasted_in(app, content, &secret)
             },
         )
         .on_submit(move |app: &mut App, tx: &mut Tx| {
@@ -691,7 +712,12 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         .build(&look.field)
         .prose()
         .key(format!("{SIDE_FIELD}{thread}"));
-    let button = action(look, main, chat, thread);
+    // While a question waits, what stops the turn stands beside what answers.
+    let button = match goes_on {
+        Some(_) if !main.side_running(thread) => None,
+        Some(_) => Some(stop(look, main, thread)),
+        None => Some(action(look, main, chat, thread)),
+    };
     let line = row().key(composer_key(main));
     let line = if chat.field.focused {
         line.on_escape(composer::escape).escape_band(composer::LAST)
@@ -739,8 +765,18 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 .w_full()
                 .h_full(),
         )
+        // Its place is there without it too: the field beside it would be made anew, and lose the
+        // keyboard.
+        .child(
+            match previous {
+                Some(previous) => row().child(previous),
+                None => el().absolute(0.0, 0.0).size(0.0, 0.0),
+            }
+            .key("side-before"),
+        )
         .child(
             col()
+                .key("side-writes")
                 .grow(1.0)
                 .flex_basis(composer::FIELD_LEAST)
                 .min_w(0.0)
@@ -749,10 +785,12 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         )
         .child(
             row()
+                .key("side-sends")
                 .gap(8.0)
                 .items_end()
                 .child(attach(look, &files))
-                .child(button),
+                .children(button)
+                .children(goes_on),
         )
         // Last: the field keeps its place in the tree while a row is carried.
         .children(carried.then(|| composer::takes_path(look, corners)))
@@ -791,14 +829,14 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let can = stops || open && written && connected && blocked.is_none();
-    let (stop_words, send_words) = match main.side_is_agent(thread) {
-        true => ("Stop generation", "Send to subagent"),
-        false => ("Stop side chat", "Send to side chat"),
-    };
     let (key, name, sign) = if stops {
-        ("side-stop", stop_words, &icons::STOP)
+        ("side-stop", stop_words(main, thread), &icons::STOP)
     } else {
-        ("side-send", send_words, &icons::SEND)
+        let words = match main.side_is_agent(thread) {
+            true => "Send to subagent",
+            false => "Send to side chat",
+        };
+        ("side-send", words, &icons::SEND)
     };
     // As the thread's own: it keeps its look until Stop takes its place.
     let starts = !written && connected && main.is_starting_turn(thread);
@@ -807,19 +845,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     } else {
         (look.code, look.muted)
     };
-    let button = el()
-        .key(key)
-        .role("button")
-        // Else the next letter went to the thread beside it (`composer::typed_beside`).
-        .preserve_focus_on_press(true)
-        .label(name)
-        .help(name)
-        .aria_disabled(!can)
-        .size(32.0, 32.0)
-        .radius(10.0)
-        .center()
-        .fill(fill)
-        .child(icon(sign, 16.0).color(ink));
+    let button = round(key, name, sign, (fill, ink)).aria_disabled(!can);
     let button = match blocked.filter(|_| !stops) {
         Some(why) => button.help(why),
         None => button,
@@ -837,4 +863,38 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             }
         }
     }))
+}
+
+fn stop_words(main: &Main, thread: &str) -> &'static str {
+    match main.side_is_agent(thread) {
+        true => "Stop generation",
+        false => "Stop side chat",
+    }
+}
+
+/// Stops the turn that waits for an answer. It is quieter than what sends that.
+fn stop(look: &Look, main: &Main, thread: &str) -> El {
+    let inks = (look.text.alpha(0.08), look.text);
+    let button = round("side-stop", stop_words(main, thread), &icons::STOP, inks);
+    let thread = thread.to_owned();
+    button.on_press(crate::keys::meant(move |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.stop_side(&thread);
+        }
+    }))
+}
+
+/// A button of the field's own size, with its ground and its ink.
+fn round(key: &str, name: &str, sign: &'static Icon, (fill, ink): (Color, Color)) -> El {
+    el().key(key.to_owned())
+        .role("button")
+        // Else the next letter went to the thread beside it (`composer::typed_beside`).
+        .preserve_focus_on_press(true)
+        .label(name)
+        .help(name)
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .fill(fill)
+        .child(icon(sign, 16.0).color(ink))
 }

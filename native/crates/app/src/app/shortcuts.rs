@@ -692,6 +692,19 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
     }
 }
 
+/// The commands that stop the open thread's turn, or change or send its message. Dictation finds its
+/// field itself.
+fn is_of_the_message(command: &str) -> bool {
+    let queue = [
+        "thread.stop",
+        "thread.steerQueuedMessage",
+        "thread.editQueuedMessage",
+    ];
+    queue.contains(&command)
+        || command.starts_with("modelPicker.")
+        || command.starts_with("composer.") && command != "composer.dictation"
+}
+
 /// A key that went down. With `first` this is before whatever has the keyboard sees it, as the web
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
@@ -772,6 +785,15 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // nothing that waits there is sent by it.
     let acts = matches!(&*command, "thread.stop" | "thread.steerQueuedMessage");
     if acts && main.meant_for_gone() {
+        return false;
+    }
+    // With the keyboard in a side chat it is not for the turn or the message of the thread beside it
+    // (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
+    // The list of models it opened itself is its own, and so are the numbers on its rows.
+    if let Some(side) = main.side_has_keyboard()
+        && is_of_the_message(&command)
+        && !(command.starts_with("modelPicker.jump.") && main.menu_of() == Some(side))
+    {
         return false;
     }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those

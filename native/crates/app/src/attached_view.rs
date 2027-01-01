@@ -6,6 +6,7 @@ use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
 use talia_native_client::attached::bytes;
 use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::link::Link;
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::attached_file::{Opened, Shape};
 use crate::app::file_tools::bytes::attachment_key;
@@ -54,7 +55,10 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
             shape(app, look, dark, id, name, bytes, shown)
         }
         (None, Some(Opened::Failed(why))) => (None, failed(look, id, why)),
-        (None, _) => (None, said(look, "Loading...")),
+        (None, _) => (
+            None,
+            after_a_moment("attachment-loading", said(look, "Loading...")),
+        ),
     };
     col()
         .grow(1.0)
