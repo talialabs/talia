@@ -1389,6 +1389,65 @@ fn an_address_beside_a_long_profile_is_read_too() {
     }
 }
 
+/// The address of the scene is read to its end, its port too, and whether it has a line of its own.
+fn reads_its_port(runtime: &Runtime<App>, width: f32) -> bool {
+    const ADDRESS: &str = "http://localhost:65535/";
+    let scene = "browser-profile";
+    let room = place_of(runtime, scene, "browser-field");
+    let all = runtime.elements();
+    let field = { all.iter() }.find(|one| {
+        let held = one.path.contains("/browser-field");
+        held && one.text.as_deref() == Some(ADDRESS) && one.text_size.is_some()
+    });
+    let field = field.expect("the address");
+    let wide = field.text_size.map_or(0.0, |[wide, _]| wide);
+    let [left, _, right, _] = field.inset;
+    assert!(wide > 100.0, "{width}: the address is {wide} wide");
+    assert!(
+        wide <= field.rect[2] - left - right && holds(room, field.rect),
+        "{width}: {wide} in {:?}, in {room:?}",
+        field.rect
+    );
+    let profile = place_of(runtime, scene, "browser-profile");
+    assert!(
+        !over(room, profile) && profile[2] >= 48.0,
+        "{width}: {profile:?}"
+    );
+    room[1] >= place_of(runtime, scene, "browser-moves")[1] + 24.0
+}
+
+/// People run several servers on ports next to each other: "localhost:65" would be another one.
+#[test]
+fn the_port_beside_a_long_profile_is_whole_at_every_width() {
+    let mut runtime = sized("browser-profile", (1360.0, 860.0));
+    // The button of a recording is there too.
+    let folder = tempfile::tempdir().expect("a folder");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    let at = |runtime: &mut Runtime<App>, width: f32| {
+        runtime.set_viewport((width, 860.0), 1.0);
+        runtime.update(|_, _| ());
+        settle(runtime);
+        let panel = place_of(runtime, "browser-profile", "browser-row")[2];
+        (panel, reads_its_port(runtime, width))
+    };
+    let alone = (0..=17_u8).map(|step| 360.0 + f32::from(step) * 20.0);
+    let beside = (0..=18_u8).map(|step| 900.0 + f32::from(step) * 50.0);
+    let seen: Vec<_> = { alone.chain(beside) }
+        .map(|width| at(&mut runtime, width))
+        .collect();
+    assert!(runtime.find("browser-record").is_some());
+    // Narrow panels and wide ones were among them, with two lines and with one.
+    assert!(seen.iter().any(|(panel, _)| *panel < 300.0), "{seen:?}");
+    for (panel, two) in &seen {
+        assert_eq!(*two, *panel < 524.0, "{panel}: {seen:?}");
+    }
+    assert!(seen.iter().any(|(_, two)| !two), "{seen:?}");
+    runtime.click("browser-record");
+    for width in [1400.0, 1500.0, 1600.0, 1800.0] {
+        at(&mut runtime, width);
+    }
+}
+
 #[test]
 fn small_pages_keep_their_words_in_the_smallest_window() {
     for size in [SMALLEST, LARGE_TEXT] {
