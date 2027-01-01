@@ -777,17 +777,6 @@ fn sign(look: &Look, one: &Entry) -> (&'static Icon, Color, &'static str) {
     }
 }
 
-/// How much it changes, where that is known.
-pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Option<El> {
-    let count = |words: String, color: Color| text(words).font(TINY).color(color);
-    (additions + deletions > 0).then(|| {
-        row()
-            .gap(4.0)
-            .child(count(format!("+{additions}"), look.done))
-            .child(count(format!("-{deletions}"), look.failed))
-    })
-}
-
 /// A row's number.
 fn number(look: &Look, one: &Entry) -> El {
     let words = text(format!("#{}", one.number))
