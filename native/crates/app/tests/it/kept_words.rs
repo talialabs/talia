@@ -39,6 +39,7 @@ pub(crate) fn queue(runtime: &mut Runtime<App>, thread: &str, waiting: &[(&str, 
             text: (*text).to_owned(),
             attachments: Vec::new(),
             editable: true,
+            held: false,
         });
         view.queued = queued.collect::<Vec<_>>().into();
     });
