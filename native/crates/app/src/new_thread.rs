@@ -14,6 +14,9 @@ use crate::look::{COLUMN_PAD, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{choose, composer, draft_heading_view, icons, pane_view, starts_view, tabs_view};
 use crate::{navigate_view, pill_view};
 
+/// The least room a branch is read in beside what else stands under the field.
+const BRANCH: f32 = 110.0;
+
 /// `room`: how wide the pane is.
 pub(crate) fn view(
     app: &App,
@@ -260,6 +263,10 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .shrink()
             .min_w(0.0)
     });
+    // With too little left to read it, it goes under the others.
+    let least = branch.as_ref().map_or(0.0, |_| BRANCH);
+    let end = row().grow(1.0).shrink().flex_basis(least).min_w(0.0);
+    let end = end.justify_end().children(branch);
     let without = draft.has_no_project().then(|| {
         row()
             .key("strip-no-project")
@@ -275,15 +282,15 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     });
     let line = row()
         .key("strip-line")
-        .h(26.0)
+        .min_h(26.0)
         .gap(8.0)
         .items_center()
+        .flex_wrap()
         .children(crate::spread_view::chip(app, look, main))
         .children(env)
         .children(without)
         .children(repositories)
-        .child(el().grow(1.0))
-        .children(branch);
+        .child(end);
     col().items_center().pl(COLUMN_PAD).pr(COLUMN_PAD).child(
         col()
             .w_full()

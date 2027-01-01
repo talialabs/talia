@@ -216,7 +216,7 @@ fn lookup(
         .autofocus();
     let words = if looking { "Looking up..." } else { "Continue" };
     let waits = looking || typed.text.trim().is_empty();
-    let hint = el().key("lookup-said").child(
+    let hint = col().key("lookup-said").child(
         text("Its address is looked up, then you choose where the clone goes.")
             .font(SMALL)
             .color(look.muted)

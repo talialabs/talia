@@ -372,9 +372,10 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
                 .color(look.muted)
                 .wrap()
                 .grow(1.0)
-                .flex_basis(0.0)
+                .shrink()
                 // The buttons go under it before it is cut: it names the machine they save on.
-                .min_w(160.0)
+                .flex_basis(160.0)
+                .min_w(0.0)
         }))
         .child(buttons)
 }

@@ -33,6 +33,8 @@ use crate::{
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
+/// One line of the keys at the foot.
+const HINTS: f32 = 22.0;
 /// The icon of a thread's project, among the small words.
 const UNDER: f32 = 16.0;
 
@@ -794,6 +796,23 @@ pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
         .child(text(does.to_owned()).font(TINY).color(look.muted))
 }
 
+/// The keys at the foot of a dialog, one line of them: what has no room beside the words at its end
+/// is left out whole.
+pub(crate) fn hints(all: impl IntoIterator<Item = El>) -> El {
+    row()
+        .key("hints")
+        .grow(1.0)
+        .shrink()
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .h(HINTS)
+        .gap(12.0)
+        .items_center()
+        .flex_wrap()
+        .clip_rounded(0.0)
+        .children(all)
+}
+
 pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     let palette = main.palette()?;
     let look = app.look(dark);
@@ -862,16 +881,22 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     }
     let searching = listed.searching == Some(crate::app::find::Empty::Searching) && rows > 0;
     let footer = row()
+        .key("palette-foot")
         .px(12.0)
         .h(40.0)
         .gap(12.0)
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(hint(look, &["↑", "↓"], "Navigate"))
-        .child(hint(look, &["Enter"], "Select"))
-        .children(deeper.then(|| hint(look, &["Backspace"], "Back")))
-        .child(hint(look, &["Esc"], if deeper { "Back" } else { "Close" }))
-        .child(el().grow(1.0))
+        .child(hints(
+            [
+                Some(hint(look, &["↑", "↓"], "Navigate")),
+                Some(hint(look, &["Enter"], "Select")),
+                deeper.then(|| hint(look, &["Backspace"], "Back")),
+                Some(hint(look, &["Esc"], if deeper { "Back" } else { "Close" })),
+            ]
+            .into_iter()
+            .flatten(),
+        ))
         .children(searching.then(|| {
             text("Searching messages…")
                 .font(TINY_MEDIUM)

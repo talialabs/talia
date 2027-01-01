@@ -34,6 +34,8 @@ const THREE_LINES: f32 = 632.0;
 /// Under this width of the list the search has a line of its own, and beside the buttons it is
 /// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
 const ONE_LINE: f32 = 512.0;
+/// In a narrower row the age gives way to the quick actions.
+const AGED: f32 = 340.0;
 const SEARCH_MIN: f32 = 224.0;
 
 /// How tall each row is in a list whose rows are `across` points: a drag from one row's "Close"
@@ -910,9 +912,18 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, acros
     if rail.is_none() {
         marks.extend(pulls_stack_view::chip(look, main, one));
     }
-    marks.extend(pulls_stack_view::size(look, main, &[one], None));
+    // With Shift held the quick actions stand beside the words, and in a narrow list the title needs
+    // the room of what else is there.
+    let quick = main.pull_review.speed();
+    if !(quick && across < crate::pull_review_view::NAMED) {
+        marks.extend(pulls_stack_view::size(look, main, &[one], None));
+    }
     let need = main.pulls.need_of(one);
-    let time = when(look, ago(&one.updated_at, now));
+    let time = if quick && across < AGED {
+        el()
+    } else {
+        when(look, ago(&one.updated_at, now))
+    };
     let time = match need {
         Some(need) => crate::pull_need_view::instead_of(look, main, one, need, time),
         None => time,

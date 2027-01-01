@@ -357,8 +357,9 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
             col()
                 .key("theme-drop-words")
                 .grow(1.0)
-                .flex_basis(0.0)
-                .min_w(120.0)
+                .shrink()
+                .flex_basis(120.0)
+                .min_w(0.0)
                 .gap(2.0)
                 .child(text("Theme file").font(SMALL_MEDIUM).color(look.text))
                 .child(text(words).font(TINY).color(look.muted).truncate()),

@@ -25,6 +25,7 @@ const USUAL: f32 = 256.0;
 /// What is left of the tab for the diff, where there is room for both.
 const DIFF_LEAST: f32 = 256.0;
 const ROW: f32 = 26.0;
+const HEAD: f32 = 36.0;
 const INDENT: f32 = 12.0;
 
 /// Whose files the list is of: the Diff tab's, or a pull request's.
@@ -56,6 +57,26 @@ const CHANGES: Of = Of {
     chosen_width: |main| main.changes.tree_width,
     set_width: |main, wide| main.changes.tree_width = Some(wide),
 };
+
+/// In a narrower tab there is no room for the two beside each other: the files stand over the diff.
+fn stands_over(wide: f32) -> bool {
+    wide < NARROWEST + DIFF_LEAST
+}
+
+/// How high the files over the diff are at the most: the diff keeps the larger part.
+const OVER: f32 = 200.0;
+
+/// The diff and, where they are shown, its files: at its right, or over it in a narrow tab, `wide`
+/// points across.
+pub fn beside(key: &'static str, diff: El, files: Option<[El; 2]>, wide: f32) -> El {
+    if stands_over(wide) {
+        let files = files.map(|[_, column]| column);
+        let body = col().key(key).grow(1.0).min_h(0.0);
+        return body.children(files).child(diff);
+    }
+    let body = row().key(key).grow(1.0).min_h(0.0);
+    body.child(diff).children(files.into_iter().flatten())
+}
 
 fn wide_of(main: &Main, of: &Of, wide: f32) -> f32 {
     let usual = (wide * 0.4).clamp(NARROWEST, USUAL);
@@ -110,7 +131,7 @@ fn head(look: &Look, main: &Main, of: &'static Of, count: usize, lines: &[Line])
             })
     });
     row()
-        .h(36.0)
+        .h(HEAD)
         .px(10.0)
         .gap(6.0)
         .items_center()
@@ -249,6 +270,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
             .collect(),
     );
     let head = head(look, main, of, changes.len(), &lines);
+    let count = lines.len();
     let keys = Rc::clone(&lines);
     let wanted = wide_of(main, of, wide);
     let pane = main.pane();
@@ -260,7 +282,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
         .py(4.0)
         .growth(GrowthSpec::default())
         .virtual_rows(
-            lines.len(),
+            count,
             ROW,
             move |_: &App, index| {
                 let path = keys.get(index).map(|line| line.path.clone());
@@ -272,20 +294,26 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
                 })
             }),
         );
-    let column = col()
-        .key("diff-tree")
-        .w(wanted)
-        .min_h(0.0)
-        .child(head)
-        .child(
-            col()
-                .key(list_key(&main.pane_key()))
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(list),
-        );
+    let column = col().key("diff-tree").min_h(0.0);
+    let column = if stands_over(wide) {
+        #[expect(clippy::cast_precision_loss, reason = "a count of files")]
+        let all = HEAD + 8.0 + count as f32 * ROW;
+        column
+            .h(all.min(OVER))
+            .shrink()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+    } else {
+        column.w(wanted)
+    };
+    let column = column.child(head).child(
+        col()
+            .key(list_key(&main.pane_key()))
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(list),
+    );
     [handle(look, of, wanted), column]
 }
