@@ -2,6 +2,7 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::empty::Empty;
 
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
@@ -965,27 +966,25 @@ fn trackers(look: &Look, main: &Main) -> [El; 2] {
 }
 
 /// What stands where the rows would be: a title, more words and a button.
-fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
-    col()
-        .key("issue-notice")
-        .py(48.0)
-        .gap(8.0)
-        .items_center()
-        .child(text(title.to_owned()).font(TITLE).color(look.text))
-        .children(words.map(|words| {
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.muted)
-                .wrap()
-                .max_w(460.0)
-        }))
-        .children(action)
+/// What stands where there are no rows, or no issue.
+fn notice(
+    look: &Look,
+    sign: &'static Icon,
+    title: &str,
+    words: Option<&str>,
+    action: Option<El>,
+) -> El {
+    let notice = Empty::notice(sign, title).actions("issue-notice-actions", action);
+    let notice = match words {
+        Some(words) => notice.words(words),
+        None => notice,
+    };
+    notice.build(look.paint()).key("issue-notice")
 }
 
 fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, &press))
         .key(key.to_owned())
@@ -997,8 +996,16 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     let retry = || secondary(look, "issue-retry", "Retry", |main| main.load_issues(true));
     let Some(listing) = state.listing() else {
         return vec![match state.error() {
-            Some(error) => notice(look, "Could not load issues", Some(error), Some(retry())),
-            None => notice(look, "Loading issues…", None, None),
+            Some(error) => notice(
+                look,
+                &icons::WARNING,
+                "Could not load issues",
+                Some(error),
+                Some(retry()),
+            ),
+            None => {
+                crate::pull_list_rest_view::loading(look, "issues-loading", "Loading issues…", 7)
+            }
         }];
     };
     let mut rows = Vec::new();
@@ -1032,10 +1039,17 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
                 let show = secondary(look, "issue-show-all", "Show all projects", |main| {
                     main.clear_issue_filters();
                 });
-                notice(look, "Every project is hidden", None, Some(show))
+                notice(
+                    look,
+                    &icons::CIRCLE_DOT,
+                    "Every project is hidden",
+                    None,
+                    Some(show),
+                )
             } else {
                 notice(
                     look,
+                    &icons::CIRCLE_DOT,
                     "No trackers to read",
                     Some("Add a project whose remote is on a supported tracker."),
                     None,
@@ -1094,7 +1108,13 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
         let clear = secondary(look, "issue-clear-search", "Clear search", |main| {
             main.clear_issue_search();
         });
-        return notice(look, "Nothing matches that.", None, Some(clear));
+        return notice(
+            look,
+            &icons::SEARCH,
+            "Nothing matches that.",
+            None,
+            Some(clear),
+        );
     }
     let narrowed = filter.status != Status::Open
         || filter.who != Who::Everyone
@@ -1107,7 +1127,13 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
             main.clear_issue_filters();
         })
     });
-    notice(look, "No issues under these filters.", None, clear)
+    notice(
+        look,
+        &icons::CIRCLE_DOT,
+        "No issues under these filters.",
+        None,
+        clear,
+    )
 }
 
 fn group_head(look: &Look, group: &Group<'_>, gap: bool) -> El {
@@ -1422,7 +1448,6 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
                 );
                 Button::new(words)
                     .variant(Variant::Ghost)
-                    .size(Size::Micro)
                     .build(look.paint())
                     .on_press(move |_: &mut App, tx: &mut Tx| {
                         // A refusal has nowhere to be said before the issue is here.
@@ -1433,12 +1458,15 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
             let buttons = row().gap(8.0).child(retry).children(open);
             notice(
                 look,
+                &icons::WARNING,
                 "Could not load this issue",
                 Some(error),
                 Some(buttons),
             )
         }
-        _ => notice(look, "Loading…", None, None),
+        _ => Empty::plain("Loading…")
+            .build(look.paint())
+            .key("issue-notice"),
     };
     col()
         .key("issue-unread")

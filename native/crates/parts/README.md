@@ -297,6 +297,19 @@ with rows and a line between two. The heading and the words begin where the card
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
 
+## Where there is nothing
+
+`empty.rs`, in two forms. A `notice` is for a list that was narrowed to nothing or cannot be read: a sign, a
+title, words, and the buttons that change the answer. A `page` is for one that has nothing yet: the ghost of its rows, which
+no screen reader hears, and tiles that say how something gets there. Lists of issues and of pull requests have it; the pages
+of workflows, usage and the browser still have their own.
+
+- Its buttons are `Secondary`, 28 high, and `Ghost` for "Check again"; in a tile 24 high. On the web the ones in a
+  tile are ghosts too. Here they have a ground, since no line says where they end.
+- The web app puts the tiles one below the other by the window's width, here it is the list's: a list can be
+  narrow in a wide window.
+- A tile has the ground and the line of a card of the settings, where the web app has only its ground.
+
 ## Changing something here
 
 **A new value.** A line in the list of its part, `native/scripts/part_values/<part>.py`, then run

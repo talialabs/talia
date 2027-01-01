@@ -17,6 +17,7 @@ pub mod button;
 mod checkbox;
 mod choices;
 mod dialog;
+mod empty;
 mod fold;
 mod group;
 pub mod line;
@@ -35,6 +36,7 @@ const PARTS: &[fn(&mut Vec<Story>)] = &[
     checkbox::stories,
     choices::stories,
     dialog::stories,
+    empty::stories,
     fold::stories,
     group::stories,
     line::stories,

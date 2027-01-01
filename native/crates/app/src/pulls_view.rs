@@ -636,10 +636,6 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
     }
 }
 
-fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
-    crate::pulls_empty_view::notice(look, title, words, action.into_iter().collect())
-}
-
 fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
@@ -647,6 +643,10 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, press))
         .key(key.to_owned())
+}
+
+fn loading(look: &Look) -> El {
+    crate::pull_list_rest_view::loading(look, "pull-loading", "Loading pull requests…", 7)
 }
 
 fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El> {
@@ -662,7 +662,7 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
         return vec![crate::pull_list_rest_view::failed(look, main, error)];
     }
     let Some(listing) = state.listing() else {
-        return vec![crate::pull_list_rest_view::loading(look)];
+        return vec![loading(look)];
     };
     // Signed out everywhere, or nothing could be read: the notice says it all.
     let replaced = groups.is_empty() && crate::pulls_empty_view::says_the_hosts(main);
@@ -694,7 +694,14 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     }
     if groups.is_empty() {
         if state.loading() {
-            rows.push(notice(look, "Loading pull requests…", None, None));
+            let query = state.search.text.trim();
+            rows.push(if query.is_empty() {
+                loading(look)
+            } else {
+                let shown = talia_native_client::pull_empty::short_query(query);
+                let words = format!("Searching every host for “{shown}”");
+                crate::pull_list_rest_view::loading(look, "pull-loading", &words, 5)
+            });
         } else {
             rows.extend(crate::pulls_empty_view::empty(look, main));
         }
