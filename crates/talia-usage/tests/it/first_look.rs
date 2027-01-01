@@ -146,6 +146,11 @@ async fn a_restarted_server_first_gives_its_saved_answers() -> Result<()> {
         spoil(&scan)?;
         let app = home.server(&accounts)?;
         is(&app, &case["input"], &case["answer"], "after a restart").await?;
+        // It reads the scan meanwhile and sets it aside, also after it was stopped: not the one
+        // that is put there for the next server.
+        while scan.exists() {
+            tokio::task::yield_now().await;
+        }
         stop(app).await?;
     }
     // The saved answer of other settings, or beside another saved scan, is

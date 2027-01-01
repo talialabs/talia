@@ -1,6 +1,8 @@
 //! A thread read over a link. `upstream/threads.mjs` compares the same with
 //! upstream on either side, while the thread goes on.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use talia_store::rusqlite::params_from_iter;
 use talia_store::rusqlite::types::Value as Sql;
@@ -191,8 +193,11 @@ async fn a_revoked_link_reads_no_further() {
     let (a, b, thread) = with_a_thread().await;
     let mut open = a.listen("peerLinks.subscribeThread", on(&thread, json!({})));
     assert_eq!(open.items.recv().await.unwrap()["kind"], "snapshot");
+    // Each look at the link is half a minute after the one before.
+    let look = Duration::from_secs(30);
+    b.clock.begun(look, 1).await;
     b.clock.pass(31_000);
-    tokio::task::yield_now().await;
+    b.clock.begun(look, 2).await;
     assert!(!open.end.is_finished());
     b.post("/api/auth/clients/revoke-others", &json!({}), true)
         .await;

@@ -144,12 +144,6 @@ fn a_row_that_closes_its_list_is_taken_by_a_click() {
             "model:claude-sonnet-5-5",
             Some("message"),
         ),
-        (
-            "code-language",
-            "code-language-search",
-            "language:asm",
-            Some("message"),
-        ),
         ("start-refs", "ref-search", "ref:main", Some("message")),
         ("diff-base", "base-search", "base:fog-signal", None),
         ("issue-picker", "issue-link-search", "link:t2", None),
@@ -164,6 +158,19 @@ fn a_row_that_closes_its_list_is_taken_by_a_click() {
             assert!(has_caret(&runtime, then), "{name}: no caret in {then}");
         }
     }
+}
+
+/// Each pane has that list for itself.
+#[test]
+fn a_language_of_a_code_block_is_taken_by_a_click() {
+    let mut runtime = scene("code-language");
+    let list = format!("code-language:{}", main_of(&runtime).pane_key());
+    let field = format!("{list}-search");
+    assert!(has_caret(&runtime, &field));
+    person_clicks(&mut runtime, &format!("{list}-option-asm"));
+    assert!(runtime.find(&field).is_none());
+    assert!(has_caret(&runtime, "message"));
+    assert!(main_of(&runtime).draft_words().contains("```asm"));
 }
 
 #[test]

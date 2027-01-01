@@ -27,3 +27,12 @@ pub fn of_language(language: &str, dark: bool) -> Option<El> {
     let found = file_icons::of_path(&file_icons::file_of(language));
     found.specific().then(|| drawn(found, dark)).flatten()
 }
+
+/// The drawing for the language of a code block and its colour (`LanguageIcon`). One without a drawing
+/// of its own has that of a text.
+pub fn of_code(language: &str, dark: bool) -> Option<(&'static Icon, Color)> {
+    let language = if language.is_empty() { "txt" } else { language };
+    let found = file_icons::of_path(&file_icons::file_of(language));
+    let (sign, light, night) = drawings::drawing(found.name)?;
+    Some((sign, Color::srgb(if dark { night } else { light })))
+}
