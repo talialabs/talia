@@ -263,9 +263,13 @@ fn permissions(look: &Look, id: &str, screen: Option<&Main>) -> El {
 /// Where the words of a row begin, behind its sign.
 const BESIDE: f32 = 28.0;
 
-/// What stands below the name begins where the name does.
-fn below(what: El) -> El {
-    col().pl(BESIDE).child(what)
+/// What stands below the name begins where the name does. `part` is its key in the row: what comes
+/// or goes above it moves none of its buttons.
+fn below(part: &str, what: El) -> El {
+    col()
+        .key(format!("machine-below-{part}"))
+        .pl(BESIDE)
+        .child(what)
 }
 
 /// `details`: it is alone on the map, with all that there is to it. `narrow`: no row has room for its
@@ -401,6 +405,7 @@ fn entry(
             .on_press(keys::meant(move |app, tx| app.press_switch(&switched, tx)))
     });
     let name = col()
+        .key("machine-words")
         .grow(1.0)
         .min_w(0.0)
         .gap(3.0)
@@ -414,6 +419,7 @@ fn entry(
         .child(about)
         .child(
             row()
+                .key("machine-shows")
                 .gap(4.0)
                 .children((has_routes && !details).then(|| routes_view::toggle(look, app, machine)))
                 .child(permissions_toggle(look, app, id, label))
@@ -430,6 +436,7 @@ fn entry(
         .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&id, tx))
     };
     let actions = row()
+        .key("machine-actions")
         .gap(6.0)
         .max_w_full()
         .flex_wrap()
@@ -484,26 +491,27 @@ fn entry(
         .gap(8.0)
         .child(
             row()
+                .key("machine-head")
                 .gap(12.0)
                 .items_center()
                 .child(icon(sign, 16.0).color(look.muted).opacity(dim))
                 .child(name)
                 .children(beside),
         )
-        .children(under.map(below))
-        .children(update.below.map(below))
+        .children(under.map(|actions| below("actions", actions)))
+        .children(update.below.map(|says| below("update", says)))
         // Their grips stand under the sign, and their words under the name.
         .children(routes)
-        .children(permissions.map(below))
+        .children(permissions.map(|list| below("permissions", list)))
         .children(app.without_connect(id).map(|words| {
             let words = text(words)
                 .key(format!("machine-without-connect:{id}"))
                 .font(TINY)
                 .color(look.muted)
                 .wrap();
-            below(words)
+            below("without-connect", words)
         }))
-        .children(why.map(|(screen, why)| below(said_why(look, screen, id, why, refused))))
+        .children(why.map(|(screen, why)| below("why", said_why(look, screen, id, why, refused))))
         .children(shut.map(|own| {
             let try_again = || {
                 of_row(
@@ -526,7 +534,7 @@ fn entry(
                 .items_start()
                 .child(text(own.words).font(TINY).color(look.muted).wrap())
                 .children(helps);
-            below(own)
+            below("own", own)
         }))
         .children(ssh.map(|(words, then)| {
             let over_ssh = col()
@@ -544,6 +552,6 @@ fn entry(
                     )
                     .on_press(move |app: &mut App| app.ssh_connect_asked(&connects)),
                 );
-            below(over_ssh)
+            below("ssh", over_ssh)
         }))
 }

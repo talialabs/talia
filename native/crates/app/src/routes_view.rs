@@ -89,6 +89,7 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .child(list.w_full())
         .child(
             row()
+                .key("ways-add")
                 .pl(INSIDE)
                 .child(add(look, &machine.environment_id, label)),
         )
