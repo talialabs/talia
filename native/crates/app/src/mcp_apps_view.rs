@@ -14,7 +14,7 @@ use talia_native_client::mcp_apps::{self, APPS, AgentApp, Handover, OTHER_STEPS}
 use talia_native_client::network;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
-use talia_native_parts::values;
+use talia_native_parts::{steps, values};
 
 use crate::access_extras_view::connect_row;
 use crate::access_view::copy;
@@ -29,10 +29,10 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
     let wizard = main.mcp_wizard()?;
     let gate = main.mcp_gate();
     let title = format!("Use talia in another app (MCP) ({})", main.environment);
-    let mut head = col().gap(4.0).child(strong(look, title));
+    let mut head = col().gap(12.0).child(strong(look, title));
     let open = matches!(gate, Gate::Open { .. });
     if open {
-        head = head.child(steps(look, wizard.step).key("steps"));
+        head = head.child(steps(look, wizard.step));
     }
     let body = match &gate {
         Gate::Update => col().child(words(
@@ -91,23 +91,24 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
     ))
 }
 
-/// "App · Access · Connect", the present one marked.
+/// "App", "Access" and "Connect". Those before the present one can be gone back to.
 fn steps(look: &Look, step: Step) -> El {
     let all = [
         (Step::App, "App"),
         (Step::Access, "Access"),
         (Step::Connect, "Connect"),
     ];
-    row().gap(10.0).children(all.into_iter().map(|(one, said)| {
-        let on = one == step;
-        text(if on {
-            format!("\u{25cf} {said}")
-        } else {
-            said.to_owned()
-        })
-        .font(TINY)
-        .color(if on { look.text } else { look.faint })
-    }))
+    let now = all.iter().position(|(one, _)| *one == step).unwrap_or(0);
+    let all = all.into_iter().enumerate().map(|(at, (one, name))| {
+        steps::Step::new(format!("mcp-step-{at}"), name)
+            .disabled(at > now)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.mcp_goes_back_to(one);
+                }
+            })
+    });
+    look.steps("mcp-steps", now, all)
 }
 
 fn footer(look: &Look, main: &Main, wizard: &Wizard, open: bool) -> El {

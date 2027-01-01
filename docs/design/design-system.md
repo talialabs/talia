@@ -32,6 +32,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
 | a list whose rows come, go and move | `list::Rows` | `Sidebar.motion.ts` |
 | something to fill in, to choose from or to read, over the window | `dialog::Dialog`; `.in_page(…)` for the one that stands in a page's own flow and holds nothing back | `ui/dialog.tsx` |
+| the steps of a window that has several | `steps::steps`; in the app `Look::steps` | `ui/wizard.tsx`, `WizardSteps` |
 | a question before something is done | `dialog::Question`, and `keys::act` for what it does; `by_itself` where no press just now opened it | `ui/alert-dialog.tsx` |
 | a message over the window, the offer to undo | `notice` | `ui/toast.tsx` |
 | a surface that changes its size | `surface::Surface` | only refurnish: `chat/ComposerActivityPill.css` |
