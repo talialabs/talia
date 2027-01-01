@@ -31,6 +31,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         words: Color::BLACK,
         muted: Color::BLACK,
         line: Color::BLACK,
+        edge: Color::BLACK,
         hover: Color::BLACK.alpha(0.06),
         input: Color::BLACK,
         red: Color::BLACK,

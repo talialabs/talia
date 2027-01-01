@@ -126,9 +126,16 @@ async fn a_picture_on_a_slow_link_stops_neither_reading_nor_stop_and_is_given_it
             json!({"_tag": "Exit", "requestId": upload, "exit": stored}),
         )
         .await;
-        let (_, _, message) = asked(&mut server).await;
-        assert_eq!(message["type"], "message.dispatch");
-        // Neither Stop's minute nor the upload's was over, and the connection stood.
+        // Neither Stop's minute nor the upload's was over, and the connection stood: the message
+        // comes back only because its turn was stopped since.
+        let Some(Event::NotSent {
+            message, reason, ..
+        }) = said.recv().await
+        else {
+            panic!("it does not come back");
+        };
+        assert_eq!(message.pictures.len(), 1);
+        assert_eq!(reason, crate::send::STOPPED);
         assert!(said.try_recv().is_err());
         actions.send(Action::Close).unwrap();
     });

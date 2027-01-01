@@ -2797,6 +2797,7 @@ impl Main {
                 self.list_news(told);
             }
         }
+        self.settle_stops();
         self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);

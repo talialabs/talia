@@ -195,7 +195,13 @@ fn a_second_press_on_its_button_closes_a_list_and_leaves_the_keyboard_on_the_but
         // Their list hangs on the line of facts, and not on them.
         ("issue", SIZE, &[], "issue-labels", "issue-menu"),
         ("issue", SIZE, &[], "issue-assignees", "issue-menu"),
-        ("diff-base", SIZE, &["diff-base"], "diff-base", "diff-menu"),
+        (
+            "diff-base",
+            SIZE,
+            &["diff-base"],
+            "diff-base",
+            "diff-against-content",
+        ),
         // Only a narrow panel has it.
         ("diff", (420.0, 800.0), &[], "diff-options", "diff-menu"),
     ];

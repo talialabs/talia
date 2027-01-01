@@ -17,7 +17,7 @@ use talia_native_parts::values;
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::pressed_words;
-use crate::{links_view, rows};
+use crate::{diff_stat, links_view, rows};
 
 /// The lines of a command before "Show more".
 const COMMAND_LINES: usize = 4;
@@ -469,13 +469,7 @@ fn changed(
             && !(work::names_file(label, path) && (tool.lines.is_some() || thread.is_some()))
     });
     let counts = tool.lines.map(|(added, removed)| {
-        row()
-            .key("counts")
-            .role("group")
-            .label(format!("{added} additions, {removed} deletions"))
-            .gap(4.0)
-            .child(text(format!("+{added}")).font(TINY).color(look.added))
-            .child(text(format!("-{removed}")).font(TINY).color(look.removed))
+        diff_stat::lines(look, added.unsigned_abs(), removed.unsigned_abs()).key("counts")
     });
     let open = thread.map(|thread| {
         let (thread, id) = (thread.to_owned(), item.id.clone());

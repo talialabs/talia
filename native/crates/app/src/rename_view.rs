@@ -48,6 +48,7 @@ pub(crate) fn dialog(app: &App, dark: bool, layer: &mut Vec<El>) {
     let save = Button::new(if shown.saving { "Saving…" } else { "Save" })
         .variant(Variant::Default)
         .disabled(!shown.can_save)
+        .busy(shown.saving)
         .build(look.paint())
         .on_press(App::save_rename)
         .key("rename-save");

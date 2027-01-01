@@ -623,9 +623,13 @@ impl Main {
         self.turn_begins(thread) && !self.takes_none_yet(thread)
     }
 
-    /// The turn that is ahead in `thread` has not begun, and its agent takes no message into it:
-    /// the server would refuse one, so it waits for the end, whatever was pressed.
+    /// The turn that is ahead in `thread` takes no message: it is being stopped, or it has not begun
+    /// and its agent takes none into it then. The server would refuse one, so it waits for the end,
+    /// whatever was pressed.
     pub(crate) fn takes_none_yet(&self, thread: &str) -> bool {
+        if self.is_stopping(thread) {
+            return true;
+        }
         let listed = self.view.shell.thread(thread).map(|row| &**row);
         let early = match listed {
             Some(row) if row.is_running() => row.state == ThreadState::Starting,

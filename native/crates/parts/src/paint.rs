@@ -14,7 +14,11 @@ pub struct Paint<'a> {
     pub raised: Color,
     pub words: Color,
     pub muted: Color,
+    /// What divides, and the edge of what floats.
     pub line: Color,
+    /// The edge of what is pressed or written in: a field, a button with an outline, a card that is
+    /// not chosen. It is `line`, unless a theme's line can hardly be seen.
+    pub edge: Color,
     pub hover: Color,
     /// The track of a switch that is off, and the edge of a box (`--input`).
     pub input: Color,
@@ -62,7 +66,7 @@ impl Paint<'_> {
 pub struct Kept {
     kit: Kit,
     /// In the order of the fields.
-    colors: [Color; 8],
+    colors: [Color; 9],
     styled: bool,
 }
 
@@ -77,6 +81,7 @@ impl Kept {
                 paint.words,
                 paint.muted,
                 paint.line,
+                paint.edge,
                 paint.hover,
                 paint.input,
                 paint.red,
@@ -87,7 +92,7 @@ impl Kept {
 
     #[must_use]
     pub fn paint(&self) -> Paint<'_> {
-        let [ground, raised, words, muted, line, hover, input, red] = self.colors;
+        let [ground, raised, words, muted, line, edge, hover, input, red] = self.colors;
         Paint {
             kit: &self.kit,
             ground,
@@ -95,6 +100,7 @@ impl Kept {
             words,
             muted,
             line,
+            edge,
             hover,
             input,
             red,

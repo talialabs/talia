@@ -149,7 +149,7 @@ impl Main {
         let drawn = match self.surface()? {
             Surface::File(_) => {
                 self.editing(path).is_some()
-                    && !(self.one_at_a_time.get() && self.browsing.as_ref() == Some(path))
+                    && !self.tree_hides_file()
                     && !self.renders_markdown(path)
                     && !self.renders_page(path)
                     && !self.renders_table(path)

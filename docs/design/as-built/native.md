@@ -479,6 +479,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   refuse an early steer, so it is queued whatever is pressed, and the button says so
   (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
   name (`catalog::takes_early`).
+- A turn that is being stopped counts as running until its agent has ended, and the server refuses what
+  is meant for it: what is sent then is queued (`Main::is_stopping`, by the press here or the server's
+  word). The press is forgotten once its run has ended (`settle_stops`), as `prepared-run.retry` begins
+  the same run again. A message from before the Stop that is still on its way comes back if the Stop was
+  pressed here (`Sending::stopped`), and is sent once more, queued, if it came from elsewhere
+  (`Sending::goes_after`).
 - A message waits in the field also while the one before it, or a "Retry", still sets another access,
   leaves plan mode or compacts first: those go to the server one after the other, and a second message
   would be there before the first.
@@ -4247,7 +4253,11 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
   file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
   then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
-  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`).
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`). Nothing is heard of a hidden
+  file, whether the button hid it or a pane made narrower (`Main::hush_behind_tree`): a film or a sound is paused
+  and stays so, and a web page goes on as it was. On a Mac its media are suspended
+  (`WebView::suspend_media`), on Linux it is muted and runs on. The web app's tree never covers a
+  file, and with another tab in front its page is gone, as here.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff
@@ -5600,6 +5610,16 @@ real registry.
 A theme whose `menu.background` or list backgrounds are as light as its text stays
 unreadable on menus and chosen rows: the web app takes those colours the same way
 and writes on them with the theme's text colour, so this is left as it is there.
+
+**What shows a control** on a theme from elsewhere has a smallest contrast on each of the theme's
+surfaces (`themes::seen`): an empty box and the track of a switch that is off 1.35 (`BOX`), the edge of
+a field, a button with an outline and a card that is not chosen 1.18 (`EDGE`), which is what the app has
+without a theme. A file may name only its ground, and what it leaves out is T3 Chat's: there the line has
+1.04 on the raised surface. The web app is spared that, as it draws these rims in see-through black or
+white whatever the theme (`--well-rim`). Only the lightness moves, and no more than it takes; a colour that
+can be seen stays as written. Lines that divide are not touched: `Paint::line` divides, `Paint::edge` goes
+around a control. The themes the app ships, and exact copies of them, stay as they are
+(`themes::is_shipped`), T3 Chat's dark one too, which has the same faint line.
 
 #### How a theme looks before it is chosen
 

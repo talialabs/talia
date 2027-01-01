@@ -47,11 +47,11 @@ fn send_reply(main: &mut Main, page: &str, thread: &str) {
     }
 }
 
-fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
+fn small_button(look: &Look, key: String, words: &str, off: bool) -> El {
     Button::new(words)
         .variant(Variant::Ghost)
         .size(Size::Xs)
-        .disabled(busy)
+        .disabled(off)
         .build(look.paint())
         .key(key)
 }
@@ -347,13 +347,17 @@ fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
             "Load more comments"
         };
         let (page, thread) = (main.pull_key().unwrap_or_default(), one.id.clone());
-        let button = small_button(look, format!("pull-more:{}", one.id), words, busy).on_press(
-            move |app: &mut App| {
+        let button = Button::new(words)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .busy(busy)
+            .build(look.paint())
+            .key(format!("pull-more:{}", one.id))
+            .on_press(move |app: &mut App| {
                 act(app, |main| {
                     main.load_more_pull_comments(&page, &thread, &cursor);
                 });
-            },
-        );
+            });
         return Some(row().key("pull-thread-more").child(button));
     }
     let left_out = one.count.saturating_sub(one.comments.len() as u64);
@@ -545,7 +549,8 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(Variant::Default)
             .size(Size::Xs)
-            .disabled(busy || main.field_prepares(Field::Reply) || (empty && !held))
+            .disabled(main.field_prepares(Field::Reply) || (empty && !held))
+            .busy(busy)
             .build(look.paint())
             .on_press(send)
             .key("pull-reply-send");

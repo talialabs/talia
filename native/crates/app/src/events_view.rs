@@ -173,7 +173,7 @@ pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: Pan
         return row;
     };
     let button = pressed_words::act("Retry")
-        .disabled(*asked)
+        .busy(*asked)
         .build(look.paint())
         .key("prepare-again")
         .label("Retry");

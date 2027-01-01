@@ -71,7 +71,7 @@ fn pressed_where(
 pub(crate) fn button(look: &Look, run: &str, asked: bool, pane: PaneId) -> El {
     let words = if asked { "Retrying..." } else { "Retry" };
     let button = pressed_words::act(words)
-        .disabled(asked)
+        .busy(asked)
         .build(look.paint())
         .key("retry")
         .label(words);

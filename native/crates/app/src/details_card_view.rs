@@ -557,8 +557,8 @@ fn stop_button(look: &Look, main: &Main, pid: u32, port: u16, address: &str) -> 
     let stopping = main.stopping_server();
     let button = at_end(format!("Stop {address}"), &icons::STOP)
         .help("Stop server")
-        .loading(stopping == Some((pid, port)))
         .disabled(stopping.is_some())
+        .loading(stopping == Some((pid, port)))
         .build(look.paint())
         .key("stop-server");
     if stopping.is_some() {
