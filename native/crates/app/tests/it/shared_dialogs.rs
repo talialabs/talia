@@ -497,7 +497,7 @@ fn no_icon_and_no_color_is_cut_off_in_a_narrow_window() {
                 let key = one.key.as_deref().unwrap_or_default();
                 let grid = ["icon-grid/", "emoji-grid/"];
                 let in_grid = grid.iter().any(|grid| one.path.contains(grid));
-                one.role == "button" && (key.starts_with("color-") || in_grid)
+                one.role == "radio" && (key.starts_with("color-") || in_grid)
             };
             let cells: Vec<&ElementInfo> = all.iter().filter(cells).collect();
             assert!(cells.len() > 20, "{tab} in {wide}: {}", cells.len());

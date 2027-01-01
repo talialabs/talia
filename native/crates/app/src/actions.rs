@@ -15,6 +15,7 @@ use talia_native_client::{
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::dialog::Question;
+use talia_native_parts::picks::{Pick, Picks};
 
 use crate::app::action_copies::{ActionChange, There};
 use crate::app::notices::Notice;
@@ -1221,26 +1222,10 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
     } else {
         &typed.icon
     };
-    let choice = |(name, label): &(&'static str, &'static str)| {
-        let (name, on) = (*name, *name == chosen);
-        let cell = col()
-            .key(format!("action-icon-{name}"))
-            .role("button")
-            .focusable(true)
-            .label(*label)
-            .checked(on)
-            // Alike wide, whatever their words.
-            .w(0.0)
-            .grow(1.0)
-            .py(6.0)
-            .gap(4.0)
-            .items_center()
-            .radius(7.0)
-            .border(1.0, if on { look.title } else { look.line })
-            .hover_fill(look.hover)
-            .child(icon(icon_of(name), 16.0).color(look.title))
-            .child(text(*label).font(TINY).color(look.muted));
-        cell.on_press(move |app: &mut App, tx: &mut Tx| {
+    let all = ICONS.iter().map(|&(name, label)| {
+        let face = icon(icon_of(name), 16.0).color(look.title);
+        let one = Pick::new(format!("action-icon-{name}"), label, face, name == chosen);
+        one.on_press_tx(move |app: &mut App, tx: &mut Tx| {
             let Some(main) = app.main_mut() else { return };
             if let Some(form) = main.form() {
                 name.clone_into(&mut form.icon);
@@ -1248,19 +1233,10 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
                 pane_view::focus_card_now(main, tx, "action-icon", true);
             }
         })
-    };
-    let rows = ICONS.chunks(3).enumerate().map(|(index, three)| {
-        row()
-            .key(format!("action-icons-{index}"))
-            .gap(6.0)
-            .children(three.iter().map(choice))
     });
-    col()
-        .key("action-icons")
-        .role("group")
-        .label("Icons")
-        .gap(6.0)
-        .children(rows)
+    Picks::named("action-icons", "Icons", 3)
+        .picks(all)
+        .build(look.paint())
 }
 
 /// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it
