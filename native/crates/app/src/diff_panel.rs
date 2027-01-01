@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rune::{El, Icon, PointerPress, Tx, col, el, icon, row, text};
+use rune::{Anim, El, Icon, PointerPress, Transition, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
@@ -11,6 +11,7 @@ use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
+use talia_native_parts::values::{USUAL, even};
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::notices::Notice;
@@ -44,8 +45,11 @@ const READS: f32 = 104.0;
 const LEAST: f32 = 56.0;
 const LEAST_BASE: f32 = 36.0;
 
-/// How much is seen of changes that others will take the place of.
-const ELSEWHERE: f32 = 0.5;
+/// How much of changes that others will take the place of is covered with their ground, and after how
+/// many seconds: most answers are there before, and would only make them flicker.
+const COVERED: f32 = 0.5;
+// The same as `MOMENT` in `talia_native_parts::wait`, and to be that one once both are in `main`.
+const MOMENT: f32 = 0.15;
 
 /// The lists over the tab, of which one is open, and the most one takes of the window.
 const LIST: &str = "diff-menu";
@@ -958,19 +962,33 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                     }
                 });
             })
-        }));
-    // Still against the base before the one that was chosen.
-    let diff = if main.diff_goes_elsewhere() {
-        diff.opacity(ELSEWHERE)
-    } else {
-        diff
-    };
+        }))
+        // Still against the base before the one that was chosen.
+        .children(main.diff_goes_elsewhere().then(|| dimmed(look)));
     let tree = main
         .changes
         .tree
         .then(|| diff_tree::view(app, main, dark, wide));
     let body = diff_tree::beside("diff-body", diff, tree, wide);
     col().grow(1.0).min_h(0.0).children(cut).child(body)
+}
+
+/// Lies over changes that are still read, scrolled and pressed under it.
+fn dimmed(look: &Look) -> El {
+    el().key("diff-dimmed")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(look.kit.c.bg_base.alpha(COVERED))
+        .inert()
+        .a11y_hidden()
+        .transition(Transition::asymmetric(
+            Transition::opacity(),
+            Transition::none(),
+        ))
+        .transition_motion(even(USUAL), Anim::INSTANT)
+        .enter_delay(MOMENT)
+        .animated_changes()
 }
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that

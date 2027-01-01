@@ -44,7 +44,9 @@ fn remote(look: &Look, base: &Base, chosen: Option<&str>) -> Option<El> {
         .key("remote")
         .preserve_focus_on_press(true)
         .label(format!("Use remote version of {}", base.label))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            // So that the changes before it dim only after a moment.
+            tx.animated();
             if let Some(main) = app.main_mut() {
                 main.set_diff_base(Some(next.clone()));
             }
@@ -132,7 +134,9 @@ pub(crate) fn list(look: &Look, main: &Main) -> Vec<El> {
             pane_view::focus_now(main, tx, BUTTON, ring);
         }
     })
-    .on_take(|app, id, _| {
+    .on_take(|app, id, tx| {
+        // As at the switch.
+        tx.animated();
         let Some(main) = app.main_mut() else { return };
         if id == AUTOMATIC {
             main.set_diff_base(None);

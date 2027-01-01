@@ -1314,14 +1314,64 @@ fn many_against(base: &str) -> Value {
            "files": files.collect::<Vec<_>>()}]})
 }
 
-/// The files in sight, each with how far down it is.
+/// The files in sight, each with how far down it is. Those above it are drawn too.
 fn in_sight(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+    let [_, top, _, high] = in_head(runtime, "diff-files").expect("the files");
     let all = runtime.elements().into_iter();
     all.filter_map(|one| {
         let name = one.label.as_deref()?.strip_prefix("Expand src/")?;
-        Some((name.to_owned(), one.rect[1]))
+        let [_, y, _, own] = one.rect;
+        (y + own > top && y < top + high).then(|| (name.to_owned(), y))
     })
     .collect()
+}
+
+/// How much is seen of what dims the changes.
+fn dimmed(runtime: &Runtime<App>) -> f32 {
+    let all = runtime.elements();
+    let one = { all.iter() }.find(|one| one.key.as_deref() == Some("diff-dimmed") && !one.exiting);
+    one.map_or(0.0, |one| one.opacity)
+}
+
+/// A quick answer makes nothing flicker, and with a slow one it is seen that others are on their way.
+#[test]
+fn the_changes_before_dim_only_when_the_next_ones_take_a_moment() {
+    for by_return in [false, true] {
+        for quick in [false, true] {
+            let case = format!("by return: {by_return}, quick: {quick}");
+            let (mut runtime, _) = scrolled_down();
+            press(&mut runtime, "Change comparison target. Currently main");
+            runtime.update(|app, _| {
+                diff_scenes::answer_refs(app.main_mut().expect("the main screen"));
+            });
+            settle(&mut runtime);
+            if by_return {
+                enter_text(&mut runtime, "fog");
+                runtime.key(KeyEvent::from(Key::Enter));
+            } else {
+                runtime.click("diff-against-option-ref:fog-signal");
+            }
+            for _ in 0..6 {
+                runtime.frame(FRAME);
+                assert!(main_of(&runtime).diff_goes_elsewhere(), "{case}");
+                assert!(dimmed(&runtime) < 0.01, "{case}");
+            }
+            if !quick {
+                for _ in 0..30 {
+                    runtime.frame(FRAME);
+                }
+                assert!(dimmed(&runtime) > 0.99, "{case}");
+            }
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("the main screen");
+                diff_scenes::answer(main, PREVIEW, many_against("fog-signal"));
+            });
+            for _ in 0..30 {
+                runtime.frame(FRAME);
+                assert!(dimmed(&runtime) < 0.01, "{case}");
+            }
+        }
+    }
 }
 
 /// Opens the list of bases and takes one.
