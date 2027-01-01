@@ -12,7 +12,7 @@ use crate::list_motion::{PITCH, pin, put, told};
 use crate::selected_place::go;
 use crate::send_flow::{LAUNCH, MADE, Start, answer, list_has_it, refuse, time_goes_on};
 use crate::tidy::{full_list, in_sight, list_rect};
-use crate::{FRAME, scene, scene_in, settle};
+use crate::{FRAME, goes_on, scene, scene_in, settle};
 
 /// What the second server of the scene is.
 const ELSEWHERE: &str = "env-build";
@@ -134,7 +134,9 @@ impl Film {
             let Some(is) = now.iter().find(|row| row.name == was.name) else {
                 panic!("{case}, frame {frame}: {} is gone", was.name);
             };
-            assert!(is.seen > 0.99, "{case}, frame {frame}: {is:?}");
+            // One that came into sight just before may still be on its way in.
+            let least = was.seen.min(0.99) - 0.01;
+            assert!(is.seen >= least, "{case}, frame {frame}: {was:?}, {is:?}");
             let went = (is.top - was.top).abs();
             assert!(went < self.step, "{case}, frame {frame}: {was:?}, {is:?}");
         }
@@ -232,7 +234,10 @@ fn a_new_thread_in_a_long_list_moves_no_row_away() {
                 "{:?} at {by}, taken {taken}",
                 choices.first().map(|it| it.0)
             );
-            let mut film = Film::new(&runtime, case, &[]);
+            // A folder shows the newest six, and the new one is one of them.
+            let folders = { choices.iter() }.any(|one| one.0 == "boringSidebarEnabled");
+            let sixth: &[&str] = if folders { &["t25"] } else { &[] };
+            let mut film = Film::new(&runtime, case, sixth);
             start.send(&mut runtime);
             film.look(&runtime);
             time_goes_on(&mut runtime);
