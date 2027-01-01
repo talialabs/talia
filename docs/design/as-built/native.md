@@ -4756,6 +4756,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
   with more it wants a picture for each before it gives the first.
+- The system's decoder is loaded while the first part of the file is on its way (`gets_ready` in `rune-media-av`, by the file's
+  ending), on a thread of its own: the first time after a start that takes longer than to decode the picture. Not with the start, and
+  not for a thread without a video, as it takes about 35 MB. Not on a Mac, where the system decodes in a process of its own.
 - GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
   process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
   stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.
