@@ -2,13 +2,14 @@
 //! question before that and what became of each layer (`PullRequestStackMenu`,
 //! `PullRequestStackLayers`).
 
-use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, col, el, icon, row, text};
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::{self, Act, Layer, Stack};
 use talia_native_client::scheduled;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::dialog::Question;
 
 use crate::app::commits::pulls::{Page, Stack as Membership};
 use crate::app::pull_stack::Drawn;
@@ -16,7 +17,7 @@ use crate::app::{App, Main};
 use crate::git_actions::pull::{card as framed, heading, quiet};
 use crate::icons;
 use crate::keys;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -445,101 +446,52 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .then(|| "Commits pushed to these layers later are merged too.".to_owned());
     // Its yes is dimmed while the pull request is read.
     let reading = main.pull_page().is_some_and(|page| page.reading);
-    let yes = Button::new(pull_stack::yes_words(kind))
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .disabled(reading || main.pull_stack_offer(kind) != Some(None))
-        .build(look.paint())
-        .on_press(keys::meant(|app: &mut App, tx: &mut Tx| {
-            let (clock, double) = (tx.clock(), tx.double_click_interval());
-            let now = app.time();
-            act(app, |main| {
-                if main.stack_takes_answer(clock, double) {
-                    main.confirm_stack_action(now);
-                }
-            });
-        }))
-        .key("stack-confirm")
-        .press_on_return();
-    let no = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            let (clock, double) = (tx.clock(), tx.double_click_interval());
-            act(app, |main| {
-                if main.stack_takes_answer(clock, double) {
-                    main.keep_stack();
-                }
-            });
-        })
-        .key("stack-cancel")
-        .press_on_return()
-        // It has the keyboard when the question opens, so that Return says no.
-        .autofocus();
+    let yes = keys::act("stack-confirm", pull_stack::yes_words(kind), |app, _| {
+        let now = app.time();
+        act(app, |main| main.confirm_stack_action(now));
+    });
     let what = if question.checks_changed {
         "A check of this pull request changed while you were asked. Look again."
     } else {
         "The stack changed while you were asked. Look again."
     };
-    let changed = (question.changed > 0).then(|| warning(look, what));
-    let card = col()
-        .key(name)
-        .role("alertdialog")
-        .label(title.as_str())
-        .w(460.0)
-        .max_w_full()
-        .max_h(560.0)
-        .padding(20.0)
-        .gap(10.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            let clock = tx.clock();
-            act(app, |main| main.stack_question_shown(clock));
+    let changed = question.changed > 0;
+    let aloud = match changed {
+        true => format!("{what} {said}"),
+        false => said.clone(),
+    };
+    let layers = col()
+        .key("stack-ask-layers")
+        .gap(4.0)
+        // What else there is to know stands under it, and stays in sight however many they are.
+        .max_h(240.0)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
         })
-        .modal(false, |app: &mut App| act(app, Main::keep_stack))
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .children(changed)
-        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
-        .child(
-            col()
-                .key("stack-ask-layers")
-                .gap(4.0)
-                .max_h(240.0)
-                .min_h(0.0)
-                .scroll(rune::ScrollSpec {
-                    stick_bottom: false,
-                })
-                .children(listed),
-        )
-        .children(left.map(|left| line(look, &left).key("stack-ask-left")))
-        .children(checks.map(|words| warning(look, &words).key("stack-ask-checks")))
-        .children(unread.map(|words| quiet(look, words).key("stack-ask-unread")))
-        .children(later.map(|words| warning(look, &words).key("stack-ask-later")))
-        .child(
-            row()
-                // What stands above it comes and goes.
-                .key("stack-ask-answers")
-                .gap(8.0)
-                .pt(6.0)
-                .child(el().grow(1.0))
-                .child(no)
-                .child(yes),
-        );
+        .children(listed);
+    let body = { changed.then(|| warning(look, what)).into_iter() }
+        .chain([layers])
+        .chain(left.map(|left| line(look, &left).key("stack-ask-left")))
+        .chain(checks.map(|words| warning(look, &words).key("stack-ask-checks")))
+        .chain(unread.map(|words| quiet(look, words).key("stack-ask-unread")))
+        .chain(later.map(|words| warning(look, &words).key("stack-ask-later")));
+    let keep = |app: &mut App| act(app, Main::keep_stack);
     layer.push(
-        col()
-            .key("stack-question-veil")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Question::new(
+            "stack-question-veil",
+            name,
+            title,
+            keep,
+            ("stack-cancel", "Cancel"),
+        )
+        .wide(460.0)
+        .words(said)
+        .aloud(aloud)
+        .body(body)
+        .shows_bar()
+        .act(yes.disabled(reading || main.pull_stack_offer(kind) != Some(None)))
+        // Another one comes when the server has answered.
+        .by_itself(changed)
+        .build(look.paint()),
     );
 }

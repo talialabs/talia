@@ -1941,6 +1941,12 @@ answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/re
 - What can be done with the diff is in buttons at the right of its bar, as in refurnish
   (`diff_panel::tools`); "Hide test files" is there only where there are some, and is the pull
   requests' setting.
+- `diff_panel::head` measures what the names in the bar need and gives the room out: the lines
+  gained and lost go first, then the switches and "Diff layout" into one menu, "Diff options",
+  then "Refresh diff" and "Collapse all files" into the same one, and only then is a name cut, that
+  of the base last. This is ours: the web app's Diff tab cuts the base
+  to its arrow beside all of its buttons, and has such a menu only in the code tab of a pull request
+  (`PullRequestCodeTab.tsx`).
 - Not built: the web's lines and totals of a turn in the conversation and a file
   link's "Open diff" still count the thread's folder only.
 
@@ -2031,7 +2037,8 @@ web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
 
 - The layers, the top one first, and "Merge stack": asks, naming every layer it
   lands with the commit sent for it, the base, the method and what stays open
-  above. No button of the question answers within a double click; Return says no.
+  above. "Merge" does not answer within a double click; Return says no. Where the
+  question came by itself (the stack changed), nothing of it answers that long.
 - After the yes the pull request and the stack are read once more. Where either
   differs from what was asked about, nothing is sent; where only the stack
   changed, the question comes again. Upstream sends at once and leaves this to
@@ -3368,7 +3375,12 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
-dialog included; `notices_view.rs` draws it. An error that is about a thread
+included; `notices_view.rs` draws it. A dialog puts the messages that stood there
+before it aside, of every server, with their time stopped, and they come back when it
+closes (`App::dialogs_are`). What comes while it is open (what came of it, an error) is
+over it and can be pressed. The web app lays all of them over its dialogs; here they hid
+the question in a narrow window. It counts the cards of `parts::dialog`, so a dialog still
+made by hand does not do it. An error that is about a thread
 (a send, a fork, a compaction) is `Main::say`: the line in the message field,
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
@@ -4378,9 +4390,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   supervisor ends the server and starts it with `--tailscale-serve`; a service is
   installed again with that alone changed; one started by hand has the switch
   greyed. "Yes" acts only on a port that was looked at: before that the button
-  says "Check". The row reads the server's note of its route
-  (`userdata/tailscale-serve.json`) every two seconds and says when one from
-  before is not down yet, and why. "Off" of a service waits until its file was
+  says "Check". Return in the field of the port only looks at it, whatever was
+  found; the server is opened by the button alone. The row reads the server's
+  note of its route (`userdata/tailscale-serve.json`) every two seconds and says
+  when one from before is not down yet, and why. "Off" of a service waits until its file was
   read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the

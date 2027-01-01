@@ -369,8 +369,9 @@ fn a_title_of_two_lines_keeps_its_sign_and_time_on_the_first() {
     let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
     let sign = keyed(&runtime, "error-sign");
     assert!((middle(sign.rect) - first).abs() <= 0.5);
-    // The only other words in the title's line.
-    let line = title.path.rsplit_once('/').expect("a line").0;
+    // The only other words in the line that the title's row is in.
+    let row = title.path.rsplit_once('/').expect("a row").0;
+    let line = row.rsplit_once('/').expect("a line").0;
     let time = (elements.iter())
         .find(|one| one.text.is_some() && one.path != title.path && one.path.starts_with(line))
         .expect("its time");

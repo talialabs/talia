@@ -202,6 +202,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("machines-behind", |app| in_rows(app, false)),
     ("machines-behind-dark", |app| in_rows(app, true)),
+    ("machines-behind-long", |app| {
+        with_long_addresses(app, false)
+    }),
+    ("machines-behind-long-dark", |app| {
+        with_long_addresses(app, true);
+    }),
     ("machines-behind-running", |app| in_rows_running(app, false)),
     ("machines-apart", |app| apart(app, false)),
     ("machines-apart-dark", |app| apart(app, true)),
@@ -403,6 +409,21 @@ fn in_rows(app: &mut App, dark: bool) {
     }
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Environments);
+    }
+}
+
+/// The same with addresses that have no room in a narrow window. Two differ in their port alone.
+fn with_long_addresses(app: &mut App, dark: bool) {
+    in_rows(app, dark);
+    let shared = "https://talia-in-the-garden-house.example-tailnet.ts.net";
+    for machine in &mut app.machines.known {
+        machine.origin = match &*machine.environment_id {
+            "lighthouse" => format!("{shared}:8443"),
+            "harbour" => format!("{shared}:8444"),
+            "attic" => "http://100.101.102.103:4773".to_owned(),
+            "cellar" => "https://cellar-under-the-old-lighthouse.example-tailnet.ts.net".to_owned(),
+            _ => continue,
+        };
     }
 }
 

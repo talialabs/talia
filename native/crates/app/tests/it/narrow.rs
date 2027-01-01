@@ -391,6 +391,28 @@ fn a_message_field_keeps_a_width_to_type_in() {
     }
 }
 
+/// The words of the empty field take one line there too: it is as high before the first letter as
+/// after it, in every frame, and the conversation stands still.
+#[test]
+fn the_first_letter_leaves_a_narrow_field_as_high_as_it_was() {
+    for width in [400.0, 700.0, 1_360.0] {
+        let mut runtime = sized("light", (width, 860.0));
+        let high = |runtime: &Runtime<App>| place_of(runtime, "light", "composer")[3];
+        let stood = high(&runtime);
+        for letter in ["a", "b"] {
+            crate::machines::write(&mut runtime, letter);
+            for frame in 0..20 {
+                let now = high(&runtime);
+                assert!(
+                    (now - stood).abs() < 0.5,
+                    "{width}, {letter}, frame {frame}: {stood} became {now}"
+                );
+                runtime.frame(crate::FRAME);
+            }
+        }
+    }
+}
+
 /// The side chat's field keeps its width the same way.
 #[test]
 fn a_side_chats_field_keeps_a_width_to_type_in() {
@@ -1887,4 +1909,178 @@ fn the_down_arrow_goes_from_the_search_of_a_list_to_its_first_line() {
         let at = focused.map(|one| one.path.as_str()).unwrap_or_default();
         assert!(at.ends_with(&format!("/{first}")), "{scene}: {at}");
     }
+}
+
+/// What had another part of its row over it, or ran out of what holds it, in a narrow window or
+/// pane: each row's words apart, and all of it inside.
+#[test]
+fn nothing_in_a_narrow_row_lies_over_its_neighbour() {
+    for (scene, size, rows) in [
+        (
+            "access-network",
+            (400.0, 860.0),
+            &["reachable", "endpoint-0", "endpoint-1"][..],
+        ),
+        (
+            "access-network",
+            (1100.0, 740.0),
+            &["reachable", "endpoint-0", "endpoint-1"],
+        ),
+        (
+            "pull-help-right",
+            (1100.0, 740.0),
+            &["pull-labels-row", "pull-body-head"],
+        ),
+        ("file-large-line", (1100.0, 740.0), &["file-preview"]),
+        ("device-slow", (1100.0, 740.0), &["device-says"]),
+        ("two-servers-browser", (1100.0, 740.0), &["browser-strip"]),
+    ] {
+        let runtime = sized(scene, size);
+        let all = runtime.elements();
+        let all: Vec<_> = all.into_iter().filter(|one| !one.exiting).collect();
+        for key in rows {
+            let held = all.iter().find(|one| one.key.as_deref() == Some(key));
+            let held = held.unwrap_or_else(|| panic!("no {key} in {scene}"));
+            let drawn = within(&all, &held.path);
+            let drawn = drawn.iter().filter(|one| one.role == "text");
+            let drawn: Vec<_> = drawn.collect();
+            assert!(!drawn.is_empty(), "no words in {key} of {scene}");
+            for (at, one) in drawn.iter().enumerate() {
+                let [x, _, w, _] = one.rect;
+                let [left, _, across, _] = held.rect;
+                assert!(
+                    w > 0.5 && x >= left - 0.5 && x + w <= left + across + 0.5,
+                    "{scene}: {} {:?} leaves {:?}",
+                    one.path,
+                    one.rect,
+                    held.rect
+                );
+                for other in &drawn[at + 1..] {
+                    assert!(
+                        !over(one.rect, other.rect),
+                        "{scene}: {} {:?} is over {} {:?}",
+                        one.path,
+                        one.rect,
+                        other.path,
+                        other.rect
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The middle of what has this key, from top to bottom.
+fn middle(runtime: &Runtime<App>, scene: &str, key: &str) -> f32 {
+    let [_, y, _, h] = place_of(runtime, scene, key);
+    y + h / 2.0
+}
+
+/// A small thing that belongs to another keeps to its line: the eye to the field of a secret, the
+/// arrow of a notice to its last button.
+#[test]
+fn a_small_sign_does_not_stand_alone_on_a_line() {
+    let runtime = sized("beside-cards", (1100.0, 740.0));
+    let (field, eye) = ("typed", "reveal");
+    let apart = middle(&runtime, "beside-cards", field) - middle(&runtime, "beside-cards", eye);
+    assert!(apart.abs() < 2.0, "the eye is {apart} from its field");
+    for (scene, button) in [
+        ("offline-details-unapproved", "retry"),
+        ("offline-banner", "retry"),
+    ] {
+        for size in [(400.0, 860.0), (580.0, 740.0), (1100.0, 740.0)] {
+            let runtime = sized(scene, size);
+            let apart = middle(&runtime, scene, button) - middle(&runtime, scene, "pill-line");
+            assert!(
+                apart.abs() < 2.0,
+                "{scene} {size:?}: the arrow is {apart} away"
+            );
+        }
+    }
+}
+
+/// The dots of the colors stand in lines of the same number.
+#[test]
+fn no_color_of_an_icon_is_left_alone_on_a_line() {
+    for (scene, start) in [
+        ("project-icon-picker", "color-"),
+        ("thread-group-edit", "group-color-"),
+    ] {
+        for size in [(400.0, 860.0), (1100.0, 740.0)] {
+            let runtime = sized(scene, size);
+            let all = runtime.elements();
+            let dots = all.iter().filter(|one| !one.exiting);
+            let dots =
+                dots.filter(|one| one.key.as_deref().is_some_and(|key| key.starts_with(start)));
+            let mut lines: Vec<(f32, usize)> = Vec::new();
+            for dot in dots {
+                assert!(
+                    dot.rect[0] + dot.rect[2] <= size.0,
+                    "{scene} {:?}",
+                    dot.rect
+                );
+                match lines.last_mut() {
+                    Some((y, count)) if (*y - dot.rect[1]).abs() < 1.0 => *count += 1,
+                    _ => lines.push((dot.rect[1], 1)),
+                }
+            }
+            let (_, first) = lines.first().expect("dots");
+            let (_, last) = lines.last().expect("dots");
+            assert!(first - last <= lines.len(), "{scene} {size:?}: {lines:?}");
+        }
+    }
+}
+
+/// The time of a limit goes under its words where both have no room, and stays beside them else.
+#[test]
+fn the_time_of_a_limit_leaves_its_words_their_room() {
+    for (wide, under) in [(400.0, true), (1100.0, false)] {
+        let runtime = sized("events", (wide, 860.0));
+        let all = runtime.elements();
+        let sign = { all.iter() }.find(|one| one.key.as_deref() == Some("error-sign"));
+        let (title, _) = sign
+            .expect("a sign")
+            .path
+            .rsplit_once('/')
+            .expect("a title");
+        let (head, _) = title.rsplit_once('/').expect("a head");
+        let words = { within(&all, title).into_iter() }.find(|one| one.role == "text");
+        let words = words.expect("words").rect;
+        let inside = within(&all, head);
+        let time = { inside.into_iter() }
+            .find(|one| one.role == "text" && !one.path.starts_with(&format!("{title}/")));
+        let time = time.expect("a time").rect;
+        assert!(!over(words, time), "{wide}: {words:?} {time:?}");
+        assert_eq!(
+            time[1] >= words[1] + words[3] - 1.0,
+            under,
+            "{wide}: {words:?} {time:?}"
+        );
+        assert!(words[3] < 75.0, "{wide}: more than three lines, {words:?}");
+    }
+}
+
+/// The cross of a failed update stands at the end of its row.
+#[test]
+fn the_cross_of_a_failed_update_is_at_the_edge_of_its_row() {
+    let scene = "machines-behind-running";
+    let runtime = sized(scene, (1100.0, 740.0));
+    let all = runtime.elements();
+    let ends = |one: &ElementInfo| one.rect[0] + one.rect[2];
+    let cross = all.iter().find(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("machine-") && key.ends_with("-dismiss-update")
+    });
+    let cross = cross.expect("a cross");
+    let row = all.iter().rfind(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("machine:") && cross.path.starts_with(&format!("{}/", one.path))
+    });
+    let row = row.expect("its row");
+    assert!(
+        ends(row) - ends(cross) < 24.0,
+        "{:?} in {:?}",
+        cross.rect,
+        row.rect
+    );
 }

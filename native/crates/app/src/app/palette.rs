@@ -114,6 +114,16 @@ pub struct Palette {
     opened: Millis,
 }
 
+/// See [`Main::palette_standing`].
+#[derive(PartialEq)]
+pub(super) struct Standing {
+    typed: String,
+    page: Page,
+    highlighted: usize,
+    held: Option<Command>,
+    answers: [Option<String>; 2],
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
     #[default]
@@ -478,6 +488,18 @@ impl Main {
     #[must_use]
     pub fn palette(&self) -> Option<&Palette> {
         self.palette.open.as_ref()
+    }
+
+    /// What decides which row is lit, as far as it changes under somebody's hands.
+    pub(super) fn palette_standing(&self) -> Option<Standing> {
+        let open = self.palette()?;
+        Some(Standing {
+            typed: open.input.text.clone(),
+            page: open.page,
+            highlighted: open.highlighted,
+            held: open.held.clone(),
+            answers: [&open.search, &self.palette.beside].map(Searcher::answers),
+        })
     }
 
     /// The text of the palette's field, for the field to edit.

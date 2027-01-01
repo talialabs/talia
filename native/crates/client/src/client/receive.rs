@@ -230,6 +230,10 @@ impl Worker {
                 }
                 match self.answered(id, result) {
                     Some(Followup::Diff { cwd, preview }) => {
+                        match &preview {
+                            Some(known) => self.counted.insert(cwd.clone(), known.clone()),
+                            None => self.counted.remove(&cwd),
+                        };
                         let checkout = { self.checkouts.iter_mut() }.find(|one| one.cwd == cwd);
                         if let Some(checkout) = checkout {
                             checkout.preview = preview;

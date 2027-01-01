@@ -178,6 +178,23 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
+## One of many signs
+
+`Picks` is a list of icons, emoji or colours to choose one from: the icon of a project, of a group and of an
+action, and the colours of a drawing.
+
+- Each is a `Pick` with a face and a name; the name is read aloud, and is its tooltip. `Picks::named` shows it
+  under the face instead, for a few that the eye does not know.
+- All are one group of radios, over several headings too (`part`). Tab comes in once, at the chosen one. Left
+  and Right go on, Up and Down go to the one above or below, Home and End to the first and last. Space and
+  Enter choose, going there does not.
+  At the edges the arrows stop: nobody goes from the first of a hundred to the last by one too many.
+- The chosen one has a frame in the colour of the words, and a ground where it is a cell.
+- `room` says how wide the place is: eight stand in a row at the most, fewer in a narrow window. Colours that
+  need a second row share them equally.
+- In the web app each is a button and a Tab of its own, which makes a hundred stops. What is where comes from
+  `ProjectIconPickerDialog.tsx`.
+
 ## Menus and selects
 
 `menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list
@@ -304,6 +321,8 @@ these forms:
   is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
   question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- `dialog::open()` says how many are open over the window. The app puts the messages that stood there
+  aside by it, so that none hides a question; those that come meanwhile are over it.
 - Questions about what the settings show are `sign_in_view::asks` with `takes_away` for the act.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless the body has what says `autofocus`. That does nothing on a field the kit builds, which
@@ -352,8 +371,9 @@ these forms:
   heading, in the middle of its first line.
 - The body and the foot have keys of their own, so that words or an error that come while it is open
   move nothing in the tree: a field keeps the caret, a button the press under way.
-- `Question::shows_bar` puts a bar beside what scrolls for as long as not all of it fits. For what one
-  yes agrees to unread otherwise, as several commands: they are counted over the first too.
+- `shows_bar` (`Question`, `Dialog`) puts a bar beside what scrolls for as long as not all of it fits.
+  For what one yes agrees to unread otherwise, as several commands: they are counted over the first
+  too.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
@@ -409,6 +429,20 @@ with rows and a line between two. The heading and the words begin where the card
 - What is optional is added so that the heading's buttons and the card keep their places in the tree.
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## The steps of a window
+
+`steps::steps` with a `steps::Step` each: the web app's `WizardSteps` (`ui/wizard.tsx`). A circle with the number or
+a tick, the name, and a line around the present one. In the app `Look::steps` gives it the colours.
+
+- Boxes and colours are measured: `tests/web/steps.json`, by `tools/parts-video/web-steps.mjs`.
+- On purpose other than there: in a narrow window the web app hides the names, and only circles are left. Here they
+  stay, and without room a step goes on to a next line. And it is read aloud as "Identity, step 2 of 3", where the
+  web app says "Identity, step 2".
+- What was chosen in a step that is done (`chosen`) is read aloud and not shown, as there.
+- `disabled` for one that cannot be gone to yet, which the keyboard passes over; `unavailable` while something is
+  saved, where the keyboard stays.
+- A step keeps its key when another becomes the present one, so that the keyboard stays on it.
 
 ## Where there is nothing
 

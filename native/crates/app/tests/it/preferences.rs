@@ -967,7 +967,7 @@ fn the_snooze_choices_are_edited_a_row_at_a_time() {
         .and_then(|one| one.text)
         .expect("the line about the menu");
     assert!(
-        menu.starts_with("Menu now: ") && menu.contains(" · "),
+        menu.starts_with("Menu now: ") && menu.contains("\u{a0}· "),
         "{menu}"
     );
     // The list as the server has it says nothing, so there is nothing to take back.

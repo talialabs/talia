@@ -11,13 +11,19 @@ use talia_native_client::thread::Kind;
 
 use crate::appearance::click;
 use crate::window::{actions, main_of};
-use crate::{SIZE, scene, scene_with, settle};
+use crate::{FRAME, SIZE, scene, scene_with, settle};
 
 pub(crate) const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
-const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
+pub(crate) const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
 
 /// One press as the machine sends it; `repeat` for the ones that come while the key is down.
 pub(crate) fn stroke(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: bool) {
+    hit(runtime, code, repeat);
+    settle(runtime);
+}
+
+/// [`stroke`], with nothing waited for.
+pub(crate) fn hit(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: bool) {
     let key = match code {
         SPACE => Key::Text(" ".into()),
         ENTER => Key::Enter,
@@ -32,7 +38,7 @@ pub(crate) fn stroke(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: 
         consumed_mods: Mods::default(),
     };
     runtime.physical_key_input(input, KeyEvent::from(key), None);
-    settle(runtime);
+    runtime.frame(FRAME);
 }
 
 pub(crate) fn has_the_keyboard(runtime: &Runtime<App>, key: &str) -> bool {
@@ -217,18 +223,29 @@ fn a_second_key_does_not_delete_a_side_chat() {
 fn a_second_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
     crate::machines::environments(&mut runtime);
-    let elements = runtime.elements();
-    let opener = elements.iter().find_map(|one| {
-        let last = one.path.rsplit('/').next().unwrap_or_default();
-        last.starts_with("machine-remove:").then(|| last.to_owned())
-    });
-    let opener = opener.expect("a machine that can go");
-    asks_and_says_no(&mut runtime, &opener, "remove-cancel", "remove-confirm");
-    assert!(runtime.find(&opener).is_some());
+    for code in [SPACE, ENTER] {
+        on_remove(&mut runtime);
+        stroke(&mut runtime, SPACE, false);
+        assert!(has_the_keyboard(&runtime, "remove-cancel"));
+        stroke(&mut runtime, code, true);
+        assert!(runtime.find("remove-confirm").is_some());
+        stroke(&mut runtime, code, false);
+        assert!(runtime.find("remove-confirm").is_none());
+    }
+    assert!(runtime.find("machine:laptop").is_some());
 }
 
-/// The sign that asks to remove a machine and "Remove" at the question answer Return: a key that is
-/// held, from that sign into the question or on "Remove" itself, still presses nothing.
+/// The keyboard on "Remove" in the menu of a machine's row, which is its last line.
+fn on_remove(runtime: &mut Runtime<App>) {
+    tab_to(runtime, "machine-more:laptop");
+    stroke(runtime, SPACE, false);
+    runtime.key(KeyEvent::from(Key::End));
+    settle(runtime);
+    assert!(has_the_keyboard(runtime, "machine-remove:laptop"));
+}
+
+/// The line that asks to remove a machine and "Remove" at the question answer Return: a key that is
+/// held, from that line into the question or on "Remove" itself, still presses nothing.
 #[test]
 fn a_held_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
@@ -246,13 +263,13 @@ fn a_held_key_does_not_remove_a_machine() {
             stroke(&mut runtime, SPACE, false);
             assert!(runtime.find("remove-confirm").is_none());
         }
-        tab_to(&mut runtime, "machine-remove:laptop");
+        on_remove(&mut runtime);
         stroke(&mut runtime, code, false);
         hold(&mut runtime, code);
     }
     // The question stands, from Return; "Cancel" has the keyboard.
     if runtime.find("remove-confirm").is_none() {
-        tab_to(&mut runtime, "machine-remove:laptop");
+        on_remove(&mut runtime);
         stroke(&mut runtime, SPACE, false);
     }
     tab_to(&mut runtime, "remove-confirm");

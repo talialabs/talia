@@ -177,6 +177,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("upkeep_view.rs", 1, "the settings lie over the window"),
     ("starts_view/create.rs", 1, "a dialog"),
     (
+        "actions.rs",
+        1,
+        "the form of an action on the settings page, which is in no pane",
+    ),
+    (
         "project_setup_view/actions.rs",
         2,
         "a page in the place of the panes",
