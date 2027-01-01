@@ -36,5 +36,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 1 January 2027, 18:01 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 280/0/5926/7418/app-a-thread-dark.png,app-a-thread-light.png/313 -->
+<sub>Updated every half hour while work goes on. Last change: 1 January 2027, 18:30 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 280/0/5926/7419/app-a-thread-dark.png,app-a-thread-light.png/313 -->
