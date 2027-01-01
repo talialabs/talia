@@ -6,6 +6,7 @@ use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
@@ -15,7 +16,7 @@ use crate::browser_import_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, section, way_back};
-use crate::settings_page::setting_noted;
+use crate::settings_page::{outlined, setting_noted};
 
 const SIZE: &str = "browser-default-viewport";
 
@@ -34,7 +35,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     );
     col()
         .key("settings-browser")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(agents)
         .child(defaults)
 }
@@ -95,7 +96,7 @@ fn size(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             }
         })
         .build(&look.kit, layer);
-    let mut controls = vec![list];
+    let mut controls = vec![outlined(look, list)];
     if let (Some((width, height)), "responsive") = (now.size(), chosen) {
         let turn = if height >= width {
             "Rotate to landscape"

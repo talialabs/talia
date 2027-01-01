@@ -16,7 +16,7 @@ const STILL: &[(&str, &str)] = &[
 
 #[test]
 fn switches_and_checkboxes_are_the_shared_parts() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
@@ -121,7 +121,7 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
     assert!(!helps_too_late(
         "x.help(name).build(look.paint()).key(key);y.help(name)"
     ));
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
@@ -151,7 +151,7 @@ pub const BUTTONS: &str = include_str!("buttons_by_hand.txt");
 
 #[test]
 fn no_file_makes_more_buttons_by_hand_than_before() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let listed = listed(BUTTONS);
@@ -232,7 +232,7 @@ fn a_title_that_is_compared_is_found() {
 
 #[test]
 fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
@@ -293,7 +293,7 @@ fn menus_by_hand(text: &str) -> usize {
 
 #[test]
 fn no_file_makes_more_menus_by_hand_than_before() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let listed = listed(MENUS);

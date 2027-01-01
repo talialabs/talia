@@ -169,7 +169,7 @@ fn what_is_counted() {
 
 #[test]
 fn every_file_in_a_list_is_there_once() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     for list in [LIST, BUTTONS, MENUS] {
         let mut names: Vec<_> = { list.lines() }
             .filter(|line| !line.starts_with(' '))
@@ -184,7 +184,7 @@ fn every_file_in_a_list_is_there_once() {
 
 #[test]
 fn no_file_writes_more_out_by_hand_than_before() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let listed = listed(LIST);

@@ -5,6 +5,7 @@ use rune::privacy::{self, Permission};
 use rune::{Color, El, ScrollSpec, ShortcutError, col, row, text};
 use rune_kit::{ShortcutRecorder, shortcut_error_message};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, lacks_text_leave, unfit};
@@ -12,13 +13,13 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading, setting, setting_noted, switch};
+use crate::settings_page::{card, group, setting, setting_noted, switch};
 
 /// How wide the set-up is.
 const WIDTH: f32 = 560.0;
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
-    let page = col().key("settings-snap-shot").gap(16.0);
+    let page = col().key("settings-snap-shot").gap(values::GROUP_APART);
     let choices = Choices::of(main.device());
     let Some(desktop) = app.snapshots.as_deref() else {
         let words = setting(
@@ -143,11 +144,9 @@ fn app_text(look: &Look, app: &App, choices: &Choices) -> El {
 }
 
 pub(crate) fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
-    col()
+    group(look, name, rows)
+        .build(look.paint())
         .key(format!("section-{name}"))
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(card(look, rows))
 }
 
 pub(crate) fn said(look: &Look, words: impl Into<String>) -> El {

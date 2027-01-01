@@ -273,6 +273,23 @@ these forms:
   the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
   dark window and under black chrome.
 
+## A group of the settings
+
+`Group`: a heading, words under it, what is done with the whole group at its right, and a card (`group::card`)
+with rows and a line between two. The heading and the words begin where the card begins.
+
+- The numbers are the web app's (`settings/settingsLayout.tsx`), read by `part-values`: 16 at weight 600, muted;
+  4 to the words, 8 to the card, 28 between two groups (`GROUP_APART`); a row has 16 at the sides and 12 over
+  and under.
+- In the app `settings_page::group` makes it with the card that the setting "Style" dresses, and
+  `settings_page::heading` is the heading alone, for the pages not yet moved: they look the same, but keep their own
+  distances. Those are Environments and what it lists (`access_view.rs`, `access_extras_view.rs`,
+  `connect_view.rs`, `connect_requests_view.rs`, `environments_page.rs`, `ssh_many_view.rs`), Tools
+  (`tools_view.rs`), Scheduled tasks, Diagnostics, the layout editor, and the lower groups of a project's page.
+- What is optional is added so that the heading's buttons and the card keep their places in the tree.
+- On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
+  rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
 ## Changing something here
 
 **A new value.** A line in the list of its part, `native/scripts/part_values/<part>.py`, then run

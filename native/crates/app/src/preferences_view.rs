@@ -10,6 +10,7 @@ use talia_native_client::project_setup::ACCESS;
 use talia_native_client::shell::groups::Mode;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::switch::Switch;
+use talia_native_parts::values;
 
 use crate::alerts_view;
 use crate::app::settings::Choice;
@@ -18,7 +19,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::navigation_entries_view;
 use crate::prose::Prose as _;
-use crate::settings_page::{card, heading, setting_noted, switch};
+use crate::settings_page::{group, outlined, setting_noted, switch};
 use crate::window_frame_view;
 use crate::{browser_here_view, browser_settings_view};
 
@@ -33,7 +34,7 @@ pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
     let display = section(look, main, layer, "general", "Display", Vec::new());
     col()
         .key("settings-general")
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .child(notifications)
         .child(sidebar)
         .child(asked)
@@ -57,7 +58,7 @@ pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str) -> 
         .collect();
     col()
         .key(format!("settings-{web}"))
-        .gap(16.0)
+        .gap(values::GROUP_APART)
         .children(sections)
 }
 
@@ -109,11 +110,9 @@ fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &s
 }
 
 fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
-    col()
+    group(look, name, rows)
+        .build(look.paint())
         .key(format!("section-{name}"))
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(card(look, rows))
 }
 
 /// What a row says of where its value comes from, when that is worth saying.
@@ -528,7 +527,7 @@ pub(crate) fn control(
                 .position(|choice| choice.value.json() == *value)
                 .map(|at| at.to_string());
             let choice = Choice::Setting(one.id);
-            Select::options(key, options)
+            let select = Select::options(key, options)
                 .label(one.label)
                 .current(current.as_deref())
                 .open(main.choosing() == Some(choice))
@@ -550,7 +549,8 @@ pub(crate) fn control(
                         app.set_setting(one, chosen.value.json());
                     }
                 })
-                .build(&look.kit, layer)
+                .build(&look.kit, layer);
+            outlined(look, select)
         }
         Control::Number { unit, .. } => {
             let field = TextInput::new(main.setting_field(one.id)?)

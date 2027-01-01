@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState, Dialog, SelectOption};
 use talia_native_client::attached::bytes;
@@ -12,12 +12,13 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::values;
+use talia_native_parts::group::Group;
+use talia_native_parts::{select as parts_select, values};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY_MEDIUM};
-use crate::settings_page::{app_select, card, heading, setting, setting_noted, switch};
+use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
 use crate::{icons, rows};
@@ -316,6 +317,21 @@ fn name_or_id(option: &ComboboxOption, query: &str) -> bool {
         .any(|words| words.to_lowercase().contains(&query))
 }
 
+/// The button of one of those lists: rune-kit's own has a ground and no line.
+fn searched(
+    look: &Look,
+    name: &str,
+    options: &[ComboboxOption],
+    current: Option<&str>,
+    open: bool,
+) -> El {
+    let chosen = options.iter().find(|one| Some(one.id.as_str()) == current);
+    let words = chosen.map_or("", |one| one.label.as_str());
+    parts_select::outlined(look.paint(), words, open, false)
+        .w(LIST)
+        .label(format!("{name}: {words}"))
+}
+
 /// The state of one of those lists on the page of `server`.
 fn reader_search(
     server: Arc<str>,
@@ -390,7 +406,10 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
             app.manage_voice_key(&at, company, false);
         })
     });
-    let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
+    let controls = key
+        .into_iter()
+        .chain([outlined(look, select)])
+        .collect::<Vec<_>>();
     let control = row().gap(6.0).items_center().children(controls);
     let about = "Read completed replies with the play button beside Copy. Hosted providers \
                  receive the response text through the selected environment.";
@@ -431,6 +450,13 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
             reader_search(Arc::clone(&server), false),
         )
         .label("Read-aloud model")
+        .trigger(searched(
+            look,
+            "Read-aloud model",
+            &options,
+            model.map(|model| model.id.as_str()),
+            main.reader_model_search().is_open(),
+        ))
         .filter(name_or_id)
         .current(model.map(|model| model.id.as_str()))
         .search_placeholder("Search speech models")
@@ -465,6 +491,13 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
         reader_search(server, true),
     )
     .label("Read-aloud voice")
+    .trigger(searched(
+        look,
+        "Read-aloud voice",
+        &options,
+        Some(current.voice.as_str()),
+        main.reader_voice_search().is_open(),
+    ))
     .current(Some(current.voice.as_str()))
     .filter(name_or_id)
     .search_placeholder("Search voices")
@@ -498,11 +531,9 @@ pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
         }
         rows.extend(played);
     }
-    col()
+    Group::new("Read aloud", card(look, rows).key("reader-rows"))
+        .build(look.paint())
         .key("read-aloud")
-        .gap(10.0)
-        .child(heading(look, "Read aloud").key("reader-heading"))
-        .child(card(look, rows).key("reader-rows"))
 }
 
 /// "Word timing": the server's own model, offered where the provider reports no times.
@@ -639,7 +670,7 @@ fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
             }
         },
     );
-    let speed = speed.build(&look.kit, layers);
+    let speed = outlined(look, speed.build(&look.kit, layers));
     let skip = current.skip_code_blocks;
     let code = switch(look, skip)
         .key("reader-skip-code")

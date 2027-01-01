@@ -12,7 +12,7 @@ use crate::app::shortcuts::settings::{CAPTURE, Edit};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, group};
 use crate::shortcuts_when_view;
 
 const SEARCH: &str = "keybinding-search";
@@ -75,13 +75,11 @@ pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .into_iter()
         .map(|(name, lines)| {
             let lines = lines.into_iter().map(&mut line).collect();
-            col()
+            group(look, name, lines)
+                .build(look.paint())
                 .key(format!("keybinding-part-{name}"))
                 .role("group")
                 .label(name)
-                .gap(8.0)
-                .child(heading(look, name))
-                .child(card(look, lines))
         })
         .collect();
     let nothing = parts.is_empty().then(|| {
