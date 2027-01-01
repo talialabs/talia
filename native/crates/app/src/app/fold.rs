@@ -78,6 +78,7 @@ impl Main {
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             let mut rows = rows_folded(thread, &self.open, asks, &asking, calls, folds);
             meta_last(&mut rows, thread);
+            self.count_from_key(thread, &mut rows);
             rows
         });
         if self.setup_failed() {

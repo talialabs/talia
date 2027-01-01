@@ -8,6 +8,7 @@ use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
+use talia_native::app::pill::About;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native_client::commits::Stacked;
@@ -579,6 +580,34 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     two.until("the first again", |two| two.front() == A);
     assert_eq!(two.draft(A), "right");
     assert!(two.alone());
+    two.end();
+}
+
+/// The time of a turn that is begun here counts from the key, in the pane it is begun in.
+#[test]
+fn a_turn_counts_from_the_key_on_the_server_of_its_pane() {
+    let mut two = Two::side_by_side();
+    let since = |two: &Two, at: usize| {
+        let face = two.of(at).and_then(|main| main.pill_face(now()))?;
+        face.since.filter(|_| face.about == About::Work)
+    };
+    two.click(A, "message");
+    assert_eq!([since(&two, A), since(&two, B)], [None, None]);
+    two.types("wait for me");
+    let before = now();
+    two.runtime.key(KeyEvent::from(Key::Enter));
+    let began = since(&two, A).expect("at work from the key on");
+    assert!(began <= now() && began > before - 5_000);
+    assert_eq!(since(&two, B), None);
+    two.until("it works", |two| {
+        assert_eq!(since(two, A), Some(began));
+        two.of(A).is_some_and(Main::is_running) && two.find(A, "stop").is_some()
+    });
+    assert_eq!([since(&two, A), since(&two, B)], [Some(began), None]);
+    two.click(A, "stop");
+    two.until("it is stopped", |two| {
+        !two.of(A).is_some_and(Main::is_running)
+    });
     two.end();
 }
 

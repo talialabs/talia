@@ -42,6 +42,8 @@ pub struct State {
     turned: Option<(Option<String>, About)>,
     /// The turn that was seen at work here: its thread, and it.
     ran: Option<(String, String)>,
+    /// The message whose turn was last begun here.
+    begun: Option<String>,
     /// The step that is named.
     named: Option<Named>,
     /// When what a turn changed was last closed.
@@ -158,7 +160,7 @@ impl Main {
         row.is_none_or(|row| row.runs_under.is_none())
     }
 
-    fn is_connected(&self) -> bool {
+    pub(super) fn is_connected(&self) -> bool {
         matches!(self.view.connection, Connection::Connected { .. })
     }
 
@@ -180,13 +182,24 @@ impl Main {
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
     /// running turn but for those that failed or need the user.
     pub(super) fn leave_to_pill(&mut self, rows: &mut Vec<Row>, asking: &HashSet<String>) {
+        // What was opened of the turn before is not opened of this one.
+        let turn = |(_, about): &mut (Option<String>, About)| about.is_as(About::Work);
+        let begun = self.thread_id().and_then(|thread| self.begun_here(thread));
+        let begun = begun.map(|(message, run)| (message.to_owned(), run.map(str::to_owned)));
+        let own = begun.as_ref().and_then(|(_, run)| run.clone());
+        if let Some((message, _)) = begun
+            && self.pill.begun.as_ref() != Some(&message)
+        {
+            self.pill.turned.take_if(turn);
+            self.pill.begun = Some(message);
+        }
         let run = self.thread().and_then(doing::running);
         let run = run.map(|run| run.id.clone());
         if let (Some(run), Some(thread)) = (&run, self.thread_id().map(str::to_owned)) {
             let ran = Some((thread, run.clone()));
-            // What was opened of the turn before is not opened of this one.
-            if self.pill.ran.as_ref().is_some_and(|_| self.pill.ran != ran) {
-                let turn = |(_, about): &mut (Option<String>, About)| about.is_as(About::Work);
+            // One that was begun here was there from the key on.
+            let other = own.as_ref() != Some(run);
+            if other && self.pill.ran.as_ref().is_some_and(|_| self.pill.ran != ran) {
                 self.pill.turned.take_if(turn);
             }
             self.pill.ran = ran;
@@ -275,6 +288,20 @@ impl Main {
                 detail: None,
                 beside: 0,
                 since: run.and_then(|run| run.started).or(item.started),
+                rests: false,
+            });
+        }
+        // From the key on, and not only when the server has told of the turn.
+        if let Some(since) = { self.thread_id() }
+            .filter(|_| self.held.is_none())
+            .and_then(|thread| self.begins_since(thread))
+        {
+            return Some(Face {
+                about: About::Work,
+                words: "Working".to_owned(),
+                detail: None,
+                beside: 0,
+                since: Some(since),
                 rests: false,
             });
         }
