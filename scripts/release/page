@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""The page of a version on GitHub: what changed, what to download, how to update. release-notes.yml runs it.
+
+  scripts/release/page write [--all]          writes the text of the newest versions' releases (with --all, of every one)
+  scripts/release/page show <folder> [--all]  writes the same texts into files, one for each, and changes nothing
+
+Needs GH_TOKEN, GITHUB_REPOSITORY and, in the current folder, the history of `main`. Of a release it writes the text
+and nothing else, and only of one that a version made (refs/published/<version>). The app shows that text as what is new,
+and draws no HTML: so what is Markdown here is for the app too, and what is HTML is for the page alone.
+"""
+
+import base64, html, json, os, re, subprocess, sys, time
+
+# How many of the newest versions are looked at after a version: each of them can have got a file since.
+NEWEST = 5
+# Lines of one group that stand open. The rest is folded.
+OPEN = 30
+# GitHub takes 125,000 characters.
+LONGEST = 100_000
+SITE = "https://talialabs.dev"
+# The first and the last line of what is kept of a text that a person wrote.
+BY_HAND, END_BY_HAND = "<!-- by hand -->", "<!-- end by hand -->"
+# What says that this script wrote a text.
+MARK = "<!-- written by scripts/release/page -->"
+# The one line that a version is published with (native/scripts/cut/plan).
+SHORT_LINE = re.compile(r"(\d+ changes?: .*|Nothing you can see|What came since the version before)")
+
+ZWSP = "\u200b"
+GROUPS = ("New", "Faster", "Fixed", "Also changed")
+TYPES = {"feat": "New", "perf": "Faster", "fix": "Fixed", "native": "Also changed", "revert": "Also changed",
+         **dict.fromkeys(("test", "tests", "ci", "chore", "refactor", "docs", "site", "bench", "build", "style"))}
+UNSEEN_SCOPES = {"site", "ci", "bench", "test", "tests", "native tests", "docs", "release", "versions"}
+# Titles without a type that say they are not for a person.
+UNSEEN_TITLE = re.compile(r"(?i)(wip\b|(the )?(native )?(tests?|notes)\b|\S+ tests:|tests:)")
+# The order of the sentence on top: what is new before what is repaired before what is faster.
+NOTICED = {"New": 0, "Fixed": 1, "Faster": 2, "Also changed": 3}
+# Words that are written small also at the start of a sentence.
+SMALL = {"talia", "git", "gh", "npm", "curl", "ssh", "claude", "codex"}
+
+DOWNLOADS = (
+    ("talia-mac-app-arm64.dmg", "Mac app (Apple silicon, macOS 13 or newer)"),
+    ("talia-desktop-linux-x64.tar.gz", "Linux desktop app (x64)"),
+    ("talia-linux-x64.tar.gz", "Server alone, Linux x64"),
+    ("talia-linux-arm64.tar.gz", "Server alone, Linux arm64"),
+)
+
+
+TYPED = re.compile(r"([a-z]+)(?:\(([^)]*)\))?!?:\s*(.+)$")
+
+
+def change(subject):
+    """One commit: {group (None: a person does not notice it), native, words, title, number}."""
+    subject = "".join(c for c in subject if c.isprintable()).strip()
+    number = None
+    if found := re.search(r"\s*\(#(\d+)\)$", subject):
+        number, subject = int(found[1]), subject[: found.start()]
+    typed = TYPED.match(subject)
+    if typed and typed[1] in TYPES:
+        kind, scope, words = typed[1], (typed[2] or "").lower(), typed[3]
+        group = None if scope in UNSEEN_SCOPES else TYPES[kind]
+        native = kind == "native" or scope.startswith("native")
+        # "fix: test(native): …" is about a test.
+        if (inner := TYPED.match(words)) and TYPES.get(inner[1], "") is None:
+            group = None
+    else:
+        # "Native app: …" says where, which a person who reads it does not need.
+        words = re.sub(r"^Native( app)?: *", "", subject)
+        native = subject.lower().startswith("native")
+        group = "Also changed"
+    if group == "Also changed" and any(UNSEEN_TITLE.match(t) for t in (subject, words, words.partition(": ")[2])):
+        group = None
+    return {"group": group, "native": native, "words": words, "title": subject, "number": number}
+
+
+def capital(words):
+    first = re.match(r"[a-z]+(?=$|[ ,;:'-])", words)
+    return words[0].upper() + words[1:] if first and first[0] not in SMALL else words
+
+
+def inert(text):
+    """Text from outside, with everything broken apart that GitHub would make a link or a mention of by itself."""
+    text = text.replace("@", "@" + ZWSP)
+    # Between two of these GitHub sets mathematics, escaped or not.
+    text = text.replace("$", ZWSP + "$" + ZWSP)
+    text = re.sub(r"#(?=\d)", "#" + ZWSP, text)
+    text = re.sub(r"(?i)\b(GH-)(?=\d)", r"\1" + ZWSP, text)
+    text = text.replace("://", ":" + ZWSP + "//")
+    text = re.sub(r"(?i)\b(www)\.", r"\1" + ZWSP + ".", text)
+    # Seven digits of a commit or more.
+    text = re.sub(r"(?i)\b[0-9a-f]{7,}\b", lambda hex: ZWSP.join(re.findall(".{1,4}", hex[0])), text)
+    return re.sub(r":(?=[A-Za-z0-9_+-]+:)", ":" + ZWSP, text)
+
+
+def marked(text):
+    """Text from outside as Markdown that says just that."""
+    text = re.sub(r"([\\`*_\[\]<>&|~$])", r"\\\1", inert(text))
+    # What would make a block of a line that begins with it.
+    return re.sub(r"^(\d*)([#+\-=.)])", r"\1\\\2", text)
+
+
+def tagged(text):
+    """Text from outside inside HTML."""
+    return html.escape(inert(text))
+
+
+def numbered(one):
+    return f" (#{one['number']})" if one["number"] else ""
+
+
+def sentence(changes):
+    """The two or three things that a person notices most."""
+    seen = sorted((c for c in changes if c["group"]), key=lambda c: (NOTICED[c["group"]], not c["native"]))
+    if not seen:
+        return "Nothing you can see changed in this version."
+    said = [c["words"].rstrip(" .;:") for c in seen[:3]]
+    if len(said) == 3 and len("; ".join(said)) > 220:
+        said = said[:2]
+    said = [marked(capital(said[0])), *(marked(words) for words in said[1:])]
+    if len(said) > 1:
+        said[-1] = "and " + said[-1]
+    # Semicolons: a title can have commas of its own.
+    return "; ".join(said) + "."
+
+
+def folded(summary, changes, words, most):
+    """A list that is closed until it is pressed. All of it is HTML: the app does not draw it."""
+    lines = [f"<li>{tagged(capital(c[words]) if words == 'words' else c[words])}{numbered(c)}</li>" for c in changes[:most]]
+    if len(changes) > most:
+        lines.append(f"<li>and {len(changes) - most} more</li>")
+    return "\n".join(["<details>", f"<summary>{summary}</summary>", "<ul>", *lines, "</ul>", "</details>"])
+
+
+def lists(changes, most):
+    parts = []
+    for group in GROUPS:
+        of = [c for c in changes if c["group"] == group]
+        # Native before the rest.
+        of.sort(key=lambda c: not c["native"])
+        if not of:
+            continue
+        parts.append(f"### {group}\n\n" + "\n".join(f"- {marked(capital(c['words']))}{numbered(c)}" for c in of[:OPEN]))
+        if of[OPEN:]:
+            parts.append(folded(f"{len(of) - OPEN} more: {group.lower()}", of[OPEN:], "words", most))
+    unseen = [c for c in changes if not c["group"]]
+    if unseen:
+        many = "1 change" if len(unseen) == 1 else f"{len(unseen)} changes"
+        parts.append(folded(f"{many} that you do not notice: tests, builds, the site and notes", unseen, "title", most))
+    return parts
+
+
+def downloads(assets, newest):
+    """`assets`: name -> (address, bytes)."""
+    rows = ["<tr><th>For</th><th>File</th><th>Size</th></tr>"]
+    for name, for_whom in DOWNLOADS:
+        if name in assets:
+            address, size = assets[name]
+            file = f'<a href="{html.escape(address)}">{name}</a>'
+            rows.append(f"<tr><td>{for_whom}</td><td>{file}</td><td>{round(size / 2**20)} MB</td></tr>")
+        else:
+            why = "Not there yet: it is built after the Mac app" if newest else "Not built for this version"
+            rows.append(f'<tr><td>{for_whom}</td><td colspan="2">{why}</td></tr>')
+    sums = "<code>SHA256SUMS</code> has the checksum of every download."
+    zipped = "The Mac app updates itself from <code>talia-mac-app-arm64.zip</code>."
+    return "\n".join(["<h3>Downloads</h3>", "<table>", *rows, "</table>", f"<p>{sums} {zipped}</p>"])
+
+
+PICTURE = f"""<p>
+<a href="{SITE}">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="{SITE}/app/dark.webp">
+<img src="{SITE}/app/light.webp" width="720" alt="The talia app as its newest version draws it. The projects in it are invented.">
+</picture>
+</a>
+</p>"""
+
+
+def page(repo, this, before, changes, assets, newest, by_hand):
+    """The whole text. `this` and `before` are (version, commit); `before` is None for the first version."""
+    if by_hand:
+        top = f"{BY_HAND}\n\n{by_hand}\n\n{END_BY_HAND}"
+    elif before:
+        top = sentence(changes)
+    else:
+        top = "The first version with a download."
+    links = [f'<a href="{SITE}">talialabs.dev</a>', f'<a href="{SITE}/docs">Docs</a>']
+    if before:
+        compare = f"https://github.com/{repo}/compare/{before[1]}...{this[1]}"
+        links.insert(0, f'<a href="{compare}">Every change since {before[0]}</a>')
+    foot = "\n".join([
+        "<p><b>Update:</b> when a newer version is there, the app shows an arrow at the foot of the sidebar: press it. "
+        "A server alone is updated with <code>talia update</code>.</p>",
+        "<p>talia is an alpha: expect rough edges. The Linux app is not signed.</p>",
+        f"<p>{' · '.join(links)}</p>",
+    ])
+    for most in (1000, 300, 100, 30, 0):
+        middle = lists(changes, most) if before else []
+        text = "\n\n".join([top, *([PICTURE] if newest else []), *middle, downloads(assets, newest), foot, MARK]) + "\n"
+        if len(text) <= LONGEST:
+            break
+    return text
+
+
+def by_hand(text):
+    """What a person wrote into a release's text, which stays on top."""
+    text = (text or "").replace("\r\n", "\n").strip()
+    if MARK in text:
+        kept = re.search(f"{BY_HAND}\n(.*?)\n{END_BY_HAND}", text, re.S)
+        return kept[1].strip() if kept else ""
+    return "" if "\n" not in text and SHORT_LINE.fullmatch(text) else text
+
+
+def number(version):
+    return [int(n) for n in re.findall(r"\d+", version)]
+
+
+def run(*command, given=None):
+    # Never a shell: the words of others pass through here.
+    return subprocess.run(command, input=given, check=True, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+def api(repo, path):
+    return json.loads(run("gh", "api", f"repos/{repo}/{path}"))
+
+
+def releases(repo):
+    """The releases that versions made, the oldest first: (version, the release)."""
+    published = {r["ref"].removeprefix("refs/published/"): r["object"] for r in api(repo, "git/matching-refs/published/")}
+    found = []
+    for at in range(1, 100):
+        some = api(repo, f"releases?per_page=100&page={at}")
+        for release in some:
+            version = release["tag_name"].removeprefix("v")
+            if not release["draft"] and re.fullmatch(r"\d+\.\d+\.\d+-rehearsal\.\d+", version) and version in published:
+                found.append((version, release, published[version]))
+        if len(some) < 100:
+            break
+    return sorted(found, key=lambda f: number(f[0]))
+
+
+def commit_of(repo, ref):
+    """The commit itself, or a file with its name (docs/design/as-built/versions.md)."""
+    sha = ref["sha"]
+    if ref["type"] == "blob":
+        sha = base64.b64decode(api(repo, f"git/blobs/{sha}")["content"]).decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("refs/published names no commit")
+    return sha
+
+
+def main():
+    args = [a for a in sys.argv[1:] if a != "--all"]
+    everything = "--all" in sys.argv[1:]
+    if args == ["write"]:
+        folder = None
+    elif len(args) == 2 and args[0] == "show":
+        folder = args[1]
+        os.makedirs(folder, exist_ok=True)
+    else:
+        sys.exit(__doc__)
+    repo = os.environ["GITHUB_REPOSITORY"]
+    pause = float(os.environ.get("PAGE_PAUSE", "1"))
+    found = releases(repo)
+    if not found:
+        sys.exit("no version is out, or GitHub did not say")
+    failed = []
+    for at in range(0 if everything else max(0, len(found) - NEWEST), len(found)):
+        version, release, ref = found[at]
+        try:
+            this, before, changes = (version, commit_of(repo, ref)), None, []
+            if at:
+                before = (found[at - 1][0], commit_of(repo, found[at - 1][2]))
+                subjects = run("git", "log", "--no-merges", "--format=%s", f"{before[1]}..{this[1]}", "--").split("\n")
+                changes = [change(s) for s in subjects if s.strip()]
+            assets = {a["name"]: (a["browser_download_url"], a["size"]) for a in release["assets"] if a["state"] == "uploaded"}
+            newest = at == len(found) - 1
+            text = page(repo, this, before, changes, assets, newest, by_hand(release["body"]))
+            if folder:
+                with open(f"{folder}/{release['tag_name']}.md", "w", encoding="utf-8", newline="") as out:
+                    out.write(text)
+            elif text.strip() == (release["body"] or "").replace("\r\n", "\n").strip():
+                print(f"{version}: as it was")
+            else:
+                given = json.dumps({"body": text})
+                run("gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{release['id']}", "--input", "-", "--silent", given=given)
+                print(f"{version}: written")
+                time.sleep(pause)
+        except (subprocess.CalledProcessError, ValueError) as error:
+            # One that cannot be written does not keep the others from being written.
+            said = getattr(error, "stderr", None) or str(error)
+            print(f"::warning::{version}: {' '.join(said.split())[:300]}")
+            failed.append(version)
+    if failed:
+        sys.exit(f"not written: {' '.join(failed)}")
+
+
+if __name__ == "__main__":
+    main()

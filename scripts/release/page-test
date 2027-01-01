@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Tries `page` with invented titles, and with a stand-in for `gh` in a repository of its own.
+
+  scripts/release/page-test
+"""
+
+import base64, importlib.machinery, importlib.util, json, os, pathlib, re, subprocess, sys, tempfile, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("page", f"{HERE}/page")
+page = importlib.util.module_from_spec(importlib.util.spec_from_loader("page", loader))
+loader.exec_module(page)
+
+ODD = ("feat(native): `@octocat` and @types/node see #12, GH-3, deadbeef1234, https://example.com, www.example.com "
+       "<img src=x> [a](b) *c* _d_ |e| $f$ ~g~ :tada: &amp; \\h (#7)")
+ASSET = "talia-mac-app-arm64.dmg"
+
+
+def changes(*subjects):
+    return [page.change(s) for s in subjects]
+
+
+def made(subjects, assets=(ASSET,), newest=False, by_hand="", before=True):
+    held = {name: (f"https://github.com/o/r/releases/download/v/{name}", 5 * 2**20) for name in assets}
+    earlier = ("0.1.0-rehearsal.1", "a" * 40) if before else None
+    return page.page("o/r", ("0.1.0-rehearsal.2", "b" * 40), earlier, changes(*subjects), held, newest, by_hand)
+
+
+def what_the_app_draws(text):
+    """Blocks of Markdown alone: the app draws no HTML."""
+    return "\n\n".join(block for block in text.split("\n\n") if not block.startswith("<"))
+
+
+class Titles(unittest.TestCase):
+    def test_kinds(self):
+        for subject, group, native, words in (
+            ("feat(native): a thing (#1)", "New", True, "a thing"),
+            ("perf: a thing", "Faster", False, "a thing"),
+            ("fix(server)!: a thing", "Fixed", False, "a thing"),
+            ("native: a thing", "Also changed", True, "a thing"),
+            ("Native app: a thing", "Also changed", True, "a thing"),
+            ("A thing without a type", "Also changed", False, "A thing without a type"),
+            ("Voice: a thing", "Also changed", False, "Voice: a thing"),
+        ):
+            one = page.change(subject)
+            self.assertEqual((one["group"], one["native"], one["words"]), (group, native, words), subject)
+        self.assertEqual(page.change("feat: a thing (#12)")["number"], 12)
+        self.assertIsNone(page.change("feat: a thing")["number"])
+
+    def test_what_a_person_does_not_notice(self):
+        for subject in ("test: x", "ci(native): x", "chore: x", "refactor: x", "docs: x", "site: x", "bench: x",
+                        "fix(site): x", "feat(ci): x", "fix: test(native): x", "Native tests: x", "The test of x",
+                        "WIP x", "Voice settings: two servers in the tests, notes".replace("two servers in the", "the"),
+                        "Native: the notes say more", "native: the test of x", "Settings tests: x"):
+            self.assertIsNone(page.change(subject)["group"], subject)
+
+    def test_nothing_of_a_title_becomes_markup_a_link_or_a_mention(self):
+        for text in (page.marked(page.change(ODD)["words"]), page.tagged(page.change(ODD)["words"])):
+            self.assertNotRegex(text, r"@\w")
+            self.assertNotRegex(text, r"#\d|GH-\d|://|www\.|[0-9a-f]{7}|:tada:")
+        self.assertNotRegex(page.marked(page.change(ODD)["words"]), r"(?<!\\)[`*_\[\]<>|~$]")
+        self.assertNotIn("<img", page.tagged(ODD))
+        self.assertEqual(page.change("fix: a\u202e b\x07\x1b[1m")["words"], "a b[1m")
+        self.assertEqual(page.marked("1. first"), "1\\. first")
+        self.assertEqual(page.marked("# head"), "\\# head")
+        self.assertEqual(page.marked("- item"), "\\- item")
+
+    def test_the_sentence_on_top(self):
+        said = page.sentence(changes("perf(native): fast", "fix(native): repaired", "feat(server): served",
+                                     "feat(native): shown (#2)", "test: tried"))
+        self.assertEqual(said, "Shown; served; and repaired.")
+        long = "a change that takes many words to say what it does for the one who reads it"
+        self.assertEqual(page.sentence(changes(*[f"feat: {long} {n}" for n in range(3)])).count(";"), 1)
+        self.assertEqual(page.sentence(changes("ci: x")), "Nothing you can see changed in this version.")
+        self.assertEqual(page.sentence(changes("feat: talia does it")), "talia does it.")
+        self.assertEqual(page.sentence(changes("fix: sign-in works.")), "Sign-in works.")
+
+
+class Page(unittest.TestCase):
+    def test_parts_in_order(self):
+        text = made(["fix: c (#3)", "perf: b (#2)", "feat: a (#1)", "test: d (#4)"])
+        self.assertTrue(text.startswith("A; c; and b.\n"), text)
+        heads = re.findall(r"^### (.*)$", text, re.M)
+        self.assertEqual(heads, ["New", "Faster", "Fixed"])
+        self.assertIn("- A (#1)", text)
+        self.assertIn("<li>test: d (#4)</li>", text)
+        self.assertIn("compare/" + "a" * 40 + "..." + "b" * 40, text)
+        self.assertIn("5 MB", text)
+        self.assertTrue(text.rstrip().endswith(page.MARK))
+        # In the app: the sentence and the lists, nothing of the rest.
+        app = what_the_app_draws(text)
+        self.assertIn("- A (#1)", app)
+        self.assertNotRegex(app, "Downloads|test: d|alpha|<picture")
+
+    def test_html_blocks_have_no_empty_line(self):
+        text = made(["test: a", "feat: b"], newest=True)
+        for block in text.split("\n\n"):
+            for tag in ("details", "table", "picture"):
+                self.assertEqual(block.count(f"<{tag}>"), block.count(f"</{tag}>"), block)
+
+    def test_picture_only_on_the_newest(self):
+        self.assertIn("<picture>", made(["feat: a"], newest=True))
+        self.assertNotIn("<picture>", made(["feat: a"]))
+
+    def test_without_linux(self):
+        self.assertIn("Not there yet: it is built after the Mac app", made([], newest=True))
+        older = made([])
+        self.assertIn("Not built for this version", older)
+        self.assertNotIn("Not there yet", older)
+        there = made([], assets=(ASSET, "talia-desktop-linux-x64.tar.gz"))
+        self.assertIn('download/v/talia-desktop-linux-x64.tar.gz">', there)
+
+    def test_the_first_version(self):
+        text = made([], before=False)
+        self.assertTrue(text.startswith("The first version with a download.\n"), text)
+        self.assertNotIn("compare/", text)
+        self.assertNotIn("###", text)
+
+    def test_more_than_a_hundred_changes(self):
+        text = made([f"feat: thing {n} (#{n})" for n in range(1, 151)] + [f"ci: {n}" for n in range(120)])
+        self.assertEqual(len(re.findall(r"^- ", text, re.M)), page.OPEN)
+        self.assertIn("<summary>120 more: new</summary>", text)
+        self.assertIn("<li>Thing 150 (#150)</li>", text)
+        self.assertIn("120 changes that you do not notice", text)
+        huge = made([f"feat: {'long ' * 40}{n}" for n in range(3000)])
+        self.assertLess(len(huge), page.LONGEST)
+        self.assertRegex(huge, r"<li>and \d+ more</li>")
+
+    def test_what_a_person_wrote_stays(self):
+        self.assertEqual(page.by_hand("15 changes: a; b; c...\n"), "")
+        self.assertEqual(page.by_hand("Nothing you can see"), "")
+        self.assertEqual(page.by_hand(None), "")
+        words = "New thread page.\r\n\r\nTo install: open it."
+        kept = page.by_hand(words)
+        self.assertEqual(kept, "New thread page.\n\nTo install: open it.")
+        text = made(["feat: a"], by_hand=kept)
+        self.assertIn(kept, what_the_app_draws(text))
+        self.assertEqual(page.by_hand(text), kept)
+        self.assertEqual(page.by_hand(made(["feat: a"])), "")
+
+
+GH = r'''#!/usr/bin/env python3
+import base64, json, os, sys
+S = os.environ["STATE"]; given = sys.argv[1:]
+with open(f"{S}/state.json") as f:
+    state = json.load(f)
+if "-X" in given:
+    assert given[given.index("-X") + 1] == "PATCH"
+    path = given[given.index("-X") + 2]
+    said = json.load(sys.stdin)
+    assert list(said) == ["body"], said
+    one = next(r for r in state["releases"] if path == f"repos/o/r/releases/{r['id']}")
+    one["body"] = said["body"]
+    with open(f"{S}/written", "a") as f:
+        f.write(one["tag_name"] + "\n")
+    with open(f"{S}/state.json", "w") as f:
+        json.dump(state, f)
+    sys.exit()
+path = given[1].removeprefix("repos/o/r/")
+if path.startswith("git/matching-refs"):
+    print(json.dumps(state["refs"]))
+elif path.startswith("git/blobs/"):
+    print(json.dumps({"content": base64.b64encode(path.rsplit("/", 1)[1].encode()).decode()}))
+elif path.startswith("releases?"):
+    print(json.dumps(state["releases"]))
+else:
+    sys.exit(f"not asked for: {path}")
+'''
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        self.top = tempfile.TemporaryDirectory()
+        self.addCleanup(self.top.cleanup)
+        top = self.top.name
+        os.mkdir(f"{top}/bin")
+        with open(f"{top}/bin/gh", "w") as out:
+            out.write(GH)
+        os.chmod(f"{top}/bin/gh", 0o755)
+        self.env = {**os.environ, "PATH": f"{top}/bin:{os.environ['PATH']}", "STATE": top, "PAGE_PAUSE": "0",
+                    "GITHUB_REPOSITORY": "o/r", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+                    **{f"GIT_{who}_{what}": "t@example.invalid" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
+        os.mkdir(f"{top}/repo")
+        self.git("init", "-q")
+        commits = []
+        for n in range(1, 9):
+            self.git("commit", "-q", "--allow-empty", "-m", f"feat: thing {n}; `rm -rf` $(id) (#{n})")
+            commits.append(self.git("rev-parse", "HEAD").strip())
+
+        def release(n, **more):
+            assets = [{"name": ASSET, "browser_download_url": f"https://example.invalid/{n}", "size": 1, "state": "uploaded"}]
+            return {"id": n, "tag_name": f"v0.1.0-rehearsal.{n}", "draft": False, "body": "1 change: a thing\n",
+                    "assets": assets, **more}
+
+        def ref(n, kind):
+            return {"ref": f"refs/published/0.1.0-rehearsal.{n}", "object": {"type": kind, "sha": commits[n - 1]}}
+
+        releases = [release(n) for n in (8, 1, 2, 3, 4, 5, 6)]
+        # Not one of a version, and one that nobody sees.
+        releases += [release(9, tag_name="v0.2.0", body="by somebody"), release(7, draft=True)]
+        refs = [ref(1, "commit"), *(ref(n, "blob") for n in range(2, 9))]
+        with open(f"{top}/state.json", "w") as out:
+            json.dump({"releases": releases, "refs": refs}, out)
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=f"{self.top.name}/repo", env=self.env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def page(self, *args):
+        return subprocess.run([f"{HERE}/page", *args], cwd=f"{self.top.name}/repo", env=self.env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def written(self):
+        path = pathlib.Path(self.top.name, "written")
+        return [t.rsplit(".", 1)[1] for t in path.read_text().split()] if path.exists() else []
+
+    def bodies(self):
+        state = json.loads(pathlib.Path(self.top.name, "state.json").read_text())
+        return {r["id"]: r["body"] for r in state["releases"]}
+
+    def test_writes_the_newest_once(self):
+        self.page("write")
+        self.assertEqual(self.written(), ["3", "4", "5", "6", "8"])
+        bodies = self.bodies()
+        # 7 is a draft: 8 goes on from 6 and has both changes.
+        self.assertIn("(#7)", bodies[8])
+        self.assertIn("(#8)", bodies[8])
+        self.assertIn("- Thing 8; \\`rm -rf\\` \u200b\\$\u200b(id)", bodies[8])
+        self.assertEqual((bodies[9], bodies[7], bodies[1]), ("by somebody", "1 change: a thing\n", "1 change: a thing\n"))
+        self.assertIn("as it was", self.page("write"))
+        self.assertEqual(len(self.written()), 5)
+
+    def test_all_and_show(self):
+        self.page("show", f"{self.top.name}/shown", "--all")
+        self.assertEqual(self.written(), [])
+        self.assertEqual(len(os.listdir(f"{self.top.name}/shown")), 7)
+        self.page("write", "--all")
+        self.assertEqual(self.written(), ["1", "2", "3", "4", "5", "6", "8"])
+        self.assertTrue(self.bodies()[1].startswith("The first version"))
+
+
+if __name__ == "__main__":
+    unittest.main()
