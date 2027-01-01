@@ -226,14 +226,15 @@ impl App {
     }
 
     /// The server and the way that are asked about, as long as it can be taken away.
-    pub(crate) fn way_to_remove(&self) -> Option<(&str, Listed)> {
+    pub(crate) fn way_to_remove(&self) -> Option<(&Machine, Listed)> {
         let (of, saved) = self.machines.routes.removing.as_ref()?;
         let mut known = self.machines.known.iter();
-        let ways = self.listed_ways(known.find(|one| one.environment_id == *of)?);
+        let machine = known.find(|one| one.environment_id == *of)?;
+        let ways = self.listed_ways(machine);
         let own = own_of(&ways);
         let mut ways = ways.into_iter();
         let way = ways.find(|way| way.saved == *saved && way.goes(own))?;
-        Some((of, way))
+        Some((machine, way))
     }
 
     /// The question goes with its page and with its way, and does not come up again by itself. True

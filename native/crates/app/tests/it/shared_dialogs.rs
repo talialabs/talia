@@ -127,6 +127,15 @@ fn a_double_click_does_not_clone_and_move() {
     assert!(seen(&runtime, "add-dialog").is_none(), "it stays");
 }
 
+/// It lies over the list, where several machines can have a route of that name.
+#[test]
+fn the_question_about_a_route_names_its_machine() {
+    let runtime = scene("connect-routes-remove");
+    let words = seen(&runtime, "remove-route-question-words").and_then(|one| one.text);
+    let meant = "A route to Workshop: https://workshop.example.ts.net:8443";
+    assert_eq!(words.as_deref(), Some(meant));
+}
+
 /// The questions about a machine and about a route to it.
 #[test]
 fn a_question_on_the_page_of_the_environments_takes_no_quick_press_and_goes_with_the_page() {

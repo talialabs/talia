@@ -347,13 +347,19 @@ fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
 
 /// The question that is open before a way is taken away.
 pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
-    let (id, way) = app.way_to_remove()?;
-    // Its address, or what goes with it.
-    let more = match way.takes_along {
-        true => Some("The addresses that were paired directly go with it.".to_owned()),
-        false => way.address,
+    let (machine, way) = app.way_to_remove()?;
+    let id = machine.environment_id.clone();
+    // A screen hears of a new name before the list is read again.
+    let to = { app.screen_of(&id) }.map_or(&machine.label, |one| &one.environment);
+    // The web app names no machine here, and its dialog lies over the list as ours does.
+    let words = match way.address {
+        _ if way.takes_along => {
+            format!("A route to {to}. The addresses that were paired directly go with it.")
+        }
+        Some(address) => format!("A route to {to}: {address}"),
+        None => format!("A route to {to}."),
     };
-    let (id, saved) = (id.to_owned(), way.saved);
+    let saved = way.saved;
     let title = format!("Remove {} route?", way.label);
     let keep = |app: &mut App| app.ask_to_remove_way(None);
     let remove = keys::act("remove-route-confirm", "Remove", move |app, tx| {
@@ -361,11 +367,10 @@ pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
     });
     let no = ("remove-route-cancel", "Cancel");
     let over = "remove-route-over";
-    let question = Question::new(over, "remove-route-question", title, keep, no);
-    let question = match more {
-        Some(more) => question.words(more),
-        None => question,
-    };
-    let question = question.act(remove.variant(Variant::DestructiveOutline));
-    Some(question.build(look.paint()))
+    Some(
+        Question::new(over, "remove-route-question", title, keep, no)
+            .words(words)
+            .act(remove.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
 }
