@@ -674,13 +674,13 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .build(paint)
     });
     let open = dialog.choosing;
-    let button = select::holds(
+    let branches = select::holds(
         select::outlined(paint, words.clone(), open, false),
         Some(icon(sign, 14.0).color(look.muted)),
         badge,
     );
     let targets = col().gap(6.0).child(caption(look, "Branch")).child(
-        button
+        branches
             .key(BRANCH)
             .w_full()
             .label(words)

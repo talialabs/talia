@@ -123,8 +123,9 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "find_view.rs",
-        4,
-        "the search of the list of threads is there once",
+        5,
+        "the search of the list of threads is there once, and so is the button beside it that \
+         filters by project: no pane has one",
     ),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
     (

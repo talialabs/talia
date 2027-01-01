@@ -4,7 +4,7 @@ use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{TextEdit, Tx, WakeKey};
+use rune::{Tx, WakeKey};
 use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};

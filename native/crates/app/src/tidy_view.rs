@@ -135,20 +135,16 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
     let line = Row::new(words)
         .icon(&icons::SERVER)
         .end(sign)
-        .alone(look.paint())
-        .key("machines-filter")
-        .expanded(open)
-        .on_press(|app: &mut App| {
+        .alone(look.paint(), |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.toggle_machines();
             }
         })
-        .role("button");
+        .key("machines-filter")
+        .expanded(open);
     let choices = open.then(|| {
         let every = Row::check("All environments", all)
-            .alone(look.paint())
-            .key("machines-all")
-            .on_press(move |app: &mut App, tx: &mut Tx| {
+            .alone(look.paint(), move |app: &mut App, tx| {
                 let hidden = if all {
                     let known = app.machines.known.iter();
                     known.map(|one| one.environment_id.clone()).collect()
@@ -157,8 +153,7 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
                 };
                 show(app, hidden, tx);
             })
-            // After it: what takes a press is a button by itself.
-            .role("checkbox");
+            .key("machines-all");
         // The pinned ones first, each part in its own order (`presentation.ts`).
         let mut ordered: Vec<_> = known.iter().collect();
         ordered.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
@@ -176,20 +171,19 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
             } else {
                 row
             };
-            row.alone(look.paint())
-                .key(format!("machine:{id}"))
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    let Some(main) = app.main() else { return };
-                    let mut hidden = main.hidden_servers();
-                    match hidden.iter().position(|one| *one == id) {
-                        Some(at) => {
-                            hidden.remove(at);
-                        }
-                        None => hidden.push(id.clone()),
+            let key = format!("machine:{id}");
+            row.alone(look.paint(), move |app: &mut App, tx| {
+                let Some(main) = app.main() else { return };
+                let mut hidden = main.hidden_servers();
+                match hidden.iter().position(|one| *one == id) {
+                    Some(at) => {
+                        hidden.remove(at);
                     }
-                    show(app, hidden, tx);
-                })
-                .role("checkbox")
+                    None => hidden.push(id.clone()),
+                }
+                show(app, hidden, tx);
+            })
+            .key(key)
         });
         col()
             .key("machines-choices")

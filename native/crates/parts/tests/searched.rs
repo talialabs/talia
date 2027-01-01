@@ -166,14 +166,14 @@ fn list(page: &Page) -> [El; 2] {
     };
     let list = if page.several { list.stays() } else { list };
     let list = if page.buttons {
-        let foot = Row::new("Below the rows")
-            .alone(paint(page))
+        let foot = Row::check("Below the rows", true)
+            .alone(paint(page), |page: &mut Page, _| {
+                page.taken.push("foot".to_owned());
+            })
             .key("foot-row");
         list.on_more(|page, id, _| page.taken.push(format!("more {id}")))
             .tab_inside()
-            .foot(Some(foot.on_press(|page: &mut Page| {
-                page.taken.push("foot".to_owned());
-            })))
+            .foot(Some(foot))
     } else {
         list
     };
@@ -1047,6 +1047,9 @@ fn a_button_in_a_row_does_its_own_and_is_seen_on_the_marked_row() {
     rest(&mut runtime);
     assert_eq!(runtime.state.taken, ["button lamp"]);
     assert!(there(&runtime, "list-content"));
+    let tree = runtime.accessibility_tree();
+    let foot = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some("foot-row"));
+    assert_eq!(foot.expect("the foot").1.role(), Role::CheckBox);
     runtime.click("foot-row");
     rest(&mut runtime);
     assert_eq!(runtime.state.taken, ["button lamp", "foot"]);

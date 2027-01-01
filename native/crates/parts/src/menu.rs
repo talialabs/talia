@@ -423,12 +423,19 @@ impl Row {
     }
 
     /// The same row beside such a list, as in its foot: Tab reaches it, and a pointer leaves the
-    /// keyboard in the field. Its place says its role after its press.
+    /// keyboard in the field. A screen reader hears a button, or a checkbox when it has a tick.
     #[must_use]
-    pub fn alone(self, paint: Paint) -> El {
+    pub fn alone<S: 'static>(self, paint: Paint, press: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let [over, _] = paint.grounds();
+        let role = match self.kind {
+            Kind::Check(_) => "checkbox",
+            Kind::Action | Kind::Choice(_) => "button",
+        };
         let line = self.drawn(paint, false).focusable(true);
-        line.press_on_return()
+        let line = line.on_press(move |state: &mut S, tx: &mut Tx| press(state, tx));
+        // After it: what takes a press is a button by itself.
+        line.role(role)
+            .press_on_return()
             .preserve_focus_on_press(true)
             .hover_fill(over)
             .focus_ring(RING, -RING, paint.ring())
