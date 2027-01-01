@@ -1420,12 +1420,12 @@ fn times(runtime: &Runtime<App>) -> Times {
         let mut found = { all.iter() }.filter(|one| !one.exiting && one.path.ends_with(end));
         found.next().unwrap_or_else(|| panic!("no {end}"))
     };
-    let list = of("Snooze-sub");
+    let list = of("-Snooze-sub-menu");
     let words = { within(&all, &list.path).into_iter() }
         .filter(|one| one.role == "text")
         .filter_map(|one| Some((one.text.clone()?, one.rect[2])))
         .collect();
-    (words, list.rect, of("Snooze").rect)
+    (words, list.rect, of("-Snooze").rect)
 }
 
 fn snoozing(width: f32, x: f32, size: u8) -> Runtime<App> {
@@ -1470,7 +1470,7 @@ fn a_submenu_below_its_row_has_the_same_keys() {
     let open = |runtime: &Runtime<App>| {
         let all = runtime.elements();
         all.iter()
-            .any(|one| !one.exiting && one.path.ends_with("Snooze-sub"))
+            .any(|one| !one.exiting && one.path.ends_with("-Snooze-sub-menu"))
     };
     let focused = |runtime: &Runtime<App>| {
         let all = runtime.elements();
@@ -1482,12 +1482,15 @@ fn a_submenu_below_its_row_has_the_same_keys() {
         main.show_submenu(Submenu::Snooze, false);
     });
     settle(&mut runtime);
-    while !focused(&runtime).ends_with("Snooze") {
-        let before = focused(&runtime);
-        runtime.key(KeyEvent::from(Key::Down));
-        settle(&mut runtime);
-        assert_ne!(focused(&runtime), before, "no row \"Snooze\"");
+    // The first press only shows where the keyboard is.
+    for _ in 0..12 {
+        if !focused(&runtime).ends_with("-Snooze") {
+            runtime.key(KeyEvent::from(Key::Down));
+            settle(&mut runtime);
+        }
     }
+    let at = focused(&runtime);
+    assert!(at.ends_with("-Snooze"), "the keyboard is at {at:?}");
     for back in [Key::Left, Key::Escape] {
         runtime.key(KeyEvent::from(Key::Right));
         settle(&mut runtime);

@@ -581,7 +581,12 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         let row = pane_view::way_back(main, sub_key(sub));
         // On a side with too little room it would lie over the rows it belongs to.
         let (side, align) = beside_or_below(&row, LIST_WIDTH, Placement::LeftStart, 6.0).split();
-        shown.push(list(look, "issue-submenu", label, rows).anchored(row, side, align, 6.0));
+        shown.push(list(look, "issue-submenu", label, rows).anchored(
+            pane_view::way_back(main, sub_key(sub)),
+            side,
+            align,
+            6.0,
+        ));
     }
     shown
 }
