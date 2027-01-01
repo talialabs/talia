@@ -4,22 +4,11 @@
 //! opened them, as in the web app: opening a thread opens none of them, and closed each shows the
 //! open thread's row and no other (`routeThreadOnly`).
 
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::Section;
 
 use super::Main;
-use super::tidy::working_shelf;
 
 impl Main {
-    /// Where the list has this thread: without a Working shelf, and in a group, one that runs is
-    /// among the active ones.
-    pub(super) fn drawn_section(&self, row: &ThreadRow) -> Section {
-        let grouped = row.group.is_some() && self.draws_groups();
-        match row.section {
-            Section::Working if grouped || !working_shelf(self) => Section::Active,
-            section => section,
-        }
-    }
-
     fn shelf_asked(&self, section: Section) -> Option<bool> {
         match section {
             Section::Working => self.working_open,
