@@ -14,6 +14,7 @@ use crate::{issues_scenes, pulls_scenes, scenes};
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pulls-quick", |app| quick(app, false)),
     ("pulls-quick-dark", |app| quick(app, true)),
+    ("pulls-quick-labels", quick_labels),
     ("pulls-narrowed", |app| narrowed(app, false)),
     ("pulls-narrowed-dark", |app| narrowed(app, true)),
     ("pulls-forges", |app| forges(app, false)),
@@ -89,6 +90,34 @@ pub fn quick(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.set_pull_speed(true);
     }
+}
+
+/// The same with more labels than fit, with long names, and with the last one closed.
+fn quick_labels(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Pulls);
+    main.set_pull_state(ListState::All);
+    let mut rows = listing("all");
+    let many = crate::pull_list_rest_scenes::many_labels()["entries"][0]["labels"].take();
+    let names = [
+        "harbourkeeper-16",
+        "港湾灯塔守望员海上风暴",
+        "Keeper of the northern lighthouse",
+    ];
+    let entries = rows["entries"].as_array_mut().into_iter().flatten();
+    for (row, name) in entries.zip(names.iter().cycle()) {
+        row["labels"] = many.clone();
+        row["author"] = json!({"login": name});
+    }
+    if let Some(last) = rows["entries"]
+        .as_array_mut()
+        .and_then(|all| all.last_mut())
+    {
+        last["state"] = "closed".into();
+    }
+    crate::pulls_empty_scenes::answer(main, &rows);
+    main.set_pull_speed(true);
 }
 
 /// The page narrowed to one host and every state, kept as a view with a long name.

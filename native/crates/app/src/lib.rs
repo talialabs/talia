@@ -194,6 +194,7 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 mod list_page_view;
+mod list_row_view;
 pub mod live_html_view;
 mod logo;
 pub mod look;
@@ -1392,6 +1393,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // Wider than the list it belongs to, which stays in use beside the settings.
         .children(
             find_view::scope_menu(app, main, dark)
+                .into_iter()
                 .filter(|_| !settings_page::covers_threads(main, width)),
         )
         // Over the settings: a project is added to another machine from its page there.
