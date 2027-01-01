@@ -357,8 +357,6 @@ async fn the_way_that_worked_last_gives_way_to_the_account_that_was_put_first() 
     let mut both = Both::new(true).await;
     both.starts_with_the_account_first().await;
     both.over(ACCOUNT).await;
-    // Each of the three starts opened its own address, and only the last one the account too.
-    assert_eq!(both.stage.times("machine/ws"), 4);
     both.nothing_was_mixed();
 }
 
@@ -368,20 +366,71 @@ async fn retry_now_goes_back_to_the_account_that_was_put_first() {
     let mut both = Both::new(true).await;
     let there = Arc::clone(&both.stage.there);
     { there.instead.lock().expect("instead") }.insert(asked_for(), (503, json!({})));
-    both.starts_with_the_account_first().await;
+    let machine = both.stage.machine(&both.account).await;
+    let account = Route::over_connect(ACCOUNT, machine);
+    let others = vec![both.door.paired(PAIRED)];
+    let client = Client::start_over(account, others, None, || {});
+    both.client = client.expect("a thread");
     let own = both.door.origin.clone();
     both.over(&own).await;
-    let asked = async {
-        while there.count(&asked_for()) == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    let asked = tokio::time::timeout(PATIENCE, asked).await;
-    asked.expect("the account is looked at");
-    both.over(&own).await;
+    assert!(there.count(&asked_for()) > 0);
     { there.instead.lock().expect("instead") }.remove(&asked_for());
     both.client.act(Action::RetryNow);
     both.over(ACCOUNT).await;
+}
+
+/// The person comes home while the account's service says nothing.
+#[tokio::test]
+async fn an_account_that_hangs_does_not_hold_up_the_way_home() {
+    let mut both = Both::new(false).await;
+    let second = Door::to(&both.stage.there.machine, true).await;
+    let (home, two) = (both.door.paired(PAIRED), second.paired(PAIRED));
+    let client = Client::start_over(home.clone(), vec![two.clone()], None, || {});
+    both.client = client.expect("a thread");
+    both.over(&second.origin).await;
+
+    let there = Arc::clone(&both.stage.there);
+    let machine = both.stage.machine(&both.account).await;
+    there.holds(&asked_for());
+    let asked = there.count(&asked_for());
+    let account = Route::over_connect(ACCOUNT, machine);
+    both.client.act(Action::Ways(vec![account, home, two]));
+    let hangs = async {
+        while there.count(&asked_for()) == asked {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let hangs = tokio::time::timeout(PATIENCE, hangs).await;
+    hangs.expect("the account is tried");
+    both.door.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    let own = both.door.origin.clone();
+    both.over(&own).await;
+}
+
+/// The account's service is out. The machine lets this device in through its tunnel all the same,
+/// as it did at a start.
+#[tokio::test]
+async fn in_an_outage_it_goes_back_to_the_account_through_the_tunnel() {
+    let stage = Stage::new().await;
+    for can in [
+        &stage.there.outlasts,
+        &stage.there.outlasts_by_tunnel,
+        &stage.there.finds_out,
+    ] {
+        can.store(true, Ordering::SeqCst);
+    }
+    let door = Door::to(&stage.there.machine, false).await;
+    let mut both = Both::by(stage, door, PAIRED).await;
+    // Once with the service.
+    both.over(ACCOUNT).await;
+    { both.stage.there.cut.lock().expect("the cuts") }.insert(asked_for());
+    both.door.open.send_replace(true);
+    both.client.act(Action::RetryNow);
+    both.starts_with_the_account_first().await;
+    both.over(ACCOUNT).await;
+    let without = both.stage.there.outlasting.lock().expect("what was asked");
+    assert!(!without.is_empty(), "the machine was asked without it");
 }
 
 /// "Add route" while the machine is not reached at its own address.

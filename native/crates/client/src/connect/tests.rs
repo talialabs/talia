@@ -709,6 +709,46 @@ impl Vault for Ring {
     }
 }
 
+/// The same, which gives nothing any more once it is told so, and how often it was asked since.
+#[derive(Debug, Default)]
+struct Refusing(Ring, AtomicBool, AtomicUsize);
+
+impl Vault for Refusing {
+    fn get(&self, account: &str) -> std::io::Result<Option<String>> {
+        if self.1.load(Ordering::SeqCst) {
+            self.2.fetch_add(1, Ordering::SeqCst);
+            return Err(std::io::Error::other("Denied"));
+        }
+        self.0.get(account)
+    }
+
+    fn set(&self, account: &str, token: &str) -> std::io::Result<()> {
+        self.0.set(account, token)
+    }
+
+    fn delete(&self, account: &str) -> std::io::Result<bool> {
+        self.0.delete(account)
+    }
+}
+
+/// A machine of an account whose Keychain has just refused, and how often that was asked.
+pub(crate) async fn machine_behind_a_keychain() -> (impl Sized, Machine, impl Fn() -> usize) {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Refusing::default());
+    let store = || { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store(), &[0]).await;
+    stage.sign_in(&account).await;
+    drop(account);
+    // Nothing of it is in memory after another start.
+    let account = stage.app_with(store(), &[0]).await;
+    ring.1.store(true, Ordering::SeqCst);
+    let machine = account.machine(MACHINE).expect("signed in");
+    assert!(machine.pass().await.is_err(), "the Keychain refuses");
+    let asked = move || ring.2.load(Ordering::SeqCst);
+    assert!(asked() > 0);
+    ((stage, account), machine, asked)
+}
+
 #[tokio::test]
 async fn a_keychain_that_keeps_the_sign_in_keeps_nothing_of_worth() {
     let stage = Stage::new().await;

@@ -73,6 +73,8 @@ pub(super) struct Inner {
     pub(super) outage: outage::Outage,
     /// The files could not be read, so nobody knows whether somebody is signed in.
     unread: AtomicBool,
+    /// The sign-in in which the Keychain did not give what opens the account.
+    keychain_refused: Mutex<Option<u64>>,
     turn: watch::Sender<u64>,
     /// Held while the token is read or renewed: once at a time.
     live: tokio::sync::Mutex<Option<Live>>,
@@ -235,6 +237,7 @@ impl Account {
             requests: Mutex::default(),
             outage: outage::Outage::default(),
             unread: AtomicBool::new(false),
+            keychain_refused: Mutex::default(),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
             device,
@@ -762,9 +765,24 @@ impl Inner {
         told.await.unwrap_or_else(|_| Err(Refusal::silent()))
     }
 
-    fn unread(error: &Trouble) -> Refusal {
+    fn could_not_read(&self, error: &Trouble) -> Refusal {
         let words = format!("The Talia Connect sign-in could not be read: {error}");
-        Refusal::new(Kind::Later, words)
+        Refusal::unread(&self.store, error, words)
+    }
+
+    /// What came of opening a machine in this sign-in. Once the Keychain said no, nothing that runs
+    /// by itself asks it again in this sign-in.
+    pub(super) fn opened<T>(&self, turn: u64, given: &Result<T, Refusal>) {
+        let mut refused = lock(&self.keychain_refused);
+        match given {
+            Ok(_) => *refused = None,
+            Err(no) if no.by_keychain => *refused = Some(turn),
+            Err(_) => {}
+        }
+    }
+
+    pub(super) fn keychain_refused(&self, turn: u64) -> bool {
+        *lock(&self.keychain_refused) == Some(turn)
     }
 
     /// Whether the sign-in is still the one in the file. If not, it is over here as well.
@@ -772,7 +790,7 @@ impl Inner {
         self.same(turn)?;
         let (store, name) = (self.store.clone(), self.asker.place.name());
         let kept = blocking(move || store.connect_sign_in(&name)).await;
-        let kept = kept.map_err(|error| Self::unread(&error))?;
+        let kept = kept.map_err(|error| self.could_not_read(&error))?;
         if guard.is_none() && self.is_unread() {
             return self.read_late(turn, guard, kept);
         }
@@ -841,7 +859,7 @@ impl Inner {
             let read = if unsaved { None } else { held.tokens(&at)? };
             Ok((held, kept, read))
         });
-        let (held, kept, read) = read.await.map_err(|error| Self::unread(&error))?;
+        let (held, kept, read) = read.await.map_err(|error| self.could_not_read(&error))?;
         // Until `held` goes nobody else changes it, so what is written or forgotten below is ours.
         if kept.as_ref().map(|kept| &kept.id) != Some(&live.kept.id) {
             return Err(self.changed(turn, &mut guard, kept.as_ref(), None));

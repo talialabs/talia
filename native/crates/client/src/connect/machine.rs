@@ -320,6 +320,12 @@ impl Machine {
         Some(lock(direct).link.clone())
     }
 
+    /// Whether the Keychain did not give what opens the account: it may ask the person each time, so
+    /// it is asked again only when they press something.
+    pub(crate) fn waits_for_a_press(&self) -> bool {
+        self.0.account.inner().keychain_refused(self.0.turn)
+    }
+
     pub(crate) fn is_direct(&self) -> bool {
         self.0.direct.is_some()
     }
@@ -437,6 +443,9 @@ impl Machine {
             return Ok(pass);
         }
         let given = self.in_time(self.ask()).await;
+        if self.0.direct.is_none() {
+            self.0.account.inner().opened(self.0.turn, &given);
+        }
         let mut pass = lock(&self.0.pass);
         self.may_be_sent().inspect_err(|_| *pass = None)?;
         let given = given?;

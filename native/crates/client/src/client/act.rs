@@ -156,6 +156,7 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => {
+                self.hears_press();
                 self.look_anew();
                 Ok(())
             }

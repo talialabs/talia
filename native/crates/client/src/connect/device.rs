@@ -12,7 +12,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 use super::account::lock;
 use super::proof::Key;
-use super::refusal::{Kind, Refusal};
+use super::refusal::Refusal;
 use super::{Place, World};
 use crate::connection::WayOut;
 use crate::failure::{Failure, Hop, Stop};
@@ -86,7 +86,7 @@ impl DeviceKey {
     /// The key, made the first time it is needed.
     pub(super) async fn key(&self) -> Result<Arc<Key>, Refusal> {
         let key = self.read(made).await;
-        key.map_err(|error| Refusal::new(Kind::Later, unusable(&error)))
+        key.map_err(|error| Refusal::unread(&self.0.store, &error, unusable(&error)))
     }
 
     /// What the account service calls this device by. For tests with a real server.

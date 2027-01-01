@@ -959,7 +959,10 @@ impl Worker {
             let look = Instant::now() + LOOK_EVERY;
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
-                    Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::RetryNow => {
+                        self.hears_press();
+                        return Ok(connection::Event::RetryNow);
+                    }
                     Action::Ways(ways) => if self.change_ways(ways) {
                         return Ok(connection::Event::RetryNow);
                     },
@@ -1410,6 +1413,14 @@ impl Worker {
                 came = self.ways.came() => match came {
                     Came::Looked(looked, there) => {
                         self.looked(looked, there);
+                        Ok(())
+                    }
+                    Came::Tried(saved, came) => {
+                        self.account_tried(saved, *came);
+                        Ok(())
+                    }
+                    Came::TryAgain => {
+                        self.try_account_again();
                         Ok(())
                     }
                     Came::Paired(paired) => {

@@ -151,6 +151,7 @@ impl Worker {
     /// what an attempt does.
     pub(super) fn put_in_order(&mut self, order: Vec<String>) -> bool {
         self.forget_way();
+        self.hears_press();
         if self.ways.told.order != order {
             let mut told = FoundWays::clone(&self.ways.told);
             told.order = order;

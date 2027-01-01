@@ -6431,7 +6431,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   in use, each minute while hidden, and while it waits for the next try. A new one has the better ways looked at at once,
   and once more after 15 s, as the number may be there before Tailscale gets through; what refused stays left out.
   That is a call to the system and sends nothing.
-- A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`).
+- A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`), but for Talia Connect
+  after "Retry now" (below).
 - Unlike upstream the better connection is
   opened **beside** the old one, and takes its place only when nothing is under way that could not be
   asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
@@ -6459,8 +6460,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   and removal, which is not offered for the last way. Without ways of its own the machine is one of the
   account from then on and goes with the sign-in. Upstream makes a new connection after each change; here the
   one that is there stays while its way does. What is put first is then tried beside it, the way over the
-  account too, which is otherwise not looked at while another one works, as nothing can be asked before it
-  is tried.
+  account too.
 - A pairing at the address of a known way renews the token of that way alone. At a new address it takes the
   place of one after a question, which names it (`routes::gives_way`): the one at which "Pair again" was
   pressed, else that over SSH for one over SSH, else the first own one. What the question named is what the
@@ -6543,8 +6543,15 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Upstream's look at the better ways leaves out Talia Connect, which cannot be asked before it is tried (`unchecked`).
   Where it comes first and was away for a moment, upstream begins with the address behind it, remembers that one, and
   stays there over every start until it breaks or the order is changed. Here a look tries Talia Connect too
-  (`Worker::look`), at the pace of the others: every second minute in use, up to half an hour when hidden or refused,
-  at once with "Retry now". Each try asks the account service, so it is made only when no way before it is there.
+  (`Worker::try_account`), at the pace of the others: every second minute in use, up to half an hour when hidden or
+  refused, at once with "Retry now". Each try asks the account service and can take most of a minute. So it is made only
+  after a look that found no other better way, runs beside the later looks and holds nothing back, and there are at least
+  5 s between two (`ACCOUNT_GAP`), however often somebody presses or the network changes.
+  - Once the Keychain refused what opens the account, no look asks it again in that sign-in
+    (`Machine::waits_for_a_press`), until "Retry now" or a new order of the routes.
+  - Where it breaks again within ten minutes of the last break or of being used again, it is set aside for five minutes,
+    and twice as long with each further break, up to half an hour, also when it held for a while each time
+    (`BROKE_AGAIN`): each break costs what was under way. "Retry now" and a new order take that back.
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
