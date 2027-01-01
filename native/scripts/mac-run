@@ -79,8 +79,15 @@ scenes=
 [ -z "$only" ] && scenes=$(HOME=$dir/scenes within 60 "$program" --list-scenes | awk '{print $1}')
 for scene in $scenes; do
   [ "$scene" = live ] && continue
-  HOME=$dir/scenes within 60 "$program" --snap "$out/scenes/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 \
-    > /dev/null 2>> "$out/scenes.log" || error "the scene $scene was not drawn"
+  # GitHub's virtual Mac can lose its graphics for a moment: one of 1913 scenes on January 1. That, and nothing else, is tried once more.
+  for try in 1 2; do
+    HOME=$dir/scenes within 60 "$program" --snap "$out/scenes/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 \
+      > /dev/null 2> "$dir/scene.log" && drawn=1 || drawn=
+    cat "$dir/scene.log" >> "$out/scenes.log"
+    [ -z "$drawn" ] && [ $try = 1 ] && grep -q "the GPU device was lost" "$dir/scene.log" || break
+    note "the scene $scene is drawn again: the Mac lost its graphics"
+  done
+  [ -n "$drawn" ] || error "the scene $scene was not drawn"
 done
 note "$(find "$out/scenes" -name '*.png' | wc -l | tr -d ' ') scenes drawn"
 

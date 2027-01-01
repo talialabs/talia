@@ -109,9 +109,9 @@ fn button(look: &Look, sign: &'static Icon, name: &'static str, input: Input, on
 }
 
 /// The web app's small `secondary` button, with a sign before its words or none.
-fn pill(look: &Look, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
+fn pill(look: &Look, size: Size, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
     let pill = Button::new(words)
-        .size(Size::Xs)
+        .size(size)
         .variant(Variant::Secondary)
         .disabled(!on);
     match sign {
@@ -391,7 +391,7 @@ fn strip(look: &Look, live: Option<&Live>, tab: &Tab) -> Option<El> {
     };
     let change = control.filter(|control| control.operate).map(|control| {
         let on = control.controller != Controller::Another;
-        let button = pill(look, None, words, on).key("browser-control");
+        let button = pill(look, Size::Xs, None, words, on).key("browser-control");
         if on {
             button.on_press(sends(input))
         } else {
@@ -790,14 +790,20 @@ fn empty(look: &Look, main: &Main) -> El {
         let address = server.url.clone();
         let shown = format!("{}:{}", server.host, server.port);
         let process = server.process.clone().unwrap_or_else(|| "Listening".into());
-        let open = pill(look, Some(&icons::ARROW_UP_RIGHT), "Open", true)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.browse_to(address.clone());
-                }
-            })
-            .key(format!("browser-server:{shown}"))
-            .label(format!("Open {shown}"));
+        let open = pill(
+            look,
+            Size::Compact,
+            Some(&icons::ARROW_UP_RIGHT),
+            "Open",
+            true,
+        )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.browse_to(address.clone());
+            }
+        })
+        .key(format!("browser-server:{shown}"))
+        .label(format!("Open {shown}"));
         row()
             .key(format!("browser-card:{shown}"))
             .w_full()
@@ -832,7 +838,7 @@ fn empty(look: &Look, main: &Main) -> El {
             .child(text("Local servers").font(TINY).color(look.muted))
             .children(cards)
     });
-    let url = pill(look, Some(&icons::LINK), "Open URL", true)
+    let url = pill(look, Size::Compact, Some(&icons::LINK), "Open URL", true)
         .on_press(|app: &mut App, tx: &mut Tx| to_address(app, tx, true))
         .key("browser-open-url");
     let sign = el()
@@ -1022,7 +1028,7 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
     let answer = |words: &'static str, variant, accept: bool| {
         Button::new(words)
             .variant(variant)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(move |app: &mut App| answers(app, accept))
             .key(format!("browser-dialog:{words}"))

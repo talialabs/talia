@@ -150,7 +150,7 @@ fn files(look: &Look, form: &Form) -> El {
     let all = small.clone().all(|one| form.selected.contains(&one.path));
     let toggle = Button::new(if all { "None" } else { "All" })
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::toggle_all_copied))
         .key("add-files-all");
@@ -179,6 +179,7 @@ fn files(look: &Look, form: &Form) -> El {
         .child(
             row()
                 .gap(8.0)
+                .items_center()
                 .child(toggle)
                 .child(el().grow(1.0))
                 .child(said(ticked, look.muted)),

@@ -50,7 +50,7 @@ fn press(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -179,7 +179,7 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
         "Choose file"
     })
     .variant(Variant::Default)
-    .size(Size::Xs)
+    .size(Size::Compact)
     .disabled(off)
     .build(look.paint())
     .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -308,7 +308,7 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
         let id = id.clone();
         Button::new(words)
             .variant(Variant::Secondary)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 let Some(folder) = app.downloads.clone() else {

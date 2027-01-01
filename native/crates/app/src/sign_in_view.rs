@@ -51,7 +51,7 @@ pub(crate) fn button(
 ) -> El {
     Button::new(label)
         .variant(variant.into())
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -504,7 +504,7 @@ fn link_actions(look: &Look, main: &Main, link: &str, filled: bool) -> El {
         .child(
             Button::new("Open browser")
                 .variant(variant)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(off)
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &opened))
@@ -513,7 +513,7 @@ fn link_actions(look: &Look, main: &Main, link: &str, filled: bool) -> El {
         .child(
             Button::new("Copy link")
                 .variant(Variant::Secondary)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(off)
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -721,7 +721,7 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>, w
                             .child(
                                 Button::new("Copy code")
                                     .variant(Variant::Secondary)
-                                    .size(Size::Xs)
+                                    .size(Size::Compact)
                                     .disabled(off)
                                     .build(look.paint())
                                     .on_press(move |_: &mut App, tx: &mut Tx| {
@@ -983,13 +983,13 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
         if let Some(docs) = docs {
             let button = Button::new("Open docs")
                 .variant(Variant::Secondary)
-                .size(Size::Xs);
+                .size(Size::Compact);
             trailing.push(open_button("sign-in-docs", button, look, docs));
         } else if account.offers_sign_in() {
             trailing.push(
                 Button::new(account.start_label())
                     .variant(Variant::Default)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .disabled(off || !account.can_start())
                     .build(look.paint())
                     .on_press(|app: &mut App, tx: &mut Tx| {

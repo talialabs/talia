@@ -633,7 +633,7 @@ pub(crate) fn manage(look: &Look, key: String, url: &str) -> El {
     let url = url.to_owned();
     Button::new("Manage usage")
         .variant(Variant::GhostMuted)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .trailing(&icons::EXTERNAL)
         .icon_size(12.0)
         .build(look.paint())

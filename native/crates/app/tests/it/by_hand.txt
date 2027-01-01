@@ -14,7 +14,6 @@ add_project.rs
   corner 3
   colour 1
   dialog 1
-  between 1 to become Compact: in a form
 agent_sign.rs
   corner 3
 annotation_card.rs
@@ -60,9 +59,8 @@ browser_extras.rs
   corner 1
   colour 1
   dialog 2 the web page asks, and they stand in its pane
-  between 3 to become Compact: in dialogs and on a card over the page
 browser_extras_more.rs
-  between 3 in the bar over the page; two to become Compact: in place of a page
+  between 1 in the bar over the page
 browser_float_view.rs
   corner 2
 browser_here_view.rs
@@ -73,7 +71,6 @@ browser_import_view.rs
 browser_mark_view.rs
   corner 4
   choice 1
-  between 2 to become Compact: in the box for a mark
 browser_record_paint.rs
   colour 1
 browser_settings_view.rs
@@ -84,7 +81,7 @@ browser_view.rs
   corner 7
   colour 1
   dialog 1 the web page asks, and it stands in its pane
-  between 3 in the bar over the page; "Open URL", "Open" and the answers of a dialog are to become Compact
+  between 2 in the bars over the page
 callouts.rs
   colour 2
 choose.rs
@@ -120,12 +117,10 @@ devices_fold_view.rs
   choice 1
 devices_tools_view.rs
   corner 1
-  between 1 to become Compact: beside fields
-  row 3
+  row 2
 devices_view.rs
   corner 14
-  between 1 to become Compact: in the steps and on the cards of devices
-  row 5
+  row 4
 dictation_view.rs
   corner 9
 diff_base.rs
@@ -161,7 +156,6 @@ everything_view.rs
   corner 3
   colour 1
   dialog 1
-  between 1 to become Compact: in a dialog
 failed.rs
   corner 3
 fault_reports_view.rs
@@ -197,7 +191,6 @@ forks_view/subagents.rs
   corner 4
 git_actions.rs
   corner 5
-  between 3 to become Compact: in dialogs
 git_actions/pull.rs
   corner 2
 git_actions/repositories.rs
@@ -209,19 +202,16 @@ glance_view.rs
   colour 8
 group_icon_view.rs
   corner 2
-  between 1 to become Compact: in a dialog
 guest_share_view.rs
   corner 2
   colour 1
   dialog 1
-  between 5 two in a strip over the message field; three to become Compact: in a dialog
+  between 1 in the line over the thread
 handoff_card.rs
   corner 2
-  between 1 to become Compact: on a card
 handoff_link_view.rs
-  between 1 to become Compact: on a card
 handoff_view.rs
-  between 3 two in a strip over the message field; one to become Compact: in a dialog
+  between 2 in a strip over the message field
 html_view.rs
   corner 2
   colour 2
@@ -232,7 +222,6 @@ issues_view.rs
   corner 21
   choice 1
 labs_view.rs
-  between 1 to become Compact: in the settings
 layout_editor_view.rs
   corner 14
   choice 1
@@ -242,7 +231,6 @@ limits_panel_view.rs
   corner 2
 link_card.rs
   corner 1
-  between 3 to become Compact: on a card and in a dialog
 link_several_view.rs
   corner 1
 linked_view.rs
@@ -268,7 +256,6 @@ machines_map_view.rs
   words 1
   choice 3
 mcp_apps_view.rs
-  between 3 to become Compact: in a dialog
 mcp_frame_view.rs
   corner 4
   dialog 1 the app fills the window
@@ -300,7 +287,6 @@ new_thread.rs
   corner 3
 notices_view.rs
   corner 3
-  between 1 to become Compact: on a notice
 own_page_view.rs
   corner 1
 pages_view.rs
@@ -309,7 +295,6 @@ pages_view/panel.rs
   corner 1
 pairing.rs
   corner 1
-  between 10 to become Compact: in a form
 palette_view.rs
   corner 4
   dialog 1 a search field and its list, with no heading and no buttons
@@ -355,7 +340,6 @@ providers_view.rs
   corner 4
   row 7 a dialog
 publish_view.rs
-  between 1 to become Compact: in a dialog
 pull_artifacts_view.rs
   corner 2
 pull_checks_view.rs
@@ -418,13 +402,11 @@ recording_view.rs
   corner 4
 release_view.rs
   corner 1
-  between 5 to become Compact: on a notice and in the settings
 reply_view.rs
   corner 1
 report_box_view.rs
   corner 6
 restore_view.rs
-  between 1 to become Compact: beside the heading of a page of the settings
 routes_view.rs
   small 3
   row 3 in a line of small text
@@ -443,7 +425,6 @@ schedule_form_view.rs
   row 1 a dialog
 scheduled_view.rs
 second_machine_view.rs
-  between 1 to become Compact: in a form
 secret_card.rs
   corner 1
 secret_source_view.rs
@@ -471,16 +452,14 @@ sidebar.rs
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
-  between 8 two in a strip over the message field; the others are to become Compact: in a form and a dialog
-  row 19
+  between 2 in a strip over the message field
+  row 13
 snapshot_linux_view.rs
-  between 1 to become Compact: in a dialog
-  row 5 "Save" of a form, what folds "Advanced", and a dialog
+  row 4 "Save" of a form, what folds "Advanced", and a dialog
 snapshot_settings_view.rs
   row 3 a dialog
 snooze_dialog.rs
   corner 2
-  between 1 to become Compact: in a dialog
 spread_view.rs
   corner 1
 ssh_many_view.rs
@@ -542,11 +521,9 @@ thread_pulls_view.rs
   corner 5
 tidy_view.rs
   corner 2
-  between 1 to become Compact: under the words of an empty list
 tools_view.rs
   corner 2
-  between 2 to become Compact: in a dialog
-  row 5 dialogs
+  row 3 dialogs
 tools_view/approvals.rs
   corner 1
 tools_view/attention.rs
@@ -573,10 +550,8 @@ usage_limits_view.rs
   corner 2
   words 1
   colour 1
-  between 1 to become Compact: on a card
 usage_many_view.rs
 usage_rest_view.rs
-  between 2 to become Compact: in a form
 usage_segment_view.rs
   between 1 in a line of small text
 usage_sources_view.rs
@@ -603,8 +578,6 @@ warnings_view.rs
 ways_view.rs
   corner 2
 webhook_view.rs
-  between 1 to become Compact: in the settings
-  row 1 a dialog
 window_frame_view.rs
 workflows_view.rs
   corner 5

@@ -47,7 +47,7 @@ fn sign_in(look: &Look, app: &App) -> Option<El> {
     };
     let button = Button::new(if under { "Signing in…" } else { "Sign in" })
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .busy(under)
         .build(look.paint())
         .label("Sign in to Talia Connect")
