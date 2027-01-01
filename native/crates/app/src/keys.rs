@@ -179,7 +179,10 @@ fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
 /// other than a message's, whose words are kept. Menus, searches and the window of the updates hold
 /// nothing.
 pub(crate) fn in_use(shown: &[ElementInfo]) -> Option<Stands> {
-    let updates = |one: &ElementInfo| one.path.split('/').any(|part| part == updates::WINDOW);
+    let updates = |one: &ElementInfo| {
+        let mut path = one.path.split('/');
+        path.any(|part| matches!(part, updates::WINDOW | updates::LIST))
+    };
     let there = || { shown.iter() }.filter(|one| !one.exiting && !updates(one));
     let held = there().find(|one| one.focused);
     if there().any(|one| {

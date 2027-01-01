@@ -96,6 +96,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
     (
+        "everything_view.rs",
+        4,
+        "the foot of the list of threads is there once, and its list lies over the window",
+    ),
+    (
         "usage_segment_view.rs",
         3,
         "the usage page lies over the window, and one login's pop-up is open at a time",
@@ -272,6 +277,11 @@ const HUNG: &[(&str, usize, &str)] = &[
     ("release_view.rs", 1, "the list of threads is there once"),
     (
         "pressure_view.rs",
+        2,
+        "the foot of the list of threads is there once",
+    ),
+    (
+        "everything_view.rs",
         2,
         "the foot of the list of threads is there once",
     ),

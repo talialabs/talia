@@ -22,7 +22,7 @@ pub(crate) fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let asked = app.ssh.asked().is_some()
         || app.quit_question().is_some()
         || app.parting().is_some()
-        || (app.updater.asking() && app.updater.update().is_some());
+        || (app.shows_the_question() && app.updater.update().is_some());
     let leaves = offered && !asked && event.key == Key::Escape && event.mods == Mods::NONE;
     let leaves = leaves && !tx.key_repeat() && app.can_go_back();
     if leaves {

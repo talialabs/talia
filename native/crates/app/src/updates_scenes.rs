@@ -42,6 +42,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         window(app, false);
         // The machine that is shown goes through it: a run looks at what its machines do.
         app.update_everything();
+        app.everything.listed = true;
     }),
     ("updates-window-failed", |app| {
         window(app, false);
@@ -49,6 +50,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         let why = "Codex: Active turns or a running server are using this provider. Finish or stop them, then try updating again.\nLighthouse";
         let failed = Part::Failed(why.to_owned());
         app.everything.show(run(&failed, &Part::Done));
+        app.everything.listed = true;
     }),
     ("updates-machines", |app| machines(app, false, OLD)),
     ("updates-machines-dark", |app| machines(app, true, OLD)),
@@ -65,6 +67,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(kept) = kept {
             app.go_on_with_run(kept);
         }
+        app.everything.listed = true;
     }),
     ("updates-machines-done", |app| {
         // This app is new already.
@@ -82,27 +85,90 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
             stream(main, update::UPDATE_SERVER_PROGRESS, news);
         }
     }),
-    // Every server is done, and this app is about to restart, as the window and the message say.
+    // Every server is done, and this app is about to restart, as the foot of the sidebar says.
     ("updates-machines-later", all_back),
-    ("updates-machines-later-window", |app| {
+    ("updates-machines-later-list", |app| {
         all_back(app);
-        app.everything.open = true;
+        app.everything.listed = true;
     }),
     ("updates-restart", |app| restarts(app, false, true)),
     ("updates-restart-dark", |app| restarts(app, true, true)),
+    ("updates-restart-foot", |app| restarts(app, false, false)),
+    ("updates-restart-foot-dark", |app| {
+        restarts(app, true, false)
+    }),
+    ("updates-restart-narrow", |app| {
+        restarts(app, false, false);
+        sidebar(app, NARROW);
+    }),
+    ("updates-restart-narrow-dark", |app| {
+        restarts(app, true, false);
+        sidebar(app, NARROW);
+    }),
+    ("updates-restart-wide", |app| {
+        restarts(app, false, false);
+        sidebar(app, WIDE);
+    }),
+    ("updates-restart-wide-dark", |app| {
+        restarts(app, true, false);
+        sidebar(app, WIDE);
+    }),
+    // Without the sidebar a message says it.
     ("updates-restart-message", |app| {
         restarts(app, false, false);
+        sidebar(app, 0.0);
     }),
     ("updates-restart-agents", |app| {
         restarts(app, false, true);
         two_work(app);
     }),
-    ("updates-restart-agents-message", |app| {
+    ("updates-restart-agents-foot", |app| {
         restarts(app, false, false);
         two_work(app);
     }),
+    ("updates-restart-agents-wide", |app| {
+        restarts(app, false, false);
+        two_work(app);
+        sidebar(app, WIDE);
+    }),
+    ("updates-restart-agents-message", |app| {
+        restarts(app, false, false);
+        two_work(app);
+        sidebar(app, 0.0);
+    }),
+    ("updates-restarting", |app| {
+        restarts(app, false, false);
+        app.show_restarting();
+    }),
+    ("updates-restarting-wide", |app| {
+        restarts(app, false, false);
+        app.show_restarting();
+        sidebar(app, WIDE);
+    }),
+    ("updates-downloading", |app| downloads(app, WIDE)),
+    ("updates-downloading-narrow", |app| downloads(app, NARROW)),
+    ("updates-slow", |app| slow(app, false)),
+    ("updates-slow-dark", |app| slow(app, true)),
+    ("updates-slow-narrow", |app| {
+        slow(app, false);
+        app.everything.listed = false;
+        sidebar(app, NARROW);
+    }),
+    ("updates-failed", |app| failed(app, false)),
+    ("updates-failed-dark", |app| failed(app, true)),
+    ("updates-failed-narrow", |app| {
+        failed(app, false);
+        app.everything.listed = false;
+        sidebar(app, NARROW);
+    }),
+    ("updates-waits", |app| {
+        machines(app, false, OLD);
+        work(app, 2);
+        app.update_everything_when_done();
+        app.everything.listed = true;
+    }),
     ("updates-restart-written", |app| {
-        restarts(app, false, true);
+        restarts(app, false, false);
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::Scheduled);
             main.new_task();
@@ -152,6 +218,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         for id in ["lighthouse", "harbour", "attic"] {
             back(app, id);
         }
+        app.everything.listed = true;
     }),
     ("updates-machines-offline", |app| {
         offered_talia(app, false, (NEW, NEW), &[]);
@@ -528,6 +595,7 @@ fn over_ssh(app: &mut App) {
 fn over_ssh_run(app: &mut App) {
     over_ssh(app);
     app.update_everything();
+    app.everything.listed = true;
     accepts(app, "lighthouse");
     if let Some(main) = app.server_mut("harbour")
         && let Some(number) = main.updates.run().map(|run| run.number())
@@ -538,8 +606,13 @@ fn over_ssh_run(app: &mut App) {
 
 /// "Update" was pressed: one still downloads, one installs, and one restarts.
 fn machines_run(app: &mut App, this: &str) {
-    machines(app, false, this);
+    machines_run_in(app, false, this);
+}
+
+fn machines_run_in(app: &mut App, dark: bool, this: &str) {
+    machines(app, dark, this);
     app.update_everything();
+    app.everything.listed = true;
     for (id, stages) in [
         ("lighthouse", &["downloading"][..]),
         ("harbour", &["downloading", "installing"]),
@@ -593,18 +666,66 @@ fn all_back(app: &mut App) {
     for id in ["lighthouse", "harbour", "attic"] {
         back(app, id);
     }
+    app.everything.listed = false;
     app.everything_tick(app.time());
 }
 
-/// Only this app was behind, and it is about to restart. `open`: in the window, else in the message.
+/// How wide the sidebar can be: the least, and one with room for every word.
+const NARROW: f32 = 208.0;
+const WIDE: f32 = 320.0;
+
+/// The sidebar is so wide. Without a width it is hidden.
+fn sidebar(app: &mut App, wide: f32) {
+    if let Some(main) = app.main_mut() {
+        main.resize_list(wide, crate::SIZE.0);
+    }
+}
+
+/// Only this app is behind, and its new version is fetched.
+fn downloads(app: &mut App, wide: f32) {
+    offered_talia(app, false, (OLD, NEW), &[]);
+    let mut update = Update::new(OLD, true, true);
+    update.found(NEW);
+    update.received(40.0);
+    app.updater.show(update, None);
+    app.everything.show(Run {
+        app: Some(OwnStep {
+            to: NEW.to_owned(),
+            stands: Own::Waits,
+        }),
+        ..Run::default()
+    });
+    sidebar(app, wide);
+}
+
+/// One machine is at it for a long time.
+fn slow(app: &mut App, dark: bool) {
+    machines_run_in(app, dark, OLD);
+    let mut run = app.everything.run().cloned().unwrap_or_default();
+    for (step, minutes) in run.steps.iter_mut().zip([1, 4, 2]) {
+        step.started -= minutes * 60_000;
+    }
+    app.everything.show(run);
+    sidebar(app, WIDE);
+}
+
+/// One failed, and all others are done.
+fn failed(app: &mut App, dark: bool) {
+    machines_end_in(app, dark);
+    back(app, "attic");
+    app.everything_tick(app.time());
+    sidebar(app, WIDE);
+}
+
+/// Only this app was behind, and it is about to restart. `open`: the list over the foot is.
 fn restarts(app: &mut App, dark: bool, open: bool) {
     offered_talia(app, dark, (OLD, NEW), &[]);
     app.show_as_own();
     work(app, 0);
     app.updater
         .show_ready(release_scenes::installed(OLD), release_scenes::ready(NEW));
-    app.everything.open = open;
     app.update_everything();
+    app.everything.listed = open;
 }
 
 /// Two agents began since.
@@ -630,7 +751,11 @@ fn work(app: &mut App, many: usize) {
 
 /// One is done, one is not, and one still restarts: the person says when this app does.
 fn machines_end(app: &mut App) {
-    machines_run(app, OLD);
+    machines_end_in(app, false);
+}
+
+fn machines_end_in(app: &mut App, dark: bool) {
+    machines_run_in(app, dark, OLD);
     back(app, "lighthouse");
     let why = "talia 0.1.0-rehearsal.40 was not installed: there are 212 MB free, and 640 MB are \
                needed. Nothing was changed.";
@@ -646,7 +771,6 @@ fn machines_end(app: &mut App) {
         );
     }
     app.everything_tick(app.time());
-    app.everything.open = true;
 }
 
 /// What this stream says next.
@@ -722,6 +846,16 @@ fn run(programs: &Part, itself: &Part) -> Run {
             stands: Own::Asks,
         }),
         ..Run::default()
+    }
+}
+
+/// A run in which a machine failed that is not there any more, without this app.
+#[must_use]
+pub fn failed_machine() -> Run {
+    let failed = Part::Failed("There is no room.".to_owned());
+    Run {
+        app: None,
+        ..run(&Part::No, &failed)
     }
 }
 

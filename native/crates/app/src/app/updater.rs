@@ -679,6 +679,7 @@ impl App {
             return;
         }
         if state.asking && !std::mem::replace(&mut state.preparing, true) {
+            self.note_what_ends();
             self.write_down_first();
         }
     }
@@ -823,6 +824,8 @@ impl App {
         match prepared {
             // Between the press and now an agent has begun to work.
             Ok(_) if self.stops_agents_unasked() => {}
+            // Or something was written, or other machines are being updated.
+            Ok(_) if self.waits_for_what_began() => {}
             // Or it can no longer be installed; the notice says why.
             Ok(_) if { self.updater.update.as_ref() }.is_some_and(|one| one.refused.is_some()) => {}
             Ok(watcher) => {

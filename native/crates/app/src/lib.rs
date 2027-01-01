@@ -1365,8 +1365,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         // Wider than the list it belongs to, which stays in use beside these two.
         .children(
-            pressure_view::overlays(app, main, dark)
-                .into_iter()
+            { pressure_view::overlays(app, main, dark).into_iter() }
+                .chain(everything_view::list(app, dark))
                 .filter(|_| !settings_page::covers_threads(main, width)),
         )
         .children(report_box_view::overlay(app, dark, cx.window_size()))

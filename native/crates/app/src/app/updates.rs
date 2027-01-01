@@ -25,7 +25,7 @@ use super::{App, Main, Notice};
 
 const WAKE: WakeKey = WakeKey::new(92);
 /// How long a server may take to come back (the launcher's trial and a roll back).
-const RESUME: Millis = 32 * 60 * 1000;
+pub(super) const RESUME: Millis = 32 * 60 * 1000;
 /// While a server restarts, the connection is tried again this often.
 const NUDGE: Millis = 1000;
 /// How long the pill of a success stays.
@@ -526,6 +526,11 @@ impl Main {
         if let Some(run) = { self.updates.run.as_mut() }.filter(|run| run.failed.is_none()) {
             run.quiet = true;
         }
+    }
+
+    /// The foot of the sidebar says how its update goes, with those of the other machines.
+    pub(crate) fn updates_in_a_run(&self) -> bool {
+        self.updates.run.as_ref().is_some_and(|run| run.quiet)
     }
 
     /// The number of the update that takes the place of an earlier one.

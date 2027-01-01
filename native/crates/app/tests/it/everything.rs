@@ -1,4 +1,5 @@
-//! The arrow at the foot of the sidebar and its window, against a made-up server.
+//! The arrow at the foot of the sidebar, its window, and what stands in its place while the
+//! update goes on, against a made-up server.
 
 use std::cell::Cell;
 
@@ -81,8 +82,11 @@ fn a_machine_gets_its_programs_first_and_then_its_server() {
         label(&runtime, "release").as_deref(),
         Some("0 of 1 updated")
     );
-    // A second press on "Update" is not a second run: the window has none any more.
-    assert!(!has(&runtime, "updates-go"));
+    // The window has done its part, and the foot of the sidebar opens a list of what goes on.
+    assert!(!has(&runtime, "updates-card") && !has(&runtime, "updates-go"));
+    press(&mut runtime, "release");
+    assert!(has(&runtime, "updates-list") && !has(&runtime, "updates-card"));
+    assert!(says(&runtime, "updating providers <1m"));
 
     program_ends(
         &mut runtime,
@@ -106,11 +110,13 @@ fn a_machine_gets_its_programs_first_and_then_its_server() {
     assert!(main_of(&runtime).updates.run().is_none());
     assert_eq!(
         label(&runtime, "release").as_deref(),
-        Some("Everything is updated")
+        Some("1 of 1 updated")
     );
-    assert!(says(&runtime, "1 of 1 updated"));
-    press(&mut runtime, "updates-close");
+    // Once it was seen, nothing of it is left. This made-up server goes on saying that it is old, so
+    // the arrow is back.
+    press(&mut runtime, "release");
     assert!(runtime.state.everything.run().is_none());
+    assert!(!has(&runtime, "updates-list") && !has(&runtime, "update-capsule"));
 }
 
 #[test]
@@ -120,7 +126,6 @@ fn a_run_goes_on_while_a_server_is_added() {
     settle(&mut runtime);
     press(&mut runtime, "release");
     press(&mut runtime, "updates-go");
-    press(&mut runtime, "updates-close");
     runtime.update(|app, _| app.add_machine());
     settle(&mut runtime);
     assert!(runtime.state.main().is_none());
@@ -152,10 +157,13 @@ fn begun_while_quiet(button: &str) {
     let done = json!({"status": "succeeded", "message": null});
     program_ends(&mut runtime, &done);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_none());
-    assert!(says(&runtime, "Waits for its agents…"));
+    assert!(says(&runtime, "Waits for its agents"));
+    // Its time is that of its own update, and not of what it waited for.
+    PASSED.set(3_600_000);
     runtime.update(|app, _| set_to_work(app, false));
     settle(&mut runtime);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+    assert!(says(&runtime, "downloading <1m"));
 }
 
 #[test]
@@ -172,10 +180,11 @@ fn away_while_its_agents_work(back: Option<i64>, installs: bool) -> Runtime<App>
     runtime.update(|app, _| set_to_work(app, false));
     press(&mut runtime, "release");
     press(&mut runtime, "updates-go");
+    press(&mut runtime, "release");
     runtime.update(|app, _| set_to_work(app, true));
     let done = json!({"status": "succeeded", "message": null});
     program_ends(&mut runtime, &done);
-    assert!(says(&runtime, "Waits for its agents…"));
+    assert!(says(&runtime, "Waits for its agents"));
 
     let connected = main_of(&runtime).view.connection.clone();
     if installs {
@@ -192,7 +201,7 @@ fn away_while_its_agents_work(back: Option<i64>, installs: bool) -> Runtime<App>
         };
     });
     settle(&mut runtime);
-    assert!(says(&runtime, "Waits for its connection…"));
+    assert!(says(&runtime, "Waits for its connection"));
     // The window wakes by itself then, and not once more for a machine that is through.
     let mut run = runtime.state.everything.run().expect("a run").clone();
     assert_eq!(run.waits_until(), Some(scenes::NOW + 60_000));
@@ -210,7 +219,7 @@ fn away_while_its_agents_work(back: Option<i64>, installs: bool) -> Runtime<App>
 #[test]
 fn a_connection_that_is_gone_for_a_moment_ends_no_wait_for_agents() {
     let mut runtime = away_while_its_agents_work(Some(50_000), false);
-    assert!(says(&runtime, "Waits for its agents…"));
+    assert!(says(&runtime, "Waits for its agents"));
     runtime.update(|app, _| set_to_work(app, false));
     settle(&mut runtime);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
@@ -228,13 +237,12 @@ fn a_machine_that_does_not_come_back_is_not_waited_for_without_end() {
 }
 
 #[test]
-fn the_window_of_a_run_says_what_it_does() {
+fn the_foot_of_a_run_says_what_it_does() {
     let runtime = scene("updates-window-running");
     assert_eq!(
-        label(&runtime, "updates-card").as_deref(),
-        Some("Updating…")
+        label(&runtime, "release").as_deref(),
+        Some("0 of 1 updated")
     );
-    assert!(says(&runtime, "0 of 1 updated"));
 }
 
 #[test]
@@ -253,10 +261,13 @@ fn what_failed_says_why_and_can_be_tried_again_or_put_away() {
     };
     let news = News::Ended(Some(refusal));
     hear(&mut runtime, Event::Streamed { number, news });
+    let foot = label(&runtime, "release").expect("the foot");
+    assert!(foot.ends_with(" failed"), "{foot}");
     assert_eq!(
-        label(&runtime, "updates-card").as_deref(),
-        Some("Not everything was updated")
+        label(&runtime, "update-capsule:Retry").as_deref(),
+        Some("Retry")
     );
+    press(&mut runtime, "release");
     assert!(says(&runtime, "The download did not finish."));
     press(&mut runtime, "updates-go");
     let run = runtime.state.everything.run().expect("again");
@@ -267,7 +278,7 @@ fn what_failed_says_why_and_can_be_tried_again_or_put_away() {
 
     let mut runtime = scene("updates-window-failed");
     press(&mut runtime, "updates-dismiss");
-    assert!(!has(&runtime, "updates-card"));
+    assert!(!has(&runtime, "updates-list"));
     assert_eq!(
         label(&runtime, "release").as_deref(),
         Some("Update 1 machine")
@@ -352,9 +363,9 @@ fn one_press_brings_this_app_and_every_server_to_the_same_release() {
 #[test]
 fn this_app_waits_until_every_server_has_its_update_and_not_for_its_end() {
     let runtime = scene("updates-machines-running");
-    assert!(says(&runtime, "Downloading its server…"));
-    assert!(says(&runtime, "Installing its server…"));
-    assert!(says(&runtime, "Its server restarts…"));
+    assert!(says(&runtime, "restarts after the servers"));
+    assert!(says(&runtime, "downloading <1m"));
+    assert!(says(&runtime, "restarting <1m"));
     let run = runtime.state.everything.run().expect("a run");
     let app = run.app.as_ref().expect("this app");
     assert_eq!((app.to.as_str(), &app.stands), (NEW, &Own::Waits));
@@ -369,12 +380,23 @@ fn this_app_waits_until_every_server_has_its_update_and_not_for_its_end() {
     assert_eq!(stand[2], ("Attic".to_owned(), Part::Runs));
     assert!(!runtime.state.updater.versions.waits());
     assert_eq!(own(&runtime), Some(Own::Asks));
-    assert!(says(&runtime, "is ready. Restart to update."));
+    assert_eq!(
+        label(&runtime, "updates-restart").as_deref(),
+        Some("Restart to update")
+    );
     // "Later" puts off this app and nothing else.
-    press(&mut runtime, "updates-later");
+    runtime.update(|app, _| app.restart_later());
+    settle(&mut runtime);
     assert!(!runtime.state.updater.versions.waits());
     assert_eq!(own(&runtime), None);
     assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
+    // The list goes on offering it, while the arrow is not there.
+    press(&mut runtime, "release");
+    assert_eq!(
+        label(&runtime, "updates-restart").as_deref(),
+        Some("Restart to update")
+    );
+    press(&mut runtime, "release");
     // One message says at the end how all of it went, and no machine has one of its own.
     assert!(main_of(&runtime).notices_said().is_empty());
     aside_is_back(&mut runtime, "attic");
@@ -445,6 +467,7 @@ fn an_update_that_a_server_is_at_already_is_followed() {
     };
     let news = News::Ended(Some(refusal));
     aside_says(&mut runtime, "attic", UPDATE_SERVER_PROGRESS, news);
+    press(&mut runtime, "release");
     assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
     assert!(says(&runtime, "It is updating already…"));
     aside_is(&mut runtime, "attic", "Attic", NEW);
@@ -471,11 +494,10 @@ fn a_run_in_which_this_app_failed_says_so() {
     let all = steps(&runtime);
     assert!(all.iter().all(|(_, part)| *part == Part::Done), "{all:?}");
     assert_eq!(
-        label(&runtime, "updates-card").as_deref(),
-        Some("Not everything was updated")
+        label(&runtime, "release").as_deref(),
+        Some("This app failed")
     );
     assert!(says(&runtime, "The connection to GitHub was lost."));
-    assert!(says(&runtime, "3 of 4 updated"));
     assert!(has(&runtime, "updates-go"));
 }
 
@@ -560,7 +582,7 @@ fn the_app_that_was_closed_too_early_does_not_say_that_everything_is_updated() {
         let said: Vec<_> = { said.iter() }
             .map(|(_, title, text)| (title.as_str(), text.as_deref().unwrap_or_default()))
             .collect();
-        let words = "This app is not updated yet: press the arrow in the sidebar.";
+        let words = "This app is not updated yet: see the foot of the sidebar.";
         assert_eq!(said, [("Everything else is updated", words)], "{name}");
     }
 }
@@ -586,8 +608,8 @@ fn the_app_that_starts_says_what_failed_and_follows_what_goes_on() {
     aside_is_back(&mut runtime, "attic");
     assert_eq!(steps(&runtime)[2].1, Part::Done);
     assert_eq!(
-        label(&runtime, "updates-card").as_deref(),
-        Some("Not everything was updated")
+        label(&runtime, "release").as_deref(),
+        Some("Harbour failed")
     );
     assert_eq!(sign(&runtime), Some(Sign::Failed));
 }
@@ -651,13 +673,9 @@ fn the_arrow_tells_an_update_of_talia_from_one_of_the_programs() {
         &mut runtime,
         &json!({"status": "succeeded", "message": null}),
     );
-    // The server is still to be updated by hand.
-    assert_eq!(
-        label(&runtime, "release").as_deref(),
-        Some("Everything else is updated")
-    );
+    // This made-up server goes on saying that Claude is old. The run is over all the same.
+    assert!(!has(&runtime, "update-capsule"));
     assert_eq!(sign(&runtime), Some(Sign::Programs));
-    press(&mut runtime, "updates-close");
 
     // A newer version of this app that is fetched by hand.
     runtime.update(|app, _| {
@@ -686,7 +704,7 @@ fn a_server_that_this_app_started_over_ssh_goes_with_the_others() {
     assert!(asked_of(&mut runtime, "harbour").is_none());
 
     let runtime = scene("updates-ssh-failed");
-    assert!(says(&runtime, "1 of 2 updated"));
+    assert!(says(&runtime, "Harbour failed"));
     assert!(says(&runtime, "The version before runs again."));
     assert!(has(&runtime, "updates-go"));
     let runtime = scene("updates-ssh-done");

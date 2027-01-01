@@ -33,6 +33,8 @@ pub struct Look {
     pub raised_shadow: Shadow,
     /// The open thread's card in the sidebar.
     pub card: Color,
+    /// What is pressed at the sidebar's foot while an update goes on.
+    pub(crate) control: Color,
     /// A message of the user.
     pub bubble: Color,
     /// Output of a command.
@@ -699,6 +701,7 @@ impl Look {
             raised: of("surfaceRaised", "#fcfcfc", "#1e1e1e"),
             strip: of("surface", "#fafafa", "#191919"),
             card: of("sidebarRowActive", "#f8f8f8", "#161616"),
+            control: of("sidebarControlSurface", "#f1f1f1", "#0e0e0e"),
             bubble: of("messageSurface", "#fdfdfd", "#252525"),
             raised_shadow: Shadow {
                 y: 1.0,

@@ -33,7 +33,7 @@ pub fn about(app: &App, update: &Update) -> (Option<String>, Option<&'static str
 /// Asked before the app restarts into the new version. Nothing else installs one.
 pub fn question(app: &App, dark: bool) -> Option<El> {
     let state = &app.updater;
-    let update = state.update().filter(|_| state.asking())?;
+    let update = state.update().filter(|_| app.shows_the_question())?;
     let look = &app.look(dark);
     let (here, elsewhere) = app.threads_running();
     let (title, said) = update.question(here, elsewhere);

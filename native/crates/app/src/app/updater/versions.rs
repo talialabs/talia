@@ -109,6 +109,8 @@ pub struct Versions {
     /// The restart under way was not asked about: no agent worked. Whether the person had chosen to
     /// wait for that.
     pub(super) unasked: Option<bool>,
+    /// What that restart ends, as it was when it began.
+    ends: Vec<String>,
     /// The app restarts by itself, as soon as it may.
     waits: Option<Wait>,
     /// The person agreed that these are interrupted.
@@ -218,6 +220,34 @@ impl App {
             self.updater.asking = true;
         }
         true
+    }
+
+    /// What a restart loses of what is written, and whether it leaves other machines alone.
+    fn restart_ends(&self) -> Vec<String> {
+        let screens = self.screens_to_ask().into_iter();
+        let written = screens.flat_map(|(server, screen)| {
+            let lost = screen.only_on_screen().into_iter();
+            lost.map(move |what| format!("{server}: {what}"))
+        });
+        let others = self.is_updating_others().then(|| "the updates".to_owned());
+        written.chain(others).collect()
+    }
+
+    /// Notes it when the restart begins.
+    pub(super) fn note_what_ends(&mut self) {
+        self.updater.versions.ends = self.restart_ends();
+    }
+
+    /// The window can be used until the quit where nobody was asked. What was begun there since is
+    /// waited for.
+    pub(super) fn waits_for_what_began(&mut self) -> bool {
+        let versions = &self.updater.versions;
+        let began = |what: &String| !versions.ends.contains(what);
+        let waits = versions.unasked.is_some() && self.restart_ends().iter().any(began);
+        if waits {
+            self.begin_the_wait();
+        }
+        waits
     }
 
     /// The same after a quit that waited for files or for an answer. True when the app stays.
@@ -332,11 +362,9 @@ impl App {
         if self.is_dictated_to() {
             return Some(Stands::Dictates);
         }
-        // The page that adds a server shows neither the window nor the message. The welcome does not
-        // show the window, and the message is said only while that is closed.
-        let hidden =
-            |main: &Main| main.first_run.welcome.is_some() && main.settings_page().is_none();
-        if self.main().is_none_or(hidden) {
+        // The page that adds a server has neither a sidebar nor messages, so nothing would be said.
+        // The first page is for setting the app up.
+        if self.main().is_none_or(Main::welcome_shown) {
             return Some(Stands::Open);
         }
         let screens = self.screens_to_ask().into_iter();
@@ -407,10 +435,27 @@ impl App {
     /// for again.
     fn restart_agreed(&mut self) {
         self.updater.versions.ends_the_wait();
+        self.everything.listed = false;
         self.everything.open = false;
         self.updater.asking = self.updater.ready.is_some();
         self.updater.versions.unasked = Some(true);
         self.restart();
+    }
+
+    /// The question before the restart is shown. Not where nobody was asked and the foot of the
+    /// sidebar says that it has begun.
+    pub(crate) fn shows_the_question(&self) -> bool {
+        let state = &self.updater;
+        let unasked = state.preparing && state.versions.unasked.is_some();
+        state.asking && !(unasked && self.shows_the_foot())
+    }
+
+    /// A scene in which the restart has begun.
+    pub(crate) fn show_restarting(&mut self) {
+        self.updater.versions.ends_the_wait();
+        self.updater.versions.unasked = Some(true);
+        self.updater.asking = true;
+        self.updater.preparing = true;
     }
 
     /// "Restart now": the question where it would stop an agent that the person did not agree to.
@@ -421,7 +466,7 @@ impl App {
         if self.stops_only_agreed() {
             self.restart_agreed();
         } else {
-            self.everything.open = false;
+            self.everything.listed = false;
             self.begin_restart();
         }
     }

@@ -338,7 +338,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     app,
                     main,
                     look,
-                    release_view::sign(app, main, look),
+                    release_view::sign(app, main, look, wide),
                 )),
         )
         .on_drop_files(tidy_view::dropped)
