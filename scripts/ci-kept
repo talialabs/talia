@@ -27,7 +27,15 @@ case $1 in
     run=${found%% *}
     [ -n "$run" ] || { echo "$2: nothing that this run may take"; exit 1; }
     mkdir -p "$3"
-    gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$2" -D "$3" || exit 1
+    # One that hangs would take all the time the job has (Jan 1, 2027: 30 minutes). The largest takes under two minutes.
+    for try in 1 2; do
+      new=$(mktemp -d "$3/.get-XXXXXX")
+      if timeout -k 10 240 gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$2" -D "$new"; then break; fi
+      rm -rf "$new"
+      echo "$2: download $try did not end well"
+      [ "$try" = 1 ] || exit 1
+    done
+    cp -rlf "$new/." "$3/" && rm -rf "$new"
     echo "$2 is from run $run" ;;
   *) exit 2 ;;
 esac
