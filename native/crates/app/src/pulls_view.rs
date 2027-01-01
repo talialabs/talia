@@ -880,7 +880,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
             .h(16.0)
             .gap(8.0)
             .items_center()
-            .children(said.state)
+            .children(said.state.map(El::shrink))
             .child(col().grow(1.0))
             .child(said.time);
         drawn.child(second).child(third)
@@ -893,8 +893,9 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
 /// the list. `rail`: it is a layer of an unfolded stack.
 fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
     let entry = one.clone();
-    let line = line(look, main, one, now, rail, across)
-        .children(crate::pull_review_view::quick(look, main, one, across))
+    let quick = crate::pull_review_view::quick(look, main, one, across);
+    let line = line(look, main, one, now, rail, across, quick.is_some())
+        .children(quick)
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             act(app, |main| main.open_pull_row_menu(&entry, at));
         });
@@ -905,16 +906,23 @@ fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, acro
     }
 }
 
-fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
+/// `quick`: its quick actions stand beside the words.
+fn line(
+    look: &Look,
+    main: &Main,
+    one: &Entry,
+    now: i64,
+    rail: Option<El>,
+    across: f32,
+    quick: bool,
+) -> El {
     let (glyph, color, words) = sign(look, one);
     let pressed = one.clone();
     let mut marks = Vec::new();
     if rail.is_none() {
         marks.extend(pulls_stack_view::chip(look, main, one));
     }
-    // With Shift held the quick actions stand beside the words, and in a narrow list the title needs
-    // the room of what else is there.
-    let quick = main.pull_review.speed();
+    // Beside the quick actions the title of a narrow row needs the room of what else is there.
     if !(quick && across < crate::pull_review_view::NAMED) {
         marks.extend(pulls_stack_view::size(look, main, &[one], None));
     }

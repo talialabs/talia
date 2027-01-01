@@ -147,7 +147,7 @@ const THREAD: Words = Words {
     above: Above::Nothing,
 };
 
-/// In a narrower tab the choices under the field are signs only, as under the message field.
+/// In a narrower tab the branch and the effort under the field are signs only.
 const NARROW: f32 = 440.0;
 
 /// The tab of the side chat or subagent `thread`, in a pane `wide` points across.

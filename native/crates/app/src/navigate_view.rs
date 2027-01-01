@@ -651,6 +651,8 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         bar
     };
     col()
+        // Keyed: what else lies over the conversation comes and goes with the pane's width.
+        .key("thread-find-place")
         .pr(room)
         .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
         .child(bar)

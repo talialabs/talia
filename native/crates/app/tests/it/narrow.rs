@@ -13,6 +13,7 @@ use crate::{scene, settle};
 
 /// The scene with two panes, in a small window, the lower one moved to the right of the others.
 fn three_side_by_side() -> Runtime<App> {
+    crate::still::forget();
     let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 640.0), Env::new(false, 1.0));
@@ -786,6 +787,8 @@ const SMALLEST: (f32, f32) = (400.0, 860.0);
 const LARGE_TEXT: (f32, f32) = (320.0, 688.0);
 
 fn sized(scene: &str, size: (f32, f32)) -> Runtime<App> {
+    // Another screen than the one before.
+    crate::still::forget();
     let mut runtime = crate::scene_in(scene, size, || scenes::NOW);
     settle(&mut runtime);
     runtime
@@ -1336,5 +1339,73 @@ fn small_pages_keep_their_words_in_the_smallest_window() {
         let held = [0.0, 0.0, size.0, size.1];
         assert!(holds(held, hint.rect), "{:?}", hint.rect);
         fits(&sized("access-new-link", size), size.0, "access-new-link");
+    }
+}
+
+/// In the dialog's usual width the presets of an access link stand beside the words.
+#[test]
+fn the_presets_of_an_access_link_go_under_the_words_only_without_room() {
+    let scene = "access-new-link";
+    let runtime = sized(scene, (1360.0, 860.0));
+    let all = runtime.elements();
+    let dialog = { all.iter() }.find(|one| one.key.as_deref() == Some("create-pairing-link"));
+    let inside = within(&all, &dialog.expect("the dialog").path);
+    let words = { inside.iter() }
+        .find(|one| one.role == "text" && one.text.as_deref() == Some("Permissions"));
+    let words = words.expect("the words").rect;
+    let preset = place_of(&runtime, scene, "preset");
+    let across = [0.0, preset[1], 1360.0, preset[3]];
+    assert!(over(across, words), "{preset:?} is under {words:?}");
+}
+
+/// What an agent may do is read under the field of a side chat, in the panel of a usual window and
+/// in the smallest one.
+#[test]
+fn a_side_chat_says_its_access_in_a_narrow_panel() {
+    for size in [(1000.0, 700.0), SMALLEST, LARGE_TEXT] {
+        crate::still::forget();
+        let mut runtime = crate::scene_in("turns", size, || scenes::NOW);
+        crate::forks::side_faults::open_aside(&mut runtime);
+        settle(&mut runtime);
+        nothing_over("turns", &runtime, "side-line");
+        let all = runtime.elements();
+        let access = { all.iter() }.find(|one| one.key.as_deref() == Some("side-access"));
+        let access = access.expect("the access");
+        let words = { within(&all, &access.path).into_iter() }
+            .find(|one| one.role == "text")
+            .expect("its words");
+        assert!(words.rect[2] >= 50.0, "{size:?}: {:?}", words.rect);
+        assert!(holds(access.rect, words.rect), "{size:?}: {:?}", words.rect);
+    }
+}
+
+/// The row with the keyboard is in view, and keeps it, when the window is dragged across the width
+/// where the files go over the diff. In a low tab they take no more than half.
+#[test]
+fn the_files_of_a_diff_keep_the_keyboard_at_every_width() {
+    let mut runtime = sized("diff-tree", (1360.0, 420.0));
+    let last = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        all.filter(|one| one.role == "treeitem")
+            .next_back()
+            .expect("a file")
+    };
+    let row = last(&runtime);
+    let path = row.path.clone();
+    runtime.update(move |_, tx| tx.focus(path, true));
+    settle(&mut runtime);
+    for width in [1360.0, 400.0, 1360.0, 400.0] {
+        runtime.set_viewport((width, 420.0), 1.0);
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused);
+        let focused = focused.unwrap_or_else(|| panic!("nothing has the keyboard at {width}"));
+        assert_eq!(focused.label, row.label, "{width}");
+        let files = place_of(&runtime, "diff-tree", "diff-tree");
+        assert!(holds(files, focused.rect), "{width}: {:?}", focused.rect);
+        let body = place_of(&runtime, "diff-tree", "diff-body");
+        if width < 500.0 {
+            assert!(files[3] <= body[3] / 2.0 + 0.5, "{files:?} of {body:?}");
+        }
     }
 }

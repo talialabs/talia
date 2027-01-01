@@ -265,7 +265,12 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     });
     // With too little left to read it, it goes under the others.
     let least = branch.as_ref().map_or(0.0, |_| BRANCH);
-    let end = row().grow(1.0).shrink().flex_basis(least).min_w(0.0);
+    let end = row()
+        .key("strip-end")
+        .grow(1.0)
+        .shrink()
+        .flex_basis(least)
+        .min_w(0.0);
     let end = end.justify_end().children(branch);
     let without = draft.has_no_project().then(|| {
         row()

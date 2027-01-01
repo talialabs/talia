@@ -366,23 +366,25 @@ fn the_machine_is_named_where_a_project_is_on_one_of_two() {
     assert_eq!(runs_on(&runtime), ["Run on: Desk (offline)"]);
 }
 
-/// Of the line under the field the branch gives way, not the machine.
+/// In a pane with no room for both, the branch goes under the machine, and both are read whole.
 #[test]
 fn in_a_narrow_pane_the_machine_keeps_its_name() {
-    let width = |runtime: &Runtime<App>, end: &str| {
+    let place = |runtime: &Runtime<App>, end: &str| {
         let elements = runtime.elements().into_iter();
         { elements.filter(|one| one.path.ends_with(end)) }
-            .map(|one| (one.rect[0], one.rect[2]))
+            .map(|one| one.rect)
             .next()
             .unwrap_or_else(|| panic!("no {end}"))
     };
     let wide = scene_in("spread-one", (1360.0, 860.0), || scenes::NOW);
     let narrow = scene_in("spread-one", (520.0, 620.0), || scenes::NOW);
-    let name = width(&wide, "/run-on-only").1;
+    let name = place(&wide, "/run-on-only")[2];
     assert!(name > 20.0, "{name}");
-    assert_eq!(width(&narrow, "/run-on-only").1, name);
-    let (left, branch) = width(&narrow, "/base-branch");
-    assert!(branch < width(&wide, "/base-branch").1);
+    let machine = place(&narrow, "/run-on-only");
+    assert_eq!(machine[2], name);
+    let [left, top, branch, _] = place(&narrow, "/base-branch");
+    assert!(top >= machine[1] + machine[3], "{top} {machine:?}");
+    assert!((branch - place(&wide, "/base-branch")[2]).abs() < 0.5);
     assert!(left + branch <= 520.0, "{left} {branch}");
 }
 
