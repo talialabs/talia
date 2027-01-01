@@ -35,7 +35,7 @@ in stored data, and the injected sources of time and chance.
   together, until they have one, have ended, or stayed the same 20 times (about 20 ms). Empty is only one whose
   process has its code already (`startcode` in `stat`): while the kernel still writes the environment it looks empty
   too, and the process can wait for a turn in it for longer than that. That one is looked at until 2 s are over
-  (`LIMIT`, for all of them together, but at least 20 looks for each).
+  (`LIMIT`, for all of them together and from the first repeated look on, but at least 20 looks for each).
   When another thread than the first does the `exec`, opening it fails for a moment
   (`EACCES`, `ESRCH`), because the first one is a zombie by then. Of a process of this user the
   other threads are asked then (`task/<thread>/environ`), also where it can be opened and gives nothing, as

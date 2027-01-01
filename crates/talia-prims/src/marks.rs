@@ -97,8 +97,11 @@ pub fn each(line: &str, found: impl FnMut(&Found<'_>) -> ControlFlow<()>) {
     });
     let own = rustix::process::getpid();
     let all = all.filter(|(pid, _)| *pid != own);
-    let begun = Instant::now();
+    // Since the first pause: with many processes and a busy machine the way through
+    // all of them alone can take that long.
+    let mut begun = None;
     let pause = || {
+        let begun = begun.get_or_insert_with(Instant::now);
         std::thread::sleep(PAUSE);
         begun.elapsed() < LIMIT
     };
