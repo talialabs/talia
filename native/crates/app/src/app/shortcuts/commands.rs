@@ -42,6 +42,43 @@ pub(super) fn stop(main: &mut Main) -> bool {
     running
 }
 
+/// The list under a side chat's field that a command opens.
+pub(super) fn side_menu(command: &str) -> Option<Menu> {
+    match command {
+        "modelPicker.toggle" => Some(Menu::Model),
+        "composer.effort" => Some(Menu::Options),
+        "composer.mode" => Some(Menu::Access),
+        "composer.branch" => Some(Menu::Branch),
+        _ => None,
+    }
+}
+
+/// Opens or closes that list, where the line under the field has its button ([`choose::line`]).
+pub(super) fn open_in_side(main: &mut Main, thread: &str, menu: Menu, tx: &mut Tx) -> bool {
+    let there = main
+        .view
+        .shell
+        .thread(thread)
+        .is_some_and(|row| match menu {
+            Menu::Options => main.catalog().has_options(&main.selection_of(row)),
+            Menu::Branch => !row.cwd.is_empty() && main.branch_of(row).is_some(),
+            _ => true,
+        });
+    if there {
+        main.open_menu_of(Some(thread), menu);
+    }
+    keyboard_in(there, main, tx)
+}
+
+/// Whether a command steps the effort, and then whether down.
+pub(super) fn effort_goes_down(command: &str) -> Option<bool> {
+    match command {
+        "composer.decreaseEffort" => Some(true),
+        "composer.increaseEffort" => Some(false),
+        _ => None,
+    }
+}
+
 /// `thread.steerQueuedMessage`: the first queued message is sent now.
 pub(super) fn steer_queued(main: &mut Main) -> bool {
     let first = main.waiting_queue().first().map(|one| one.run.clone());
@@ -136,16 +173,19 @@ pub(super) fn previous_worktree(main: &mut Main) -> bool {
 /// `composer.increaseEffort` and `decreaseEffort` (`getReasoningTraitStep`): the next level that
 /// can be picked, going round.
 pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
-    if main.editing_queued().is_some() {
-        return false;
-    }
-    let step = main.selection().and_then(|selection| {
+    main.editing_queued().is_none() && step_effort_of(main, None, down)
+}
+
+/// The same for the side chat `side`, or for the open thread.
+pub(super) fn step_effort_of(main: &mut Main, side: Option<&str>, down: bool) -> bool {
+    let step = main.field_row(side).and_then(|row| {
+        let selection = main.selection_of(row);
         let model = main.catalog().shown(&selection).model?;
-        let words = main.draft_words();
+        let words = main.words_in(side);
         let (one, value) = effort_button::step(model, &selection, &words, down)?;
         Some((one.id.clone(), value))
     });
-    step.map(|(id, value)| main.choose_option(&id, value))
+    step.map(|(id, value)| main.choose_option_of(side, &id, value))
         .is_some()
 }
 

@@ -623,11 +623,26 @@ impl Main {
     }
 
     pub fn stop_side(&mut self, thread: &str) {
-        let view = self.side_chat(thread).and_then(|chat| chat.view());
-        let run = view.and_then(doing::running).map(|run| run.id.clone());
-        self.press_stop(thread.to_owned(), run, None, |main, why| {
+        let run = self.side_run(thread).map(str::to_owned);
+        let now = self.time_noted();
+        self.press_stop(thread.to_owned(), run, now, |main, why| {
             main.notify(Notice::error(why));
         });
+    }
+
+    /// `thread.stop` with the keyboard in the side chat: what its button does. A second press for
+    /// the same turn does nothing, as in the thread. False where nothing runs.
+    pub(in crate::app) fn stop_side_by_key(&mut self, thread: &str) -> bool {
+        let running = self.side_running(thread);
+        if running && !self.stop_waits(thread, self.side_run(thread), self.time_noted()) {
+            self.stop_side(thread);
+        }
+        running
+    }
+
+    fn side_run(&self, thread: &str) -> Option<&str> {
+        let view = self.side_chat(thread)?.view()?;
+        doing::running(view).map(|run| run.id.as_str())
     }
 
     /// Stops one subagent: its run is told, and a thread of its own is stopped with it.

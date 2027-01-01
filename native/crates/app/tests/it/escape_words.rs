@@ -135,22 +135,37 @@ fn aside(runtime: &Runtime<App>) -> String {
     chat.field.text.clone()
 }
 
-/// A side chat's field has no `thread.stop` in the web app, with words in it or without.
+/// As in the thread: once, and only with nothing in the field. In the web app a side chat has no
+/// `thread.stop`.
 #[test]
-fn escape_in_a_side_chat_stops_nothing_and_its_field_keeps_the_keyboard() {
-    for typed in ["", "ab"] {
+fn escape_in_a_side_chat_stops_its_own_turn_and_its_field_keeps_the_keyboard() {
+    for (typed, own) in [("", 1), ("ab", 0)] {
         let (mut runtime, thread) = running("queue");
         open_aside(&mut runtime);
         focus(&mut runtime, &format!("side-field-{ASIDE}"));
         enter_text(&mut runtime, typed);
         escape(&mut runtime, 5);
-        for of in [&*thread, ASIDE] {
-            assert_eq!(stops_of(&runtime, of).len(), 0, "{typed:?}: {of}");
-        }
+        assert_eq!(stops_of(&runtime, &thread).len(), 0, "{typed:?}");
+        assert_eq!(stops_of(&runtime, ASIDE).len(), own, "{typed:?}: its own");
         enter_text(&mut runtime, "c");
         assert_eq!(aside(&runtime), format!("{typed}c"));
         assert_eq!(words(&runtime), "");
     }
+}
+
+/// With the keyboard on a button of the side chat too, and with a second thread in the window.
+#[test]
+fn escape_in_a_side_chat_stops_no_turn_of_another_pane() {
+    let mut runtime = scene_in("beside-streaming", (1_900.0, 900.0), || {
+        talia_native::scenes::NOW
+    });
+    assert!(run_a_turn(&mut runtime));
+    open_aside(&mut runtime);
+    focus(&mut runtime, "side-model");
+    assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+    escape(&mut runtime, 2);
+    let stops = ["t1", "t3", ASIDE].map(|thread| stops_of(&runtime, thread).len());
+    assert_eq!(stops, [0, 0, 1]);
 }
 
 /// Up to 980 points the panel is a sheet, which Escape closes also from its field.
@@ -166,6 +181,7 @@ fn escape_in_a_side_chat_that_lies_over_the_window_closes_it() {
     escape(&mut runtime, 1);
     assert!(runtime.find(field.as_str()).is_none(), "it is closed");
     assert_eq!(stops_of(&runtime, &thread).len(), 0);
+    assert_eq!(stops_of(&runtime, ASIDE).len(), 0);
 }
 
 #[test]

@@ -1,8 +1,9 @@
 //! What stands under a side chat's field: what its next message goes with, and its pictures.
 
-use rune::{Key, KeyEvent, Mods};
+use rune::{Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::field::Menu;
 use talia_native_client::send::Picture;
 use talia_native_client::{Action, Event, News};
 
@@ -128,6 +129,83 @@ fn a_numbered_model_of_a_side_chat_s_list_is_that_chats_alone() {
         _ => None,
     });
     assert_eq!(sent.expect("a model")["model"], "claude-sonnet-5-5");
+}
+
+/// ⌘ on a Mac and Ctrl elsewhere, with Shift and a letter.
+fn shifted(runtime: &mut Runtime<App>, letter: char) {
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Command(letter),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            shift: true,
+            ..Mods::default()
+        },
+    });
+    settle(runtime);
+}
+
+/// The keys of the lists under a message field open those of the side chat that has the keyboard,
+/// as its buttons do, and close them again.
+#[test]
+fn the_keys_of_the_lists_open_those_of_the_side_chat() {
+    let (mut runtime, chat) = beside();
+    runtime.click(&format!("side-field-{chat}"));
+    settle(&mut runtime);
+    let lists = [
+        ('m', Menu::Model),
+        ('e', Menu::Options),
+        ('a', Menu::Access),
+        ('g', Menu::Branch),
+    ];
+    for (key, menu) in lists {
+        shifted(&mut runtime, key);
+        assert_eq!(main_of(&runtime).menu(), Some(menu));
+        assert_eq!(main_of(&runtime).menu_of(), Some(&*chat), "{menu:?}");
+        shifted(&mut runtime, key);
+        assert_eq!(main_of(&runtime).menu(), None, "{menu:?}");
+        assert_eq!(main_of(&runtime).side_has_keyboard(), Some(&*chat));
+    }
+    // The thread's own are still its keys' with the keyboard in its field.
+    runtime.click("message");
+    settle(&mut runtime);
+    shifted(&mut runtime, 'm');
+    assert_eq!(main_of(&runtime).menu(), Some(Menu::Model));
+    assert_eq!(main_of(&runtime).menu_of(), None);
+}
+
+#[test]
+fn the_keys_of_the_effort_step_that_of_the_side_chat() {
+    let (mut runtime, chat) = beside();
+    let before = main_of(&runtime).selection().expect("a model").into_owned();
+    runtime.click(&format!("side-field-{chat}"));
+    settle(&mut runtime);
+    let event = KeyEvent {
+        key: Key::Command('.'),
+        mods: Mods {
+            cmd: !cfg!(target_os = "macos"),
+            ctrl: true,
+            shift: true,
+            ..Mods::default()
+        },
+    };
+    runtime.key_with(event, PhysicalKeyCode::Period, Some('.'));
+    settle(&mut runtime);
+    let after = main_of(&runtime).selection().expect("a model").into_owned();
+    assert_eq!(after, before, "the thread's own");
+    let changed = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.payload["threadId"] == chat.as_str() => {
+                Some(call.payload["modelSelection"].clone())
+            }
+            _ => None,
+        });
+    let options = &changed.expect("it is told to the server")["options"];
+    assert_eq!(*options, json!([{"id": "effort", "value": "high"}]));
 }
 
 #[test]

@@ -568,7 +568,8 @@ fn escape_folds_the_options_of_a_side_chat_s_approval() {
     assert_eq!(stopped(&runtime), 0);
     // The side chat has the keyboard: the turn of the thread beside it is not meant.
     escape(&mut runtime);
-    assert_eq!(stopped(&runtime), 0, "the thread's turn goes on");
+    assert_eq!(stops_of(&runtime, ASIDE).len(), 1, "its own turn");
+    assert_eq!(stopped(&runtime), 1, "the thread's goes on");
 }
 
 #[test]
