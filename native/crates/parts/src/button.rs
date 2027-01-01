@@ -274,7 +274,7 @@ impl Look {
         (skin.hover, skin.pressed) = (plain, plain);
         (skin.ink, skin.icon, skin.sheen) = (ink, sign, None);
         skin.shadows.clear();
-        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.line));
+        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.edge));
         Dress {
             skin,
             grounds: Some([if self.on { held } else { over }, held]),

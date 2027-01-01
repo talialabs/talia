@@ -147,6 +147,7 @@ impl Gallery {
             words,
             muted,
             line,
+            edge: line,
             hover: words.alpha(0.06),
             input: if self.dark {
                 Color::WHITE.alpha(INPUT_DARK)
