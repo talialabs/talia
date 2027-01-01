@@ -81,8 +81,50 @@ fn is_one_of(control: &ElementInfo, all: &[&str]) -> bool {
     })
 }
 
+/// Whether nobody could read these words there before the pointer came either: the ground of an open
+/// list or a dialog lay over them already, and `control` is a part of that. A ground that comes with
+/// the pointer, or one that the words stand on, hides nothing.
+fn was_hidden(
+    runtime: &Runtime<App>,
+    before: &[ElementInfo],
+    words: &ElementInfo,
+    control: &ElementInfo,
+) -> bool {
+    let [ax, ay, aw, ah] = letters(words);
+    let [bx, by, bw, bh] = control.visible;
+    let (left, right) = (ax.max(bx), (ax + aw).min(bx + bw));
+    let (top, bottom) = (ay.max(by), (ay + ah).min(by + bh));
+    let is_ground = |one: &ElementInfo| {
+        let [x, y, width, height] = one.visible;
+        one.fill.a > 0.99
+            && one.opacity > 0.99
+            && !one.exiting
+            && control.path.starts_with(&format!("{}/", one.path))
+            && x <= left
+            && y <= top
+            && x + width >= right
+            && y + height >= bottom
+    };
+    // From the top down: what comes first is seen.
+    for one in runtime.elements_at((left + right) / 2.0, (top + bottom) / 2.0) {
+        let path = one.path();
+        if words.path == path || words.path.starts_with(&format!("{path}/")) {
+            return false;
+        }
+        if { before.iter() }.any(|was| was.path == path && is_ground(was)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// The words that `control` lies over, or that are gone from under it.
-fn lies_over(before: &[ElementInfo], now: &[ElementInfo], control: &ElementInfo) -> Vec<String> {
+fn lies_over(
+    runtime: &Runtime<App>,
+    before: &[ElementInfo],
+    now: &[ElementInfo],
+    control: &ElementInfo,
+) -> Vec<String> {
     let within = format!("{}/", control.path);
     // A page of code is one text with room of its own for what stands between its lines.
     let words = now.iter().filter(|one| {
@@ -101,6 +143,7 @@ fn lies_over(before: &[ElementInfo], now: &[ElementInfo], control: &ElementInfo)
     words
         .filter_map(|one| {
             let how = match is_seen(one) {
+                true if was_hidden(runtime, before, one, control) => return None,
                 true => "lies over",
                 false if gone(one) => "puts away",
                 false => return None,
@@ -154,7 +197,7 @@ fn look(runtime: &mut Runtime<App>, screen: &str, known: &Known) -> (usize, Vec<
         if let Some(shown) = shown.filter(|one| is_seen(one)) {
             seen += 1;
             { known.lock().expect("no look fails while it holds this") }.insert(kind, None);
-            let over = lies_over(&before, &now, shown);
+            let over = lies_over(runtime, &before, &now, shown);
             wrong.extend({ over.iter() }.map(|over| format!("{screen}: {} {over}", shown.path)));
         } else {
             let mut known = known.lock().expect("no look fails while it holds this");
