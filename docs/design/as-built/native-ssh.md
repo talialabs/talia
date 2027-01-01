@@ -79,7 +79,8 @@ What gives access, and how it is kept in:
 - What began the connection of the form is switched off while that is made. The keyboard is nowhere
   then, as it would go on to "Close", and is back when the connection failed (`State::from`), unless
   something was typed meanwhile: that may be a password typed ahead, whose rest would be read there.
-  After a half typed answer it is back once the rest is over.
+  After a half typed answer it is back once the rest is over. Rune does not tell a field that is
+  switched off that the keyboard has left it, so `App::ssh_adds_from` notes that in the form itself.
 - One connection is made for each machine at once, so a question that waits holds up no other.
 - There the server listens on `127.0.0.1` with the person's own umask; this app's folder and log
   (cut when over 1 MiB) are private. A process number is signalled only while its command line

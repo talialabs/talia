@@ -33,10 +33,12 @@ const HOST_KEY: &str = "The authenticity of host 'devbox' can't be established.\
 thread_local! {
     /// How far this test's clock has been moved on.
     static LATER: Cell<i64> = const { Cell::new(0) };
+    /// The time at which this test's clock stands still.
+    static STANDS: Cell<Option<i64>> = const { Cell::new(None) };
 }
 
 fn clock() -> i64 {
-    now() + LATER.get()
+    STANDS.get().unwrap_or_else(now) + LATER.get()
 }
 
 /// The question on the screen has stood long enough to be agreed to.
@@ -513,7 +515,8 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     assert!(!asked(&runtime) && !runtime.state.ssh.adding());
     assert!(Saved::read(&store).machines.is_empty());
 
-    // The host's name is still in the form.
+    // The host's name is still in the form. The time stands still until the press that comes at once.
+    STANDS.set(Some(now()));
     runtime.click("ssh-add");
     until(&mut runtime, "the question again", asked);
     let (question, _) = runtime.state.ssh.asked().expect("asked");
@@ -527,6 +530,7 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     runtime.frame(FRAME);
     runtime.click(&format!("ssh-yes:{id}"));
     assert!(asked(&runtime));
+    STANDS.set(None);
     read_it(&mut runtime);
     wait_out_a_double_click(&mut runtime);
     runtime.click(&format!("ssh-yes:{id}"));
@@ -820,9 +824,14 @@ fn after_half_a_password_the_host_is_typed_on() {
         } else {
             LATER.set(LATER.get() + 5_500);
         }
-        hears(&mut runtime, "the keyboard in the form", |runtime| {
-            has_the_keyboard(runtime, "ssh-host")
+        hears(&mut runtime, "the end of its rest", |runtime| {
+            runtime.find("ssh-strays").is_none()
         });
+        let mut at = (false, None);
+        runtime.update(|_, tx| {
+            at = (tx.focus_within("ssh-host"), tx.focused().map(str::to_owned));
+        });
+        assert!(at.0, "escapes: {escapes}, the keyboard is at {:?}", at.1);
         types(&mut runtime, "2");
         assert_eq!(host_of(&runtime), "devbox2", "{escapes}");
     }
@@ -1225,6 +1234,8 @@ fn a_question_that_ends_before_anything_is_typed_gives_the_keyboard_back() {
     }
 }
 
+/// What is left behind stands after everything else in the window: from there Tab goes on to the first
+/// control of the window, as from the end of a page.
 #[test]
 fn tab_and_escape_leave_what_an_ended_question_left_behind() {
     let machines = Machines::new();
@@ -1238,6 +1249,9 @@ fn tab_and_escape_leave_what_an_ended_question_left_behind() {
         let mut at = None;
         runtime.update(|_, tx| at = tx.focused().map(str::to_owned));
         crate::enter_text(&mut runtime, "x");
+        // A letter that a button has no use for draws nothing, and what is gone is seen with the
+        // next change.
+        crate::settle(&mut runtime);
         let is_there = runtime.find("ssh-strays").is_some();
         assert!(!is_there, "{leaves:?} went to {at:?}");
         // With the keyboard nowhere a letter goes to the message.
@@ -1330,6 +1344,8 @@ fn a_second_press_does_not_trust_the_next_key() {
     let second = question.question.id;
     read_it(&mut runtime);
     wait_out_a_double_click(&mut runtime);
+    // On a busy computer the next question may stand for long enough to be read before the second press.
+    STANDS.set(Some(now()));
     runtime.click(&format!("ssh-yes:{second}"));
     crate::settle(&mut runtime);
     let (question, destination) = runtime.state.ssh.asked().expect("the first one's");

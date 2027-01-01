@@ -728,6 +728,13 @@ impl App {
         if !before && self.ssh.adding() {
             self.ssh.from = Some((from.to_owned(), self.ssh.keys));
             tx.blur();
+            // A field that is switched off does not hear that the keyboard has left it. It would take
+            // it by itself once it is switched on again, also from somebody who types something else.
+            if let Some(form) = &mut self.ssh.form {
+                for field in [&mut form.host, &mut form.user, &mut form.port] {
+                    field.focused = false;
+                }
+            }
         }
     }
 
