@@ -818,6 +818,29 @@ fn an_icon_with_a_colour_of_its_own_keeps_it_under_the_pointer() {
     }
 }
 
+/// A warning behind the words. With an icon before them the colour is that one's.
+#[test]
+fn an_icon_behind_the_words_has_the_colour_where_it_is_the_only_one() {
+    let mut runtime = window("light");
+    let red = runtime.state.inks.red;
+    change(&mut runtime, |page| {
+        (page.variant, page.icon_color) = (Variant::GhostMuted, Some(red));
+        (page.before, page.after) = (false, true);
+    });
+    for _ in 0..2 {
+        let icon = inside(&runtime, "words").0.expect("its icon");
+        assert_eq!(icon.text_color, Some(red));
+        let (x, y) = middle(&runtime, "words");
+        runtime.pointer_move(x, y);
+        rest(&mut runtime);
+    }
+    leave(&mut runtime);
+    change(&mut runtime, |page| page.before = true);
+    // The last of the two is the one behind.
+    let icon = inside(&runtime, "words").0.expect("its icon");
+    assert_eq!(icon.text_color, Some(runtime.state.inks.muted));
+}
+
 #[test]
 fn a_muted_one_that_is_on_has_the_usual_words_with_a_style_too() {
     let mut runtime = window("light");

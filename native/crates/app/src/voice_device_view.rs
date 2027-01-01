@@ -176,7 +176,7 @@ pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .scroll(ScrollSpec::default())
-        .closes(close)
+        .closes_to(close, Opener::window(anchor))
         .children(entries);
     [beside(anchor), list]
 }

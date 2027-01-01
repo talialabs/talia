@@ -8,7 +8,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rune::{Tx, WakeKey, Waker};
-use rune_kit::ComboboxState;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::read_aloud::{
     Ask, Catalog, Formula, Heard, Install, Level, Mark, Provider, Recording, SERVED_PIECE,
@@ -17,6 +16,7 @@ use talia_native_client::read_aloud::{
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call};
+use talia_native_parts::searched::Search;
 
 use super::notices::Notice;
 use super::pane::PaneId;
@@ -60,8 +60,8 @@ pub struct State {
     /// Asked for the settings page: the question's number, and its answer.
     catalog: Option<Question>,
     /// The lists of models and voices on the settings page, with what is searched for.
-    model_search: ComboboxState,
-    voice_search: ComboboxState,
+    model_search: Search,
+    voice_search: Search,
     timing: Timing,
     /// A hosted provider waits for the user's word on the settings page.
     confirming: Option<Provider>,
@@ -303,18 +303,18 @@ impl Main {
         speaker.map_or_else(Vec::new, |speaker| speaker.voices())
     }
 
-    pub(crate) fn reader_model_search(&self) -> &ComboboxState {
+    pub(crate) fn reader_model_search(&self) -> &Search {
         &self.read_aloud.model_search
     }
 
-    pub(crate) fn reader_voice_search(&self) -> &ComboboxState {
+    pub(crate) fn reader_voice_search(&self) -> &Search {
         &self.read_aloud.voice_search
     }
 
     /// The lists start closed and with nothing searched for when the page is opened.
     pub(super) fn close_reader_lists(&mut self) {
-        self.read_aloud.model_search = ComboboxState::default();
-        self.read_aloud.voice_search = ComboboxState::default();
+        self.read_aloud.model_search = Search::default();
+        self.read_aloud.voice_search = Search::default();
         self.read_aloud.timing.asking = false;
     }
 
@@ -1031,7 +1031,7 @@ fn status(reading: &Reading) -> Status {
 impl App {
     /// What the search of the voice list, or of the model list, of `server`'s page writes. Their
     /// rows are made while the window is laid out, so the server is named here.
-    pub(crate) fn reader_search(&mut self, server: &str, voice: bool) -> &mut ComboboxState {
+    pub(crate) fn reader_search(&mut self, server: &str, voice: bool) -> &mut Search {
         crate::pane_view::routed();
         let front = server == self.shown_server();
         let main = match &mut self.screen {
@@ -1041,7 +1041,7 @@ impl App {
         match main {
             Some(main) if voice => &mut main.read_aloud.voice_search,
             Some(main) => &mut main.read_aloud.model_search,
-            None => &mut self.no_search,
+            None => &mut self.no_list,
         }
     }
 }

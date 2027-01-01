@@ -1,9 +1,7 @@
 //! The page of all pull requests (`PullRequestsPage`): search, sort, filters, saved views and the
 //! list under its headings.
 
-use rune::{
-    Color, El, Icon, Key, KeyEvent, PointerPress, Side, TextEdit, Tx, col, el, icon, row, text,
-};
+use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, Label, ListState, Sort};
@@ -14,10 +12,10 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
-use crate::floats::Floats as _;
 use crate::icons;
-use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls, tool};
+use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls};
 use crate::left::Left as _;
+use crate::list_page_view::{self, Again, Find, LIST, Lists};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
@@ -28,15 +26,10 @@ use crate::small_menu_view::pull_number;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
-const LIST: f32 = 1000.0;
 /// Rows narrower than this have a line of their own for where it stands (`@max-2xl/pr-list`).
 const THREE_LINES: f32 = 632.0;
-/// Under this width of the list the search has a line of its own, and beside the buttons it is
-/// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
-const ONE_LINE: f32 = 512.0;
 /// In a narrower row the age gives way to the quick actions.
 const AGED: f32 = 340.0;
-const SEARCH_MIN: f32 = 224.0;
 
 /// How tall each row is in a list whose rows are `across` points: a drag from one row's "Close"
 /// counts the rows it passes by this.
@@ -145,28 +138,6 @@ fn closes(app: &mut App, event: &KeyEvent) -> bool {
 
 fn controls(look: &Look, main: &Main, column: f32) -> El {
     let state = &main.pulls;
-    let search = TextInput::new(&state.search)
-        .label("Search pull requests")
-        .placeholder("Search pull requests, or label:bug")
-        .width(None)
-        .height(32.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(14.0)
-        .on_edit(search_field)
-        .on_input_selection(|app: &mut App, tx: &mut Tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut()
-                && let Some(due) = main.pull_search_typed(now)
-            {
-                tx.wake_at_unix_key(WAKE, due);
-            }
-        })
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::submit_pull_search))
-        .build(&look.kit)
-        .key(SEARCH)
-        .fill(look.raised)
-        .radius(8.0);
     let filter = state.filter();
     let shown = state.shown_filters();
     let count = [
@@ -184,49 +155,34 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
         + shown.labels.len();
     let filters = button(look, "pull-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
-    let refresh = tool(
-        look,
-        "pulls-refresh",
-        &icons::RESET,
-        "Refresh pull requests",
-    )
-    .on_press(|app: &mut App| act(app, Main::refresh_pulls));
-    let search = col().key("pull-find").child(search);
-    let search = if column < ONE_LINE {
-        search.w_full()
-    } else {
-        search.grow(1.0).min_w(SEARCH_MIN)
+    let find = Find {
+        key: SEARCH,
+        label: "Search pull requests",
+        placeholder: "Search pull requests, or label:bug",
+        field: search_field,
+        typed: Main::pull_search_typed,
+        wake: WAKE,
+        send: Main::submit_pull_search,
     };
-    // In the web app's order. They go to a line of their own when the search has no room beside
-    // them, and break among themselves when they have none either.
-    let tools = row()
-        .key("pull-tools")
-        .min_w(0.0)
-        .max_w_full()
-        .gap(8.0)
-        .items_center()
-        .flex_wrap()
-        .child(dropper(
-            button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
+    let arrows = list_page_view::arrows(column);
+    // In the web app's order.
+    let tools = [
+        dropper(
+            button(look, "pull-sort", &icons::SORT, "Sort").children(arrows.then(|| chevron(look))),
             Dropdown::Sort,
             "pull-sort",
             main,
-        ))
-        .child(dropper(filters, Dropdown::Filters, "pull-filters", main))
-        .child(saved_views_view::button::<PullViews>(look, main))
-        .child(crate::pull_review_view::host_button(look, main))
-        .child(refresh);
-    row()
-        .w_full()
-        .max_w(LIST)
-        .px(20.0)
-        .pt(16.0)
-        .pb(12.0)
-        .gap(8.0)
-        .items_center()
-        .flex_wrap()
-        .child(search)
-        .child(tools)
+        ),
+        dropper(filters, Dropdown::Filters, "pull-filters", main),
+        saved_views_view::button::<PullViews>(look, main, arrows),
+        crate::pull_review_view::host_button(look, main, arrows),
+    ];
+    let again: Again = (
+        "pulls-refresh",
+        "Refresh pull requests",
+        Main::refresh_pulls,
+    );
+    list_page_view::bar(look, column, (find, &state.search), tools, again)
 }
 
 /// The button of this key, under which the list opens.
@@ -239,27 +195,16 @@ pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 
-fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
-    col()
-        .key(key.to_owned())
-        .surface("menu")
-        .focus_group()
-        .label(label.to_owned())
-        .w(250.0)
-        .max_h(420.0)
-        .scroll(scrolls())
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(|app: &mut App| act(app, Main::close_pull_menu))
-        .children(rows)
-}
+/// The lists under the buttons of the page.
+const LISTS: Lists = Lists {
+    key: "pull-menu",
+    scrim: "pull-scrim",
+    close: Main::close_pull_menu,
+};
 
 /// A list under the button of this key, and what closes it on a press beside it.
 pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
-    floating(look, main, key, label, rows, (250.0, rune::Align::End))
+    LISTS.under(look, main, key, label, rows)
 }
 
 /// [`dropdown`], of this width and at this end of the button.
@@ -269,20 +214,9 @@ pub(crate) fn floating(
     key: &str,
     label: &str,
     rows: Vec<El>,
-    (wide, align): (f32, rune::Align),
+    place: (f32, rune::Align),
 ) -> [El; 2] {
-    let scrim = crate::floats::scrim(
-        "pull-scrim",
-        pane_view::way_back(main, key),
-        |app: &mut App| act(app, Main::close_pull_menu),
-    );
-    let list = list(look, "pull-menu", label, rows).w(wide).anchored(
-        pane_view::way_back(main, key),
-        Side::Bottom,
-        align,
-        4.0,
-    );
-    [scrim, list]
+    LISTS.floating(look, main, key, label, rows, place)
 }
 
 const SORTS: [(Sort, &str); 7] = [
@@ -394,32 +328,17 @@ fn chosen(main: &Main, sub: Sub) -> String {
 fn opener(look: &Look, main: &Main, sub: Sub) -> El {
     let (key, words, sign) = sub_of(sub);
     let open = main.pulls.sub() == Some(sub);
-    let value = chosen(main, sub);
-    let line = row()
-        .key(key)
-        .role("menuitem")
-        .focusable(true)
-        .label(format!("{words}: {value}"))
-        .expanded(open)
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(SMALL).color(look.text).grow(1.0))
-        .child(
-            text(value)
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-                .max_w(120.0),
-        )
-        .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-        .on_press(move |app: &mut App| act(app, |main| main.open_pull_sub(sub)));
-    let line = pane_view::opens(main, key, line);
-    if open { line.fill(look.hover) } else { line }
+    list_page_view::opener(look, main, key, (sign, words, &chosen(main, sub)), open).on_press(
+        move |app: &mut App, tx: &mut Tx| {
+            act(app, |main| {
+                main.open_pull_sub(sub);
+                if main.pulls.sub() != Some(sub) {
+                    // The search field that had the keyboard goes with the list.
+                    pane_view::focus(main, tx, key);
+                }
+            });
+        },
+    )
 }
 
 fn filters(look: &Look, main: &Main) -> Vec<El> {
@@ -442,12 +361,7 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
     if let Some(sub) = main.pulls.sub() {
         let (key, label, _) = sub_of(sub);
         let rows = sublist(look, main, sub);
-        shown.push(list(look, "pull-submenu", label, rows).anchored(
-            pane_view::way_back(main, key),
-            Side::Left,
-            rune::Align::Start,
-            6.0,
-        ));
+        shown.push(LISTS.beside(look, main, "pull-submenu", (key, label), rows));
     }
     shown
 }
@@ -475,7 +389,8 @@ fn values(
     lines.collect()
 }
 
-fn pick_search(look: &Look, main: &Main, words: &str) -> El {
+/// `first`: the key of the line below it.
+fn pick_search(look: &Look, main: &Main, words: &str, first: Option<String>) -> El {
     let input = TextInput::new(&main.pulls.pick_search)
         .label(words)
         .placeholder(words)
@@ -485,7 +400,9 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .on_edit(pick_field)
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| closes(app, event))
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            closes(app, event) || pane_view::down_to(app, event, tx, first.as_deref())
+        })
         .build(&look.kit)
         .key("pull-pick-search")
         .radius(7.0);
@@ -500,7 +417,12 @@ fn authors(look: &Look, main: &Main) -> Vec<El> {
     let (offered, _) = main.pulls.offered();
     let held = main.pulls.shown_filters().author;
     let needle = needle(main);
-    let mut rows = vec![pick_search(look, main, "Search authors")];
+    let mut rows = vec![pick_search(
+        look,
+        main,
+        "Search authors",
+        Some("pull-author-anyone".to_owned()),
+    )];
     rows.push(
         entry(
             look,
@@ -540,10 +462,11 @@ fn labels(look: &Look, main: &Main) -> Vec<El> {
         }
     }
     let needle = needle(main);
-    let mut rows = vec![pick_search(look, main, "Search labels")];
-    let matching = offered
-        .iter()
-        .filter(|name| name.to_lowercase().contains(&needle));
+    let mut matching = { offered.iter() }
+        .filter(|name| name.to_lowercase().contains(&needle))
+        .peekable();
+    let first = matching.peek().map(|name| format!("pull-label:{name}"));
+    let mut rows = vec![pick_search(look, main, "Search labels", first)];
     for name in matching {
         let on = held.iter().any(|one| one.eq_ignore_ascii_case(name));
         let picked = name.clone();
@@ -708,8 +631,8 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
             rows.extend(crate::pulls_empty_view::empty(look, main));
         }
     }
-    for group in &groups {
-        rows.extend(head(look, group));
+    for (at, group) in groups.iter().enumerate() {
+        rows.extend(head(look, group, at == 0));
         for item in group.items() {
             match item {
                 Item::Row(one) => rows.push(whole(look, main, one, now, None, across)),
@@ -760,30 +683,12 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     rows
 }
 
-fn head(look: &Look, group: &Group) -> Option<El> {
+fn head(look: &Look, group: &Group, first: bool) -> Option<El> {
     (!group.label.is_empty()).then(|| {
-        row()
+        let count = group.entries.len().to_string();
+        list_page_view::heading(look, head_sign(group.key), group.label, [count], first)
             .key(format!("pull-group:{}", group.label))
-            .role("heading")
             .label(format!("{} {}", group.label, group.entries.len()))
-            .h(32.0)
-            .px(10.0)
-            .gap(6.0)
-            .items_center()
-            // In the column of the rows' own signs.
-            .child(
-                row()
-                    .w(16.0)
-                    .mr(4.0)
-                    .justify_center()
-                    .child(icon(head_sign(group.key), 14.0).color(look.muted)),
-            )
-            .child(text(group.label).font(TINY).color(look.muted))
-            .child(
-                text(group.entries.len().to_string())
-                    .font(TINY)
-                    .color(look.faint),
-            )
     })
 }
 
@@ -981,9 +886,10 @@ fn line(
             one.number, one.title
         ))
         .h(tall(across))
-        .px(10.0)
+        // As the heading over it (`list_page_view::heading`).
+        .px(12.0)
         .py(8.0)
-        .gap(10.0)
+        .gap(12.0)
         .radius(8.0)
         .hover_fill(look.hover)
         .hover_group()

@@ -1667,12 +1667,14 @@ impl Main {
         self.providers.asking = None;
     }
 
-    pub fn remove_provider(&mut self, clock: f64, double_click: f64) {
-        if self.providers_read_only() {
-            return;
-        }
+    /// Whether the question has stood for longer than a double click.
+    pub(crate) fn is_provider_question_read(&self, clock: f64, double_click: f64) -> bool {
         let shown = self.providers.asking.as_ref().and_then(|one| one.shown);
-        if !shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK)) {
+        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
+    }
+
+    pub fn remove_provider(&mut self, clock: f64, double_click: f64) {
+        if self.providers_read_only() || !self.is_provider_question_read(clock, double_click) {
             return;
         }
         let Some(asking) = self.providers.asking.take() else {

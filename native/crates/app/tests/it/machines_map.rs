@@ -104,6 +104,36 @@ fn a_stack_opens_and_closes_and_lists_every_machine() {
 }
 
 #[test]
+fn the_small_buttons_of_the_map_say_what_they_do() {
+    let mut runtime = scene("machines-map-stack");
+    let toggle = |runtime: &Runtime<App>| {
+        let found = named(runtime, "map-stack-toggle:");
+        (found[0].accessible_name.clone(), found[0].expanded)
+    };
+    let (name, open) = toggle(&runtime);
+    assert_eq!(
+        (name.as_deref(), open),
+        (Some("Collapse these machines"), Some(true))
+    );
+    press(&mut runtime, "map-stack-show");
+    let (name, open) = toggle(&runtime);
+    let name = name.unwrap_or_default();
+    assert!(
+        name.starts_with("Show") && name.ends_with("on the map"),
+        "{name}"
+    );
+    assert_eq!(open, Some(false));
+
+    let runtime = scene("machines-map");
+    let several = named(&runtime, "map-link-several").remove(0);
+    assert_eq!(several.accessible_name.as_deref(), Some("Link several…"));
+    // As the description too: what is only shown is not read aloud.
+    let help = "Shift-click or Shift-drag to select several";
+    assert_eq!(several.help.as_deref(), Some(help));
+    assert_eq!(several.description.as_deref(), Some(help));
+}
+
+#[test]
 fn a_narrow_page_has_the_list_and_a_wide_one_both() {
     let mut runtime = scene("machines-map");
     assert_eq!(named(&runtime, "machines-map").len(), 1);

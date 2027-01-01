@@ -23,7 +23,9 @@ git_actions.rs
 issue_links_view.rs
   menu 2
 issues_view.rs
-  menu 7
+  menu 5
+list_page_view.rs
+  menu 2
 mentions.rs
   menu 2
 model_options_view.rs
@@ -39,11 +41,10 @@ pull_edit_view.rs
 pulls_stack_view.rs
   menu 1
 pulls_view.rs
-  menu 2
 recent_view.rs
   menu 2
 settings_scope_view.rs
-  menu 2
+  menu 1
 starts_view.rs
   menu 3
 starts_view/create.rs

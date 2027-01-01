@@ -1,11 +1,12 @@
 //! The dialog after a sign-in to Talia Connect (`ConnectOnboardingDialog.tsx` of the web app), and
 //! the page of the first start that asks to sign in (`DesktopSignInStep.tsx`).
 
-use rune::{Align, Color, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Align, El, Tx, col, icon, row, text};
 use talia_native_client::access;
 use talia_native_client::connect::{Control, SignIn};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::dialog::Dialog;
 
 use crate::access_extras_view::{approval_words, command_block};
 use crate::app::connect_setup::{Offer, Setup, Step};
@@ -16,15 +17,13 @@ use crate::environments_page::state_words;
 use crate::icons;
 use crate::keys::{comes, meant, meant_here};
 use crate::logo;
-use crate::look::{self, HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::settings_page::{card, setting_noted, switch};
 
 const TITLE: &str = "Set up Talia Connect";
 /// Upstream's width (`max-w-xl`).
 const WIDTH: f32 = 576.0;
-/// What the dialog has above and below the part that scrolls, with the least room around it.
-const AROUND: f32 = 250.0;
 
 fn small(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
@@ -61,7 +60,7 @@ fn button(
 }
 
 /// The dialog, where it is open.
-pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
+pub(crate) fn dialog(app: &App, dark: bool) -> Option<El> {
     let setup = app.connect_setup.open.as_ref()?;
     let look = &app.look(dark);
     let busy = setup.is_busy();
@@ -96,7 +95,7 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
         };
         row()
             .key("setup-steps")
-            .pt(8.0)
+            .flex_wrap()
             .gap(6.0)
             .child(step("setup-step-publish", "1. Publish", Step::Publish))
             .child(step(
@@ -156,64 +155,20 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
     };
     let about = "Mesh your devices together. Publish this environment and connect the rest, all \
         in one place.";
-    let card = col()
-        .key("connect-setup-card")
-        .role("dialog")
-        .label(TITLE)
-        .w(WIDTH.min(window.0 - 32.0))
-        .padding(20.0)
-        .gap(8.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| app.setup_appeared(tx.clock()))
-        // A press beside it does nothing: it may have been under way when the dialog came.
-        .modal_tx(false, |app: &mut App, tx: &mut Tx| {
-            if app.takes_setup_press(tx) {
-                app.leave_setup();
-            }
-        })
-        .child(
-            text(TITLE)
-                .role("heading")
-                .font(look::TITLE)
-                .color(look.text),
-        )
-        .child(text(about).font(SMALL).color(look.muted).wrap())
-        .children(steps)
-        .child(
-            col()
-                .key("setup-panel")
-                .max_h((window.1 - AROUND).max(120.0))
-                .pt(6.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(page),
-        )
-        .child(
-            row()
-                .key("setup-foot")
-                .pt(10.0)
-                .gap(8.0)
-                .items_center()
-                .child(never)
-                .child(el().grow(1.0))
-                .children(ends),
-        );
-    Some(
-        col()
-            .key("connect-setup")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    )
+    let leave = |app: &mut App, tx: &mut Tx| {
+        if app.takes_setup_press(tx) {
+            app.leave_setup();
+        }
+    };
+    // A press beside it does nothing: it may have been under way when the dialog came.
+    let dialog = Dialog::new("connect-setup", "connect-setup-card", TITLE, leave)
+        .wide(WIDTH)
+        .words(about)
+        .body(steps.into_iter().chain([page]))
+        .left(never)
+        .foot(ends)
+        .build(look.paint());
+    Some(dialog.on_mount(|app: &mut App, tx: &mut Tx| app.setup_appeared(tx.clock())))
 }
 
 /// A change of what is ticked.

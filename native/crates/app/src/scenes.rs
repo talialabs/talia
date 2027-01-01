@@ -406,6 +406,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("read-aloud-settings", |app| {
         read_aloud_scenes::settings(app, false)
     }),
+    ("read-aloud-settings-dark", |app| {
+        read_aloud_scenes::settings(app, true)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -432,6 +435,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
+    }),
+    ("settings-projects-list", |app| {
+        settings_scenes::projects_list(app, false)
+    }),
+    ("settings-projects-list-dark", |app| {
+        settings_scenes::projects_list(app, true)
     }),
     ("usage", |app| {
         usage_scenes::page(app, false, Metric::Cost, Breakdown::Model)
@@ -503,6 +512,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue", |app| issues_scenes::open(app, false)),
     ("issue-dark", |app| issues_scenes::open(app, true)),
     ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-unread", |app| issues_scenes::one_unread(app, false)),
+    ("issue-unread-dark", |app| {
+        issues_scenes::one_unread(app, true);
+    }),
     ("issues-loading", |app| issues_scenes::loading(app, false)),
     ("issues-loading-dark", |app| {
         issues_scenes::loading(app, true)
@@ -517,6 +530,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
+    }),
+    ("issues-narrowed", |app| {
+        issues_scenes::narrowed(app, false);
+    }),
+    ("issues-narrowed-dark", |app| {
+        issues_scenes::narrowed(app, true);
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issues-view-delete", |app| {

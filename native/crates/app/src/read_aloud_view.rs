@@ -6,18 +6,23 @@ use std::sync::Arc;
 
 use rune::{El, Icon, Tx, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
-use rune_kit::{Combobox, ComboboxOption, ComboboxState, Dialog, SelectOption};
+use rune_kit::{Dialog, SelectOption};
 use talia_native_client::attached::bytes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
+use talia_native_client::find::lists;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::group::Group;
+use talia_native_parts::menu::Row;
+use talia_native_parts::searched::{Choice, Fits, Search, Searched};
 use talia_native_parts::{select as parts_select, values};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
+use crate::floats::searched;
 use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::pane_view::own_machine;
 use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
@@ -124,16 +129,13 @@ fn jump(look: &Look, above: bool) -> El {
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
-    el().key(key)
-        .size(24.0, 24.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(sign, label)
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .icon_color(look.text)
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(sign, 12.0).color(look.text))
+        .build(look.paint())
+        .key(key)
 }
 
 /// The speeds, side by side.
@@ -310,35 +312,66 @@ fn keyed(provider: Provider) -> Option<Keyed> {
 /// The width of the lists of models and voices (`w-64`).
 const LIST: f32 = 256.0;
 
-/// What is typed finds a model or a voice by its name or by its id, as in the web app.
-fn name_or_id(option: &ComboboxOption, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    [&option.label, &option.id]
-        .iter()
-        .any(|words| words.to_lowercase().contains(&query))
-}
-
-/// The button of one of those lists: rune-kit's own has a ground and no line.
-fn searched(
-    look: &Look,
-    name: &str,
-    options: &[ComboboxOption],
-    current: Option<&str>,
-    open: bool,
-) -> El {
-    let chosen = options.iter().find(|one| Some(one.id.as_str()) == current);
-    let words = chosen.map_or("", |one| one.label.as_str());
-    parts_select::outlined(look.paint(), words, open, false)
-        .w(LIST)
-        .label(format!("{name}: {words}"))
-}
-
-/// The state of one of those lists on the page of `server`.
-fn reader_search(
-    server: Arc<str>,
+/// One of those lists under its button, for the page of `server`. What is typed finds a model or a voice
+/// by its name or by its id, as in the web app; `ids` shows the id under a name that says something else.
+struct Offered<'a> {
+    key: &'static str,
+    name: &'static str,
+    hint: &'static str,
+    none: &'static str,
+    search: &'a Search,
     voice: bool,
-) -> impl for<'a> Fn(&'a mut App) -> &'a mut ComboboxState + 'static {
-    move |app| app.reader_search(&server, voice)
+    ids: bool,
+}
+
+impl Offered<'_> {
+    fn draw(
+        self,
+        look: &Look,
+        server: Arc<str>,
+        all: Vec<(String, String)>,
+        current: &str,
+        then: fn(&mut App, &str),
+        layers: &mut Vec<El>,
+    ) -> El {
+        let chosen = all.iter().find(|(id, _)| id == current);
+        let words = chosen.map_or("", |(_, name)| name.as_str());
+        let open = self.search.is_open();
+        let button = parts_select::outlined(look.paint(), words, open, false)
+            .w(LIST)
+            .label(format!("{}: {words}", self.name));
+        let choices = { all.iter() }
+            .map(|(id, name)| {
+                let row = Row::choice(name.clone(), id == current).ticked();
+                let row = if self.ids && id != name {
+                    row.second(id.clone())
+                } else {
+                    row
+                };
+                Choice::new(id.clone(), row).also(id.clone())
+            })
+            .collect();
+        let (voice, now) = (self.voice, current.to_owned());
+        let of = Arc::clone(&server);
+        let list = Searched::new(self.key, self.name, choices, move |app: &mut App| {
+            app.reader_search(&server, voice)
+        })
+        .fits(Fits {
+            words: lists::label,
+            typed: lists::in_label,
+            apart: true,
+        })
+        .owned(move |row| own_machine(&of, row))
+        .hint(self.hint)
+        .none(self.none)
+        .wide(LIST)
+        .on_take(move |app, id, _| {
+            if id != now {
+                then(app, id);
+            }
+        });
+        searched(look, list, self.search, button, layers)
+    }
 }
 
 /// "Speech provider": who reads, with the key that it needs.
@@ -429,44 +462,31 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
             return rows;
         };
         let model = catalog.model(current);
-        let options = catalog.models.iter().map(|one| {
+        let all = catalog.models.iter().map(|one| {
             let name = if one.name.is_empty() {
                 &one.id
             } else {
                 &one.name
             };
-            let option = ComboboxOption::new(one.id.clone(), name.clone());
-            // A model's id is shown beside a name that says something else; a voice's is not.
-            if *name == one.id {
-                option
-            } else {
-                option.detail(one.id.clone())
-            }
+            (one.id.clone(), name.clone())
         });
-        let options: Vec<ComboboxOption> = options.collect();
-        let select = Combobox::new(
-            "reader-model",
-            main.reader_model_search(),
-            &options,
-            reader_search(Arc::clone(&server), false),
-        )
-        .label("Read-aloud model")
-        .trigger(searched(
+        let select = Offered {
+            key: "reader-model",
+            name: "Read-aloud model",
+            hint: "Search speech models",
+            none: "No speech model matches.",
+            search: main.reader_model_search(),
+            voice: false,
+            ids: true,
+        }
+        .draw(
             look,
-            "Read-aloud model",
-            &options,
-            model.map(|model| model.id.as_str()),
-            main.reader_model_search().is_open(),
-        ))
-        .filter(name_or_id)
-        .current(model.map(|model| model.id.as_str()))
-        .search_placeholder("Search speech models")
-        .search_label("Search speech models")
-        .empty_message("No speech model matches.")
-        .width(LIST)
-        .max_height(288.0)
-        .on_choose(|app: &mut App, id, _| app.choose_read_model(id))
-        .build(&look.kit, layers);
+            Arc::clone(&server),
+            all.collect(),
+            model.map_or("", |model| model.id.as_str()),
+            App::choose_read_model,
+            layers,
+        );
         let company = keyed(current.provider).map_or("", Keyed::name);
         let about = format!("The {company} model that reads replies aloud.");
         rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
@@ -482,32 +502,24 @@ fn choices(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Vec<El>
         return rows;
     }
     let default = [(String::new(), "Default".to_owned())];
-    let options: Vec<ComboboxOption> = { default.into_iter().chain(voices) }
-        .map(|(voice, name)| ComboboxOption::new(voice, name))
-        .collect();
-    let select = Combobox::new(
-        "reader-voice",
-        main.reader_voice_search(),
-        &options,
-        reader_search(server, true),
-    )
-    .label("Read-aloud voice")
-    .trigger(searched(
+    let select = Offered {
+        key: "reader-voice",
+        name: "Read-aloud voice",
+        hint: "Search voices",
+        none: "No voice matches.",
+        search: main.reader_voice_search(),
+        voice: true,
+        // A voice's id says nothing to a person.
+        ids: false,
+    }
+    .draw(
         look,
-        "Read-aloud voice",
-        &options,
-        Some(current.voice.as_str()),
-        main.reader_voice_search().is_open(),
-    ))
-    .current(Some(current.voice.as_str()))
-    .filter(name_or_id)
-    .search_placeholder("Search voices")
-    .search_label("Search voices")
-    .empty_message("No voice matches.")
-    .width(LIST)
-    .max_height(288.0)
-    .on_choose(|app: &mut App, id, _| app.choose_read_voice(id))
-    .build(&look.kit, layers);
+        server,
+        default.into_iter().chain(voices).collect(),
+        &current.voice,
+        App::choose_read_voice,
+        layers,
+    );
     let about = "An empty value uses the provider’s default voice.";
     rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
     rows

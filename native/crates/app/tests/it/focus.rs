@@ -270,6 +270,23 @@ fn the_warnings_of_a_turn_open_at_the_line_of_their_own_pane() {
     }
 }
 
+/// Nobody closes the list then. One that is still counted would hold keys back until a restart.
+#[test]
+fn the_warnings_of_a_pane_that_is_closed_are_not_open_any_more() {
+    let mut runtime = scene("beside-warnings");
+    let pane = main_of(&runtime).pane_of("t4").expect("a pane");
+    press(&mut runtime, pane, "turn-warnings");
+    assert!(runtime.find("turn-warnings-list").is_some());
+    assert!(main_of(&runtime).is_listed_over());
+    main_mut(&mut runtime).in_pane(pane, |main| {
+        main.close_shown_tab();
+    });
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).panes().contains(&pane));
+    assert!(runtime.find("turn-warnings-list").is_none());
+    assert!(!main_of(&runtime).is_listed_over());
+}
+
 #[test]
 fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     let mut runtime = scene("issue-beside");

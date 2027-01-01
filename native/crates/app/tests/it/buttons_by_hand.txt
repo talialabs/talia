@@ -51,7 +51,6 @@ deliveries_view.rs
 details_card_view.rs
   button 9
 device_settings_view.rs
-  button 2
 devices_fold_view.rs
   button 1
 devices_tools_view.rs
@@ -71,7 +70,6 @@ draw_view.rs
 environments.rs
   button 1
 environments_page.rs
-  button 1
 events_view.rs
   button 3
 everything_view.rs
@@ -123,7 +121,7 @@ linked_view/rows.rs
 low_limits_view.rs
   button 1
 machines_map_view.rs
-  button 8
+  button 6
 mcp_frame_view.rs
   button 1
 media.rs
@@ -155,7 +153,6 @@ pin_view.rs
 player_view.rs
   button 3
 preferences_view.rs
-  button 2
 pressure_view.rs
   button 3
 printed.rs
@@ -165,7 +162,7 @@ project_setup_view.rs
 project_setup_view/files.rs
   button 1
 project_setup_view/picker.rs
-  button 4
+  button 3
 project_setup_view/places.rs
   button 1
 providers_view.rs
@@ -205,13 +202,12 @@ queue_view.rs
 quotes_view.rs
   button 2
 read_aloud_view.rs
-  button 1
 readable_error_view.rs
   button 1
 recording_view.rs
   button 2
 release_view.rs
-  button 2
+  button 1
 report_box_view.rs
   button 4
 row_layout_view.rs
@@ -221,11 +217,8 @@ rows.rs
 saved_views_view.rs
   button 1
 scheduled_view.rs
-  button 1
 secret_source_view.rs
-  button 1
 secrets_page_view.rs
-  button 1
 settings_list_view.rs
   button 4
 settings_page.rs
@@ -243,7 +236,7 @@ shortcuts_view.rs
 sidebar.rs
   button 3
 sign_in_view.rs
-  button 2
+  button 1
 snooze_dialog.rs
   button 1
 spread_view.rs
@@ -265,7 +258,7 @@ tabs_view.rs
 task_line_view.rs
   button 1
 text_generators_view.rs
-  button 2
+  button 1
 theme_collections.rs
   button 3
 theme_previews.rs
@@ -289,19 +282,15 @@ updates_view.rs
 upkeep_view.rs
   button 1
 upkeep_view/diagnostics.rs
-  button 1
 upkeep_view/providers.rs
   button 1
 usage_limits_view.rs
-  button 1
 usage_many_view.rs
-  button 1
 usage_rest_view.rs
-  button 3
 usage_segment_view.rs
   button 1
 usage_view.rs
-  button 7
+  button 1
 viewer_view.rs
   button 2
 voice_page_view.rs
@@ -311,7 +300,6 @@ warnings_view.rs
 ways_view.rs
   button 5
 window_frame_view.rs
-  button 1
 workflows_view.rs
   button 2
 workflows_view/asks.rs

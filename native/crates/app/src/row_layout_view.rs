@@ -4,7 +4,7 @@
 use rune::{El, Key, KeyEvent, Mods, PayloadHover, PointerEvent, Tx, col, el, icon, row, text};
 use talia_native_client::row_layout::{Form, Item, Layout, Line, Token};
 use talia_native_client::shell::ThreadRow;
-use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::group::Group;
 use talia_native_parts::list::{self, Pointed};
 
@@ -373,7 +373,8 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
     }
 }
 
-fn button(look: &Look, key: &str, words: &str) -> El {
+/// What is dragged to another place, and pressed.
+fn piece(look: &Look, key: &str, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -388,8 +389,15 @@ fn button(look: &Look, key: &str, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.title))
 }
 
-fn does(look: &Look, key: &str, words: &str, edit: Edit) -> El {
-    button(look, key, words).on_press(move |app: &mut App| app.edit_rows(&edit))
+fn does(look: &Look, key: &str, words: &str, (on, off): (bool, bool), edit: Edit) -> El {
+    Button::new(words)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .on(on)
+        .disabled(off)
+        .build(look.paint())
+        .key(key.to_owned())
+        .on_press(move |app: &mut App| app.edit_rows(&edit))
 }
 
 /// What can be chosen for the picked item (`ItemOptions`): its looks, and to hide it.
@@ -406,9 +414,7 @@ fn options(look: &Look, token: Token) -> El {
         let on = token.form == Some(*form);
         let edit = Edit::Form(key.clone(), *form);
         let id = format!("row-form-{}", form.wire());
-        does(look, &id, words, edit)
-            .checked(on)
-            .border(1.0, if on { look.title } else { look.line })
+        does(look, &id, words, (on, false), edit).checked(on)
     });
     let caption = match token.item {
         Item::Time => Some("A status such as Working or Done shows in place of the time."),
@@ -423,7 +429,7 @@ fn options(look: &Look, token: Token) -> El {
             "Hide"
         };
         let edit = Edit::Move(key.clone(), Line::Hidden, usize::MAX);
-        does(look, "row-hide", words, edit)
+        does(look, "row-hide", words, (false, false), edit)
     });
     row()
         .key("row-options")
@@ -531,7 +537,7 @@ fn chips(look: &Look, main: &Main, layout: &Layout, line: Line) -> Vec<El> {
         let words = chip_words(*token);
         let verb = if line == Line::Hidden { "Add" } else { "Move" };
         let pressed = key.clone();
-        let chip = button(look, &format!("row-item:{key}"), &words)
+        let chip = piece(look, &format!("row-item:{key}"), &words)
             .label(format!("{verb} {}", token.item.label()))
             .border(1.0, if on { look.title } else { look.line });
         let chip = if line == Line::Hidden {
@@ -624,7 +630,7 @@ fn shelf(look: &Look, main: &Main, layout: &Layout) -> El {
             _ => Some("Release to hide"),
         }
     });
-    let spacer = button(look, &format!("row-item:{NEW_SPACER}"), "Spacer")
+    let spacer = piece(look, &format!("row-item:{NEW_SPACER}"), "Spacer")
         .label("Add Spacer")
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(key) = app.add_row_spacer(Line::Bottom, usize::MAX) {
@@ -704,7 +710,13 @@ fn editor(look: &Look, app: &App, main: &Main, layout: &Layout) -> El {
         .focusable(true)
         .label("Same height for every card")
         .on_press(move |app: &mut App| app.edit_rows(&Edit::Keep(!kept)));
-    let reset = does(look, "row-reset", "Reset", Edit::Reset).disabled(layout.is_default());
+    let reset = does(
+        look,
+        "row-reset",
+        "Reset",
+        (false, layout.is_default()),
+        Edit::Reset,
+    );
     let said = main.row_editor_said();
     let said = el().key("row-said").role("status").label(said.to_owned());
     let lines = col()

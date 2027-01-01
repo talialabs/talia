@@ -15,6 +15,7 @@ use talia_native_client::scheduled::Schedule;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
+use crate::modal_keys::tab_goes_on;
 use crate::server::{now, until};
 use crate::threads::say_to;
 use crate::window::{actions, main_of, toast, toasted};
@@ -569,8 +570,8 @@ fn the_thread_list_of_another_machines_task_is_searched_and_pressed() {
     assert!(runtime.find("task-form-thread-model").is_some());
 }
 
-#[test]
-fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
+/// The dialog of a stored task of Tower, where each run goes on in one thread.
+fn towers_task_goes_on() -> Runtime<App> {
     let mut runtime = with_towers_task();
     let main = runtime.state.main_mut().expect("Desk");
     let mut row = (*main.view.shell.threads[0]).clone();
@@ -592,9 +593,30 @@ fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
     click(&mut runtime, "task-edit");
     click(&mut runtime, "task-form-runs-trigger");
     click(&mut runtime, "task-form-runs-option-continue");
+    runtime
+}
+
+#[test]
+fn the_thread_list_of_a_stored_task_of_another_machine_answers_a_press() {
+    let mut runtime = towers_task_goes_on();
     click(&mut runtime, "task-form-thread-trigger");
     click(&mut runtime, "task-form-thread-option-far-t");
     assert!(runtime.find("task-form-thread-model").is_some());
+}
+
+/// Nobody closes the list then, and what its page does no longer finds the machine. A list that is
+/// still counted would hold keys back until a restart.
+#[test]
+fn a_list_that_goes_with_its_machine_is_not_open_any_more() {
+    let mut runtime = towers_task_goes_on();
+    let listed = |runtime: &Runtime<App>| runtime.state.main().expect("Desk").is_listed_over();
+    tab_goes_on(&mut runtime, "task-form-thread");
+    click(&mut runtime, "task-form-thread-trigger");
+    assert!(listed(&runtime));
+    runtime.update(|app, tx| app.remove_machine("env-tower", tx));
+    settle(&mut runtime);
+    assert!(runtime.find("task-form-thread-content").is_none());
+    assert!(!listed(&runtime));
 }
 
 #[test]

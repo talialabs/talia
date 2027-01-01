@@ -9,9 +9,12 @@ use crate::look::Look;
 /// The key of the card of the enlarged page, which a page's scroll moves.
 pub const LARGE_SCROLL: &str = "page-card";
 
+/// How the key of a running app's page begins. What is typed there is the page's.
+pub(crate) const KEYS: &str = "live-page-";
+
 /// The key of a running app's page, which also takes the keyboard.
 pub(crate) fn key_of(number: u64) -> String {
-    format!("live-page-{number}")
+    format!("{KEYS}{number}")
 }
 
 /// The page of an app, as large as what holds it.
