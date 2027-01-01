@@ -710,6 +710,11 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "button \"All\"",
         "every session of it is from the last days, so all are ticked already",
     ),
+    (
+        "project-filter",
+        "button \"Back to Settings\"",
+        "it goes from the project to the list of them, and without a server both say \"Loading…\"",
+    ),
 ];
 
 /// The message about a device that asks another server lies over the machine of the new thread in

@@ -885,12 +885,15 @@ impl<A: Hears> Searched<A> {
     }
 }
 
+/// The key of what hands the keyboard on at the end of an open list. Nobody sees or hears it.
+pub const AFTER_ALL: &str = "after-all";
+
 /// Comes after all that Tab reaches in the list, and hands the keyboard on: what comes after the list in
 /// the window is somewhere else. Where the button that had the keyboard is gone, as with its row, Rune
 /// gives it to the next that can have it, which may be this: then it goes back to `field`.
 fn after_all<A: 'static>(button: &str, field: String, reach: &Reach<A>, close: &Act<A>) -> El {
     let (button, reach, close) = (button.to_owned(), Rc::clone(reach), Rc::clone(close));
-    el().key("after-all")
+    el().key(AFTER_ALL)
         .size(1.0, 1.0)
         .mt(-1.0)
         .a11y_hidden()
