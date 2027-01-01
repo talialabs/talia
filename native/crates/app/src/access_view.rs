@@ -1052,9 +1052,14 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
     let head = row()
         .gap(12.0)
         .items_center()
+        // The presets go under the words where these would have no room.
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
+                .shrink()
+                // The dialog is 400 points wide at the most, and there they stand beside each other.
+                .flex_basis(150.0)
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text("Permissions").font(SMALL).color(look.text))

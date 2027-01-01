@@ -216,6 +216,8 @@ pub struct State {
     pub tree: bool,
     /// The width the user has dragged that list to.
     pub tree_width: Option<f32>,
+    /// What the lists of files remember, by their keys.
+    pub(crate) tree_rested: HashMap<String, crate::diff_tree::Rested>,
     /// The folders of the list that are closed, by their paths.
     closed: HashSet<String>,
     /// The base chosen for a thread's branch; none for the one git finds.
