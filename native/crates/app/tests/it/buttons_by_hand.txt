@@ -33,7 +33,7 @@ diff_comments.rs 1
 diff_panel.rs 4
 draft_heading_view.rs 2
 draw_view.rs 1
-environments.rs 3
+environments.rs 1
 environments_page.rs 1
 events_view.rs 3
 everything_view.rs 1

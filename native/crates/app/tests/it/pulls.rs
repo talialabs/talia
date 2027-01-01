@@ -174,6 +174,30 @@ fn a_saved_view_brings_its_filter_back() {
     press(&mut runtime, "saved-views");
     press(&mut runtime, "view:PRs Requesting My Review");
     assert_eq!(filter(&runtime), reviewing);
+    // Deleting it asks first, by its name.
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-delete");
+    assert_eq!(main_of(&runtime).pulls.views.list().len(), 1);
+    assert!(says(&runtime, "Delete view “PRs Requesting My Review”?"));
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "view-delete-yes");
+    assert!(main_of(&runtime).pulls.views.list().is_empty());
+}
+
+#[test]
+fn a_question_about_a_view_goes_with_its_page() {
+    let mut runtime = scene("issues-view-delete");
+    assert!(runtime.find("view-delete-question").is_some());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(talia_native::app::settings::Page::Home);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("view-delete-question").is_none());
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).page(), Some(Page::Issues));
+    assert!(runtime.find("view-delete-question").is_none());
 }
 
 #[test]

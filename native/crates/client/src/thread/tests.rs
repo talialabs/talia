@@ -878,3 +878,75 @@ fn a_thread_can_be_handed_over_where_refurnish_says_so() {
         assert_eq!(fold.view().origins.hands_over, can, "{projection}");
     }
 }
+
+#[test]
+fn the_servers_own_words_name_talia_and_a_persons_stay() {
+    let theirs = "T3 Code restarted and stopped background work";
+    let ours = "talia restarted and stopped background work";
+    let items = [
+        turn_item(
+            "asked",
+            1,
+            "user_message",
+            json!({"text": theirs, "inputIntent": "turn_start"}),
+        ),
+        turn_item("answer", 2, "assistant_message", json!({"text": theirs})),
+        turn_item("woke", 3, "notification", json!({"summary": theirs})),
+        turn_item(
+            "broke",
+            4,
+            "error",
+            json!({"status": "failed",
+            "failure": {"message": "T3 Code could not read the OpenCode Go usage response."}}),
+        ),
+    ];
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&items, "completed", json!({})))
+        .unwrap();
+    let view = fold.view();
+    let kind = |id: &str| {
+        let found = view.items.iter().find(|item| &*item.id == id);
+        &found.unwrap_or_else(|| panic!("{id} is not shown")).kind
+    };
+    assert!(matches!(kind("asked"), Kind::User { text, .. } if text == theirs));
+    assert!(matches!(kind("answer"), Kind::Assistant { text, .. } if text == theirs));
+    assert!(matches!(kind("woke"), Kind::Wake(wake) if wake.summary == ours));
+    assert!(matches!(kind("broke"), Kind::Error(failure)
+        if failure.detail == "talia could not read the OpenCode Go usage response."));
+}
+
+#[test]
+fn a_lost_subagent_says_talia_by_its_item_and_by_its_record() {
+    let theirs = "T3 Code lost its connection to OpenCode while this subagent ran, so its result \
+                  is not shown.";
+    let ours = theirs.replace("T3 Code", "talia");
+    for (status, shown) in [("failed", ours.as_str()), ("completed", theirs)] {
+        let item = turn_item(
+            "child",
+            1,
+            "subagent",
+            json!({"status": status, "subagentId": "s", "result": theirs}),
+        );
+        let record = json!({"id": "s", "status": status, "result": theirs});
+        let mut whole = snapshot(&[item], "completed", json!({}));
+        let ThreadItem::Snapshot(read) = &mut whole else {
+            panic!("no snapshot");
+        };
+        read.projection.subagents = serde_json::from_value(json!([record])).unwrap();
+        let mut fold = ThreadFold::new("t");
+        fold.apply(whole).unwrap();
+        // And when the record alone comes again.
+        for again in [false, true] {
+            if again {
+                fold.apply(event(11, "subagent.updated", record.clone()))
+                    .unwrap();
+            }
+            let view = fold.view();
+            let Kind::Agent(agent) = &view.items[0].kind else {
+                panic!("no subagent");
+            };
+            assert_eq!(agent.result, shown, "{status}");
+            assert_eq!(view.subagents[0].result.as_deref(), Some(shown), "{status}");
+        }
+    }
+}

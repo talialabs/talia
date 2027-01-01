@@ -20,6 +20,7 @@ use talia_native_testing::{Home, Server};
 use crate::attached_words::told;
 use crate::server::{now, until};
 use crate::settings_chat::{hold_pictures, wait_for_pictures};
+use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
 use crate::{FRAME, enter, scene, settle};
@@ -101,6 +102,7 @@ pub(crate) fn forget(runtime: &mut Runtime<App>, id: &str) {
     environments(runtime);
     runtime.click(&format!("machine-remove:{id}"));
     settle(runtime);
+    wait_out_a_double_click(runtime);
     runtime.click("remove-confirm");
     if let Some(main) = runtime.state.main_mut() {
         main.close_settings();
@@ -195,7 +197,9 @@ fn two_servers_are_switched_between_and_removed() {
     // It is forgotten only after the question.
     environments(&mut runtime);
     runtime.click(&format!("machine-remove:{id_b}"));
+    settle(&mut runtime);
     runtime.click("remove-cancel");
+    settle(&mut runtime);
     assert_eq!(store.machines().len(), 2);
     forget(&mut runtime, &id_b);
     until(&mut runtime, "it is gone", |_| store.machines().len() == 1);

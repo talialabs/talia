@@ -161,6 +161,11 @@ Not counted: a number that comes out of a `const` or an
 `.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
 with the parts.
 
+**What is lost asks first.** Where a press takes away something that cannot be had back, a
+`dialog::Question` over the window names the thing in its title, says under it what goes with it, and
+has "Cancel" and a red button that repeats the verb. Never a question inside the row, and never the press
+alone.
+
 **When two changes meet** in `values.rs`, its last line (a checksum) is always in conflict: take both
 sides of `part-values` and run `native/scripts/part-values`. In a list, take either side and run
 `native/scripts/by-hand`; if the test is then red, the higher number was right.

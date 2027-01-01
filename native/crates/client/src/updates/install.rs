@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use serde_json::{Value, json};
 
 use crate::limits::driver_name;
+use crate::own_words;
 
 pub const START: &str = "provider.install.start";
 pub const CANCEL: &str = "provider.install.cancel";
@@ -80,7 +81,7 @@ impl Install {
             installed: text("installedVersion"),
             local: state["source"] == "local",
             can_remove: state["canRemove"] == true,
-            message: text("message"),
+            message: text("message").map(|text| own_words::said(&text).into_owned()),
             path: text("executablePath"),
         })
     }

@@ -160,6 +160,7 @@ fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
         .surface("search")
         .label("Find in terminal")
         .w(320.0)
+        .max_w_full()
         .h(36.0)
         .px(4.0)
         .gap(2.0)

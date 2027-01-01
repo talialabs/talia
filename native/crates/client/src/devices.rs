@@ -17,6 +17,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::client::{Call, Follow};
+use crate::own_words;
 
 /// The id of the server's own machine.
 pub const LOCAL_HOST: &str = "local";
@@ -150,7 +151,7 @@ impl Host {
                 Some(Availability {
                     platform: Platform::read(&platform["platform"])?,
                     available: platform["available"] == true,
-                    reason: text(platform, "reason"),
+                    reason: own(platform, "reason"),
                 })
             }),
             agent_tools: value["agentDeviceInstalled"] == true,
@@ -262,7 +263,7 @@ impl Service {
             .collect();
         Some(Self {
             status: Status::read(&value["hostStatus"]),
-            detail: text(value, "hostStatusDetail"),
+            detail: own(value, "hostStatusDetail"),
             host_states: host_states
                 .map(|(id, state)| {
                     let mut incomplete = list(&state["incompletePlatforms"], Platform::read);
@@ -273,7 +274,7 @@ impl Service {
                     }
                     let state = HostState {
                         status: Status::read(&state["status"]),
-                        detail: text(state, "detail"),
+                        detail: own(state, "detail"),
                         incomplete,
                     };
                     (id.clone(), state)
@@ -453,6 +454,12 @@ pub fn component(text: &str) -> String {
 
 fn text(value: &Value, key: &str) -> Option<String> {
     value[key].as_str().map(str::to_owned)
+}
+
+/// The server's own words.
+fn own(value: &Value, key: &str) -> Option<String> {
+    let text = value[key].as_str()?;
+    Some(own_words::said(text).into_owned())
 }
 
 fn list<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Vec<T> {
