@@ -114,7 +114,7 @@ fn projects(
         );
     };
     let listing = dialog.listing;
-    let project = target.project(known, dialog.project.as_deref());
+    let project = target.project(known, dialog.picked_project());
     let list = Select::options("handoff-project", options)
         .label("Choose a project")
         .placeholder("Choose a project")
@@ -234,7 +234,7 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
     // Where no project there is chosen, the thread's own can be added.
     let adds = dialog.chosen().filter(|target| {
         target.project_selection_required
-            && target.project(&known, dialog.project.as_deref()).is_none()
+            && target.project(&known, dialog.picked_project()).is_none()
             && clonable(
                 &crate::app::second_machine::targets(app, main, &project),
                 target,

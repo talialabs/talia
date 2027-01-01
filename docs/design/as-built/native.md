@@ -3318,7 +3318,9 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
   A host that is not ready is not chosen; its card says "Setup required", its
   reason is its tooltip, and a press opens the source control settings (an arrow
-  only goes over it). Only tried with scripted answers.
+  only goes over it). What was typed is there again when the dialog opens next for
+  that folder, but it is private again. When the server could not say what is
+  ready, the press asks it again. Only tried with scripted answers.
 - The list's order is kept on the device under the web app's key. It orders by
   what the rows say.
 

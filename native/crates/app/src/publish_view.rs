@@ -114,6 +114,7 @@ fn hosts(look: &Look, main: &Main) -> El {
             card.on_press(move |app: &mut App| act(app, |main| main.publish_choose(kind)))
         } else {
             card.unavailable(!running && !main.publish_sets_up())
+                .dimmed(true)
                 .on_press(|app: &mut App| act(app, Main::publish_set_up))
         };
         let card = card.build(look.paint()).key(format!("publish-host:{kind}"));
@@ -122,7 +123,7 @@ fn hosts(look: &Look, main: &Main) -> El {
             None => card,
         }
     });
-    // An arrow only goes: the press on a host that is not ready leaves for the settings.
+    // An arrow only goes: a press on a host that is not ready leaves for the settings.
     one_of("Provider", two_across(cards)).no_focus_follows()
 }
 

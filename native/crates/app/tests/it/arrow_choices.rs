@@ -248,11 +248,6 @@ fn an_account_is_chosen_by_the_arrow_and_a_machine_that_does_not_answer_is_not()
     );
 
     let mut runtime = scene("handoff");
-    let chosen = |runtime: &Runtime<App>| {
-        let dialog = main_of(runtime).handoff.dialog.as_ref().expect("it");
-        dialog.chosen().map(|one| one.environment_id.clone())
-    };
-    let before = chosen(&runtime);
     let away = found(&runtime, "handoff-machine:env-buoy");
     assert_eq!(
         away.accessible_name.as_deref(),
@@ -260,7 +255,9 @@ fn an_account_is_chosen_by_the_arrow_and_a_machine_that_does_not_answer_is_not()
     );
     stand(&mut runtime, "handoff-machine:env-tower");
     go(&mut runtime, Key::Down, "handoff-machine:env-buoy");
-    assert_eq!(chosen(&runtime), before);
+    // Not by what the dialog stands on: that is the only machine that answers, picked or not.
+    let dialog = main_of(&runtime).handoff.dialog.as_ref();
+    assert_eq!(dialog.expect("the dialog").picked, None);
 }
 
 /// A press on a host that is not ready leaves for the settings, so an arrow presses nothing.

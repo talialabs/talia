@@ -395,6 +395,76 @@ fn a_card_says_whether_its_host_is_being_looked_at_or_needs_setup() {
 }
 
 #[test]
+fn a_server_that_could_not_check_the_hosts_is_asked_again_by_a_press() {
+    let mut runtime = scene("publish");
+    change(&mut runtime, Main::close_publish_dialog);
+    change(&mut runtime, Main::open_publish_dialog);
+    press(&mut runtime, "publish-name");
+    type_in(&mut runtime, "lamp");
+    let discoveries = |runtime: &Runtime<App>| sent(runtime, "server.discoverSourceControl");
+    let number = discoveries(&runtime).last().expect("asked").0;
+    answer(&mut runtime, number, Err(refusal("The server is busy.")));
+    for host in ["GitHub", "GitLab"] {
+        let name = format!("{host}, Could not check. Try again");
+        assert!(says(&runtime, &name), "{name}");
+    }
+    let before = discoveries(&runtime).len();
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_some());
+    assert_eq!(discoveries(&runtime).len(), before + 1);
+    assert!(says(&runtime, "GitLab, Checking"));
+    let number = discoveries(&runtime).last().expect("asked").0;
+    answer(&mut runtime, number, Ok(hosts()));
+    assert!(says(&runtime, "keeper/lamp"));
+}
+
+#[test]
+fn what_was_typed_is_there_again_after_a_host_was_set_up() {
+    let mut runtime = scene("publish");
+    press(&mut runtime, "publish-owner");
+    type_in(&mut runtime, "s");
+    press(&mut runtime, "publish-public");
+    let place = "github.com/keepers/lighthouse";
+    assert!(says(&runtime, place));
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_none());
+    change(&mut runtime, Main::close_settings);
+    change(&mut runtime, Main::open_publish_dialog);
+    let asked = sent(&runtime, "server.discoverSourceControl");
+    let number = asked.last().expect("asked").0;
+    answer(&mut runtime, number, Ok(hosts()));
+    assert!(says(
+        &runtime,
+        &format!("Creates a private repository at {place}")
+    ));
+    // Only once: a dialog that was closed begins anew.
+    with_both_hosts(&mut runtime);
+    assert!(!says(&runtime, place));
+}
+
+#[test]
+fn an_arrow_over_a_ready_host_chooses_nothing_and_keeps_the_owner() {
+    let mut runtime = scene("publish");
+    with_both_hosts(&mut runtime);
+    press(&mut runtime, "publish-owner");
+    type_in(&mut runtime, "s");
+    press(&mut runtime, "publish-name");
+    type_in(&mut runtime, "lamp");
+    runtime.update(|_, tx| tx.focus("publish-host:github", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    let mut all = runtime.elements().into_iter();
+    let at = all.find(|one| one.focused).and_then(|one| one.key);
+    assert_eq!(at.as_deref(), Some("publish-host:gitlab"));
+    assert_eq!(main_of(&runtime).publish_host().kind, "github");
+    assert!(says(&runtime, "github.com/keepers/lamp"));
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).publish_host().kind, "gitlab");
+}
+
+#[test]
 fn a_folder_without_commits_is_not_said_to_push() {
     let mut runtime = scene("publish");
     let asked = sent(&runtime, "vcs.listRefs");

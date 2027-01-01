@@ -11,6 +11,7 @@ struct Page {
     room: f32,
     says: Vec<&'static str>,
     on: usize,
+    dimmed: bool,
 }
 
 fn view(page: &Page, _: &mut Cx<Page>) -> El {
@@ -28,6 +29,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     };
     let cards = page.says.iter().enumerate().map(|(at, words)| {
         ChoiceCard::new(*words, page.on == at)
+            .dimmed(page.dimmed && at == 1)
             .on_press(move |page: &mut Page| page.on = at)
             .build(paint)
             .key(format!("card-{at}"))
@@ -50,6 +52,7 @@ fn window(room: f32, says: &[&'static str]) -> Runtime<Page> {
         room,
         says: says.clone(),
         on: 0,
+        dimmed: false,
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     rest(&mut runtime);
@@ -131,4 +134,35 @@ fn the_keyboard_stays_on_its_card_when_another_comes() {
     runtime.update(|page, _| page.says.push("ChatGPT"));
     rest(&mut runtime);
     assert!(found(&runtime, "card-2").focused);
+}
+
+/// As the name of a machine that is its address.
+#[test]
+fn a_long_name_without_a_space_stays_beside_the_tick() {
+    let name = "lighthouse-keeper-in-the-harbour.tail.example.invalid";
+    let runtime = window(328.0, &[name, "Poke"]);
+    let card = found(&runtime, "card-0").rect;
+    let all = runtime.elements().into_iter();
+    let words = all
+        .filter(|one| one.text.as_deref() == Some(name))
+        .map(|one| one.rect)
+        .next()
+        .expect("its name");
+    let tick = values::CHOICE_PAD_WIDE + 1.0 + values::SIGN_LARGE;
+    let end = card[0] + card[2] - tick - values::CHOICE_GAP;
+    assert!(words[0] + words[2] <= end + 0.5, "{words:?} in {card:?}");
+    assert!(card[3] > values::CHOICE_HIGH, "{card:?}");
+    assert!(same(card[2], found(&runtime, "card-1").rect[2]));
+}
+
+#[test]
+fn a_dimmed_one_is_pressed_all_the_same() {
+    let mut runtime = window(440.0, &["Poke", "Claude"]);
+    runtime.update(|page, _| page.dimmed = true);
+    rest(&mut runtime);
+    let card = found(&runtime, "card-1");
+    assert!((card.opacity - values::DIMMED).abs() < 0.01);
+    assert!(!card.disabled && card.focusable);
+    runtime.click("card-1");
+    assert_eq!(runtime.state.on, 1);
 }

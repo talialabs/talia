@@ -4,7 +4,8 @@
 //! place is there before, so that nothing moves when it comes.
 //!
 //! The cards stand as their place wants them, in a column or in lines; [`one_of`] goes around all of
-//! them. Long words wrap and the card grows.
+//! them. Long words wrap, one without a space too, and the card
+//! grows.
 
 use rune::tok::TextStyle;
 use rune::{Color, Cursor, El, Spring, Tx, col, el, icon, row, text};
@@ -59,6 +60,7 @@ pub struct ChoiceCard {
     many: bool,
     disabled: bool,
     unavailable: bool,
+    dimmed: bool,
     acts: Acts,
 }
 
@@ -75,6 +77,7 @@ impl ChoiceCard {
             many: false,
             disabled: false,
             unavailable: false,
+            dimmed: false,
             acts: Acts::default(),
         }
     }
@@ -130,6 +133,14 @@ impl ChoiceCard {
         self
     }
 
+    /// Seen dimmed, but pressed all the same: something is to be done before it can be chosen, and the
+    /// press leads there.
+    #[must_use]
+    pub fn dimmed(mut self, dimmed: bool) -> Self {
+        self.dimmed = dimmed;
+        self
+    }
+
     /// What a press does, and an arrow that comes to it in [`one_of`].
     #[must_use]
     pub fn on_press<S: 'static>(mut self, press: impl Fn(&mut S) + 'static) -> Self {
@@ -163,12 +174,17 @@ impl ChoiceCard {
         let slot = || row().h(kit.text_size(NAME)).center();
         let about = self
             .about
-            .map(|about| text(about).font(small).color(paint.muted).wrap());
+            .map(|about| text(about).font(small).color(paint.muted).wrap_anywhere());
         let words = col()
             .grow(1.0)
             .min_w(0.0)
             .gap(2.0)
-            .child(text(self.words).font(name).color(paint.words).wrap())
+            .child(
+                text(self.words)
+                    .font(name)
+                    .color(paint.words)
+                    .wrap_anywhere(),
+            )
             .children(about)
             .children(self.below);
         let tick = self.on.then(|| icon(&TICK, SIGN).color(paint.words));
@@ -199,8 +215,12 @@ impl ChoiceCard {
             .hover_motion(ease, ease)
             .focus_ring(RING, -RING, paint.ring())
             .child(inside);
-        card = if self.disabled || self.unavailable {
-            card.opacity(DIMMED).cursor(Cursor::NotAllowed)
+        let off = self.disabled || self.unavailable;
+        if off || self.dimmed {
+            card = card.opacity(DIMMED);
+        }
+        card = if off {
+            card.cursor(Cursor::NotAllowed)
         } else {
             card.hover_fill(over).cursor(Cursor::Pointer)
         };
