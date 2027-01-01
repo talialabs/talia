@@ -42,6 +42,10 @@ struct Page {
     many: usize,
     none: bool,
     tall: bool,
+    /// So many rows, of which those in sight are made.
+    lazy: usize,
+    /// Which of them the keys went to.
+    at: usize,
 }
 
 fn paint(page: &Page) -> Paint<'_> {
@@ -88,6 +92,17 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         let more = (0..page.many).map(|at| row("More").build(paint).key(format!("more-{at}")));
         first.into_iter().chain(more).collect()
     };
+    let list = if page.lazy > 0 {
+        let row = |page: &Page, at: usize| {
+            let row = Row::new(format!("Row {at}")).marked(at == page.at);
+            row.build(self::paint(page))
+                .position_in_set(at + 1, page.lazy)
+        };
+        let key = |_: &Page, at: usize| format!("row-{at}");
+        command::rows("rows", "What was found", page.lazy, key, row)
+    } else {
+        command::list("rows", "What was found", rows)
+    };
     let hints = [
         command::hint(paint, &["↑", "↓"], "Navigate").key("navigate"),
         command::hint(paint, &["Enter"], "Take it").key("take"),
@@ -97,7 +112,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         "card",
         "Find it",
         command::held(field, "rows"),
-        command::list("rows", "What was found", rows),
+        list,
         |page: &mut Page| page.open = false,
     )
     .foot(command::foot(paint, hints, Some("4 found".to_owned())));
@@ -128,6 +143,8 @@ fn window(theme: &str, size: (f32, f32), change: fn(&mut Page)) -> Runtime<Page>
             many: 0,
             none: false,
             tall: false,
+            lazy: 0,
+            at: 0,
         };
         change(&mut page);
         page
@@ -231,6 +248,9 @@ fn the_card_the_field_the_rows_and_the_foot_are_where_the_web_app_has_them() {
         "heading",
     );
     box_is(inside(&runtime, "foot"), &web["foot"]["box"], "foot");
+    let does = words(&runtime, "foot", "Navigate");
+    let size = does.text_style.expect("how it is written").size;
+    near(size, number(&web["foot"]["size"]), "the words of a key");
     let sign = inside(&runtime, "sign");
     near(sign[0], number(&web["field"]["sign"][0]), "sign, left");
     let typed = { runtime.elements().into_iter() }.find(|one| one.role == "combobox");
@@ -354,4 +374,29 @@ fn a_screen_reader_hears_the_field_its_list_and_the_marked_row() {
     assert_eq!(found(&runtime, "card").role, "dialog");
     let held = { runtime.elements().into_iter() }.find(|one| one.focused);
     assert_eq!(held.expect("the field").role, "combobox");
+}
+
+#[test]
+fn of_many_rows_those_near_are_made_and_the_keys_reach_every_one() {
+    let mut runtime = window("light", USUAL, |page| page.lazy = 1000);
+    let made = |runtime: &Runtime<Page>| {
+        let all = runtime.elements().into_iter();
+        all.filter(|one| one.role == "option").count()
+    };
+    assert!((10..120).contains(&made(&runtime)), "{}", made(&runtime));
+    let first = found(&runtime, "row-0").rect;
+    near(first[3], 32.0, "a row");
+    for at in [999, 500, 0] {
+        runtime.update(|page, tx| {
+            page.at = at;
+            tx.scroll_into_view_in("rows", format!("row-{at}"));
+        });
+        rest(&mut runtime);
+        let (row, list) = (
+            found(&runtime, &format!("row-{at}")).rect,
+            found(&runtime, "rows").rect,
+        );
+        assert!(row[1] >= list[1] && row[1] + row[3] <= list[1] + list[3]);
+        assert!(made(&runtime) < 200, "{}", made(&runtime));
+    }
 }

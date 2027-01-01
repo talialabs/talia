@@ -49,8 +49,10 @@ const TREE: (f32, f32) = (160.0, 560.0);
 const FILE: f32 = 256.0;
 /// How wide the path after a file's name may be: 45% of a row.
 const PICKER_PATH: f32 = 252.0;
-/// The column of the numbers of the lines that were found, and the file over them.
-const HIT_NUMBER: f32 = 32.0;
+/// The column of the numbers of the lines that were found, which grows with a number that has no room in
+/// it, by how wide a digit is at most in a font of its size; and the file over them.
+const HIT_NUMBER: f32 = 40.0;
+const DIGIT: f32 = 0.61;
 const HIT_FILE: f32 = 30.0;
 const HIT_SIDE: f32 = 8.0;
 
@@ -894,7 +896,7 @@ fn picker_typed(app: &mut App, tx: &mut Tx) {
     if let Some(due) = app.main_mut().and_then(|main| main.picker_changed(now)) {
         tx.wake_at_unix_key(WAKE, due);
     }
-    tx.scroll_into_view(picker_row_key(0));
+    tx.scroll_into_view_in(PICKER_ROWS, picker_row_key(0));
 }
 
 /// The caret goes with a file opened from one of the dialogs: they give it back to the message
@@ -918,7 +920,7 @@ fn picker_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
         Key::Up | Key::Down => {
             let next = main.picker_move(event.key == Key::Down);
-            tx.scroll_into_view(picker_row_key(next));
+            tx.scroll_into_view_in(PICKER_ROWS, picker_row_key(next));
             true
         }
         Key::Enter => {
@@ -956,6 +958,48 @@ fn found_path(look: &Look, entry: &Entry, matched: &str, in_name: &[Range<usize>
         .max_w(PICKER_PATH)
 }
 
+/// A file that was found.
+fn picked(look: &Look, main: &Main, index: usize) -> El {
+    let shown = main.picker();
+    let shown = shown.and_then(|one| Some((one, one.found.get(index)?)));
+    let Some((one, entry)) = shown else {
+        return el();
+    };
+    let paint = look.paint();
+    let in_name = calls::letters(calls::name(&entry.path), &one.matched);
+    let lit = index == one.highlighted && !one.pending;
+    Row::new(entry.path.clone())
+        .before(
+            el().size(16.0, 16.0)
+                .center()
+                .child(file_sign(look, &entry.path)),
+        )
+        .words(command::words(
+            paint,
+            marked(look, calls::name(&entry.path), &in_name),
+        ))
+        .end(found_path(look, entry, &one.matched, &in_name))
+        .marked(lit)
+        .build(paint)
+        .position_in_set(index + 1, one.found.len())
+        .key(picker_row_key(index))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let opened = main.picker_pick(index);
+                follow(main, tx, opened);
+            }
+        })
+        // After it: what takes a press is a button by itself.
+        .role("option")
+        // As in the palette: a pointer that rests under the list chooses nothing.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => main.picker_point(index),
+                None => tx.live_only(),
+            }
+        })
+}
+
 fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
     let one = main.picker()?;
     let look = app.look(dark);
@@ -970,44 +1014,7 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
         .key(PICKER_FIELD)
         .autofocus()
         .on_key_preview(picker_keys);
-    let mut list = Vec::new();
-    if !one.found.is_empty() {
-        let heading = command::heading(paint, main.thread_project_name(), true);
-        list.push(heading.key("picker-group"));
-    }
-    for (index, entry) in one.found.iter().enumerate() {
-        let name = calls::name(&entry.path);
-        let in_name = calls::letters(name, &one.matched);
-        let lit = index == one.highlighted && !one.pending;
-        let line = Row::new(entry.path.clone())
-            .before(
-                el().size(16.0, 16.0)
-                    .center()
-                    .child(file_sign(look, &entry.path)),
-            )
-            .words(command::words(paint, marked(look, name, &in_name)))
-            .end(found_path(look, entry, &one.matched, &in_name))
-            .marked(lit)
-            .build(paint)
-            .key(picker_row_key(index))
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    let opened = main.picker_pick(index);
-                    follow(main, tx, opened);
-                }
-            })
-            // After it: what takes a press is a button by itself.
-            .role("option")
-            // As in the palette: a pointer that rests under the list chooses nothing.
-            .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
-                match app.main_mut().filter(|_| !lit) {
-                    Some(main) => main.picker_point(index),
-                    None => tx.live_only(),
-                }
-            });
-        list.push(line);
-    }
-    if list.is_empty() {
+    let list = if one.found.is_empty() {
         let typed = !one.input.text.trim().is_empty();
         let said = if one.cwd.is_none() {
             "Open a project to search its files.".to_owned()
@@ -1022,8 +1029,26 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
         } else {
             "No files found.".to_owned()
         };
-        list.push(command::nothing(paint, said).key("nothing"));
-    }
+        let none = command::nothing(paint, said).key("nothing");
+        command::list(PICKER_ROWS, "Files", [none])
+    } else {
+        // The project's name stands over them.
+        let key = |_: &App, at: usize| match at.checked_sub(1) {
+            Some(index) => picker_row_key(index),
+            None => "picker-group".to_owned(),
+        };
+        let row = move |app: &App, at: usize| {
+            let Some(main) = app.main() else { return el() };
+            match at.checked_sub(1) {
+                Some(index) => picked(app.look(dark), main, index),
+                None => {
+                    let name = main.thread_project_name();
+                    command::heading(app.look(dark).paint(), name, true).key("picker-group")
+                }
+            }
+        };
+        command::rows(PICKER_ROWS, "Files", one.found.len() + 1, key, row)
+    };
     let waiting = (one.pending && !one.found.is_empty()).then(|| {
         if one.input.text.trim().is_empty() {
             "Indexing workspace files…".to_owned()
@@ -1036,7 +1061,7 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
         "file-picker",
         "File picker",
         command::held(field, PICKER_ROWS),
-        command::list(PICKER_ROWS, "Files", list),
+        list,
         close_picker,
     );
     let dialog = dialog
@@ -1086,7 +1111,7 @@ fn content_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
         Key::Up | Key::Down => {
             let next = main.content_move(event.key == Key::Down);
-            tx.scroll_into_view(hit_key(next));
+            tx.scroll_into_view_in(HITS, hit_key(next));
             true
         }
         Key::Enter => {
@@ -1168,9 +1193,43 @@ fn switches(look: &Look, now: Switches, disabled: bool) -> El {
         .children(buttons)
 }
 
-fn hit(look: &Look, one: &calls::Match, index: usize, lit: bool) -> El {
+/// What was found, as it is listed: each file with how much is in it, and under it the places.
+enum Found {
+    File(String, usize),
+    Hit(usize),
+}
+
+impl Found {
+    fn all(found: &[calls::Match]) -> Vec<Self> {
+        let mut all = Vec::new();
+        let mut index = 0;
+        for file in found.chunk_by(|one, next| one.path == next.path) {
+            all.push(Self::File(file[0].path.clone(), file.len()));
+            all.extend((index..index + file.len()).map(Self::Hit));
+            index += file.len();
+        }
+        all
+    }
+
+    fn key(&self) -> String {
+        match self {
+            Self::File(path, _) => format!("group:{path}"),
+            Self::Hit(index) => hit_key(*index),
+        }
+    }
+}
+
+/// How wide the numbers of these lines are (`lineNumberWidth`).
+fn number_width(look: &Look, found: &[calls::Match]) -> f32 {
+    let last = found.iter().map(|one| one.line).max().unwrap_or_default();
+    let digits = f32::from(u8::try_from(last.to_string().len()).unwrap_or(u8::MAX));
+    HIT_NUMBER.max((digits * DIGIT * look.kit.text_size(TINY.size)).ceil())
+}
+
+/// `wide`: the column of the number. `all`: how many were found.
+fn hit(look: &Look, one: &calls::Match, index: usize, lit: bool, wide: f32, all: usize) -> El {
     let paint = look.paint();
-    let number = row().w(HIT_NUMBER).justify_end().child(
+    let number = row().w(wide).justify_end().child(
         text(one.line.to_string())
             .font(TINY.mono())
             .color(look.muted),
@@ -1186,6 +1245,7 @@ fn hit(look: &Look, one: &calls::Match, index: usize, lit: bool) -> El {
         .words(words)
         .marked(lit)
         .build(paint)
+        .position_in_set(index + 1, all)
         .key(hit_key(index))
         .focusable(true)
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -1271,8 +1331,7 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(text(said).font(TINY).color(color))
     });
-    let mut list = Vec::new();
-    if found.is_empty() {
+    let list = if found.is_empty() {
         let said = if one.cwd.is_none() {
             Some("Open a project to search its files.")
         } else if !one.has_query() {
@@ -1282,16 +1341,29 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         } else {
             None
         };
-        list.extend(said.map(|said| command::nothing(paint, said).key("nothing")));
-    }
-    for (index, one_match) in found.iter().enumerate() {
-        let path = &one_match.path;
-        if index == 0 || found[index - 1].path != *path {
-            let count = found.iter().filter(|other| other.path == *path).count();
-            list.push(hit_file(look, path, count));
-        }
-        list.push(hit(look, one_match, index, index == one.selected));
-    }
+        let none = said.map(|said| command::nothing(paint, said).key("nothing"));
+        command::list(HITS, "Results", none)
+    } else {
+        let wide = number_width(look, found);
+        let all = Rc::new(Found::all(found));
+        let keyed = Rc::clone(&all);
+        let count = all.len();
+        let row = move |app: &App, at: usize| {
+            let look = app.look(dark);
+            let index = match &all[at] {
+                Found::File(path, count) => return hit_file(look, path, *count),
+                Found::Hit(index) => *index,
+            };
+            let Some(search) = app.main().and_then(Main::content_search) else {
+                return el();
+            };
+            let lines = &search.results.lines;
+            let lit = index == search.selected;
+            let one = lines.get(index);
+            one.map_or_else(el, |one| hit(look, one, index, lit, wide, lines.len()))
+        };
+        command::rows(HITS, "Results", count, move |_, at| keyed[at].key(), row)
+    };
     let count =
         (one.cwd.is_some() && one.has_query() && !one.pending && one.error.is_none() && !bad)
             .then(|| one.results.count());
@@ -1305,7 +1377,7 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         "content-search",
         name,
         command::held(field, HITS),
-        command::list(HITS, "Results", list),
+        list,
         close_search,
     );
     let dialog = dialog

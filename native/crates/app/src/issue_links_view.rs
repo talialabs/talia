@@ -1,8 +1,10 @@
 //! The issues linked to a thread: their rows in the details card (`ThreadDetailsIssueRows`), the
 //! link button of an issue, and the picker of a thread (`IssueThreadLinks`, `ThreadLinkPicker`).
 
+use std::rc::Rc;
+
 use crate::app::notices::Notice;
-use rune::{El, Key, KeyEvent, PointerEvent, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, PointerEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Placement};
 use talia_native_client::issues::{Detail, Link, ago, provider_name};
 use talia_native_client::pull_ask;
@@ -343,7 +345,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Up | Key::Down => {
             let at = main.move_link_highlight(event.key == Key::Down);
             if let Some(row) = main.link_candidates().get(at) {
-                tx.scroll_into_view(row_key(&row.id));
+                tx.scroll_into_view_in(ROWS, row_key(&row.id));
             }
         }
         Key::Enter => {
@@ -374,6 +376,7 @@ fn choice(look: &Look, main: &Main, thread: &ThreadRow, at: usize, lit: bool) ->
     };
     line.build(paint)
         .key(row_key(&thread.id))
+        .focusable(true)
         .on_press(move |app: &mut App| act(app, |main| main.link_picked(&to)))
         // After it: what takes a press is a button by itself.
         .role("option")
@@ -411,18 +414,27 @@ pub fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
     .key(FIELD)
     .autofocus()
     .on_key_preview(key);
-    let mut rows: Vec<El> = { threads.iter().enumerate() }
-        .map(|(at, thread)| choice(look, main, thread, at, at == highlighted))
-        .collect();
-    if rows.is_empty() {
-        rows.push(command::nothing(paint, "No active threads found.").key("issue-link-none"));
-    }
+    let name = "Choose a thread";
+    let list = if threads.is_empty() {
+        let none = command::nothing(paint, "No active threads found.").key("issue-link-none");
+        command::list(ROWS, name, [none])
+    } else {
+        let count = threads.len();
+        let threads = Rc::new(threads);
+        let keyed = Rc::clone(&threads);
+        let row = move |app: &App, at: usize| {
+            let Some(main) = app.main() else { return el() };
+            choice(app.look(dark), main, &threads[at], at, at == highlighted)
+                .position_in_set(at + 1, count)
+        };
+        command::rows(ROWS, name, count, move |_, at| row_key(&keyed[at].id), row)
+    };
     let dialog = Command::new(
         "issue-link-backdrop",
         "issue-link-picker",
         what,
         command::held(field, ROWS),
-        command::list(ROWS, "Choose a thread", rows),
+        list,
         |app: &mut App| act(app, Main::stop_picking_thread),
     );
     Some(dialog.wide(PICKER).build(paint))

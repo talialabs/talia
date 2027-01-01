@@ -175,6 +175,12 @@ pub const COMMAND_FOOT_SIDE: f32 = 16.0;
 pub const COMMAND_FOOT_HIGH: f32 = 10.0;
 // 989fdfd8a182
 
+/// The words beside its keys.
+///
+/// `Tailwind 4.3.3, theme.css:349`
+pub const COMMAND_FOOT_TEXT: f32 = 14.0;
+// 3d6c0ee3d92f
+
 /// How high a line in it is.
 ///
 /// `Tailwind 4.3.3, theme.css:350`

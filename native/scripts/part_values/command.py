@@ -35,6 +35,7 @@ VALUES = [
     ("COMMAND_NONE", "Over and under the words in place of the rows.", "calm", SIDE + "CommandPaletteResults.tsx", r"\"py-(\d+) text-center text-sm", step),
     ("COMMAND_FOOT_SIDE", "Left and right in the foot.", "calm", CSS, r"--command-content-inset: ([\d.]+)rem;", rem),
     ("COMMAND_FOOT_HIGH", "Over and under what is in it.", "calm", COMMAND_TSX, r"px-\[var\(--command-content-inset\)\] py-([\d.]+) ", step),
+    ("COMMAND_FOOT_TEXT", "The words beside its keys.", "tailwind", "theme.css", r"--text-sm: ([\d.]+)rem;", rem),
     ("COMMAND_FOOT_LINE_HIGH", "How high a line in it is.", "tailwind", "theme.css", r"--text-sm--line-height: calc\(([\d.]+) / ", rem),
     ("COMMAND_FOOT_GROUND", "How much of the words' colour its ground has.", "calm", COMMAND_TSX, r"bg-foreground/\[([\d.]+)\] px-", same),
     ("COMMAND_FOOT_EDGE", "And the line over it.", "calm", COMMAND_TSX, r"border-t border-foreground/\[([\d.]+)\]", same),

@@ -374,10 +374,16 @@ of a thread for an issue or a pull request, "Go to file" and the search in files
   A pointer marks a row when it moves (`on_pointer_move_local`), not when a list comes up under it.
 - `command::held` goes round the built field, with the key of the list.
 - A row's press comes before its `role("option")`: what takes a press is a button by itself.
+- `list` takes finished rows, all of them each time something changes. Where there can be many, as 500 threads, take
+  `rows`, which makes those near what is in sight: the keys go to a row with `scroll_into_view_in`, and the row says
+  its `position_in_set`.
 - `tall` is for one that lists nothing before something is typed: its height stays.
 - It stands at a quarter of the window's height and is 420 high at most, as the web app's. In a narrow window the web
   app puts it at the upper edge, for a phone's keyboard; here it stands as in a wide one. It comes and goes without a
   movement, where the web app's takes 200 ms: one types into it right after the keys that open it.
+- Two of its dialogs are not wholly this on the web. The picker of a thread is a plain dialog in the middle of the
+  window there, with only the field and the rows of this. The search in all files has rows 28 high there; here they are
+  32, as every row of this.
 
 ## A group of the settings
 

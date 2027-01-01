@@ -1,5 +1,5 @@
-//! A dialog to search in (`components/ui/command.tsx`), as the command palette and the picker of a
-//! thread: a field, the rows under it, and a foot that says the keys. It stands in the upper part of
+//! A dialog to search in (`components/ui/command.tsx`), as the command palette and the search in all
+//! files: a field, the rows under it, and a foot that says the keys. It stands in the upper part of
 //! the window, so that the field stays where it is while the rows get fewer, and it is never higher
 //! than the web app's: its rows scroll.
 //!
@@ -12,13 +12,16 @@
 //! has it again: that is Rune's `modal`.
 //!
 //! Other than on the web it is there at once and gone at once, as a menu is: one types into it right
-//! after the keys that open it. And it stands in a narrow window as in a wide one, where the web app
-//! makes room for a phone's keyboard.
+//! after the keys that open it. It stands in a narrow window as in a wide one, where the web app
+//! makes room for a phone's keyboard. And the picker of a thread is one of them: there it is a plain
+//! dialog in the middle of the window, with only the field and the rows of this.
+
+use std::borrow::Cow;
 
 use rune::memo::window_size;
 use rune::{
-    AutoComplete, El, Icon, IntoPressHandler, ScrollSpec, TextEdit, TxHandler, col, el, icon, row,
-    text,
+    AutoComplete, El, GrowthSpec, Icon, IntoPressHandler, ScrollSpec, TextEdit, TxHandler, col, el,
+    icon, row, text,
 };
 use rune_kit::TextInput;
 
@@ -29,12 +32,12 @@ use crate::popover::EDGE;
 use crate::searched::{KIT_PAD, SIGN, typed_into};
 use crate::values::{
     COMMAND_APART, COMMAND_DOWN, COMMAND_FIELD, COMMAND_FOOT_EDGE, COMMAND_FOOT_GROUND,
-    COMMAND_FOOT_HIGH, COMMAND_FOOT_LINE_HIGH, COMMAND_FOOT_SIDE, COMMAND_GAP, COMMAND_HEAD,
-    COMMAND_HEAD_LINE, COMMAND_HEAD_TEXT, COMMAND_HIGH, COMMAND_LEAST, COMMAND_LINE, COMMAND_LIST,
-    COMMAND_LIT, COMMAND_MARGIN, COMMAND_NONE, COMMAND_OVER, COMMAND_ROW, COMMAND_ROW_HIGH,
-    COMMAND_ROW_SIDE, COMMAND_SECOND, COMMAND_SECOND_LINE, COMMAND_SIDE, COMMAND_SIGN,
-    COMMAND_SIGN_LEFT, COMMAND_SIGN_SEEN, COMMAND_TEXT, COMMAND_WIDE, COMMAND_WORDS, CONTROL,
-    DIALOG_ROUND, DIMMED,
+    COMMAND_FOOT_HIGH, COMMAND_FOOT_LINE_HIGH, COMMAND_FOOT_SIDE, COMMAND_FOOT_TEXT, COMMAND_GAP,
+    COMMAND_HEAD, COMMAND_HEAD_LINE, COMMAND_HEAD_TEXT, COMMAND_HIGH, COMMAND_LEAST, COMMAND_LINE,
+    COMMAND_LIST, COMMAND_LIT, COMMAND_MARGIN, COMMAND_NONE, COMMAND_OVER, COMMAND_ROW,
+    COMMAND_ROW_HIGH, COMMAND_ROW_SIDE, COMMAND_SECOND, COMMAND_SECOND_LINE, COMMAND_SIDE,
+    COMMAND_SIGN, COMMAND_SIGN_LEFT, COMMAND_SIGN_SEEN, COMMAND_TEXT, COMMAND_WIDE, COMMAND_WORDS,
+    CONTROL, DIALOG_ROUND, DIMMED,
 };
 
 /// Between the keys at the foot that are said, and between a key and what it does.
@@ -222,7 +225,7 @@ pub fn held(field: El, list: &str) -> El {
 }
 
 /// What scrolls under the field: [`Row`]s and [`heading`]s, or [`nothing`]. `key` is that of what
-/// scrolls.
+/// scrolls. All of them are made each time: where there can be many take [`rows`].
 #[must_use]
 pub fn list(
     key: impl Into<String>,
@@ -240,6 +243,31 @@ pub fn list(
         // A row that the arrows go to keeps its distance from the edge.
         .scroll_margin(COMMAND_LIST)
         .children(rows)
+}
+
+/// The same with `count` rows and headings, of which those near what is in sight are made, as the window
+/// is laid out. `key_of` and `row` are asked for each by its place. The keys reach a row that is not
+/// made by `scroll_into_view_in` with the key of this, and a screen reader knows how many there are only
+/// from a row's `position_in_set`.
+#[must_use]
+pub fn rows<A: 'static>(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    count: usize,
+    key_of: impl Fn(&A, usize) -> String + 'static,
+    row: impl Fn(&A, usize) -> El + 'static,
+) -> El {
+    let all = col()
+        .key("all")
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            count,
+            COMMAND_ROW + 2.0 * COMMAND_ROW_HIGH,
+            move |app: &A, at| Cow::Owned(key_of(app, at)),
+            row,
+        );
+    list(key, label, [all])
 }
 
 /// What some rows have in common, over them. `first`: nothing is over it.
@@ -415,11 +443,13 @@ fn quiet(paint: Paint, words: impl Into<String>, weight: f32) -> El {
 /// A key, or several, and what they do.
 #[must_use]
 pub fn hint(paint: Paint, keys: &[&str], does: &str) -> El {
+    let size = font(paint, COMMAND_FOOT_TEXT, 500.0);
+    let size = size.lh(paint.kit.text_size(COMMAND_FOOT_LINE_HIGH));
     row()
         .gap(HINT)
         .items_center()
         .child(Keys::new(keys.iter().copied()).build(paint))
-        .child(small(paint, does))
+        .child(text(does).font(size).color(paint.muted))
 }
 
 /// The foot: the [`hint`]s in one line, of which what has no room is left out whole, and at its other
