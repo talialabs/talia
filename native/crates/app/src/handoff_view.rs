@@ -259,7 +259,7 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
             .children(main.may_link().then(|| {
                 Button::new("Link a machine")
                     .variant(Variant::Secondary)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App| {
                         act(app, Main::close_move_question);

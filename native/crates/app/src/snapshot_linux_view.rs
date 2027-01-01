@@ -597,7 +597,7 @@ fn advanced(look: &Look, app: &App, rows: Vec<El>) -> Option<El> {
     let open = app.snap.linux.advanced;
     let toggle = Button::new("Advanced")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| app.snap.linux.advanced = !open)
         .key("snap-shot-advanced")

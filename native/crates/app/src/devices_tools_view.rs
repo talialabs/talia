@@ -465,7 +465,7 @@ fn button(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(disabled)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -767,7 +767,8 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
     let mut actions = row()
         .gap(6.0)
         .items_center()
-        .child(preset.build(&look.kit, layer))
+        // As high as the buttons beside it.
+        .child(preset.build(&look.kit, layer).h(28.0))
         .child(button(
             look,
             "device-locate",

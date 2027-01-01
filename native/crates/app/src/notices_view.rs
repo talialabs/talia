@@ -449,7 +449,7 @@ fn action(look: &Look, label: &str, main: bool) -> El {
     } else {
         Variant::Secondary
     };
-    let button = Button::new(label).size(Size::Xs).variant(variant);
+    let button = Button::new(label).size(Size::Compact).variant(variant);
     button.build(look.paint())
 }
 

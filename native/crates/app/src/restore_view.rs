@@ -32,7 +32,7 @@ pub(crate) fn button(look: &Look, app: &App, main: &Main, sign: bool) -> El {
     }
     Button::new("Restore device defaults")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .icon(&icons::RESET)
         .icon_size(14.0)
         .disabled(none)
