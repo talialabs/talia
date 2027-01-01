@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rune::a11y::Role;
-use rune::{ElementInfo, Key, KeyEvent};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use talia_native::app::App;
 use talia_native::scenes;
 use talia_native_parts::menu;
 
@@ -215,6 +216,8 @@ fn the_keyboard_stays_in_dialogs(part: usize) {
                 && !element.path.contains("/panel/")
                 // Nor a question of SSH that came while somebody typed: see the test below.
                 && !element.path.ends_with(SSH_ASIDE)
+                // Nor the warning that stands in the place of the Labs page: see the test below.
+                && !element.path.ends_with(LABS_WARNING)
         };
         let dialogs = |elements: &[ElementInfo]| {
             { elements.iter() }
@@ -276,6 +279,36 @@ fn tab_reaches_a_question_of_ssh_at_the_side_and_the_page_behind_it() {
             page |= on.path.contains("/pairing/by-code/");
         }
         assert!(card && page, "{name}: the question {card}, the page {page}");
+    }
+}
+
+/// Where the warning before Labs is.
+const LABS_WARNING: &str = "/page-body/settings-labs/#0/labs-warning";
+
+/// It is a part of its page, as in the web app, where it is a plain `section` with the role of a
+/// dialog (`LabsWarning`): one can go back from there without an answer, also with the keyboard.
+#[test]
+fn tab_goes_between_the_warning_before_labs_and_the_way_back() {
+    fn reaches(runtime: &mut Runtime<App>, back: bool, part: &str) -> bool {
+        (0..40).any(|_| {
+            let mut key = KeyEvent::from(Key::Tab);
+            key.mods.shift = back;
+            runtime.key(key);
+            settle(runtime);
+            let all = runtime.elements();
+            all.iter().any(|one| one.focused && one.path.contains(part))
+        })
+    }
+    const WAY_BACK: &str = "/settings-head/settings-back";
+    for name in ["settings-labs", "settings-labs-dark"] {
+        still::forget();
+        let mut runtime = scene(name);
+        assert!(reaches(&mut runtime, false, WAY_BACK), "{name}");
+        for button in ["labs-back", "labs-accept"] {
+            let button = format!("/{button}");
+            assert!(reaches(&mut runtime, false, &button), "{name}: {button}");
+        }
+        assert!(reaches(&mut runtime, true, WAY_BACK), "{name}: from it");
     }
 }
 
