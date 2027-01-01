@@ -1354,8 +1354,11 @@ fn the_presets_of_an_access_link_go_under_the_words_only_without_room() {
         .find(|one| one.role == "text" && one.text.as_deref() == Some("Permissions"));
     let words = words.expect("the words").rect;
     let preset = place_of(&runtime, scene, "preset");
-    let across = [0.0, preset[1], 1360.0, preset[3]];
-    assert!(over(across, words), "{preset:?} is under {words:?}");
+    // In the middle of the words' two paragraphs, so only the sides tell.
+    assert!(
+        preset[0] >= words[0] + words[2],
+        "{preset:?} is under {words:?}"
+    );
 }
 
 /// What an agent may do is read under the field of a side chat, in the panel of a usual window and
@@ -1383,22 +1386,19 @@ fn a_side_chat_says_its_access_in_a_narrow_panel() {
 /// where the files go over the diff. In a low tab they take no more than half.
 #[test]
 fn the_files_of_a_diff_keep_the_keyboard_at_every_width() {
-    let mut runtime = sized("diff-tree", (1360.0, 420.0));
-    let last = |runtime: &Runtime<App>| {
-        let mut all = runtime.elements().into_iter();
-        all.rfind(|one| one.role == "treeitem").expect("a file")
-    };
-    let row = last(&runtime);
-    let path = row.path.clone();
-    runtime.update(move |_, tx| tx.focus(path, true));
+    // So low that the last file is out of view once the files are over the diff.
+    let low = 300.0;
+    let last = "src/signal.rs";
+    let mut runtime = sized("diff-tree", (1360.0, low));
+    runtime.update(|_, tx| tx.focus_in("diff-tree", last, true));
     settle(&mut runtime);
     for width in [1360.0, 400.0, 1360.0, 400.0] {
-        runtime.set_viewport((width, 420.0), 1.0);
+        runtime.set_viewport((width, low), 1.0);
         settle(&mut runtime);
         let all = runtime.elements();
         let focused = all.iter().find(|one| one.focused);
         let focused = focused.unwrap_or_else(|| panic!("nothing has the keyboard at {width}"));
-        assert_eq!(focused.label, row.label, "{width}");
+        assert_eq!(focused.label.as_deref(), Some(last), "{width}");
         let files = place_of(&runtime, "diff-tree", "diff-tree");
         assert!(holds(files, focused.rect), "{width}: {:?}", focused.rect);
         let body = place_of(&runtime, "diff-tree", "diff-body");
