@@ -1246,18 +1246,34 @@ fn a_machine_that_is_away_says_so_and_offers_nothing() {
     assert!(runtime.find("set-response-streaming-trigger").is_none());
 }
 
-/// The menu is used with the keyboard too, and gives it back.
+/// The menu is used with the keyboard too, and gives it back. Measured on the web app's `Menu`: one
+/// that the keys open has its mark at the first row at once, and one that the pointer opens has none
+/// until the first arrow.
 #[test]
 fn the_arrows_pick_a_machine() {
-    let mut runtime = scene("settings-everywhere-threads");
-    settle(&mut runtime);
-    click(&mut runtime, "settings-machine-trigger");
-    for key in [Key::Down, Key::Down, Key::Enter] {
-        runtime.key(KeyEvent::from(key));
+    const BUTTON: &str = "settings-machine-trigger";
+    for by_keys in [true, false] {
+        let mut runtime = scene("settings-everywhere-threads");
         settle(&mut runtime);
+        let first = if by_keys {
+            runtime.update(|_, tx| tx.focus(BUTTON.to_owned(), true));
+            settle(&mut runtime);
+            Key::Enter
+        } else {
+            click(&mut runtime, BUTTON);
+            Key::Down
+        };
+        for key in [first, Key::Down, Key::Down, Key::Enter] {
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+        }
+        let main = main_of(&runtime);
+        assert_eq!(main.settings_about(), Some(TOWER), "by keys: {by_keys}");
+        assert!(runtime.find("settings-machine-option-all").is_none());
+        let button =
+            { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some(BUTTON));
+        assert!(button.expect("the button").focused, "by keys: {by_keys}");
     }
-    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
-    assert!(runtime.find("settings-machine-option-all").is_none());
 }
 
 /// The list under a row is of the picked machine: a project in it opens there, and a reset changes

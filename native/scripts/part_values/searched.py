@@ -12,7 +12,9 @@ VALUES = [
     ("SEARCHED_SIGN_DOWN", "How far down it stands.", "calm", UI + "combobox.tsx", r"absolute top-([\d.]+) left-0", step),
     ("SEARCHED_SIGN_SEEN", "How much is seen of it.", "calm", UI + "combobox.tsx", r"text-muted-foreground/(\d+)\"", part),
     ("SEARCHED_TEXT", "The size of what is typed, and of the words in place of the rows.", "tailwind", "theme.css", r"--text-sm: ([\d.]+)rem;", rem),
+    ("SEARCHED_NONE_LINE", "How high a line of those words is.", "tailwind", "theme.css", r"--text-sm--line-height: calc\(([\d.]+) / ", rem),
     ("SEARCHED_NONE", "Around those words.", "calm", UI + "combobox.tsx", r"not-empty:p-(\d+) text-center", step),
     ("SEARCHED_SAID_SIDE", "Beside what is said under the rows.", "calm", UI + "combobox.tsx", r"\"px-(\d+) py-\d+ font-medium", step),
+    ("SEARCHED_SAID_LINE", "How high a line of it is.", "calm", CSS, r"--text-meta--line-height: ([\d.]+)rem;", rem),
     ("SEARCHED_SAID_HIGH", "Over and under it.", "calm", UI + "combobox.tsx", r"\"px-\d+ py-(\d+) font-medium", step),
 ]

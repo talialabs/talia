@@ -67,6 +67,12 @@ pub const SEARCHED_SIGN_SEEN: f32 = 0.55;
 pub const SEARCHED_TEXT: f32 = 14.0;
 // 110d2b074e2e
 
+/// How high a line of those words is.
+///
+/// `Tailwind 4.3.3, theme.css:350`
+pub const SEARCHED_NONE_LINE: f32 = 20.0;
+// 19ee7bc864e2
+
 /// Around those words.
 ///
 /// `refurnish, apps/web/src/components/ui/combobox.tsx:233`
@@ -78,6 +84,12 @@ pub const SEARCHED_NONE: f32 = 8.0;
 /// `refurnish, apps/web/src/components/ui/combobox.tsx:287`
 pub const SEARCHED_SAID_SIDE: f32 = 12.0;
 // 0bd22a808640
+
+/// How high a line of it is.
+///
+/// `refurnish, apps/web/src/index.css:3063`
+pub const SEARCHED_SAID_LINE: f32 = 16.0;
+// 29ec622a7428
 
 /// Over and under it.
 ///

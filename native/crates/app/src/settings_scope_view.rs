@@ -9,6 +9,7 @@ use talia_native_client::find;
 use talia_native_parts::menu::{self as parts_menu, Row};
 use talia_native_parts::popover::At;
 use talia_native_parts::searched::{Choice, Search, Searched, option_key};
+use talia_native_parts::values::MENU_PAD;
 
 use crate::app::everywhere::SHARED;
 use crate::app::preferences::SCOPED_PAGES;
@@ -27,8 +28,10 @@ use crate::project_setup_view::icon as project_icon;
 const ALL: &str = "all";
 /// A menu with more lines than this has a search.
 const SHORT: usize = 6;
-/// The width of these lists (`w-80`), and the most that one without a search takes of the window.
+/// The width of a list with a search (`w-80`), of one without (`w-72` and the edge and the room of a
+/// menu around it), and the most that this one takes of the window.
 const WIDE: f32 = 320.0;
+const FEW: f32 = 288.0 + 2.0 * (MENU_PAD + 1.0);
 const HIGH: f32 = 320.0;
 
 /// A part of the sentence that is chosen.
@@ -410,7 +413,7 @@ fn menu(look: &Look, app: &App, main: &Main, page: Page, part: Part, all: Vec<Li
     let list = parts_menu::menu::<App>(look.paint(), under, HIGH, rows)
         .key(part.list())
         .label(part.name())
-        .w(WIDE)
+        .w(FEW)
         .closes_to(close, Opener::window(part.button()));
     [scrim(part.beside(), part.button(), close), list]
 }

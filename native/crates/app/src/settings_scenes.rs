@@ -1,10 +1,12 @@
 //! Made-up data for pictures of the settings, the limits and the other things this area draws.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::iso;
 
-use crate::app::settings::Page;
+use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::scenes::{self, NOW};
 
@@ -135,6 +137,35 @@ pub fn limits_panel(app: &mut App, dark: bool) {
         several(main, now);
         main.open_limits_panel();
     }
+}
+
+/// The list of the projects that a page can be for, open: with so many it has a search field.
+pub fn projects_list(app: &mut App, dark: bool) {
+    page(app, dark, Page::Threads);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let names = [
+        "Breakwater",
+        "Ferry times",
+        "Keeper's log",
+        "Pier lights",
+        "Radio room",
+        "Tide tables",
+    ];
+    for name in names {
+        let Some(first) = shell.projects.first() else {
+            return;
+        };
+        let mut more = (**first).clone();
+        let id = name.to_lowercase().replace([' ', '\''], "-");
+        more.workspace_root = format!("/home/keeper/code/{id}");
+        more.id = id;
+        name.clone_into(&mut more.title);
+        shell.projects.push(Arc::new(more));
+    }
+    main.toggle_choice(Choice::Scope);
 }
 
 /// The settings page over the window.

@@ -241,23 +241,36 @@ fn rows(runtime: &Runtime<Page>) -> Vec<String> {
         .collect()
 }
 
-/// The row that a screen reader is told of while the field has the keyboard, which is the one with
-/// the mark.
+/// The row with the mark, which the field names to a screen reader. It alone is drawn with it: the
+/// chosen row at rest has a ground too, as dark as the mark of any other row.
+#[track_caller]
 fn marked(runtime: &Runtime<Page>) -> Option<String> {
-    let lit = |one: &ElementInfo| one.fill.a > 0.0;
-    let held = runtime.state.chosen;
-    let chosen = format!("list-option-{held}");
-    let rows = runtime.elements().into_iter();
-    let rows = rows.filter(|one| one.role == "option" && !one.exiting && lit(one));
-    let most = { rows }.max_by(|a, b| a.fill.a.total_cmp(&b.fill.a))?;
-    let key = most.key?;
-    // The ground of the chosen row alone is no mark.
-    let only_ground = key == chosen && most.fill.a < strong(runtime) - 0.005;
-    (!only_ground).then(|| key["list-option-".len()..].to_owned())
-}
-
-fn strong(runtime: &Runtime<Page>) -> f32 {
-    paint(&runtime.state).grounds()[1].a
+    let tree = runtime.accessibility_tree();
+    let named = { tree.nodes.iter() }.find_map(|(_, node)| node.active_descendant());
+    let own = named.map(|named| {
+        let row = { tree.nodes.iter() }.find(|(id, _)| *id == named);
+        let key = row.and_then(|(_, node)| node.author_id()).expect("a row");
+        key["list-option-".len()..].to_owned()
+    });
+    let chosen = |id: &str| {
+        let key = format!("list-option-{id}");
+        let row = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(&*key));
+        row.and_then(|(_, node)| node.is_selected()) == Some(true)
+    };
+    let [over, held] = paint(&runtime.state).grounds();
+    for id in rows(runtime) {
+        let should = match (own.as_ref() == Some(&id), chosen(&id)) {
+            (true, true) => held.a,
+            (true, false) | (false, true) => over.a,
+            (false, false) => 0.0,
+        };
+        let is = found(runtime, &format!("list-option-{id}")).fill.a;
+        assert!(
+            (is - should).abs() < 0.005,
+            "{id}: {is} instead of {should}"
+        );
+    }
+    own
 }
 
 #[track_caller]
@@ -539,7 +552,10 @@ fn the_button_of_the_part_opens_it_closes_it_and_has_the_keyboard_after() {
     runtime.click("own-trigger");
     rest(&mut runtime);
     assert_eq!(found(&runtime, "own-trigger").expanded, Some(true));
-    assert!(found(&runtime, "own-search").focused);
+    // What is typed into is inside of the field.
+    let held = { runtime.elements().into_iter() }.find(|one| one.focused);
+    let held = held.expect("the keyboard is somewhere").path;
+    assert!(held.contains("/own-search/"), "{held}");
     types(&mut runtime, "lam");
     stroke(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.taken, ["Lamp"]);

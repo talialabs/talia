@@ -22,9 +22,9 @@ use crate::menu::{Row, font};
 use crate::popover::{At, EDGE, scrim_back, still};
 use crate::values::{
     FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, SEARCHED_FIELD, SEARCHED_HIGH, SEARCHED_NONE,
-    SEARCHED_OVER, SEARCHED_SAID_HIGH, SEARCHED_SAID_SIDE, SEARCHED_SIDE, SEARCHED_SIGN,
-    SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN, SEARCHED_TEXT, SEARCHED_UNDER, SEARCHED_UP,
-    SEARCHED_WORDS,
+    SEARCHED_NONE_LINE, SEARCHED_OVER, SEARCHED_SAID_HIGH, SEARCHED_SAID_LINE, SEARCHED_SAID_SIDE,
+    SEARCHED_SIDE, SEARCHED_SIGN, SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN, SEARCHED_TEXT,
+    SEARCHED_UNDER, SEARCHED_UP, SEARCHED_WORDS,
 };
 
 /// The state of an app that knows whether a list is open.
@@ -392,12 +392,14 @@ impl<A: Hears> Searched<A> {
                 stick_bottom: false,
             })
             .children(list);
-        let quiet = |words: String, size: f32, weight: f32| {
-            let words = text(words).font(font(paint, size, weight));
+        let quiet = |words: String, size: f32, line: f32, weight: f32| {
+            let line = paint.kit.text_size(line);
+            let words = text(words).font(font(paint, size, weight).lh(line));
             words.color(paint.muted).wrap()
         };
         let none = none.then(|| {
-            let words = quiet(self.none, SEARCHED_TEXT, 400.0).align(Align::Center);
+            let words =
+                quiet(self.none, SEARCHED_TEXT, SEARCHED_NONE_LINE, 400.0).align(Align::Center);
             col().key("none").padding(SEARCHED_NONE).child(words)
         });
         let said = self.said.map(|said| {
@@ -405,7 +407,7 @@ impl<A: Hears> Searched<A> {
                 .key("said")
                 .px(SEARCHED_SAID_SIDE)
                 .py(SEARCHED_SAID_HIGH)
-                .child(quiet(said, MENU_HEAD_TEXT, 500.0))
+                .child(quiet(said, MENU_HEAD_TEXT, SEARCHED_SAID_LINE, 500.0))
         });
         let at = At {
             anchor: button.into(),

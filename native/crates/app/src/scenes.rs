@@ -406,6 +406,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("read-aloud-settings", |app| {
         read_aloud_scenes::settings(app, false)
     }),
+    ("read-aloud-settings-dark", |app| {
+        read_aloud_scenes::settings(app, true)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -432,6 +435,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
+    }),
+    ("settings-projects-list", |app| {
+        settings_scenes::projects_list(app, false)
+    }),
+    ("settings-projects-list-dark", |app| {
+        settings_scenes::projects_list(app, true)
     }),
     ("usage", |app| {
         usage_scenes::page(app, false, Metric::Cost, Breakdown::Model)
