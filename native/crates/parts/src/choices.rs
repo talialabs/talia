@@ -12,14 +12,14 @@
 //! as a button's beside it, and as the web app's own wider one (`segmented-wide`).
 
 use rune::tok::TextStyle;
-use rune::{Align, Color, Cursor, El, Shadow, Spring, Tx, row, text};
+use rune::{Align, Color, Cursor, El, Icon, Shadow, Spring, Tx, icon, row, text};
 use rune_kit::{Acts, headless};
 
 use crate::Paint;
 use crate::values::{
     CHIP_GAP, CHIP_PAD, CONTROL_HIGH, DIMMED, HOVER, ITEM, RING, SEGMENT_DOWN, SEGMENT_GAP,
     SEGMENT_HIGH, SEGMENT_INK, SEGMENT_ON_DARK, SEGMENT_OVER, SEGMENT_OVER_DARK, SEGMENT_PAD,
-    SEGMENT_SOFT, SEGMENT_TRACK, SEGMENTS, TEXT_CONTROL, even,
+    SEGMENT_SOFT, SEGMENT_TRACK, SEGMENTS, SIGN, TEXT_CONTROL, even,
 };
 
 /// A line of the words: no taller than what is left of a segment with a little room, so that only
@@ -34,6 +34,8 @@ pub(crate) const EDGE: f32 = 1.0;
 pub struct Choice {
     key: String,
     words: String,
+    sign: Option<&'static Icon>,
+    said: Option<String>,
     on: bool,
     help: Option<String>,
     disabled: bool,
@@ -59,12 +61,29 @@ impl Choice {
         Self {
             key: key.into(),
             words: words.into(),
+            sign: None,
+            said: None,
             on,
             help: None,
             disabled: false,
             unavailable: false,
             acts: Acts::default(),
         }
+    }
+
+    /// Seen instead of the words, which are its name and its tooltip then.
+    #[must_use]
+    pub fn sign(mut self, sign: &'static Icon) -> Self {
+        self.help = Some(self.words.clone());
+        self.sign = Some(sign);
+        self
+    }
+
+    /// Its name for what reads the screen aloud, where the words that are seen say too little.
+    #[must_use]
+    pub fn label(mut self, name: impl Into<String>) -> Self {
+        self.said = Some(name.into());
+        self
     }
 
     /// The words of its tooltip, which are read aloud after its name.
@@ -111,12 +130,15 @@ impl Choice {
             ..kit.ty.ui_medium
         };
         let ink = if self.on { paint.words } else { paint.muted };
-        let mut words = text(self.words.as_str())
-            .font(font)
-            .color(ink)
-            .align(Align::Center)
-            .wrap()
-            .shrink();
+        let mut words = match self.sign {
+            Some(sign) => icon(sign, SIGN).color(ink),
+            None => text(self.words.as_str())
+                .font(font)
+                .color(ink)
+                .align(Align::Center)
+                .wrap()
+                .shrink(),
+        };
         if live && !self.on {
             words = words.group_color(paint.words);
         }
@@ -257,7 +279,7 @@ impl Segmented {
             } else {
                 drawn.shrink()
             };
-            headless::RadioItem::new(one.key, one.words)
+            headless::RadioItem::new(one.key, one.said.unwrap_or(one.words))
                 .checked(one.on)
                 .disabled(one.disabled)
                 .aria_disabled(one.unavailable)
@@ -315,7 +337,7 @@ impl Chips {
             };
             let drawn = one.draw(paint, &dress, false).shrink();
             headless::Checkbox::new(one.on, drawn)
-                .label(one.words)
+                .label(one.said.unwrap_or(one.words))
                 .disabled(one.disabled)
                 .aria_disabled(one.unavailable)
                 .with_acts(one.acts)

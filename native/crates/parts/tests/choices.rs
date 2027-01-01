@@ -3,8 +3,8 @@
 //! browser: `tests/web/choices.json`, written by `tools/parts-video/web-choices.mjs`.
 
 use rune::{
-    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Key, KeyEvent, PaintCommand, Runtime,
-    col,
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, PaintCommand,
+    Runtime, col,
 };
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
@@ -25,6 +25,12 @@ fn color(value: &Value) -> Color {
     let [r, g, b] = [0, 1, 2].map(|at| value[at].as_u64().expect("a channel") as u8);
     Color::srgb_u8(r, g, b).alpha(number(&value[3]))
 }
+
+static DASH: Icon = Icon {
+    name: "dash",
+    view: 24.0,
+    body: r#"<path d="M5 12h14"/>"#,
+};
 
 const WHY: &str = "Not on this machine";
 
@@ -48,6 +54,10 @@ struct Page {
     disabled: bool,
     /// The arrows choose, or only go: the other way round than each does by itself.
     turned: bool,
+    /// The segments are signs.
+    signs: bool,
+    /// What the segments are called where their words say too little.
+    called: Option<[&'static str; 3]>,
 }
 
 fn paint(page: &Page) -> Paint<'_> {
@@ -78,9 +88,14 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let mut segments = Segmented::new("segments", "How to show it")
         .disabled(page.disabled)
         .choices([0, 1, 2].map(|at| {
-            one("segment", at, page.on == Some(at)).on_press(move |page: &mut Page| {
-                page.on = Some(at);
-            })
+            let mut one = one("segment", at, page.on == Some(at));
+            if page.signs {
+                one = one.sign(&DASH);
+            }
+            if let Some(names) = page.called {
+                one = one.label(names[at]);
+            }
+            one.on_press(move |page: &mut Page| page.on = Some(at))
         }));
     if page.fill {
         segments = segments.fill();
@@ -143,6 +158,8 @@ fn window(theme: &str) -> Runtime<Page> {
             unavailable: false,
             disabled: false,
             turned: false,
+            signs: false,
+            called: None,
         }
     });
     let mut runtime = host.headless_runtime((500.0, 900.0), Env::new(dark, 1.0));
@@ -567,6 +584,48 @@ fn what_they_are_is_said() {
         .filter(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)")
         .count();
     assert_eq!(on, 3);
+}
+
+/// A sign takes the place of the words, and they stay its name and are its tooltip.
+#[test]
+fn a_sign_keeps_the_words_as_its_name_and_the_height_of_the_segment() {
+    let mut runtime = window("light");
+    let high = found(&runtime, "segment-1").rect[3];
+    change(&mut runtime, |page| page.signs = true);
+    let one = found(&runtime, "segment-1");
+    assert_eq!(one.accessible_name.as_deref(), Some("Cost"));
+    assert!((one.rect[3] - high).abs() < 0.01, "{:?}", one.rect);
+    let parts = inside(&runtime, "segment-1");
+    assert!(parts.iter().all(|one| one.text.is_none()));
+    let ink = |runtime: &Runtime<Page>, key: &str| {
+        let parts = inside(runtime, key);
+        parts.iter().find_map(|one| one.text_color).expect("a sign")
+    };
+    assert_eq!(ink(&runtime, "segment-0"), runtime.state.words);
+    assert_eq!(ink(&runtime, "segment-1"), runtime.state.muted);
+
+    let (x, y) = middle(&runtime, "segment-1");
+    runtime.pointer_move(x, y);
+    for _ in 0..120 {
+        runtime.frame(FRAME);
+    }
+    let seen = runtime.help_tooltip().map(|(words, _)| words.to_owned());
+    assert_eq!(seen.as_deref(), Some("Cost"));
+    runtime.click("segment-1");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.on, Some(1));
+}
+
+/// "Source" is enough to the eye beside "Preview", and not to the ear.
+#[test]
+fn a_segment_can_have_a_longer_name_than_its_words() {
+    let mut runtime = window("light");
+    let names = ["Count tokens", "Count the cost", "Count sessions"];
+    change(&mut runtime, |page| page.called = Some(names));
+    let name = found(&runtime, "segment-1").accessible_name;
+    assert_eq!(name.as_deref(), Some("Count the cost"));
+    let words = words_of(&runtime, "segment-1").text;
+    assert_eq!(words.as_deref(), Some("Cost"));
 }
 
 #[test]

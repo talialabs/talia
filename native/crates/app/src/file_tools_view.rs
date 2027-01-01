@@ -12,6 +12,7 @@ use talia_native_client::file_tools::notebook::MAX_BYTES;
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, Viewer, markdown};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Question;
 
 use crate::app::browse::file::Find;
@@ -85,39 +86,22 @@ fn views(
     name: &'static str,
     labels: [&'static str; 2],
 ) -> El {
-    let choice = |id: &'static str, words: &'static str, label: &'static str, on: bool| {
-        let path = path.to_owned();
-        let one = row()
-            .key(id)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .checked(on)
-            .h(22.0)
-            .px(8.0)
-            .radius(6.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
+    let [show, source] = labels;
+    let choices = [
+        ("view-rendered", name, show, true),
+        ("view-source", "Source", source, false),
+    ];
+    Segmented::new("file-view", "File view")
+        .choices(choices.map(|(key, words, label, to)| {
+            let path = path.to_owned();
+            let one = Choice::new(key, words, rendered == to).label(label);
+            one.on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.set_rendered(&path, id == "view-rendered");
+                    main.set_rendered(&path, to);
                 }
             })
-            .child(
-                text(words)
-                    .font(TINY)
-                    .color(if on { look.text } else { look.muted }),
-            );
-        if on { one.fill(look.hover) } else { one }
-    };
-    let [show, source] = labels;
-    row()
-        .key("file-view")
-        .role("group")
-        .label("File view")
-        .gap(2.0)
-        .child(choice("view-rendered", name, show, rendered))
-        .child(choice("view-source", "Source", source, !rendered))
+        }))
+        .build(look.paint())
 }
 
 /// The file `name` of `key` in the viewer that shows such a file: a folder and a path in it, or a

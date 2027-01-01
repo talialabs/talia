@@ -24,6 +24,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-add", |app| adding(app, false)),
     ("start-new-project", |app| new_project(app, false)),
     ("start-new-project-dark", |app| new_project(app, true)),
+    ("start-new-project-hosts", |app| {
+        new_project_of_two(app, false)
+    }),
+    ("start-new-project-hosts-dark", |app| {
+        new_project_of_two(app, true);
+    }),
     ("start-lookup", |app| lookup(app, false)),
     ("start-commands", |app| commands(app, false, CREATE)),
     ("start-commands-dark", |app| commands(app, true, CREATE)),
@@ -235,6 +241,21 @@ fn new_project(app: &mut App, dark: bool) {
     let hosts = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
         "status": "available", "installHint": "Installed.", "auth": {"status": "authenticated",
         "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
+    answer_call(main, "server.discoverSourceControl", hosts);
+}
+
+/// The same with a second host that it can go to.
+fn new_project_of_two(app: &mut App, dark: bool) {
+    new_project(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let hosts = [("github", "GitHub"), ("gitlab", "GitLab")].map(|(kind, label)| {
+        json!({"kind": kind, "label": label, "status": "available", "installHint": "Installed.",
+            "auth": {"status": "authenticated", "account": {"_tag": "Some", "value": "keeper"},
+            "detail": {"_tag": "None"}}})
+    });
+    let hosts = json!({"sourceControlProviders": hosts});
     answer_call(main, "server.discoverSourceControl", hosts);
 }
 

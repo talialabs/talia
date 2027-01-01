@@ -8,6 +8,7 @@ use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
@@ -99,51 +100,25 @@ fn switch(look: &Look, key: &'static str, label: &str, which: &'static Icon, on:
 
 /// "Diff layout": the two views side by side, as one switch.
 fn layout(look: &Look, split: bool) -> El {
-    let one = |key: &'static str, label: &str, which: &'static Icon, to: bool| {
-        let on = split == to;
-        let button = el()
-            .key(key)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .help(label)
-            .checked(on)
-            .h(24.0)
-            .px(8.0)
-            .radius(6.0)
-            .center()
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut().filter(|main| main.changes.split != to) {
-                    main.toggle_split();
-                }
-            })
-            .child(icon(which, 14.0).color(if on { look.text } else { look.muted }));
-        if on {
-            button.fill(look.raised).box_shadow(look.raised_shadow)
-        } else {
-            button.hover_fill(look.hover)
-        }
-    };
-    row()
-        .key("diff-layout")
-        .role("group")
-        .label("Diff layout")
-        .padding(2.0)
-        .gap(2.0)
-        .radius(8.0)
-        .fill(look.hover)
-        .child(one(
-            "diff-stacked",
-            "Stacked diff view",
-            &icons::ROWS,
-            false,
-        ))
-        .child(one(
+    let views = [
+        ("diff-stacked", "Stacked diff view", &icons::ROWS, false),
+        (
             "diff-side-by-side",
             "Split diff view",
             &icons::COLUMNS,
             true,
-        ))
+        ),
+    ];
+    Segmented::new("diff-layout", "Diff layout")
+        .choices(views.map(|(key, words, sign, to)| {
+            let one = Choice::new(key, words, split == to).sign(sign);
+            one.on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut().filter(|main| main.changes.split != to) {
+                    main.toggle_split();
+                }
+            })
+        }))
+        .build(look.paint())
 }
 
 /// The lines all the files gained and lost.

@@ -123,8 +123,7 @@ diff_comments.rs
   corner 2
   dialog 1
 diff_panel.rs
-  corner 7
-  choice 1
+  corner 5
 diff_stat.rs
   corner 1
 draft_heading_view.rs
@@ -156,8 +155,7 @@ failed.rs
 fault_reports_view.rs
   corner 2
 file_tools_view.rs
-  corner 3
-  choice 1
+  corner 2
 file_tools_view/notebook.rs
   corner 1
 file_tools_view/sheets.rs
