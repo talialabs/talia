@@ -1,6 +1,7 @@
 //! Browsing a project: its tree, going to a file, searching in all files.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use rune::clipboard;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, QuitKeyEvent, Runtime};
@@ -8,7 +9,9 @@ use serde_json::{Value, json};
 use talia_native::app::conversation::Opened;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
+use talia_native::web_engine::scripted::Scripted;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::attached::{File, Source};
 use talia_native_client::{Action, Event, Store};
 use talia_native_parts::values::TIP_WAIT;
 use talia_native_testing::{Home, Server};
@@ -919,7 +922,11 @@ fn place_of(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
 
 /// The edge between the conversation and the file is dragged to the right, `steps` of 10 points, and
 /// to the left where that is less than none. `look` sees each.
-fn narrow_by(runtime: &mut Runtime<App>, steps: i16, mut look: impl FnMut(&Runtime<App>)) {
+pub(crate) fn narrow_by(
+    runtime: &mut Runtime<App>,
+    steps: i16,
+    mut look: impl FnMut(&Runtime<App>),
+) {
     let edge = main_of(runtime).pane_columns()[0].id.clone();
     let face = format!("edge:{edge}/face");
     let elements = runtime.elements();
@@ -936,6 +943,19 @@ fn narrow_by(runtime: &mut Runtime<App>, steps: i16, mut look: impl FnMut(&Runti
     }
     runtime.pointer_up(x, y);
     settle(runtime);
+}
+
+/// The same until there is no room for the tree beside the file any more: after how many steps.
+pub(crate) fn narrow_to_one(runtime: &mut Runtime<App>) -> i16 {
+    let beside = |runtime: &Runtime<App>| place_of(runtime, "file-explorer-pane").is_some();
+    assert!(beside(runtime), "both have room at first");
+    for steps in 1..=60 {
+        narrow_by(runtime, 1, |_| ());
+        if !beside(runtime) {
+            return steps;
+        }
+    }
+    panic!("the tree stays beside the file");
 }
 
 /// The panel is dragged over the width from which both have room: the file never gets less than
@@ -1019,6 +1039,61 @@ fn in_a_narrow_panel_the_tree_opens_instead_of_the_file() {
 }
 
 /// Something in 200 lines, for each of which `line` is asked.
+/// A web page that the system's engine runs, behind the tree: by the button, and because the panel was
+/// made narrow.
+#[test]
+fn a_web_page_is_quiet_while_the_tree_is_in_its_place() {
+    let mut runtime = timed("file-page");
+    let engine = Scripted::default();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_web_engine(Some(Rc::new(engine.clone())), None);
+        main.draw_file_page_again();
+    });
+    settle(&mut runtime);
+    let address = json!({"relativeUrl": "/api/assets/made-up/index.html"});
+    answer(&mut runtime, "assets.createUrl", address);
+    let all = actions(&runtime);
+    let number = { all.iter().rev() }
+        .find_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Shown { .. },
+                ..
+            } => Some(*number),
+            _ => None,
+        })
+        .expect("the page is got for the engine");
+    let bytes = json!({"address": "http://127.0.0.1:1/a/index.html", "size": 1}).to_string();
+    let file = Ok(File {
+        bytes: bytes.into_bytes().into(),
+        decoded: None,
+    });
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    let page = engine.0.borrow().last().cloned().expect("it runs");
+    let quiet = || page.is_quiet.get();
+
+    let steps = narrow_to_one(&mut runtime);
+    assert!(!quiet(), "the page is what is shown");
+    click(&mut runtime, "file-explorer");
+    assert!(quiet());
+    click(&mut runtime, "file-explorer");
+    assert!(!quiet());
+    click(&mut runtime, "file-explorer");
+    assert!(quiet());
+    narrow_by(&mut runtime, -steps, |_| ());
+    assert!(!quiet(), "the tree is beside it");
+    narrow_by(&mut runtime, steps, |_| ());
+    assert!(quiet(), "without a press");
+    click(&mut runtime, "file-explorer");
+    assert!(!quiet());
+    assert_eq!(engine.0.borrow().len(), 1, "the same page all the time");
+}
+
 fn long(line: impl Fn(u8) -> String) -> String {
     (1..=200).map(line).collect()
 }

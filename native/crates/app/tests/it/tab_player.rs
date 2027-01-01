@@ -15,6 +15,7 @@ use talia_native_client::attached::Source;
 use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Refusal, Store};
 
+use crate::browse::{narrow_by, narrow_to_one};
 use crate::window::{actions, main_of};
 use crate::{scene, scene_folder, settle};
 
@@ -208,6 +209,28 @@ fn it_falls_silent_when_the_tree_takes_its_place() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.show_folder("charts", CLIP, true);
     assert_eq!(made.clip("night run.mp4").state.get(), State::Ready);
+}
+
+/// The tree was opened while the panel was narrow, and is beside the film in a wide one.
+#[test]
+fn it_falls_silent_when_a_narrower_panel_brings_the_tree_into_its_place() {
+    let (mut runtime, made) = ready(CLIP);
+    let steps = narrow_to_one(&mut runtime);
+    press(&mut runtime, "file-explorer");
+    narrow_by(&mut runtime, -steps, |_| ());
+    press(&mut runtime, "start");
+    let clip = made.clip("night run.mp4");
+    assert_eq!(clip.state.get(), State::Playing, "the tree is beside it");
+    narrow_by(&mut runtime, steps, |_| ());
+    woken(&mut runtime);
+    assert_eq!(clip.state.get(), State::Ready);
+    narrow_by(&mut runtime, -steps, |_| ());
+    woken(&mut runtime);
+    assert_eq!(
+        clip.state.get(),
+        State::Ready,
+        "nor does it go on by itself"
+    );
 }
 
 #[test]
