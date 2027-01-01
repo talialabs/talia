@@ -113,6 +113,13 @@ impl App {
 
 #[cfg(test)]
 impl App {
+    /// Waits until all that was asked of the store is through, and does not hear it yet.
+    pub(super) fn store_is_through(&mut self) {
+        let keeper = self.keeper.as_mut().expect("something was asked");
+        let all = keeper.all_done().recv_timeout(Duration::from_secs(60));
+        assert_eq!(all, Err(mpsc::RecvTimeoutError::Disconnected));
+    }
+
     /// Waits until all that was asked of the store is through, and hears it. A test that then reads
     /// the store needs this: a process that another test starts has a copy of the lock's file for a
     /// moment, and a call that finds the lock taken goes to the thread.

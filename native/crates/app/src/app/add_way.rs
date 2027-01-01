@@ -12,6 +12,7 @@ use super::notices::Notice;
 use super::outside::ByHand;
 use super::settings::Page;
 use super::ssh::Up;
+use super::unwritten::Change;
 use super::{App, Phase, Screen, machines};
 
 /// The address that was given is saved. The way there keeps its sign-in: "Pair again" is for one
@@ -164,7 +165,12 @@ impl App {
         }
         let made = self.machines.times_paired(&session.environment_id);
         let saved = session.clone();
-        self.keep(
+        let change = Change::AddWay {
+            environment_id: session.environment_id.clone(),
+            origin: session.origin.clone(),
+        };
+        self.keep_change(
+            change,
             None,
             move |store| {
                 let added = store.add_way(&saved)?;
@@ -184,6 +190,10 @@ impl App {
                 app.read_machines();
                 let words = match added {
                     Ok(Added::Saved) => {
+                        // An older sign-in at this address is not saved over it.
+                        app.let_go_unkept(|held| {
+                            held.environment_id == *id && held.origin == session.origin
+                        });
                         app.note_an_hour(&session);
                         None
                     }
@@ -236,7 +246,12 @@ impl App {
         });
         if let Err(error) = written {
             let (of, way) = (id.clone(), session.origin.clone());
-            self.keep(
+            let change = Change::RemoveWay {
+                environment_id: of.clone(),
+                origin: way.clone(),
+            };
+            self.keep_change(
+                change,
                 None,
                 move |store| store.remove_way(&of, &way),
                 |app, _, _| app.read_machines(),

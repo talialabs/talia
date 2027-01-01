@@ -30,7 +30,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates and proxy, hosted pairing links | `client/src/transport.rs`, `proxy.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/unwritten.rs` (what the file will say once everything that waits is written: ask that, not the file, before a decision), `app/one_list.rs` |
 
 ## What surprised
 
@@ -6444,7 +6444,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
   those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
   is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
-  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
+  be saved, the rest does not begin: the next would most likely not be saved either, and uses up its code. "was in T3 Code" marks what the plain
   `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
   newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
   added there since is in the list only when the settings of `ssh` name it, and without the mark.
