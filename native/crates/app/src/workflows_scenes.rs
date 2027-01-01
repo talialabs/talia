@@ -279,6 +279,14 @@ fn pick(main: &mut Main, run: &str, detail: &Value) {
     main.set_workflow_detail(detail);
 }
 
+/// A run's own page, which a narrow window shows in the place of the list.
+pub fn read(app: &mut App, dark: bool, run: &str, detail: Value) {
+    page(app, dark, Some((run, detail)));
+    if let Some(main) = app.main_mut() {
+        main.show_workflows_detail(true);
+    }
+}
+
 /// The question that waits, under "Needs you".
 pub fn question(app: &mut App, dark: bool) {
     page(app, dark, None);

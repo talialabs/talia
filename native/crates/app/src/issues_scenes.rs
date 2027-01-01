@@ -250,6 +250,17 @@ pub fn rewrite(app: &mut App, dark: bool) {
     main.edit_issue_text(&id, Wording::Body);
 }
 
+/// A comment being written under an issue.
+pub fn comment(app: &mut App, dark: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(id) = main.issues.selected().map(str::to_owned) else {
+        return;
+    };
+    main.write_comment(&id);
+    main.issues.comment = TextEdit::new("Does it also forget the colour?");
+}
+
 /// The picker of one issue's labels.
 pub fn pick_labels(app: &mut App, dark: bool) {
     open(app, dark);

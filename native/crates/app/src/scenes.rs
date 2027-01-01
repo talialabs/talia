@@ -297,6 +297,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-paused", |app| {
         workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
     }),
+    ("workflows-run", |app| {
+        workflows_scenes::read(app, false, "r-nightly", workflows_scenes::nightly());
+    }),
+    ("workflows-run-dark", |app| {
+        workflows_scenes::read(app, true, "r-nightly", workflows_scenes::nightly());
+    }),
+    ("workflows-run-asks", |app| {
+        workflows_scenes::read(app, false, "r-release", workflows_scenes::release());
+    }),
+    ("workflows-run-asks-dark", |app| {
+        workflows_scenes::read(app, true, "r-release", workflows_scenes::release());
+    }),
     ("workflows-question", |app| {
         workflows_scenes::question(app, false)
     }),
@@ -595,6 +607,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
+    ("issue-comment", |app| issues_scenes::comment(app, false)),
+    ("issue-comment-dark", |app| {
+        issues_scenes::comment(app, true)
+    }),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)

@@ -1,5 +1,6 @@
 //! Made-up states of the Guide tab of a pull request, for pictures and tests.
 
+use rune_kit::diff::{LineRange, LineRef, Side};
 use serde_json::{Value, json};
 
 use crate::app::pull_code::Tab;
@@ -9,6 +10,8 @@ use crate::{issues_scenes, pull_code_scenes, pulls_scenes, scenes};
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-guide", |app| guide(app, false)),
     ("pull-guide-dark", |app| guide(app, true)),
+    ("pull-guide-comment", |app| comment(app, false)),
+    ("pull-guide-comment-dark", |app| comment(app, true)),
     ("pull-guide-none", |app| none(app, false)),
     ("pull-guide-writing", |app| answered(app, false, writing())),
     ("pull-guide-failed", |app| answered(app, false, failed())),
@@ -108,6 +111,24 @@ pub fn guide(app: &mut App, dark: bool) {
     open(app, dark, &pull_code_scenes::lines_detail());
     if let Some(main) = app.main_mut() {
         read(main);
+    }
+}
+
+/// A comment being written on a line of an excerpt.
+pub fn comment(app: &mut App, dark: bool) {
+    guide(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(page) = main.pull_key() else { return };
+    let at = (page, "0:src/lamp.ts:new:2-4".to_owned());
+    let line = LineRef::new(Side::New, 4);
+    let chosen = LineRange {
+        file: 0,
+        start: line,
+        end: line,
+    };
+    main.start_guide_comment(&at, chosen);
+    if let Some(text) = main.guide_draft_mut(&at) {
+        text.replace_text("Is this awaited?".to_owned());
     }
 }
 

@@ -2112,6 +2112,21 @@ fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
             "pull-line-new",
             &["pull-line-cancel", "pull-line-agent", "pull-line-add"],
         ),
+        (
+            "pull-guide-comment",
+            "pull-guide-new",
+            &[
+                "pull-guide-add",
+                "pull-guide-ask-lines",
+                "pull-guide-cancel",
+            ],
+        ),
+        ("issue-comment", "issue-composer", &["issue-send"]),
+        (
+            "workflows-run-asks",
+            "workflow-asks-ship",
+            &["workflow-choice-Ship", "workflow-choice-Hold"],
+        ),
     ] {
         let runtime = smallest(scene);
         let all = runtime.elements();
