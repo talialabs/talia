@@ -260,6 +260,8 @@ const FIRST: &[(&str, Scene)] = &[
             main.open_commit_dialog();
         }
     }),
+    ("commit-branches", |app| commit_branches(app, false)),
+    ("commit-branches-dark", |app| commit_branches(app, true)),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
@@ -1473,6 +1475,17 @@ fn pairing_over_ssh(app: &mut App, dark: bool) {
 }
 
 /// The same with a link to the port that a machine opens at home for the devices of its account.
+/// The dialog of a commit with the list of its branches open.
+fn commit_branches(app: &mut App, dark: bool) {
+    git(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_commit_dialog();
+        if let Some(dialog) = main.commits.dialog.as_mut() {
+            dialog.choosing = true;
+        }
+    }
+}
+
 fn for_the_account(app: &mut App, dark: bool, why: &HttpError) {
     app.dark = Some(dark);
     let link = "http://192.168.1.20:3773/pair";

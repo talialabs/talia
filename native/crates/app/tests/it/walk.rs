@@ -47,7 +47,7 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// So do the lists over the field of a new thread, such as that of its refs.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 17] = [
+const OVER_THE_PAGE: [&str; 18] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
@@ -65,6 +65,7 @@ const OVER_THE_PAGE: [&str; 17] = [
     "device-tools",
     "menu",
     "draft-menu",
+    "commit-branches",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes

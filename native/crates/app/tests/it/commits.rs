@@ -357,6 +357,45 @@ fn the_commit_dialog_opens_with_the_keyboard_on_the_branch() {
     }
 }
 
+/// The list of the branches lies over the dialog: nothing in it moves, and Escape closes the list alone.
+/// A choice by the keys goes back to the button, and the commit goes there.
+#[test]
+fn the_branch_of_a_commit_is_chosen_from_a_list_that_floats() {
+    let mut runtime = scene("git-menu");
+    click(&mut runtime, "git-commit");
+    let high = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let button = all.find(|one| one.key.as_deref() == Some("commit-submit"));
+        button.expect("the button").rect[1]
+    };
+    let focused = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.focused).and_then(|one| one.key)
+    };
+    let before = high(&runtime);
+    let press = |runtime: &mut Runtime<App>, key: rune::Key| {
+        runtime.key(rune::KeyEvent::from(key));
+        settle(runtime);
+    };
+    press(&mut runtime, rune::Key::Down);
+    assert!(runtime.find("commit-branches").is_some());
+    assert!((high(&runtime) - before).abs() < 0.5, "the dialog moved");
+    assert_eq!(focused(&runtime).as_deref(), Some("commit-on-current"));
+    press(&mut runtime, rune::Key::Escape);
+    assert!(runtime.find("commit-branches").is_none());
+    assert!(runtime.find("commit-submit").is_some(), "only the list");
+    assert_eq!(focused(&runtime).as_deref(), Some("commit-branch"));
+
+    press(&mut runtime, rune::Key::Enter);
+    press(&mut runtime, rune::Key::Down);
+    press(&mut runtime, rune::Key::Enter);
+    assert!(runtime.find("commit-branches").is_none());
+    assert_eq!(focused(&runtime).as_deref(), Some("commit-branch"));
+    click(&mut runtime, "commit-submit");
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["featureBranch"], true);
+}
+
 /// Return is a new line of the message, and the key the button names commits from the field.
 #[test]
 fn the_message_of_a_commit_has_lines_and_is_sent_with_the_key_of_the_button() {
