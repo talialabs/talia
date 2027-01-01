@@ -975,6 +975,7 @@ impl Main {
                 context: None,
                 leave_plan: row.is_some_and(|row| row.plan_mode),
                 queue: true,
+                follows: false,
                 text,
                 pictures: Vec::new(),
                 files: Vec::new(),

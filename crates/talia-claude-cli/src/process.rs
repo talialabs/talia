@@ -272,15 +272,11 @@ pub fn kill_marked(marker: &str) {
         talia_mac::end_marked(&line);
         return;
     }
-    talia_prims::marks::each(
-        &line,
-        |_| true,
-        |pid, _| {
-            if let Some(pid) = Pid::from_raw(pid) {
-                let _ = kill_process(pid, Signal::KILL);
-            }
-        },
-    );
+    talia_prims::marks::each(&line, |pid, _| {
+        if let Some(pid) = Pid::from_raw(pid) {
+            let _ = kill_process(pid, Signal::KILL);
+        }
+    });
 }
 
 struct Running {

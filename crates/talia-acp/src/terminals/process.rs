@@ -297,15 +297,11 @@ fn marked(mark: &str) -> Vec<Pid> {
         return unwatched_on_mac(&talia_mac::marked(&line));
     }
     let mut found = Vec::new();
-    talia_prims::marks::each(
-        &line,
-        |_| true,
-        |pid, folder| {
-            if !watches(folder) {
-                found.extend(Pid::from_raw(pid));
-            }
-        },
-    );
+    talia_prims::marks::each(&line, |pid, folder| {
+        if !watches(folder) {
+            found.extend(Pid::from_raw(pid));
+        }
+    });
     found
 }
 

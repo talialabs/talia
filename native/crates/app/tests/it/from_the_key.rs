@@ -326,6 +326,7 @@ fn a_message_into_a_turn_that_runs_changes_no_time() {
                     attachments: Vec::new(),
                     editable: true,
                     held: false,
+                    joins: None,
                 };
                 thread.queued = vec![waits].into();
             });
@@ -486,6 +487,44 @@ fn a_failed_run_has_its_retry_again_when_the_next_fails() {
     wait_out_a_double_click(&mut runtime);
     assert_eq!(works_since(&runtime), None);
     assert!(has(&runtime, "failed-run"), "it is said here");
+}
+
+/// The new turn was cancelled before it began, or is gone with its message: nothing more comes of
+/// that Retry, and it can be pressed again.
+#[test]
+fn a_failed_run_has_its_retry_again_when_no_turn_comes() {
+    for is_gone in [true, false] {
+        let mut runtime = scene_in("run-failed", SIZE, goes_on);
+        wait_out_a_double_click(&mut runtime);
+        runtime.click("retry");
+        let (first, message) = sent_again(&runtime);
+        let answer = Ok(json!({"sequence": 1_000}));
+        hear(
+            &mut runtime,
+            Event::Answered {
+                number: first,
+                answer,
+            },
+        );
+        assert!(main_of(&runtime).turn_is_ahead());
+        server_says(&mut runtime, |thread, _| {
+            Arc::make_mut(&mut thread.rewind).sequence = 1_000;
+            if is_gone {
+                return;
+            }
+            run_begins(thread, &message, goes_on());
+            let mut runs = thread.runs.to_vec();
+            let run = runs.last_mut().expect("its run");
+            run.status = RunStatus::Held;
+            run.started = None;
+            run.completed = Some(goes_on());
+            thread.runs = runs.into();
+        });
+        wait_out_a_double_click(&mut runtime);
+        assert!(!main_of(&runtime).turn_is_ahead(), "gone: {is_gone}");
+        runtime.click("retry");
+        assert_ne!(sent_again(&runtime).0, first, "gone: {is_gone}");
+    }
 }
 
 /// The time that the line in the side chat counts from.
