@@ -12,7 +12,10 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::time::Duration;
 
-use rune::{Anim, Color, Curve, El, Live, ScrollPos, Spring, Transition, col, el};
+use rune::{
+    Anim, Color, Curve, El, GrowthSpec, Live, ScrollPos, Spring, StreamEdge, Transition, col, edge,
+    el,
+};
 
 use crate::values::{
     CONTROL, DROP, FAR, HERE, MOST, SHIFT, UNSEEN, USUAL, WAY, coming, ease, even, leaving, out,
@@ -22,6 +25,19 @@ use crate::values::{
 #[must_use]
 pub fn curve() -> Curve {
     out(SHIFT)
+}
+
+/// How a column of these rows grows. The room of a row that leaves is gone at once, and Rune would
+/// cut the row off with it: nobody would see it fade.
+#[must_use]
+pub fn growth() -> GrowthSpec {
+    GrowthSpec {
+        edge: StreamEdge {
+            clip: false,
+            ..edge::FEATHER
+        },
+        ..GrowthSpec::default()
+    }
 }
 
 /// How a list gets from the rows it had to those it has now.
@@ -44,6 +60,7 @@ pub enum Moves {
 pub struct Line<'a> {
     of: Cow<'a, str>,
     height: f32,
+    reach: f32,
     block: u8,
     carried: bool,
 }
@@ -54,9 +71,18 @@ impl<'a> Line<'a> {
         Self {
             of: of.into(),
             height,
+            reach: height,
             block: 0,
             carried: false,
         }
+    }
+
+    /// What is far for it ([`Moves::Near`]) goes by this height, if that is more than its own: where
+    /// low rows stand among tall ones, a tall one that comes above them is nothing far.
+    #[must_use]
+    pub fn reach(self, height: f32) -> Self {
+        let reach = self.height.max(height);
+        Self { reach, ..self }
     }
 
     /// Which part of the list it is in: a row that goes to another one fades, however near that
@@ -81,6 +107,7 @@ struct Row {
     name: Rc<str>,
     top: f32,
     height: f32,
+    reach: f32,
     block: u8,
     /// From how far above or below its place it comes.
     from: f32,
@@ -245,6 +272,7 @@ impl Order {
                     of,
                     top: 0.0,
                     height: line.height,
+                    reach: line.reach,
                     block: line.block,
                     from: 0.0,
                 }
@@ -402,7 +430,7 @@ impl Order {
                 continue;
             };
             let by = was.top + self.remaining(&was.name) + held - row.top;
-            let far = how == Moves::Near && by.abs() > row.height * FAR || was.block != row.block;
+            let far = how == Moves::Near && by.abs() > row.reach * FAR || was.block != row.block;
             if far && !across.contains(&row.of) {
                 change.crossing.push(Rc::clone(&row.of));
                 change.fading += 2;

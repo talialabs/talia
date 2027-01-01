@@ -11,10 +11,10 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | | Web app | App |
 | --- | --- | --- |
 | Length, curve | 150 ms `ease-out` | = |
-| A row leaves | fades until 40 % of the way, in its place: two pictures at 60 Hz | ~ gone at once: Rune cuts it off with its room (`fold_glide`) |
+| A row leaves | fades until 40 % of the way, in its place: two pictures at 60 Hz | = (`list::growth`: Rune would cut it off with its room) |
 | A row comes | is seen from 60 % on, comes with the row above it, or drops in by 40 at most | = |
 | It would cross others, or go to or from Working | fades out and in | = ; in the short list to and from Snoozed and Settled, to Working where it crosses |
-| It would go further than 1.5 of its height | redesign: fades out and in; pin and `refurnish`: slides | ours: slides in the short list and after a press, fades in the cards on a server's news. With the redesign's rule all below a group that folds is gone for 0.05 s |
+| It would go further than 1.5 of its height | redesign: fades out and in; pin and `refurnish`: slides | ours: slides in the short list and after a press, fades in the cards on a server's news, there by the height of a card also for lower rows, or all would fade where a heading and a row come above. With the redesign's rule all below a group that folds is gone for 0.05 s |
 | More than 40 rows would fade | lands at once | = |
 | A second change on the way | goes on from what is left of the way | = |
 | A list scrolled down | the first row in sight stays | = |

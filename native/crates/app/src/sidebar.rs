@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use rune::tok::TextStyle;
 use rune::{
-    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress,
-    ScrollSpec, TextEdit, Tx, col, el, icon, memo, row, text,
+    Drag, El, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress, ScrollSpec,
+    TextEdit, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use serde_json::Value;
@@ -574,8 +574,11 @@ impl Stretch {
     }
 
     fn lines(&self) -> impl Iterator<Item = (&String, list::Line<'_>)> {
-        { self.names.iter().zip(&self.heights) }
-            .map(|(name, height)| (name, list::Line::new(name, *height).block(self.block)))
+        { self.names.iter().zip(&self.heights) }.map(|(name, height)| {
+            let line = list::Line::new(name, *height).block(self.block);
+            // A heading and a row above push low rows by less than two cards.
+            (name, line.reach(PITCH))
+        })
     }
 }
 
@@ -605,7 +608,7 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     let all = col().key(key);
     let all = if list { all.role("list") } else { all };
     let all = all
-        .growth(GrowthSpec::default())
+        .growth(list::growth())
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(
