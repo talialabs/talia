@@ -149,7 +149,7 @@ fn what_is_counted() {
 
 #[test]
 fn no_file_writes_more_out_by_hand_than_before() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let listed: BTreeMap<(&str, &str), usize> = LIST

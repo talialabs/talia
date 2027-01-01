@@ -1700,7 +1700,11 @@ pub(super) mod tests {
     /// What the system took for the app was a start by the person, which has ended.
     #[test]
     fn an_app_whose_start_went_to_a_press_is_started_again() {
-        for (press, starts, last) in [("touch \"$pressed\"", 4, "-n -W "), ("", 1, "-W ")] {
+        // The time of a file lies up to a tick of the system's clock behind, so that a mark made at
+        // once may seem to be of before the start. A person's press comes later than that: here once
+        // the mark is newer than what this start wrote down.
+        let press = "until [ \"$pressed\" -nt \"$home/opened\" ]; do : >\"$pressed\"; done";
+        for (press, starts, last) in [(press, 4, "-n -W "), ("", 1, "-W ")] {
             let tried = Tried::new(&program(NEW, GOOD));
             let home = tried.home.path();
             let mark = Folder::seen(&tried.app).unwrap().join(PRESSED);
@@ -1823,7 +1827,11 @@ pub(super) mod tests {
         // What it started has ended.
         assert!(!until_runs(|| false, || false, DECIDES));
         drop(app);
-        assert!(!socket::is_running(&store));
+        let start = Instant::now();
+        while socket::is_running(&store) {
+            assert!(start.elapsed() < DECIDES, "the place is not let go of");
+            std::thread::yield_now();
+        }
         // A start that only looks holds the place for a moment.
         let looks = Cell::new(0);
         let now_and_then = || {
@@ -1845,6 +1853,8 @@ pub(super) mod tests {
         assert!(!wait_while(&tried.app, DECIDES, is_signed_in));
         assert_eq!(looks.get(), 3);
         drop(mark);
+        // Of a watcher that is gone, whoever is signed out hears so too.
+        assert!(wait_for_watcher(&tried.app, DECIDES));
         assert!(wait_while(&tried.app, DECIDES, || false));
     }
 

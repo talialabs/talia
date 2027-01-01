@@ -29,6 +29,7 @@ use crate::guest_share::Share;
 use crate::mcp_sign_in;
 use crate::other_tools;
 use crate::output::called_with;
+use crate::own_words;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
@@ -1014,6 +1015,9 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
+        // Compared with what the session says, so as it came.
+        let refusal = limit::Refusal::of(&item);
+        own_words::rename_in_item(&mut item);
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let attached = item.attachments.as_ref().is_some_and(|all| !all.is_empty());
         let text = item.text.as_deref().unwrap_or_default();
@@ -1021,7 +1025,6 @@ impl Entry {
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
         let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
-        let refusal = limit::Refusal::of(&item);
         let list = task_list(&item);
         let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
         let kind = if preparation_step(&item) {
@@ -1440,9 +1443,11 @@ impl ThreadFold {
     }
 
     fn note(&mut self, records: Vec<agent::Record>) {
-        let records = records.into_iter();
-        self.subagents
-            .extend(records.map(|record| (record.id.clone(), Arc::new(record))));
+        let records = records.into_iter().map(|mut record| {
+            own_words::rename_in_record(&mut record);
+            (record.id.clone(), Arc::new(record))
+        });
+        self.subagents.extend(records);
     }
 
     /// Puts into each approval and question where its request stands, and into each subagent's
@@ -2007,7 +2012,9 @@ impl ThreadFold {
                 || message.notification["source"]["kind"] == "monitor")
         {
             let body = message.text.trim().to_owned();
-            self.tails.insert((run.clone(), summary.to_owned()), body);
+            // The row it is looked up by has the words as they are shown.
+            let summary = own_words::said(summary).into_owned();
+            self.tails.insert((run.clone(), summary), body);
         }
         let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
         if message.role == "user" && !by_itself {

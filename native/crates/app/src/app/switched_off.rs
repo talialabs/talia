@@ -231,6 +231,7 @@ impl App {
 mod tests {
     use talia_native_client::{Session, Store};
 
+    use super::super::keeping::hold;
     use super::*;
 
     fn session(id: &str, port: u16) -> Session {
@@ -271,25 +272,9 @@ mod tests {
         assert!(store.switched_off().contains("one"));
 
         app.take_session(session("one", 1));
+        app.hear_all_kept();
         assert!(!app.is_switched_off("one") && app.has_screen("one"));
         assert!(store.switched_off().is_empty());
-    }
-
-    /// Hears all that was asked of the store by now.
-    fn hear(app: &mut App) {
-        for _ in 0..5 {
-            app.finish_keeping();
-            app.hear_keeper(&mut Tx::default());
-        }
-    }
-
-    /// Another running app holds the lock.
-    fn hold(store: &Store) -> Store {
-        let mut tries = (0..1_000_000).map(|_| {
-            std::thread::yield_now();
-            store.try_hold()
-        });
-        tries.find_map(|held| held).expect("the lock")
     }
 
     /// Another running app holds the lock, so the store hears of the press only some time after it.
@@ -299,7 +284,7 @@ mod tests {
         let store = Store::new(folder.path());
         let mut app = App::new(store.clone(), || 0);
         app.take_session(session("one", 1));
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(app.machines.on_again.is_empty());
         let asked = app.machines.next_number();
 
@@ -311,20 +296,20 @@ mod tests {
         assert!(!app.take_linked(session("one", 1), None));
         assert!(app.is_off_since("one", asked));
         drop(held);
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(app.is_switched_off("one") && !app.has_screen("one"));
         assert!(store.switched_off().contains("one"));
         assert_eq!(store.machines().len(), 1);
 
         // What a person does after it counts, also when the store has not heard of the press yet.
         app.take_session(session("one", 1));
-        hear(&mut app);
+        app.hear_all_kept();
         let held = hold(&store);
         app.switch_off("one", &mut Tx::default());
         app.take_session(session("one", 1));
         assert!(!app.goes_off("one"));
         drop(held);
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(!app.is_switched_off("one") && app.has_screen("one"));
         assert!(store.switched_off().is_empty());
 
@@ -333,7 +318,7 @@ mod tests {
         app.take_session(session("one", 1));
         app.switch_off("one", &mut Tx::default());
         drop(held);
-        hear(&mut app);
+        app.hear_all_kept();
         assert!(app.is_switched_off("one") && !app.has_screen("one"));
         assert!(store.switched_off().contains("one"));
     }
@@ -347,7 +332,7 @@ mod tests {
         let other = Store::new(folder.path());
         for linked in [false, true] {
             app.take_session(session("one", 1));
-            hear(&mut app);
+            app.hear_all_kept();
             assert!(app.has_screen("one") && store.switched_off().is_empty());
             other.switch_off("one", true).expect("switched off");
             assert!(!app.is_switched_off("one"));
@@ -356,7 +341,7 @@ mod tests {
             } else {
                 app.save(session("one", 1));
             }
-            hear(&mut app);
+            app.hear_all_kept();
             assert!(store.switched_off().contains("one"));
             assert!(app.is_switched_off("one"));
             assert!(app.follow_switches(&mut Tx::default()) && !app.has_screen("one"));

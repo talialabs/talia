@@ -104,7 +104,7 @@ fn pair_send_read_and_stop() {
         }
         runtime.state.main().is_some()
     });
-    assert!(store.load().is_some());
+    until(&mut runtime, "it is saved", |_| store.load().is_some());
 
     // The only thread opens by itself.
     until(&mut runtime, "opening the thread", |runtime| {
