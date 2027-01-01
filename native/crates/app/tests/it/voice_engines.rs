@@ -14,6 +14,7 @@ use talia_native_client::dictation::{Ask, Heard, ModelChange, Way};
 use talia_native_client::{Event, Session, Store};
 use talia_native_testing::Home;
 
+use crate::modal_keys::tab_goes_on_from;
 use crate::window::{main_of, toast, toasted};
 use crate::{scene_with, settle};
 
@@ -494,6 +495,27 @@ fn the_models_are_chosen_by_every_picked_language_and_by_what_is_downloaded() {
     click(&mut runtime, "speech-sort");
     click(&mut runtime, "speech-sort:downloaded");
     assert_eq!(shown(&runtime), (true, false));
+}
+
+/// The keyboard is in such a list after a press in it.
+#[test]
+fn tab_in_the_lists_over_the_models_goes_on_from_their_button() {
+    for (button, inside) in [
+        ("speech-language-filter", "speech-languages:de"),
+        ("speech-sort", "speech-sort:downloaded"),
+    ] {
+        let (_home, mut runtime) = resting();
+        tab_goes_on_from(&mut runtime, (button, "voice-pick"), |runtime| {
+            runtime.key(KeyEvent::from(Key::Enter));
+            settle(runtime);
+            runtime.update(|_, tx| tx.focus(inside, true));
+            settle(runtime);
+            let elements = runtime.elements();
+            let held = elements.iter().find(|one| one.focused);
+            let held = held.and_then(|one| one.key.as_deref());
+            assert_eq!(held, Some(inside));
+        });
+    }
 }
 
 #[test]

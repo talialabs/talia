@@ -3,7 +3,6 @@
 use crate::app::notices::Notice;
 use crate::app::webhook::{Fields, Hook};
 use rune::TextEdit;
-use rune_kit::ComboboxState;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Runs, Typed};
@@ -12,6 +11,7 @@ use talia_native_client::threads::Refs;
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
+use talia_native_parts::searched::Search;
 
 use super::{App, Main, Screen};
 
@@ -53,7 +53,7 @@ pub struct Editor {
     gate: TextEdit,
     pub(crate) hook: Fields,
     /// The list of threads, which is searched: open or closed, and what is typed into it.
-    pub(crate) thread_search: ComboboxState,
+    pub(crate) thread_search: Search,
     open: Option<List>,
     /// The default branch of the form's project, once it is asked for.
     default_base: Option<String>,
@@ -76,7 +76,7 @@ impl Editor {
             path: line(typed.path),
             gate: line(typed.gate),
             hook: Fields::new(typed.hook),
-            thread_search: ComboboxState::default(),
+            thread_search: Search::default(),
             open: None,
             default_base: None,
             saving: None,
@@ -256,7 +256,7 @@ impl Main {
         editor.base = TextEdit::new(String::new());
         editor.path = TextEdit::new(String::new());
         editor.default_base = None;
-        editor.thread_search = ComboboxState::default();
+        editor.thread_search = Search::default();
         editor.open = None;
         editor.error = None;
         self.scheduled.editor = Some(editor);
@@ -524,7 +524,7 @@ impl App {
     /// What the search of the thread list of `server`'s dialog writes. Its rows are made while the
     /// window is laid out, after the page has given its handlers their machine, so the server is
     /// named here.
-    pub(crate) fn thread_search(&mut self, server: &str) -> &mut ComboboxState {
+    pub(crate) fn thread_search(&mut self, server: &str) -> &mut Search {
         crate::pane_view::routed();
         let front = server == self.shown_server();
         let main = match &mut self.screen {
@@ -533,7 +533,7 @@ impl App {
         };
         match main.and_then(Main::task_editor_mut) {
             Some(editor) => &mut editor.thread_search,
-            None => &mut self.no_search,
+            None => &mut self.no_list,
         }
     }
 }

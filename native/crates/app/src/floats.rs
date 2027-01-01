@@ -3,8 +3,11 @@
 
 use rune::{El, IntoPressHandler};
 use talia_native_parts::popover;
+use talia_native_parts::searched::{Search, Searched};
 
 use crate::app::App;
+use crate::left::Left as _;
+use crate::look::Look;
 
 /// What closes an open list on a press beside it, or a second one on its button, which has the
 /// keyboard then. The list stands under or over `anchor`, which is that button, or stands in it or
@@ -19,6 +22,23 @@ pub(crate) fn scrim<M>(
     close: impl IntoPressHandler<M>,
 ) -> El {
     popover::scrim_back(key, anchor, close)
+}
+
+/// The button of a list with a search field whose `search` says whether it is open. The list goes into
+/// `layers` while it is, and closes when the keyboard leaves it.
+pub(crate) fn searched(
+    look: &Look,
+    list: Searched<App>,
+    search: &Search,
+    button: El,
+    layers: &mut Vec<El>,
+) -> El {
+    let close = list.closes();
+    let (button, list) = list.under(look.paint(), search, button);
+    if let Some([beside, list]) = list {
+        layers.extend([beside, list.closes_when_left(close)]);
+    }
+    button
 }
 
 pub(crate) trait Floats {

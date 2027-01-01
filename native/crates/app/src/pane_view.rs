@@ -27,6 +27,7 @@ use rune::{
     VisibleRowsHandler, WakeKey, WheelHandler,
 };
 use talia_native_parts::popover;
+use talia_native_parts::searched::TOLD;
 
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
@@ -539,6 +540,10 @@ pub(crate) fn own_machine(id: &str, mut drawn: El) -> El {
 }
 
 fn own_in(of: &Of, el: &mut El) {
+    // It is the window's, and has to be heard also when the page has gone with its machine or pane.
+    if el.key_ref() == Some(TOLD) {
+        return;
+    }
     if let Some(hot) = el.handlers.get_mut_if_some() {
         own_all!(
             of,

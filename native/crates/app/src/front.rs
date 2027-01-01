@@ -3,6 +3,7 @@
 
 use rune::El;
 use talia_native_parts::popover;
+use talia_native_parts::searched::Hears;
 
 use crate::app::{App, Main};
 use crate::keys::{BESIDE, HOVERS, LAYERS};
@@ -41,10 +42,19 @@ const SEARCHES: &str = "recent-searches";
 /// The window's child after which its dialogs lie over the palette.
 pub(crate) const PALETTE_PLACE: &str = "presses";
 
+impl Hears for App {
+    fn list_is_open(&mut self, open: bool) {
+        self.open_lists = match open {
+            true => self.open_lists + 1,
+            false => self.open_lists.saturating_sub(1),
+        };
+    }
+}
+
 /// Tells every server on the window what is in front of it.
 pub(crate) fn seen(app: &App, drawn: &El) {
     let front = of(drawn);
-    let listed = app.lists_in_rows > 0 || lists(drawn);
+    let listed = app.open_lists > 0 || lists(drawn);
     let Some(main) = app.main() else { return };
     let tell = |main: &Main| {
         main.front.set(front);

@@ -665,6 +665,16 @@ pub(crate) fn folded(text: &str) -> String {
     fold::fold_search_query(text)
 }
 
+/// The same for a text that is searched, whose quotes are its own (`foldWords`).
+pub(crate) fn folded_words(text: &str) -> String {
+    fold::fold_words(text)
+}
+
+/// The words of a folded query that is in quotes.
+pub(crate) fn in_quotes(folded: &str) -> Option<&str> {
+    fold::exact_phrase(folded)
+}
+
 /// Whether the query asks for actions only, and the query as it is matched.
 #[must_use]
 pub fn normalize(typed: &str) -> (bool, String) {
