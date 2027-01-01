@@ -299,6 +299,7 @@ mod ssh_again;
 mod ssh_update;
 mod started_workspace;
 mod starts;
+mod steps;
 mod still;
 mod subagent;
 mod sweep;

@@ -150,6 +150,9 @@ fn the_providers_are_looked_at_again_and_the_page_says_when() {
 #[test]
 fn the_wizard_adds_a_second_account() {
     let mut runtime = tall("settings-providers");
+    let all = runtime.elements().into_iter();
+    let adds = all.filter(|one| one.text.as_deref() == Some("Add provider"));
+    assert_eq!(adds.count(), 1, "the page has one way to add, not two");
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-driver-claudeAgent");
     press(&mut runtime, "add-next");
@@ -1925,7 +1928,7 @@ fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
         let main = app.main_mut().expect("the main screen");
         main.switch_generator("openai", false);
         main.ask_remove_generator("openai");
-        main.remove_generator(10.0, 0.4);
+        main.remove_generator();
         main.open_generator_form(None);
     });
     settle(&mut runtime);

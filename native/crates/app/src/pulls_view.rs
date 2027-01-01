@@ -784,7 +784,7 @@ pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Option<El> {
         row()
             .gap(4.0)
             .child(count(format!("+{additions}"), look.done))
-            .child(count(format!("−{deletions}"), look.failed))
+            .child(count(format!("-{deletions}"), look.failed))
     })
 }
 

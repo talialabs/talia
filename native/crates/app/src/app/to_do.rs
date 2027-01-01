@@ -18,6 +18,9 @@ use super::{Ask, Main, answer_files};
 /// The one thing that is asked of it, as the id of a question.
 const WORDS: &str = "words";
 
+/// Why a message does not go yet.
+pub(super) const BEFORE_IT: &str = "The message before it is still on its way.";
+
 /// How its requests begin, which are this app's own.
 const TO_DO: &str = "to-do:";
 
@@ -187,7 +190,7 @@ impl Main {
         } else if self.open_clone().is_some() {
             Some("The project is still being cloned.")
         } else if { self.thread_id() }.is_some_and(|thread| self.would_overtake(thread)) {
-            Some("The message before it is still on its way.")
+            Some(BEFORE_IT)
         } else {
             None
         }
@@ -272,6 +275,7 @@ impl Main {
                 false => need.about(&words),
             },
             queue: self.follow_up_queues(false),
+            follows: self.goes_into_turn(&thread),
             leave_plan,
             pictures: self.field.take(&files),
             files: self.take_files(&files),

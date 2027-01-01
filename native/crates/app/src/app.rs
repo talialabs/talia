@@ -588,6 +588,8 @@ pub struct Pairing {
     pub expected: Option<(String, String)>,
     /// "Pair again" was pressed at this way to this machine: another address takes its place.
     pub(crate) again: Option<(String, String)>,
+    /// Where a route over SSH takes the place of another: where the new one and the old one lead.
+    pub(crate) hosts: Option<[String; 2]>,
     /// "Add route" of the machine that is `expected`: what is paired is one more way to it, and takes
     /// the place of none.
     pub(crate) adds_route: bool,
@@ -792,6 +794,8 @@ pub struct Main {
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    /// What the server last told of each folder ([`Main::shown_changes`]).
+    counted: HashMap<String, talia_native_client::vcs::Changes>,
     pub(crate) review: review::State,
     pub commits: commits::State,
     pub(crate) open_in: open_in::State,
@@ -1861,6 +1865,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.follow_local_question();
+    changed |= app.drop_unseen_tailnet();
     changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
@@ -2007,7 +2012,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
-    changed |= app.tailnet_tick(now);
+    changed |= app.tailnet_tick(now, tx.clock());
     if let Some(due) = app.tailnet_due() {
         tx.wake_at_unix_key(tailnet::WAKE, due);
     }
@@ -2416,6 +2421,7 @@ impl Main {
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            counted: HashMap::new(),
             review: review::State::default(),
             commits: commits::State::default(),
             open_in: open_in::State::default(),
@@ -2775,6 +2781,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.keep_counts();
         self.follow_way();
         let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;

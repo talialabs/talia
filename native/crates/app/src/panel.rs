@@ -160,9 +160,8 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     let quiet =
         (draft.is_some() || main.branch_waits().is_some()) && git_actions::nothing_to_do(main);
     let git = main.card_shows("gitActions") && !quiet && (repository || main.offers_git_init());
-    let changes = main
-        .own_changes()
-        .filter(|changes| repository && folder.is_some_and(|thread| thread.cwd == changes.cwd));
+    let changes =
+        { folder.filter(|_| repository) }.and_then(|thread| main.shown_changes(&thread.cwd));
     let changes_row = main.card_shows("changes") && (waits || changes.is_some());
     let branch_row = main.card_shows("branch") && (waits || branch.is_some());
     let opens = git_actions::opens(main) && main.card_shows("openIn");
@@ -714,14 +713,15 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .scroll(crate::issues_view::scrolls())
         .on_escape(|app: &mut App, tx: &mut Tx| {
             let escape = KeyEvent::from(Key::Escape);
-            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`).
+            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`), then the form of
+            // an action, which hears it itself while it has the keyboard.
             if crate::choose::key(app, &escape, tx) {
                 return;
             }
             if let Some(main) = app.main_mut() {
                 if main.card_carried().is_some() {
                     main.put_down_block(false);
-                } else {
+                } else if !actions::step_out(main, tx) {
                     main.close_floating_card();
                 }
             }

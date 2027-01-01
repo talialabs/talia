@@ -185,15 +185,13 @@ fn window(
             one.ahead
                 .then(|| icon(&icons::TRENDING, AHEAD).color(look.waiting)),
         )
-        .child(
-            text(if one.passed {
-                limits::RESET.to_owned()
-            } else {
-                format!("{}%", limits::share_shown(one.left))
-            })
-            .font(SMALL_MEDIUM)
-            .color(ink(look, one.tone, read)),
-        )
+        // Behind a reset only that it was not read yet: with "reset" before it the name is cut. The
+        // whole is in the hint and for a screen reader.
+        .children((!one.passed).then(|| {
+            text(format!("{}%", limits::share_shown(one.left)))
+                .font(SMALL_MEDIUM)
+                .color(ink(look, one.tone, read))
+        }))
         .child(
             text(if one.passed {
                 limits::not_read(one.checks)
@@ -257,6 +255,8 @@ fn fold(
         );
     let shares = (!open).then(|| {
         let mut shown = Vec::new();
+        // As in a row: the word behind them says it, and the name has the room.
+        let unread = weekly.is_some() && group.shut.shares.iter().all(|one| one.passed);
         for one in &group.shut.shares {
             let label = &one.label;
             let share = if one.passed {
@@ -269,11 +269,13 @@ fn fold(
                 Some(_) => share.clone(),
                 None => format!("{label} {share}"),
             });
-            shown.push(
-                text(share)
-                    .font(SMALL_MEDIUM)
-                    .color(ink(look, one.tone, read)),
-            );
+            if !unread {
+                shown.push(
+                    text(share)
+                        .font(SMALL_MEDIUM)
+                        .color(ink(look, one.tone, read)),
+                );
+            }
         }
         // The word is drawn once, so it is read once, behind the last share.
         let word = match group.shut.shares.last() {

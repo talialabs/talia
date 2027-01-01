@@ -106,6 +106,47 @@ fn a_thread_that_has_the_issue_is_marked_and_not_picked_again() {
     assert!(main_of(&runtime).picking_for().is_none());
 }
 
+/// The row that Return takes, as it is told to a screen reader.
+fn marked(runtime: &Runtime<App>) -> Vec<String> {
+    let tree = runtime.accessibility_tree();
+    let rows = tree.nodes.iter().map(|(_, node)| node);
+    rows.filter(|node| node.is_selected() == Some(true))
+        .filter_map(|node| Some(node.author_id()?.to_owned()))
+        .filter(|key| key.starts_with("link:"))
+        .collect()
+}
+
+/// As in "Go to file": one row is marked, whoever marked it, and Return takes that one.
+#[test]
+fn the_pointer_takes_the_mark_of_the_picker_along() {
+    let mut runtime = scene("issue-picker");
+    let first = marked(&runtime);
+    assert_eq!(first.len(), 1);
+    let other = ["link:t2", "link:t4"]
+        .into_iter()
+        .find(|key| *key != first[0]);
+    let other = other.expect("another row");
+    let at = runtime.find(other).expect("its place");
+    point(&mut runtime, at);
+    assert_eq!(marked(&runtime), [other]);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let sent = commands(&runtime);
+    let command = sent.last().expect("a command");
+    assert_eq!(command["threadId"], other.trim_start_matches("link:"));
+}
+
+/// Tab goes on from the field into the rows, and Return takes the one it is at.
+#[test]
+fn the_rows_of_the_picker_are_reached_by_tab() {
+    let mut runtime = scene("issue-picker");
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    let held = { runtime.elements().into_iter() }.find(|one| one.focused);
+    let key = held.and_then(|one| one.key).expect("who has the keyboard");
+    assert!(key.starts_with("link:"), "{key}");
+}
+
 thread_local! {
     static PASSED: Cell<i64> = const { Cell::new(0) };
 }

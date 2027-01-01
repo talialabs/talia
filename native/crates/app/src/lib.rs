@@ -1275,7 +1275,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
-    thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
+    thread_groups_view::dialog(app, main, dark, cx.window_size(), &mut questions);
     questions.extend(everything_view::window(app, dark));
     questions.extend(connect_setup_view::dialog(app, dark));
     questions.extend(connect_requests_view::question(app, dark));

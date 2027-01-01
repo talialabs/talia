@@ -13,6 +13,7 @@ use talia_native_parts::dialog::Question;
 
 use crate::app::App;
 use crate::app::ways_list::{Direct, Listed, NotEncrypted, own_of};
+use crate::environments::address_line;
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{icons, keys};
@@ -21,7 +22,8 @@ use crate::{icons, keys};
 const ROW: f32 = 44.0;
 
 /// Where the words of a way begin, behind its grip.
-const INSIDE: f32 = 32.0;
+/// It is where the machine's name begins.
+const INSIDE: f32 = 28.0;
 
 /// "2 routes", which shows and hides them.
 pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
@@ -85,7 +87,12 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .gap(4.0)
         .items_start()
         .child(list.w_full())
-        .child(add(look, &machine.environment_id, label))
+        .child(
+            row()
+                .key("ways-add")
+                .pl(INSIDE)
+                .child(add(look, &machine.environment_id, label)),
+        )
 }
 
 /// "Add route": the pairing page, for one more way to this machine.
@@ -127,14 +134,12 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
     } else {
         "found automatically"
     };
-    let shown = match own {
-        true => address.clone(),
-        false => address.as_ref().map(|address| match &unencrypted {
-            // The question below says so.
-            Some(one) if one.asks && !one.allowed => address.clone(),
-            Some(_) => format!("{address} · {came}, not encrypted"),
-            None => format!("{address} · {came}"),
-        }),
+    let note = match &unencrypted {
+        _ if own => None,
+        // The question below says so.
+        Some(one) if one.asks && !one.allowed => None,
+        Some(_) => Some(format!("{came}, not encrypted")),
+        None => Some(came.to_owned()),
     };
     let question_of_use = { unencrypted.as_ref() }
         .filter(|one| one.asks)
@@ -170,10 +175,16 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children(shown.map(|shown| {
-            let shown = text(shown).font(TINY).color(look.muted).truncate();
+        .children(address.map(|address| {
+            let whole = match &note {
+                Some(note) => format!("{address} · {note}"),
+                None => address.clone(),
+            };
+            let key = format!("route-address:{saved}");
+            let shown = address_line(look, key, address, note.as_deref());
             if paired {
-                shown.help("Removed when you sign out of Talia Connect or switch accounts.")
+                let until = "Removed when you sign out of Talia Connect or switch accounts.";
+                shown.help(whole).help_row(until)
             } else {
                 shown
             }
@@ -210,6 +221,8 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
     };
     let line = row()
         .min_h(ROW)
+        // One way alone has no grip before it.
+        .pl(if several { 0.0 } else { INSIDE })
         .gap(8.0)
         .items_center()
         .children(several.then(|| grip(look, id, &saved, at)))
@@ -228,9 +241,9 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
                 Some(pair) => help(look, id, &saved, &label, words, pair),
                 None => said_with(look, words, None),
             };
-            said.pl(if several { INSIDE } else { 0.0 })
+            said.pl(INSIDE)
         }))
-        .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
+        .children(question_of_use.map(|one| one.pl(INSIDE)))
 }
 
 /// "Pair directly", at an address that the server told itself.
@@ -328,7 +341,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
 fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
     el().key(format!("route-grip:{saved}"))
-        .size(24.0, 24.0)
+        .size(INSIDE - 8.0, 24.0)
         .center()
         .child(icon(&icons::GRIP, 13.0).color(look.muted))
         .help("Drag to reorder")

@@ -68,7 +68,7 @@ fn a_link_both_ways_is_told_as_two_and_leads_to_its_ends() {
 #[test]
 fn removing_a_machine_is_asked_over_the_map() {
     let mut runtime = scene("machines-map-machine");
-    press(&mut runtime, "machine-remove:env-desk");
+    crate::machines::in_row_menu(&mut runtime, "machine-remove:env-desk");
     let asks = runtime.elements();
     let named = asks.iter().find(|one| one.role == "alertdialog");
     let named = named.and_then(|one| one.accessible_name.as_deref());
@@ -78,7 +78,7 @@ fn removing_a_machine_is_asked_over_the_map() {
 #[test]
 fn a_question_about_removal_goes_with_the_machine_it_is_about() {
     let mut runtime = scene("machines-map-machine");
-    press(&mut runtime, "machine-remove:env-desk");
+    crate::machines::in_row_menu(&mut runtime, "machine-remove:env-desk");
     assert!(runtime.state.machines.removing.is_some());
     // The map lies under the question: what is chosen on it changes by itself alone.
     for other in ["env-attic", "env-desk"] {
@@ -98,7 +98,10 @@ fn a_stack_opens_and_closes_and_lists_every_machine() {
     assert_eq!(named(&runtime, "map-member:").len(), 30);
     // Twenty-four are drawn on the map, and one card stands for the rest.
     assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 24);
-    assert!(says(&runtime, "and 6 more"));
+    // In a box as small as a machine's the number alone is drawn, and the whole is said.
+    let more = named(&runtime, "map-stack-more:").remove(0);
+    assert_eq!(more.accessible_name.as_deref(), Some("and 6 more"));
+    assert!(says(&runtime, "+6") && !says(&runtime, "and 6 more"));
     press(&mut runtime, "map-stack-show");
     assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 0);
 }
