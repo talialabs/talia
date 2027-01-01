@@ -20,9 +20,10 @@ control has a name and Tab stays in a dialog. That is one machine more.
 The app's tests are cut by time, once, where they are built (`scripts/ci-cut`). Nobody has to keep the times: a long test that is not in
 `scripts/ci-slow-tests` only makes its machine end later, and `scripts/ci-times` measures all of them anew from the logs when the parts have
 become uneven. `Tests` counts that every test ran in one of the parts.
-When it changes a file with pictures (`*_scenes.rs`, not the common `scenes.rs`), every control of that file's screens is pressed on one more
-machine (`App tests screens`), for at most 60 screens: what is above that is named there and left to the complete run,
-as are the screens of other files that borrow from the changed one. A control that many screens share is pressed on one of them only, here maybe
+When it changes a file with pictures (`*_scenes.rs`, not the common `scenes.rs`), or a view or a state that has one of its name
+(`writing_view.rs`, `app/writing.rs`: `writing_scenes.rs`), every control of that file's screens is pressed on one more
+machine (`App tests screens`), for at most 60 screens, those of the changed files with pictures first: what is above that is named there and left
+to the complete run, as are the screens of other files that borrow from the changed one, and those a change in `native/crates/parts` reaches. A control that many screens share is pressed on one of them only, here maybe
 on another one than in the complete run: is it right to do nothing there, its reason goes into `EXPECTED_ON` (`tests/it/walk.rs`).
 It runs everything when the checks themselves change. All of it by hand, on any branch:
 `gh workflow run ci.yml --ref <branch>`. Some slow tests of the app: `gh workflow run native.yml --ref <branch> -f mac=false -f named="keys:: threads::"`.

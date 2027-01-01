@@ -662,11 +662,12 @@ fn result(
             16.0,
         ))
         .child(words)
-        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+        .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
             app.close_thread_card();
             app.row_menu_on(&menu_on, |main, now| {
                 main.open_found_menu(&menu_of, at, now)
             });
+            app.follow_ahead(app.time(), tx);
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.remember_search();

@@ -14,8 +14,8 @@ use talia_native_client::{
 };
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
-use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
 use talia_native_parts::dialog::Question;
+use talia_native_parts::picks::{Pick, Picks};
 
 use crate::app::action_copies::{ActionChange, There};
 use crate::app::notices::Notice;
@@ -1215,30 +1215,28 @@ fn icon_button(look: &Look, typed: &Form) -> El {
         })
 }
 
-/// The icons there are. An arrow goes from one to the next and chooses none: choosing closes them.
+/// The icons there are, in rows of three.
 fn icon_choices(look: &Look, typed: &Form) -> El {
     let chosen = if typed.icon.is_empty() {
         ICONS[0].0
     } else {
         &typed.icon
     };
-    let cards = ICONS.iter().map(|(name, label)| {
-        // Over its name: in this narrow card "Configure" would break beside the sign and the tick.
-        let sign = icon(icon_of(name), 16.0).color(look.title);
-        ChoiceCard::new(*label, *name == chosen)
-            .above(row().h(24.0).items_center().child(sign))
-            .on_press_tx(move |app: &mut App, tx: &mut Tx| {
-                let Some(main) = app.main_mut() else { return };
-                if let Some(form) = main.form() {
-                    (*name).clone_into(&mut form.icon);
-                    form.picking = false;
-                    pane_view::focus_card_now(main, tx, "action-icon", true);
-                }
-            })
-            .build(look.paint())
-            .key(format!("action-icon-{name}"))
+    let all = ICONS.iter().map(|&(name, label)| {
+        let face = icon(icon_of(name), 16.0).color(look.title);
+        let one = Pick::new(format!("action-icon-{name}"), label, face, name == chosen);
+        one.on_press_tx(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            if let Some(form) = main.form() {
+                name.clone_into(&mut form.icon);
+                form.picking = false;
+                pane_view::focus_card_now(main, tx, "action-icon", true);
+            }
+        })
     });
-    one_of("Icons", two_across(cards).key("action-icons")).no_focus_follows()
+    Picks::named("action-icons", "Icons", 3)
+        .picks(all)
+        .build(look.paint())
 }
 
 /// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it

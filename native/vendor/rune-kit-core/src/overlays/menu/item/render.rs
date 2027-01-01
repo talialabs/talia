@@ -121,12 +121,13 @@ impl MenuItem {
             content = content.child(l);
         }
         if let Some(i) = self.icon {
-            content = content.child(icon(i, k.text_size(14.0)).key("icon").color(if danger {
+            let (size, icon_ink) = mm.icon.filter(|_| !standard).unwrap_or((14.0, c.icon_base));
+            content = content.child(icon(i, k.text_size(size)).key("icon").color(if danger {
                 c.danger.fg
             } else if standard {
                 c.std_icon
             } else {
-                c.icon_base
+                icon_ink
             }));
         }
         let base = row()
@@ -176,13 +177,14 @@ impl MenuItem {
         // A popup opens on its checked item (NSPopUpButton).
         let mut e = h_item.build_menu_item(key.clone(), self.checked == Some(true));
         let multiline = has_description || self.wrap;
+        let (before, after) = mm.row_padding.map_or((12.0, 6.0), |pad| (pad, pad));
         e = match (standard, multiline) {
             (true, _) => {
                 let r = e.px(8.0).py(4.0);
                 if k.touch_controls() { r.min_h(crate::tokens::metrics::TOUCH_TARGET_MIN) } else { r }
             }
-            (false, false) => e.h(row_m.height).pl(12.0).pr(6.0),
-            (false, true) => e.min_h(row_m.height).py(6.0).pl(12.0).pr(6.0),
+            (false, false) => e.h(row_m.height).pl(before).pr(after),
+            (false, true) => e.min_h(row_m.height).py(6.0).pl(before).pr(after),
         };
         if highlighted {
             // Lands at once, as the pointer's highlight it takes over from when a submenu opens

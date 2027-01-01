@@ -57,6 +57,20 @@ pub fn running(thread: &ThreadView) -> Option<&RunTimes> {
     runs.find(|run| run.status == RunStatus::Running)
 }
 
+/// Whether the conversation has a turn that the list has not heard of: the two are two streams, and
+/// either can be ahead. Where the list is, it has told of the turn's end.
+#[must_use]
+pub fn is_unlisted(thread: &ThreadView, row: &ThreadRow) -> bool {
+    let place = |id: &str| thread.runs.iter().position(|run| run.id == id);
+    let Some(run) = running(thread) else {
+        return false;
+    };
+    match row.facts.run().0 {
+        Some(latest) => place(latest).is_some_and(|latest| Some(latest) < place(&run.id)),
+        None => true,
+    }
+}
+
 /// What the end of a turn still waits for, so that it can be shown in one frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Awaited {

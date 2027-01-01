@@ -135,6 +135,7 @@ fn compaction(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .label("Compact idle threads")
             .aria_disabled(true)
             .font(SMALL)
+            .color(look.text)
             .opacity(0.5)
     };
     let reset = (current != Mode::OnReturn).then(|| {

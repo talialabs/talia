@@ -135,7 +135,7 @@ fn counts(look: &Look, added: u64, removed: u64) -> El {
         .mr(4.0)
         .label(format!("{added} additions, {removed} deletions"))
         .child(count(format!("+{}", grouped(added)), look.added))
-        .child(count(format!("\u{2212}{}", grouped(removed)), look.removed))
+        .child(count(format!("-{}", grouped(removed)), look.removed))
 }
 
 /// What can be done with the diff, at the right of the header (`DiffPanel.tsx`).

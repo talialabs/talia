@@ -1,6 +1,6 @@
 //! The walk of `walk.rs` over the screens of some files alone. The one over all screens is among the
 //! slowest tests and does not run for a pull request; this one runs there for the files with
-//! made-up data that it changes (`scripts/ci-plan`).
+//! made-up data that it changes, and for those of the views it changes (`scripts/ci-plan`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -99,15 +99,18 @@ fn every_scene_is_found_by_the_file_it_stands_in() {
 }
 
 #[test]
-#[ignore = "for the files that a pull request changes, named in TALIA_WALK_SCENES"]
+#[ignore = "for what a pull request changes, named in TALIA_WALK_SCENES"]
 fn every_control_of_the_changed_screens_does_something() {
     let files = std::env::var(FILES).expect("the names of the files in TALIA_WALK_SCENES");
     assert!(!files.trim().is_empty(), "TALIA_WALK_SCENES names no file");
     let (known, common) = (known(), source("scenes.rs"));
-    let changed: BTreeSet<String> = { files.split_whitespace() }
-        .flat_map(|file| scenes_of(file, &common, &known))
-        .collect();
-    let mut walked: Vec<_> = screens().filter(|name| changed.contains(*name)).collect();
+    // In the order of the files: those that are changed themselves are named first.
+    let (mut changed, mut walked) = (BTreeSet::<String>::new(), Vec::new());
+    for file in files.split_whitespace() {
+        let here = scenes_of(file, &common, &known);
+        walked.extend(screens().filter(|name| here.contains(*name) && !changed.contains(*name)));
+        changed.extend(here);
+    }
     let left = walked.split_off(walked.len().min(MOST));
     if !left.is_empty() {
         println!(

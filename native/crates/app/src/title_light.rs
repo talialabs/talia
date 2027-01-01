@@ -1,6 +1,6 @@
 //! The light that runs over a title while the server writes another (`ActivityShimmerOverlay`).
 
-use rune::{Easing, El, LoopSpec, el};
+use rune::{Easing, El, LoopSpec, Transition, el};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
@@ -17,6 +17,10 @@ const GIVEN_UP: Millis = 180_000;
 const BAND: f32 = 64.0;
 const FADE: f32 = BAND / 2.0;
 
+/// The title in a thread's row, with the light and without. By key: the pencil before it comes and
+/// goes, and would take its place, so that the title stood there twice while one of them faded.
+pub(crate) const TITLED: &str = "titled";
+
 /// When the light over the title of `thread` goes out though its server still says that it writes one.
 pub(crate) fn ends_at(thread: &ThreadRow) -> Option<Millis> {
     let since = thread.retitling_since.filter(|_| thread.retitling)?;
@@ -31,12 +35,14 @@ pub(crate) fn runs(thread: &ThreadRow, now: Millis) -> bool {
 }
 
 /// `title`, words on one line in the colour they have meanwhile, and a brighter light over them.
-/// It rests where the signs of work do, and with "Reduce motion".
+/// It rests where the signs of work do, and with "Reduce motion". All of it comes and goes at once:
+/// what faded would do so under the plain title, which has other words by then.
 pub(crate) fn over(look: &Look, title: El) -> El {
     look.signs.set(true);
-    let words = el().shrink().child(title.clone());
+    let below = title.clone().transition(Transition::none());
+    let words = el().key(TITLED).shrink().child(below);
     if look.away.get() || look.still.get() {
-        return words.key("rests");
+        return words;
     }
     let slide = |by| {
         let slide = LoopSpec::slide(LENGTH, [0.0; 2], [by, 0.0]).easing(Easing::LINEAR);
@@ -73,5 +79,5 @@ pub(crate) fn over(look: &Look, title: El) -> El {
         .clip_fade_x_edges(FADE, 0.0)
         .looping(slide(1.0))
         .child(ends);
-    words.key("light").child(light.a11y_hidden().inert())
+    words.child(light.a11y_hidden().inert().transition(Transition::none()))
 }

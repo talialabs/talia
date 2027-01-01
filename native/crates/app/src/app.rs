@@ -794,6 +794,8 @@ pub struct Main {
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    /// What the server last told of each folder ([`Main::shown_changes`]).
+    counted: HashMap<String, talia_native_client::vcs::Changes>,
     pub(crate) review: review::State,
     pub commits: commits::State,
     pub(crate) open_in: open_in::State,
@@ -2418,6 +2420,7 @@ impl Main {
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            counted: HashMap::new(),
             review: review::State::default(),
             commits: commits::State::default(),
             open_in: open_in::State::default(),
@@ -2777,6 +2780,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.keep_counts();
         self.follow_way();
         let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;

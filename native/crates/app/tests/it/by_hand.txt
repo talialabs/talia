@@ -43,8 +43,7 @@ beside_view.rs
 branch_menu_view.rs
   corner 3
 browse_view.rs
-  corner 8
-  dialog 1
+  corner 5
   choice 1
 browse_view/file.rs
   corner 2
@@ -122,9 +121,9 @@ drag_view.rs
 draw.rs
   colour 2
 draw_view.rs
-  corner 4
+  corner 2
   colour 2
-  choice 3
+  choice 1
 environments.rs
   corner 1
 environments_page.rs
@@ -169,8 +168,7 @@ glance_view.rs
   corner 1
   colour 8
 group_icon_view.rs
-  corner 5
-  choice 2
+  corner 2
 guest_share_view.rs
   corner 2
   colour 1
@@ -183,9 +181,7 @@ html_view.rs
   colour 2
   dialog 1
 issue_links_view.rs
-  corner 4
-  colour 1
-  dialog 1
+  corner 2
 issues_view.rs
   corner 22
   choice 1
@@ -294,13 +290,10 @@ project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
 project_setup_view/picker.rs
-  corner 4
-  choice 3
 project_setup_view/places.rs
   corner 2
 providers_view.rs
   corner 4
-  choice 1
 publish_view.rs
 pull_artifacts_view.rs
   corner 2
@@ -427,7 +420,6 @@ text_generators_view.rs
   corner 2
   colour 1
   dialog 2
-  choice 1
 theme_collections.rs
   corner 4
   colour 1

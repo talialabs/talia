@@ -16,7 +16,7 @@ use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::left::{Left as _, Opener};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::opened::menu_opened;
-use crate::{icons, pane_view, pull_talk_view};
+use crate::{icons, pane_view, pull_talk_view, pull_timeline_view};
 
 const FILTER: &str = "pull-talk-filter";
 const BOTS: &str = "pull-talk-bots";
@@ -111,7 +111,7 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
             format!("{count} change {word}")
         });
         let unresolved = (one.unresolved > 0).then(|| format!("{} unresolved", one.unresolved));
-        col().key("pull-talk-facts").items_end().children(
+        col().key("pull-talk-facts").children(
             [requests, unresolved]
                 .into_iter()
                 .flatten()
@@ -124,7 +124,8 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
         "Filter".to_owned()
     };
     let filter = Button::new(words)
-        .variant(Variant::Ghost)
+        .icon(&icons::FILTER)
+        .variant(Variant::GhostMuted)
         .size(Size::Xs)
         .build(look.paint())
         .key(FILTER)
@@ -142,25 +143,10 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
             },
             |app| act(app, Main::close_pull_talk_menu),
         );
-    let newest = main.pull_talk_newest_first();
-    let order = press(
-        look,
-        "pull-talk-order",
-        if newest {
-            "Newest first"
-        } else {
-            "Oldest first"
-        }
-        .to_owned(),
-        Variant::Ghost,
-        page,
-        Main::toggle_pull_talk_order,
-    )
-    .label(if newest {
-        "Show oldest comments first"
-    } else {
-        "Show newest comments first"
-    });
+    let page = page.to_owned();
+    let order = pull_timeline_view::order(look, main.pull_talk_newest_first(), "comments")
+        .key("pull-talk-order")
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_talk_order(&page)));
     row()
         .key("pull-talk-head")
         .gap(6.0)
@@ -168,10 +154,17 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
         .flex_wrap()
         .child(heading(look, "Conversation"))
         .children(count)
-        .child(el().grow(1.0))
         .children(facts)
-        .child(pane_view::opens(main, FILTER, filter))
-        .child(order)
+        // Together at the right, also in a line of their own where the card is narrow.
+        .child(
+            row()
+                .key("pull-talk-tools")
+                .grow(1.0)
+                .justify_end()
+                .gap(4.0)
+                .child(pane_view::opens(main, FILTER, filter))
+                .child(order),
+        )
 }
 
 /// The filter's list, and what closes it on a press beside it.

@@ -307,6 +307,19 @@ fn during_a_turn_it_goes_as_any_message() {
     }
 }
 
+/// So it does right after a message whose turn has not begun.
+#[test]
+fn after_a_message_it_goes_into_the_turn_of_that() {
+    let mut runtime = scene("action");
+    runtime.click("message");
+    enter_text(&mut runtime, "Look at the door");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    let message = press_done(&mut runtime);
+    assert!(message.follows && !message.queue);
+}
+
 /// The mark is set again before the list without it was seen: another time is another wait.
 #[test]
 fn a_mark_set_anew_is_shown() {

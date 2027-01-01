@@ -1,4 +1,5 @@
-//! The "…" of a machine's row in the settings: its sign and its MCP URL.
+//! The "…" of a machine's row in the settings: its name, its sign, its MCP URL, and "Remove", as in
+//! the web app.
 
 use rune::{El, Tx};
 use rune_kit::{Menu, MenuEntry, MenuItem};
@@ -94,10 +95,20 @@ pub(crate) fn layers(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         }
         signs.push(MenuEntry::item(item));
     }
+    let (renamed, removed) = (id.to_owned(), id.to_owned());
     let mut menu = Menu::new(key(id))
         .label(format!("Actions for {name}"))
         .open(true)
         .on_close(App::close_machine_menu)
+        .item(
+            MenuItem::new("Rename…")
+                .key(format!("machine-rename:{id}"))
+                .icon(&icons::PENCIL)
+                .on_select(move |app: &mut App| {
+                    app.close_machine_menu();
+                    app.ask_to_rename(&renamed);
+                }),
+        )
         .item(
             MenuItem::new("Icon")
                 .key("machine-signs")
@@ -116,5 +127,15 @@ pub(crate) fn layers(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }),
         );
     }
+    menu = menu.separator().item(
+        MenuItem::new("Remove from this device…")
+            .key(format!("machine-remove:{id}"))
+            .icon(&icons::TRASH)
+            .danger(true)
+            .on_select(move |app: &mut App| {
+                app.close_machine_menu();
+                app.ask_to_remove(Some(&removed));
+            }),
+    );
     menu.build_overlay(&app.look(dark).kit, layer);
 }

@@ -180,6 +180,23 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
+## One of many signs
+
+`Picks` is a list of icons, emoji or colours to choose one from: the icon of a project, of a group and of an
+action, and the colours of a drawing.
+
+- Each is a `Pick` with a face and a name; the name is read aloud, and is its tooltip. `Picks::named` shows it
+  under the face instead, for a few that the eye does not know.
+- All are one group of radios, over several headings too (`part`). Tab comes in once, at the chosen one. Left
+  and Right go on, Up and Down go to the one above or below, Home and End to the first and last. Space and
+  Enter choose, going there does not.
+  At the edges the arrows stop: nobody goes from the first of a hundred to the last by one too many.
+- The chosen one has a frame in the colour of the words, and a ground where it is a cell.
+- `room` says how wide the place is: eight stand in a row at the most, fewer in a narrow window. Colours that
+  need a second row share them equally.
+- In the web app each is a button and a Tab of its own, which makes a hundred stops. What is where comes from
+  `ProjectIconPickerDialog.tsx`.
+
 ## Menus and selects
 
 `menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list
@@ -236,8 +253,9 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. That is
   `searched`, below. A second menu beside the first has no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
-  do not have this look yet.
+  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press, and those of a "…", are rune-kit's
+  and are not counted. `menu::metrics` gives them the values from here, once, in the app's `look.rs`:
+  ground, line, corners, shadow, rooms and icons. What stays the kit's: a tick or a dot stands at the end of a row.
 
 ## Lists with a search field
 
@@ -297,7 +315,7 @@ these forms:
 | a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
 | a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
 | a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
-| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+| a list to search in, 4 (`Command`, below); what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
   lowers the numbers, and `--sum` says what is left. It follows by area.
@@ -369,6 +387,31 @@ these forms:
   the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
   dark window and under black chrome.
 
+## Dialogs to search in
+
+`command::Command` is the web app's command dialog: a field, the rows under it and a foot with the keys. The picker
+of a thread for an issue or a pull request, "Go to file" and the search in files are made of it; the palette,
+"Add project" and the recent threads still are made by hand. Its boxes and colours are measured in a browser:
+`tests/web/command.json`, by `tools/parts-video/web-command.mjs`.
+
+- It is for what hangs on no button. A list under a button is `searched::Searched`.
+- The place has the state: what is typed, the rows, which one is marked, and the keys (`on_key_preview` of the
+  field). The part does not filter: the file dialogs ask the server.
+- Say the marked row twice: `Row::marked`, and `active_descendant` of the field, which a screen reader reads.
+  A pointer marks a row when it moves (`on_pointer_move_local`), not when a list comes up under it.
+- `command::held` goes round the built field, with the key of the list.
+- A row's press comes before its `role("option")`: what takes a press is a button by itself.
+- `list` takes finished rows, all of them each time something changes. Where there can be many, as 500 threads, take
+  `rows`, which makes those near what is in sight: the keys go to a row with `scroll_into_view_in`, and the row says
+  its `position_in_set`.
+- `tall` is for one that lists nothing before something is typed: its height stays.
+- It stands at a quarter of the window's height and is 420 high at most, as the web app's. In a narrow window the web
+  app puts it at the upper edge, for a phone's keyboard; here it stands as in a wide one. It comes and goes without a
+  movement, where the web app's takes 200 ms: one types into it right after the keys that open it.
+- Two of its dialogs are not wholly this on the web. The picker of a thread is a plain dialog in the middle of the
+  window there, with only the field and the rows of this. The search in all files has rows 28 high there; here they are
+  32, as every row of this.
+
 ## A group of the settings
 
 `Group`: a heading, words under it, what is done with the whole group at its right, and a card (`group::card`)
@@ -385,6 +428,20 @@ with rows and a line between two. The heading and the words begin where the card
 - What is optional is added so that the heading's buttons and the card keep their places in the tree.
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## The steps of a window
+
+`steps::steps` with a `steps::Step` each: the web app's `WizardSteps` (`ui/wizard.tsx`). A circle with the number or
+a tick, the name, and a line around the present one. In the app `Look::steps` gives it the colours.
+
+- Boxes and colours are measured: `tests/web/steps.json`, by `tools/parts-video/web-steps.mjs`.
+- On purpose other than there: in a narrow window the web app hides the names, and only circles are left. Here they
+  stay, and without room a step goes on to a next line. And it is read aloud as "Identity, step 2 of 3", where the
+  web app says "Identity, step 2".
+- What was chosen in a step that is done (`chosen`) is read aloud and not shown, as there.
+- `disabled` for one that cannot be gone to yet, which the keyboard passes over; `unavailable` while something is
+  saved, where the keyboard stays.
+- A step keeps its key when another becomes the present one, so that the keyboard stays on it.
 
 ## Where there is nothing
 

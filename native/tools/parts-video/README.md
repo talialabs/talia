@@ -63,6 +63,10 @@ The same for the menu and the select, held by `crates/parts/tests/menu.rs`:
 
     node web-menus.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The same for a dialog to search in (`crates/parts/tests/command.rs`):
+
+    node web-command.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 The same for a dialog and a question (`crates/parts/tests/dialog.rs`), in a usual window, a narrow and
 a low one:
 
@@ -71,6 +75,10 @@ a low one:
 The same for the badge, with refurnish's key (`crates/parts/tests/badge.rs`):
 
     node web-badges.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
+The steps of a window are the web app's alone (`crates/parts/tests/steps.rs`):
+
+    node web-steps.mjs --repo <web app checkout>
 
 For the eye, the states of the switch and the checkbox beside the web app's own:
 

@@ -42,6 +42,9 @@ moves, copy the crate again.
 - `src/overlays/popover.rs` and `menu/item/render.rs`: a submenu with too little room on both sides
   of its row opens below it, or above, at its full width, as Base UI's does. Rune squeezed it into
   the wider side and cut its words.
+- `src/tokens/metrics/overlays.rs`, `src/overlays/menu/mod.rs` and `menu/item/render.rs`: `MenuMetrics`
+  has `radius`, `shadow`, `row_padding`, `separator_inset` and `icon` too, each `None` for what Rune draws. In
+  Rune's the corner is that of every button, and the rest is fixed.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.

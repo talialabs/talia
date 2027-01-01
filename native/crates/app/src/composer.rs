@@ -144,17 +144,20 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let thread = main.thread_id().unwrap_or_default();
     let signs = Rc::new(main.attached_signs(look, thread, &main.draft));
     let pictures = Rc::clone(&signs);
+    let words = dictation_view::hint(main)
+        .or(main.prompt_suggestion())
+        .unwrap_or_else(|| placeholder(main));
+    // The usual words take one line, however narrow the field is: with more of them the first letter
+    // would make it lower, and move the conversation. The others say something to be read whole.
+    let bare = main.draft.text.is_empty() && !main.draft.is_composing();
+    let lines = if bare && words == USUAL_WORDS { 1 } else { 10 };
     let field = TextArea::new(&main.draft)
         .label("Message")
-        .placeholder(
-            dictation_view::hint(main)
-                .or(main.prompt_suggestion())
-                .unwrap_or_else(|| placeholder(main)),
-        )
+        .placeholder(words)
         .caret_color(dictation_view::caret(look, main))
         .plain()
         .width(None)
-        .auto_grow(1, 10)
+        .auto_grow(1, lines)
         .disabled(!is_there)
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
@@ -659,6 +662,9 @@ fn choose_files(app: &mut App, tx: &mut Tx, attach: impl FnOnce(&mut Main, &[Pat
     });
 }
 
+/// What the empty field says when nothing asks for an answer (`composerPlaceholder.ts`).
+const USUAL_WORDS: &str = "Ask anything. @ files, $ skills, / commands";
+
 /// What the empty field says.
 fn placeholder(main: &Main) -> &'static str {
     let waiting = main
@@ -667,7 +673,7 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
+        None => USUAL_WORDS,
     }
 }
 
@@ -718,8 +724,10 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && blocked.is_none() && !adding;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let by_default = main.follow_up_queues(false);
+    // Words for a turn that is about to run say it too. Without any the button keeps its look.
+    let follows = main.is_running() || has_words && main.turn_is_ahead();
     // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
-    let queues = main.follow_up_queues(main.command_held);
+    let queues = follows && main.follow_up_queues(main.command_held);
     // While the history is offered for compaction, Send does that first.
     let offer = main
         .compaction_offer()
@@ -730,7 +738,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         ("Compact and send", &icons::SEND)
     } else if queues {
         ("Queue message", &icons::SEND)
-    } else if main.is_running() {
+    } else if follows {
         ("Steer message", &icons::STEER)
     } else {
         ("Send", &icons::SEND)
@@ -754,7 +762,10 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if main.is_running() => send.help(other_way(main, by_default)),
+        None if follows && main.only_queues() => {
+            send.help("Click to queue. This agent takes no message into a turn that begins.")
+        }
+        None if follows => send.help(other_way(main, by_default)),
         None => send,
     };
     if can {
