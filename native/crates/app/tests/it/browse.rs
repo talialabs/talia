@@ -1098,7 +1098,8 @@ fn a_file_is_where_it_was_after_the_tree_in_its_place() {
     }
 }
 
-/// Another file that is chosen in that tree begins at its top, also one that is here already.
+/// Another file that is chosen in that tree, which is read anew, begins at its top; and so does one
+/// whose tab is gone to while the tree is shown, which is here already.
 #[test]
 fn another_file_from_the_tree_in_its_place_begins_at_its_top() {
     let contents = long(|number| format!("fn lamp_{number}() {{}}\n"));
@@ -1111,11 +1112,23 @@ fn another_file_from_the_tree_in_its_place_begins_at_its_top() {
     });
     settle(&mut runtime);
     let value = json!({"contents": contents, "truncated": false, "readOnly": true});
-    answer(&mut runtime, "projects.readFile", value);
+    answer(&mut runtime, "projects.readFile", value.clone());
     scroll_file(&mut runtime);
     click(&mut runtime, "file-explorer");
     click(&mut runtime, "src/lamp.rs");
     assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
+    answer(&mut runtime, "projects.readFile", value);
+    let now = twentieth(&runtime);
+    assert!((now - top).abs() < 1.0, "{top} {now}");
+
+    scroll_file(&mut runtime);
+    click(&mut runtime, "file-explorer");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("src/quay.rs".to_owned()));
+    });
+    settle(&mut runtime);
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/quay.rs"));
     let now = twentieth(&runtime);
     assert!((now - top).abs() < 1.0, "{top} {now}");
 }
