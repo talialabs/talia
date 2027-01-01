@@ -122,9 +122,14 @@ fn groups<'a>(screens: &Screens<'a>, main: &Main, kept: &Kept, shown: &str) -> V
         let screen = screens.iter().find(|(server, _)| *server == one.server);
         screen.is_some_and(|(_, screen)| screen.is_scratch(one.project))
     };
-    let threads = screens.iter().flat_map(|&(server, screen)| {
-        let rows = screen.view.shell.threads.iter();
-        rows.map(move |row| (server, &**row))
+    // With those that are being started, as the rows in the folders: a folder goes up with the key
+    // that starts a thread in it, and not a second time when the server tells of the thread.
+    let shells: Vec<_> = { screens.iter() }
+        .map(|&(server, screen)| (server, screen.listed_shell()))
+        .collect();
+    let threads = shells.iter().flat_map(|(server, shell)| {
+        let rows = shell.threads.iter();
+        rows.map(move |row| (*server, &**row))
     });
     let groups = grouped(members, shown, &main.grouping_rules(), scratch);
     ranked(groups, threads, order)

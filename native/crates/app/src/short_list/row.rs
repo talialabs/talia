@@ -355,7 +355,13 @@ impl It<'_> {
             label.push_str(said);
         }
         let row = ground(self.look, body, self.chosen).label(label);
-        let row = presses(self.look, row, self.server, &self.thread.id);
+        let row = presses(
+            self.look,
+            row,
+            self.server,
+            &self.thread.id,
+            self.starting(),
+        );
         let row = glance_card_view::pointed(row, self.server, &self.thread.id, CardPart::Row);
         let row = if self.chosen {
             self.look.open_face(row)
@@ -470,9 +476,9 @@ impl It<'_> {
             )
         } else if self.swept.is_some() {
             // The buttons stay where they are, unseen: one of them holds the pointer.
-            let hover = (title(true), self.controls());
+            let hover = { self.controls() }.map(|buttons| (title(true), buttons));
             let rest = (title(false), verb_badge(look, self.swept));
-            title_line(rest, Some(hover), Over::Never)
+            title_line(rest, hover, Over::Never)
         } else if let Some(field) = &self.field {
             title_line((field.clone(), end), None, Over::Pointer)
         } else if let Some(keys) = self.hint.as_deref() {
@@ -484,10 +490,10 @@ impl It<'_> {
         } else if self.deleting {
             title_line((title(false), end), None, Over::Pointer)
         } else {
-            let hover = (title(true), self.controls());
+            let hover = { self.controls() }.map(|buttons| (title(true), buttons));
             title_line(
                 (title(false), end),
-                Some(hover),
+                hover,
                 if self.held {
                     Over::Always
                 } else {
@@ -523,10 +529,21 @@ impl It<'_> {
             ))
     }
 
-    /// Discard draft, Snooze and Settle, in the place of the time.
-    fn controls(&self) -> El {
+    /// The server does not have it yet: nothing can be done to it.
+    fn starting(&self) -> bool {
+        self.main.starting_row(&self.thread.id).is_some()
+    }
+
+    /// Discard draft, Snooze and Settle, in the place of the time. None where there is nothing to
+    /// do to it: the time stays under the pointer then.
+    fn controls(&self) -> Option<El> {
         let look = self.look;
-        let snooze = self.thread.can_snooze(self.app.now).then(|| {
+        let starting = self.starting();
+        if starting && !self.draft {
+            return None;
+        }
+        let snoozable = self.thread.can_snooze(self.app.now) && !starting;
+        let snooze = snoozable.then(|| {
             // While it says that it woke, its menu puts that away.
             let (words, sign, color) = if glance::woke(self.thread) {
                 ("Woke from snooze", &icons::WOKE, look.working)
@@ -550,7 +567,7 @@ impl It<'_> {
                     app.row_menu_on(&of, |main, now| main.open_snooze_menu(&id, at, now));
                 }))
         });
-        let settle = (!self.thread.settled).then(|| {
+        let settle = (!self.thread.settled && !starting).then(|| {
             let button = control(look, "row-settle", "Settle thread")
                 .mr(-CONTROL_OUT)
                 .child(
@@ -571,14 +588,15 @@ impl It<'_> {
                 )));
             sidebar::sweeps(button, self.server, &self.thread.id, RowAction::Settle)
         });
-        row()
+        let buttons = row()
             .h(TITLE_LINE)
             .children(self.draft.then(|| {
                 let discard = control(look, "row-discard", "Discard draft");
                 discards(look, discard, self.server, &self.thread.id)
             }))
             .children(snooze)
-            .children(settle)
+            .children(settle);
+        Some(buttons)
     }
 
     /// A thread that rests: one line, with when it wakes or how old it is.
@@ -700,6 +718,7 @@ impl It<'_> {
             draft: self.draft,
             swept: self.swept,
             lit: title_light::runs(self.thread, now),
+            starting: self.starting(),
         };
         let second = sidebar::folder_lines(
             look,

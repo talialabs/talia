@@ -1,22 +1,19 @@
 //! The first message of a new thread is sent: the thread is in the list from that key on, once and
 //! in one place, until the server's own row stands there. One that is not started leaves it again.
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Event, NOT_REACHED, Refusal};
 
 use crate::send_flow::{
-    LAUNCH, Start, WORDS, answer, asked, hear, list_has_it, refuse, time_goes_on,
+    LAUNCH, LISTED, MADE, Start, WORDS, answer, asked, hear, list_has_it, refuse, time_goes_on,
 };
 use crate::window::main_of;
 use crate::{FRAME, settle};
 
 const STANDS: f32 = 0.75;
-/// Where the scene's list is in the server's log (`scenes.rs`), and where the launch then stands.
-const LISTED: i64 = 40;
-const MADE: i64 = LISTED + 1;
 /// A row that comes is there by then (`UNSEEN` and the fade after it).
 const COMES: usize = 16;
 
@@ -83,7 +80,8 @@ fn chosen(start: &Start, choices: &[(&'static str, Value)]) -> Runtime<App> {
 }
 
 fn comes_once(start: &Start, choices: &[(&'static str, Value)]) {
-    is_there_once(chosen(start, choices), start, &format!("{choices:?}"), None);
+    let case = format!("{choices:?}");
+    is_there_once(chosen(start, choices), start, &case, Told::default());
 }
 
 fn connected(runtime: &mut Runtime<App>, is: bool) {
@@ -102,14 +100,21 @@ fn connected(runtime: &mut Runtime<App>, is: bool) {
     });
 }
 
-/// Once in each frame, and where it came to from the time on that it is to be seen. The connection
-/// is `away` in these frames, and what says so may move the list.
-fn is_there_once(
-    mut runtime: Runtime<App>,
-    start: &Start,
-    case: &str,
+/// How the server tells of the thread.
+#[derive(Clone, Copy, Default)]
+struct Told {
+    /// The connection is away in these frames, and what says so may move the list.
     away: Option<(usize, usize)>,
-) {
+    /// The list has it before the launch is answered.
+    list_first: bool,
+}
+
+/// Once in each frame, and where it came to from the time on that it is to be seen.
+fn is_there_once(mut runtime: Runtime<App>, start: &Start, case: &str, told: Told) {
+    let Told { away, list_first } = told;
+    let answers = |runtime: &mut Runtime<App>| {
+        answer(runtime, LAUNCH, json!({"sequence": MADE}));
+    };
     start.send(&mut runtime);
     let id = started(&runtime);
     let mut place = None;
@@ -125,11 +130,14 @@ fn is_there_once(
         // The server needs as long as on a slow line.
         if at == 30 {
             assert_eq!(says(&runtime, &id), Some("Setting up"), "{case}");
-            answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
         }
-        if at == 45 {
-            list_has_it(&mut runtime, None);
-            assert!(main_of(&runtime).view.shell.thread(&id).is_some());
+        match (at, list_first) {
+            (30, false) | (45, true) => answers(&mut runtime),
+            (30, true) | (45, false) => {
+                list_has_it(&mut runtime, None);
+                assert!(main_of(&runtime).view.shell.thread(&id).is_some());
+            }
+            _ => {}
         }
         let there = rows(&runtime, &id);
         let [(top, seen)] = there.as_slice() else {
@@ -183,13 +191,180 @@ fn a_new_thread_is_in_the_open_section_of_what_works() {
     // Return is the field's again.
     runtime.click("message");
     settle(&mut runtime);
-    is_there_once(runtime, &start, "open", None);
+    is_there_once(runtime, &start, "open", Told::default());
 }
 
 #[test]
 fn a_new_thread_stays_in_the_list_while_the_connection_is_away() {
     let start = Start::default();
-    is_there_once(start.written(), &start, "away", Some((8, 24)));
+    let told = Told {
+        away: Some((8, 24)),
+        ..Told::default()
+    };
+    is_there_once(start.written(), &start, "away", told);
+}
+
+/// The two come on different ways, and either can be first.
+#[test]
+fn a_new_thread_stays_in_the_list_that_has_it_before_the_answer() {
+    let start = Start::default();
+    let told = Told {
+        list_first: true,
+        ..Told::default()
+    };
+    is_there_once(start.written(), &start, "the list first", told);
+}
+
+/// The folders' names, from the top.
+fn folders(runtime: &Runtime<App>) -> Vec<String> {
+    let all = runtime.elements().into_iter();
+    let mut all: Vec<_> = all
+        .filter(|one| !one.exiting && one.key.as_deref() == Some("folder"))
+        .map(|one| {
+            (
+                one.rect[1],
+                one.accessible_name.unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.into_iter().map(|(_, name)| name).collect()
+}
+
+/// In the list by project the folder goes up with the key too, and not only with the server's row:
+/// it stands by its newest thread. So do the keys that go through the list.
+#[test]
+fn the_folder_of_a_new_thread_goes_up_with_the_key() {
+    for order in ["updated_at", "created_at"] {
+        let start = Start {
+            project: "p2",
+            ..Start::default()
+        };
+        let choices = [
+            ("boringSidebarEnabled", json!(true)),
+            ("sidebarProjectSortOrder", json!(order)),
+        ];
+        let first = |runtime: &Runtime<App>| folders(runtime).swap_remove(0);
+        let mut runtime = chosen(&start, &choices);
+        assert!(first(&runtime).contains("Lighthouse"), "{order}");
+        start.send(&mut runtime);
+        for _ in 0..30 {
+            frame(&mut runtime);
+        }
+        assert!(first(&runtime).contains("Harbour map"), "{order}");
+        let id = started(&runtime);
+        let keys = main_of(&runtime).listed_order();
+        assert_eq!(keys.first(), Some(&id), "{order}");
+        answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
+        list_has_it(&mut runtime, None);
+        assert_eq!(main_of(&runtime).listed_order(), keys, "{order}");
+        // And its row in each frame.
+        comes_once(&start, &choices);
+    }
+}
+
+/// The middle of this part of the thread's row, while it has it. A row goes by another name each
+/// time it went across the others.
+fn part(runtime: &Runtime<App>, thread: &str, part: &str) -> Option<[f32; 2]> {
+    let all = runtime.elements();
+    let is_own = |path: &str| {
+        path.split('/')
+            .any(|one| one.split('~').next() == Some(thread))
+    };
+    let mut own = { all.iter() }.filter(|one| !one.exiting && is_own(&one.path));
+    let one = own.find(|one| one.path.rsplit('/').next() == Some(part))?;
+    let [x, y, w, h] = one.rect;
+    Some([x + w / 2.0, y + h / 2.0])
+}
+
+/// A press that stays down goes from one place to the other. Whether a row is on the pointer then.
+fn lifts(runtime: &mut Runtime<App>, [x, y]: [f32; 2], [to_x, to_y]: [f32; 2]) -> bool {
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    frame(runtime);
+    for part in [0.5, 1.0] {
+        runtime.pointer_move(x + (to_x - x) * part, y + (to_y - y) * part);
+        frame(runtime);
+    }
+    let lifted = runtime.state.is_dragging_row();
+    runtime.pointer_up(to_x, to_y);
+    settle(runtime);
+    lifted
+}
+
+/// Nothing can be done yet to a thread that is being started: it has no button that would do
+/// nothing, and is not picked up. Both are there with the server's row.
+#[test]
+fn a_thread_that_is_being_started_is_not_settled_or_picked_up() {
+    let lists: [&[(&'static str, Value)]; 3] = [
+        &[],
+        &[("sidebarThreadList", json!("short"))],
+        &[("boringSidebarEnabled", json!(true))],
+    ];
+    for list in lists {
+        let start = Start::default();
+        let mut runtime = chosen(&start, list);
+        start.send(&mut runtime);
+        let id = started(&runtime);
+        for there in [false, true] {
+            if there {
+                answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
+                list_has_it(&mut runtime, None);
+            }
+            // The list takes no press right after it has moved.
+            for _ in 0..90 {
+                frame(&mut runtime);
+            }
+            assert_eq!(
+                part(&runtime, &id, "row-settle").is_some(),
+                there,
+                "{list:?}"
+            );
+            let from = part(&runtime, &id, "card").expect("its place");
+            // Where a drop does nothing.
+            let to = [from[0] + 30.0, from[1]];
+            assert_eq!(lifts(&mut runtime, from, to), there, "{list:?}");
+        }
+    }
+}
+
+/// "Settle" of another row is pulled over it: only that one is marked.
+#[test]
+fn a_pull_over_the_rows_leaves_out_a_thread_that_is_being_started() {
+    let start = Start::default();
+    let mut runtime = start.written();
+    runtime.click("Working");
+    runtime.click("message");
+    settle(&mut runtime);
+    start.send(&mut runtime);
+    let id = started(&runtime);
+    for there in [false, true] {
+        if there {
+            answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
+            list_has_it(&mut runtime, None);
+        }
+        for _ in 0..90 {
+            frame(&mut runtime);
+        }
+        let from = part(&runtime, "t2", "row-settle").expect("its place");
+        let to = part(&runtime, &id, "card").expect("its place");
+        runtime.pointer_move(from[0], from[1]);
+        for _ in 0..60 {
+            frame(&mut runtime);
+        }
+        runtime.pointer_down(from[0], from[1]);
+        frame(&mut runtime);
+        runtime.pointer_move(to[0], to[1]);
+        frame(&mut runtime);
+        assert!(
+            part(&runtime, "t2", "verb").is_some(),
+            "the one that was pressed"
+        );
+        assert_eq!(part(&runtime, &id, "verb").is_some(), there);
+        runtime.key(KeyEvent::from(Key::Escape));
+        runtime.pointer_up(to[0], to[1]);
+        settle(&mut runtime);
+    }
 }
 
 /// The keys that go through the list count it too.
