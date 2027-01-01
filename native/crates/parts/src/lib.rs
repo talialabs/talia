@@ -12,6 +12,7 @@ pub mod button;
 pub mod checkbox;
 pub mod choice_card;
 pub mod choices;
+pub mod command;
 pub mod dialog;
 pub mod empty;
 pub mod fold;

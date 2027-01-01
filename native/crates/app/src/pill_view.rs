@@ -425,7 +425,7 @@ fn counted(look: &Look, time: String) -> El {
         .font_features([(*b"tnum", 1)])
 }
 
-/// `+22 −0`, where any line is counted.
+/// `+22 -0`, where any line is counted.
 fn lines(look: &Look, changed: &Changed) -> Option<El> {
     (changed.added + changed.removed > 0).then(|| {
         let count = |words: String, ink| {
@@ -438,7 +438,7 @@ fn lines(look: &Look, changed: &Changed) -> Option<El> {
             .gap(4.0)
             .shrink_by(0.0)
             .child(count(format!("+{}", changed.added), look.added))
-            .child(count(format!("\u{2212}{}", changed.removed), look.removed))
+            .child(count(format!("-{}", changed.removed), look.removed))
     })
 }
 

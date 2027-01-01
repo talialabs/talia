@@ -345,3 +345,27 @@ fn a_machine_taken_out_of_apply_to_is_not_written() {
     assert_eq!(price_writes(&mut runtime, false).len(), 1);
     assert!(price_writes(&mut runtime, true).is_empty());
 }
+
+/// After a reset nothing stands behind the names, so there is room for them in the narrowest window.
+#[test]
+fn the_accounts_keep_their_names_after_a_reset() {
+    let late = || talia_native::scenes::NOW + 30 * 86_400_000;
+    let runtime = scene_in("usage-limits-three", (400.0, 860.0), late);
+    let all = runtime.elements();
+    let card = |one: &&ElementInfo| one.path.contains("usage-card-claudeAgent-");
+    let said: Vec<&str> = { all.iter().filter(card) }
+        .filter_map(|one| one.text.as_deref())
+        .collect();
+    for name in ["Work", "Spare", "Night"] {
+        assert!(
+            said.iter().any(|one| one.contains(name)),
+            "{name}: {said:?}"
+        );
+    }
+    // The word is no larger than the one behind it, unlike a number.
+    let tall = |words: &str| {
+        let all = { all.iter().filter(card) }.filter(|one| one.text.as_deref() == Some(words));
+        all.map(|one| one.rect[3]).fold(0.0, f32::max)
+    };
+    assert!(tall("reset") > 0.0 && tall("reset") < tall("Weekly") + 1.0);
+}

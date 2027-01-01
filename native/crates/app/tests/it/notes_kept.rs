@@ -223,6 +223,7 @@ fn terminal_output_added_while_a_queued_message_is_edited_goes_to_the_message() 
             attachments: Vec::new(),
             editable: true,
             held: false,
+            joins: None,
         }]
         .into();
     });

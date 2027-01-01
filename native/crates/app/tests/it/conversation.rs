@@ -13,6 +13,8 @@ use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::double_press;
+use crate::on_its_way::{WAYS, return_key};
+use crate::send_flow::{hear, type_in};
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
@@ -185,6 +187,102 @@ fn a_failed_run_without_a_row_keeps_its_strip_with_a_retry_that_waits_too() {
     settle(&mut runtime);
     assert_eq!(called(&runtime, sent).len(), 1);
     assert!(runtime.find("retry").is_none(), "it works");
+}
+
+/// The turn that "Retry" begins is ahead of it, though the server has not told of that one.
+#[test]
+fn a_message_after_retry_goes_the_way_it_was_sent() {
+    for (setting, other, queued) in WAYS {
+        let case = format!("{setting}, the other key: {other}");
+        let mut runtime = scene("run-failed");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference("followUpBehavior", json!(setting));
+        });
+        wait_out_a_double_click(&mut runtime);
+        click(&mut runtime, "retry");
+        runtime.click("message");
+        for letter in "Also the lamp".chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        runtime.key(return_key(other));
+        settle(&mut runtime);
+        let sent = actions(&runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Send { message, .. } => Some(message.clone()),
+                _ => None,
+            });
+        let sent = sent.expect(&case);
+        assert_eq!(sent.text, "Also the lamp", "{case}");
+        assert_eq!(sent.queue, queued, "{case}");
+        assert!(sent.follows, "{case}");
+        // At once where it belongs.
+        assert_eq!(runtime.find("queue-rows").is_some(), queued, "{case}");
+    }
+}
+
+/// What is sent after a "Retry" with another access does not arrive before it, and does not go by
+/// itself where the access is refused: it was written for the one that was chosen.
+#[test]
+fn a_message_after_retry_waits_until_the_access_is_set() {
+    for taken in [true, false] {
+        let mut runtime = scene("run-failed");
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.choose_access("approval-required");
+        wait_out_a_double_click(&mut runtime);
+        click(&mut runtime, "retry");
+        let Some(&Action::Call { number, .. }) = actions(&runtime).last() else {
+            panic!("a call");
+        };
+        runtime.click("message");
+        type_in(&mut runtime, "Also the lamp");
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        let sent = |runtime: &Runtime<App>| {
+            let mut all = actions(runtime).iter();
+            all.any(|action| matches!(action, Action::Send { .. }))
+        };
+        assert!(!sent(&runtime) && runtime.find("held-send").is_some());
+        let answer = if taken {
+            Ok(json!({}))
+        } else {
+            Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: "The connection broke.".into(),
+            })
+        };
+        hear(&mut runtime, Event::Answered { number, answer });
+        settle(&mut runtime);
+        assert_eq!(sent(&runtime), taken);
+        assert!(runtime.find("held-send").is_none());
+        let left = if taken { "" } else { "Also the lamp" };
+        assert_eq!(main_of(&runtime).draft_words(), left);
+    }
+}
+
+/// That holds for the thread, not for the page that was left meanwhile.
+#[test]
+fn a_message_after_retry_waits_when_the_thread_is_opened_again() {
+    let mut runtime = scene("run-failed");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_access("approval-required");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "retry");
+    for open in ["t2", thread.as_str()] {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(open));
+        settle(&mut runtime);
+    }
+    runtime.click("message");
+    type_in(&mut runtime, "Also the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let mut all = actions(&runtime).iter();
+    assert!(!all.any(|action| matches!(action, Action::Send { .. })));
+    assert_eq!(main_of(&runtime).draft_words(), "Also the lamp");
 }
 
 #[test]

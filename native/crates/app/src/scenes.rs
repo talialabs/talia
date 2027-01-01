@@ -2902,6 +2902,7 @@ fn field(app: &mut App, dark: bool) {
         attachments: Vec::new(),
         editable: true,
         held: false,
+        joins: None,
     }]
     .into();
     show(app, dark, thread);

@@ -72,6 +72,9 @@ pub struct Outgoing {
     pub text: String,
     /// Waits for the running turn to end instead of going into it.
     pub queue: bool,
+    /// A turn was about to begin in its thread when it was sent, which the list may not say yet: it
+    /// goes into that one, if it does not wait for its end.
+    pub follows: bool,
     pub pictures: Vec<Picture>,
     /// Other files, which the server has by now.
     pub files: Vec<File>,
@@ -168,7 +171,10 @@ impl Sending {
         // A message that is to wait says so whatever the list says, as in the web app: the turn
         // may be one the list has not heard of yet, and the server would steer it into that.
         let waits = self.message.queue || self.message.compact_first;
-        let delivery = match (waits, self.running) {
+        // For the same reason a message that goes into a turn says that: left to itself, the server
+        // would queue it behind a turn that is not ready for it yet.
+        let ahead = self.running || self.message.follows;
+        let delivery = match (waits, ahead) {
             (true, _) => Delivery::Queue,
             (false, true) => Delivery::Steer,
             (false, false) => Delivery::Auto,
@@ -273,6 +279,7 @@ mod tests {
             id: String::new(),
             text: "Go".into(),
             queue: false,
+            follows: false,
             pictures: Vec::new(),
             files: Vec::new(),
             model: None,
@@ -300,6 +307,7 @@ mod tests {
             id: String::new(),
             text: "look".into(),
             queue: true,
+            follows: false,
             pictures: vec![picture],
             files: Vec::new(),
             model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
@@ -401,6 +409,33 @@ mod tests {
 
         assert_eq!(dispatch["dispatchMode"]["type"], "queue_after_active");
         assert_eq!(dispatch.get("deliveryIntent"), None);
+    }
+
+    #[test]
+    fn a_message_goes_into_a_turn_that_was_ahead_or_runs_unless_it_waits() {
+        for (queue, follows, running, intent) in [
+            (false, false, false, Some("auto")),
+            (false, true, false, Some("steer")),
+            (false, false, true, Some("steer")),
+            (false, true, true, Some("steer")),
+            (true, false, false, None),
+            (true, true, false, None),
+            (true, false, true, None),
+            (true, true, true, None),
+        ] {
+            let case = format!("queue {queue}, follows {follows}, running {running}");
+            let message = Outgoing {
+                text: "and this".into(),
+                queue,
+                follows,
+                ..Outgoing::default()
+            };
+            let mut sending = Sending::new("t".into(), message, "command:1".into(), running);
+            let (_, dispatch) = sending.next("command:2");
+            assert_eq!(dispatch["deliveryIntent"].as_str(), intent, "{case}");
+            let waits = dispatch["dispatchMode"]["type"] == "queue_after_active";
+            assert_eq!(waits, queue, "{case}");
+        }
     }
 
     #[test]

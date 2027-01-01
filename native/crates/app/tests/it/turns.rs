@@ -1131,8 +1131,14 @@ fn the_buttons_of_a_queued_message_have_one_height_and_the_first_shows_its_keys(
     for button in ["send-queued", "edit-queued", "remove-queued", "move-up"] {
         assert_eq!(rects(&runtime, button)[0][3], 24.0, "{button}");
     }
+    // The others leave the room of the keys empty: all buttons stand in columns.
     let sends = rects(&runtime, "send-queued");
-    assert!(sends[0][2] > sends[1][2], "the keys are seen");
+    assert_eq!(sends[0][2], sends[1][2]);
+    let all = runtime.elements();
+    let words = { all.iter() }.filter(|one| one.path.contains("/send-queued/"));
+    let keys = words.filter(|one| { one.text.as_deref() }.is_some_and(|text| text != "Send now"));
+    let seen: Vec<f32> = keys.map(|one| one.opacity * one.layer_opacity).collect();
+    assert_eq!(seen[..2], [1.0, 0.0], "only the first shows its keys");
     // The first cannot go up: dimmed once, and told so.
     crate::dimmed_once(&runtime, "move-up");
 }

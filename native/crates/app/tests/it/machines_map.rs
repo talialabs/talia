@@ -98,7 +98,10 @@ fn a_stack_opens_and_closes_and_lists_every_machine() {
     assert_eq!(named(&runtime, "map-member:").len(), 30);
     // Twenty-four are drawn on the map, and one card stands for the rest.
     assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 24);
-    assert!(says(&runtime, "and 6 more"));
+    // In a box as small as a machine's the number alone is drawn, and the whole is said.
+    let more = named(&runtime, "map-stack-more:").remove(0);
+    assert_eq!(more.accessible_name.as_deref(), Some("and 6 more"));
+    assert!(says(&runtime, "+6") && !says(&runtime, "and 6 more"));
     press(&mut runtime, "map-stack-show");
     assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 0);
 }
