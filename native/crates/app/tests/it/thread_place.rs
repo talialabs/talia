@@ -8,7 +8,7 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native_client::tabs::Direction;
-use talia_native_client::thread::{Item, ThreadView};
+use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Beside, View};
 
 use crate::drag_motion::card;
@@ -363,6 +363,84 @@ fn the_message_that_is_read_stays_when_a_side_panel_opens_and_closes() {
             }
         }
     }
+}
+
+/// An answer longer than the window, read in its middle: the paragraph at the top edge stays there
+/// when the conversation gets narrower or wider, by a panel or with the window, and also while
+/// another answer is written below.
+#[test]
+fn the_paragraph_that_is_read_stays_when_the_width_changes() {
+    let size = (1440.0, 900.0);
+    let mut runtime = crate::scene_in("turns", size, || talia_native::scenes::NOW);
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = { items.iter_mut() }.rfind(|one| one.id == "answer-38");
+        let words = "The light is seen from the quay and from the ferry when the fog is thin. ";
+        let parts = (1..=40).map(|n| format!("Mark {n}. {}", words.repeat(2 + n % 4)));
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: parts.collect::<Vec<_>>().join("\n\n"),
+            streaming: false,
+        };
+        thread.items = items.into();
+    });
+    runtime.wheel(OVER.0, OVER.1, 2_500.0);
+    drawn(&mut runtime);
+    let marks = |runtime: &Runtime<App>| -> Vec<(String, [f32; 4])> {
+        let all = runtime.elements().into_iter().filter(|one| !one.exiting);
+        all.filter_map(|one| {
+            let mark = one
+                .text?
+                .strip_prefix("Mark ")?
+                .split_once('.')?
+                .0
+                .to_owned();
+            Some((mark, one.rect))
+        })
+        .collect()
+    };
+    let timeline = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| !one.exiting && one.key.as_deref() == Some("timeline"));
+        found.expect("the conversation").rect
+    };
+    let [_, edge, wide, _] = timeline(&runtime);
+    let read = { marks(&runtime).into_iter() }
+        .find(|(_, at)| at[1] <= edge && at[1] + at[3] > edge + 20.0);
+    let (read, before) = read.expect("a paragraph at the edge");
+    let stays = |runtime: &Runtime<App>, what: &str| {
+        let now = marks(runtime).into_iter().find(|(mark, _)| *mark == read);
+        let now = now
+            .unwrap_or_else(|| panic!("{what}: mark {read} is gone"))
+            .1[1];
+        let told = format!("{what}: mark {read} at {} is at {now}", before[1]);
+        assert!((now - before[1]).abs() < 1.0, "{told}");
+    };
+    for opens in [true, false] {
+        let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+        runtime.key(KeyEvent { key, mods });
+        runtime.frame(FRAME);
+        assert_eq!(timeline(&runtime)[2] < wide, opens);
+        stays(&runtime, if opens { "opens" } else { "closes" });
+        drawn(&mut runtime);
+        stays(&runtime, "a while after");
+    }
+    for width in [1300.0, 1100.0, 900.0, 1100.0, 1300.0, 1440.0] {
+        runtime.set_viewport((width, size.1), 1.0);
+        runtime.frame(FRAME);
+        stays(&runtime, &format!("{width} wide"));
+        drawn(&mut runtime);
+        stays(&runtime, &format!("{width} wide, a while after"));
+    }
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = items.iter_mut().rfind(|one| one.id == "answer-39");
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: "And more of it. ".repeat(200),
+            streaming: true,
+        };
+        thread.items = items.into();
+    });
+    stays(&runtime, "while another is written");
 }
 
 /// Goes to another thread and comes back, as by a press on the list: `comes` is the thread as the

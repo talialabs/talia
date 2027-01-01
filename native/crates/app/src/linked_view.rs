@@ -434,6 +434,7 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .scroll_anchor()
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
             let now = app.time();

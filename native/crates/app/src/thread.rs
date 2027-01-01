@@ -328,6 +328,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .min_h(0.0)
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
+        // The rows alone keep only which row stands at the top: in a long answer whose words break
+        // elsewhere, as beside a panel that opens, what is read would be far away.
+        .scroll_anchor()
         .on_layout(navigate_view::laid_out)
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {

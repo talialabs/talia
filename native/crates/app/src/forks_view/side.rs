@@ -508,6 +508,7 @@ fn conversation(
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .scroll_anchor()
         .child(rows)
 }
 
