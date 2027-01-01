@@ -51,7 +51,7 @@ pub struct State {
     deleting: Option<String>,
     /// Those whose delete is under way.
     going: HashSet<String>,
-    /// The side chat whose pane has the keyboard, or had it last ([`Main::note_side_keyboard`]).
+    /// The side chat that the keyboard is for ([`Main::note_side_keyboard`]).
     keyboard: Option<String>,
 }
 

@@ -339,7 +339,7 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     stays
 }
 
-/// Whether the keyboard has gone from the side chat that had it, on every server of the window. For
+/// Whether the keyboard is for another side chat now, or for none, on every server of the window. For
 /// every `poll`, and before a key.
 pub(crate) fn note_side(app: &mut App, tx: &Tx) -> bool {
     app.each_on_window(|app| {

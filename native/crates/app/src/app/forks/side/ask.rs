@@ -15,7 +15,6 @@ use crate::app::asked::{all_typed, half, under};
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
-use crate::app::right::Surface;
 use crate::app::{ADVANCE_AFTER, Main};
 use crate::forks_view::{SIDE_FIELD, SIDE_PANE};
 
@@ -277,8 +276,9 @@ impl Main {
     }
 
     /// The side chat that is shown and has the keyboard: in its field or on its question. Also when
-    /// what had it there is gone or switched off and the person has not gone elsewhere since: a key
-    /// is then still meant for this chat, and never for what the thread beside it asks.
+    /// nothing has it, as what had it there is gone or switched off, and the person has not gone
+    /// elsewhere since ([`Self::note_side_keyboard`]): a key is then still meant for this chat, and
+    /// never for what the thread beside it asks.
     #[must_use]
     pub fn side_has_keyboard(&self) -> Option<&str> {
         let thread = self.forks.side.keyboard.as_deref()?;
@@ -295,27 +295,34 @@ impl Main {
         }
     }
 
-    /// Whether the keyboard is still that of the side chat which had it last. Not once it is at
-    /// something else in the window, or nowhere after a press in another pane. What lies over the
-    /// window gives it back. For every `poll`, and before a key. True when it has gone.
+    /// Which side chat the keyboard is for. With nothing at the keyboard that is the one in the pane
+    /// that had it last or was pressed in, and none once the person is at something else in the
+    /// window. What lies over the window gives it back. For every `poll`, and before a key. True
+    /// when it is another one.
     pub(crate) fn note_side_keyboard(&mut self, tx: &Tx) -> bool {
-        let Some(thread) = self.forks.side.keyboard.as_deref() else {
-            return false;
-        };
-        let stays = match tx.focused_path() {
-            Some(path) => {
+        let had = self.forks.side.keyboard.as_deref();
+        let has = match tx.focused_path() {
+            Some(path) => had.filter(|thread| {
                 tx.focus_within(&format!("{SIDE_PANE}{thread}"))
                     || !path.split('/').any(|part| IN_THE_WINDOW.contains(&part))
-            }
+            }),
+            // Another server of the window has the keyboard.
+            None if self.beside.behind => None,
             None => {
-                let shows = |main: &Self| main.side_shown() == Some(thread);
-                self.with_pane(self.keyboard_pane(), shows) == Some(true)
+                let shown = |main: &Self| main.side_shown().map(str::to_owned);
+                let shown = self.with_pane(self.keyboard_pane(), shown).flatten();
+                if shown.as_deref() == had {
+                    return false;
+                }
+                self.forks.side.keyboard = shown;
+                return true;
             }
         };
-        if !stays {
+        let gone = has.is_none() && had.is_some();
+        if gone {
             self.forks.side.keyboard = None;
         }
-        !stays
+        gone
     }
 
     /// The card of a question or an approval has gone from a side chat: answered, here or

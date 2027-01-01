@@ -196,17 +196,28 @@ fn after_the_answer_the_keyboard_is_in_the_side_chats_field() {
 #[test]
 fn an_answer_takes_no_keyboard_from_the_thread() {
     let mut runtime = asking(&[asked(&[("station", ["Fog", "Tides"])])], &waits());
+    for key in ["side-choice:0", "side-answer", "message"] {
+        runtime.frame(1.0);
+        runtime.click(key);
+        settle(&mut runtime);
+    }
+    assert_eq!(answered(&runtime).len(), 1);
+    hear(&mut runtime, &[], &json!([]));
+    assert_eq!(held(&runtime).as_deref(), Some("message"));
+}
+
+/// Who pressed a choice in the side chat means it with the next key as well.
+#[test]
+fn a_press_in_the_side_chat_makes_the_digits_its_own() {
+    let mut runtime = beside_a_question(&[two()], &waits());
     runtime.click("message");
     settle(&mut runtime);
-    let caret = held(&runtime);
     runtime.frame(1.0);
     runtime.click("side-choice:0");
     settle(&mut runtime);
-    runtime.frame(1.0);
-    runtime.click("side-answer");
-    settle(&mut runtime);
-    hear(&mut runtime, &[], &json!([]));
-    assert_eq!(held(&runtime), caret);
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    untouched(&runtime, "after a press");
+    assert_eq!(badge(&runtime, "choice:1"), None);
 }
 
 #[test]

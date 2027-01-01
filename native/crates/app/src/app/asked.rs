@@ -62,7 +62,7 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let Some(thread) = self.asks_for(request) else {
+        let Some(thread) = self.asks_for_approval(request) else {
             return;
         };
         // The same request can stand in two panes, or come into the pill once the panel it was
@@ -85,7 +85,7 @@ impl Main {
 
     /// The thread in which this approval waits. None once it was withdrawn or answered elsewhere: the
     /// press was for what has gone.
-    fn asks_for(&self, request: &str) -> Option<String> {
+    fn asks_for_approval(&self, request: &str) -> Option<String> {
         let own = || {
             let waits = self.approvals().any(|one| one.request == request);
             self.thread_id().filter(|_| waits).map(str::to_owned)
@@ -135,7 +135,7 @@ impl Main {
         decision: Decision,
         key: Option<(f64, f64)>,
     ) {
-        if self.asks_for(request).is_none() {
+        if self.asks_for_approval(request).is_none() {
             return;
         }
         if let Some((clock, wait)) = key {
