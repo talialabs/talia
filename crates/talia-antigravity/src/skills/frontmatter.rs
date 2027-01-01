@@ -91,6 +91,9 @@ impl MarkedEventReceiver for Builder {
 }
 
 fn parse(yaml: &str) -> Option<Node> {
+    if !talia_yaml::is_bounded(yaml) {
+        return None;
+    }
     let mut builder = Builder::default();
     Parser::new_from_str(yaml).load(&mut builder, true).ok()?;
     if builder.is_broken || builder.documents.len() > 1 {
@@ -129,4 +132,23 @@ pub(super) fn read(text: &str) -> Option<Frontmatter> {
         }
     }
     Some(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skill_that_cannot_be_read_without_harm_is_refused() {
+        let skill = |more: &str| format!("---\nname: lamp\nlist:\n  {more}a\n---\nWords");
+        assert!(read(&skill("- - ")).is_some());
+        assert!(read(&skill(&"- ".repeat(100_000))).is_none());
+        let long = "x".repeat(250_000);
+        let copies = |count: usize| {
+            let all: String = (0..count).map(|at| format!("k{at}: *a\n")).collect();
+            format!("---\nname: &a {long}\n{all}---\nWords")
+        };
+        assert!(read(&copies(2)).is_some());
+        assert!(read(&copies(60_000)).is_none());
+    }
 }
