@@ -1,18 +1,19 @@
 //! "Add profile" on the settings page Browser: a blank profile, or one with the cookies of another
 //! browser, whose steps a dialog shows (`IntegrationsSettings.tsx`, `BrowserImportWizard.tsx`).
 
-use rune::{Color, El, ScrollSpec, col, icon, row, text};
+use rune::{El, col, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::browser_import::SourceId;
 use talia_native_client::browser_import::wizard::{Check, Step, count_label, hosts_in_words};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::dialog::Dialog;
+use talia_native_parts::values;
 
 use crate::app::App;
 use crate::app::browser_import::{NO_LONGER, Offer, Target, Wizard};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::sign_in_view::{alert, strong, words};
 
 /// That the person pressed one of the buttons here. Only this file can make one, so nothing else can
 /// look at the browsers of this computer or take cookies from them.
@@ -90,46 +91,23 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
     let wizard = app.browser_import.wizard.as_ref()?;
     let step = &wizard.step;
     let name = wizard.source.id.name();
-    let title = step.title(name);
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, title.clone()).key("browser-import-title"))
-                .child(
-                    words(look, step.about(name, &wizard.environment.1))
-                        .key("browser-import-about"),
-                ),
-        )
-        .children(panel(look, app, wizard, window))
-        .children(foot(look, app, wizard));
-    let card = col()
-        .key("browser-import")
-        .role("dialog")
-        .label(title)
-        .w(WIDTH)
-        .max_w_full()
-        .padding(20.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
+    let why = { wizard.error.or_else(|| in_the_way(app, wizard)) }
+        .filter(|_| matches!(step, Step::Configure));
+    let dialog = Dialog::new(
+        "browser-import-backdrop",
+        "browser-import",
+        step.title(name),
+        App::leave_import,
+    );
+    let dialog = dialog
+        .wide(WIDTH)
+        .words(step.about(name, &wizard.environment.1))
+        .body(panel(look, app, wizard, window))
+        .error(why.map(str::to_owned))
+        .foot(foot(look, app, wizard))
         // It stays while cookies are on their way.
-        .modal(step.can_close(), App::leave_import)
-        .child(content);
-    let around = col()
-        .key("browser-import-backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .px(12.0)
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(card);
-    Some(around)
+        .closes_outside(step.can_close());
+    Some(dialog.build(look.paint()))
 }
 
 fn panel(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> Option<El> {
@@ -277,7 +255,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
     };
     let from = list("From", from.collect());
     let into = list("Into", new.into_iter().chain(into).collect());
-    let both = if window.0 < NARROW {
+    if window.0 < NARROW {
         let arrow = icon(&icons::ARROW_DOWN, 16.0).color(look.muted);
         col()
             .gap(12.0)
@@ -286,27 +264,15 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
             .child(into)
     } else {
         // What the card's own room, the arrow and the gaps beside it leave.
-        let half = (WIDTH.min(window.0 - 24.0) - 42.0 - 48.0) / 2.0;
+        let card = WIDTH.min(window.0 - 2.0 * values::DIALOG_MARGIN);
+        let half = (card - 2.0 * values::DIALOG_PAD - 2.0 - 48.0) / 2.0;
         row()
             .gap(16.0)
             .items_center()
             .child(from.w(half))
             .child(icon(&icons::ARROW_RIGHT, 16.0).color(look.muted))
             .child(into.w(half))
-    };
-    let why = wizard.error.or_else(|| in_the_way(app, wizard));
-    col()
-        .gap(10.0)
-        .child(
-            col()
-                .key("browser-import-choice")
-                .max_h((window.1 - 220.0).max(120.0))
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(both),
-        )
-        .children(why.map(|why| alert(look, why).key("browser-import-problem")))
+    }
 }
 
 fn tile(
@@ -325,12 +291,11 @@ fn tile(
     card.build(look.paint()).key(key)
 }
 
-fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {
+fn foot(look: &Look, app: &App, wizard: &Wizard) -> Vec<El> {
     let step = &wizard.step;
     let button = |key: &'static str, words: &'static str, off: bool, press: fn(&mut App)| {
         Button::new(words)
             .variant(Variant::Default)
-            .size(Size::Xs)
             .disabled(off)
             .build(look.paint())
             .on_press(move |app: &mut App| press(app))
@@ -339,15 +304,14 @@ fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {
     let leave = |words: &'static str| {
         Button::new(words)
             .variant(Variant::Secondary)
-            .size(Size::Xs)
             .build(look.paint())
             .on_press(App::leave_import)
             .key("browser-import-leave")
     };
     let checks: fn(&mut App) = |app| app.import_checks(Press(()));
     let imports: fn(&mut App) = |app| app.import(Press(()));
-    let buttons = match step {
-        Step::Checking(_) | Step::Importing => return None,
+    match step {
+        Step::Checking(_) | Step::Importing => Vec::new(),
         Step::Quit => vec![
             leave("Cancel"),
             button("browser-import-quit", "I\u{2019}ve quit it", false, checks),
@@ -380,8 +344,5 @@ fn foot(look: &Look, app: &App, wizard: &Wizard) -> Option<El> {
                     .then(|| button("browser-import-again", "Try again", false, imports)),
             )
             .collect(),
-    };
-    // What stands above it comes and goes.
-    let foot = row().key("browser-import-foot").gap(8.0);
-    Some(foot.justify_end().children(buttons))
+    }
 }

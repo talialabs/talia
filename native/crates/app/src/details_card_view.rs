@@ -240,6 +240,7 @@ pub fn grip(look: &Look, main: &Main, block: &'static str, top: f32) -> El {
         .center()
         .role("button")
         .label(label)
+        .help(format!("Move {name}"))
         .focusable(true)
         .cursor(Cursor::Grab)
         .child(icon(&icons::GRIP, 11.0).color(look.muted))

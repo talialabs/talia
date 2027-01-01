@@ -250,8 +250,12 @@ impl App {
                         app.goes_without(&id, &way);
                     }
                     // It is gone already, or the only one by now: the list says so.
-                    Ok(false) => {}
-                    Err(error) => app.say(format!("Could not remove the route: {error}")),
+                    Ok(false) => app.machines.forget_save_again(&id, &way),
+                    Err(error) => {
+                        app.say(format!("Could not remove the route: {error}"));
+                        // "Save again" was pressed before.
+                        app.save_asked_again();
+                    }
                 }
             },
         );

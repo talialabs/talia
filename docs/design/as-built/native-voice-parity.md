@@ -74,8 +74,8 @@ screen lock.
 | Device settings locked, with the reason, while a project is picked | differs: only the dictionary says it | voice_words_view.rs |
 | Streaming, hardware, unload model | same | app/src/voice_engines_view.rs |
 | Model memory, Unload now | differs: asked while the page is open (no fold) | voice_engines_view.rs |
-| Models: search, languages, order, downloaded only, benchmarks | same | app/src/voice_models_view.rs:151 |
-| Badges: Recommended, Faster, More accurate, Streaming, Translate | same | voice_models_view.rs:249 |
+| Models: search, languages, order, downloaded only, benchmarks | same; typing over the languages marks the first that fits, in the web app none | app/src/voice_models_view.rs `toolbar` |
+| Badges: Recommended, Faster, More accurate, Streaming, Translate | same | voice_models_view.rs `badges` |
 | Download progress | same | speech_models_view.rs |
 | Download, cancel, use, delete, stop using a file | same | speech_models_view.rs |
 | Use a file that is already there | same | voice_engines_view.rs |

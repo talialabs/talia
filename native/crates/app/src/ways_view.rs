@@ -178,6 +178,7 @@ fn entry(look: &Look, one: &Unsent, marked: bool, now: Millis) -> El {
         .key("delete-stashed")
         .role("button")
         .label("Delete stashed prompt")
+        .help("Delete stashed prompt")
         .focusable(true)
         .size(20.0, 20.0)
         .center()

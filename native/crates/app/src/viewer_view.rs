@@ -361,6 +361,7 @@ fn arrows(open: &Open, (wide, high): (f32, f32)) -> Vec<El> {
             .role("button")
             .focusable(true)
             .label(label)
+            .help(label)
             .absolute(left, top)
             .size(SIZE, SIZE)
             .radius(SIZE / 2.0)

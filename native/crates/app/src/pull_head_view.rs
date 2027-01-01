@@ -168,7 +168,9 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
                 format!("Open {} repository", detail.repository),
                 vec![repository],
                 url.to_owned(),
-            ),
+            )
+            // Beside much else nothing may be left of its words.
+            .help(format!("Open {} repository", detail.repository)),
             None => row().key("pull-repository").min_w(0.0).child(repository),
         };
         let private = (detail.visibility.as_deref() == Some("private")).then(|| private(look));

@@ -12,7 +12,7 @@ use super::notices::Notice;
 use super::outside::ByHand;
 use super::settings::Page;
 use super::ssh::Up;
-use super::unwritten::Change;
+use super::unwritten::{Change, Taken};
 use super::{App, Phase, Screen, machines};
 
 /// The address that was given is saved. The way there keeps its sign-in: "Pair again" is for one
@@ -165,21 +165,27 @@ impl App {
         }
         let made = self.machines.times_paired(&session.environment_id);
         let saved = session.clone();
+        let taken = Taken::default();
         let change = Change::AddWay {
             environment_id: session.environment_id.clone(),
             origin: session.origin.clone(),
+            taken: taken.clone(),
         };
         self.keep_change(
             change,
             None,
             move |store| {
-                let added = store.add_way(&saved)?;
-                if matches!(added, Added::Saved) && !stays_off {
-                    store.switch_off(&saved.environment_id, false)?;
-                }
-                Ok::<_, std::io::Error>(added)
+                let added = store.add_way(&saved);
+                let is_kept = matches!(added, Ok(Added::Saved));
+                taken.note(is_kept);
+                // It is kept also where the server cannot be switched on.
+                let on = match is_kept && !stays_off {
+                    true => store.switch_off(&saved.environment_id, false).map(drop),
+                    false => Ok(()),
+                };
+                (added, on)
             },
-            move |app, added, tx| {
+            move |app, (added, on), tx| {
                 let id = &session.environment_id;
                 let over_ssh = tunnel.is_some();
                 app.ssh.keeps &= !over_ssh || left;
@@ -188,14 +194,17 @@ impl App {
                 }
                 let on_page = !left && app.waits_for_way(id, over_ssh);
                 app.read_machines();
+                if !matches!(added, Ok(Added::Saved)) {
+                    app.newer_one_came(id, &session.origin, false);
+                }
                 let words = match added {
                     Ok(Added::Saved) => {
-                        // An older sign-in at this address is not saved over it.
-                        app.let_go_unkept(|held| {
-                            held.environment_id == *id && held.origin == session.origin
-                        });
                         app.note_an_hour(&session);
-                        None
+                        app.added_way_stays(&session, |app| match tunnel {
+                            Some(tunnel) => app.hold_added_tunnel(&session, tunnel),
+                            None => Ok(()),
+                        })
+                        .err()
                     }
                     Ok(Added::Known) => Some(KNOWN.to_owned()),
                     Ok(Added::OverSsh) => Some(OVER_SSH.to_owned()),
@@ -204,14 +213,11 @@ impl App {
                     Ok(Added::Gone) => Some(GONE.to_owned()),
                     Err(error) => Some(format!("The route could not be saved: {error}")),
                 };
-                let words = words.or_else(|| {
-                    tunnel.and_then(|tunnel| app.hold_added_tunnel(&session, tunnel).err())
-                });
                 if let Some(words) = words {
                     return app.route_not_added(id, words, on_page, over_ssh);
                 }
                 // Paired anew meanwhile: that connection asks for the tokens itself.
-                if app.machines.times_paired(id) == made {
+                if app.machines.times_paired(id) == made && on.is_ok() {
                     app.begin_added_way(session.clone());
                 } else {
                     app.tell_ways(id);
@@ -220,6 +226,12 @@ impl App {
                     app.leave_route_page(tx);
                 }
                 app.say_route_added(id, over_ssh);
+                if let Err(error) = on
+                    && let Some(label) = app.name_of(id)
+                {
+                    let title = format!("{label} could not be switched on");
+                    app.notify_shown(Notice::error(title).text(error.to_string()));
+                }
             },
         );
     }
@@ -237,6 +249,37 @@ impl App {
             }
     }
 
+    /// The store has the way. An older sign-in at its address goes only once `hold` has what the way
+    /// needs besides: without that it is taken out again ([`App::take_way_back`]).
+    pub(super) fn added_way_stays(
+        &mut self,
+        session: &Session,
+        hold: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let stays = hold(self);
+        self.newer_one_came(&session.environment_id, &session.origin, stays.is_ok());
+        stays
+    }
+
+    /// Takes a way out of the store that was just added. An older sign-in at its address is good
+    /// again after that.
+    pub(super) fn take_way_back(&mut self, session: &Session) {
+        let (of, way) = (session.environment_id.clone(), session.origin.clone());
+        let change = Change::RemoveWay {
+            environment_id: of.clone(),
+            origin: way.clone(),
+        };
+        self.keep_change(
+            change,
+            None,
+            move |store| store.remove_way(&of, &way),
+            |app, _, _| {
+                app.read_machines();
+                app.save_asked_again();
+            },
+        );
+    }
+
     /// Notes how the server is reached, and leads its door there. A way that this device could not
     /// follow again is not kept.
     fn hold_added_tunnel(&mut self, session: &Session, (target, up): Tunnel) -> Result<(), String> {
@@ -245,17 +288,7 @@ impl App {
             all.machines.insert(id.clone(), target.clone());
         });
         if let Err(error) = written {
-            let (of, way) = (id.clone(), session.origin.clone());
-            let change = Change::RemoveWay {
-                environment_id: of.clone(),
-                origin: way.clone(),
-            };
-            self.keep_change(
-                change,
-                None,
-                move |store| store.remove_way(&of, &way),
-                |app, _, _| app.read_machines(),
-            );
+            self.take_way_back(session);
             return Err(format!("Could not save SSH settings: {error}"));
         }
         self.ssh_hold(id, target, *up);

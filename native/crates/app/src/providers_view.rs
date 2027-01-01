@@ -566,6 +566,7 @@ fn colour(look: &Look, main: &Main, scope: Scope, name: &str) -> Option<(El, Opt
         .focusable(true)
         .expanded(colour.open)
         .label(format!("{verb} accent color for {name}"))
+        .help(format!("{verb} accent color for {name}"))
         .hover_fill(look.hover);
     let opener = if has {
         opener.child(swatch(look, &colour.value))

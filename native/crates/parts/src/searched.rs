@@ -145,6 +145,7 @@ pub struct Choice {
     id: String,
     row: Row,
     also: String,
+    unsearched: bool,
 }
 
 impl Choice {
@@ -156,7 +157,15 @@ impl Choice {
             id: id.into(),
             row,
             also: String::new(),
+            unsearched: false,
         }
+    }
+
+    /// It stands there only while nothing is typed, as "All languages" over the languages.
+    #[must_use]
+    pub fn unsearched(mut self) -> Self {
+        self.unsearched = true;
+        self
     }
 
     /// It is found by these words too, beside its own and those under them.
@@ -184,6 +193,7 @@ pub struct Searched<A> {
     owned: Owned,
     wide: Option<f32>,
     off: bool,
+    stays: bool,
     side: Side,
     align: Align,
     reach: Reach<A>,
@@ -280,6 +290,7 @@ impl<A: Hears> Searched<A> {
             owned: Rc::new(|row| row),
             wide: None,
             off: false,
+            stays: false,
             side: Side::Bottom,
             align: Align::Start,
             reach: Rc::new(reach),
@@ -345,7 +356,16 @@ impl<A: Hears> Searched<A> {
         self
     }
 
+    /// A row that is taken leaves it open, with what is typed and the mark as they are: for rows of
+    /// which several can be on ([`Row::check`]).
+    #[must_use]
+    pub fn stays(mut self) -> Self {
+        self.stays = true;
+        self
+    }
+
     /// Hears the id of the row that is taken, by a press or by Return, after the list was closed.
+    /// One that [`stays`](Self::stays) is still open then.
     #[must_use]
     pub fn on_take(mut self, take: impl Fn(&mut A, &str, &mut Tx) + 'static) -> Self {
         self.take = Rc::new(take);
@@ -504,6 +524,19 @@ impl<A: Hears> Searched<A> {
         [scrim_back(format!("{key}-scrim"), button, beside), panel]
     }
 
+    /// What a press on a row does, and Return on the marked one.
+    fn takes(&self) -> Take<A> {
+        let take = Rc::clone(&self.take);
+        if self.stays {
+            return take;
+        }
+        let close = Rc::clone(&self.close);
+        Rc::new(move |app, id, tx| {
+            close(app, tx);
+            take(app, id, tx);
+        })
+    }
+
     /// The rows that fit. Those in sight are made, each time the list scrolls.
     fn list(
         &mut self,
@@ -514,7 +547,7 @@ impl<A: Hears> Searched<A> {
     ) -> El {
         let look = Kept::of(paint);
         let choices = std::mem::take(&mut self.choices);
-        let (take, close) = (Rc::clone(&self.take), Rc::clone(&self.close));
+        let take = self.takes();
         let (reach, owned) = (Rc::clone(&self.reach), Rc::clone(&self.owned));
         let (known, rows, fitting) = (Rc::clone(rows), Rc::clone(rows), Rc::new(fitting));
         let keyed = Rc::clone(&fitting);
@@ -536,14 +569,11 @@ impl<A: Hears> Searched<A> {
                     if one.row.is_off() {
                         return drawn;
                     }
-                    let (take, close) = (Rc::clone(&take), Rc::clone(&close));
-                    let (reach, id, own) = (Rc::clone(&reach), one.id.clone(), one.id.clone());
+                    let (take, reach) = (Rc::clone(&take), Rc::clone(&reach));
+                    let (id, own) = (one.id.clone(), one.id.clone());
                     owned(
                         drawn
-                            .on_press(move |app: &mut A, tx: &mut Tx| {
-                                close(app, tx);
-                                take(app, &own, tx);
-                            })
+                            .on_press(move |app: &mut A, tx: &mut Tx| take(app, &own, tx))
                             // After it: what takes a press is a button by itself.
                             .role("option")
                             .on_pointer_move_local(
@@ -569,6 +599,8 @@ impl<A: Hears> Searched<A> {
             Known {
                 id: one.id.clone(),
                 said: match apart {
+                    // Nothing that is typed is in it.
+                    _ if one.unsearched => Vec::new(),
                     true => said.map(str::to_owned).into(),
                     false => vec![said.join(" ")],
                 },
@@ -656,12 +688,8 @@ impl<A: Hears> Searched<A> {
         rows: &Rc<Rows>,
         button: &str,
     ) -> impl Fn(&mut A, &KeyEvent, &mut Tx) -> bool + 'static {
-        let (reach, take, close) = (
-            Rc::clone(&self.reach),
-            Rc::clone(&self.take),
-            Rc::clone(&self.close),
-        );
-        let (rows, button) = (Rc::clone(rows), button.to_owned());
+        let (reach, take, close) = (Rc::clone(&self.reach), self.takes(), Rc::clone(&self.close));
+        let (rows, button, stays) = (Rc::clone(rows), button.to_owned(), self.stays);
         move |app, event, tx| {
             if is_tab(event) {
                 close(app, tx);
@@ -675,11 +703,12 @@ impl<A: Hears> Searched<A> {
                     close(app, tx);
                     return true;
                 }
+                // Held down it would turn the row on and off.
+                Key::Enter if stays && tx.key_repeat() => return true,
                 Key::Enter => {
                     let (open, at) = rows.marked(reach(app));
                     // With nothing marked, nobody has chosen.
                     if let Some(at) = at {
-                        close(app, tx);
                         take(app, &rows.rows[open[at]].id, tx);
                     }
                     return true;

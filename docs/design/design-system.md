@@ -12,7 +12,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | You need | Take | In the web app |
 | --- | --- | --- |
 | a button with words | `button::Button`. `Default` for the one thing to do here, at most one in a card or dialog; `Secondary` for "Cancel" beside it; `Outline` in rows and settings; `Ghost` in toolbars; `Destructive` only where it deletes at once, as in the question before it | `ui/button.tsx` |
-| an icon alone | `button::IconButton`, with a name | `ui/button.tsx` |
+| an icon alone | `button::IconButton`, with a name; the pointer is told it too, or `.help(...)` where that says more | `ui/button.tsx` |
 | words alone that are pressed | `link::Link`: a line under the pointer, no room around it | `ui/button.tsx`, `link` |
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
@@ -31,7 +31,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | help under the pointer | `.help(...)`, which looks as `tooltip` says | `ui/tooltip.tsx` |
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
 | a list whose rows come, go and move | `list::Rows` | `Sidebar.motion.ts` |
-| something to fill in, to choose from or to read, over the window | `dialog::Dialog` | `ui/dialog.tsx` |
+| something to fill in, to choose from or to read, over the window | `dialog::Dialog`; `.in_page(…)` for the one that stands in a page's own flow and holds nothing back | `ui/dialog.tsx` |
 | a question before something is done | `dialog::Question`, and `keys::act` for what it does; `by_itself` where no press just now opened it | `ui/alert-dialog.tsx` |
 | a message over the window, the offer to undo | `notice` | `ui/toast.tsx` |
 | a surface that changes its size | `surface::Surface` | only refurnish: `chat/ComposerActivityPill.css` |
