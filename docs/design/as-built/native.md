@@ -4043,6 +4043,10 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
   of this computer, on the pairing screen too. A request the command stopped waiting for is
   not begun.
+- A read of a socket that has a time limit ends with `Interrupted` when one of the app's processes ends
+  (`SIGCHLD`; Linux does not begin such a read again by itself). It goes on reading then. And a process that is
+  being started holds a copy of every open file and socket until it has begun: unlock a lock by hand, closing it is
+  not enough.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
