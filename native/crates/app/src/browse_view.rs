@@ -36,12 +36,15 @@ const SEARCH_FIELD: &str = "content-search-input";
 
 const ROW: f32 = 26.0;
 const INDENT: f32 = 12.0;
-/// The width of a pane from which the tree stands beside the open file: the least the side pane
-/// has (`FileExplorerPane.tsx`, `usePreviewPanelInlineSize.ts`).
-const SIDE: f32 = 360.0;
 /// How narrow and how wide the tree beside a file can be made, and what the file keeps.
 const TREE: (f32, f32) = (160.0, 560.0);
 const FILE: f32 = 256.0;
+/// How much a pane ends short of its column.
+const SHORT: f32 = 8.0;
+/// The width of a column from which the tree stands beside the open file: where both have their
+/// least. Below it the tree opens in the place of the file. On purpose not as the web app, which
+/// has them side by side in every side pane and leaves the file a strip (`FileExplorerPane.tsx`).
+const SIDE: f32 = TREE.0 + FILE + SHORT;
 const PICKER_ROW: f32 = 32.0;
 /// How wide the path after a file's name may be: 45% of a row.
 const PICKER_PATH: f32 = 252.0;
@@ -548,23 +551,7 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
 pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> Vec<El> {
     let look = app.look(dark);
     let mut buttons = Vec::new();
-    if stacked {
-        let browsing = main.browsing.as_deref() == Some(path);
-        let (words, sign) = if browsing {
-            ("Back to file", &icons::FORWARD)
-        } else {
-            ("Back to files", &icons::BACK)
-        };
-        let path = path.to_owned();
-        buttons.push(
-            button(look, "file-back", words, sign).on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.browse_in_place((!browsing).then(|| path.clone()));
-                    main.load_tree_now();
-                }
-            }),
-        );
-    }
+    let browsing = stacked && main.browsing.as_deref() == Some(path);
     let mention = path.to_owned();
     buttons.push(
         button(look, "file-add", "Add to chat", &icons::MESSAGE_PLUS).on_press(
@@ -577,32 +564,41 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
         ),
     );
     buttons.push(head::open_in(look, main, path));
-    if !(stacked && main.browsing.as_deref() == Some(path)) {
+    if !browsing {
         buttons.extend(file::buttons(app, main, path, dark));
     }
-    if !stacked {
-        let shown = !main.browse.explorer_hidden;
-        let words = if shown {
-            "Hide file explorer"
-        } else {
-            "Show file explorer"
-        };
-        let toggle = button(look, "file-explorer", words, &icons::FOLDER_TREE)
-            .checked(shown)
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    let open = main.browse.explorer_hidden;
-                    main.browse.explorer_hidden = !open;
-                    main.keep_preference(EXPLORER_OPEN, open.into());
-                    main.load_tree_now();
+    // The same button in the same place at every width, so that neither the pointer nor the
+    // keyboard loses it when the pane is made narrower.
+    let shown = if stacked {
+        browsing
+    } else {
+        !main.browse.explorer_hidden
+    };
+    let words = if shown {
+        "Hide file explorer"
+    } else {
+        "Show file explorer"
+    };
+    let path = path.to_owned();
+    let toggle = button(look, "file-explorer", words, &icons::FOLDER_TREE)
+        .checked(shown)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                if stacked {
+                    main.browse_in_place((!shown).then(|| path.clone()));
+                } else {
+                    main.browsing = None;
+                    main.browse.explorer_hidden = shown;
+                    main.keep_preference(EXPLORER_OPEN, (!shown).into());
                 }
-            });
-        buttons.push(if shown {
-            toggle.fill(look.hover)
-        } else {
-            toggle
+                main.load_tree_now();
+            }
         });
-    }
+    buttons.push(if shown {
+        toggle.fill(look.hover)
+    } else {
+        toggle
+    });
     buttons
 }
 
@@ -611,12 +607,13 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
 pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El {
     let look = app.look(dark);
     let stacked = wide < SIDE;
+    main.one_at_a_time.set(stacked);
     if stacked && main.browsing.as_deref() == Some(path) {
         let head = row()
             .key("file-head")
             .h(36.0)
-            .px(8.0)
-            .gap(2.0)
+            .px(12.0)
+            .gap(4.0)
             .items_center()
             .child(steps(look, main, path, true))
             .children(file_buttons(app, main, path, dark, true));
@@ -636,8 +633,7 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
         .min_h(0.0)
         .child(file);
     let explorer = (!stacked && !main.browse.explorer_hidden).then(|| {
-        // The pane ends short of its column.
-        let most = (wide - 8.0 - FILE).clamp(TREE.0, TREE.1);
+        let most = (wide - SHORT - FILE).clamp(TREE.0, TREE.1);
         let width = main.explorer_width().clamp(TREE.0, most);
         col()
             .key("file-explorer-pane")

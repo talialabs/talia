@@ -56,6 +56,8 @@ pub struct Pane {
     pub(super) revealed: Option<String>,
     /// Too narrow for both: the file the tree is shown in place of.
     pub(crate) browsing: Option<String>,
+    /// It was last drawn too narrow for a file and the tree beside it.
+    pub(crate) one_at_a_time: Cell<bool>,
     pub rows: Vec<Entry>,
     /// Made with `rows`, by [`Main::refold`] alone; read by [`Main::whole`].
     pub(super) whole: fold::Whole,
@@ -176,6 +178,7 @@ impl Pane {
             file: None,
             revealed: None,
             browsing: None,
+            one_at_a_time: Cell::new(false),
             rows: Vec::new(),
             whole: Default::default(),
             work_closes: None,

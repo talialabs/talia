@@ -162,7 +162,7 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     assert_eq!(beside::tabs(&runtime), ["file:src/lamp.rs"]);
     // The side panel is wide enough for both: the tree stays beside the file.
     assert!(runtime.find("src/lamp.rs").is_some());
-    assert!(runtime.find("file-back").is_none());
+    assert!(runtime.find("file-preview").is_some());
 }
 
 #[test]
@@ -822,4 +822,110 @@ fn the_tree_stands_beside_the_file_and_is_made_wider() {
     assert!((rect(&runtime, "file-explorer-pane")[2] - 160.0).abs() < 1.0);
     press(&mut runtime, Key::Left);
     assert!((rect(&runtime, "file-explorer-pane")[2] - 176.0).abs() < 1.0);
+}
+
+/// Where the element with this key is drawn, if it is there and stays.
+fn place_of(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| !one.exiting && one.key.as_deref() == Some(key))
+        .map(|one| one.rect)
+}
+
+/// The edge between the conversation and the file is dragged to the right, `steps` of 10 points, and
+/// to the left where that is less than none. `look` sees each.
+fn narrow_by(runtime: &mut Runtime<App>, steps: i16, mut look: impl FnMut(&Runtime<App>)) {
+    let edge = main_of(runtime).pane_columns()[0].id.clone();
+    let face = format!("edge:{edge}/face");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&face));
+    let [x, y, w, h] = found.expect("an edge").rect;
+    let (mut x, y) = (x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    for _ in 0..steps.abs() {
+        x += 10.0 * f32::from(steps.signum());
+        runtime.pointer_move(x, y);
+        settle(runtime);
+        look(runtime);
+    }
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+/// The panel is dragged over the width from which both have room: the file never gets less than
+/// its least, and the button of the tree stays where it is.
+#[test]
+fn the_tree_gives_way_to_the_file_in_a_narrow_panel_and_comes_back() {
+    let mut runtime = reading();
+    let button = |runtime: &Runtime<App>| place_of(runtime, "file-explorer").expect("the button");
+    let start = button(&runtime);
+    let both = place_of(&runtime, "file-explorer-pane").expect("the tree beside");
+    let mut beside = Vec::new();
+    let mut look = |runtime: &Runtime<App>| {
+        let file = place_of(runtime, "file-preview").expect("the file");
+        assert!(file[2] >= 255.0, "{file:?}");
+        let tree = place_of(runtime, "file-explorer-pane");
+        assert!(tree.is_none_or(|tree| tree[2] >= 159.0), "{tree:?}");
+        let now = button(runtime);
+        assert!((now[0] - start[0]).abs() < 1.0, "{now:?} {start:?}");
+        beside.push(tree.is_some());
+    };
+    narrow_by(&mut runtime, 11, &mut look);
+    narrow_by(&mut runtime, -11, &mut look);
+    let turns = beside.windows(2).filter(|two| two[0] != two[1]).count();
+    assert_eq!((beside[0], turns), (true, 2), "{beside:?}");
+    let now = place_of(&runtime, "file-explorer-pane").expect("the tree beside");
+    assert!((now[2] - both[2]).abs() < 1.0, "{now:?} {both:?}");
+}
+
+/// One button shows the tree and the file again, by the mouse and by the keyboard, and what was
+/// chosen for a wide panel is not touched by it.
+#[test]
+fn in_a_narrow_panel_the_tree_opens_instead_of_the_file() {
+    let mut runtime = reading();
+    let is_tree = |runtime: &Runtime<App>| {
+        let [tree, file] = ["files-head", "file-preview"].map(|key| place_of(runtime, key));
+        assert_ne!(tree.is_some(), file.is_some(), "one of them");
+        tree.is_some()
+    };
+    // Hidden while there is room for it.
+    click(&mut runtime, "file-explorer");
+    assert!(!is_tree(&runtime));
+    narrow_by(&mut runtime, 11, |_| ());
+    assert!(!is_tree(&runtime));
+    assert!(shows(&runtime, "Show file explorer"));
+
+    let before = place_of(&runtime, "file-explorer");
+    click(&mut runtime, "file-explorer");
+    assert!(is_tree(&runtime));
+    assert!(shows(&runtime, "Hide file explorer"));
+    assert_eq!(place_of(&runtime, "file-explorer"), before);
+    click(&mut runtime, "file-explorer");
+    assert!(!is_tree(&runtime));
+
+    runtime.update(|_, tx| tx.focus("file-explorer", true));
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter);
+    assert!(is_tree(&runtime));
+    press(&mut runtime, Key::Enter);
+    assert!(!is_tree(&runtime), "the button keeps the keyboard");
+
+    // The row of the file leads back to it too.
+    press(&mut runtime, Key::Enter);
+    assert!(is_tree(&runtime));
+    click(&mut runtime, "src/lamp.rs");
+    assert!(!is_tree(&runtime));
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
+
+    // It is still hidden where there is room, and shown there again it stays so.
+    click(&mut runtime, "file-explorer");
+    assert!(is_tree(&runtime));
+    narrow_by(&mut runtime, -11, |_| ());
+    assert!(!is_tree(&runtime));
+    click(&mut runtime, "file-explorer");
+    assert!(place_of(&runtime, "file-explorer-pane").is_some());
+    narrow_by(&mut runtime, 11, |_| ());
+    assert!(!is_tree(&runtime));
+    narrow_by(&mut runtime, -11, |_| ());
+    assert!(place_of(&runtime, "file-explorer-pane").is_some());
 }
