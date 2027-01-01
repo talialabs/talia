@@ -20,7 +20,8 @@ Our lines are marked with `talia:`.
   picture, which the app does not have, would take a video that ran empty for one that a person
   paused (`pip_state.rs`).
 - `src/video/linux/still.rs`: `first_picture` reads a video's first picture without a player, and
-  `has_players` lets GStreamer make its list of plugins. The picture has the colours the player shows
+  `has_players` lets GStreamer make its list of plugins, and `gets_ready` loads what `first_picture`
+  needs, by the file's ending (`load_decoder` in `ffi.rs`), while the file is on its way. The picture has the colours the player shows
   (`shown_by_player`, `caps.rs`), and is no larger than it is shown. One with too many pixels (`ffi.rs` reads them from
   the list of streams) or with HDR or wide colours is refused. `src/video/linux/ffi/element.rs`: what is read here and
   there from a `MediaStream` gets exactly as many bytes as it asked for. It got 4096 at least, and

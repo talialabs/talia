@@ -21,6 +21,8 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pulls-forges-dark", |app| forges(app, true)),
     ("pull-talk", |app| talk(app, false)),
     ("pull-talk-dark", |app| talk(app, true)),
+    ("pull-talk-path", |app| long_path(app, false)),
+    ("pull-talk-path-dark", |app| long_path(app, true)),
     ("pull-labels", |app| picking(app, Kind::Labels, false)),
     ("pull-labels-dark", |app| picking(app, Kind::Labels, true)),
     ("pull-reviewers", |app| picking(app, Kind::Reviewers, false)),
@@ -182,6 +184,17 @@ pub fn talk_activity() -> Value {
 /// The list with one that can be reviewed beside it.
 pub fn talk(app: &mut App, dark: bool) {
     open(app, dark, &talk_detail());
+}
+
+/// Where the first thread of [`long_path`] stands.
+pub const LONG_PATH: &str =
+    "packages/harbour/src/components/lamps/settings/LampBrightnessPanel.tsx";
+
+/// A thread in a file whose path is longer than a narrow pane is wide.
+fn long_path(app: &mut App, dark: bool) {
+    let mut activity = talk_activity();
+    activity["reviewThreads"][0]["path"] = LONG_PATH.into();
+    open_with(app, dark, &talk_detail(), &activity);
 }
 
 pub(crate) fn open(app: &mut App, dark: bool, detail: &Value) {

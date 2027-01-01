@@ -17,7 +17,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view::Asked;
 use crate::settings_page::{card, heading, outlined, switch};
-use crate::sign_in_view::{alert, button, over_window, words};
+use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 
 /// Settings, Tools: the server's MCP servers and those found in the agents.
 pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -655,7 +655,7 @@ fn found_row(
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     let mut all = Vec::new();
     all.extend(server_dialog(look, main, window));
-    all.extend(removal_dialog(look, main, window));
+    all.extend(removal_dialog(look, main));
     all.extend(sign_in_dialog(look, main, window));
     all
 }
@@ -668,7 +668,7 @@ fn title(look: &Look, words_: String) -> El {
         .wrap()
 }
 
-fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+fn removal_dialog(look: &Look, main: &Main) -> Option<El> {
     let removal = main.mcp_removal()?;
     let said = match removal.held {
         Held::Agent => {
@@ -687,43 +687,18 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             .color(look.muted)
             .wrap()
     });
-    let content = col()
-        .gap(10.0)
-        .child(title(look, format!("Remove {}?", removal.name)))
-        .children(folder)
-        .child(words(look, said).key("mcp-remove-said"))
-        .child(
-            row()
-                .key("mcp-remove-buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(
-                    button(
-                        look,
-                        "mcp-remove-no",
-                        "Cancel",
-                        Variant::Secondary,
-                        removal.busy,
-                        Main::keep_mcp_server,
-                    )
-                    .autofocus(),
-                )
-                .child(button(
-                    look,
-                    "mcp-remove-yes",
-                    "Remove",
-                    Variant::DestructiveOutline,
-                    removal.busy,
-                    Main::remove_mcp_server,
-                )),
-        );
-    Some(over_window(
-        look,
-        "Remove MCP server",
-        420.0_f32.min(window.0 - 32.0),
-        Main::keep_mcp_server,
-        content,
-    ))
+    let title = format!("Remove {}?", removal.name);
+    let remove = takes_away("mcp-remove-yes", "Remove", Main::remove_mcp_server);
+    let question = asks(
+        "mcp-remove-question",
+        &title,
+        ("mcp-remove-no", Main::keep_mcp_server),
+    )
+    .words(said)
+    .body(folder)
+    .held(removal.busy)
+    .act(remove.busy(removal.busy));
+    Some(question.build(look.paint()))
 }
 
 fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {

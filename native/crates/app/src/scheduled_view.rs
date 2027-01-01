@@ -8,6 +8,7 @@ use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link::Link;
 use talia_native_parts::values;
 
 use crate::app::scheduled::Listed;
@@ -485,15 +486,12 @@ fn badge(look: &Look, run: Run, label: &str) -> El {
 /// To the one thread the runs of a task go to.
 fn thread_link(look: &Look, on: &On, thread: String, title: String) -> El {
     let elsewhere = on.elsewhere.clone();
-    row()
+    Link::new(title.as_str())
+        .name(format!("Open thread {title}"))
+        .font(TINY_MEDIUM)
+        .build(look.paint())
         .key(format!("task-thread-{}", on.key))
-        .role("button")
-        .focusable(true)
-        .label(format!("Open thread {title}"))
         .max_w(220.0)
-        .radius(5.0)
-        .hover_fill(look.hover)
-        .child(text(title).font(TINY_MEDIUM).color(look.text).truncate())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_settings();

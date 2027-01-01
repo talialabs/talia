@@ -196,7 +196,7 @@ fn consent(look: &Look, main: &Main, model: &Model, layers: &mut Vec<El>) {
 }
 
 /// The toolbar, the models it lets through, and what else is done with them.
-fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> El {
+fn browser(look: &Look, app: &App, main: &Main, listed: &Models, layers: &mut Vec<El>) -> El {
     let engine = &listed.engine;
     let languages = main.model_languages(&listed.models);
     let tier = engine.tier();
@@ -205,7 +205,7 @@ fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> E
         languages,
         tier,
     };
-    let toolbar = voice_models_view::toolbar(look, main, listed, &view.languages, layers);
+    let toolbar = voice_models_view::toolbar(look, app, main, listed, &view.languages, layers);
     let browser = main.model_browser();
     let query = Query {
         search: &browser.search().text,
@@ -232,7 +232,7 @@ fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> E
 }
 
 /// None until the server has said, and where it was not asked.
-pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
+pub fn section(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
     let body = match main.speech_models()? {
         Err(why) => note(why.clone()).role("alert"),
@@ -247,7 +247,7 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                 if let Some(model) = found {
                     consent(look, main, model, layers);
                 }
-                browser(look, main, listed, layers)
+                browser(look, app, main, listed, layers)
             }
         },
     };

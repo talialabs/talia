@@ -1,10 +1,13 @@
 //! Three threads side by side in a small window: nothing at a field or on a card is drawn over
 //! something else or outside what holds it.
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, PointerPress, Runtime};
+use serde_json::json;
 use talia_native::app::App;
-use talia_native::{host_with, scenes};
+use talia_native::app::threads::menu::Submenu;
+use talia_native::{host_with, pull_review_scenes, scenes};
 use talia_native_client::Store;
+use talia_native_client::browser_settings::profiles;
 use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 use talia_native_client::tabs::Direction;
 
@@ -899,6 +902,13 @@ fn the_dialogs_of_text_generators_stay_in_the_smallest_window() {
             "generator-connect",
         ],
     );
+    // No name of a service is broken: each card is as high as one line makes it.
+    let runtime = smallest("generators-add");
+    for service in ["openai", "openrouter", "anthropic", "custom"] {
+        let key = format!("generator-service-{service}");
+        let high = place_of(&runtime, "generators-add", &key)[3];
+        assert!((high - 44.0).abs() < 0.5, "{key}: {high}");
+    }
     all_inside(
         "generators-key-source",
         "generator-dialog",
@@ -1137,6 +1147,90 @@ fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
     }
 }
 
+/// In a panel of 283 points the buttons at the end of the device toolbar are in it, too.
+#[test]
+fn the_device_toolbar_ends_in_a_narrow_panel() {
+    let scene = "browser-devices";
+    for size in [(900.0, 860.0), SMALLEST, LARGE_TEXT] {
+        let runtime = sized(scene, size);
+        let bar = place_of(&runtime, scene, scene);
+        for key in ["browser-width", "browser-height", "browser-devices:close"] {
+            let one = place_of(&runtime, scene, key);
+            assert!(holds(bar, one), "{size:?}: {key} {one:?} leaves {bar:?}");
+        }
+        nothing_over(scene, &runtime, scene);
+    }
+}
+
+/// The fields of a narrow device toolbar hold the sizes of large screens.
+#[test]
+fn four_digits_are_read_in_a_narrow_device_toolbar() {
+    for size in [(900.0, 860.0), SMALLEST, LARGE_TEXT] {
+        let mut runtime = sized("browser-devices", size);
+        for (key, digits) in [("browser-width", "2560"), ("browser-height", "3840")] {
+            runtime.click(key);
+            runtime.key(KeyEvent {
+                key: Key::Text("a".to_owned()),
+                mods: Mods {
+                    cmd: true,
+                    ..Mods::default()
+                },
+            });
+            // Without Return, which would send the size and close the fields.
+            crate::enter_text(&mut runtime, digits);
+            let inside = format!("/{key}");
+            let all = runtime.elements();
+            let field = { all.iter() }.find(|one| {
+                let held = one.path.contains(&inside);
+                held && one.text.as_deref() == Some(digits) && one.text_size.is_some()
+            });
+            let field = field.expect("what was typed");
+            let wide = field.text_size.map_or(0.0, |[wide, _]| wide);
+            let [left, _, right, _] = field.inset;
+            let room = field.rect[2] - left - right;
+            assert!(wide > 20.0 && wide <= room, "{size:?}: {wide} in {room}");
+        }
+    }
+}
+
+/// The path of a review thread has the width of the card, and the button goes under it.
+#[test]
+fn the_path_of_a_review_thread_is_read_with_the_largest_text() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("pull-talk", size);
+        let all = runtime.elements();
+        let path = { all.iter() }.find(|one| one.text.as_deref() == Some("src/lamp.rs:18"));
+        let path = path.expect("where the thread is");
+        assert!(!path.text_cut, "{size:?}: {:?}", path.rect);
+        // A longer one is cut, and has the whole line for what is left: the picture shows its end.
+        let runtime = sized("pull-talk-path", size);
+        let all = runtime.elements();
+        let long = format!("{}:18", pull_review_scenes::LONG_PATH);
+        let path = { all.iter() }.find(|one| one.text.as_deref() == Some(long.as_str()));
+        let path = path.expect("where the thread is");
+        assert!(path.text_cut && path.rect[2] > 200.0, "{:?}", path.rect);
+    }
+}
+
+/// The sign of the default profile stands beside its name.
+#[test]
+fn the_default_profile_of_the_browser_is_marked_at_its_name() {
+    for size in [SMALLEST, (1360.0, 860.0)] {
+        let scene = "settings-browser-changed";
+        let runtime = sized(scene, size);
+        let all = runtime.elements();
+        let row = { all.iter() }.find(|one| one.key.as_deref() == Some("browser-profile:default"));
+        let row = row.expect("the profile");
+        let name = within(&all, &row.path)
+            .into_iter()
+            .find(|one| one.role == "text");
+        let [x, _, width, _] = name.expect("its name").rect;
+        let badge = place_of(&runtime, scene, "browser-profile-default:default");
+        let between = badge[0] - (x + width);
+        assert!((0.0..=12.0).contains(&between), "{size:?}: {between}");
+    }
+}
+
 /// While Shift is held a row has its buttons, and its title too.
 #[test]
 fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
@@ -1352,7 +1446,7 @@ fn an_address_beside_a_long_profile_is_read_too() {
 }
 
 /// The address of the scene is read to its end, its port too, and whether it has a line of its own.
-fn reads_its_port(runtime: &Runtime<App>, width: f32) -> bool {
+fn reads_its_port(runtime: &Runtime<App>, width: f32, named: bool) -> bool {
     const ADDRESS: &str = "http://localhost:65535/";
     let scene = "browser-profile";
     let room = place_of(runtime, scene, "browser-field");
@@ -1370,43 +1464,55 @@ fn reads_its_port(runtime: &Runtime<App>, width: f32) -> bool {
         "{width}: {wide} in {:?}, in {room:?}",
         field.rect
     );
-    let profile = place_of(runtime, scene, "browser-profile");
-    assert!(
-        !over(room, profile) && profile[2] >= 48.0,
-        "{width}: {profile:?}"
-    );
+    assert_eq!(runtime.find("browser-profile").is_some(), named);
+    if named {
+        let profile = place_of(runtime, scene, "browser-profile");
+        assert!(
+            !over(room, profile) && profile[2] >= 48.0,
+            "{width}: {profile:?}"
+        );
+    }
     room[1] >= place_of(runtime, scene, "browser-moves")[1] + 24.0
 }
 
 /// People run several servers on ports next to each other: "localhost:65" would be another one.
 #[test]
-fn the_port_beside_a_long_profile_is_whole_at_every_width() {
+fn the_port_of_an_address_is_whole_at_every_width() {
     let mut runtime = sized("browser-profile", (1360.0, 860.0));
     // The button of a recording is there too.
     let folder = tempfile::tempdir().expect("a folder");
     runtime.state.downloads = Some(folder.path().to_owned());
-    let at = |runtime: &mut Runtime<App>, width: f32| {
+    let at = |runtime: &mut Runtime<App>, width: f32, named: bool| {
         runtime.set_viewport((width, 860.0), 1.0);
         runtime.update(|_, _| ());
         settle(runtime);
         let panel = place_of(runtime, "browser-profile", "browser-row")[2];
-        (panel, reads_its_port(runtime, width))
+        (panel, reads_its_port(runtime, width, named))
     };
-    let alone = (0..=17_u8).map(|step| 360.0 + f32::from(step) * 20.0);
-    let beside = (0..=18_u8).map(|step| 900.0 + f32::from(step) * 50.0);
-    let seen: Vec<_> = { alone.chain(beside) }
-        .map(|width| at(&mut runtime, width))
-        .collect();
-    assert!(runtime.find("browser-record").is_some());
-    // Narrow panels and wide ones were among them, with two lines and with one.
-    assert!(seen.iter().any(|(panel, _)| *panel < 300.0), "{seen:?}");
-    for (panel, two) in &seen {
-        assert_eq!(*two, *panel < 524.0, "{panel}: {seen:?}");
+    // With the long name of its profile, and as the one of new tabs, which needs no name.
+    for (named, least) in [(true, 524.0), (false, 406.0)] {
+        let default = if named { "default" } else { "p-1" };
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference(profiles::DEFAULT, default.into());
+        });
+        let alone = (0..=17_u8).map(|step| 360.0 + f32::from(step) * 20.0);
+        let beside = (0..=18_u8).map(|step| 900.0 + f32::from(step) * 50.0);
+        let seen: Vec<_> = { alone.chain(beside) }
+            .map(|width| at(&mut runtime, width, named))
+            .collect();
+        assert!(runtime.find("browser-record").is_some());
+        // Narrow panels and wide ones were among them, with two lines and with one.
+        assert!(seen.iter().any(|(panel, _)| *panel < 300.0), "{seen:?}");
+        for (panel, two) in &seen {
+            assert_eq!(*two, *panel < least, "{panel}: {seen:?}");
+        }
+        assert!(seen.iter().any(|(_, two)| !two), "{seen:?}");
     }
-    assert!(seen.iter().any(|(_, two)| !two), "{seen:?}");
+    // The button that says the time of a recording is wider.
     runtime.click("browser-record");
-    for width in [1400.0, 1500.0, 1600.0, 1800.0] {
-        at(&mut runtime, width);
+    for width in [400.0, 440.0, 480.0, 500.0, 1300.0, 1360.0, 1400.0, 1600.0] {
+        at(&mut runtime, width, false);
     }
 }
 
@@ -1494,5 +1600,234 @@ fn the_files_of_a_diff_keep_the_keyboard_at_every_width() {
         if width < 500.0 {
             assert!(files[3] <= body[3] / 2.0 + 0.5, "{files:?} of {body:?}");
         }
+    }
+}
+
+/// The times of "Snooze" beside or below the menu of a row that was pressed here: the words with
+/// their widths, the box of the submenu and the row it belongs to.
+type Times = (Vec<(String, f32)>, [f32; 4], [f32; 4]);
+
+fn times(runtime: &Runtime<App>) -> Times {
+    let all = runtime.elements();
+    let of = |end: &str| {
+        let mut found = { all.iter() }.filter(|one| !one.exiting && one.path.ends_with(end));
+        found.next().unwrap_or_else(|| panic!("no {end}"))
+    };
+    let list = of("-Snooze-sub-menu");
+    let words = { within(&all, &list.path).into_iter() }
+        .filter(|one| one.role == "text")
+        .filter_map(|one| Some((one.text.clone()?, one.rect[2])))
+        .collect();
+    (words, list.rect, of("-Snooze").rect)
+}
+
+fn snoozing(width: f32, x: f32, size: u8) -> Runtime<App> {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = crate::scene_with(folder, "snooze", (width, 860.0), || scenes::NOW);
+    runtime.state.set_look("fontSizeInterface", json!(size));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_row_menu("t5", PointerPress { x, y: 290.0 }, scenes::NOW);
+    main.show_submenu(Submenu::Snooze, true);
+    settle(&mut runtime);
+    runtime
+}
+
+/// A submenu without room beside its row opens below it, at its full width.
+#[test]
+fn a_submenu_keeps_its_words_in_a_narrow_window() {
+    for size in [16, 20] {
+        let (whole, beside, row) = times(&snoozing(1400.0, 120.0, size));
+        assert!(whole.len() > 6, "{whole:?}");
+        assert!(beside[0] >= row[0] + row[2] - 0.5, "{beside:?} {row:?}");
+        for x in [20.0, 120.0, 390.0] {
+            let runtime = snoozing(400.0, x, size);
+            let (words, list, row) = times(&runtime);
+            let at = format!("{size} px at {x}: {list:?}, row {row:?}");
+            assert_eq!(words.len(), whole.len(), "{at}");
+            for ((word, wide), (_, full)) in words.iter().zip(&whole) {
+                assert!(wide + 0.5 >= *full, "{at}: {word:?} {wide} of {full}");
+            }
+            let window = 400.0 / runtime.zoom();
+            assert!(list[0] >= 7.5 && list[0] + list[2] <= window - 7.5, "{at}");
+            // Its own row stays in sight.
+            assert!(!over(list, row), "{at}");
+        }
+    }
+}
+
+/// The keys do the same as where it opens beside its row.
+#[test]
+fn a_submenu_below_its_row_has_the_same_keys() {
+    let mut runtime = snoozing(400.0, 120.0, 16);
+    let open = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        all.iter()
+            .any(|one| !one.exiting && one.path.ends_with("-Snooze-sub-menu"))
+    };
+    let focused = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let found = all.iter().find(|one| one.focused);
+        found.map(|one| one.path.clone()).unwrap_or_default()
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_submenu(Submenu::Snooze, false);
+    });
+    settle(&mut runtime);
+    // The first press only shows where the keyboard is.
+    for _ in 0..12 {
+        if !focused(&runtime).ends_with("-Snooze") {
+            runtime.key(KeyEvent::from(Key::Down));
+            settle(&mut runtime);
+        }
+    }
+    let at = focused(&runtime);
+    assert!(at.ends_with("-Snooze"), "the keyboard is at {at:?}");
+    for back in [Key::Left, Key::Escape] {
+        runtime.key(KeyEvent::from(Key::Right));
+        settle(&mut runtime);
+        assert!(open(&runtime));
+        assert!(focused(&runtime).contains("Snooze-sub"), "{back:?}");
+        runtime.key(KeyEvent::from(back.clone()));
+        settle(&mut runtime);
+        assert!(!open(&runtime), "{back:?}");
+        assert!(focused(&runtime).ends_with("Snooze"), "{back:?}");
+    }
+}
+
+/// What a line of the filters opens does not lie over that line.
+#[test]
+fn a_list_of_the_filters_leaves_its_line_in_sight() {
+    for (scene, line, list) in [
+        ("pulls-filter-labels", "/pulls-labels", "/pull-submenu"),
+        ("issues-filter-labels", "/filter-labels", "/issue-submenu"),
+    ] {
+        let runtime = crate::scene_in(scene, (400.0, 860.0), || scenes::NOW);
+        let all = runtime.elements();
+        let of = |end: &str| {
+            let found = all.iter().find(|one| one.path.ends_with(end));
+            found.unwrap_or_else(|| panic!("no {end}")).rect
+        };
+        let (line, list) = (of(line), of(list));
+        assert!(!over(list, line), "{scene}: {list:?} over {line:?}");
+        assert!(list[0] >= 0.0 && list[0] + list[2] <= 400.0, "{list:?}");
+    }
+}
+
+/// A list that is longer than the window scrolls inside it, and the keys reach its last line.
+#[test]
+fn a_long_list_of_the_filters_ends_inside_a_low_window() {
+    // Of pull requests ten labels are kept at most, of issues twenty.
+    for (scene, list, last) in [
+        (
+            "pulls-filter-labels",
+            "/pull-submenu",
+            "/pull-label:sign 09",
+        ),
+        ("issues-filter-labels", "/issue-submenu", "/label:sign 19"),
+    ] {
+        let mut runtime = crate::scene_in(scene, (400.0, 600.0), || scenes::NOW);
+        let main = runtime.state.main_mut().expect("the main screen");
+        // The list has what is picked too.
+        for at in 0..20 {
+            let label = format!("sign {at:02}");
+            match scene {
+                "pulls-filter-labels" => main.toggle_pull_label(&label),
+                _ => main.toggle_issue_label(&label),
+            }
+        }
+        settle(&mut runtime);
+        let of = |runtime: &Runtime<App>, end: &str| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.path.ends_with(end));
+            found.unwrap_or_else(|| panic!("no {end}")).rect
+        };
+        let shown = of(&runtime, list);
+        assert!(shown[1] >= 0.0 && shown[1] + shown[3] <= 600.0, "{shown:?}");
+        let below = of(&runtime, last);
+        assert!(!holds(shown, below), "{scene}: the list is not too long");
+        let focused = |runtime: &Runtime<App>| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.focused);
+            found.map(|one| one.path.clone()).unwrap_or_default()
+        };
+        // From the search field on.
+        let mut passed = Vec::new();
+        for _ in 0..30 {
+            passed.push(focused(&runtime));
+            if !focused(&runtime).ends_with(last) {
+                runtime.key(KeyEvent::from(Key::Down));
+                settle(&mut runtime);
+            }
+        }
+        let at = focused(&runtime);
+        assert!(
+            at.ends_with(last),
+            "{scene}: the keyboard was at {passed:#?}"
+        );
+        let line = of(&runtime, last);
+        assert!(holds(of(&runtime, list), line), "{scene}: {line:?}");
+    }
+}
+
+/// The list lies over the lines below its own: a second press on that line puts it away.
+#[test]
+fn a_second_press_on_a_line_of_the_filters_puts_its_list_away() {
+    for (scene, line, list) in [
+        ("pulls-filter-labels", "pulls-labels", "pull-submenu"),
+        ("issues-filter-labels", "filter-labels", "issue-submenu"),
+    ] {
+        let mut runtime = crate::scene_in(scene, (400.0, 860.0), || scenes::NOW);
+        for open in [false, true, false] {
+            runtime.click(line);
+            settle(&mut runtime);
+            assert_eq!(runtime.find(list).is_some(), open, "{scene}");
+        }
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused).expect("the keyboard");
+        assert!(focused.path.ends_with(line), "{scene}: {}", focused.path);
+    }
+}
+
+/// The keyboard gets from the search field of every such list to its lines, and a letter typed
+/// before narrows them.
+#[test]
+fn the_down_arrow_goes_from_the_search_of_a_list_to_its_first_line() {
+    for (scene, field, typed, first) in [
+        (
+            "pulls-filter-labels",
+            "pull-pick-search",
+            "",
+            "pull-label:bug",
+        ),
+        (
+            "pulls-filter-labels",
+            "pull-pick-search",
+            "lam",
+            "pull-label:lamp",
+        ),
+        ("issues-filter-labels", "issue-pick-search", "", "label:bug"),
+        (
+            "issues-filter-labels",
+            "issue-pick-search",
+            "lam",
+            "label:lamp",
+        ),
+        ("issue-labels", "issue-pick-search", "", "label:bug"),
+    ] {
+        let mut runtime = crate::scene_in(scene, (1200.0, 860.0), || scenes::NOW);
+        runtime.click(field);
+        settle(&mut runtime);
+        for letter in typed.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(Key::Down));
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused);
+        let at = focused.map(|one| one.path.as_str()).unwrap_or_default();
+        assert!(at.ends_with(&format!("/{first}")), "{scene}: {at}");
     }
 }

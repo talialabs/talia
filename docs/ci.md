@@ -15,6 +15,8 @@ Why `Tests` is not required by GitHub: a test that is red on `main` would then s
 `scripts/ci-plan` decides what a pull request needs: the crates it changes and those that depend on them; for the app all tests but the longest
 (marked `complete` in `scripts/ci-slow-tests`), and of those the ones named after a changed file. A file of the server's crates that the app's
 sources name by its path counts for the app too.
+All of `names::` runs too when a file of scenes, a part in `native/crates/parts` or Rune's kit changes: it looks at every scene, whether each
+control has a name and Tab stays in a dialog. That is one machine more.
 The app's tests are cut by time, once, where they are built (`scripts/ci-cut`). Nobody has to keep the times: a long test that is not in
 `scripts/ci-slow-tests` only makes its machine end later, and `scripts/ci-times` measures all of them anew from the logs when the parts have
 become uneven. `Tests` counts that every test ran in one of the parts.

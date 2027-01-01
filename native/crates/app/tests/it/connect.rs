@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rune::{Env, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::connect::Who;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, closing};
@@ -573,6 +573,19 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
         all.any(|one| one.text.as_deref() == Some("1 of 5 tunnels in use"))
     });
     let delete = format!("/v1/client/environment-links/{MACHINE}");
+    // The second press of a double click does not take it out, and Return says no.
+    runtime.click(&ask);
+    runtime.frame(FRAME);
+    runtime.click("connect-deregister-confirm");
+    some_frames(&mut runtime);
+    let has = crate::held_keys::has_the_keyboard;
+    assert!(has(&runtime, "connect-deregister-cancel"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    some_frames(&mut runtime);
+    assert!(runtime.find("connect-deregister-question").is_none());
+    assert!(has(&runtime, &ask), "the keyboard goes back");
+    assert_eq!(stage.there.count(&delete), 0);
+
     runtime.click(&ask);
     crate::double_press::wait(&mut runtime, 0.6);
     runtime.click("connect-deregister-cancel");
@@ -666,6 +679,48 @@ fn keeps_pages(stage: &Stage) {
     stage.store().keep_own_tab(own, true).expect("written");
     std::fs::create_dir_all(pages(stage)).expect("a folder");
     std::fs::write(pages(stage).join("cookies"), "made up").expect("written");
+}
+
+/// A question that was not answered is not there by itself when the machine is back in the list, or
+/// the person signs in again.
+#[test]
+fn a_question_about_a_machine_goes_with_it_and_with_the_sign_in() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the machine", |_| saved(&stage).len() == 2);
+    let main = runtime.state.main_mut().expect("the workshop's");
+    main.open_settings(Page::Connect);
+    let ask = format!("connect-deregister:{MACHINE}");
+    let listed = |runtime: &mut Runtime<App>| {
+        until(runtime, "the machine in the list", |runtime| {
+            runtime.find(&ask).is_some()
+        });
+    };
+    let asks = |runtime: &Runtime<App>| runtime.find("connect-deregister-question").is_some();
+    listed(&mut runtime);
+    runtime.click(&ask);
+    some_frames(&mut runtime);
+    assert!(asks(&runtime));
+    taken_out_elsewhere(&stage, &mut runtime);
+    until(&mut runtime, "the end of it", |runtime| {
+        runtime.find(&ask).is_none()
+    });
+    stage.there.unlinked.store(false, Ordering::SeqCst);
+    asks_again(&mut runtime);
+    listed(&mut runtime);
+    some_frames(&mut runtime);
+    assert!(!asks(&runtime), "nobody asked for it");
+
+    runtime.click(&ask);
+    some_frames(&mut runtime);
+    assert!(asks(&runtime));
+    signed_out_elsewhere(&stage, &mut runtime);
+    self::ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    listed(&mut runtime);
+    some_frames(&mut runtime);
+    assert!(!asks(&runtime), "nobody asked for it");
 }
 
 /// All of it or nothing.
@@ -936,9 +991,13 @@ fn signing_out_asks_when_something_would_be_lost() {
         runtime.find(ask).is_some()
     });
     runtime.click(ask);
+    runtime.frame(FRAME);
+    runtime.click(confirm);
+    some_frames(&mut runtime);
+    assert!(runtime.find(confirm).is_some(), "a double click agreed");
     crate::double_press::wait(&mut runtime, 0.6);
     runtime.click("connect-sign-out-cancel");
-    runtime.frame(FRAME);
+    some_frames(&mut runtime);
     assert!(runtime.find(confirm).is_none());
     assert!(runtime.state.connect_who().is_some());
 
@@ -1011,6 +1070,14 @@ fn an_unsaved_definition_is_asked_about_at_the_sign_out_and_outlives_an_end_by_i
     assert!(runtime.find("connect-sign-out-confirm").is_some());
     let said = format!("{:?}", runtime.elements());
     assert!(said.contains("ship.ts"), "{said}");
+    // It is read aloud with the question too, which ends in "lost:" otherwise.
+    let nodes = runtime.accessibility_tree().nodes;
+    let mut nodes = nodes.iter().map(|(_, node)| node);
+    let question = nodes.find(|node| node.label() == Some("Sign out of Talia Connect?"));
+    let aloud = question.and_then(|node| node.description().map(str::to_owned));
+    let aloud = aloud.unwrap_or_default();
+    assert!(aloud.contains("and lost: "), "{aloud}");
+    assert!(aloud.contains("ship.ts"), "{aloud}");
     runtime.click("connect-sign-out-cancel");
     some_frames(&mut runtime);
     assert!(runtime.state.connect_who().is_some());

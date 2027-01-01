@@ -1,4 +1,4 @@
-//! The server says "T3 Code" on the wire, as upstream does; talia's own app
+//! The server says "T3 Code", or only "T3", on the wire, as upstream does; talia's own app
 //! shows the sentences about the running program with talia
 //! (`native/crates/client/src/own_words.rs`). A sentence that is changed or new
 //! in the source has to be in its table too, or here with the reason why not.
@@ -26,6 +26,7 @@ const NAME: &str = "a name: of a client, an author, a session or an app on GitHu
 const TOOL: &str = "an answer to an agent: `talia-agent-names` renames it";
 const PAGE: &str = "a page in the browser, not in the app";
 const OTHER: &str = "speaks of T3 Code, the other program";
+const THEIR_TEAM: &str = "goes to the people who make T3 Code";
 const LOG: &str = "stands only in the log";
 
 /// A file, how the text in it begins, and why the app does not change it.
@@ -127,6 +128,55 @@ const STAY: &[(&str, &str, &str)] = &[
     ("talia-vcs/src/neighbours.rs", "Could not check", OTHER),
     ("talia-vcs/src/neighbours.rs", "The worktree is in", OTHER),
     ("talia-workflows/src/service.rs", "T3 Code client", NAME),
+    (
+        "talia-cmd-delegation/src/tools/modes.rs",
+        "Option {} sets",
+        TOOL,
+    ),
+    (
+        "talia-feedback/src/card.rs",
+        "Feedback for the T3 team",
+        THEIR_TEAM,
+    ),
+    (
+        "talia-host/src/keep_awake.rs",
+        "$t = Add-Type",
+        "a command for Windows, which nobody reads",
+    ),
+    ("talia-mcp/src/tools/access.rs", "Pass projectId", TOOL),
+    ("talia-mcp/src/tools/access.rs", "Pass threadId", TOOL),
+    ("talia-mcp/src/tools/forge.rs", "This tool requires", TOOL),
+    ("talia-mcp/src/tools/handoff.rs", "Only an agent", TOOL),
+    ("talia-mcp/src/tools/html.rs", "T3's headless browser", TOOL),
+    ("talia-mcp/src/tools/issues.rs", "Pass threadId", TOOL),
+    ("talia-mcp/src/tools/issues.rs", "Pass projectId", TOOL),
+    ("talia-mcp/src/tools/issues.rs", "Pass either url", TOOL),
+    (
+        "talia-mcp/src/tools/schedules.rs",
+        "bindToCurrentThread",
+        TOOL,
+    ),
+    (
+        "talia-mcp/src/tools/threads/configure.rs",
+        "Option {id} sets",
+        TOOL,
+    ),
+    (
+        "talia-mcp/src/tools/threads/item.rs",
+        "Asked the user to approve",
+        TOOL,
+    ),
+    (
+        "talia-mcp/src/tools/threads/list.rs",
+        "Pass projectId",
+        TOOL,
+    ),
+    (
+        "talia-projects/src/managed.rs",
+        "could not check the T3 home",
+        LOG,
+    ),
+    ("talia-web/src/environment.rs", "T3 environment", NAME),
 ];
 
 /// The texts between quotes in the code of a file, as the program has them.
@@ -178,6 +228,15 @@ const STAKES: &str = " Until then T3 Code's own features stay broken for this re
 /// Sentences that stand in data.
 const DATA: &str = include_str!("../../../talia-providers/data/disabled.json");
 
+/// Whether a text has the name as a word, with "Code" or without.
+fn names_it(text: &str) -> bool {
+    text.match_indices("T3").any(|(at, name)| {
+        let (before, after) = (&text[..at], &text[at + name.len()..]);
+        !before.ends_with(char::is_alphanumeric)
+            && (after.starts_with(' ') || after.starts_with("'s"))
+    })
+}
+
 fn table() -> impl Iterator<Item = &'static str> {
     let lines = TABLE.lines();
     let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
@@ -199,7 +258,7 @@ fn a_sentence_that_names_the_running_program_is_known_to_the_app() {
     );
     for (name, text) in files.iter().chain([&data]) {
         let other = OF_THE_OTHER.iter().any(|of| name.starts_with(of));
-        if other || !text.contains("T3 Code") {
+        if other || !text.contains("T3") {
             continue;
         }
         for text in texts(&without_tests(text)) {
@@ -209,7 +268,7 @@ fn a_sentence_that_names_the_running_program_is_known_to_the_app() {
                 continue;
             }
             // Alone it is a name.
-            if !text.contains("T3 Code") || text == "T3 Code" {
+            if !names_it(&text) || text == "T3 Code" {
                 continue;
             }
             let stays =

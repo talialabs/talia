@@ -7,6 +7,7 @@ use rune::{Color, El, Icon, LineCap, Shape, Tx, col, el, hex, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::{self, Pace};
 use talia_native_client::usage::{Provider, pools};
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::usage_credit::Told;
@@ -596,19 +597,13 @@ fn window_row(
 /// Opens a provider's own page about its usage.
 pub(crate) fn manage(look: &Look, key: String, url: &str) -> El {
     let url = url.to_owned();
-    row()
+    Button::new("Manage usage")
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .trailing(&icons::EXTERNAL)
+        .icon_size(12.0)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .focusable(true)
-        .label("Manage usage")
-        .h(26.0)
-        .px(8.0)
-        .gap(6.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text("Manage usage").font(TINY_MEDIUM).color(look.muted))
-        .child(icon(&icons::EXTERNAL, 12.0).color(look.muted))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let page = url.starts_with("https://") || url.starts_with("http://");
             if !(page && tx.open_url(&url).is_ok())

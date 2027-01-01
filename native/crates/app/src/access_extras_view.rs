@@ -9,13 +9,15 @@ use talia_native_client::connect::{Command, Control};
 use talia_native_client::preferences::{AT_HOME, TALIA_CONNECT};
 use talia_native_client::settings::Machine;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
 use crate::about_view::link_button;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::connect_view::meter;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::keys;
+use crate::look::{Look, SMALL, TINY};
 use crate::preferences_view::around;
 use crate::rows::copy_button;
 use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
@@ -400,89 +402,49 @@ const TURN_ON: &str = "talia starts running a server on this computer again.";
 
 /// "This app": whether it runs a server on this computer. Drawn also when no server answers, as
 /// it is the way back.
-pub(crate) fn this_app(look: &Look, app: &App) -> Option<El> {
+pub(crate) fn this_app(look: &Look, app: &App, layer: &mut Vec<El>) -> Option<El> {
     if !app.local_environment_offered() {
         return None;
     }
     let on = app.local_environment_on();
-    let asking = app.local_env.asking;
+    layer.extend(app.local_env.asking.then(|| local_question(look, on)));
     let control = switch(look, on)
         .key("local-environment")
         .label("Local environment")
-        .on_press(|app: &mut App| {
-            let ask = !app.local_env.asking;
-            app.ask_local_environment(ask);
-        })
+        .on_press(|app: &mut App| app.ask_local_environment(true))
         .press_on_return();
     let about = if on { ON } else { OFF };
     let row =
         setting(look, "Local environment", about, None, vec![control]).key("local-environment-row");
-    let question = asking.then(|| {
-        let (title, words, confirm) = if on {
-            ("Turn off local environment?", TURN_OFF, "Turn off")
-        } else {
-            ("Turn on local environment?", TURN_ON, "Turn on")
-        };
-        let button = |key: &str, words: &str, variant, press: fn(&mut App)| {
-            Button::new(words)
-                .variant(variant)
-                .size(Size::Xs)
-                .build(look.paint())
-                .on_press(press)
-                .key(key.to_owned())
-                .press_on_return()
-        };
-        let cancel = button(
-            "local-environment-cancel",
-            "Cancel",
-            Variant::Secondary,
-            |app| app.ask_local_environment(false),
-        );
-        let answer = if on {
-            button(
-                "local-environment-confirm",
-                confirm,
-                Variant::DestructiveOutline,
-                |app| app.set_local_environment(false),
-            )
-        } else {
-            button(
-                "local-environment-confirm",
-                confirm,
-                Variant::Default,
-                |app| app.set_local_environment(true),
-            )
-        };
-        col()
-            .key("local-environment-question")
-            .role("alertdialog")
-            .label(title)
-            .px(16.0)
-            .pb(14.0)
-            .gap(8.0)
-            .child(text(title).font(SMALL_MEDIUM).color(look.text))
-            .child(
-                text(words)
-                    .font(SMALL)
-                    .color(look.muted)
-                    .wrap()
-                    .label(words),
-            )
-            .child(row_of(vec![cancel, answer]))
-    });
-    let body = col()
-        .key("local-environment-body")
-        .child(row)
-        .children(question);
     Some(
         col()
             .key("this-app")
             .gap(10.0)
             .child(heading(look, "This app"))
-            .child(card(look, vec![body])),
+            .child(card(look, vec![row])),
     )
 }
 
-fn row_of(buttons: Vec<El>) -> El {
-    rune::row().gap(8.0).children(buttons)
+/// Asked before this computer's server is stopped, with the agents in it, or started again.
+fn local_question(look: &Look, on: bool) -> El {
+    let (title, words, confirm, variant) = if on {
+        let title = "Turn off local environment?";
+        (title, TURN_OFF, "Turn off", Variant::DestructiveOutline)
+    } else {
+        let title = "Turn on local environment?";
+        (title, TURN_ON, "Turn on", Variant::Default)
+    };
+    let answer = keys::act("local-environment-confirm", confirm, move |app, _| {
+        app.set_local_environment(!on);
+    });
+    Question::new(
+        "local-environment-over",
+        "local-environment-question",
+        title,
+        |app: &mut App| app.ask_local_environment(false),
+        ("local-environment-cancel", "Cancel"),
+    )
+    .words(words)
+    .act(answer.variant(variant))
+    .build(look.paint())
 }

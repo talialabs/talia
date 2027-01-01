@@ -149,15 +149,17 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         );
         Some(alert(look, &words))
     });
+    let (save_again, saving) = app.machines.save_again_words();
     let unsaved = app.machines.unsaved_words().map(|words| {
         col()
             .key("unkept")
             .gap(8.0)
             .child(alert(look, &words))
             .child(
-                Button::new("Save again")
+                Button::new(save_again)
                     .variant(Variant::Ghost)
                     .size(Size::Xs)
+                    .unavailable(saving)
                     .build(look.paint())
                     .on_press(|app: &mut App| app.save_again())
                     .key("save-again"),

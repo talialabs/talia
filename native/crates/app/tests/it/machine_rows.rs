@@ -297,6 +297,7 @@ fn a_desktop_app_of_another_machine_is_asked_about_and_that_one_hears_the_answer
     let mut runtime = scene_timed("machines-behind-desktop", || scenes::NOW + PASSED.get());
     // Time to read it.
     PASSED.set(600);
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "update-question-confirm");
     assert_eq!(asked(&runtime, "harbour"), 1);
     assert_eq!(asked(&runtime, "lighthouse"), 0);

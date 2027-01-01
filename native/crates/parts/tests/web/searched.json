@@ -1,0 +1,41 @@
+{
+"refurnish": "121103fdb09f1065995f0f7fc9e53e7369c20656",
+"boxes": {
+  "panel": {"corner":12,"edge":1,"gap":4,"most":368},
+  "field": {"top":10,"high":26,"left":33,"words":14,"sign":16,"signLeft":13,"signTop":16,"line":43,"lineLeft":13,"lineRight":13,"lineHigh":1,"list":48,"listLeft":5},
+  "plain": {"high":28,"corner":8,"words":13,"weight":400,"left":8},
+  "icon": {"high":28,"corner":8,"words":13,"weight":400,"left":32,"icon":16,"mark":8},
+  "marked": {"high":28,"corner":8,"words":13,"weight":400,"left":8},
+  "chosen": {"high":28,"corner":8,"words":13,"weight":400,"left":8},
+  "both": {"high":28,"corner":8,"words":13,"weight":400,"left":8},
+  "off": {"high":28,"corner":8,"words":13,"weight":400,"left":8},
+  "none": {"high":36,"words":14,"middle":-0.01,"all":81},
+  "status": {"high":32,"corner":0,"words":11,"weight":500,"left":12}
+},
+"light": {
+  "paint": {"background":[252,252,252,1],"popover":[255,255,255,1],"foreground":[24,24,27,1],"muted-foreground":[113,113,123,1],"ink-muted":[98,98,108,1],"placeholder":[113,113,123,1],"line":[26,26,26,0.08],"ring":[24,24,27,0.45]},
+  "panel": {"fill":[255,255,255,0.84],"edge":[20,20,29,0.1]},
+  "field": {"words":[24,24,27,1],"empty":[113,113,123,1],"sign":[113,113,124,0.55],"line":[26,26,26,0.08],"held":[24,24,27,0.45]},
+  "none": {"fill":[0,0,0,0],"words":[113,113,123,1],"seen":1},
+  "status": {"fill":[0,0,0,0],"words":[98,98,108,1],"seen":1},
+  "plain": {"fill":[0,0,0,0],"words":[24,24,27,1],"seen":1},
+  "icon": {"fill":[0,0,0,0],"words":[24,24,27,1],"seen":1},
+  "marked": {"fill":[17,17,34,0.06],"words":[24,24,27,1],"seen":1},
+  "chosen": {"fill":[17,17,34,0.06],"words":[24,24,27,1],"seen":1},
+  "both": {"fill":[20,20,29,0.1],"words":[24,24,27,1],"seen":1},
+  "off": {"fill":[0,0,0,0],"words":[24,24,27,1],"seen":0.64}
+},
+"dark": {
+  "paint": {"background":[0,0,0,1],"popover":[17,17,17,1],"foreground":[245,245,245,1],"muted-foreground":[161,161,161,1],"ink-muted":[161,161,161,1],"placeholder":[161,161,161,1],"line":[242,242,242,0.08],"ring":[244,244,244,0.45]},
+  "panel": {"fill":[17,17,17,0.84],"edge":[245,245,245,0.1]},
+  "field": {"words":[245,245,245,1],"empty":[161,161,161,1],"sign":[160,160,160,0.55],"line":[242,242,242,0.08],"held":[244,244,244,0.45]},
+  "none": {"fill":[0,0,0,0],"words":[161,161,161,1],"seen":1},
+  "status": {"fill":[0,0,0,0],"words":[161,161,161,1],"seen":1},
+  "plain": {"fill":[0,0,0,0],"words":[245,245,245,1],"seen":1},
+  "icon": {"fill":[0,0,0,0],"words":[245,245,245,1],"seen":1},
+  "marked": {"fill":[242,242,242,0.08],"words":[245,245,245,1],"seen":1},
+  "chosen": {"fill":[242,242,242,0.08],"words":[245,245,245,1],"seen":1},
+  "both": {"fill":[247,247,247,0.12],"words":[245,245,245,1],"seen":1},
+  "off": {"fill":[0,0,0,0],"words":[245,245,245,1],"seen":0.64}
+}
+}

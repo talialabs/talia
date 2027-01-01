@@ -1,6 +1,6 @@
 //! The language on Settings → Voice, and the lists that open there.
 
-use rune::{Align, El, ScrollSpec, Side, Tx, col, icon, row, text};
+use rune::{Align, El, Side, Tx};
 use talia_native_client::dictation::{
     AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
@@ -10,10 +10,8 @@ use talia_native_parts::select;
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
-use crate::floats::Floats as _;
-use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
-use crate::look::{Look, SMALL};
+use crate::look::Look;
 use crate::preferences_view::around;
 use crate::settings_page::setting;
 
@@ -86,7 +84,7 @@ pub(crate) fn select(
     button.opens_menu(open, "voice-pick", toggle, close)
 }
 
-fn close(app: &mut App) {
+pub(crate) fn close(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.pick_voice(None);
     }
@@ -108,12 +106,10 @@ pub(crate) fn choices(
         .label(name.to_owned())
         .w(240.0)
         .closes_to(close, Opener::window(anchor));
-    [beside(anchor), list]
-}
-
-/// What closes the open list under `anchor` on a press beside it.
-fn beside(anchor: &'static str) -> El {
-    crate::floats::scrim("voice-pick-scrim", anchor, close)
+    [
+        crate::floats::scrim("voice-pick-scrim", anchor, close),
+        list,
+    ]
 }
 
 /// A row of [`choices`] under `anchor`. `press` closes them.
@@ -128,57 +124,6 @@ pub(crate) fn choice(
     let row = Row::choice(words, on).build(look.paint());
     row.key(key)
         .on_press(and_back(Opener::window(anchor), press))
-}
-
-/// An entry of a list with a search field, which keeps the keyboard.
-pub(crate) fn entry(
-    look: &Look,
-    key: String,
-    words: &str,
-    on: bool,
-    press: impl Fn(&mut App) + 'static,
-) -> El {
-    row()
-        .key(key)
-        .role("menuitemradio")
-        .focusable(true)
-        .label(words.to_owned())
-        .checked(on)
-        .h(30.0)
-        .px(10.0)
-        .gap(8.0)
-        .radius(6.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.text)
-                .grow(1.0)
-                .nowrap(),
-        )
-        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-        .on_press(press)
-}
-
-/// The open list, under its button, and what closes it on a press beside it.
-pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
-    let list = col()
-        .key("voice-pick")
-        .surface("menu")
-        .label(label.to_owned())
-        .anchored(anchor, Side::Bottom, Align::End, 4.0)
-        .w(240.0)
-        .max_h(280.0)
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .scroll(ScrollSpec::default())
-        .closes(close)
-        .children(entries);
-    [beside(anchor), list]
 }
 
 pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {

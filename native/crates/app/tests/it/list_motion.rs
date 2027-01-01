@@ -14,7 +14,7 @@ use crate::tidy::{full_list, list_rect};
 use crate::{FRAME, rests, scene, settle};
 
 /// From one card to the next.
-const PITCH: f32 = 83.0;
+pub(crate) const PITCH: f32 = 83.0;
 
 /// A server tells of a change, as the window hears it.
 pub(crate) fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
@@ -241,9 +241,9 @@ fn every_kind_of_row_starts_from_where_it_stood() {
             let open = main.thread_id().map(str::to_owned);
             let mut rows = main.view.shell.threads.iter();
             let one = rows.find(|row| {
-                // A pinned card is so tall that the short rows below it would fade, as in the web app.
-                let id = Some(&row.id) != open.as_ref() && !row.pinned;
-                id && row.section == Section::Active && stood.iter().any(|one| one.0 == row.id)
+                Some(&row.id) != open.as_ref()
+                    && row.section == Section::Active
+                    && stood.iter().any(|one| one.0 == row.id)
             });
             one.expect("a thread of the list").id.clone()
         };
@@ -592,9 +592,10 @@ fn a_row_whose_title_is_typed_in_keeps_the_keyboard() {
     assert_eq!(typed(&mut runtime, "b"), format!("{before}b"));
 }
 
-/// The thread on the screen is settled elsewhere, while the list is read at its top.
+/// A thread is settled elsewhere in the moment in which it is opened, while the list is read at its
+/// top. One that is open already is not followed.
 #[test]
-fn the_open_thread_is_found_where_it_goes() {
+fn a_thread_that_is_opened_is_found_where_it_goes() {
     let mut runtime = scene("several");
     full_list(&mut runtime, &[]);
     told(&mut runtime, |shell| put(shell, "t9", Section::Settled));
@@ -609,21 +610,27 @@ fn the_open_thread_is_found_where_it_goes() {
     settle(&mut runtime);
     runtime.pointer_move(list[0] + list[2] + 200.0, list[1] + 200.0);
     settle(&mut runtime);
-    let open = {
+    let open = |runtime: &mut Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");
         main.thread_id().expect("a thread").to_owned()
     };
-    let seen = |runtime: &Runtime<App>| {
+    let was = open(&mut runtime);
+    let seen = |runtime: &Runtime<App>, open: &str| {
         let [_, y, _, h] = list_rect(runtime);
         let mut all = lines(runtime).into_iter();
-        all.any(|(name, top)| {
-            name.split('~').next() == Some(&*open) && top >= y - 0.5 && top < y + h
-        })
+        all.any(|(name, top)| name.split('~').next() == Some(open) && top >= y - 0.5 && top < y + h)
     };
-    assert!(!seen(&runtime), "{open} is further down");
-    told(&mut runtime, |shell| put(shell, &open, Section::Settled));
+    assert!(!seen(&runtime, &was), "{was} is further down");
+    told(&mut runtime, |shell| put(shell, &was, Section::Settled));
     settle(&mut runtime);
-    assert!(seen(&runtime), "{:?}", lines(&runtime));
+    assert!(!seen(&runtime, &was), "{:?}", lines(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread("t12");
+    });
+    told(&mut runtime, |shell| put(shell, "t12", Section::Settled));
+    settle(&mut runtime);
+    assert!(seen(&runtime, "t12"), "{:?}", lines(&runtime));
 }
 
 #[test]

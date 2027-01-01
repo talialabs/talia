@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::doing;
 use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
@@ -459,8 +460,12 @@ impl Main {
     pub fn side_running(&self, thread: &str) -> bool {
         let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         listed || { self.side_chat(thread) }.is_some_and(|chat| {
+            // Before the server has the turn there is nothing to stop. It may be at one that somebody
+            // else began.
+            let runs = { chat.view.as_ref() }.is_some_and(|view| doing::running(view).is_some());
+            let begins = !runs && self.begins_since(thread).is_some();
             let mut rows = chat.rows.iter().rev();
-            rows.any(|row| matches!(row, Row::Working { .. }))
+            !begins && rows.any(|row| matches!(row, Row::Working { .. }))
         })
     }
 
@@ -783,9 +788,23 @@ impl Main {
             let asking = HashSet::new();
             let mut rows = rows_folded(view, &self.open, asks, &asking, Calls::All, folds);
             meta_last(&mut rows, view);
+            self.count_from_key(view, &mut rows);
             rows
         });
         rows.extend(self.sent_rows(thread));
+        // There is no pill here: the line under the message says that it works, from the key on.
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let says = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
+        if let Some(since) = self.begins_since(thread).filter(|_| connected && !says) {
+            rows.push(Row::Working {
+                preview: None,
+                since: Some(since),
+                paused: None,
+                compacting: false,
+                warnings: Vec::new(),
+                history: None,
+            });
+        }
         let state = &mut self.forks.side;
         if let Some(chat) = state.chats.get_mut(thread) {
             chat.rows = rows;

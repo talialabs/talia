@@ -9,6 +9,9 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::time::Millis;
 use talia_native_client::updates as update;
 use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::choice_card::{
+    ChoiceCard, one_of, picture_card, picture_inside, picture_name_top, pictures,
+};
 use talia_native_parts::group::{self, Group};
 use talia_native_parts::{select, values};
 
@@ -23,7 +26,7 @@ use crate::archive_view;
 use crate::browser_settings_view;
 use crate::device_settings_view;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::pane_view::own_machine;
 use crate::preferences_view;
 use crate::project_setup_view;
@@ -380,8 +383,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Projects => project_setup_view::page(look, app, main, layer),
         Page::SourceControl => trackers_view::page(look, main, layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, layer),
-        Page::Environments => crate::environments_page::page(look, app, main, column),
-        Page::Connect => crate::connect_view::page(look, app, main),
+        Page::Environments => crate::environments_page::page(look, app, main, column, layer),
+        Page::Connect => crate::connect_view::page(look, app, main, layer),
         Page::Phone => crate::phone_view::page(look, app, main, column),
         Page::Access => access_view::page(look, app, main, layer),
         Page::Secrets => secrets_page_view::page(look, main),
@@ -448,7 +451,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(
                 // Its page, and the results of a search, have the switch that opens it.
                 (shown == Page::SnapShots || searching)
-                    .then(|| crate::snapshot_settings_view::dialog(look, app, window))
+                    .then(|| crate::snapshot_settings_view::dialog(look, app))
                     .flatten(),
             )
             .chain(
@@ -893,51 +896,35 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
 fn appearance(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let black = app.black_chrome();
-    let width = (column - 2.0 * 16.0) / 3.0;
+    let width = picture_card(3, column);
+    let inside = picture_inside(width);
     let choice = |one: Appearance, name: &'static str| {
-        let on = current == one;
-        let inner = width - 16.0;
         let frame = match one {
             Appearance::Light if black => Frame::BlackChrome,
             Appearance::Light => Frame::Light,
             Appearance::Dark => Frame::Dark,
             Appearance::System => Frame::System,
         };
-        let preview = theme_previews::wireframe(frame, inner);
-        col()
-            .key(format!("theme-{}", name.to_lowercase()))
-            .role("radio")
-            .focusable(true)
-            .label(name)
-            .checked(on)
-            .w(width)
-            .padding(7.0)
-            .gap(8.0)
-            .items_center()
-            .radius(values::CARD)
-            .border(1.0, if on { look.muted } else { look.line })
-            .fill(look.raised)
-            .child(preview)
-            .child(text(name).font(SMALL_MEDIUM).color(look.text))
+        ChoiceCard::new(name, current == one)
+            .above(theme_previews::wireframe(frame, inside))
             .on_press(move |app: &mut App| app.set_appearance(one))
+            .build(look.paint())
+            .key(format!("theme-{}", name.to_lowercase()))
     };
-    let modes = row()
-        .role("radiogroup")
-        .label("Appearance mode")
-        .gap(16.0)
-        .child(choice(Appearance::System, "System"))
-        .child(
-            // The choice of its chrome lies on the card "Light", as in the web app.
-            col()
-                .key("theme-light-slot")
-                .w(width)
-                .child(choice(Appearance::Light, "Light"))
-                .child(
-                    light_options(look, main, layer)
-                        .absolute(width - 30.0, (width - 16.0) * 120.0 / 188.0 + 14.0),
-                ),
-        )
-        .child(choice(Appearance::Dark, "Dark"));
+    let cards = [
+        choice(Appearance::System, "System"),
+        choice(Appearance::Light, "Light"),
+        choice(Appearance::Dark, "Dark"),
+    ];
+    // An arrow only goes: a choice draws the whole app anew.
+    let cards = one_of("Appearance mode", pictures(3, column, cards)).no_focus_follows();
+    // The choice of its chrome lies on the card "Light", as in the web app, and is no part of it: it is
+    // at the end of the line with the name.
+    let button = values::BUTTON_ICON_XS.high;
+    let right = 2.0 * width + values::CHOICE_PICTURES_APART - values::CHOICE_PICTURE_PAD;
+    let top = picture_name_top(theme_previews::high(inside));
+    let options = light_options(look, main, layer).absolute(right - button, top - 2.0);
+    let modes = col().child(cards).child(options);
     let modes = Group::new("Appearance mode", modes).build(look.paint());
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
     col()

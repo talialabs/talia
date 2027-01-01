@@ -72,7 +72,15 @@ fn boxless(app: &mut App, dark: bool) {
     }
 }
 
+/// What is asked before the data of a profile goes.
+fn clearing(app: &mut App, dark: bool) {
+    page(app, dark);
+    app.ask_about_profile("default", false);
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("settings-browser-clear", |app| clearing(app, false)),
+    ("settings-browser-clear-dark", |app| clearing(app, true)),
     ("settings-browser", plain),
     ("settings-browser-changed", custom),
     ("settings-browser-changed-dark", custom_dark),

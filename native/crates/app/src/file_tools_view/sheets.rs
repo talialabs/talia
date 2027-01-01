@@ -252,7 +252,12 @@ fn head(
                 .font(TINY)
                 .color(if is_in { look.text } else { look.muted }),
         );
-    if is_in { one.fill(look.hover) } else { one }
+    let one = if is_in { one.fill(look.hover) } else { one };
+    // The corner has no words of its own.
+    match (row_at, column_at) {
+        (None, None) => one.help("Select all cells"),
+        _ => one,
+    }
 }
 
 /// The rows or columns of a part that have a head. A file may make them as small as it likes: of

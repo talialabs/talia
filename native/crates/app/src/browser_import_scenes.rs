@@ -70,6 +70,14 @@ fn wizard(app: &mut App, dark: bool, source: Source, step: Step) {
     app.browser_import.wizard = Some(wizard);
 }
 
+/// The profile that was chosen went away meanwhile.
+fn problem(app: &mut App, dark: bool) {
+    wizard(app, dark, helium(), Step::Configure);
+    if let Some(wizard) = &mut app.browser_import.wizard {
+        wizard.into = Target::Existing("gone".to_owned());
+    }
+}
+
 fn done(imported: usize, skipped_hosts: &[&str]) -> Step {
     Step::Done {
         what: Imported {
@@ -107,6 +115,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("browser-import-dark", |app| {
         wizard(app, true, helium(), Step::Configure);
     }),
+    ("browser-import-problem", |app| problem(app, false)),
+    ("browser-import-problem-dark", |app| problem(app, true)),
     ("browser-import-quit", |app| {
         wizard(app, false, helium(), Step::Quit);
     }),

@@ -10,9 +10,8 @@ use talia_native_parts::dialog::Question;
 use crate::app::connect::is_of_account;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::opened::opened;
-use crate::{icons, keys, sidebar};
+use crate::look::{Look, TINY};
+use crate::{icons, keys};
 
 /// Over the foot of the sidebar while a server that is not on the window cannot be reached: which,
 /// and the way to the page where something can be done about it. One on the window has its banner, and
@@ -90,43 +89,29 @@ pub(crate) fn address_of(app: &App, machine: &Machine) -> String {
 }
 
 /// Asked before a server is switched off with something on its screen that is kept nowhere else.
-pub(crate) fn confirm_off(app: &App, look: &Look, machine: &Machine) -> Option<El> {
-    let asked = { app.machines.switching_off.as_ref() }
-        .filter(|asked| asked.environment_id == machine.environment_id)?;
-    let (title, loses) = (
-        format!("Switch off {}?", machine.label),
-        format!("Not saved or sent, and lost: {}", asked.loses),
-    );
-    let question = col()
-        .key("switch-off-question")
-        .role("alertdialog")
-        .label("Switch off environment")
-        .on_escape(|app: &mut App, tx: &mut Tx| app.answer_switch_off(false, tx))
-        .mt(2.0)
-        .padding(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
-        .child(text(loses).font(TINY).color(look.failed).wrap())
-        .child(
-            row()
-                .gap(6.0)
-                .child(opened(
-                    sidebar::button(look, "switch-off-cancel", "Cancel", |app, tx| {
-                        app.answer_switch_off(false, tx);
-                    }),
-                    "switch-off-cancel",
-                ))
-                .child(sidebar::button(
-                    look,
-                    "switch-off-confirm",
-                    "Switch off",
-                    keys::meant(|app, tx| app.answer_switch_off(true, tx)),
-                )),
-        );
-    let stops = vec!["switch-off-cancel", "switch-off-confirm"];
-    Some(keys::holds_tab(question, "switch-off-question", stops))
+pub(crate) fn switching_off(app: &App, look: &Look) -> Option<El> {
+    let asked = app.machines.switching_off.as_ref()?;
+    let mut known = app.machines.known.iter();
+    let machine = known.find(|one| one.environment_id == asked.environment_id)?;
+    let title = format!("Switch off {}?", machine.label);
+    let loses = format!("Not saved or sent, and lost: {}", asked.loses);
+    let keep = |app: &mut App, tx: &mut Tx| app.answer_switch_off(false, tx);
+    let off = keys::act("switch-off-confirm", "Switch off", |app, tx| {
+        app.answer_switch_off(true, tx);
+    });
+    let no = ("switch-off-cancel", "Cancel");
+    Some(
+        Question::new("switch-off-over", "switch-off-question", title, keep, no)
+            .aloud(loses.clone())
+            .body([lost_words(look, loses)])
+            .act(off.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
+}
+
+/// What a question says is lost.
+fn lost_words(look: &Look, words: String) -> El {
+    text(words).font(TINY).color(look.failed).wrap_anywhere()
 }
 
 /// The question that is open before a server and its token are forgotten.
@@ -139,7 +124,7 @@ pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
 /// In the web app's words.
 fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
     let id = machine.environment_id.clone();
-    let lost = |words: String| text(words).font(TINY).color(look.failed).wrap();
+    let lost = |words: String| lost_words(look, words);
     let unsaved = app.unsaved_files_of(&id);
     let unsaved = (!unsaved.is_empty())
         .then(|| lost(format!("Not saved yet, and lost: {}", unsaved.join(", "))));

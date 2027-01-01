@@ -38,6 +38,7 @@ fn what_cannot_be_installed_says_why_and_leads_to_its_page() {
     runtime.click("release-update");
     settle(&mut runtime);
     assert!(says(&runtime, "Install update 0.2.0 and restart talia?"));
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("update-restart");
     let start = std::time::Instant::now();
     while runtime.state.updater.preparing() {
@@ -333,6 +334,7 @@ pub(crate) mod restart {
             settle(&mut runtime);
         }
         assert_eq!(runtime.take_shell_request(), None);
+        crate::threads::wait_out_a_double_click(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);
         assert_eq!(runtime.take_shell_request(), Some(Shell::Quit));
@@ -519,6 +521,7 @@ pub(crate) mod restart {
         assert!(matches!(starts("0.1.0", false), Claimed::Runs(_)));
         ask(&mut runtime);
         settle(&mut runtime);
+        crate::threads::wait_out_a_double_click(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);
         // From before the app is gone: nobody holds the place of the app that runs here.
@@ -569,6 +572,7 @@ pub(crate) mod restart {
         program(&copy.app, "0.1.0", &decides);
         ask(&mut runtime);
         settle(&mut runtime);
+        crate::threads::wait_out_a_double_click(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);
         runtime.update(talia_native::app::quit);
@@ -638,6 +642,7 @@ pub(crate) mod restart {
         let restart = |runtime: &mut Runtime<App>| {
             runtime.update(|app, _| app.press_update());
             settle(runtime);
+            crate::threads::wait_out_a_double_click(runtime);
             runtime.click("update-restart");
             prepared(runtime);
             assert!(says(runtime, "Quit without saving?"));
@@ -664,6 +669,7 @@ pub(crate) mod restart {
         drop(folder);
         ask(&mut runtime);
         settle(&mut runtime);
+        crate::threads::wait_out_a_double_click(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);
         settle(&mut runtime);

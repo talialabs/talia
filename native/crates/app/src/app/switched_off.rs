@@ -67,7 +67,7 @@ impl App {
     }
 
     /// Switches a machine off, at once unless something on its screen would be lost: then that is
-    /// asked, in its row.
+    /// asked.
     pub fn ask_to_switch_off(&mut self, environment_id: &str, tx: &mut Tx) {
         let Some(loses) = self.lost_with_screen(environment_id) else {
             return self.switch_off(environment_id, tx);
@@ -98,11 +98,13 @@ impl App {
         }
     }
 
-    /// The question goes with the page it is on. True when one was taken away.
+    /// The question goes with the page it is on, and with its machine. True when one was taken away.
     pub(super) fn drop_unseen_switch(&mut self) -> bool {
-        let unseen = self.machines.switching_off.is_some() && { self.main() }
-            .and_then(Main::settings_page)
-            != Some(Page::Environments);
+        let here = self.main().and_then(Main::settings_page) == Some(Page::Environments);
+        let unseen = { self.machines.switching_off.as_ref() }.is_some_and(|asked| {
+            let mut known = self.machines.known.iter();
+            !here || !known.any(|one| one.environment_id == asked.environment_id)
+        });
         if unseen {
             self.machines.switching_off = None;
         }
@@ -156,6 +158,9 @@ impl App {
                 if let Err(error) = done {
                     app.say(format!("Could not switch it on: {error}"));
                     return;
+                }
+                if app.place_of_ssh(&id) == Some(0) {
+                    app.ssh_is_pressed_for(&id);
                 }
                 let here = matches!(&app.screen, Screen::Pairing(pairing)
                     if !matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }));

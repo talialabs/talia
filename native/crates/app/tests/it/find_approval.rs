@@ -469,6 +469,7 @@ fn the_ssh_question_s_field_cancel_and_submit_take_a_pointer() {
         assert_eq!(typed(&runtime).as_deref(), Some("tide"));
         // The button that answers does nothing in its first moment.
         LATER.with(|later| later.set(later.get() + 10_000));
+        crate::threads::wait_out_a_double_click(&mut runtime);
         let (x, y) = middle(part(&runtime, "ssh-question", button));
         press(&mut runtime, x, y);
         assert_eq!(typed(&runtime), None, "{button}");

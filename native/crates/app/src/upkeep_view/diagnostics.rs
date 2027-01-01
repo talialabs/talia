@@ -12,6 +12,7 @@ use talia_native_client::upkeep::telemetry::{
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::link::Link;
 use talia_native_parts::values;
 
 use super::note;
@@ -21,6 +22,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{card, heading};
+use crate::sign_in_view::asks;
 
 /// A column of a table: its head and its width; the one without a width takes the rest.
 type Column = (&'static str, Option<f32>);
@@ -243,12 +245,11 @@ fn long(look: &Look, main: &Main, key: String, value: &str, more: &'static str) 
                 .wrap(),
         )
         .child(
-            el().key(format!("more-{key}"))
-                .role("button")
-                .focusable(true)
+            Link::new(toggle)
+                .font(TINY)
+                .build(look.paint())
+                .key(format!("more-{key}"))
                 .expanded(whole)
-                .label(toggle)
-                .child(text(toggle).font(TINY).color(look.text))
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.show_text_whole(&at);
@@ -1960,38 +1961,18 @@ fn question(look: &Look, main: &Main) -> El {
     } else {
         "The process is asked to stop, as by Ctrl+C. It may take a moment or refuse."
     };
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.send_no_signal();
-            }
-        })
-        .key("signal-cancel")
-        .press_on_return()
-        .autofocus();
-    let go = Button::new(format!("Send {}", asking.signal))
-        .variant(Variant::DestructiveOutline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_signal(tx.clock(), tx.double_click_interval());
-            }
-        })
-        .key("signal-confirm")
-        .press_on_return();
-    super::asked(
-        look,
+    let go = super::agrees(
+        "signal-confirm",
+        &format!("Send {}", asking.signal),
+        Main::signal_question_read,
+        Main::confirm_signal,
+    );
+    let question = asks(
         "signal-question",
-        title,
-        vec![
-            words(look, about),
-            row().gap(8.0).justify_end().child(cancel).child(go),
-        ],
-        Main::signal_question_shown,
-        Main::send_no_signal,
+        &title,
+        ("signal-cancel", Main::send_no_signal),
     )
+    .words(about)
+    .act(go.variant(Variant::DestructiveOutline));
+    super::reads(question, look, Main::signal_question_shown)
 }

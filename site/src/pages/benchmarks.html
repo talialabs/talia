@@ -1,10 +1,10 @@
 title: talia benchmarks: every number, and how it is measured
-description: talia and T3 Code on the same machines, with the same threads and the same keys: all rounds of the last run, where talia is slower, and how each number is taken.
+description: talia and T3 Code on the same machines, with the same threads and the same keys: all rounds of the last run, where talia is not better, and how each number is taken.
 name: Benchmarks
 <section class="hero">
 <h1>Every number, and how it is taken</h1>
 <div>
-<p class="lead">We make talia, and we made this test too. So here is all of it: each round of the last run, the rows that talia loses, and what the numbers cannot tell you.</p>
+<p class="lead">We make talia, and we made this test too. So here is all of it: each round of the last run, the rows that talia does not win, and what the numbers cannot tell you.</p>
 <p class="note">talia {{bench.talia}} and <a href="https://t3.codes">T3 Code</a> {{bench.t3}}, both as released, {{bench.day}}. <a href="{{bench.run}}">The run on GitHub</a>. The test runs every night, and this page shows the last whole run that was checked.</p>
 </div>
 </section>
@@ -13,13 +13,13 @@ name: Benchmarks
 {{bench.results}}
 </section>
 <section class="part">
-<h2>Where T3 Code is better</h2>
+<h2>Where talia is not better</h2>
 <div>
 <table class="slower">
-<caption>Every row that it clearly wins, the largest difference first</caption>
-<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Times</th></tr></thead>
+<caption>Every row that T3 Code clearly wins, the largest difference first, and then every row without a clear winner. {{bench.standing}}</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Clearly better</th></tr></thead>
 <tbody>
-{{bench.slower}}
+{{bench.others}}
 </tbody>
 </table>
 </div>
@@ -108,6 +108,7 @@ name: Benchmarks
 <li><strong>Command palette.</strong> A fifth of the change was allowed to be missing, and talia’s palette was still half transparent then. Now it counts when nothing changes any more.</li>
 <li><strong>Pictures.</strong> The two pictures in sight had very different sizes, and that decided who was quicker, not the apps. Now they are about the same size.</li>
 <li><strong>Scrolling.</strong> The wheel on the Mac turned about 17 times a second, unevenly, where we meant 60. And on every machine a picture counted as a frame when anything in the window had changed, even if the page stood still. So the scrolling rows did not say which app is smoother, and we took all of them off this page, those that talia won too. The first run with the new wheel and the new count is <a href="https://github.com/talialabs/talia/actions/runs/52750729478">52750729478</a>. What earlier runs say about scrolling can’t be compared with it. The same goes for finding words in a long thread on a Mac, because the test scrolls up before it searches, and now gets further.</li>
+<li><strong>A sent message on a Mac.</strong> On one of the three machines our test read “hello there” as “nello there”, and left out all four rounds of T3 Code, though the message was there. So the run of 1 January 2027 has 228 ms for T3 Code and no clear winner. With those rounds it is 186 ms, against 53 ms for talia. Later runs count them.</li>
 </ul>
 </div>
 </section>

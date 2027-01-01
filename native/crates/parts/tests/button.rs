@@ -630,6 +630,28 @@ fn its_help_is_read_aloud_unless_it_is_its_name() {
     assert_eq!(described(&runtime), [Some("Send it now".to_owned()), None]);
 }
 
+/// A sign alone says its name to the pointer, and what its place knows better instead of it. Words
+/// explain themselves.
+#[test]
+fn a_sign_alone_says_its_name_to_the_pointer() {
+    let mut runtime = window("dark");
+    let shown = |runtime: &Runtime<Page>| {
+        ["Send it", "Send it now"].map(|name| {
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.role == "button" && one.label.as_deref() == Some(name));
+            found.unwrap_or_else(|| panic!("no {name}")).help
+        })
+    };
+    assert_eq!(shown(&runtime), [None, Some("Send it now".to_owned())]);
+    change(&mut runtime, |page| page.help = Some("It cannot be undone"));
+    let more = || Some("It cannot be undone".to_owned());
+    assert_eq!(shown(&runtime), [more(), more()]);
+    change(&mut runtime, |page| page.help = None);
+    change(&mut runtime, |page| page.help_later = Some("It is off"));
+    let off = || Some("It is off".to_owned());
+    assert_eq!(shown(&runtime), [off(), off()]);
+}
+
 /// The place that asks for the button often knows only afterwards why it is off, or its keys.
 #[test]
 fn a_help_that_is_set_on_the_built_button_is_read_aloud_too() {
@@ -816,6 +838,29 @@ fn an_icon_with_a_colour_of_its_own_keeps_it_under_the_pointer() {
         }
         leave(&mut runtime);
     }
+}
+
+/// A warning behind the words. With an icon before them the colour is that one's.
+#[test]
+fn an_icon_behind_the_words_has_the_colour_where_it_is_the_only_one() {
+    let mut runtime = window("light");
+    let red = runtime.state.inks.red;
+    change(&mut runtime, |page| {
+        (page.variant, page.icon_color) = (Variant::GhostMuted, Some(red));
+        (page.before, page.after) = (false, true);
+    });
+    for _ in 0..2 {
+        let icon = inside(&runtime, "words").0.expect("its icon");
+        assert_eq!(icon.text_color, Some(red));
+        let (x, y) = middle(&runtime, "words");
+        runtime.pointer_move(x, y);
+        rest(&mut runtime);
+    }
+    leave(&mut runtime);
+    change(&mut runtime, |page| page.before = true);
+    // The last of the two is the one behind.
+    let icon = inside(&runtime, "words").0.expect("its icon");
+    assert_eq!(icon.text_color, Some(runtime.state.inks.muted));
 }
 
 #[test]

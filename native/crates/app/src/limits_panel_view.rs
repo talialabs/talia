@@ -283,6 +283,7 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<Said> {
         .role("button")
         .focusable(true)
         .label("Dismiss usage limits")
+        .help("Dismiss usage limits")
         .size(22.0, 22.0)
         .radius(6.0)
         .center()
