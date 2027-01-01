@@ -564,9 +564,8 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 Button::new(words.as_str())
                     .variant(Variant::Secondary)
                     .size(Size::Xs)
-                    .disabled(
-                        updating || main.server_updating() || main.updates.installs.busy(instance),
-                    )
+                    .disabled(main.server_updating() || main.updates.installs.busy(instance))
+                    .busy(updating)
                     .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {

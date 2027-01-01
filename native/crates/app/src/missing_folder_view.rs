@@ -19,7 +19,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     let check = Button::new(words)
         .variant(Variant::Ghost)
         .size(Size::Micro)
-        .disabled(missing.checking)
+        .busy(missing.checking)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_with_mut(pane) {

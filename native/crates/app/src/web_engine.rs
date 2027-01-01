@@ -56,6 +56,9 @@ pub trait Web: Debug {
     fn turned(&self) -> bool {
         false
     }
+    /// Whether it is hidden: nothing is heard of it then, and what sounded goes on afterwards. It may be told
+    /// the same again.
+    fn quiet(&self, _is: bool) {}
     /// What an MCP app and its script said since.
     fn said(&self) -> Vec<mcp::Said> {
         Vec::new()
@@ -185,6 +188,7 @@ mod system {
         /// Made once the slot is in a window.
         view: RefCell<Option<WebView>>,
         looks: Cell<u8>,
+        is_quiet: Cell<bool>,
         address: RefCell<String>,
         links: Rc<RefCell<Vec<String>>>,
         /// When it is an MCP app.
@@ -213,6 +217,7 @@ mod system {
                 slot: NativeView::new(),
                 view: RefCell::new(None),
                 looks: Cell::new(0),
+                is_quiet: Cell::new(false),
                 address: RefCell::new(address.to_owned()),
                 links: Rc::default(),
                 app: None,
@@ -225,6 +230,7 @@ mod system {
                 slot: NativeView::new(),
                 view: RefCell::new(None),
                 looks: Cell::new(0),
+                is_quiet: Cell::new(false),
                 address: RefCell::new(app.address),
                 links: Rc::default(),
                 app: Some(App {
@@ -366,8 +372,19 @@ mod system {
             let view = self
                 .start()
                 .map_err(|error| Lost::Engine(error.to_string()))?;
+            if self.is_quiet.get() {
+                view.suspend_media(true);
+            }
             *self.view.borrow_mut() = Some(view);
             Ok(has_corners(&self.slot, &self.looks))
+        }
+
+        fn quiet(&self, is: bool) {
+            if self.is_quiet.replace(is) != is
+                && let Some(view) = &*self.view.borrow()
+            {
+                view.suspend_media(is);
+            }
         }
 
         fn said(&self) -> Vec<Said> {

@@ -69,7 +69,6 @@ pub(crate) fn done(runtime: &Runtime<App>) -> Vec<String> {
     let done = actions(runtime).iter().filter_map(|one| match one {
         Action::Decide { request, .. } => Some(format!("decided {request}")),
         Action::Send { .. } => Some("sent".to_owned()),
-        Action::Stop { .. } => Some("stopped".to_owned()),
         Action::Call { call, .. } if call.payload["type"] == background::stop("")["type"] => {
             Some("stopped".to_owned())
         }

@@ -9,10 +9,11 @@
 //! closes, and grows from 96% on the kit's spring, none of which can be set from outside. The app's
 //! open lists keep their own rules for the keyboard.
 
+use rune::memo::layout_with;
 use rune::{Align, El, ElementInfo, IntoPressHandler, Side, Transition, TxHandler, Vec2, col, el};
 
 use crate::Paint;
-use crate::values::{CARD, GAP, SMALLER, USUAL, even};
+use crate::values::{CARD, GAP, MENU_WIDE, SMALLER, USUAL, even};
 
 /// Farther than any window reaches.
 const FAR: f32 = 16_384.0;
@@ -202,6 +203,13 @@ pub(crate) fn still<A: 'static>(paint: Paint, at: At, role: &'static str) -> El 
         .on_press(|_: &mut A| {})
         // After it: what takes a press is a button by itself.
         .role(role)
+}
+
+/// At least as wide as the button it hangs on, as the list of a select, and never narrower than a menu.
+#[must_use]
+pub fn as_wide_as(panel: El, button: &str) -> El {
+    let wide = layout_with(button, |rect| rect[2].to_bits()).map(f32::from_bits);
+    panel.min_w(wide.unwrap_or_default().max(MENU_WIDE))
 }
 
 /// The point of the panel that touches its anchor, as parts of its size.

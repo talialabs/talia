@@ -304,6 +304,12 @@ fn chapter(look: &Look, main: &Main, key: &Key, open: &Open<'_>, title: String, 
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            // Where the reader is is only remembered.
+            tx.live_only();
+            // Hidden by the tree of a narrow pane.
+            if at.viewport[1] <= 0.0 {
+                return;
+            }
             let tall = (at.max[1] + at.viewport[1]).max(1.0);
             // The walk that gives handlers their pane does not reach this one.
             pane_view::act_in(app, pane, |app| {
@@ -311,8 +317,6 @@ fn chapter(look: &Look, main: &Main, key: &Key, open: &Open<'_>, title: String, 
                     main.book_moved(&of, at.offset[1] / tall);
                 }
             });
-            // Where the reader is is only remembered.
-            tx.live_only();
         })
         .on_unmount(move |app: &mut App, _: &mut Tx| {
             pane_view::act_in(app, pane, |app| {

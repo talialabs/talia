@@ -176,6 +176,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<
     let save = Button::new(yes)
         .variant(Variant::Default)
         .disabled(!form.ready())
+        .busy(busy)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_key))
         .key("voice-key-save");

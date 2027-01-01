@@ -6,7 +6,8 @@
  * Standard input is the socket of the display (WAYLAND_SOCKET=0). Standard output is a socket with
  * lines. "show <address>" and "reload <folder> <address>" come in: what is in the folder is loaded
  * anew, else the address. "link <address>", for the person's browser, and "cursor <name>" go out. The
- * argument is the script that runs before the page's own.
+ * argument is the script that runs before the page's own. After "quiet 1" nothing is heard of the page
+ * until "quiet 0".
  *
  * With "app" after it the page is an MCP app: "run <script>" and "ground <colour>" come in too, "said <words>" is what its
  * script gives to the message handler "ipc", "left" says that another document is in the page, and
@@ -59,6 +60,7 @@ gboolean is_web(const char *address) {
 
 static void told(char *line) {
   if (g_str_has_prefix(line, "show ")) webkit_web_view_load_uri(view, line + 5);
+  if (g_str_has_prefix(line, "quiet ")) webkit_web_view_set_is_muted(view, line[6] == '1');
   GdkRGBA ground;
   if (g_str_has_prefix(line, "ground ") && gdk_rgba_parse(&ground, line + 7))
     webkit_web_view_set_background_color(view, &ground);

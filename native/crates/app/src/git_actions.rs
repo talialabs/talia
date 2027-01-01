@@ -5,7 +5,7 @@
 pub mod pull;
 pub mod repositories;
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Align, El, Icon, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Dialog, TextArea};
 use talia_native_client::commits::{BUSY, Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
@@ -13,10 +13,13 @@ use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::menu::{self, Row};
+use talia_native_parts::{popover, select};
 
 use crate::app::commits::Success;
 use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
+use crate::diff_stat::signed;
+use crate::floats::scrim;
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -660,87 +663,40 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .unwrap_or_else(|| "(detached HEAD)".to_owned());
     let default = status.is_some_and(|status| status.is_default_ref);
 
-    let target = |key: &str, sign: &'static Icon, words: String, badge: bool| {
-        row()
-            .key(key.to_owned())
-            .h(32.0)
-            .px(10.0)
-            .gap(8.0)
-            .radius(8.0)
-            .items_center()
-            .focusable(true)
-            .press_on_return()
-            .hover_fill(look.hover)
-            .label(words.clone())
-            .child(icon(sign, 14.0).color(look.muted))
-            .child(text(words).font(SMALL).color(look.text).truncate())
-            .children(badge.then(|| {
-                Badge::new("default")
-                    .tone(Tone::Of(look.waiting))
-                    .build(look.paint())
-            }))
-    };
     let (sign, words, badge) = if dialog.new_branch {
         (&icons::BRANCH_PLUS, "New branch".to_owned(), false)
     } else {
         (&icons::BRANCH, branch.clone(), default)
     };
-    let choose = |new_branch: bool| {
-        move |app: &mut App| {
-            if let Some(dialog) = app.main_mut().and_then(|main| main.commits.dialog.as_mut()) {
-                dialog.new_branch = new_branch;
-                dialog.choosing = false;
-            }
-        }
-    };
-    let targets = col()
-        .gap(6.0)
-        .child(caption(look, "Branch"))
-        .child(
-            target("commit-branch", sign, words, badge)
-                .role("combobox")
-                // The keyboard starts here, as the web app's does: on the dialog's "×" a space
-                // typed before the message field is pressed would close it.
-                .autofocus()
-                .expanded(dialog.choosing)
-                .border(1.0, look.line)
-                .child(el().grow(1.0))
-                .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
-                .on_press(|app: &mut App| {
-                    if let Some(dialog) =
-                        app.main_mut().and_then(|main| main.commits.dialog.as_mut())
-                    {
-                        dialog.choosing = !dialog.choosing;
-                    }
-                }),
-        )
-        .children(dialog.choosing.then(|| {
-            col()
-                .role("listbox")
-                .child(
-                    target("commit-on-current", &icons::BRANCH, branch.clone(), default)
-                        .role("option")
-                        .checked(!dialog.new_branch)
-                        .on_press(choose(false)),
-                )
-                .child(
-                    target(
-                        "commit-on-new",
-                        &icons::BRANCH_PLUS,
-                        "New branch".to_owned(),
-                        false,
-                    )
-                    .role("option")
-                    .checked(dialog.new_branch)
-                    .child(
-                        text(format!("from {branch}"))
-                            .font(SMALL)
-                            .color(look.muted)
-                            .truncate(),
-                    )
-                    .on_press(choose(true)),
-                )
-        }));
+    let paint = look.paint();
+    let badge = badge.then(|| {
+        Badge::new("default")
+            .tone(Tone::Of(look.waiting))
+            .build(paint)
+    });
+    let open = dialog.choosing;
+    let target = select::holds(
+        select::outlined(paint, words.clone(), open, false),
+        Some(icon(sign, 14.0).color(look.muted)),
+        badge,
+    );
+    let targets = col().gap(6.0).child(caption(look, "Branch")).child(
+        target
+            .key(BRANCH)
+            .w_full()
+            .label(words)
+            // The keyboard starts here, as the web app's does: on the dialog's "×" a space
+            // typed before the message field is pressed would close it.
+            .autofocus()
+            .opens_menu(
+                open,
+                BRANCHES,
+                |app, _| choosing(app, |now| !now),
+                close_branches,
+            )
+            // After it: what takes a press is a button by itself.
+            .role("combobox"),
+    );
 
     let every = chosen == all;
     let files = col()
@@ -851,15 +807,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
                 main.close_commit_dialog();
             }
         })
-        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let chord = event.mods.cmd || event.mods.ctrl;
-            let sends = event.key == Key::Enter && chord && !tx.key_repeat();
-            let Some(main) = app.main_mut().filter(|_| sends) else {
-                return false;
-            };
-            main.submit_commit();
-            true
-        })
+        .on_key(commits_by_key)
         .child(
             col()
                 .gap(14.0)
@@ -875,6 +823,79 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         )
         .footer(footer)
         .build(&look.kit, layers);
+    if open {
+        layers.extend(branches(look, dialog.new_branch, &branch, default));
+    }
+}
+
+/// The select of the commit's branch, and its list.
+const BRANCH: &str = "commit-branch";
+const BRANCHES: &str = "commit-branches";
+
+fn choosing(app: &mut App, change: impl FnOnce(bool) -> bool) {
+    if let Some(dialog) = app.main_mut().and_then(|main| main.commits.dialog.as_mut()) {
+        dialog.choosing = change(dialog.choosing);
+    }
+}
+
+fn close_branches(app: &mut App) {
+    choosing(app, |_| false);
+}
+
+/// The two branches a commit can go to, under their button, and what closes them on a press beside them.
+fn branches(look: &Look, new: bool, branch: &str, default: bool) -> [El; 2] {
+    let paint = look.paint();
+    let choose = |new_branch: bool| {
+        and_back(Opener::window(BRANCH), move |app: &mut App| {
+            close_branches(app);
+            if let Some(dialog) = app.main_mut().and_then(|main| main.commits.dialog.as_mut()) {
+                dialog.new_branch = new_branch;
+            }
+        })
+    };
+    let current = Row::choice(branch, !new).icon(&icons::BRANCH);
+    let current = if default {
+        current.detail("default")
+    } else {
+        current
+    };
+    let other = Row::choice("New branch", new)
+        .icon(&icons::BRANCH_PLUS)
+        .detail(format!("from {branch}"))
+        .cut();
+    let rows = [
+        (current, "commit-on-current", false),
+        (other, "commit-on-new", true),
+    ];
+    let rows = rows.map(|(row, key, new)| {
+        let row = row.build(paint).key(key).on_press(choose(new));
+        // After it: what takes a press is a button by itself.
+        row.role("menuitemradio")
+    });
+    let at = popover::At {
+        anchor: BRANCH.into(),
+        side: Side::Bottom,
+        align: Align::Start,
+    };
+    let list = menu::menu::<App>(paint, at, 200.0, rows);
+    let list = popover::as_wide_as(list, BRANCH)
+        .key(BRANCHES)
+        .label("Branch")
+        // It lies over the dialog and not in it, and the key of the dialog's button commits here too.
+        .on_key(commits_by_key)
+        .closes_to(close_branches, Opener::window(BRANCH));
+    [scrim("commit-branches-scrim", BRANCH, close_branches), list]
+}
+
+/// Commits by Return with Cmd or Ctrl.
+fn commits_by_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let chord = event.mods.cmd || event.mods.ctrl;
+    let sends = event.key == Key::Enter && chord && !tx.key_repeat();
+    let Some(main) = app.main_mut().filter(|_| sends) else {
+        return false;
+    };
+    main.submit_commit();
+    true
 }
 
 /// The project or the listed repository the commit goes into.
@@ -925,12 +946,9 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             })
             .build(look.paint())
             .key("include");
-        let count = |sign: &str, lines: u64, color| {
-            (lines > 0).then(|| {
-                text(format!("{sign}{lines}"))
-                    .font(TINY.mono())
-                    .color(color)
-            })
+        let [more, less] = signed(file.insertions, file.deletions);
+        let count = |words: String, lines: u64, color| {
+            (lines > 0).then(|| text(words).font(TINY.mono()).color(color))
         };
         let named = row()
             .key("open")
@@ -974,8 +992,8 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             .items_center()
             .child(include)
             .child(named)
-            .children(count("+", file.insertions, look.muted))
-            .children(count("-", file.deletions, look.muted))
+            .children(count(more, file.insertions, look.muted))
+            .children(count(less, file.deletions, look.muted))
     });
     col()
         .key("commit-files")

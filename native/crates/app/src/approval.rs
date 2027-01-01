@@ -22,7 +22,7 @@ use talia_native_parts::values;
 use crate::app::{App, Aside, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
 use crate::rows::{self, Shown};
-use crate::{ask, icons, keys, pane_view, pill_view};
+use crate::{ask, diff_stat, icons, keys, pane_view, pill_view};
 
 const WHY: &str = "Why am I being asked this?";
 pub(crate) const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
@@ -436,18 +436,9 @@ fn file(look: &Look, file: &File) -> El {
         _ => (&icons::PENCIL, look.working),
     };
     let counts = (file.added.is_some() || file.removed.is_some()).then(|| {
-        row()
-            .gap(6.0)
-            .child(
-                text(format!("+{}", file.added.unwrap_or_default()))
-                    .font(TINY)
-                    .color(look.done),
-            )
-            .child(
-                text(format!("-{}", file.removed.unwrap_or_default()))
-                    .font(TINY)
-                    .color(look.failed),
-            )
+        let [added, removed] =
+            [file.added, file.removed].map(|lines| lines.unwrap_or_default().unsigned_abs());
+        diff_stat::lines(look, added, removed)
     });
     row()
         .role("listitem")

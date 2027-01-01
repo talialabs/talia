@@ -249,7 +249,9 @@ fn line(look: &Look, server: &str, screen: &Main, at: usize, agent: Agent) -> El
             words,
             format!("{words} {name}"),
         )
-        .disabled(going)
+        // As the shared button at work: it keeps the keyboard.
+        .aria_disabled(going)
+        .busy(going)
         .on_press(move |app: &mut App| {
             if let Some(screen) = app.server_mut(&server) {
                 screen.force_stop_agent(&thread);
