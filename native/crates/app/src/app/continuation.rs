@@ -106,6 +106,7 @@ impl Main {
         // On its way from here on, so that nobody goes back in the thread between two calls.
         self.message_sent_off(&thread);
         self.stay();
+        self.lines.leave(self.pane(), true);
         tx.scroll_to_bottom(self.scroll_key());
         self.resume_step(thread, steps, None);
     }

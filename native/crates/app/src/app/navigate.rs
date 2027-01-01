@@ -68,6 +68,10 @@ const SOUGHT: usize = 40;
 /// This near to the end, the reader is at it (`TIMELINE_FOLLOW_REARM_THRESHOLD_PX`).
 const NEAR_END: f32 = 40.0;
 
+pub(crate) fn near_end(at: &ScrollPos) -> bool {
+    at.max[1] - at.offset[1] <= NEAR_END
+}
+
 /// Where the conversation is to be scrolled to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scroll {
@@ -359,7 +363,7 @@ impl Main {
             return None;
         }
         let thread = self.thread_id()?.to_owned();
-        if at.max[1] - at.offset[1] <= NEAR_END {
+        if near_end(at) {
             self.readings.forget(&thread);
             return None;
         }
@@ -407,13 +411,15 @@ impl Main {
     /// All that this server shows is drawn anew: each conversation is where the reader left it, or at
     /// its end, where what came in meanwhile is.
     pub(super) fn show_places(&mut self, tx: &mut Tx) {
-        let front = self.scroll_key();
-        self.each_pane(|main| {
-            if !main.return_to_place() && main.scroll_key() == front {
-                tx.scroll_to_bottom_instant(front.clone());
-            }
-            crate::navigate_view::show(main, tx);
-        });
+        self.each_pane(|main| main.show_place(tx));
+    }
+
+    /// The same for the pane with the keyboard alone: those beside it are drawn already.
+    pub(super) fn show_place(&mut self, tx: &mut Tx) {
+        if !self.return_to_place() {
+            tx.scroll_to_bottom_instant(self.scroll_key());
+        }
+        crate::navigate_view::show(self, tx);
     }
 
     /// Goes to the row the reader left the thread at, once it is there, or to the line that holds
