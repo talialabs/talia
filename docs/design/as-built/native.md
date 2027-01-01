@@ -39,6 +39,11 @@ What `native/` does with a thread. The layout of the workspace is in
   (`rows::heads` with `El::no_scroll_anchor`, in the thread and in a linked one). Rune's
   `scroll_anchor_off_top` holds nothing at the very top, so the view stays there and asks for
   every page in turn; the lists do not use it.
+- What is read in a long answer keeps its place at another width of the conversation
+  (`app/src/line_stays.rs`). Not with `El::scroll_anchor`: it holds in every commit, and so against
+  a fold that opens and the work that closes. Nor from `on_layout` or `on_scroll_offset_state`:
+  what they ask for shows one frame late. A view that reads the layout is drawn again in the same
+  commit, and what is mounted there is heard before that frame is shown.
 - That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
   small pages are followed by up to three more (`client/src/earlier.rs`, the web's
   `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a
