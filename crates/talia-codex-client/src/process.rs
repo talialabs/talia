@@ -9,7 +9,7 @@ use std::ffi::{OsStr, OsString};
 use std::future::Future;
 use std::io;
 use std::os::unix::process::ExitStatusExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -276,6 +276,48 @@ async fn read_stderr(mut pipe: ChildStderr, tail: &Mutex<String>) {
     }
 }
 
+/// Whether the environment of the process in this folder of `/proc` has the line. While a process
+/// makes way for another program (`exec`) its environment is empty for a moment.
+fn carries(process: &Path, line: &[u8]) -> bool {
+    let (mut last, mut same) = (None, 0);
+    for _ in 0..1000 {
+        let Ok(environ) = std::fs::read(process.join("environ")) else {
+            return false;
+        };
+        if !environ.is_empty() {
+            return environ.split(|byte| *byte == 0).any(|held| held == line);
+        }
+        // One that has ended has no program any more.
+        if std::fs::read_link(process.join("exe")).is_err() {
+            return false;
+        }
+        // One that was started with none stays as it is. One that is being made is, for a
+        // moment, the same to look at.
+        let now = empty_at(process);
+        same = if now.is_some() && now == last {
+            same + 1
+        } else {
+            0
+        };
+        if same == 20 {
+            return false;
+        }
+        last = now;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    false
+}
+
+/// Where the environment of a process is, when there is nothing in it.
+fn empty_at(process: &Path) -> Option<String> {
+    let stat = std::fs::read(process.join("stat")).ok()?;
+    let stat = String::from_utf8_lossy(&stat);
+    // `env_start` and `env_end` are the 50th and 51st, the name in brackets the 2nd.
+    let mut fields = stat.rsplit(')').next()?.split(' ');
+    let (start, end) = (fields.nth(48)?, fields.next()?);
+    (start != "0" && start == end).then(|| start.to_owned())
+}
+
 /// Kills every process whose environment carries the marker.
 fn kill_marked(marker: &str) {
     let line = format!("{PROCESS_MARKER}={marker}");
@@ -294,10 +336,7 @@ fn kill_marked(marker: &str) {
         let Some(pid) = pid.filter(|pid| *pid != std::process::id()) else {
             continue;
         };
-        let Ok(environ) = std::fs::read(entry.path().join("environ")) else {
-            continue;
-        };
-        if environ.split(|byte| *byte == 0).any(|line| line == wanted)
+        if carries(&entry.path(), &wanted)
             && let Some(pid) = pid_of(pid)
         {
             let _ = kill_process(pid, Signal::KILL);
