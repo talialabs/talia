@@ -364,6 +364,11 @@ pub(crate) fn rail(look: &Look, one: &Entry, high: f32, last: bool) -> El {
         .child(line(!last))
 }
 
+/// The key of a stack with what is under it.
+pub(crate) fn whole_key(key: &str) -> String {
+    format!("pull-stacked:{key}")
+}
+
 /// The layers in a folded row, from the bottom up.
 fn chain(look: &Look, layers: &[&Entry]) -> El {
     let worst = pull_list_stack::worst(layers).filter(|worst| pull_list_stack::blocks(worst));
@@ -473,7 +478,7 @@ pub(crate) fn stack(
         .label(format!("Stack of {count} {term}s from #{}", bottom.number))
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_stack(&pressed)));
-    let whole = col().key(format!("pull-stacked:{key}")).child(summary);
+    let whole = col().key(whole_key(key)).child(summary);
     if !open {
         return Some(whole);
     }

@@ -3,7 +3,9 @@
 //! (`WorkItemListColumn.tsx` and `WorkItemGroupHeader` in `PullRequestListGroups.tsx`, of upstream's
 //! `6deba9acf3`, which is newer than the pin).
 
-use rune::{El, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
+use std::rc::Rc;
+
+use rune::{El, GrowthSpec, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::IconButton;
@@ -14,7 +16,7 @@ use crate::icons;
 use crate::issues_view::scrolls;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::pane_view;
+use crate::{broadcast_view, list_row_view, pane_view};
 
 /// The widest the column grows, and the room at its sides.
 pub(crate) const LIST: f32 = 1000.0;
@@ -175,7 +177,7 @@ pub(crate) fn heading(
         }
     });
     let line = row()
-        .h(28.0)
+        .h(HEADING)
         .px(12.0)
         .gap(8.0)
         .items_center()
@@ -192,8 +194,111 @@ pub(crate) fn heading(
     col()
         .role("heading")
         .label(said)
-        .pt(if first { 0.0 } else { 12.0 })
+        .pt(if first { 0.0 } else { OVER_HEADING })
         .child(line)
+}
+
+/// How high a heading is, and the room over one that is not the first.
+const HEADING: f32 = 28.0;
+const OVER_HEADING: f32 = 12.0;
+
+/// Draws a part of the long column, when it comes near.
+type Draw = Box<dyn Fn(&App, &Main, &Look) -> El>;
+
+/// A part of the long column under the bar: a heading, a row, or what is between two.
+pub(crate) struct Piece {
+    key: String,
+    /// What is thought of its height until it is laid out.
+    high: f32,
+    /// It is one of the rows that are counted for a screen reader.
+    row: bool,
+    draw: Draw,
+}
+
+impl Piece {
+    pub(crate) fn new(
+        key: String,
+        high: f32,
+        draw: impl Fn(&App, &Main, &Look) -> El + 'static,
+    ) -> Self {
+        Self {
+            key,
+            high,
+            row: false,
+            draw: Box::new(draw),
+        }
+    }
+
+    pub(crate) fn row(
+        key: String,
+        high: f32,
+        draw: impl Fn(&App, &Main, &Look) -> El + 'static,
+    ) -> Self {
+        Self {
+            row: true,
+            ..Self::new(key, high, draw)
+        }
+    }
+
+    pub(crate) fn heading(
+        key: String,
+        first: bool,
+        draw: impl Fn(&App, &Main, &Look) -> El + 'static,
+    ) -> Self {
+        let over = if first { 0.0 } else { OVER_HEADING };
+        Self::new(key, HEADING + over, draw)
+    }
+
+    /// What is before the row of this key.
+    pub(crate) fn between(key: &str, line: bool) -> Self {
+        let high = list_row_view::BETWEEN;
+        Self::new(format!("over:{key}"), high, move |_, _, look| {
+            list_row_view::between(look, line)
+        })
+    }
+}
+
+/// Where in `all` this one of them is.
+pub(crate) fn place_in<T>(all: &[T], one: &T) -> Option<usize> {
+    all.iter().position(|other| std::ptr::eq(other, one))
+}
+
+/// The long column. Only what is in sight or near is built, as in the sidebar: each redraw of a page
+/// would otherwise build every row of it.
+pub(crate) fn column(main: &Main, key: &'static str, dark: bool, all: Vec<Piece>) -> El {
+    let pane = main.pane();
+    let count = all.iter().filter(|one| one.row).count();
+    let mut before = 0;
+    let places: Vec<Option<usize>> = { all.iter() }
+        .map(|one| {
+            before += usize::from(one.row);
+            one.row.then_some(before)
+        })
+        .collect();
+    let drawn = Rc::new(all);
+    let (keys, heights) = (Rc::clone(&drawn), Rc::clone(&drawn));
+    let list = col().key(key).w_full();
+    let list = if count > 0 { list.role("list") } else { list };
+    list.growth(GrowthSpec::default())
+        .virtual_rows(
+            keys.len(),
+            list_row_view::step(list_row_view::LOW),
+            move |_: &App, at| {
+                let key = keys.get(at).map(|one| one.key.clone());
+                key.unwrap_or_default().into()
+            },
+            broadcast_view::rows(move |app: &App, at| {
+                pane_view::later(app, pane, |main| {
+                    let one = drawn.get(at);
+                    one.map_or_else(el, |one| (one.draw)(app, main, app.look(dark)))
+                })
+            }),
+        )
+        .virtual_row_estimates(move |_: &App, at| heights.get(at).map(|one| one.high))
+        .virtual_row_set_pos(move |at| {
+            let place = places.get(at).copied().flatten();
+            place.map(|place| (place, Some(count)))
+        })
 }
 
 /// The lists that a page's buttons open: their keys, and what closes them.

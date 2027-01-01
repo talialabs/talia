@@ -1,6 +1,8 @@
 //! The page of all pull requests (`PullRequestsPage`): search, sort, filters, saved views and the
 //! list under its headings.
 
+use std::rc::Rc;
+
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::issues::ago;
@@ -15,7 +17,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls};
 use crate::left::Left as _;
-use crate::list_page_view::{self, Again, Find, LIST, Lists, SIDE};
+use crate::list_page_view::{self, Again, Find, LIST, Lists, Piece, SIDE};
 use crate::list_row_view::{self, Lines, tall};
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened_in_pane;
@@ -73,7 +75,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
                 .max_w(LIST)
                 .px(20.0)
                 .pb(24.0)
-                .children(listed(look, main, app.now, window, wide)),
+                .children(listed(app, main, dark, window, wide)),
         )]);
     let beside = main.pulls.chosen().map(|one| Beside {
         key: "pulls-beside",
@@ -548,9 +550,86 @@ fn loading(look: &Look) -> El {
     crate::pull_list_rest_view::loading(look, "pull-loading", "Loading pull requests…", 7)
 }
 
-fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El> {
+/// The groups with what is between their rows, each part drawn when it comes near.
+fn pieces(main: &Main, groups: &Rc<Vec<Group>>, across: f32) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    for (at, group) in groups.iter().enumerate() {
+        let first = at == 0;
+        if !group.label.is_empty() {
+            let all = Rc::clone(groups);
+            pieces.push(Piece::heading(head_key(group), first, move |_, _, look| {
+                let group = all.get(at);
+                group.map_or_else(el, |group| head(look, group, first))
+            }));
+        }
+        // An unfolded stack has a line around it.
+        let mut framed = None;
+        for item in group.items() {
+            let open = match &item {
+                Item::Stack { key, .. } => main.pulls.stacks.is_open(key),
+                Item::Row(_) => false,
+            };
+            let key = match &item {
+                Item::Row(one) => row_key(one),
+                Item::Stack { key, .. } => pulls_stack_view::whole_key(key),
+            };
+            if let Some(before) = framed.replace(open) {
+                pieces.push(Piece::between(&key, !before && !open));
+            }
+            let high = tall(across);
+            let all = Rc::clone(groups);
+            match item {
+                Item::Row(one) => {
+                    let place = list_page_view::place_in(&group.entries, one);
+                    pieces.push(Piece::row(key, high, move |app, main, look| {
+                        let one = place.and_then(|place| all.get(at)?.entries.get(place));
+                        let Some(one) = one else { return el() };
+                        whole(look, main, one, app.now, None, across)
+                    }));
+                }
+                Item::Stack { key: of, layers } => {
+                    let places: Vec<usize> = { layers.iter() }
+                        .filter_map(|one| list_page_view::place_in(&group.entries, one))
+                        .collect();
+                    #[expect(clippy::cast_precision_loss, reason = "a count of layers")]
+                    let under = places.len() as f32 * list_row_view::step(high);
+                    let high = if open { high + under } else { high };
+                    pieces.push(Piece::row(key, high, move |app, main, look| {
+                        let Some(group) = all.get(at) else {
+                            return el();
+                        };
+                        let layers = places.iter().filter_map(|at| group.entries.get(*at));
+                        let layers: Vec<&Entry> = layers.collect();
+                        stacked(look, main, &of, &layers, app.now, across)
+                    }));
+                }
+            }
+        }
+    }
+    pieces
+}
+
+/// A stack in one row, or with its layers under it.
+fn stacked(look: &Look, main: &Main, key: &str, layers: &[&Entry], now: i64, across: f32) -> El {
+    let last = layers.len().saturating_sub(1);
+    let rows = || {
+        { layers.iter().enumerate() }
+            .flat_map(|(index, one)| {
+                let high = list_row_view::step(tall(across));
+                let rail = pulls_stack_view::rail(look, one, high, index == last);
+                let apart = (index > 0).then(|| list_row_view::between(look, false));
+                let layer = whole(look, main, one, now, Some(rail), across);
+                apart.into_iter().chain([layer])
+            })
+            .collect()
+    };
+    pulls_stack_view::stack(look, main, key, layers, now, across, rows).unwrap_or_else(el)
+}
+
+fn listed(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> Vec<El> {
+    let look = app.look(dark);
     let state = &main.pulls;
-    let groups = state.groups();
+    let groups = Rc::new(state.groups());
     // How wide the list's rows are, with what may stand beside the list.
     let beside = (main.pulls.chosen()).map(|_| pages_view::beside_width(window, wide));
     let across = (wide - beside.unwrap_or_default()).min(LIST) - 2.0 * SIDE;
@@ -605,43 +684,9 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
             rows.extend(crate::pulls_empty_view::empty(look, main));
         }
     }
-    for (at, group) in groups.iter().enumerate() {
-        rows.extend(head(look, group, at == 0));
-        // An unfolded stack has a line around it.
-        let mut framed = None;
-        for item in group.items() {
-            let frames = matches!(&item, Item::Stack { key, .. } if state.stacks.is_open(key));
-            if let Some(before) = framed.replace(frames) {
-                rows.push(list_row_view::between(look, !before && !frames));
-            }
-            match item {
-                Item::Row(one) => rows.push(whole(look, main, one, now, None, across)),
-                Item::Stack { key, layers } => {
-                    let last = layers.len() - 1;
-                    rows.extend(pulls_stack_view::stack(
-                        look,
-                        main,
-                        &key,
-                        &layers,
-                        now,
-                        across,
-                        || {
-                            { layers.iter().enumerate() }
-                                .flat_map(|(index, one)| {
-                                    let high = list_row_view::step(tall(across));
-                                    let rail =
-                                        pulls_stack_view::rail(look, one, high, index == last);
-                                    let apart =
-                                        (index > 0).then(|| list_row_view::between(look, false));
-                                    let layer = whole(look, main, one, now, Some(rail), across);
-                                    apart.into_iter().chain([layer])
-                                })
-                                .collect()
-                        },
-                    ));
-                }
-            }
-        }
+    if !groups.is_empty() {
+        let pieces = pieces(main, &groups, across);
+        rows.push(list_page_view::column(main, "pull-rows", dark, pieces));
     }
     // A list without rows says itself whether there is more to read.
     let said =
@@ -668,13 +713,19 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     rows
 }
 
-fn head(look: &Look, group: &Group, first: bool) -> Option<El> {
-    (!group.label.is_empty()).then(|| {
-        let count = group.entries.len().to_string();
-        list_page_view::heading(look, head_sign(group.key), group.label, [count], first)
-            .key(format!("pull-group:{}", group.label))
-            .label(format!("{} {}", group.label, group.entries.len()))
-    })
+fn head_key(group: &Group) -> String {
+    format!("pull-group:{}", group.label)
+}
+
+fn head(look: &Look, group: &Group, first: bool) -> El {
+    let count = group.entries.len().to_string();
+    list_page_view::heading(look, head_sign(group.key), group.label, [count], first)
+        .key(head_key(group))
+        .label(format!("{} {}", group.label, group.entries.len()))
+}
+
+fn row_key(one: &Entry) -> String {
+    format!("pull:{}", one.key())
 }
 
 fn head_sign(key: GroupKey) -> &'static Icon {
@@ -800,7 +851,7 @@ fn line(
             }))
     };
     list_row_view::frame(tall(across), sign, shown)
-        .key(format!("pull:{}", one.key()))
+        .key(row_key(one))
         .role("link")
         .label(format!(
             "Pull request #{}: {}, {words}",

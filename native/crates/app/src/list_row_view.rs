@@ -19,7 +19,7 @@ const APART: f32 = 5.0;
 const TITLE: f32 = 20.0;
 const UNDER: f32 = 16.0;
 /// The line between two rows.
-const BETWEEN: f32 = 1.0;
+pub(crate) const BETWEEN: f32 = 1.0;
 /// The most of a login that is seen (`max-w-40`).
 const LOGIN: f32 = 160.0;
 

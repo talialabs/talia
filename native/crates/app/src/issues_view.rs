@@ -7,7 +7,7 @@ use talia_native_parts::empty::Empty;
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
-use crate::list_page_view::{self, Again, Find, LIST, Lists, SIDE};
+use crate::list_page_view::{self, Again, Find, LIST, Lists, Piece, SIDE};
 use crate::list_row_view;
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
@@ -17,7 +17,7 @@ use rune::{
 };
 use rune_kit::{SegmentedControl, TextArea, TextInput};
 use talia_native_client::issues::{
-    self, Actor, Detail, Entry, Group, IssueState, Order, Part, Reference, Status, Tone, Who,
+    self, Actor, Detail, Entry, IssueState, Order, Part, Reference, Status, Tone, Tracker, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::wire::Project;
@@ -286,7 +286,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
                 .max_w(LIST)
                 .px(20.0)
                 .pb(24.0)
-                .children(listed(look, main, app.now, across)),
+                .children(listed(app, main, dark, across)),
         )]);
     let pull = main.panel_pull().map(|one| Beside {
         key: "issues-beside",
@@ -907,8 +907,15 @@ fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 's
         .key(key.to_owned())
 }
 
+/// What is thought of their heights until they are laid out: a line about a tracker, that there is
+/// nothing, and "Load more".
+const NOTE: f32 = 32.0;
+const EMPTY: f32 = 240.0;
+const MORE: f32 = 52.0;
+
 /// `across`: how wide the rows are.
-fn listed(look: &Look, main: &Main, now: i64, across: f32) -> Vec<El> {
+fn listed(app: &App, main: &Main, dark: bool, across: f32) -> Vec<El> {
+    let look = app.look(dark);
     let state = &main.issues;
     let filter = state.filter();
     let retry = || {
@@ -987,48 +994,80 @@ fn listed(look: &Look, main: &Main, now: i64, across: f32) -> Vec<El> {
         return rows;
     }
     let several = groups.len() > 1;
+    let mut pieces = Vec::new();
     for (index, group) in groups.iter().enumerate() {
-        rows.push(group_head(look, group, index == 0));
-        let note = |key: String, words: String, color: Color| {
-            col()
-                .key(key)
-                .pl(36.0)
-                .pr(12.0)
-                .py(6.0)
-                .child(text(words).font(SMALL).color(color).wrap())
+        let (tracker, first) = (group.tracker.clone(), index == 0);
+        pieces.push(Piece::heading(
+            group_key(&tracker),
+            first,
+            move |_, _, look| group_head(look, &tracker, first),
+        ));
+        let note = |key: String, words: String, failed: bool| {
+            Piece::new(key, NOTE, move |_, _, look| {
+                let color = if failed { look.failed } else { look.muted };
+                col()
+                    .pl(36.0)
+                    .pr(12.0)
+                    .py(6.0)
+                    .child(text(words.clone()).font(SMALL).color(color).wrap())
+            })
         };
         let host = &group.tracker.host;
         if let Some(problem) = group.tracker.problem() {
-            rows.push(note(
+            pieces.push(note(
                 format!("unconfigured:{host}"),
                 problem.to_owned(),
-                look.muted,
+                false,
             ));
         }
         for error in &group.errors {
             let words = format!("{}: {}", error.project_title, error.message);
             let key = format!("project-error:{}", error.project_id);
-            rows.push(note(key, words, look.failed));
+            pieces.push(note(key, words, true));
         }
         if group.tracker.configured && group.rows.is_empty() && group.errors.is_empty() {
-            rows.push(empty(look, filter));
+            pieces.push(Piece::new(
+                format!("empty:{host}"),
+                EMPTY,
+                |_, main, look| empty(look, main.issues.filter()),
+            ));
         }
         let scopes = group
             .rows
             .windows(2)
             .any(|pair| pair[0].scope != pair[1].scope);
         for (at, one) in group.rows.iter().enumerate() {
-            let selected = state.selected() == Some(state::id(&Reference::of(one)).as_str());
+            let key = row_key(one);
             if at > 0 {
-                rows.push(list_row_view::between(look, true));
+                pieces.push(Piece::between(&key, true));
             }
+            // By its place in the answer, which is the one that is drawn: another answer makes the
+            // column anew.
+            let place = list_page_view::place_in(&listing.entries, one);
             let says = (scopes, several);
-            rows.push(line(look, one, selected, says, across, now));
+            pieces.push(Piece::row(
+                key,
+                list_row_view::LOW,
+                move |app, main, look| {
+                    let listing = main.issues.listing();
+                    let one = listing.zip(place).and_then(|(all, at)| all.entries.get(at));
+                    let Some(one) = one else { return el() };
+                    let id = state::id(&Reference::of(one));
+                    let selected = main.issues.selected() == Some(id.as_str());
+                    line(look, one, selected, says, across, app.now)
+                },
+            ));
         }
         if group.more {
-            rows.push(more(look, main, host));
+            let host = host.clone();
+            pieces.push(Piece::new(
+                format!("issue-more-row:{host}"),
+                MORE,
+                move |_, main, look| more(look, main, &host),
+            ));
         }
     }
+    rows.push(list_page_view::column(main, "issue-rows", dark, pieces));
     rows
 }
 
@@ -1065,8 +1104,15 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
     )
 }
 
-fn group_head(look: &Look, group: &Group<'_>, first: bool) -> El {
-    let tracker = group.tracker;
+fn group_key(tracker: &Tracker) -> String {
+    format!("group:{} {}", tracker.tracker, tracker.host)
+}
+
+fn row_key(one: &Entry) -> String {
+    format!("issue:{}", state::id(&Reference::of(one)))
+}
+
+fn group_head(look: &Look, tracker: &Tracker, first: bool) -> El {
     let name = issues::provider_name(&tracker.tracker);
     let projects = match tracker.project_count {
         1 => "1 project".to_owned(),
@@ -1074,8 +1120,7 @@ fn group_head(look: &Look, group: &Group<'_>, first: bool) -> El {
     };
     let host = (name.to_lowercase() != tracker.host).then(|| tracker.host.clone());
     let about = host.into_iter().chain([projects]);
-    list_page_view::heading(look, &icons::PLUG, name, about, first)
-        .key(format!("group:{} {}", tracker.tracker, tracker.host))
+    list_page_view::heading(look, &icons::PLUG, name, about, first).key(group_key(tracker))
 }
 
 fn line(
@@ -1123,7 +1168,7 @@ fn line(
     );
     let entry = one.clone();
     let element = list_row_view::frame(list_row_view::LOW, glyph(look, &one.state), lines)
-        .key(format!("issue:{}", state::id(&Reference::of(one))))
+        .key(row_key(one))
         .role("link")
         .label(format!("Issue {}: {}", one.display_key, one.title))
         .a11y_selected(selected)
