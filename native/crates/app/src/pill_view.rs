@@ -227,8 +227,14 @@ pub(crate) fn once_still(
     }
 }
 
-/// How wide the message field is, as far as it has been laid out.
+/// How wide the message field is, as far as it has been laid out. The line of the pill is as wide, and
+/// is read in the drawing itself: the conversation's size is heard a frame later, and the pill would be
+/// made for a pane that is no more.
 pub(crate) fn room(look: &Look, main: &Main) -> f32 {
+    let line = rune::memo::layout_size(&format!("{}-place", main.pill_key()));
+    if let Some([wide, _]) = line.filter(|[wide, _]| *wide > 0.0) {
+        return wide.clamp(1.0, look.column);
+    }
     match main.navigate.size.0 {
         wide if wide > 0.0 => (wide - 2.0 * main.lane_pad() - 8.0).clamp(1.0, look.column),
         _ => look.column,
