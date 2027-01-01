@@ -427,8 +427,8 @@ pub fn draft_row(id: &str, project: &Project, model: ModelSelection, access: &st
 }
 
 /// The row of a new thread whose first message is sent, as the server's list has it once the thread
-/// is made, and before it says so. In `shell` it stands above whatever works: by this clock it may
-/// be older than what the server has just begun.
+/// is made, and before it says so. It is newer than all that the server has done in `shell`, as the
+/// server's own will be: by this clock it may be older than what was just begun or taken back there.
 #[must_use]
 pub fn started_row(
     draft: &ThreadRow,
@@ -437,7 +437,7 @@ pub fn started_row(
     shell: &ShellView,
     now: Millis,
 ) -> ThreadRow {
-    let newest = shell.threads.iter().map(|row| row.sent).max();
+    let newest = shell.threads.iter().map(|row| row.stirred).max();
     let at = newest.map_or(now, |newest| now.max(newest + 1));
     let said =
         jiff::Timestamp::from_millisecond(at).map_or_else(|_| String::new(), |at| at.to_string());
@@ -498,6 +498,8 @@ pub fn cancel_setup(thread: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn selection() -> ModelSelection {
@@ -506,6 +508,29 @@ mod tests {
             model: "claude-opus-5-5".into(),
             options: Vec::new(),
         }
+    }
+
+    /// The server's clock goes ahead of this one, and a thread was just taken back there.
+    #[test]
+    fn a_thread_that_is_started_stands_above_what_the_server_has_just_done() {
+        let project: Project = serde_json::from_value(json!({
+            "id": "p", "title": "Lighthouse", "workspaceRoot": "/work/lighthouse",
+        }))
+        .expect("a project");
+        let mut back = ThreadRow::sample("back", "Back", "Lighthouse", ThreadState::Idle, 1_000);
+        back.stirred = 90_000;
+        back.made_sort = shell::order::implied(90_000);
+        let shell = ShellView {
+            projects: vec![Arc::new(project.clone())],
+            threads: vec![Arc::new(back)],
+            ..ShellView::default()
+        };
+        let draft = draft_row("new", &project, selection(), "full-access");
+        let row = started_row(&draft, &selection(), "full-access", &shell, 30_000);
+        let list = vec![Arc::clone(&shell.threads[0]), Arc::new(row)];
+        let order = shell::without_shelf(list);
+        let order: Vec<&str> = order.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(order, ["new", "back"]);
     }
 
     #[test]
