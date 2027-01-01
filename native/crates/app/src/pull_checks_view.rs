@@ -423,7 +423,7 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
     let said = format!("Merge method: {}", method_words(chosen));
     let button = IconButton::new(&icons::CHEVRON_DOWN, said)
         .variant(Variant::Secondary)
-        .size(Square::Xs)
+        .size(Square::Sm)
         .disabled(merging)
         .build(look.paint())
         .key(WAYS)

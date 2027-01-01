@@ -79,7 +79,7 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
     };
     let save = Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(field.text.trim().is_empty())
         .busy(busy)
         .build(look.paint())
@@ -87,7 +87,7 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
         .key("pull-comment-save");
     let cancel = Button::new("Cancel")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(busy)
         .build(look.paint())
         .on_press({
@@ -130,7 +130,7 @@ pub(crate) fn gone(look: &Look, main: &Main) -> Option<El> {
     let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.cancel_pull_rewrite(&page, &id)))
         .key("pull-comment-discard");
@@ -280,7 +280,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         "Submit review"
     })
     .variant(Variant::Default)
-    .size(Size::Xs)
+    .size(Size::Compact)
     .shortcut(SUBMIT_KEYS)
     .show_shortcut()
     .disabled(
@@ -308,7 +308,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             let page = page.clone();
             Button::new(words)
                 .variant(Variant::Secondary)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(
                     preparing
                         || (!dictated && main.pull_draft().text.trim().is_empty())

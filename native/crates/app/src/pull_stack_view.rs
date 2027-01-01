@@ -69,7 +69,7 @@ pub(crate) fn card(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
 fn retry(look: &Look, words: &str, again: &str) -> El {
     let button = Button::new(again)
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::refresh_pull))
         .key("pull-stack-retry");
@@ -232,7 +232,7 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
             let drawn = drawn.clone();
             let button = Button::new(words)
                 .variant(Variant::Secondary)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(offer.is_some())
                 .build(look.paint())
                 .on_press(move |app: &mut App| {
@@ -318,7 +318,7 @@ fn disarm(look: &Look, main: &Main) -> Option<El> {
         || main.pull_stack_held();
     let button = Button::new("Cancel stack auto-merge")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(busy)
         .busy(main.pull_branch_running() == Some("disable-auto-merge"))
         .build(look.paint())
@@ -353,7 +353,7 @@ fn report(look: &Look, main: &Main) -> Option<El> {
     };
     let dismiss = Button::new("Dismiss")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.dismiss_stack_report(&stack)))
         .key("pull-stack-dismiss");

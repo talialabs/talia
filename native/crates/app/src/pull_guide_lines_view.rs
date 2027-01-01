@@ -334,7 +334,7 @@ fn missing(look: &Look, main: &Main, excerpt: &Excerpt, button: String) -> El {
             excerpt.path, excerpt.start, excerpt.end
         );
         let link = Button::new("Open in Code")
-            .size(Size::Xs)
+            .size(Size::Compact)
             .variant(Variant::Outline)
             .build(look.paint());
         return row()

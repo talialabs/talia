@@ -112,7 +112,7 @@ pub(crate) fn button(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -227,7 +227,7 @@ fn unread(look: &Look, main: &Main, error: &str) -> El {
         let host = talia_native_client::issues::provider_name(&provider);
         Button::new(format!("Open on {host}"))
             .variant(Variant::Secondary)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .icon(&icons::EXTERNAL)
             .build(look.paint())
             .on_press(crate::pull_head_view::open(url))
@@ -325,7 +325,7 @@ pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
     let key = main.shown_pull()?.key;
     let load = Button::new("Load new commits")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(page.reading || page.merging)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -410,7 +410,7 @@ pub(crate) fn primary(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
                 .help(format!(
                     "{words}: the host will merge this on its own once its requirements are met"
                 ))
-                .h(26.0)
+                .h(Size::Compact.bounds().high)
                 .px(8.0)
                 .gap(5.0)
                 .radius(7.0)
@@ -494,7 +494,7 @@ fn merge(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let (pane, asked) = (main.keyboard_pane(), main.pull_key().unwrap_or_default());
     let merge = Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(page.reading || main.pull_branch_running().is_some())
         .busy(page.merging && !enabling)
         .build(look.paint())
