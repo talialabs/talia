@@ -116,6 +116,22 @@ impl Main {
         self.browsing = path;
     }
 
+    /// The file `path` is drawn, hidden by the tree where `browsing`. What is given is another
+    /// number when it is another file than the one the tree hid: it does not begin where that one
+    /// was left.
+    pub(crate) fn file_turn(&self, path: &str, browsing: bool) -> u32 {
+        let mut drawn = self.file_drawn.borrow_mut();
+        let (before, was, turn) = &mut *drawn;
+        if before != path {
+            if *was || browsing {
+                *turn = turn.wrapping_add(1);
+            }
+            path.clone_into(before);
+        }
+        *was = browsing;
+        *turn
+    }
+
     /// A file of a message is opened: one that could not be had is asked for again.
     pub(super) fn forget_lost_player(&mut self, surface: &Surface) {
         let Some((key, _)) = self.player_of_tab(surface) else {

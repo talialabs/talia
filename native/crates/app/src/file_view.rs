@@ -21,10 +21,13 @@ pub fn line_key(number: u32) -> String {
     format!("line:{number}")
 }
 
-/// The path of the file and what is done with it, over the file and the tree beside it.
+/// The path of the file and what is done with it, over the file and the tree beside it, and over the
+/// tree in its place: the same rows, so that the button of the tree keeps the keyboard.
 pub fn head(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> El {
     let buttons = crate::browse_view::file_buttons(app, main, path, dark, stacked);
-    let views = file_tools_view::head(look, main, path);
+    let browsing = stacked && main.browsing.as_deref() == Some(path);
+    // The ways to look at a file that the tree stands in the place of are of no use.
+    let views = file_tools_view::head(look, main, path).filter(|_| !browsing);
     // Beside them and the buttons a narrow pane has no room for the name, nor for all the buttons.
     let (beside, under) = if stacked {
         (None, views)

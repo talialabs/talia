@@ -149,7 +149,12 @@ fn a_row_that_closes_its_list_is_taken_by_a_click() {
         ("issue-picker", "issue-link-search", "link:t2", None),
         ("content-search", "content-search-input", "hit-1", None),
         ("file-picker", "file-picker-input", "picker-0", None),
-        ("projects-menu", "scope-search", "scope:p1", None),
+        (
+            "projects-menu",
+            "scope-search",
+            "scope-option-project:p1",
+            None,
+        ),
     ] {
         let mut runtime = listed(name, field);
         person_clicks(&mut runtime, row);

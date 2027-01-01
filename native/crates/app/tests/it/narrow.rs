@@ -1220,11 +1220,11 @@ fn four_digits_are_read_in_a_narrow_device_toolbar() {
 #[test]
 fn the_head_of_a_file_is_whole_in_a_narrow_pane() {
     const BUTTONS: [&str; 5] = [
-        "file-back",
         "file-add",
         "file-open-in",
         "file-copy",
         "file-save",
+        "file-explorer",
     ];
     for scene in ["file-markdown", "file-page", "file-table"] {
         let mut runtime = sized(scene, (304.0, 860.0));
