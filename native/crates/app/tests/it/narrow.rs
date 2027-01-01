@@ -1318,7 +1318,7 @@ fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
         let all = runtime.elements();
         let lines = all
             .iter()
-            .filter(|one| !one.exiting && one.key.as_deref() == Some("pull-line-title"));
+            .filter(|one| !one.exiting && one.key.as_deref() == Some("row-title"));
         let mut seen = 0;
         for line in lines {
             let title = within(&all, &line.path);
