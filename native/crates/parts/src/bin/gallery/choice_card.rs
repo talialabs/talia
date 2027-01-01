@@ -1,8 +1,9 @@
 //! A choice that is a card, alone and two beside each other.
 
-use rune::{El, col, el, icon};
+use rune::{El, col, el, icon, row, text};
+use talia_native_parts::button::{Button, Size};
 use talia_native_parts::choice_card::{
-    ChoiceCard, one_of, picture_card, picture_inside, pictures, two_across,
+    ChoiceCard, framed, one_of, picture_card, picture_inside, pictures, two_across,
 };
 use talia_native_parts::values;
 
@@ -75,6 +76,29 @@ impl Part for Pictured {
     }
 }
 
+/// One with a button of its own under what is pressed to choose it.
+#[derive(Clone, Copy)]
+struct Framed {
+    on: bool,
+}
+
+impl Part for Framed {
+    fn draw(self, page: &Gallery) -> El {
+        let paint = page.paint();
+        let face = col()
+            .key(PIECE)
+            .label(PIECE)
+            .padding(10.0)
+            .gap(6.0)
+            .child(el().h(60.0).radius(values::CONTROL).fill(paint.line))
+            .child(text("Grove").color(paint.words));
+        let own = Button::new("Copy").size(Size::Compact).build(paint);
+        let rest = row().padding(8.0).child(own.key("copy"));
+        let card = framed(paint, self.on, face, [rest]);
+        col().padding(8.0).w_full().child(card)
+    }
+}
+
 pub(super) fn stories(stories: &mut Vec<Story>) {
     const CARD: (f32, f32) = (220.0, 72.0);
     let card = |on, off, long| piece(Card { on, off, long });
@@ -82,6 +106,13 @@ pub(super) fn stories(stories: &mut Vec<Story>) {
         for (name, look) in LOOKS {
             let name = format!("choice-card-{value}-{name}");
             stories.push(story(name, CARD, card(on, false, false), Then::Still(look)));
+        }
+    }
+    for (value, on) in [("off", false), ("on", true)] {
+        for (name, look) in LOOKS {
+            let name = format!("choice-card-framed-{value}-{name}");
+            let of = piece(Framed { on });
+            stories.push(story(name, (240.0, 180.0), of, Then::Still(look)));
         }
     }
     let rest = || Then::Still(Look::Rest);

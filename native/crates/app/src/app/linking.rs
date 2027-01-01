@@ -48,6 +48,8 @@ pub struct Form {
     pub pick: Option<Pick>,
     /// The list of machines is open.
     pub choosing: bool,
+    /// That of what agents may do there is.
+    pub leveling: bool,
     /// The person has a code for a machine this app is not connected to.
     pub by_hand: bool,
     /// This app could not make the code there.
@@ -177,6 +179,7 @@ impl Main {
         self.handoff.link.form = Some(Form {
             pick,
             choosing: false,
+            leveling: false,
             by_hand: false,
             no_code: false,
             address: TextEdit::new(&address),
@@ -256,7 +259,7 @@ impl Main {
     pub(super) fn wait_for_code(&mut self) -> Option<(u64, &'static str)> {
         let form = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy)?;
         form.busy = true;
-        form.choosing = false;
+        (form.choosing, form.leveling) = (false, false);
         Some((form.number, form.access))
     }
 
@@ -299,8 +302,15 @@ impl Main {
         self.links_changed();
     }
 
+    pub fn list_link_access(&mut self, open: bool) {
+        if let Some(form) = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy) {
+            form.leveling = open;
+        }
+    }
+
     pub fn pick_link_access(&mut self, access: &'static str) {
-        if let Some(form) = &mut self.handoff.link.form {
+        if let Some(form) = { self.handoff.link.form.as_mut() }.filter(|form| !form.busy) {
+            form.leveling = false;
             form.access = access;
         }
     }
@@ -337,7 +347,7 @@ impl Main {
             )
         });
         form.busy = true;
-        form.choosing = false;
+        (form.choosing, form.leveling) = (false, false);
         let number = form.number;
         let from = form.from.clone();
         self.handoff.link.sent.push((number, to.clone()));

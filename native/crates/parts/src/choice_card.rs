@@ -88,6 +88,63 @@ pub fn pictures(across: u8, room: f32, cards: impl IntoIterator<Item = El>) -> E
         .children(cards.into_iter().map(|card| card.w(wide)))
 }
 
+/// The line of a card, its ground, and that under the pointer. The chosen one has the stronger ground,
+/// as a chip has: one under the pointer is not taken for it. One with a large picture stands on a page
+/// (`raised`), and is raised from it as the page's other cards are.
+fn colours(paint: Paint, on: bool, raised: bool) -> [Color; 3] {
+    let [over, chosen] = paint.grounds();
+    let (line, ground, over) = if on {
+        (paint.ring(), chosen, chosen)
+    } else {
+        (paint.edge, Color::TRANSPARENT, over)
+    };
+    let under = |one| {
+        if raised {
+            rune_kit::over(one, paint.raised)
+        } else {
+            one
+        }
+    };
+    [line, under(ground), under(over)]
+}
+
+/// The tick at the right top of a chosen card, over its picture.
+fn tick_over(paint: Paint) -> El {
+    let disc = row().size(DISC, DISC).radius(DISC / 2.0).center();
+    let disc = disc
+        .fill(paint.words)
+        .child(icon(&TICK, SIGN).color(paint.ground));
+    let line = row().absolute(0.0, 0.0).w_full().padding(DISC_IN);
+    line.justify_end().child(disc)
+}
+
+/// The looks of a card with a picture for one that is not pressed as a whole, since it holds buttons of
+/// its own or can be chosen in part. `face` is what is pressed to choose it, and the tick lies on it;
+/// `rest` stands under it. Of the face only its key, its name and what a press does are the place's.
+#[must_use]
+pub fn framed(paint: Paint, on: bool, face: El, rest: impl IntoIterator<Item = El>) -> El {
+    let [line, ground, _] = colours(paint, on, true);
+    let [over, _] = paint.grounds();
+    let ease = even(HOVER);
+    let face = face
+        .role("button")
+        .focusable(true)
+        .checked(on)
+        .radius(CARD - EDGE)
+        .hover_fill(over)
+        .hover_motion(ease, ease)
+        .cursor(Cursor::Pointer)
+        .focus_ring(RING, -RING, paint.ring())
+        .children(on.then(|| tick_over(paint)));
+    col()
+        .radius(CARD)
+        .border(EDGE, line)
+        .fill(ground)
+        .motion(Spring::new(HOVER, 0.0))
+        .child(face)
+        .children(rest)
+}
+
 /// A card without its key.
 pub struct ChoiceCard {
     words: String,
@@ -228,16 +285,10 @@ impl ChoiceCard {
             .font(name)
             .color(paint.words)
             .wrap_anywhere();
-        let tick = self.on.then(|| icon(&TICK, SIGN));
         let before = self.before.map(|sign| slot().child(sign));
         let pictured = self.above.is_some();
         let inside = if let Some(picture) = self.above {
-            let disc = tick.map(|tick| {
-                let disc = row().size(DISC, DISC).radius(DISC / 2.0).center();
-                let disc = disc.fill(paint.words).child(tick.color(paint.ground));
-                let line = row().absolute(0.0, 0.0).w_full().padding(DISC_IN);
-                line.justify_end().child(disc)
-            });
+            let disc = self.on.then(|| tick_over(paint));
             let line = row()
                 .flex_wrap()
                 .items_center()
@@ -260,7 +311,7 @@ impl ChoiceCard {
                 .child(name)
                 .children(about)
                 .children(self.below);
-            let tick = tick.map(|tick| tick.color(paint.words));
+            let tick = self.on.then(|| icon(&TICK, SIGN).color(paint.words));
             row()
                 .grow(1.0)
                 .min_w(0.0)
@@ -270,21 +321,7 @@ impl ChoiceCard {
                 .child(words)
                 .child(slot().w(SIGN_LARGE).children(tick))
         };
-        // The chosen one has the stronger ground, as a chip has: one under the pointer is not taken for it.
-        let [over, chosen] = paint.grounds();
-        let (line, ground, over) = if self.on {
-            (paint.ring(), chosen, chosen)
-        } else {
-            (paint.edge, Color::TRANSPARENT, over)
-        };
-        // One with a large picture stands on a page, and is raised from it as the page's other cards are.
-        let [ground, over] = [ground, over].map(|one| {
-            if pictured {
-                rune_kit::over(one, paint.raised)
-            } else {
-                one
-            }
-        });
+        let [line, ground, over] = colours(paint, self.on, pictured);
         let ease = even(HOVER);
         let card = if pictured {
             row().padding(CHOICE_PICTURE_PAD + EDGE).items_start()

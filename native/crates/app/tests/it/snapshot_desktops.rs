@@ -4,6 +4,7 @@
 use rune::Runtime;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::scenes;
 use talia_native_client::snapshot::linux::Backend;
 
 use crate::{scene, settle};
@@ -23,6 +24,22 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
 
 fn there(runtime: &Runtime<App>, key: &str) -> bool {
     runtime.elements().iter().any(|one| one.path.contains(key))
+}
+
+#[test]
+fn both_sounds_can_be_played_in_a_narrow_window() {
+    let mut runtime = crate::scene_in("snapshot-settings", (400.0, 1100.0), || scenes::NOW);
+    settle(&mut runtime);
+    for key in ["snap-shot-play-whoosh", "snap-shot-play-click"] {
+        let all = runtime.elements();
+        let one = all.iter().find(|one| one.key.as_deref() == Some(key));
+        let [x, _, wide, _] = one.expect(key).rect;
+        // The page's edge and that of the card are 16 each.
+        assert!(
+            x >= 32.0 && x + wide <= 368.0,
+            "{key} from {x}, {wide} wide"
+        );
+    }
 }
 
 #[test]

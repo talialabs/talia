@@ -53,7 +53,8 @@ fn a_machine_that_is_picked_is_linked_with_a_code_that_nobody_types() {
     assert!(says(&runtime, "https://env-attic.example.ts.net"));
     assert!(named(&runtime, "link-code").is_empty());
     assert!(named(&runtime, "link-address").is_empty());
-    press(&mut runtime, "link-access:auto");
+    press(&mut runtime, "link-access-trigger");
+    press(&mut runtime, "link-access-option-auto");
     // Picking alone asks for nothing.
     assert_eq!(access(&mut runtime, "env-attic"), []);
     press(&mut runtime, "link-send");

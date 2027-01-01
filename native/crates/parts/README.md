@@ -173,6 +173,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
   picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
   the arrows only go.
+- A card that holds buttons of its own, or can be chosen in part (a theme: for light, for dark or for both), is no
+  radio but a button that is on. `framed` gives it the same line, ground and tick.
 - The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
   is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
@@ -395,6 +397,11 @@ these forms:
 - `shows_bar` (`Question`, `Dialog`) puts a bar beside what scrolls for as long as not all of it fits.
   For what one yes agrees to unread otherwise, as several commands: they are counted over the first
   too.
+- **The line over the foot:** a question has it, and so has a dialog with an `Act`. A form or a wizard
+  has none: it says `bare()`, as `variant="bare"` in the web app. Without the line something else has
+  to show in a low window that more is below: the body fades out at the buttons, and a bar stands
+  beside it, as a fade is not seen where a row ends just there. `body` does both by itself. A `plain`
+  body makes what scrolls with `dialog::scrolls`, with `DIALOG_BARE_UNDER` under its last piece.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
