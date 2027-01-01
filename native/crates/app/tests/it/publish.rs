@@ -382,10 +382,18 @@ fn a_host_that_is_not_ready_opens_where_it_is_set_up() {
     assert!(sent(&runtime, PUBLISH).is_empty());
 }
 
+fn dimmed(runtime: &Runtime<App>, key: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    let card = all.find(|one| one.key.as_deref() == Some(key));
+    card.unwrap_or_else(|| panic!("no {key}")).opacity < 1.0
+}
+
 #[test]
 fn a_card_says_whether_its_host_is_being_looked_at_or_needs_setup() {
     let mut runtime = scene("publish");
     assert!(says(&runtime, "GitLab, Setup required"));
+    assert!(dimmed(&runtime, "publish-host:gitlab"));
+    assert!(!dimmed(&runtime, "publish-host:github"));
     assert!(!says(&runtime, "GitHub, "));
     change(&mut runtime, Main::close_publish_dialog);
     change(&mut runtime, Main::open_publish_dialog);
@@ -413,11 +421,6 @@ fn a_server_that_could_not_check_the_hosts_is_asked_again_by_a_press() {
         assert!(says(&runtime, &name), "{name}");
     }
     // It is to be pressed, and looks like it.
-    let dimmed = |runtime: &Runtime<App>, key: &str| {
-        let mut all = runtime.elements().into_iter();
-        let card = all.find(|one| one.key.as_deref() == Some(key));
-        card.unwrap_or_else(|| panic!("no {key}")).opacity < 1.0
-    };
     assert!(!dimmed(&runtime, "publish-host:gitlab"));
     let before = discoveries(&runtime).len();
     press(&mut runtime, "publish-host:gitlab");

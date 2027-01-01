@@ -5,6 +5,7 @@ use rune::{ElementInfo, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::App;
 use talia_native::app::access::Choice;
 use talia_native::app::schedule_form::Field;
+use talia_native::app::thread_menu::Choice as Destination;
 use talia_native::app::workflows::Scope;
 use talia_native::{SIZE, scenes};
 use talia_native_client::Action;
@@ -412,4 +413,33 @@ fn a_style_and_the_appearance_wait_for_space() {
     assert_eq!(now(&runtime).1, before.1);
     space(&mut runtime);
     assert_eq!(now(&runtime).1, Appearance::Dark);
+}
+
+#[test]
+fn an_arrow_chooses_where_a_thread_moves_to() {
+    let mut runtime = scene("move-thread");
+    let chosen = |runtime: &Runtime<App>| main_of(runtime).move_chosen();
+    click(&mut runtime, "move-p2");
+    assert_eq!(chosen(&runtime), Some(Destination::Project("p2".into())));
+    stand(&mut runtime, "move-p2");
+    key(&mut runtime, Key::End);
+    assert_eq!(at(&runtime).as_deref(), Some("move-none"));
+    assert_eq!(chosen(&runtime), Some(Destination::Scratch));
+    key(&mut runtime, Key::Up);
+    assert_ne!(chosen(&runtime), Some(Destination::Scratch));
+}
+
+#[test]
+fn the_service_of_a_generator_waits_for_space() {
+    let mut runtime = scene("generators-add");
+    let service = |runtime: &Runtime<App>| {
+        let wizard = main_of(runtime).generators.wizard.as_ref();
+        wizard.expect("the form").preset.id
+    };
+    assert_eq!(service(&runtime), "custom");
+    stand(&mut runtime, "generator-service-custom");
+    go(&mut runtime, Key::Left, "generator-service-anthropic");
+    assert_eq!(service(&runtime), "custom");
+    space(&mut runtime);
+    assert_eq!(service(&runtime), "anthropic");
 }

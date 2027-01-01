@@ -301,9 +301,10 @@ fn services(look: &Look, wizard: &Wizard) -> El {
         };
         ChoiceCard::new(words, chosen)
             .before(sign)
-            .unavailable(wizard.checking)
             .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)))
             .build(look.paint())
+            // Not the card's own way, which dims: the whole form is dimmed while it is checked.
+            .aria_disabled(wizard.checking)
             .key(format!("generator-service-{}", one.id))
     });
     // An arrow only goes: a choice writes the address anew.
