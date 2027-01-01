@@ -1,10 +1,10 @@
 title: talia benchmarks: every number, and how it is measured
-description: talia and T3 Code on the same machines, with the same threads and the same keys: all rounds of the last run, where talia is slower, and how each number is taken.
+description: talia and T3 Code on the same machines, with the same threads and the same keys: all rounds of the last run, where talia is not better, and how each number is taken.
 name: Benchmarks
 <section class="hero">
 <h1>Every number, and how it is taken</h1>
 <div>
-<p class="lead">We make talia, and we made this test too. So here is all of it: each round of the last run, the rows that talia loses, and what the numbers cannot tell you.</p>
+<p class="lead">We make talia, and we made this test too. So here is all of it: each round of the last run, the rows that talia does not win, and what the numbers cannot tell you.</p>
 <p class="note">talia {{bench.talia}} and <a href="https://t3.codes">T3 Code</a> {{bench.t3}}, both as released, {{bench.day}}. <a href="{{bench.run}}">The run on GitHub</a>. The test runs every night, and this page shows the last whole run that was checked.</p>
 </div>
 </section>
@@ -13,13 +13,13 @@ name: Benchmarks
 {{bench.results}}
 </section>
 <section class="part">
-<h2>Where T3 Code is better</h2>
+<h2>Where talia is not better</h2>
 <div>
 <table class="slower">
-<caption>Every row that it clearly wins, the largest difference first</caption>
-<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Times</th></tr></thead>
+<caption>Every row that T3 Code clearly wins, the largest difference first, and then every row without a clear winner. {{bench.standing}}</caption>
+<thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code</th><th scope="col">Clearly better</th></tr></thead>
 <tbody>
-{{bench.slower}}
+{{bench.others}}
 </tbody>
 </table>
 </div>
