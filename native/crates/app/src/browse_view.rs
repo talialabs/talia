@@ -18,7 +18,7 @@ use rune::{
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Entry, Line, Switches};
 use talia_native_client::file_tools::{self, Form};
-use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::command::{self, Command, Row, hint};
 use talia_native_parts::wait::after_a_moment;
 
@@ -29,6 +29,7 @@ use crate::app::{App, Main, PaneId, Screen};
 use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::keycap;
+use crate::pressed_words;
 use crate::tree_keys;
 use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
 
@@ -464,8 +465,7 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
         (tree.loading() && lines.is_empty() && instead.is_none()).then(|| files_loading(look));
     let body = match instead {
         Some(Instead::Failed(why)) => state(look, &icons::WARNING, "Can't list files", why).child(
-            Button::new("Retry")
-                .variant(Variant::Outline)
+            pressed_words::act("Retry")
                 .build(look.paint())
                 .key("files-retry")
                 .on_press(|app: &mut App| {

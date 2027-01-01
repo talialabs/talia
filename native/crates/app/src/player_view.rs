@@ -8,10 +8,12 @@ use rune::{
     el, icon, row, text,
 };
 
+use talia_native_parts::Paint;
+
 use crate::app::players::{Face, Lost, Shown};
 use crate::app::{App, Main};
-use crate::look::{BODY, Look, SMALL, TINY};
-use crate::{icons, media, pane_view};
+use crate::look::{BODY, Look, TINY};
+use crate::{icons, media, pane_view, pressed_words};
 
 /// The most a video takes, across and down.
 pub(crate) const VIDEO: (f32, f32) = (480.0, 360.0);
@@ -47,7 +49,6 @@ pub(crate) struct Inks {
     pub hover: Color,
     pub muted: Color,
     pub text: Color,
-    accent: Color,
     line: Color,
 }
 
@@ -58,11 +59,13 @@ impl Inks {
             hover: look.hover,
             muted: look.muted,
             text: look.text,
-            accent: look.link,
             line: look.line,
         }
     }
 }
+
+/// Its colours, and what its buttons with words are drawn with.
+pub(crate) type Dressed<'a> = (Inks, Paint<'a>);
 
 pub(crate) type Act = Rc<dyn Fn(&mut App)>;
 pub(crate) type Menu = Rc<dyn Fn(&mut App, PointerPress, &mut Tx)>;
@@ -108,11 +111,11 @@ fn clock(seconds: f64) -> String {
 }
 
 /// The player, or what is said of one that cannot be.
-pub(crate) fn inline(inks: Inks, of: &Of, shown: &Shown) -> El {
+pub(crate) fn inline((inks, paint): Dressed<'_>, of: &Of, shown: &Shown) -> El {
     let whole = if of.video {
-        framed(inks, of, shown)
+        framed((inks, paint), of, shown)
     } else if shown.face.lost.is_some() {
-        lost(inks, of, &shown.face)
+        lost((inks, paint), of, &shown.face)
     } else {
         sound(inks, of, shown)
     };
@@ -120,7 +123,7 @@ pub(crate) fn inline(inks: Inks, of: &Of, shown: &Shown) -> El {
 }
 
 /// The player where it has a tab of its own: a video as large as there is room, a sound in the middle.
-pub(crate) fn tab(inks: Inks, of: &Of, shown: &Shown) -> El {
+pub(crate) fn tab((inks, paint): Dressed<'_>, of: &Of, shown: &Shown) -> El {
     let whole = if of.video {
         // Until its own shape is known it has the usual one. Nothing stands beside it that would move.
         let face = &shown.face;
@@ -131,9 +134,9 @@ pub(crate) fn tab(inks: Inks, of: &Of, shown: &Shown) -> El {
             .radius(RADIUS)
             .clip_rounded(RADIUS)
             .border(1.0, inks.line);
-        filled(inks, of, shown, place)
+        filled((inks, paint), of, shown, place)
     } else if shown.face.lost.is_some() {
-        lost(inks, of, &shown.face).w(TAB.1)
+        lost((inks, paint), of, &shown.face).w(TAB.1)
     } else {
         sound(inks, of, shown).w(TAB.1)
     };
@@ -358,7 +361,7 @@ fn shape(size: Option<(u32, u32)>) -> f32 {
 
 /// A video where the conversation has it. Its room is the same from the first picture on, whether it
 /// loads, is there or is lost.
-fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
+fn framed((inks, paint): Dressed<'_>, of: &Of, shown: &Shown) -> El {
     let shape = shape(shown.face.room);
     let across = VIDEO.0.min(VIDEO.1 * shape).max(NARROWEST);
     let down = (across / shape).min(VIDEO.1);
@@ -369,11 +372,11 @@ fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
         .radius(RADIUS)
         .clip_rounded(RADIUS)
         .border(1.0, inks.line);
-    filled(inks, of, shown, place)
+    filled((inks, paint), of, shown, place)
 }
 
 /// A video in `place`, or what is said there instead of it.
-fn filled(inks: Inks, of: &Of, shown: &Shown, place: El) -> El {
+fn filled((inks, paint): Dressed<'_>, of: &Of, shown: &Shown, place: El) -> El {
     if shown.face.lost.is_some() {
         let said = Said::of(of, &shown.face);
         let words = col()
@@ -390,7 +393,7 @@ fn filled(inks: Inks, of: &Of, shown: &Shown, place: El) -> El {
                 .items_center()
                 .child(icon(&icons::WARNING, 16.0).color(inks.muted))
                 .child(words)
-                .child(lost_buttons(inks, of, &shown.face)),
+                .child(lost_buttons((inks, paint), of, &shown.face)),
         );
     }
     let place = place.fill(Color::BLACK);
@@ -717,19 +720,9 @@ impl Said {
 }
 
 /// What can be done with one that cannot be played here.
-fn lost_buttons(inks: Inks, of: &Of, face: &Face) -> El {
+fn lost_buttons((inks, paint): Dressed<'_>, of: &Of, face: &Face) -> El {
     let word = |key: &'static str, words: &'static str, label: String| {
-        row()
-            .key(key)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .h(24.0)
-            .px(8.0)
-            .items_center()
-            .radius(6.0)
-            .hover_fill(inks.hover)
-            .child(text(words).font(SMALL).color(inks.accent).nowrap())
+        pressed_words::act(words).build(paint).key(key).label(label)
     };
     let open = of.open.clone();
     // There is nothing to open of a file that is gone.
@@ -746,33 +739,38 @@ fn lost_buttons(inks: Inks, of: &Of, face: &Face) -> El {
     let again = word("again", "Retry", format!("Retry {} {}", of.kind(), of.name))
         .on_press(act(&of.key, Main::reopen_player));
     row()
+        .gap(6.0)
         .items_center()
         .child(again)
         .children(open)
         .children(save)
 }
 
-/// A sound that cannot be played here: what it is, why, and what can be done. As high as its player.
-fn lost(inks: Inks, of: &Of, face: &Face) -> El {
+/// A sound that cannot be played here: what it is, why, and what can be done. As high as its
+/// player, but in a message: there it is narrow, and what can be done stands below the words.
+fn lost((inks, paint): Dressed<'_>, of: &Of, face: &Face) -> El {
     let said = Said::of(of, face);
     let title = name_of(inks, &said.title);
     let why = row().h(LINE).min_w(0.0).items_center();
-    sound_frame(inks, of)
-        .child(
-            el().size(36.0, 36.0)
-                .radius(8.0)
-                .center()
-                .fill(inks.hover)
-                .child(icon(&icons::WARNING, 16.0).color(inks.muted)),
-        )
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(title)
-                .child(why.child(said.why(inks).shrink().min_w(0.0))),
-        )
-        .child(lost_buttons(inks, of, face))
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(title)
+        .child(why.child(said.why(inks).shrink().min_w(0.0)));
+    let card = sound_frame(inks, of).child(
+        el().size(36.0, 36.0)
+            .radius(8.0)
+            .center()
+            .fill(inks.hover)
+            .child(icon(&icons::WARNING, 16.0).color(inks.muted)),
+    );
+    let buttons = lost_buttons((inks, paint), of, face);
+    if of.sent {
+        card.items_start()
+            .child(words.child(row().pt(6.0).child(buttons)))
+    } else {
+        card.child(words).child(buttons)
+    }
 }
 
 /// The video that fills the window. Its presses act in the pane it is of.

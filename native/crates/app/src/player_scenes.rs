@@ -19,6 +19,7 @@ use talia_native_client::thread::{Kind, RunStatus, Status};
 use crate::app::App;
 use crate::app::players::Lost;
 use crate::app::right::Surface;
+use crate::app::viewer::attached_key;
 use crate::clips::{Clip, Clips, Decoded, Shows, State};
 use crate::scenes::{Scene, answer, item, show, thread_of, tools};
 use crate::viewer_scenes::serve;
@@ -324,6 +325,7 @@ fn shown(app: &mut App, dark: bool, now: Now) {
             main.press_player(HORN);
             made.clip("run.mp4").state.set(State::Failed);
             main.lose_player(QUAY, Lost::Gone);
+            main.lose_player(&attached_key("hum"), Lost::Unplayable);
         }
         Now::Full => {
             main.drag_player(QUAY, 17.0, false);

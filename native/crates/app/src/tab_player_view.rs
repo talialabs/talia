@@ -58,6 +58,6 @@ fn view(look: &Look, main: &Main, surface: &Surface, name: &str) -> Option<El> {
         key,
     };
     let inks = player_view::Inks::of(look);
-    let shown = player_view::tab(inks, &of, &shown);
+    let shown = player_view::tab((inks, look.paint()), &of, &shown);
     Some(media::in_sight(main, shown, vec![of.key], |_| {}))
 }

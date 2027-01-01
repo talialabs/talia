@@ -12,11 +12,11 @@ use talia_native_client::sign_in;
 use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
-use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::pressed_words;
 use crate::{diff_stat, links_view, rows};
 
 /// The lines of a command before "Show more".
@@ -239,20 +239,17 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
         let key = format!("{WHOLE}{id}");
         let words = if whole { "Show less" } else { "Show more" };
         row().px(12.0).pb(8.0).child(
-            text(words)
+            pressed_words::act(words)
+                .build(look.paint())
                 .key("more-command")
-                .role("button")
                 .label(if whole {
                     "Show less of the command"
                 } else {
                     "Show more of the command"
                 })
                 .expanded(whole)
-                .focusable(true)
                 .press_on_return()
                 .keyboard_focus_only()
-                .font(TINY_MEDIUM)
-                .color(look.muted)
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     rows::hold(app, tx);
                     if let Some(main) = app.main_mut() {
@@ -476,9 +473,7 @@ fn changed(
     });
     let open = thread.map(|thread| {
         let (thread, id) = (thread.to_owned(), item.id.clone());
-        Button::new("Open diff")
-            .variant(Variant::Secondary)
-            .size(Size::Micro)
+        pressed_words::place(look, "Open diff")
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {

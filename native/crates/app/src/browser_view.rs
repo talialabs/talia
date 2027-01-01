@@ -19,6 +19,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::pressed_words;
 use crate::rows::copy_button;
 use crate::{
     browser_extras, browser_extras_more, browser_float_view, browser_here_view, icons, pane_view,
@@ -658,9 +659,7 @@ pub(crate) fn title(look: &Look, words: impl Into<String>) -> El {
 }
 
 pub(crate) fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    pressed_words::act(words)
         .build(look.paint())
         .on_press(press)
         .key("browser-again")
@@ -755,9 +754,7 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
         children.extend([line(look, code), line(look, "Try:")]);
         children.extend(tries.map(|one| line(look, format!("• {one}"))));
         let url = tab.url.clone();
-        let outside = Button::new("Open in system browser")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        let outside = pressed_words::act("Open in system browser")
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
             .key("browser-unreachable-outside");

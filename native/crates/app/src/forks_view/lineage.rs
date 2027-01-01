@@ -19,6 +19,7 @@ use crate::glance_card_view;
 use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::pressed_words;
 use crate::steady::SHOWN_FOR;
 
 /// The menu of "Lineage actions", by its name in Rune.
@@ -691,31 +692,18 @@ fn paged(
 ) -> Option<El> {
     (all > shown || shown > 5).then(|| {
         let hidden = all - shown;
-        let (words, sign) = if hidden == 0 {
-            ("Show less".to_owned(), &icons::CHEVRON_UP)
-        } else {
-            (
-                format!("Show {} more", hidden.min(12)),
-                &icons::CHEVRON_DOWN,
-            )
+        let words = match hidden {
+            0 => "Show less".to_owned(),
+            _ => format!("Show {} more", hidden.min(12)),
         };
-        row()
+        let button = pressed_words::act(words)
+            .build(look.paint())
             .key(key)
-            .role("button")
-            .focusable(true)
-            .label(words.clone())
-            .h(28.0)
-            .pl(10.0)
-            .gap(10.0)
-            .items_center()
-            .radius(7.0)
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     press(main);
                 }
-            })
-            .child(icon(sign, 14.0).color(look.muted))
-            .child(text(words).font(TINY).color(look.muted))
+            });
+        pressed_words::below_rows(key, 10.0, button)
     })
 }

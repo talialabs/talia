@@ -14,6 +14,7 @@ use crate::app::file_tools::Key;
 use crate::app::file_tools::archive::{Member, Shown};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 use crate::{broadcast_view, file_icons, icons};
 
 /// A row of a folder, and a line of a text.
@@ -32,9 +33,7 @@ pub(super) fn view(app: &App, main: &Main, key: &Key, dark: bool) -> El {
         Shown::Loading => said(look, "Loading...".to_owned()),
         Shown::Failed(why) => {
             let of = key.clone();
-            let again = Button::new("Try again")
-                .variant(Variant::Outline)
-                .size(Size::Xs)
+            let again = pressed_words::act("Try again")
                 .build(look.paint())
                 .key("archive-again")
                 .on_press(move |app: &mut App| {

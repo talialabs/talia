@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use std::collections::HashMap;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::html;
 use crate::callouts;
 use crate::html_view;
+use crate::pressed_words;
 use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
 use talia_native_client::approval_text;
@@ -334,9 +335,7 @@ fn earlier(look: &Look, older: Older) -> El {
         Older::Loading => "Loading earlier messages…",
         Older::More | Older::None => "Load earlier messages",
     };
-    let button = Button::new(words)
-        .size(Size::Sm)
-        .variant(Variant::GhostMuted)
+    let button = pressed_words::act(words)
         .build(look.paint())
         .key("earlier")
         .press_on_return()
@@ -1462,9 +1461,7 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         col().pl(30.0).py(4.0).child(words)
     });
     let verify = failed.verify.clone().map(|url| {
-        let button = Button::new("Verify Google account")
-            .variant(Variant::Secondary)
-            .size(Size::Micro)
+        let button = pressed_words::act("Verify Google account")
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if tx.open_url(&url).is_err()

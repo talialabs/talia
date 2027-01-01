@@ -6,10 +6,10 @@ use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::link::{Link, Tone};
 
 use crate::app::{App, Main};
-use crate::look::{Look, TINY, TINY_MEDIUM, lane_pad};
+use crate::look::{Look, TINY, lane_pad};
+use crate::pressed_words;
 use crate::{icons, palette_view};
 
 /// The line with a message's words, and the one with its buttons where they have one of their own.
@@ -80,9 +80,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             format!("Show all {count} queued")
         };
         row().key("queue-more-row").justify_end().child(
-            Link::new(words)
-                .tone(Tone::Muted)
-                .font(TINY_MEDIUM)
+            pressed_words::act(words)
                 .build(look.paint())
                 .key("queue-more")
                 .expanded(all)

@@ -26,7 +26,7 @@ use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
 use crate::app::{App, Main, PaneId, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{diff_stat, icons, pane_view};
+use crate::{diff_stat, icons, pane_view, pressed_words};
 
 /// The key of the dialog's field.
 const FIELD: &str = "link-pull-reference";
@@ -76,32 +76,22 @@ pub fn card(look: &Look, main: &Main) -> Vec<El> {
         return Vec::new();
     }
     let expanded = main.pulls_expanded();
-    let (sign, words) = if expanded {
-        (&icons::CHEVRON_UP, "Show less".to_owned())
-    } else {
-        (&icons::CHEVRON_DOWN, format!("Show {} more", others.len()))
+    let words = match expanded {
+        true => "Show less".to_owned(),
+        false => format!("Show {} more", others.len()),
     };
     let mut rows: Vec<El> = Vec::new();
     if expanded {
         rows.extend(others.iter().map(|link| card_row(look, link)));
     }
-    rows.push(
-        row()
-            .key("card-pulls-more")
-            .role("button")
-            .focusable(true)
-            .label(format!("{words} pull requests"))
-            .expanded(expanded)
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(sign, 14.0).color(look.muted))
-            .child(text(words).font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| act(app, Main::toggle_pulls_expanded)),
-    );
+    let name = format!("{words} pull requests");
+    let button = pressed_words::act(words)
+        .build(look.paint())
+        .key("card-pulls-more")
+        .label(name)
+        .expanded(expanded)
+        .on_press(|app: &mut App| act(app, Main::toggle_pulls_expanded));
+    rows.push(pressed_words::below_rows("card-pulls-more", 8.0, button));
     rows
 }
 

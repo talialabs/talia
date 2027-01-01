@@ -35,4 +35,4 @@ pub mod tooltip;
 pub mod values;
 pub mod wait;
 
-pub use paint::Paint;
+pub use paint::{Kept, Paint};

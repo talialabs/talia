@@ -5,7 +5,6 @@ use std::sync::Arc;
 use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
 use talia_native_client::attached::bytes;
 use talia_native_parts::button::{IconButton, Square, Variant};
-use talia_native_parts::link::Link;
 use talia_native_parts::wait::after_a_moment;
 
 use crate::app::attached_file::{Opened, Shape};
@@ -15,6 +14,7 @@ use crate::broadcast_view;
 use crate::file_tools_view::viewer;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::pressed_words;
 use crate::select_all::SelectAll as _;
 use crate::tables;
 use crate::{media, no_preview_view, tab_player_view};
@@ -275,9 +275,7 @@ fn said(look: &Look, words: &str) -> El {
 
 fn failed(look: &Look, id: &str, why: &str) -> El {
     let id = id.to_owned();
-    let retry = Link::new("Retry")
-        .font(SMALL)
-        .ink(look.link)
+    let retry = pressed_words::act("Retry")
         .build(look.paint())
         .key("attachment-retry")
         .on_press(move |app: &mut App| {

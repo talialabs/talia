@@ -2,13 +2,13 @@
 
 use rune::{El, ScrollSpec, col, el, row, text};
 use talia_native_client::html::Page;
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::file_tools::At;
 use crate::app::html::{Place, Spot};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 use crate::own_page_view::Fit;
+use crate::pressed_words;
 use crate::web_engine::tab::{Tabs, Unfit};
 use crate::{browser_here_view, html_view, own_page_view};
 
@@ -106,9 +106,7 @@ fn boxless(look: &Look, main: &Main) -> Option<El> {
         )
     };
     let more = browser_here_view::boxless(look, &tabs, words)?;
-    let toggle = Button::new(if is_open { "Show less" } else { "What to do" })
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let toggle = pressed_words::act(if is_open { "Show less" } else { "What to do" })
         .build(look.paint())
         .expanded(is_open)
         .on_press(|app: &mut App| {
@@ -139,9 +137,7 @@ fn boxless(look: &Look, main: &Main) -> Option<El> {
 fn said(look: &Look, words: &'static str, why: Option<&str>, again: Option<&'static str>) -> El {
     let why = why.map(|why| text(why.to_owned()).font(SMALL).color(look.muted).wrap());
     let again = again.map(|words| {
-        let button = Button::new(words)
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        let button = pressed_words::act(words)
             .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {

@@ -9,13 +9,13 @@ use rune::{
 };
 use talia_native_client::file_tools::table::column_label;
 use talia_native_office::sheets::{Cells, Layout};
-use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::file_tools::Key;
 use crate::app::file_tools::sheets::{Drawn, HEAD, Shown, cells_in, numbers, parts, tiles_in};
 use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL, TINY};
 use crate::pane_view;
+use crate::pressed_words;
 use crate::sheets::wire::TILE;
 
 /// Over paper, which is white in both themes: what is marked, where the frozen cells end, and the
@@ -73,9 +73,7 @@ fn button(
     press: fn(&mut Main, &Key),
 ) -> El {
     let of = key.clone();
-    let button = Button::new(words)
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+    let button = pressed_words::act(words)
         .build(look.paint())
         .key(id)
         .on_press(move |app: &mut App| {

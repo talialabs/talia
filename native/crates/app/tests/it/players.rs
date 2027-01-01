@@ -244,6 +244,36 @@ fn what_the_system_cannot_play_is_read_here_or_says_so() {
     assert_eq!(face(&runtime, RUN).lost, None);
 }
 
+#[test]
+fn a_lost_sound_in_a_message_has_room_for_its_words() {
+    let host = host_with(Store::new(scene_folder()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "players-lost")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let found = |words: &str| -> Vec<[f32; 4]> {
+        { elements.iter() }
+            .filter(|one| one.text.as_deref() == Some(words))
+            .map(|one| one.rect)
+            .collect()
+    };
+    // The video has room enough: in the message the same words are as wide, so none is cut off.
+    let why = found("Can’t be played here");
+    let [sound, video] = why[..] else {
+        panic!("{why:?}");
+    };
+    assert!((sound[2] - video[2]).abs() < 0.5, "{why:?}");
+    let name = found("Lamp hum.m4a")[0];
+    let again = { elements.iter() }
+        .find(|one| one.accessible_name.as_deref() == Some("Retry audio Lamp hum.m4a"));
+    let again = again.expect("its button").rect;
+    assert!(again[1] >= sound[1] + sound[3], "{again:?} under {sound:?}");
+    assert!((again[0] - name[0]).abs() < 0.5, "{again:?} at {name:?}");
+}
+
 /// How often the address of the last file asked for was asked for, and its number.
 fn asked(runtime: &Runtime<App>) -> (usize, u64) {
     let all = actions(runtime);

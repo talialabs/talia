@@ -17,7 +17,6 @@ use talia_native_client::model_switch;
 use talia_native_client::reply;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
-use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::conversation::Loaded;
@@ -27,6 +26,7 @@ use crate::app::viewer::{self, Origin};
 use crate::app::{App, Main, PaneId};
 use crate::failed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
+use crate::pressed_words;
 use crate::rows::{self, Shown};
 use crate::tables;
 use crate::{
@@ -172,9 +172,7 @@ pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: Pan
     let Some((run, asked)) = retry else {
         return row;
     };
-    let button = Button::new("Retry")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
+    let button = pressed_words::act("Retry")
         .busy(*asked)
         .build(look.paint())
         .key("prepare-again")
@@ -206,20 +204,6 @@ fn line(look: &Look, sign: &'static rune::Icon, words: &str, detail: &str) -> El
                 .min_w(0.0)
                 .truncate()
         }))
-}
-
-fn link_button(look: &Look, key: &str, words: &str, label: String) -> El {
-    row()
-        .key(key.to_owned())
-        .role("button")
-        .focusable(true)
-        .label(label)
-        .h(24.0)
-        .px(6.0)
-        .radius(6.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL).color(look.link))
 }
 
 /// A message of the user's side of the conversation, whoever wrote it.
@@ -523,7 +507,9 @@ fn own(
                 "Show full message"
             };
             row().mt(6.0).justify_end().child(
-                link_button(look, "full", words, words.to_owned())
+                pressed_words::act(words)
+                    .build(look.paint())
+                    .key("full")
                     .expanded(shown.open)
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         rows::toggle(app, tx, &toggles);
@@ -933,9 +919,7 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
             held.note =
                 about.unwrap_or_else(|| "No description is available for this skill.".to_owned());
             instructions = skill.and_then(|skill| skill.2.clone()).map(|path| {
-                let button = Button::new("View instructions")
-                    .variant(Variant::Secondary)
-                    .size(Size::Micro)
+                let button = pressed_words::place(look, "View instructions")
                     .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut()
@@ -1054,29 +1038,27 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         Author::Automation(Some(task)) => {
             let task = task.clone();
             Some(
-                link_button(
-                    look,
-                    "open-automation",
-                    "Open automation",
-                    "Open automation".to_owned(),
-                )
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.open_task(&task);
-                    }
-                }),
+                pressed_words::place(look, "Open automation")
+                    .build(look.paint())
+                    .key("open-automation")
+                    .on_press(move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.open_task(&task);
+                        }
+                    }),
             )
         }
         Author::Agent(sender) if shown.aside.events.opens => {
             let thread = sender.thread.clone().unwrap_or_default();
             Some(
-                link_button(look, "open-sender", "Open thread", "Open thread".to_owned()).on_press(
-                    move |app: &mut App| {
+                pressed_words::place(look, "Open thread")
+                    .build(look.paint())
+                    .key("open-sender")
+                    .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.open_thread(&thread);
                         }
-                    },
-                ),
+                    }),
             )
         }
         _ => None,
@@ -1126,11 +1108,15 @@ pub fn created(look: &Look, item: &Item, card: bool, opens: bool) -> El {
             main.open_thread(&thread);
         }
     };
+    let button = opens.then(|| {
+        pressed_words::place(look, "Open chat")
+            .name(label)
+            .build(look.paint())
+            .key("open-chat")
+            .on_press(open)
+    });
     if !card {
         let title = title.as_deref().unwrap_or_default();
-        let button = opens.then(|| {
-            link_button(look, "open-chat", "Open chat", label.clone()).on_press(open.clone())
-        });
         return row()
             .key("created")
             .gap(8.0)
@@ -1139,15 +1125,6 @@ pub fn created(look: &Look, item: &Item, card: bool, opens: bool) -> El {
             .child(col().grow(1.0))
             .children(button);
     }
-    let button = opens.then(|| {
-        Button::new("Open chat")
-            .variant(Variant::Secondary)
-            .size(Size::Micro)
-            .build(look.paint())
-            .on_press(open)
-            .key("open-chat")
-            .label(label)
-    });
     col().pb(12.0).child(
         row()
             .key("created-card")
@@ -1212,18 +1189,16 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
         );
     let child = wake.child.clone().filter(|_| shown.aside.events.opens);
     let child = child.map(|thread| {
-        link_button(
-            look,
-            "open-subagent",
-            "Open subagent",
-            "Open subagent thread".to_owned(),
-        )
-        .on_secondary_press(crate::small_menu_view::side(&thread))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_subagent(&thread);
-            }
-        })
+        pressed_words::place(look, "Open subagent")
+            .name("Open subagent thread")
+            .build(look.paint())
+            .key("open-subagent")
+            .on_secondary_press(crate::small_menu_view::side(&thread))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_subagent(&thread);
+                }
+            })
     });
     let detail = shown.open.then(|| {
         let detail = match wake.pulls.is_empty() {

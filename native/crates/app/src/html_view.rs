@@ -3,7 +3,7 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, text};
 use talia_native_client::html::Page;
-use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::button::IconButton;
 use talia_native_parts::values;
 
 use crate::app::App;
@@ -13,6 +13,7 @@ use crate::icons;
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
 use crate::own_page_view::Fit;
+use crate::pressed_words;
 use crate::{own_page_view, page_look};
 
 /// The widest a page is drawn enlarged, as in the web app.
@@ -35,8 +36,7 @@ fn failed(look: &Look, page: &Page, why: Failed) -> El {
         Failed::Undrawn => format!("{title} could not be drawn."),
     };
     let attachment = page.attachment.clone();
-    let again = Button::new("Try again")
-        .variant(Variant::Outline)
+    let again = pressed_words::act("Try again")
         .build(look.paint())
         .key("retry")
         .label(format!("Try loading {title} again"))

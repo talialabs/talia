@@ -18,6 +18,7 @@ use crate::app::{App, Main, PaneId};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::pane_view;
+use crate::pressed_words;
 
 /// The room the pages scroll in.
 const PAGES: &str = "pdf-pages";
@@ -125,9 +126,7 @@ fn failed(look: &Look, why: &str, again: bool) -> El {
 }
 
 fn button_of(look: &Look, key: &'static str, words: &'static str, press: fn(&mut Main)) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    pressed_words::act(words)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -158,9 +157,7 @@ fn locked(look: &Look, pane: PaneId, wrong: bool, input: &TextEdit, sent: bool) 
         .on_submit(|app: &mut App, _: &mut Tx| unlock(app))
         .build(&look.kit)
         .key(PASSWORD);
-    let button = Button::new("Unlock")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let button = pressed_words::act("Unlock")
         .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             unlock(app);

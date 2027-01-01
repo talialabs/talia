@@ -7,7 +7,7 @@ use rune::{El, Icon, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
-use talia_native_parts::button::{Button, IconButton, Square, Variant};
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
@@ -27,6 +27,7 @@ use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::menu_opened;
 use crate::pane_view;
+use crate::pressed_words;
 
 const ROW: f32 = 32.0;
 /// The header: what is beside its ends, between its two halves and between two names, and between
@@ -776,8 +777,7 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(after_a_moment("diff-loading", words))
         }
         Phase::Failed(reason) => {
-            let again = Button::new("Try again")
-                .variant(Variant::Outline)
+            let again = pressed_words::act("Try again")
                 .build(look.paint())
                 .key("diff-again")
                 .on_press(|app: &mut App| {
@@ -796,8 +796,7 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             } else {
                 format!("{tests} test files hidden")
             };
-            let show = Button::new("Show test files")
-                .variant(Variant::Outline)
+            let show = pressed_words::act("Show test files")
                 .build(look.paint())
                 .key("diff-show-tests")
                 .on_press(|app: &mut App| {

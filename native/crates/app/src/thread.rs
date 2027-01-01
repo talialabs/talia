@@ -9,7 +9,6 @@ use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
-use talia_native_parts::link::Link;
 
 use crate::app::guest_share::MISSING;
 use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
@@ -19,6 +18,7 @@ use crate::guest_share_view;
 use crate::line_stays::{self, Spot};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
+use crate::pressed_words;
 use crate::rows::{self, Shown};
 use crate::select_all::SelectAll as _;
 use crate::{
@@ -552,9 +552,7 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
     };
     let look = app.look(dark);
     let (pane, id) = (main.pane(), thread.id.clone());
-    let button = Link::new(action)
-        .font(TINY)
-        .ink(look.link)
+    let button = pressed_words::act(action)
         .unavailable(busy.is_some())
         .build(look.paint())
         .key("put-away-back")
@@ -578,7 +576,6 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
         .items_center()
         .child(icon(sign, 14.0).color(look.muted))
         .child(text(words).font(TINY).color(look.muted).truncate())
-        .child(text("·").font(TINY).color(look.muted))
         .child(button);
     Some(line)
 }

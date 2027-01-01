@@ -17,7 +17,6 @@ agent_sign.rs
 annotation_card.rs
   corner 1
   dialog 1 it opens at the chip that was pressed, and a press beside it closes it
-  small 1
 app/file_tools/font.rs
   colour 2
 app/project_setup/pictures.rs
@@ -95,7 +94,7 @@ connection_details_view.rs
   small 1
 deliveries_view.rs
 details_card_view.rs
-  corner 14
+  corner 13
   colour 1
 device_settings_view.rs
 devices_fold_view.rs
@@ -135,15 +134,13 @@ environments.rs
 environments_page.rs
   small 1
 events_view.rs
-  corner 5
-  small 3
+  corner 4
 everything_view.rs
   corner 3
   colour 1
   dialog 1
 failed.rs
   corner 3
-  small 1
 fault_reports_view.rs
   corner 2
 file_tools_view.rs
@@ -158,7 +155,7 @@ find_view.rs
 folders_view.rs
   corner 3
 forks_view/lineage.rs
-  corner 6
+  corner 5
 forks_view/side.rs
   corner 2
 forks_view/side/ask.rs
@@ -189,7 +186,7 @@ html_view.rs
   colour 2
   dialog 1 the page fills the window
 issue_links_view.rs
-  corner 2
+  corner 1
 issues_view.rs
   corner 21
   choice 1
@@ -229,7 +226,7 @@ machines_map_view.rs
   choice 3
 mcp_apps_view.rs
 mcp_frame_view.rs
-  corner 5
+  corner 4
   dialog 1 the app fills the window
 mcp_sign_in_card.rs
   corner 1
@@ -287,7 +284,7 @@ pin_view.rs
 plan.rs
   corner 1
 player_view.rs
-  corner 13
+  corner 12
   colour 1
   dialog 1 the video fills the window
 preferences_view.rs
@@ -298,7 +295,6 @@ pressure_view.rs
 printed.rs
   words 1
   colour 33
-  small 1
 project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
@@ -375,7 +371,6 @@ row_samples_view.rs
   colour 4
 rows.rs
   corner 4
-  small 1
 saved_views_view.rs
   corner 1
 scheduled_view.rs
@@ -459,7 +454,7 @@ thread_groups_view.rs
 thread_menu_view.rs
   corner 1
 thread_pulls_view.rs
-  corner 6
+  corner 5
 tidy_view.rs
   corner 2
 tools_view.rs
@@ -498,7 +493,6 @@ viewer_view.rs
   corner 4
   colour 9
   dialog 1 the picture fills the window
-  small 1
 voice_device_view.rs
 voice_engines_view.rs
   corner 2
