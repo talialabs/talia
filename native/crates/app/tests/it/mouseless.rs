@@ -286,7 +286,7 @@ fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
     };
     tab_to(&mut runtime, "diff-scope");
     press(&mut runtime, Key::Enter);
-    at(&runtime, "scope:uncommitted");
+    at(&runtime, "scope:branch");
     press(&mut runtime, Key::Escape);
     assert!(runtime.find("scope:uncommitted").is_none());
     at(&runtime, "diff-scope");
@@ -296,8 +296,10 @@ fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
     press(&mut runtime, Key::Enter);
     at(&runtime, "commits:back");
     press(&mut runtime, Key::Enter);
+    // At the one that is chosen, as in the web app.
+    at(&runtime, "scope:branch");
+    press(&mut runtime, Key::Up);
     at(&runtime, "scope:uncommitted");
-    press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("scope:branch").is_none());
     at(&runtime, "diff-scope");

@@ -686,6 +686,11 @@ pub const MENU_RULE_SIDE: f32 = 8.0;
 /// `refurnish, apps/web/src/components/ui/menu.tsx:327`
 pub const MENU_RULE_HIGH: f32 = 4.0;
 
+/// The arrow of a row that opens another list is this much nearer to the edge.
+///
+/// `refurnish, apps/web/src/components/ui/menu.tsx:388`
+pub const MENU_LEADS_PULL: f32 = 2.0;
+
 /// Left and right in the button of a select.
 ///
 /// `refurnish, apps/web/src/components/ui/select.tsx:40`
@@ -1219,4 +1224,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 29a5d1330bbd2da90e6c11a7bdcad181535e93a7350a8185e25e898fb4e4c53c
+// ea51ed7fb11d7129bc5331aaa14f82ee81cb93db5de56231368ccb15f1399d94

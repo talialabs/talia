@@ -180,16 +180,26 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
   first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
   that its reason is heard, and does nothing.
 - In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
-  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
-  where that stands: in a pane, on the thread's card, over the window.
+  that closes its menu: after a choice, by the keys or by the pointer, the keyboard is back on the button, and not
+  on what stands next to the row that went. `Opener` says where that stands: in a pane, on the thread's card, over the window.
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
+- A list that does not float but lies in a card, as the Git actions, is `inside`: the same rows and keys
+  without the panel. `note` is a line that only says something, as while the rows are on their way.
+  `leads` puts an arrow at the end of a row whose list takes this one's place. A row may stand in a
+  `row()` with something beside it, as a link: the keys go to both.
+- Rows may come, go and change while the menu is open, and the keyboard stays on its row. Rune holds it
+  by the path of what has it: never put a box round a row for what the row is just now. Where that row
+  goes, the keyboard rests in the menu on no row, so that a Return on its way presses nothing, and the
+  arrows begin anew. Give a row the same key for as long as it does the same.
+- A row that opens a dialog uses `and_back` too: the dialog takes the keyboard from the button and gives it
+  back there.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
-  a list, and a row that opens a second menu, have no part yet.
+  a list, and a second menu beside the first, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
   `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.
