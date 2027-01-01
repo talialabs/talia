@@ -232,16 +232,16 @@ impl Main {
 
     /// What `thread` runs now, where that was begun here. The run can come before the row of its
     /// message, and the server names the message then.
-    fn runs_here(&self, thread: &ThreadView) -> Option<&Works> {
+    fn work_of_here(&self, thread: &ThreadView) -> Option<&Works> {
         let run = doing::running(thread)?;
         self.works_in(&thread.id).filter(|own| match &own.run {
             Some(own) => *own == run.id,
-            None => (thread.rewind.starting_messages.iter()).any(|one| *one == own.message),
+            None => thread.rewind.starting_messages.contains(&own.message),
         })
     }
 
     pub(super) fn is_run_of_here(&self, thread: &ThreadView) -> bool {
-        self.runs_here(thread).is_some()
+        self.work_of_here(thread).is_some()
     }
 
     /// Whether the open thread is at work by a key that was pressed here, and has no run yet.
@@ -254,7 +254,7 @@ impl Main {
     /// The line of a turn that was begun here counts from the key on. One that waits for the user
     /// says at which of the server's times it stopped.
     pub(super) fn count_from_key(&self, thread: &ThreadView, rows: &mut [Row]) {
-        let Some(own) = self.runs_here(thread) else {
+        let Some(own) = self.work_of_here(thread) else {
             return;
         };
         for row in rows {
