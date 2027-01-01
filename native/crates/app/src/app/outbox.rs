@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{ShellView, ThreadRow};
 use talia_native_client::threads::outbox::{self, Change, Queued, Shelf};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{Millis, millis};
 use talia_native_client::{Call, NOT_REACHED, Refusal, Store, usage};
 
 use crate::app::Main;
@@ -19,11 +19,21 @@ use crate::app::notices::Notice;
 pub struct Outbox {
     list: Vec<Queued>,
     shelf: Option<Shelf>,
-    /// The server's own list, while what waits is shown over it.
+    /// The server's own list, while what waits or was only just seen is shown over it.
     under: Option<Arc<ShellView>>,
+    /// What the user has seen and the server's list does not know of yet.
+    seen: Vec<Seen>,
     /// The commands on their way.
     sending: HashSet<String>,
     clock: Option<fn() -> Millis>,
+}
+
+/// A visit the server was told of.
+struct Seen {
+    thread: String,
+    /// What the list said of the one before, until it says something else.
+    was: Option<String>,
+    at: String,
 }
 
 const DAMAGED: &str = "The changes that waited to be sent could not be read: their file is kept \
@@ -34,6 +44,13 @@ const UNOPENED: &str = "The changes that wait to be sent could not be read.";
 /// The answer of an un-settle or a wake whose settle or snooze had never left this computer.
 pub(super) fn cancelled_on_device(answer: &Value) -> bool {
     answer["cancelledOnDevice"] == true
+}
+
+fn see(shell: &mut Arc<ShellView>, seen: &Seen) {
+    let Some(at) = { shell.threads.iter() }.position(|row| row.id == seen.thread) else {
+        return;
+    };
+    Arc::make_mut(&mut Arc::make_mut(shell).threads[at]).visit(&seen.at);
 }
 
 fn cancelled() -> Value {
@@ -64,8 +81,9 @@ impl Main {
         self.outbox.clock.map_or(self.time_noted(), |clock| clock())
     }
 
-    /// The server's list, without what waits.
-    pub(crate) fn server_shell(&self) -> &Arc<ShellView> {
+    /// The server's list, without what waits or was only just seen.
+    #[must_use]
+    pub fn server_shell(&self) -> &Arc<ShellView> {
         self.outbox.under.as_ref().unwrap_or(&self.view.shell)
     }
 
@@ -77,6 +95,12 @@ impl Main {
     /// Another list of the server has arrived: what waits is shown over it, and sent.
     pub(super) fn outbox_heard(&mut self) {
         self.outbox.under = None;
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let shell = &self.view.shell;
+        self.outbox.seen.retain(|seen| {
+            let row = shell.thread(&seen.thread);
+            connected && row.is_some_and(|row| row.marks.visited == seen.was)
+        });
         self.show_outbox();
         self.note_pins();
         self.replay_outbox();
@@ -84,15 +108,49 @@ impl Main {
 
     fn show_outbox(&mut self) {
         let server = Arc::clone(self.server_shell());
-        match server.with_queued(&self.outbox.list, self.outbox_time()) {
-            Some(shown) => {
-                self.view.shell = Arc::new(shown);
-                self.outbox.under = Some(server);
-            }
-            None => {
-                self.view.shell = server;
-                self.outbox.under = None;
-            }
+        let queued = server.with_queued(&self.outbox.list, self.outbox_time());
+        let mut shown = queued.map_or_else(|| Arc::clone(&server), Arc::new);
+        for seen in &self.outbox.seen {
+            see(&mut shown, seen);
+        }
+        self.outbox.under = (!Arc::ptr_eq(&shown, &server)).then_some(server);
+        self.view.shell = shown;
+    }
+
+    /// The server is told that the user saw `thread` as of `at`: the list shows it at once, so that
+    /// an answer one watched to its end is not "Done" for the time that the server takes.
+    pub(super) fn show_seen(&mut self, thread: &str, at: &str) {
+        let row = self.view.shell.thread(thread);
+        // A server that keeps no visits says of no answer that it was not seen.
+        let Some(was) = row
+            .map(|row| row.marks.visited.clone())
+            .filter(Option::is_some)
+        else {
+            return;
+        };
+        if was.as_deref().and_then(millis) >= millis(at) {
+            return;
+        }
+        // Told again before the list has the last one: that is still what it knows.
+        let known = { self.outbox.seen.iter() }.position(|seen| seen.thread == thread);
+        let was = known.map_or(was, |known| self.outbox.seen.remove(known).was);
+        let seen = Seen {
+            thread: thread.to_owned(),
+            was,
+            at: at.to_owned(),
+        };
+        let under = { self.outbox.under.take() }.unwrap_or_else(|| Arc::clone(&self.view.shell));
+        self.outbox.under = Some(under);
+        see(&mut self.view.shell, &seen);
+        self.outbox.seen.push(seen);
+    }
+
+    /// The server did not take it, or it is to count as unread: the list is as the server has it.
+    pub(super) fn show_unseen(&mut self, thread: &str) {
+        let before = self.outbox.seen.len();
+        self.outbox.seen.retain(|seen| seen.thread != thread);
+        if self.outbox.seen.len() < before {
+            self.show_outbox();
         }
     }
 

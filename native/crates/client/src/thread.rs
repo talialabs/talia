@@ -117,6 +117,8 @@ pub struct Queued {
     pub attachments: Vec<Value>,
     /// A guest's message the owner can take away, not rewrite.
     pub editable: bool,
+    /// It waits for the user since a turn was stopped, and does not follow on the next one.
+    pub held: bool,
 }
 
 /// The turns before those that are loaded.
@@ -1879,6 +1881,7 @@ impl ThreadFold {
                 text: said.text.clone(),
                 attachments: said.attachments.clone(),
                 editable: said.editable,
+                held: run.queue_held == Some(true),
             })
         });
         listed.collect()

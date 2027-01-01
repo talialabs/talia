@@ -50,9 +50,9 @@ pub(crate) fn view(
         .filter(|asking| !asking.approval && !main.pill_asks_of(&asking.thread))
         .map(|asking| subagent::asks(look, main, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
-    let room = match main.pill_face(app.now) {
-        Some(_) => pill_view::ROOM,
-        None => 0.0,
+    let room = match main.pill_face(app.now).is_some() || main.pill_comes() {
+        true => pill_view::ROOM,
+        false => 0.0,
     };
     let (room, under_lines) = match (&not_synced, &asking) {
         (None, None) => (room, 0.0),
