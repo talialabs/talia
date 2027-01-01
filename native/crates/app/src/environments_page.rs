@@ -15,7 +15,7 @@ use crate::access_view::granted;
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
 use crate::connection_details_view::{At, panel, toggle};
-use crate::environments::connection_of;
+use crate::environments::{address_line, connection_of};
 use crate::glance_view::machine_sign;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -378,7 +378,7 @@ fn entry(
         updates_view::in_row(look, id, screen, (offer.as_ref(), apart.as_ref()))
     });
     // Its version says something where it is behind.
-    let about = environments::address_line(
+    let about = address_line(
         look,
         format!("machine-state:{id}"),
         format!("{state} · {}", app.way_words(machine)),
