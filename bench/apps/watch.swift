@@ -387,6 +387,9 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     out["still_ms"] = at(stays(0.004))
     // The last small thing too, such as a number that comes later.
     out["whole_ms"] = at(stays(0.001))
+    // Smaller still, such as a word of four letters: only a text cursor that blinks is less.
+    let fine = stays(0.0005)
+    out["fine_ms"] = at(fine)
     // It was still changing when the recording ended: the time is not that of the end.
     if given["dot"] as? Bool == true, stays(nearly).map({ ms(start, some[$0].at) > seconds * 1000 - 500 }) ?? true { out["error"] = "not finished in \(seconds) s" }
     // What it waited for never came, or was there without a press: the time is not that of a person who presses.
@@ -433,6 +436,7 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     if let folder = given["pictures"] as? String {
       try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
       if let i = stays(nearly) { picture(some[i].grey, H, "\(folder)/\(name)-shown.png"); if i > 0 { picture(some[i - 1].grey, H, "\(folder)/\(name)-before.png") } }
+      if given["fine"] as? Bool == true, let i = fine { picture(some[i].grey, H, "\(folder)/\(name)-fine.png"); if i > 0 { picture(some[i - 1].grey, H, "\(folder)/\(name)-fine-before.png") } }
       picture(last.grey, H, "\(folder)/\(name)-end.png")
     }
   } else {

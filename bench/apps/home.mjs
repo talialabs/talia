@@ -22,6 +22,8 @@ export const THREADS = [
   { title: "Thread of 5000", items: 5_000, last: "The thread of 5000 ends here." },
   { title: "Thread of 30000", items: 30_000, last: "The thread of 30000 ends here." },
 ];
+/** Of the same size as the second, but below all that talia fetches ahead from another machine: the ninth in the list with that of the warming up. */
+export const NINTH = { title: "Thread in ninth place", items: 600, last: "The thread in ninth place ends here." };
 /** Others that only stand in the list. */
 export const MORE = 150;
 /** The oldest thread, far below what the list shows: what is typed to find it, and a word that only its title has. */
@@ -233,13 +235,22 @@ export function makeHome(folder) {
   THREADS.forEach(({ title, items, last }, i) => {
     made[title] = thread(`bench-${i + 1}`, title, Math.max(3, Math.round(items / each)), (i + 1) * 3_600_000, last);
   });
-  // Between the measured ones and those that only stand in the list, whose words stay what they were without these two.
+  // Between the measured ones and those that only stand in the list, whose words stay what they were without these three.
   const before = seed;
   thread("bench-pictures", PICTURES.title, PICTURES.turns, 5.3 * 3_600_000, PICTURES.last);
   thread("bench-videos", VIDEO.title, VIDEO.turns, 5.6 * 3_600_000, VIDEO.last);
+  // Between the first and the second of those that only stand in the list, by when it was used and by its last message, which the
+  // apps sort by: in a short thread that is up to 46 minutes earlier, in this one two.
+  made[NINTH.title] = thread("bench-ninth", NINTH.title, Math.max(3, Math.round(NINTH.items / each)), 6.85 * 3_600_000, NINTH.last);
   made.media = addMedia(db, { userdata, project, pictures: "bench-pictures", videos: "bench-videos" });
   seed = before;
   for (let i = 0; i < MORE; i++) thread(`bench-more-${i + 1}`, i === MORE - 1 ? `${FAR.typed} ${FAR.found}` : words(18 + (next() % 30)), 3, (i + 6) * 3_600_000);
+  // The keys open threads by their place, so a thread in another place would spoil other steps too. That of the warming up comes above all.
+  const spoken = "(select max(created_at) from orchestration_v2_projection_messages m where m.thread_id = t.thread_id and m.role = 'user')";
+  for (const by of ["t.updated_at", spoken]) {
+    const place = db.prepare(`select t.thread_id id from orchestration_v2_projection_threads t order by ${by} desc`).all().findIndex(({ id }) => id === "bench-ninth") + 2;
+    if (place !== 9) throw new Error(`the ninth thread is in place ${place}`);
+  }
   // The first checkpoint of a thread follows none.
   db.exec(`update orchestration_v2_projection_checkpoints set parent_checkpoint_id=null, payload_json=json_set(payload_json,'$.parentCheckpointId',null)
     where thread_id like 'bench-%' and parent_checkpoint_id not in (select checkpoint_id from orchestration_v2_projection_checkpoints)`);

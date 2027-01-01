@@ -32,8 +32,10 @@ const picture = (name, alt) => {
   const from = (file) => `srcset="/app/${file}-small.webp ${SMALL[file.includes("narrow") ? "narrow" : "wide"]}w, /app/${file}.webp ${size(file).match(/\d+/)[0]}w" sizes="93.2vw" ${size(file)}`;
   return `<picture><source media="(max-width: 899px) and (prefers-color-scheme: dark)" ${from(`${name}-narrow-dark`)}><source media="(max-width: 899px)" ${from(`${name}-narrow-light`)}><source media="(prefers-color-scheme: dark)" ${from(`${name}-dark`)}><img src="/app/${name}-light.webp" ${from(`${name}-light`)} loading="lazy" decoding="async" alt="${alt}"></picture>`;
 };
+// A line that begins with {{stricter}} is true only of runs with the stricter rules of January 2027, one with {{before}} only of older ones.
+const ofThisRun = (text) => text.replace(/^\{\{(stricter|before)\}\}(.*\n)/gm, (_, of, line) => ((of === "stricter") === !!bench.stricter ? line : ""));
 const fill = (text) => {
-  const filled = text.replace(/\{\{scroll ([\w-]+): (.+?) = (.+?)\}\}\n/g, (_, where, label, words) => { const one = scrolled(where, label, words); return one && `${one}\n`; }).replace(/\{\{row ([\w-]+): (.+?) = (.+?)\}\}/g, (_, where, label, words) => row(where, label, words)).replace(/\{\{race (r\d) ([\w-]+): (.+?) = (.+?)\}\}/g, (_, at, where, label, words) => race(at, where, label, words)).replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
+  const filled = ofThisRun(text).replace(/\{\{scroll ([\w-]+): (.+?) = (.+?)\}\}\n/g, (_, where, label, words) => { const one = scrolled(where, label, words); return one && `${one}\n`; }).replace(/\{\{row ([\w-]+): (.+?) = (.+?)\}\}/g, (_, where, label, words) => row(where, label, words)).replace(/\{\{race (r\d) ([\w-]+): (.+?) = (.+?)\}\}/g, (_, at, where, label, words) => race(at, where, label, words)).replace(/\{\{picture ([\w-]+): (.*?)\}\}/g, (_, name, alt) => picture(name, alt)).replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
     if (!(key in names)) throw new Error(`nothing to put in for {{${key}}}`);
     return names[key];
   });

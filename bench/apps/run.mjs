@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { FAR, makeHome, NEEDLE, THREADS } from "./home.mjs";
+import { FAR, makeHome, NEEDLE, NINTH, THREADS } from "./home.mjs";
 import { PICTURES, VIDEO } from "./media.mjs";
 import { report } from "./report.mjs";
 import { FOLDER, saying, sleep } from "./tools.mjs";
@@ -60,6 +60,8 @@ const longest = OPENED.at(-1).key;
 const [pictured, filmed] = [PICTURES, VIDEO].map(({ last }, i) => ({ key: `cmd+${THREADS.length + 2 + i}`, last }));
 /** A page full of text that is not measured. */
 const NEUTRAL = `cmd+${THREADS.length + 4}`;
+/** The last one that has a key in both apps. */
+const ninth = `cmd+${THREADS.length + 5}`;
 const press = (key) => ({ key });
 const type = (words) => ({ type: words });
 const pause = (ms) => ({ wait: ms });
@@ -95,6 +97,9 @@ const FAR_AWAY = { delay: "31ms", rate: "20mbit" };
 const QUIET = 75_000;
 const media = (name, seconds, { key, last }, more) => ({ group: "media", name, seconds, way: FAR_AWAY, look: MEDIA, before: [press("cmd+1"), pause(3000)], do: () => [press(key)], expect: [last], ...more });
 
+/** What came from the other machine with a thread that an app had fetched before: 0.001 MB. One of 600 items is 0.07 MB. */
+const FETCHED_BEFORE = 0.02;
+
 /**
  * One round: every step has a group (what `--only` names), a name and what to do. The order is the same for both apps.
  * `before` and `after` are not timed; a group leaves the window as it found it, so that each can run without the others.
@@ -114,7 +119,7 @@ const STEPS = [
   { group: "diff", name: "diff", seconds: 8, before: [press(longest), pause(2500)], do: () => [press("cmd+d")], after: [press("cmd+d"), pause(1500)] },
   { group: "terminal", name: "terminal", seconds: 5, look: TERMINAL, before: [press(longest), pause(2500)], do: () => [press("cmd+j")], ...at.prompt },
   { group: "terminal", name: "terminal-flood", seconds: 15, look: TERMINAL, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"], after: [press("cmd+j"), pause(1500)] },
-  { group: "send", name: "new-thread", seconds: 4, before: [press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
+  { group: "send", name: "new-thread", seconds: 4, fine: true, before: [press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
   // Without the h: a Mac has read it as "nello there", four rounds of four on one machine, with the message in plain sight.
   { group: "send", name: "send", seconds: 1.8, look: MESSAGE, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["ello there", "Working"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
@@ -125,6 +130,10 @@ const STEPS = [
   // Another thread is open when the app is quit: talia shows the last one by itself, and nobody would have to press it.
   chat("chat-cold", 30, { anew: true, fresh: true, after: [press(NEUTRAL), pause(2500)] }),
   chat("chat-again", 20, { quit: true }),
+  // talia fetches the newest threads of another machine while nobody touches it, and all the measured ones are among them. This
+  // one is not. It has the time for that here too. On the same machine nothing is fetched ahead: it would be the row of 600 items again.
+  // Here, because the home is the kept one, and what the steps before count stays as it was. Without the group before it, it is put back.
+  ...(at.remote ? [{ group: "open", name: "open-ninth", seconds: 7, anew: !!only && !only.has("chat"), unfetched: true, before: [press("cmd+1"), pause(3000)], do: () => [press(ninth)], expect: [NINTH.last] }] : []),
   // After what the memory is counted for: pictures need much of it. From the kept home: the new threads of the steps before
   // stand above these, and the digits would open others.
   media("pictures-first", 15, pictured, { anew: true }),
@@ -208,9 +217,10 @@ for (let round = 1; round <= rounds; round++) {
       if (!started || launches) at.allow();
       started = true;
       const received = at.received?.();
-      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: typeof step.look === "function" ? step.look(app) : step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }), ...(step.group === "media" && at.counter && { counter: at.counter }) });
+      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: typeof step.look === "function" ? step.look(app) : step.look }), dot: !UNSEEN.has(step.group), ...(step.fine && { fine: true }), ...(step.crop && { crop: step.crop, width: step.width }), ...(step.group === "media" && at.counter && { counter: at.counter }) });
       if (launches) { at.allow(); at.front(app); sleep(1500); }
       if (received !== undefined) result.received_mb = (at.received() - received) / 1e6;
+      if (step.unfetched && !result.error && result.received_mb < FETCHED_BEFORE) result.error = "it was fetched before the press";
       note(step.name, result);
       console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms${result.presses > 1 ? ` after ${result.presses} presses` : ""}, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
     }

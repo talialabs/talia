@@ -40,6 +40,8 @@ for (const where of ["mac", "linux", "linux-remote"]) {
   const results = lines(join(from, "results.ndjson"));
   // The scroll rows of such a run were taken off the pages (bench/apps/README.md, "What was wrong with scrolling").
   if (!results.some((r) => "turns" in r)) throw new Error(`${where}: it scrolled with the wheel that did not keep time`);
+  // The pages explain the rules of the newer test when `stricter` is in benchmarks.json (build.mjs). An older run does not have them.
+  if (!results.some((r) => r.test === "new-thread" && "fine_ms" in r)) throw new Error(`${where}: its clock stopped at a new thread before all of it was there`);
   const groups = summary(results, APPS).map(({ heading, rows }) => {
     let of = "";
     const note = wheelNote(rows, APPS);
@@ -101,7 +103,7 @@ for (const [i, app] of APPS.entries()) {
   example[app] = { round: one.round, shown: Math.round(one.shown_ms), changed: one.changed, curve: curve.filter(([, left], i) => i === 0 || left !== curve[i - 1][1]).map(([ms, left]) => [Math.round(ms), left]) };
   for (const when of ["before", "shown"]) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(one.part, "pictures", files(app), `r${one.round}-${STEP}-${when}.png`), "-c:v", "libwebp", "-quality", "82", join(import.meta.dirname, "src/app", `bench-${files(app).toLowerCase()}-${when}.webp`)]);
 }
-const text = JSON.stringify({ run: Number(run), ...about, setups, example }, null, 1).replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_, inside) => `[${inside.replace(/\s*\n\s*/g, " ")}]`);
+const text = JSON.stringify({ run: Number(run), ...about, stricter: true, setups, example }, null, 1).replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_, inside) => `[${inside.replace(/\s*\n\s*/g, " ")}]`);
 writeFileSync(target, `${text}\n`);
 
 // The table in the README, between its two marks

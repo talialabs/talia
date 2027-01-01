@@ -70,17 +70,27 @@ is exact to one picture of a 60 Hz display, 17 ms.
   with the smaller of the two differences; else the row says "not told". The middle and the range are those of the good rounds. A page
   is half empty when no text stands in half the height of that part: what was scrolled to and had not been drawn yet. How far the
   same wheel goes each app decides, so that is not compared.
-- **The command palette and a new thread** are timed until nothing changes any more. Until 28 December 2026 a fifth of the change was
+- **The command palette** is timed until nothing changes any more, but for 0.4 % of what is looked at. Until 28 December 2026 a fifth of the change was
   allowed to be missing, and because talia darkens the whole page that was much, and its palette was still half transparent.
 - **Processor time and memory** are those of the app's programs, everything they started, and WebKit's processes that
   work for them; memory is macOS's own "footprint", which Activity Monitor shows. The stand-in for the agent is left out.
   It is looked twice a second: a program that comes and goes between two looks, a short `git`, is missed. 100 % is one core.
+- **A new thread** is timed until less than 0.05 % still changes (`fine_ms`), about 57 of the 115,000 points that are looked at. Until January 2027 it
+  was 0.4 % as for the palette, and the clock stopped for talia while the name of the branch was still missing. The text cursor that blinks in both apps is smaller
+  than that and holds up neither, so nothing is masked. Should something larger go on blinking, the end comes too late or never, and the round has failed, for
+  either app. The kept pictures `-fine` and `-fine-before` are that moment and the one before it.
+- **The ninth thread**, only with the server on another machine: talia fetches the five newest threads of such a machine while nobody touches it, and the four
+  measured ones are among them, so their "first time" is the first time they are shown. `open-ninth` opens one of 600 items that is not among them, after three seconds in
+  which talia may fetch. It has the last place with a key of its own in both apps (the ninth), so the clock starts at the same press as for the others, no list is scrolled, and
+  nothing tells an app beforehand: talia also loads the thread under a pointer that rests and the one that the palette would open.
+  What comes over the network in the step is counted, and when it is less than 0.02 MB the app had the thread already and the round has failed. On the same machine nothing is fetched
+  ahead, and the row would only repeat that of 600 items.
 - **A sent message** is timed where it stands, and not by the page around it, which changes before.
 - **At rest** is after everything else. In the half minute after the start T3 Code is still busy with it: do not quote that row as "idle".
 - **Rounds** begin from the same copy of the data, with the apps in turn first. The table has the middle one and the range.
 - **Several machines** measure the same, because GitHub's are not equally quick: T3 Code's start on a Mac took 4.6 s on one day and
   5.1 s on the next, talia's 1.1 s and 0.95 s. Both apps are compared on each machine by itself. The last column says which is better
-  and how many times, and in brackets what the single machines say. Where they disagree, or the rounds do, it says "no clear difference",
+  and how many times, and in brackets what the single machines say. Where they disagree, where one of them has less than 5 %, or where the rounds disagree, it says "no clear difference",
   and it names nobody from fewer than four rounds. A machine that did not come to the end is left out, and the table says so.
 - `TALIA_AGENT_SCOPES` is empty for both: talia would otherwise put each agent into a group of its own through systemd, which the
   invented home of a round does not have. It changes nothing that is measured on a Mac.
@@ -108,7 +118,7 @@ When the app starts with an empty disk cache the server runs already. Its networ
 
 ## The home
 
-`home.mjs` makes it, always the same: threads of 31, 600, 5,000 and 30,000 items, 150 more in the list, a project of 10,000
+`home.mjs` makes it, always the same: threads of 31, 600, 5,000 and 30,000 items, a second one of 600 in ninth place, 150 more in the list, a project of 10,000
 files with 60 changed. One thread has twenty screenshots of 0.3 to 1.9 MB, ten sent and
 ten named by answers (the two in sight when it opens are of like size, see below), and one a recording of 4 MB whose index is at its end (`media.mjs`). `turns.ndjson.gz` holds the plan of 40 turns: which steps an agent takes and how long its texts are,
 in the proportions of real long threads, without a word of them. The words are drawn from a list. The rows are those that

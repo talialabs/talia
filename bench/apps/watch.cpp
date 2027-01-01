@@ -463,6 +463,9 @@ int main(int count, char** words) try {
     out["first_ms"] = at(begun); out["shown_ms"] = at(shown); out["still_ms"] = at(stays(0.004));
     // The last small thing too, such as a number that comes later.
     out["whole_ms"] = at(stays(0.001));
+    // Smaller still, such as a word of four letters: only a text cursor that blinks is less.
+    const int fine = stays(0.0005);
+    out["fine_ms"] = at(fine);
     if (given.value("dot", false) && (shown < 0 || some[shown]->at - start > seconds * 1000 - 500)) out["error"] = "not finished in " + std::to_string(int(seconds)) + " s";
     // What it waited for never came, or was there without a press: the time is not that of a person who presses.
     if (has("until") && (came < 0 || !presses)) out["error"] = came < 0 ? "the list did not come" : "nothing had to be pressed";
@@ -514,6 +517,10 @@ int main(int count, char** words) try {
     if (!folder.empty()) {
       if (shown >= 0) picture(some[shown]->grey, W, H, folder + "/" + name + "-shown.png");
       if (shown > 0) picture(some[shown - 1]->grey, W, H, folder + "/" + name + "-before.png");
+      if (given.value("fine", false)) {
+        if (fine >= 0) picture(some[fine]->grey, W, H, folder + "/" + name + "-fine.png");
+        if (fine > 0) picture(some[fine - 1]->grey, W, H, folder + "/" + name + "-fine-before.png");
+      }
       picture(last->grey, W, H, folder + "/" + name + "-end.png");
     }
   } else {
