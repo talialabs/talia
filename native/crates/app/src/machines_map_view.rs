@@ -1500,10 +1500,11 @@ fn tools(look: &Look, app: &App, graph: &Graph, frame: &Rc<Frame>, found: Option
         .child(el().key("map-tools-gap").grow(1.0))
         .children(picked(look, app, graph))
         .children((!app.link_sources().is_empty()).then(|| {
-            button(look, "map-link-several", "Link several…", |app, _| {
-                app.link_several_on_map();
-            })
-            .help(SEVERAL)
+            let several = small("Link several…").help(SEVERAL).build(look.paint());
+            several
+                .on_press(|app: &mut App| app.link_several_on_map())
+                .key("map-link-several")
+                .press_on_return()
         }))
         .child(
             tool(look, "map-help", &icons::HELP, "How to use the map", false)
@@ -1738,10 +1739,14 @@ fn note(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
 
-fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+fn small(words: &str) -> Button {
     Button::new(words)
         .variant(Variant::Secondary)
         .size(Size::Micro)
+}
+
+fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    small(words)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())
