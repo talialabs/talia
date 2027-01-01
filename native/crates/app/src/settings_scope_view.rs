@@ -4,18 +4,22 @@
 //! not of one machine are about "All environments" until one is picked: what is changed there is
 //! changed on every connected server (`app/everywhere.rs`).
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
-use rune_kit::TextInput;
+use rune::{Align, El, Icon, Side, Tx, icon, row, text};
 use talia_native_client::find;
+use talia_native_parts::menu::{self as parts_menu, Row};
+use talia_native_parts::popover::At;
+use talia_native_parts::searched::{Choice, Search, Searched, option_key};
 
 use crate::app::everywhere::SHARED;
 use crate::app::preferences::SCOPED_PAGES;
-use crate::app::settings::{Choice, Page};
+use crate::app::settings::{Choice as Open, Page};
 use crate::app::settings_machine::ONE_MACHINE;
 use crate::app::settings_scope::Of;
 use crate::app::{App, Main, Screen, pins};
+use crate::floats::scrim;
 use crate::glance_view;
 use crate::icons;
+use crate::left::{Left, Opener};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::project_setup_view::icon as project_icon;
 
@@ -23,6 +27,9 @@ use crate::project_setup_view::icon as project_icon;
 const ALL: &str = "all";
 /// A menu with more lines than this has a search.
 const SHORT: usize = 6;
+/// The width of these lists (`w-80`), and the most that one without a search takes of the window.
+const WIDE: f32 = 320.0;
+const HIGH: f32 = 320.0;
 
 /// A part of the sentence that is chosen.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,11 +48,35 @@ impl Part {
         }
     }
 
-    fn choice(self) -> Choice {
+    fn button(self) -> &'static str {
         match self {
-            Self::Project => Choice::Scope,
-            Self::Machine => Choice::Setting("settings-machine"),
-            Self::Checkout => Choice::Setting("settings-checkout"),
+            Self::Project => "settings-scope-trigger",
+            Self::Machine => "settings-machine-trigger",
+            Self::Checkout => "settings-checkout-trigger",
+        }
+    }
+
+    fn list(self) -> &'static str {
+        match self {
+            Self::Project => "settings-scope-content",
+            Self::Machine => "settings-machine-content",
+            Self::Checkout => "settings-checkout-content",
+        }
+    }
+
+    fn beside(self) -> &'static str {
+        match self {
+            Self::Project => "settings-scope-scrim",
+            Self::Machine => "settings-machine-scrim",
+            Self::Checkout => "settings-checkout-scrim",
+        }
+    }
+
+    fn choice(self) -> Open {
+        match self {
+            Self::Project => Open::Scope,
+            Self::Machine => Open::Setting("settings-machine"),
+            Self::Checkout => Open::Setting("settings-checkout"),
         }
     }
 
@@ -236,95 +267,39 @@ fn subject<'a>(app: &'a App, main: &'a Main) -> &'a Main {
         .unwrap_or(main)
 }
 
-/// Those of the lines that fit what is searched for.
-fn found(main: &Main, lines: Vec<Line>) -> Vec<Line> {
-    let query = find::fold(main.settings.scope_query.text.trim());
-    let fits = |line: &Line| find::fold(&format!("{} {}", line.name, line.detail)).contains(&query);
-    lines.into_iter().filter(fits).collect()
-}
-
-/// The line that Return takes: where the arrows stand, else the first of what was searched for,
-/// else the chosen one.
-fn lit(main: &Main, lines: &[Line]) -> Option<usize> {
-    if let Some(held) = &main.settings.scope_lit {
-        return lines.iter().position(|line| line.id == *held);
-    }
-    if !main.settings.scope_query.text.trim().is_empty() {
-        return lines.iter().position(|line| !line.disabled);
-    }
-    lines.iter().position(|line| line.chosen)
-}
-
 fn close(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.close_choice();
-        main.settings.scope_query.replace_text("");
-        main.settings.scope_lit = None;
+        main.settings.scope_search = Search::default();
     }
 }
 
-fn take(app: &mut App, page: Page, part: Part, line: Line, tx: &mut Tx) {
-    if line.disabled {
-        return;
-    }
+/// Closes it and gives the keyboard back to its button.
+fn close_back(app: &mut App, part: Part, tx: &mut Tx) {
     close(app);
-    match line.goes {
+    let button = part.button();
+    if tx.by_keys() {
+        // The page of another machine has to be drawn first.
+        tx.focus_when_shown(button, true);
+    } else {
+        tx.focus(button, false);
+    }
+}
+
+fn take(app: &mut App, page: Page, goes: Goes) {
+    match goes {
         Goes::Projects(of) => app.choose_settings_project(of),
         Goes::Checkout(of) => app.choose_settings_checkout(of, page),
         Goes::Everywhere => app.open_settings_everywhere(page),
         Goes::Machine(id) => app.open_settings_of(&id, page),
     }
-    tx.focus(format!("{}-trigger", part.key()), false);
 }
 
-/// The keys of an open menu, which its search has or else the menu itself.
-fn menu_key(app: &mut App, page: Page, part: Part, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let mods = event.mods;
-    if mods.cmd || mods.ctrl || mods.alt || mods.shift {
-        return false;
-    }
-    if event.key == Key::Escape {
-        close(app);
-        tx.focus(format!("{}-trigger", part.key()), false);
-        return true;
-    }
-    let Some(main) = app.main() else {
-        return false;
-    };
-    let lines = found(main, lines(app, main, page, part));
-    let at = lit(main, &lines);
-    let count = lines.len();
-    match event.key {
-        Key::Enter => {
-            if let Some(line) = at.and_then(|at| lines.get(at)) {
-                take(app, page, part, line.clone(), tx);
-            }
-            true
-        }
-        Key::Up | Key::Down => {
-            let down = event.key == Key::Down;
-            // Round the list, past what cannot be chosen.
-            let from = at.unwrap_or(if down { count.saturating_sub(1) } else { 0 });
-            let step = |by: usize| (from + if down { by } else { count - by }) % count;
-            let next = (1..=count).map(step).find(|at| !lines[*at].disabled);
-            if let Some(next) = next {
-                let id = lines[next].id.clone();
-                let key = format!("{}-option-{id}", part.key());
-                tx.scroll_into_view_in(format!("{}-rows", part.key()), key);
-                if let Some(main) = app.main_mut() {
-                    main.settings.scope_lit = Some(id);
-                }
-            }
-            true
-        }
-        _ => false,
-    }
-}
-
-fn query(app: &mut App) -> &mut TextEdit {
+/// What is typed over the open list.
+fn search(app: &mut App) -> &mut Search {
     match &mut app.screen {
-        Screen::Main(main) => &mut main.settings.scope_query,
-        Screen::Pairing(_) => &mut app.nowhere,
+        Screen::Main(main) => &mut main.settings.scope_search,
+        Screen::Pairing(_) => &mut app.no_list,
     }
 }
 
@@ -340,6 +315,7 @@ fn sign(look: &Look, app: &App, sign: &Sign) -> Option<El> {
 fn part(look: &Look, app: &App, main: &Main, page: Page, part: Part, layer: &mut Vec<El>) -> El {
     let all = lines(app, main, page, part);
     let open = main.choosing() == Some(part.choice());
+    let searched = all.len() > SHORT + 1;
     let chosen = all.iter().find(|line| line.chosen);
     let label = match (chosen, part) {
         (Some(line), _) => line.name.clone(),
@@ -350,15 +326,27 @@ fn part(look: &Look, app: &App, main: &Main, page: Page, part: Part, layer: &mut
     let drawn = chosen.and_then(|line| sign(look, app, &line.sign));
     let away = chosen.is_some_and(|line| line.away);
     if open {
-        layer.push(menu(look, app, main, page, part, all));
+        layer.extend(menu(look, app, main, page, part, all));
     }
-    row()
-        .key(format!("{}-trigger", part.key()))
+    let toggle = move |app: &mut App, _: &mut Tx| {
+        let open = { app.main() }.is_some_and(|main| main.choosing() == Some(part.choice()));
+        close(app);
+        if let Some(main) = app.main_mut().filter(|_| !open) {
+            main.toggle_choice(part.choice());
+        }
+    };
+    let button = row()
+        .key(part.button())
         .role("combobox")
         .focusable(true)
         .press_on_return()
-        .expanded(open)
-        .label(format!("{}: {label}", part.name()))
+        .label(format!("{}: {label}", part.name()));
+    let button = if searched {
+        button.expanded(open).on_press(toggle)
+    } else {
+        button.opens_menu(open, part.list(), toggle, close)
+    };
+    button
         .h(28.0)
         .min_w(0.0)
         .max_w(288.0)
@@ -378,148 +366,75 @@ fn part(look: &Look, app: &App, main: &Main, page: Page, part: Part, layer: &mut
         )
         .children(away.then(|| text("Offline").font(TINY).color(look.muted)))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            let open = { app.main() }.is_some_and(|main| main.choosing() == Some(part.choice()));
-            close(app);
-            if let Some(main) = app.main_mut().filter(|_| !open) {
-                main.toggle_choice(part.choice());
-            }
-        })
 }
 
-fn menu(look: &Look, app: &App, main: &Main, page: Page, part: Part, all: Vec<Line>) -> El {
-    let searched = all.len() > SHORT + 1;
-    let shown = found(main, all);
-    let lit = lit(main, &shown);
-    let rows: Vec<El> = { shown.into_iter().enumerate() }
-        .map(|(at, line)| {
-            let drawn = option(look, app, part, &line);
-            let drawn = if lit == Some(at) {
-                drawn.fill(look.hover)
-            } else {
-                drawn
-            };
-            drawn.on_press(move |app: &mut App, tx: &mut Tx| {
-                take(app, page, part, line.clone(), tx);
-            })
-        })
-        .collect();
-    let none = rows.is_empty().then(|| {
-        let words = text("No matches found.").font(TINY).color(look.muted);
-        col().key("none").px(8.0).py(6.0).child(words)
-    });
-    let key =
-        move |app: &mut App, event: &KeyEvent, tx: &mut Tx| menu_key(app, page, part, event, tx);
-    let field = searched.then(|| {
-        TextInput::new(&main.settings.scope_query)
-            .label(part.search())
-            .placeholder(part.search())
-            .width(None)
-            .height(28.0)
-            .text_style(SMALL)
-            .leading_icon(&icons::SEARCH)
-            .leading_icon_size(14.0)
-            .on_edit(query)
-            .on_change(|app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.settings.scope_lit = None;
+/// The list of a part: a menu, or where it is long one with a search.
+fn menu(look: &Look, app: &App, main: &Main, page: Page, part: Part, all: Vec<Line>) -> [El; 2] {
+    if all.len() > SHORT + 1 {
+        let choices = { all.iter() }
+            .map(|line| Choice::new(line.id.clone(), option(look, app, line)))
+            .collect();
+        let [beside, list] = Searched::new(part.key(), part.name(), choices, search)
+            .hint(part.search())
+            .folds(find::fold)
+            .wide(WIDE)
+            .on_close(move |app: &mut App, tx| close_back(app, part, tx))
+            .on_take(move |app, id, _| {
+                let Some(main) = app.main() else { return };
+                let line = { lines(app, main, page, part).into_iter() }.find(|one| one.id == id);
+                if let Some(line) = line {
+                    take(app, page, line.goes);
                 }
             })
-            .build(&look.kit)
-            .key(format!("{}-search", part.key()))
-            .radius(7.0)
-            .autofocus()
-            .on_key_preview(key)
-    });
-    let list = col()
-        .key(format!("{}-rows", part.key()))
-        .role("listbox")
-        .label(part.name())
-        .max_h(320.0)
-        .min_h(0.0)
-        .gap(1.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
+            .build(look.paint(), &main.settings.scope_search, part.button());
+        return [beside, list.closes_when_left(close)];
+    }
+    let rows = all.into_iter().map(|line| {
+        let row = option(look, app, &line).build(look.paint());
+        let row = row.key(option_key(part.key(), &line.id));
+        if line.disabled {
+            return row;
+        }
+        row.on_press(move |app: &mut App, tx: &mut Tx| {
+            close_back(app, part, tx);
+            take(app, page, line.goes.clone());
         })
-        .children(rows)
-        .children(none);
-    // Without a search the list itself has the keyboard.
-    let list = if searched {
-        list
-    } else {
-        list.focusable(true).autofocus().on_key(key)
+        // After it: what takes a press is a button by itself.
+        .role("menuitemradio")
+    });
+    let under = At {
+        anchor: part.button().into(),
+        side: Side::Bottom,
+        align: Align::Start,
     };
-    col()
-        .key(format!("{}-content", part.key()))
-        .anchored_fit(
-            format!("{}-trigger", part.key()),
-            rune::Side::Bottom,
-            rune::Align::Start,
-            4.0,
-        )
-        .w(304.0)
-        .padding(4.0)
-        .gap(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .hit()
-        .modal(true, close)
-        .preserve_focus_on_press(true)
-        .children(field)
-        .child(list)
+    let list = parts_menu::menu::<App>(look.paint(), under, HIGH, rows)
+        .key(part.list())
+        .label(part.name())
+        .w(WIDE)
+        .closes_to(close, Opener::window(part.button()));
+    [scrim(part.beside(), part.button(), close), list]
 }
 
-fn option(look: &Look, app: &App, part: Part, line: &Line) -> El {
-    let faint = |color: rune::Color| {
-        if line.disabled {
-            color.alpha(0.5)
-        } else {
-            color
-        }
+fn option(look: &Look, app: &App, line: &Line) -> Row {
+    let row = Row::choice(line.name.clone(), line.chosen).ticked();
+    let row = match sign(look, app, &line.sign) {
+        Some(sign) => row.before(sign),
+        None => row,
     };
-    let mut said = line.name.clone();
-    for more in [line.detail.as_str(), if line.away { "Offline" } else { "" }] {
-        if !more.is_empty() {
-            said = format!("{said}, {more}");
-        }
+    let row = match line.detail.as_str() {
+        "" => row,
+        detail => row.second(detail),
+    };
+    let row = if line.away {
+        row.detail("Offline")
+    } else {
+        row
+    };
+    if line.disabled {
+        row.off("This environment has not been connected yet")
+    } else {
+        row
     }
-    let detail = (!line.detail.is_empty()).then(|| {
-        text(line.detail.clone())
-            .font(TINY)
-            .color(faint(look.muted))
-            .truncate()
-    });
-    row()
-        .key(format!("{}-option-{}", part.key(), line.id))
-        .role("option")
-        .label(said)
-        .disabled(line.disabled)
-        .a11y_selected(line.chosen)
-        .preserve_focus_on_press(true)
-        .min_h(30.0)
-        .px(8.0)
-        .py(4.0)
-        .gap(8.0)
-        .items_center()
-        .radius(6.0)
-        .hover_fill(look.hover)
-        .children(sign(look, app, &line.sign))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(
-                    text(line.name.clone())
-                        .font(SMALL)
-                        .color(faint(look.text))
-                        .truncate(),
-                )
-                .children(detail),
-        )
-        .children({ line.away }.then(|| text("Offline").font(TINY).color(look.muted)))
-        .children({ line.chosen }.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
 }
 
 /// Whether the settings are for less than all projects on all machines.

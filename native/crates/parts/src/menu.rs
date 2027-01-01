@@ -216,6 +216,7 @@ pub struct Row {
     keys: Option<String>,
     leads: bool,
     destroys: bool,
+    ticked: bool,
     off: Option<String>,
 }
 
@@ -232,6 +233,7 @@ impl Row {
             keys: None,
             leads: false,
             destroys: false,
+            ticked: false,
             off: None,
         }
     }
@@ -320,6 +322,13 @@ impl Row {
         self
     }
 
+    /// A tick at its end where it is the chosen one (`MenuRadioItemIndicator`).
+    #[must_use]
+    pub fn ticked(mut self) -> Self {
+        self.ticked = self.kind == Kind::Choice(true);
+        self
+    }
+
     /// Seen dimmed, with why under the pointer. The keys go to it too, so that why is heard, as in
     /// the web app; there it does nothing. Leave what a press does off.
     #[must_use]
@@ -338,8 +347,56 @@ impl Row {
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
-        let ink = self.ink(paint, paint.words);
+        let off = self.off.is_some();
+        let chosen = self.kind == Kind::Choice(true);
         let [over, held] = paint.grounds();
+        let line = self.drawn(paint).focusable(true);
+        if off {
+            // The mark of the keys alone: a pointer passes it by. Return ends here, and does not go
+            // on to what is behind the menu.
+            return line
+                .focus_fill(over)
+                .on_key_any(|event: &KeyEvent, _: &mut Tx| presses(event));
+        }
+        // The mark is laid over the ground of a chosen row, which shall then be that of both.
+        line.focus_highlight(if chosen {
+            paint.words.alpha((held.a - over.a) / (1.0 - over.a))
+        } else {
+            over
+        })
+    }
+
+    /// The same row in a list whose search field keeps the keyboard ([`crate::searched`]): it has
+    /// the mark of the keys and of the pointer when it is `marked`.
+    pub(crate) fn listed(self, paint: Paint, marked: bool) -> El {
+        let chosen = self.kind == Kind::Choice(true);
+        let [over, held] = paint.grounds();
+        let line = self.drawn(paint).role("option").a11y_selected(chosen);
+        match (marked, chosen) {
+            (true, true) => line.fill(held),
+            (true, false) => line.fill(over),
+            _ => line,
+        }
+    }
+
+    /// What is looked for when something is typed over the list.
+    pub(crate) fn said(&self) -> String {
+        let second = self.second.as_deref().unwrap_or_default();
+        format!("{} {second}", self.words)
+    }
+
+    pub(crate) fn is_off(&self) -> bool {
+        self.off.is_some()
+    }
+
+    pub(crate) fn is_chosen(&self) -> bool {
+        self.kind == Kind::Choice(true)
+    }
+
+    /// What is seen and heard of it, without what the keyboard does with it.
+    fn drawn(self, paint: Paint) -> El {
+        let ink = self.ink(paint, paint.words);
+        let [over, _] = paint.grounds();
         let quiet = self.ink(paint, paint.muted);
         let two = self.second.is_some();
         let before = self.before.map(|before| match before {
@@ -416,31 +473,22 @@ impl Row {
                     .opacity(MENU_ICON_SEEN)
                     .mr(-MENU_LEADS_PULL)
             }));
+        let line = line.children(self.ticked.then(|| {
+            let tick = icon(&TICK, MENU_ICON).color(paint.words);
+            tick.a11y_hidden()
+        }));
         // Words that are cut stand whole under the pointer.
         let cut = if two {
             format!("{LINES}/{WORDS}")
         } else {
             WORDS.to_owned()
         };
-        let line = line
-            .help_when_descendant_truncated(cut, self.words, self.off.as_deref())
-            .focusable(true);
+        let line = line.help_when_descendant_truncated(cut, self.words, self.off.as_deref());
         if self.off.is_some() {
-            // The mark of the keys alone: a pointer passes it by. Return ends here, and does not go
-            // on to what is behind the menu.
-            return line
-                .aria_disabled(true)
-                .focus_fill(over)
-                .on_key_any(|event: &KeyEvent, _: &mut Tx| presses(event))
-                .opacity(DIMMED);
-        }
-        // The mark is laid over the ground of a chosen row, which shall then be that of both.
-        let mark = if self.kind == Kind::Choice(true) {
-            paint.words.alpha((held.a - over.a) / (1.0 - over.a))
+            line.aria_disabled(true).opacity(DIMMED)
         } else {
-            over
-        };
-        line.focus_highlight(mark)
+            line
+        }
     }
 }
 

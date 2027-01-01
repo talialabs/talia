@@ -19,7 +19,8 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
 | several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
 | one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
-| a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
+| a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a second menu | `ui/menu.tsx` |
+| a list to choose from with a search field | `searched::Searched` | `ui/combobox.tsx` |
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
 | a select on a page of the settings | `select::outlined`: always with a line | `ui/select.tsx`, `default` |
 | rows of settings under a heading | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |

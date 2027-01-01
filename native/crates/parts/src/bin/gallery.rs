@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use talia_native_parts::list::{Line, Moves, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::news::comes_and_goes;
+use talia_native_parts::searched::Search;
 use talia_native_parts::surface::Surface;
 use talia_native_parts::values::{
     CARD, GROW_WIDE, INPUT, INPUT_DARK, RED, RED_DARK, SCRIM, SCRIM_DARK, glide,
@@ -87,6 +88,8 @@ struct Gallery {
     messages: Vec<String>,
     /// The part that stands in a picture.
     piece: Option<states::Drawn>,
+    /// What is typed over a list in it.
+    search: Search,
     surface: Surface,
     /// What is in the surface: its words, which name it, and its size. Nothing takes it away.
     face: Option<Face>,
@@ -128,6 +131,7 @@ impl Gallery {
             list: Rows::default(),
             messages: Vec::new(),
             piece: None,
+            search: Search::default(),
             surface: Surface::default(),
             face: None,
             news: News::default(),

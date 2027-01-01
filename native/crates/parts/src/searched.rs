@@ -1,0 +1,563 @@
+//! A list with a search field over it (`components/ui/combobox.tsx`), under the button that opens
+//! it. The field has the keyboard from the first moment and keeps it: the arrows move a mark from row
+//! to row and round the ends, Return takes the marked row, Escape closes. A pointer that moves takes
+//! the mark along, so that the row that is seen marked is always the one that Return takes.
+//!
+//! The mark begins at the chosen row. What is typed leaves the rows that fit, and it is at the first.
+//!
+//! **An open list is always known.** The state of the app has to be [`Hears`], and the list tells it
+//! when it is there and when it is gone, wherever it is drawn. So the keys that wait while a list is
+//! open cannot act behind one that somebody forgot to name.
+
+use std::rc::Rc;
+
+use rune::{
+    Align, AutoComplete, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextEdit, Tx,
+    col, el, icon, row, text,
+};
+use rune_kit::TextInput;
+
+use crate::Paint;
+use crate::menu::{Row, font};
+use crate::popover::{At, EDGE, scrim_back, still};
+use crate::values::{
+    FOCUS_INK, MENU_HEAD_TEXT, MENU_PAD, SEARCHED_FIELD, SEARCHED_HIGH, SEARCHED_NONE,
+    SEARCHED_OVER, SEARCHED_SAID_HIGH, SEARCHED_SAID_SIDE, SEARCHED_SIDE, SEARCHED_SIGN,
+    SEARCHED_SIGN_DOWN, SEARCHED_SIGN_SEEN, SEARCHED_TEXT, SEARCHED_UNDER, SEARCHED_UP,
+    SEARCHED_WORDS,
+};
+
+/// The state of an app that knows whether a list is open.
+pub trait Hears: 'static {
+    /// One more is open, or one less.
+    fn list_is_open(&mut self, open: bool);
+}
+
+/// What is typed over an open list, and where its mark is. The place keeps it, and drops it when the
+/// list closes.
+#[derive(Clone, Debug, Default)]
+pub struct Search {
+    /// For the places that have nothing else that says it ([`Searched::under`]).
+    open: bool,
+    query: TextEdit,
+    /// The row that the arrows or the pointer marked.
+    marked: Option<String>,
+}
+
+impl Search {
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Opens the list, with nothing typed.
+    pub fn open(&mut self) {
+        *self = Self {
+            open: true,
+            ..Self::default()
+        };
+    }
+
+    pub fn close(&mut self) {
+        *self = Self::default();
+    }
+
+    /// What is typed, without room around it.
+    #[must_use]
+    pub fn query(&self) -> &str {
+        self.query.text.trim()
+    }
+
+    /// As if this had been typed.
+    #[must_use]
+    pub fn of(words: &str) -> Self {
+        Self {
+            open: true,
+            query: TextEdit::new(words),
+            marked: None,
+        }
+    }
+}
+
+/// One row of the list.
+pub struct Choice {
+    id: String,
+    row: Row,
+    also: String,
+}
+
+impl Choice {
+    /// `id` is what the place hears when it is taken. The chosen one is a [`Row::choice`] that is on.
+    /// One that is [`off`](Row::off) is passed over by the mark.
+    #[must_use]
+    pub fn new(id: impl Into<String>, row: Row) -> Self {
+        Self {
+            id: id.into(),
+            row,
+            also: String::new(),
+        }
+    }
+
+    /// It is found by these words too, beside its own and those under them.
+    #[must_use]
+    pub fn also(mut self, words: impl Into<String>) -> Self {
+        self.also = words.into();
+        self
+    }
+}
+
+type Reach<A> = Rc<dyn for<'a> Fn(&'a mut A) -> &'a mut Search>;
+type Act<A> = Rc<dyn Fn(&mut A, &mut Tx)>;
+type Take<A> = Rc<dyn Fn(&mut A, &str, &mut Tx)>;
+
+/// The list, while it is open.
+pub struct Searched<A> {
+    key: String,
+    label: String,
+    hint: String,
+    none: String,
+    said: Option<String>,
+    choices: Vec<Choice>,
+    fold: fn(&str) -> String,
+    wide: Option<f32>,
+    off: bool,
+    side: Side,
+    align: Align,
+    reach: Reach<A>,
+    take: Take<A>,
+    close: Act<A>,
+}
+
+/// The rows as the handlers know them. What fits is asked anew with each key, since two can come
+/// before the next drawing: what is typed and the Return after it.
+struct Rows {
+    key: String,
+    rows: Vec<Known>,
+    fold: fn(&str) -> String,
+}
+
+struct Known {
+    id: String,
+    /// Its words, folded.
+    words: String,
+    off: bool,
+    chosen: bool,
+}
+
+impl Rows {
+    fn key_of(&self, at: usize) -> String {
+        option_key(&self.key, &self.rows[at].id)
+    }
+
+    /// Those that fit what is typed.
+    fn fitting(&self, search: &Search) -> Vec<usize> {
+        let query = (self.fold)(search.query());
+        let fits = |at: &usize| self.rows[*at].words.contains(&query);
+        (0..self.rows.len()).filter(fits).collect()
+    }
+
+    /// Those that can be marked, and where among them the mark is.
+    fn marked(&self, search: &Search) -> (Vec<usize>, Option<usize>) {
+        let mut open = self.fitting(search);
+        open.retain(|at| !self.rows[*at].off);
+        let find =
+            |is_it: &dyn Fn(&Known) -> bool| { open.iter() }.position(|at| is_it(&self.rows[*at]));
+        let held = search.marked.as_deref();
+        let held = held.and_then(|held| find(&|one| one.id == held));
+        let at = held.or_else(|| {
+            if search.query().is_empty() {
+                find(&|one| one.chosen)
+            } else {
+                (!open.is_empty()).then_some(0)
+            }
+        });
+        (open, at)
+    }
+}
+
+/// The key of the row with this id, in the list with this key.
+#[must_use]
+pub fn option_key(list: &str, id: &str) -> String {
+    format!("{list}-option-{id}")
+}
+
+impl<A: Hears> Searched<A> {
+    /// `key` begins the keys of all there is: the panel is `{key}-content`, its field `{key}-search`,
+    /// the box of its rows `{key}-rows`, a row `{key}-option-{id}`, what closes it beside
+    /// `{key}-scrim`. `reach` finds the state of the search.
+    #[must_use]
+    pub fn new(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        choices: Vec<Choice>,
+        reach: impl for<'a> Fn(&'a mut A) -> &'a mut Search + 'static,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            label: label.into(),
+            hint: "Search".to_owned(),
+            none: "No matches found.".to_owned(),
+            said: None,
+            choices,
+            fold: str::to_lowercase,
+            wide: None,
+            off: false,
+            side: Side::Bottom,
+            align: Align::Start,
+            reach: Rc::new(reach),
+            take: Rc::new(|_, _, _| {}),
+            close: Rc::new(|_, _| {}),
+        }
+    }
+
+    /// What the empty field says, which is its name too.
+    #[must_use]
+    pub fn hint(mut self, words: impl Into<String>) -> Self {
+        self.hint = words.into();
+        self
+    }
+
+    /// What stands in place of the rows where none fits.
+    #[must_use]
+    pub fn none(mut self, words: impl Into<String>) -> Self {
+        self.none = words.into();
+        self
+    }
+
+    /// What is said under the rows, as that there are more.
+    #[must_use]
+    pub fn said(mut self, words: impl Into<String>) -> Self {
+        self.said = Some(words.into());
+        self
+    }
+
+    /// How words are made alike before they are compared: without it only great and small letters are.
+    #[must_use]
+    pub fn folds(mut self, fold: fn(&str) -> String) -> Self {
+        self.fold = fold;
+        self
+    }
+
+    #[must_use]
+    pub fn wide(mut self, wide: f32) -> Self {
+        self.wide = Some(wide);
+        self
+    }
+
+    /// It cannot be opened now, and is closed if it was open. For [`under`](Self::under).
+    #[must_use]
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
+        self
+    }
+
+    /// Where it stands: under the button and at its beginning, unless this says another place.
+    #[must_use]
+    pub fn at(mut self, side: Side, align: Align) -> Self {
+        (self.side, self.align) = (side, align);
+        self
+    }
+
+    /// Hears the id of the row that is taken, by a press or by Return, after the list was closed.
+    #[must_use]
+    pub fn on_take(mut self, take: impl Fn(&mut A, &str, &mut Tx) + 'static) -> Self {
+        self.take = Rc::new(take);
+        self
+    }
+
+    /// Closes it: after a choice, by Escape and by a press beside it. The place gives the keyboard
+    /// back to the button here and drops the [`Search`].
+    #[must_use]
+    pub fn on_close(mut self, close: impl Fn(&mut A, &mut Tx) + 'static) -> Self {
+        self.close = Rc::new(close);
+        self
+    }
+
+    /// Closes it and leaves the keyboard where it is, for a place whose [`Search`] says whether the list
+    /// is open.
+    pub fn closes(&self) -> impl Fn(&mut A) + Clone + 'static + use<A> {
+        let reach = Rc::clone(&self.reach);
+        move |app| reach(app).close()
+    }
+
+    /// The button that opens and closes it, and what [`build`](Self::build) makes while it is open. The
+    /// [`Search`] says whether it is, so the place has to keep nothing else and needs no
+    /// [`on_close`](Self::on_close). The key of `button` becomes `{key}-trigger`; its look and its name
+    /// are the place's.
+    #[must_use]
+    pub fn under(mut self, paint: Paint, search: &Search, button: El) -> (El, Option<[El; 2]>) {
+        let key = format!("{}-trigger", self.key);
+        let open = search.open && !self.off;
+        let (press, arrow) = (Rc::clone(&self.reach), Rc::clone(&self.reach));
+        let button = button.key(key.clone()).expanded(open);
+        let button = if self.off {
+            button.disabled(true)
+        } else {
+            button
+                .focusable(true)
+                .press_on_return()
+                .on_key_preview(move |app: &mut A, event: &KeyEvent, tx: &mut Tx| {
+                    let ours = matches!(event.key, Key::Down | Key::Up) && is_plain(event);
+                    // A key that is held down opens it once.
+                    if ours && !open && !tx.key_repeat() {
+                        arrow(app).open();
+                    }
+                    ours
+                })
+                .on_press(move |app: &mut A, _: &mut Tx| {
+                    let search = press(app);
+                    if search.open {
+                        search.close();
+                    } else {
+                        search.open();
+                    }
+                })
+        };
+        // After it: what takes a press is a button by itself.
+        let button = button.role("combobox");
+        if !open {
+            return (button, None);
+        }
+        let (close, back) = (self.closes(), key.clone());
+        self.close = Rc::new(move |app, tx| {
+            close(app);
+            tx.focus(back.clone(), tx.by_keys());
+        });
+        (button, Some(self.build(paint, search, &key)))
+    }
+
+    /// What closes it on a press beside it, and the panel: both are put into the window's layer, in
+    /// this order. `button` is the key of what opened it.
+    #[must_use]
+    pub fn build(self, paint: Paint, search: &Search, button: &str) -> [El; 2] {
+        let rows = self.rows();
+        let (open, at) = rows.marked(search);
+        let marked = at.map(|at| open[at]);
+        let field = self.field(paint, search, &rows, marked);
+        let Self {
+            key,
+            label,
+            choices,
+            take,
+            close,
+            reach,
+            ..
+        } = self;
+        let fitting = rows.fitting(search);
+        let list = { choices.into_iter().enumerate() }
+            .filter(|(at, _)| fitting.contains(at))
+            .map(|(at, one)| {
+                let key = rows.key_of(at);
+                let (off, chosen) = (one.row.is_off(), one.row.is_chosen());
+                let drawn = one.row.listed(paint, marked == Some(at)).key(key.clone());
+                let drawn = if chosen {
+                    // It is in sight as the list opens.
+                    let list = format!("{}-rows", rows.key);
+                    drawn.on_mount_any(move |tx| tx.scroll_into_view_in(&*list, key.as_str()))
+                } else {
+                    drawn
+                };
+                if off {
+                    return drawn;
+                }
+                let (take, close) = (Rc::clone(&take), Rc::clone(&close));
+                let (reach, id) = (Rc::clone(&reach), one.id.clone());
+                drawn
+                    .on_press(move |app: &mut A, tx: &mut Tx| {
+                        close(app, tx);
+                        take(app, &one.id, tx);
+                    })
+                    // After it: what takes a press is a button by itself.
+                    .role("option")
+                    .on_pointer_move_local(move |app: &mut A, _: PointerEvent, tx: &mut Tx| {
+                        let search = reach(app);
+                        if search.marked.as_ref() == Some(&id) {
+                            tx.live_only();
+                        } else {
+                            search.marked = Some(id.clone());
+                        }
+                    })
+            });
+        let list: Vec<El> = list.collect();
+        let none = list.is_empty();
+        // It is there without rows too, so that whoever looks for an open list finds one.
+        let list = col()
+            .key(format!("{key}-rows"))
+            .role("listbox")
+            .label(label.clone())
+            .shrink()
+            .min_h(0.0)
+            .padding(if none { 0.0 } else { MENU_PAD })
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .children(list);
+        let quiet = |words: String, size: f32, weight: f32| {
+            let words = text(words).font(font(paint, size, weight));
+            words.color(paint.muted).wrap()
+        };
+        let none = none.then(|| {
+            let words = quiet(self.none, SEARCHED_TEXT, 400.0).align(Align::Center);
+            col().key("none").padding(SEARCHED_NONE).child(words)
+        });
+        let said = self.said.map(|said| {
+            col()
+                .key("said")
+                .px(SEARCHED_SAID_SIDE)
+                .py(SEARCHED_SAID_HIGH)
+                .child(quiet(said, MENU_HEAD_TEXT, 500.0))
+        });
+        let at = At {
+            anchor: button.into(),
+            side: self.side,
+            align: self.align,
+        };
+        let panel = still::<A>(paint, at, "group")
+            .key(format!("{key}-content"))
+            .label(label)
+            .max_h(SEARCHED_HIGH + 2.0 * EDGE)
+            .padding(EDGE)
+            .on_mount(|app: &mut A, _: &mut Tx| app.list_is_open(true))
+            .on_unmount(|app: &mut A, _: &mut Tx| app.list_is_open(false))
+            .child(field)
+            .child(list)
+            .children(none)
+            .children(said);
+        let panel = match self.wide {
+            Some(wide) => panel.w(wide),
+            None => panel,
+        };
+        let beside = move |app: &mut A, tx: &mut Tx| close(app, tx);
+        [scrim_back(format!("{key}-scrim"), button, beside), panel]
+    }
+
+    fn rows(&self) -> Rc<Rows> {
+        let known = |one: &Choice| Known {
+            id: one.id.clone(),
+            words: (self.fold)(&format!("{} {}", one.row.said(), one.also)),
+            off: one.row.is_off(),
+            chosen: one.row.is_chosen(),
+        };
+        Rc::new(Rows {
+            key: self.key.clone(),
+            rows: self.choices.iter().map(known).collect(),
+            fold: self.fold,
+        })
+    }
+
+    /// The field and the line under it, which is the field's ring as well.
+    fn field(&self, paint: Paint, search: &Search, rows: &Rc<Rows>, marked: Option<usize>) -> El {
+        let key = format!("{}-search", self.key);
+        let first = key.clone();
+        let (edit, typed) = (Rc::clone(&self.reach), Rc::clone(&self.reach));
+        let of_typed = Rc::clone(rows);
+        let input = TextInput::new(&search.query)
+            .label(self.hint.clone())
+            .placeholder(self.hint.clone())
+            .plain()
+            .width(None)
+            .height(SEARCHED_FIELD)
+            .text_style(font(paint, SEARCHED_TEXT, 400.0))
+            .auto_complete(AutoComplete::List)
+            .active_descendant(marked.map(|at| rows.key_of(at)))
+            .on_edit(move |app: &mut A| &mut edit(app).query)
+            .on_change(move |app: &mut A, tx: &mut Tx| {
+                let search = typed(app);
+                search.marked = None;
+                // The best of what fits is the first.
+                if let (open, Some(at)) = of_typed.marked(search) {
+                    let list = format!("{}-rows", of_typed.key);
+                    tx.scroll_into_view_in(list, of_typed.key_of(open[at]));
+                }
+            })
+            .build(paint.kit)
+            .key(key)
+            .on_mount_any(move |tx| tx.focus(first.clone(), false))
+            .on_key_preview(self.keys(rows));
+        // The field of the kit has room of its own before its words.
+        let own = paint.kit.metrics.field.map_or(KIT_PAD, |one| one.padding_x);
+        let line = if search.query.focused {
+            paint.words.alpha(FOCUS_INK)
+        } else {
+            paint.line
+        };
+        let sign = icon(&SIGN, SEARCHED_SIGN)
+            .color(paint.muted.alpha(SEARCHED_SIGN_SEEN))
+            .absolute(0.0, SEARCHED_SIGN_DOWN)
+            .a11y_hidden();
+        let held = row()
+            .h(SEARCHED_FIELD + SEARCHED_UNDER + EDGE)
+            .items_start()
+            .border_sides([0.0, 0.0, EDGE, 0.0], line)
+            .child(sign)
+            .child(el().w(SEARCHED_WORDS - own))
+            .child(input.grow(1.0).min_w(0.0));
+        col()
+            .px(SEARCHED_SIDE)
+            .pt(SEARCHED_OVER - SEARCHED_UP)
+            .pb(SEARCHED_UP)
+            .child(held)
+    }
+
+    /// What the keys do before the field has them.
+    fn keys(&self, rows: &Rc<Rows>) -> impl Fn(&mut A, &KeyEvent, &mut Tx) -> bool + 'static {
+        let (reach, take, close) = (
+            Rc::clone(&self.reach),
+            Rc::clone(&self.take),
+            Rc::clone(&self.close),
+        );
+        let rows = Rc::clone(rows);
+        move |app, event, tx| {
+            if !is_plain(event) {
+                return false;
+            }
+            let down = match event.key {
+                Key::Escape => {
+                    close(app, tx);
+                    return true;
+                }
+                Key::Enter => {
+                    let (open, at) = rows.marked(reach(app));
+                    // With nothing marked, nobody has chosen.
+                    if let Some(at) = at {
+                        close(app, tx);
+                        take(app, &rows.rows[open[at]].id, tx);
+                    }
+                    return true;
+                }
+                Key::Down => true,
+                Key::Up => false,
+                _ => return false,
+            };
+            let search = reach(app);
+            let (open, at) = rows.marked(search);
+            let last = open.len().saturating_sub(1);
+            let next = match (down, at) {
+                (true, Some(at)) if at < last => at + 1,
+                (true, _) => 0,
+                (false, Some(at)) if at > 0 => at - 1,
+                (false, _) => last,
+            };
+            if let Some(next) = open.get(next) {
+                search.marked = Some(rows.rows[*next].id.clone());
+                tx.scroll_into_view_in(format!("{}-rows", rows.key), rows.key_of(*next));
+            }
+            true
+        }
+    }
+}
+
+fn is_plain(event: &KeyEvent) -> bool {
+    let mods = event.mods;
+    !(mods.cmd || mods.ctrl || mods.alt || mods.logo || mods.shift)
+}
+
+/// The room a field of the kit has before its words, where the kit says nothing else.
+const KIT_PAD: f32 = 8.0;
+
+/// The sign of the field.
+static SIGN: Icon = Icon {
+    name: "parts-searched-sign",
+    view: 16.0,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/></g>"#,
+};

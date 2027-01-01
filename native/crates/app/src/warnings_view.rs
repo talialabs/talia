@@ -3,6 +3,7 @@
 
 use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
 use talia_native_client::timeline::Warning;
+use talia_native_parts::searched::Hears as _;
 
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
@@ -132,10 +133,8 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
     let list = col()
         .key("turn-warnings-list")
         .surface("dialog")
-        .on_mount(|app: &mut App, _: &mut rune::Tx| app.lists_in_rows += 1)
-        .on_unmount(|app: &mut App, _: &mut rune::Tx| {
-            app.lists_in_rows = app.lists_in_rows.saturating_sub(1);
-        })
+        .on_mount(|app: &mut App, _: &mut rune::Tx| app.list_is_open(true))
+        .on_unmount(|app: &mut App, _: &mut rune::Tx| app.list_is_open(false))
         .label(heading)
         // Its words have nothing to press: Tab from the button comes to the list.
         .focusable(true)

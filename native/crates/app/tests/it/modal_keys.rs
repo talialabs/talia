@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
@@ -102,23 +102,92 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
     }
 }
 
+/// The list of projects over the settings has a search field from eight lines on. It is a list and no
+/// dialog: what waits for a list waits, and the recent threads open over it, as in the web app.
+#[test]
+fn a_list_with_a_search_field_is_a_list_to_the_keys() {
+    let mut runtime = scene("settings-threads");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for at in 0..8 {
+            let mut more = (*shell.projects[0]).clone();
+            more.id = format!("more-{at}");
+            more.title = format!("Pier {at}");
+            more.workspace_root = format!("/home/keeper/code/pier-{at}");
+            shell.projects.push(Arc::new(more));
+        }
+    });
+    settle(&mut runtime);
+    let rule = rule("thread.recent.next", "f8", false, false, false);
+    bound(&mut runtime, &json!([rule]));
+    let known = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        (main.in_front(), main.is_listed_over())
+    };
+    assert_eq!(known(&runtime), (Front::Nothing, false));
+
+    runtime.click("settings-scope-trigger");
+    settle(&mut runtime);
+    assert!(runtime.find("settings-scope-search").is_some());
+    assert_eq!(known(&runtime), (Front::Nothing, true));
+    // Also when no row fits.
+    press(&mut runtime, KeyEvent::from(Key::Text("zzz".into())));
+    assert_eq!(known(&runtime), (Front::Nothing, true));
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(runtime.find("settings-scope-content").is_none());
+    assert_eq!(known(&runtime), (Front::Nothing, false));
+
+    runtime.click("settings-scope-trigger");
+    settle(&mut runtime);
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    // The first of them is the thread behind the settings.
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(known(&runtime), (Front::Nothing, false));
+}
+
+/// So are those of the speech models and the voices (`CatalogCombobox.tsx`).
+#[test]
+fn the_recent_threads_open_over_the_lists_of_models_and_voices() {
+    for name in ["reader-model", "reader-voice"] {
+        let mut runtime = scene("read-aloud-settings");
+        let rule = rule("thread.recent.next", "f8", false, false, false);
+        bound(&mut runtime, &json!([rule]));
+        let trigger = format!("{name}-trigger");
+        runtime.update({
+            let trigger = trigger.clone();
+            |_, tx| tx.scroll_into_view(trigger)
+        });
+        settle(&mut runtime);
+        let known = |runtime: &Runtime<App>| {
+            let main = main_of(runtime);
+            (main.in_front(), main.is_listed_over())
+        };
+        assert_eq!(known(&runtime), (Front::Nothing, false), "{name}");
+        runtime.click(&trigger);
+        settle(&mut runtime);
+        assert!(runtime.find(&format!("{name}-search")).is_some());
+        assert_eq!(known(&runtime), (Front::Nothing, true), "{name}");
+        assert!(main_of(&runtime).settings_page().is_some());
+        press(&mut runtime, KeyEvent::from(Key::Function(8)));
+        // The first of them is the thread behind the settings.
+        assert_eq!(main_of(&runtime).settings_page(), None, "{name}");
+        assert_eq!(known(&runtime), (Front::Nothing, false), "{name}");
+    }
+}
+
 /// Drawn as dialogs, but commands work in them: the palette, and the theme editor
 /// beside the thread.
 const NOT_IN_THE_WAY: [&str; 2] = ["palette", "theme-editor"];
 
 /// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
 /// for a list, [`WAITS_FOR_LISTS`].
-const LISTS: [&str; 6] = [
+const LISTS: [&str; 4] = [
     "pressure-list",
     "pull-menu",
     "layout-menu-popover-content",
     // What is known of a part of a limit's bar (`SegmentPopover` in `UsageLimitsPooled.tsx`).
     "usage-segment-content",
-    // The lists of models and voices with a search (`CatalogCombobox.tsx`). The recent
-    // threads open over one there: only dialogs and sheets hold them back (`MODAL_SELECTOR` in
-    // `RecentThreadSwitcher.tsx`).
-    "reader-model-content",
-    "reader-voice-content",
 ];
 
 /// The list of recent threads takes every key itself while it is open. One without Ctrl means that

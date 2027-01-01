@@ -188,8 +188,7 @@ pub struct State {
     pub(crate) step: Option<Page>,
     /// What is searched for in the open menu of for whom the settings are, and the line of it that
     /// the arrows stand on.
-    pub(crate) scope_query: rune::TextEdit,
-    pub(crate) scope_lit: Option<String>,
+    pub(crate) scope_search: talia_native_parts::searched::Search,
     /// The setting whose list of the projects with a value of their own is open, by its key.
     overriders: Option<String>,
     /// The keyboard goes to the search once the list is there.

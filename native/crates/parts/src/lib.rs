@@ -23,6 +23,7 @@ pub mod news;
 pub mod notice;
 mod paint;
 pub mod popover;
+pub mod searched;
 pub mod select;
 pub mod surface;
 pub mod switch;

@@ -1,0 +1,563 @@
+//! The box, the colours and the keys of a list with a search field, on Rune's own clock. What they
+//! are held against is measured on the web app's own in a browser: `tests/web/searched.json`,
+//! written by `tools/parts-video/web-searched.mjs`.
+
+use rune::{
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Runtime, col, el,
+};
+use rune_kit::{Kit, PaletteSeed};
+use serde_json::Value;
+use talia_native_parts::menu::Row;
+use talia_native_parts::searched::{Choice, Hears, Search, Searched};
+use talia_native_parts::{Paint, popover, select};
+
+static DOT: Icon = Icon {
+    name: "test-dot",
+    view: 16.0,
+    body: r#"<circle cx="8" cy="8" r="4" fill="currentColor"/>"#,
+};
+
+const SIZE: (f32, f32) = (500.0, 700.0);
+
+fn web() -> Value {
+    serde_json::from_str(include_str!("web/searched.json")).expect("the measured list")
+}
+
+fn number(value: &Value) -> f32 {
+    value.as_f64().unwrap_or_else(|| panic!("{value}")) as f32
+}
+
+fn color(value: &Value) -> Color {
+    let [r, g, b] = [0, 1, 2].map(|at| value[at].as_u64().expect("a channel") as u8);
+    Color::srgb_u8(r, g, b).alpha(number(&value[3]))
+}
+
+struct Page {
+    kit: Kit,
+    words: Color,
+    ground: Color,
+    muted: Color,
+    line: Color,
+    open: bool,
+    search: Search,
+    chosen: &'static str,
+    /// More rows than there is room for, the chosen one far down.
+    many: bool,
+    said: Option<&'static str>,
+    /// Its [`Search`] says whether it is open, and the part makes its button.
+    under: bool,
+    off: bool,
+    /// It is drawn in a box that the window lays out later, as the rows of a long list are.
+    hidden: bool,
+    taken: Vec<String>,
+    /// What the list said of itself.
+    lists: i32,
+}
+
+impl Hears for Page {
+    fn list_is_open(&mut self, open: bool) {
+        self.lists += if open { 1 } else { -1 };
+    }
+}
+
+fn paint(page: &Page) -> Paint<'_> {
+    Paint {
+        kit: &page.kit,
+        ground: page.ground,
+        raised: page.ground,
+        words: page.words,
+        muted: page.muted,
+        line: page.line,
+        hover: page.words.alpha(0.06),
+        input: page.muted,
+        red: page.muted,
+        styled: false,
+    }
+}
+
+fn list(page: &Page) -> [El; 2] {
+    let choice = |id: &str, words: &str| Choice::new(id, Row::choice(words, page.chosen == id));
+    let mut choices = vec![
+        choice("plain", "Harbour"),
+        Choice::new(
+            "icon",
+            Row::choice("Lamp", page.chosen == "icon").icon(&DOT),
+        ),
+        choice("chosen", "Fog signal").also("horn"),
+        Choice::new("off", Row::choice("Foghorn", false).off("It is away")),
+        Choice::new("second", Row::choice("Tides", false).second("At the pier")),
+        choice("last", "Fogbank"),
+    ];
+    if page.many {
+        choices.extend((0..40).map(|at| choice(&format!("more-{at}"), &format!("Rope {at}"))));
+        choices.push(Choice::new("deep", Row::choice("Anchor", true)));
+    }
+    let list = Searched::new("list", "What to do", choices, |page: &mut Page| {
+        &mut page.search
+    })
+    .hint("Search it")
+    .wide(320.0)
+    .on_close(|page: &mut Page, tx| {
+        page.open = false;
+        page.search = Search::default();
+        tx.focus("opener", tx.by_keys());
+    })
+    .on_take(|page, id, _| page.taken.push(id.to_owned()));
+    let list = match page.said {
+        Some(said) => list.said(said),
+        None => list,
+    };
+    list.build(paint(page), &page.search, "opener")
+}
+
+fn under(page: &Page) -> El {
+    let choices = ["Harbour", "Lamp"].map(|name| Choice::new(name, Row::choice(name, false)));
+    let button = select::button(paint(page), "Harbour", page.search.is_open(), page.off);
+    let (button, list) = Searched::new("own", "Where", choices.into(), |page: &mut Page| {
+        &mut page.search
+    })
+    .off(page.off)
+    .on_take(|page, id, _| page.taken.push(id.to_owned()))
+    .under(paint(page), &page.search, button.label("Where"));
+    let list = list.map(|list| popover::float("floated", list));
+    col()
+        .w_full()
+        .h_full()
+        .items_start()
+        .child(button)
+        .child(popover::layer())
+        .children(list)
+}
+
+fn view(page: &Page, _: &mut Cx<Page>) -> El {
+    if page.under {
+        return under(page);
+    }
+    let opener = select::button(paint(page), "Fog signal", page.open, false)
+        .key("opener")
+        .label("What to do")
+        .on_press(|page: &mut Page| page.open = !page.open);
+    let around = col()
+        .w_full()
+        .h_full()
+        .items_start()
+        .child(opener)
+        .child(el().key("below").size(20.0, 20.0))
+        .child(popover::layer());
+    if !page.open {
+        return around;
+    }
+    let owner = popover::float("floated", list(page));
+    if page.hidden {
+        return around.child(col().key("row").child(owner));
+    }
+    around.child(owner)
+}
+
+fn window(theme: &str) -> Runtime<Page> {
+    let paint = web()[theme]["paint"].clone();
+    let dark = theme == "dark";
+    let spec = AppSpec::new("searched", SIZE, || unreachable!(), view);
+    let host = Host::new_with(spec, move || {
+        let (ground, words) = (color(&paint["popover"]), color(&paint["foreground"]));
+        let mut kit = Kit::from_palette(PaletteSeed {
+            bg: ground,
+            fg: words,
+            accent: words,
+        });
+        kit.dark = dark;
+        Page {
+            kit,
+            words,
+            ground,
+            muted: color(&paint["muted-foreground"]),
+            line: color(&paint["line"]),
+            open: false,
+            search: Search::default(),
+            chosen: "chosen",
+            many: false,
+            said: None,
+            under: false,
+            off: false,
+            hidden: false,
+            taken: Vec::new(),
+            lists: 0,
+        }
+    });
+    let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
+    rest(&mut runtime);
+    runtime
+}
+
+fn opened(theme: &str) -> Runtime<Page> {
+    let mut runtime = window(theme);
+    runtime.click("opener");
+    rest(&mut runtime);
+    runtime
+}
+
+const FRAME: f64 = 1.0 / 60.0;
+
+fn rest(runtime: &mut Runtime<Page>) {
+    // The caret of the field blinks for as long as it is there.
+    for _ in 0..30 {
+        runtime.frame(FRAME);
+    }
+}
+
+fn change(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
+    runtime.update(|page, _| change(page));
+    rest(runtime);
+}
+
+fn stroke(runtime: &mut Runtime<Page>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    rest(runtime);
+}
+
+/// Without a drawing between the letters, as somebody who types fast.
+fn types(runtime: &mut Runtime<Page>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+}
+
+fn found(runtime: &Runtime<Page>, key: &str) -> ElementInfo {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+        .unwrap_or_else(|| panic!("{key}"))
+}
+
+fn there(runtime: &Runtime<Page>, key: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| one.key.as_deref() == Some(key) && !one.exiting)
+}
+
+/// The ids of the rows, from the first to the last.
+fn rows(runtime: &Runtime<Page>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "option" && !one.exiting)
+        .filter_map(|one| Some(one.key?.strip_prefix("list-option-")?.to_owned()))
+        .collect()
+}
+
+/// The row that a screen reader is told of while the field has the keyboard, which is the one with
+/// the mark.
+fn marked(runtime: &Runtime<Page>) -> Option<String> {
+    let lit = |one: &ElementInfo| one.fill.a > 0.0;
+    let held = runtime.state.chosen;
+    let chosen = format!("list-option-{held}");
+    let rows = runtime.elements().into_iter();
+    let rows = rows.filter(|one| one.role == "option" && !one.exiting && lit(one));
+    let most = { rows }.max_by(|a, b| a.fill.a.total_cmp(&b.fill.a))?;
+    let key = most.key?;
+    // The ground of the chosen row alone is no mark.
+    let only_ground = key == chosen && most.fill.a < strong(runtime) - 0.005;
+    (!only_ground).then(|| key["list-option-".len()..].to_owned())
+}
+
+fn strong(runtime: &Runtime<Page>) -> f32 {
+    paint(&runtime.state).grounds()[1].a
+}
+
+#[track_caller]
+fn near(is: f32, should: &Value, what: &str) {
+    let should = number(should);
+    assert!(
+        (is - should).abs() < 0.1,
+        "{what}: {is} instead of {should}"
+    );
+}
+
+#[track_caller]
+fn same(is: Color, should: &Value, what: &str) {
+    let should = color(should);
+    let apart = [is.r - should.r, is.g - should.g, is.b - should.b];
+    let apart = apart.into_iter().map(f32::abs).fold(0.0, f32::max);
+    assert!(
+        (is.a - should.a).abs() < 0.01 && (should.a == 0.0 || apart < 0.04),
+        "{what}: {is:?} instead of {should:?}"
+    );
+}
+
+#[test]
+fn the_panel_the_field_and_the_rows_have_the_boxes_of_the_web_apps() {
+    let web = &web()["boxes"];
+    let mut runtime = opened("light");
+    let panel = found(&runtime, "list-content");
+    near(panel.radius, &web["panel"]["corner"], "the panel's corner");
+    let opener = found(&runtime, "opener").rect;
+    let gap = panel.rect[1] - opener[1] - opener[3];
+    near(gap, &web["panel"]["gap"], "the gap to the button");
+    let (left, top) = (panel.rect[0], panel.rect[1]);
+
+    let all = runtime.elements();
+    let of = web["field"].clone();
+    let input = { all.iter() }.find(|one| one.path.ends_with("list-search/value/input"));
+    let input = input.expect("the field").rect;
+    near(input[0] - left, &of["left"], "the field's words");
+    let field = found(&runtime, "list-search").rect;
+    near(field[1] - top, &of["top"], "the field");
+    near(field[3], &of["high"], "the field's height");
+    let first = found(&runtime, "list-option-plain").rect;
+    near(first[1] - top, &of["list"], "the first row");
+    near(first[0] - left, &of["listLeft"], "the first row's left");
+
+    for (key, name) in [
+        ("plain", "plain"),
+        ("icon", "icon"),
+        ("chosen", "chosen"),
+        ("off", "off"),
+    ] {
+        let row = found(&runtime, &format!("list-option-{key}"));
+        near(row.rect[3], &web[name]["high"], key);
+        near(row.radius, &web[name]["corner"], key);
+    }
+
+    types(&mut runtime, "zz");
+    rest(&mut runtime);
+    let none = found(&runtime, "none").rect;
+    near(
+        none[3],
+        &web["none"]["high"],
+        "the words in place of the rows",
+    );
+    let high = found(&runtime, "list-content").rect[3];
+    near(high, &web["none"]["all"], "the panel without rows");
+
+    change(&mut runtime, |page| {
+        page.search = Search::default();
+        page.said = Some("Showing 6 of 9");
+    });
+    let said = found(&runtime, "said").rect;
+    near(
+        said[3],
+        &web["status"]["high"],
+        "what is said under the rows",
+    );
+
+    change(&mut runtime, |page| page.many = true);
+    let high = found(&runtime, "list-content").rect[3];
+    near(high - 2.0, &web["panel"]["most"], "the most it is high");
+}
+
+#[test]
+fn the_colours_are_those_of_the_web_apps_in_light_and_dark() {
+    for theme in ["light", "dark"] {
+        let web = &web()[theme];
+        let mut runtime = opened(theme);
+        let fill =
+            |runtime: &Runtime<Page>, id: &str| found(runtime, &format!("list-option-{id}")).fill;
+        same(
+            fill(&runtime, "chosen"),
+            &web["both"]["fill"],
+            "marked and chosen",
+        );
+        same(fill(&runtime, "plain"), &web["plain"]["fill"], "at rest");
+        stroke(&mut runtime, Key::Up);
+        same(fill(&runtime, "icon"), &web["marked"]["fill"], "marked");
+        same(fill(&runtime, "chosen"), &web["chosen"]["fill"], "chosen");
+        let off = found(&runtime, "list-option-off").opacity;
+        near(off, &web["off"]["seen"], "off");
+    }
+}
+
+#[test]
+fn the_field_has_the_keyboard_and_the_arrows_move_the_mark_round_past_what_is_off() {
+    let mut runtime = opened("light");
+    let held = |runtime: &Runtime<Page>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.focused).map(|one| one.path)
+    };
+    let field = held(&runtime).expect("the keyboard is somewhere");
+    assert!(field.contains("/list-search/"), "{field}");
+    assert_eq!(marked(&runtime).as_deref(), Some("chosen"));
+    for (key, to) in [
+        (Key::Down, "second"),
+        (Key::Down, "last"),
+        (Key::Down, "plain"),
+        (Key::Up, "last"),
+        (Key::Up, "second"),
+        (Key::Up, "chosen"),
+    ] {
+        stroke(&mut runtime, key.clone());
+        assert_eq!(marked(&runtime).as_deref(), Some(to), "{key:?}");
+        assert_eq!(held(&runtime).as_deref(), Some(field.as_str()));
+    }
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["second"]);
+    assert!(!runtime.state.open);
+    assert!(found(&runtime, "opener").focus_visible);
+}
+
+#[test]
+fn what_is_typed_leaves_what_fits_and_return_takes_the_first_even_before_it_is_drawn() {
+    let mut runtime = opened("light");
+    types(&mut runtime, "FOG");
+    rest(&mut runtime);
+    assert_eq!(rows(&runtime), ["chosen", "off", "last"]);
+    assert_eq!(marked(&runtime).as_deref(), Some("chosen"));
+
+    // By what stands under the words, and by words that are not seen.
+    for (typed, id) in [("pier", "second"), ("horn", "chosen")] {
+        let mut runtime = opened("light");
+        types(&mut runtime, typed);
+        runtime.key(KeyEvent::from(Key::Enter));
+        rest(&mut runtime);
+        assert_eq!(runtime.state.taken, [id], "{typed}");
+    }
+
+    // Nothing fits, or only what is off: nothing is taken and the list stays.
+    for typed in ["zz", "foghorn"] {
+        let mut runtime = opened("light");
+        types(&mut runtime, typed);
+        runtime.key(KeyEvent::from(Key::Enter));
+        rest(&mut runtime);
+        assert!(runtime.state.taken.is_empty(), "{typed}");
+        assert!(runtime.state.open);
+    }
+}
+
+#[test]
+fn with_nothing_chosen_return_takes_nothing_and_the_arrows_begin_at_an_end() {
+    for (key, to) in [(Key::Down, "plain"), (Key::Up, "last")] {
+        let mut runtime = window("light");
+        change(&mut runtime, |page| page.chosen = "");
+        runtime.click("opener");
+        rest(&mut runtime);
+        assert_eq!(marked(&runtime), None);
+        stroke(&mut runtime, Key::Enter);
+        assert!(runtime.state.open && runtime.state.taken.is_empty());
+        stroke(&mut runtime, key);
+        assert_eq!(marked(&runtime).as_deref(), Some(to));
+    }
+}
+
+#[test]
+fn the_pointer_takes_the_mark_along_and_a_press_takes_the_row() {
+    let mut runtime = opened("light");
+    let [x, y, wide, high] = found(&runtime, "list-option-last").rect;
+    runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+    rest(&mut runtime);
+    assert_eq!(marked(&runtime).as_deref(), Some("last"));
+    runtime.click("list-option-off");
+    rest(&mut runtime);
+    assert!(runtime.state.open && runtime.state.taken.is_empty());
+    runtime.click("list-option-plain");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken, ["plain"]);
+    assert!(!runtime.state.open);
+}
+
+#[test]
+fn escape_and_a_press_beside_it_close_it_and_what_was_typed_is_gone() {
+    for beside in [false, true] {
+        let mut runtime = opened("light");
+        types(&mut runtime, "fog");
+        rest(&mut runtime);
+        if beside {
+            runtime.click("list-scrim");
+            rest(&mut runtime);
+        } else {
+            stroke(&mut runtime, Key::Escape);
+        }
+        assert!(!there(&runtime, "list-content"));
+        assert!(found(&runtime, "opener").focused, "beside: {beside}");
+        runtime.click("opener");
+        rest(&mut runtime);
+        assert_eq!(rows(&runtime).len(), 6);
+    }
+}
+
+#[test]
+fn the_chosen_row_is_in_sight_as_it_opens_and_what_is_marked_stays_so() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| (page.many, page.chosen) = (true, ""));
+    runtime.click("opener");
+    rest(&mut runtime);
+    let inside = |runtime: &Runtime<Page>, id: &str| {
+        let list = found(runtime, "list-rows").rect;
+        let row = found(runtime, &format!("list-option-{id}")).rect;
+        row[1] >= list[1] && row[1] + row[3] <= list[1] + list[3]
+    };
+    assert!(inside(&runtime, "deep"));
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(marked(&runtime).as_deref(), Some("plain"));
+    assert!(inside(&runtime, "plain"));
+}
+
+/// Wherever it is drawn, with rows and without: the app counts it, and there is a list on the screen.
+#[test]
+fn an_open_list_says_so_by_itself_and_a_closed_one_is_forgotten() {
+    for hidden in [false, true] {
+        let mut runtime = window("light");
+        change(&mut runtime, |page| page.hidden = hidden);
+        for _ in 0..2 {
+            runtime.click("opener");
+            rest(&mut runtime);
+            assert_eq!(runtime.state.lists, 1);
+            types(&mut runtime, "zz");
+            rest(&mut runtime);
+            assert!(rows(&runtime).is_empty());
+            assert_eq!(runtime.state.lists, 1);
+            assert_eq!(found(&runtime, "list-rows").role, "listbox");
+            // No dialog: what opens over a list may open over this one.
+            let all = runtime.elements();
+            let dialog = all.iter().any(|one| one.role == "dialog");
+            assert!(!dialog);
+            stroke(&mut runtime, Key::Escape);
+            assert_eq!(runtime.state.lists, 0);
+        }
+    }
+}
+
+#[test]
+fn a_screen_reader_hears_the_field_the_rows_and_which_one_is_marked() {
+    let mut runtime = opened("light");
+    stroke(&mut runtime, Key::Down);
+    let tree = runtime.accessibility_tree();
+    let of = |key: &str| {
+        let found = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(key));
+        found.unwrap_or_else(|| panic!("{key}"))
+    };
+    assert_eq!(of("list-rows").1.label(), Some("What to do"));
+    let (row, node) = of("list-option-second");
+    assert_eq!(node.label(), Some("Tides, At the pier"));
+    assert_eq!(of("list-option-chosen").1.is_selected(), Some(true));
+    let field = { tree.nodes.iter() }.find(|(_, node)| node.active_descendant() == Some(*row));
+    assert_eq!(field.expect("the field").1.label(), Some("Search it"));
+}
+
+/// A place whose [`Search`] says whether the list is open has nothing else to do for it.
+#[test]
+fn the_button_of_the_part_opens_it_closes_it_and_has_the_keyboard_after() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.under = true);
+    let button = found(&runtime, "own-trigger");
+    assert_eq!((button.role, button.expanded), ("combobox", Some(false)));
+    runtime.click("own-trigger");
+    rest(&mut runtime);
+    assert_eq!(found(&runtime, "own-trigger").expanded, Some(true));
+    assert!(found(&runtime, "own-search").focused);
+    types(&mut runtime, "lam");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["Lamp"]);
+    assert!(!there(&runtime, "own-content"));
+    assert!(found(&runtime, "own-trigger").focused);
+    // An arrow opens it too, with nothing of what was typed, and Escape leaves all as it was.
+    for key in [Key::Down, Key::Up, Key::Enter] {
+        stroke(&mut runtime, key);
+        assert!(there(&runtime, "own-option-Harbour"));
+        stroke(&mut runtime, Key::Escape);
+        assert!(!there(&runtime, "own-content"));
+        assert!(found(&runtime, "own-trigger").focused);
+    }
+    assert_eq!(runtime.state.taken, ["Lamp"]);
+    // What cannot be changed now cannot be opened, and is closed if it was open.
+    runtime.click("own-trigger");
+    rest(&mut runtime);
+    change(&mut runtime, |page| page.off = true);
+    assert!(!there(&runtime, "own-content"));
+    assert_eq!(runtime.state.lists, 0);
+}

@@ -418,7 +418,7 @@ settings_page.rs
   corner 4
   choice 2
 settings_scope_view.rs
-  corner 4
+  corner 1
 setup_card.rs
   corner 2
   words 1
