@@ -5,6 +5,7 @@ VALUES = [
     ("SEGMENT_GAP", "Between two of them, and around them with the track's line.", "web", UI + "toggle-group.tsx", r"surface-well gap-([\d.]+) rounded-\[9px\]", step),
     ("SEGMENT_HIGH", "One of them, in a track as high as a button.", "web", UI + "toggle.tsx", r'\bsegmented:\n\s+"h-([\d.]+) ', step),
     ("SEGMENT_PAD", "Beside its words, without its line.", "web", UI + "toggle.tsx", r'\bsegmented:\n\s+"[^"]* px-([\d.]+) ', step),
+    ("SEGMENT_SIGN", "How much nearer to the edge a sign stands than words.", "web", UI + "toggle.tsx", r'"\[&_svg\]:-mx-([\d.]+) relative', step),
     ("SEGMENT_TRACK", "How much of the input colour the track has.", "calm", UI + "toggle-group.tsx", r"rounded-lg bg-input/(\d+) p-0\.5", part),
     ("SEGMENT_OVER", "How much of the chosen one's ground another has under the pointer.", "calm", UI + "toggle.tsx", r"hover:bg-background/(\d+)", part),
     ("SEGMENT_OVER_DARK", "In a dark window: how much of the input colour.", "calm", UI + "toggle.tsx", r"dark:hover:bg-input/(\d+) dark:data-pressed", part),

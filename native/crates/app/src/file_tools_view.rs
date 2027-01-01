@@ -91,7 +91,9 @@ fn views(
         ("view-rendered", name, show, true),
         ("view-source", "Source", source, false),
     ];
+    // The name of the file is beside them.
     Segmented::new("file-view", "File view")
+        .snug()
         .choices(choices.map(|(key, words, label, to)| {
             let path = path.to_owned();
             let one = Choice::new(key, words, rendered == to).label(label);

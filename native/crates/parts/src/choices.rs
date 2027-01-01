@@ -19,7 +19,7 @@ use crate::Paint;
 use crate::values::{
     CHIP_GAP, CHIP_PAD, CONTROL_HIGH, DIMMED, HOVER, ITEM, RING, SEGMENT_DOWN, SEGMENT_GAP,
     SEGMENT_HIGH, SEGMENT_INK, SEGMENT_ON_DARK, SEGMENT_OVER, SEGMENT_OVER_DARK, SEGMENT_PAD,
-    SEGMENT_SOFT, SEGMENT_TRACK, SEGMENTS, SIGN, TEXT_CONTROL, even,
+    SEGMENT_SIGN, SEGMENT_SOFT, SEGMENT_TRACK, SEGMENTS, SIGN, TEXT_CONTROL, TEXT_META, even,
 };
 
 /// A line of the words: no taller than what is left of a segment with a little room, so that only
@@ -52,6 +52,8 @@ struct Dress {
     shadow: Option<Shadow>,
     high: f32,
     pad: f32,
+    /// How large its words are.
+    size: f32,
 }
 
 impl Choice {
@@ -125,7 +127,7 @@ impl Choice {
         let kit = paint.kit;
         let live = !(off || self.disabled || self.unavailable);
         let font = TextStyle {
-            size: kit.text_size(TEXT_CONTROL),
+            size: kit.text_size(dress.size),
             line_height: kit.text_size(LINE),
             ..kit.ty.ui_medium
         };
@@ -142,12 +144,13 @@ impl Choice {
         if live && !self.on {
             words = words.group_color(paint.words);
         }
+        let pad = dress.pad - self.sign.map_or(0.0, |_| SEGMENT_SIGN);
         let ease = even(HOVER);
         let mut one = row()
             .key(self.key.as_str())
             .min_h(dress.high)
             .max_w_full()
-            .px(dress.pad)
+            .px(pad)
             .py((dress.high - LINE) / 2.0)
             .center()
             .radius(ITEM)
@@ -186,6 +189,7 @@ pub struct Segmented {
     follows: bool,
     autofocus: bool,
     disabled: bool,
+    snug: bool,
 }
 
 impl Segmented {
@@ -198,6 +202,7 @@ impl Segmented {
             all: Vec::new(),
             fill: false,
             follows: false,
+            snug: false,
             autofocus: false,
             disabled: false,
         }
@@ -227,6 +232,13 @@ impl Segmented {
     #[must_use]
     pub fn arrows_choose(mut self) -> Self {
         self.follows = true;
+        self
+    }
+
+    /// For a bar whose own words have little room: the same with smaller words and less beside them.
+    #[must_use]
+    pub fn snug(mut self) -> Self {
+        self.snug = true;
         self
     }
 
@@ -271,6 +283,11 @@ impl Segmented {
             track = track.w_full();
         }
         let (fill, disabled, autofocus) = (self.fill, self.disabled, self.autofocus);
+        let (pad, size) = if self.snug {
+            (CHIP_PAD, TEXT_META)
+        } else {
+            (SEGMENT_PAD + EDGE, TEXT_CONTROL)
+        };
         let all = self.all.into_iter().map(|one| {
             let dress = Dress {
                 rest: if one.on { on } else { Color::TRANSPARENT },
@@ -278,7 +295,8 @@ impl Segmented {
                 line: None,
                 shadow: one.on.then_some(raised),
                 high: SEGMENT_HIGH,
-                pad: SEGMENT_PAD + EDGE,
+                pad,
+                size,
             };
             let drawn = one.draw(paint, &dress, disabled);
             // One that only grows is never narrower than its longest word: then it goes to the next
@@ -348,6 +366,7 @@ impl Chips {
                 shadow: None,
                 high: CONTROL_HIGH,
                 pad: CHIP_PAD,
+                size: TEXT_CONTROL,
             };
             let drawn = one.draw(paint, &dress, false).shrink();
             headless::Checkbox::new(one.on, drawn)

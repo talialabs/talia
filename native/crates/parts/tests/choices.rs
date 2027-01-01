@@ -56,6 +56,7 @@ struct Page {
     turned: bool,
     /// The segments are signs.
     signs: bool,
+    snug: bool,
     /// What the segments are called where their words say too little.
     called: Option<[&'static str; 3]>,
 }
@@ -99,6 +100,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         }));
     if page.fill {
         segments = segments.fill();
+    }
+    if page.snug {
+        segments = segments.snug();
     }
     if page.turned {
         segments = segments.arrows_choose();
@@ -159,6 +163,7 @@ fn window(theme: &str) -> Runtime<Page> {
             disabled: false,
             turned: false,
             signs: false,
+            snug: false,
             called: None,
         }
     });
@@ -595,6 +600,8 @@ fn a_sign_keeps_the_words_as_its_name_and_the_height_of_the_segment() {
     let one = found(&runtime, "segment-1");
     assert_eq!(one.accessible_name.as_deref(), Some("Cost"));
     assert!((one.rect[3] - high).abs() < 0.01, "{:?}", one.rect);
+    // 14, and beside it 10 and the line, less the 2 that the web app's signs stand nearer.
+    assert!((one.rect[2] - 32.0).abs() < 0.01, "{:?}", one.rect);
     let parts = inside(&runtime, "segment-1");
     assert!(parts.iter().all(|one| one.text.is_none()));
     let ink = |runtime: &Runtime<Page>, key: &str| {
@@ -618,6 +625,18 @@ fn a_sign_keeps_the_words_as_its_name_and_the_height_of_the_segment() {
     runtime.click("segment-1");
     rest(&mut runtime);
     assert_eq!(runtime.state.on, Some(1));
+}
+
+/// In a bar that has little room they leave more to the words beside them, and are as high.
+#[test]
+fn snug_ones_are_narrower_and_as_high() {
+    let mut runtime = window("light");
+    let before = found(&runtime, "segments").rect;
+    change(&mut runtime, |page| page.snug = true);
+    let after = found(&runtime, "segments").rect;
+    assert!((after[3] - before[3]).abs() < 0.01, "{before:?} {after:?}");
+    // Three times 5 on both sides, and what smaller words give.
+    assert!(after[2] < before[2] - 30.0, "{before:?} {after:?}");
 }
 
 /// "Source" is enough to the eye beside "Preview", and not to the ear.

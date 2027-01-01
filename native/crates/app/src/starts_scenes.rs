@@ -22,13 +22,17 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-checkout", |app| checkout(app, false)),
     ("start-checkout-dark", |app| checkout(app, true)),
     ("start-add", |app| adding(app, false)),
-    ("start-new-project", |app| new_project(app, false)),
-    ("start-new-project-dark", |app| new_project(app, true)),
+    ("start-new-project", |app| {
+        new_project(app, false, &HOSTS[..1]);
+    }),
+    ("start-new-project-dark", |app| {
+        new_project(app, true, &HOSTS[..1]);
+    }),
     ("start-new-project-hosts", |app| {
-        new_project_of_two(app, false)
+        new_project(app, false, &HOSTS);
     }),
     ("start-new-project-hosts-dark", |app| {
-        new_project_of_two(app, true);
+        new_project(app, true, &HOSTS);
     }),
     ("start-lookup", |app| lookup(app, false)),
     ("start-commands", |app| commands(app, false, CREATE)),
@@ -37,6 +41,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-repositories", |app| several(app, false)),
     ("start-repositories-dark", |app| several(app, true)),
 ];
+
+const HOSTS: [(&str, &str); 2] = [("github", "GitHub"), ("gitlab", "GitLab")];
 
 const CREATE: &str = "git worktree add \"$T3CODE_WORKTREE_PATH\" -b \"$T3CODE_BRANCH\" \"$T3CODE_BASE_REF\" \\\n  && ln -s \"$T3CODE_PROJECT_ROOT/node_modules\" \"$T3CODE_WORKTREE_PATH/node_modules\"";
 
@@ -228,7 +234,8 @@ fn adding(app: &mut App, dark: bool) {
     answer_call(main, "server.discoverSourceControl", hosts);
 }
 
-fn new_project(app: &mut App, dark: bool) {
+/// The dialog of a new project, with these hosts that its repository can go to.
+fn new_project(app: &mut App, dark: bool, hosts: &[(&str, &str)]) {
     adding(app, dark);
     let Some(main) = app.main_mut() else {
         return;
@@ -238,23 +245,12 @@ fn new_project(app: &mut App, dark: bool) {
         name.replace_text("Lamp room".to_owned());
         *publish = true;
     }
-    let hosts = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
-        "status": "available", "installHint": "Installed.", "auth": {"status": "authenticated",
-        "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
-    answer_call(main, "server.discoverSourceControl", hosts);
-}
-
-/// The same with a second host that it can go to.
-fn new_project_of_two(app: &mut App, dark: bool) {
-    new_project(app, dark);
-    let Some(main) = app.main_mut() else {
-        return;
-    };
-    let hosts = [("github", "GitHub"), ("gitlab", "GitLab")].map(|(kind, label)| {
+    let ready = |(kind, label): &(&str, &str)| {
         json!({"kind": kind, "label": label, "status": "available", "installHint": "Installed.",
             "auth": {"status": "authenticated", "account": {"_tag": "Some", "value": "keeper"},
             "detail": {"_tag": "None"}}})
-    });
+    };
+    let hosts: Vec<_> = hosts.iter().map(ready).collect();
     let hosts = json!({"sourceControlProviders": hosts});
     answer_call(main, "server.discoverSourceControl", hosts);
 }
