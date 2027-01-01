@@ -401,7 +401,7 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
-    use crate::outside::interrupted::interrupted;
+    use crate::outside::interrupted::{PATIENCE, interrupted};
 
     fn asking(target: &str) -> Request {
         Request {
@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn a_process_that_ends_cuts_no_start_off() {
         let read = interrupted(b"half a line", b" and the rest\n", |stream| {
-            read_line(stream, REQUEST)
+            read_line(stream, PATIENCE)
         });
         assert_eq!(read.expect("the line"), b"half a line and the rest");
     }

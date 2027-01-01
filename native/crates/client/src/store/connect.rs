@@ -869,6 +869,20 @@ mod tests {
         assert_eq!(store.connect_sign_in(PLACE).expect("it"), Some(kept("a")));
     }
 
+    /// A process that is being started has a copy of the file until it has begun.
+    #[test]
+    fn a_copy_of_the_lock_keeps_nobody_out_once_it_is_let_go() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let held = store.hold_connect(Duration::ZERO).expect("the lock");
+        let Held {
+            _lock: Lock(file), ..
+        } = &held;
+        let _copy = file.try_clone().expect("a copy");
+        drop(held);
+        store.hold_connect(Duration::ZERO).expect("free again");
+    }
+
     #[test]
     fn one_running_app_renews_at_a_time() {
         let folder = tempfile::tempdir().expect("a folder");

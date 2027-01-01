@@ -4,7 +4,7 @@ use serde_json::Value;
 use talia_prims::js;
 
 use super::*;
-use crate::outside::interrupted::interrupted;
+use crate::outside::interrupted::{PATIENCE, interrupted};
 
 fn upstream() -> Value {
     let text = include_str!("../../../../tests/upstream/expected/app-control.json");
@@ -329,7 +329,7 @@ fn a_socket_put_in_a_gone_ones_place_is_not_replaced() {
 #[test]
 fn a_process_that_ends_cuts_no_caller_off() {
     let heard = interrupted(b"half a line", b" and the rest\n", |stream| {
-        read_line(stream, Instant::now() + REQUEST)
+        read_line(stream, Instant::now() + PATIENCE)
     });
     assert!(matches!(heard, Ok(Heard::Line(line)) if line == b"half a line and the rest"));
 }
