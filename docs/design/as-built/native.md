@@ -467,6 +467,11 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   queue goes on. After that the end is shown as far as it is known, and nothing is kept a second time:
   an error after which the turn goes on is waited for once. An answer to a command ends the wait too,
   as it was said after the news. Only threads on a pane count, not one that is loaded ahead.
+- A new thread's row is in the list from the press on (`app/threads/starting.rs`), made by the code
+  that makes the server's rows. Only the lists have it (`Main::listed_shell`): whatever asks if the
+  server has a thread asks `view.shell`, which does not. It says "Setting up", the first word of the
+  server's own, and is dated after all others of that server, whose clock may be ahead. The web app
+  waits for the server. Not for a message to several models: the server makes those threads.
 - While a message waits in the queue the list's row names that message's run as the newest, which has
   not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
   (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
@@ -5697,7 +5702,8 @@ What the review of this settled:
 - A sign-in made by itself takes nothing from the person: the screen of that server goes over to
   the new connection as when it is paired by hand, a pairing screen with something on it stays,
   and a server elsewhere with the same id is asked about before it is replaced.
-- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+- Exit 78 (another still has the folder) is tried again soon, then 2 s after each. It is spoken of
+  three minutes after the first one; each start waits up to 10 s for the folder itself. A server that has
   not answered for three minutes is spoken of and waited for, not killed (a long migration).
 - A record that gives no sign-in and is of no known server is doubted once: its process id and
   port may be another's by now.

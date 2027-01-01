@@ -68,6 +68,10 @@ impl App {
     fn standing(&self, main: &Main) -> Vec<Stands> {
         let of = |server: &Arc<str>, row: &ThreadRow, within| {
             let screen = self.server_screen(server)?;
+            // Nothing can be done yet to one that is being started.
+            if screen.starting_row(&row.id).is_some() {
+                return None;
+            }
             // One that is on its way out has no button.
             let action = action_of(row).filter(|_| !screen.is_deleting(&row.id));
             let pick = Pick {

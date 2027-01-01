@@ -70,7 +70,7 @@ impl Source {
     fn of(app: &App, main: &Main) -> Self {
         let servers = app.every_screen(main).map(|(id, screen)| Server {
             id: Arc::from(id),
-            shell: Arc::clone(&screen.view.shell),
+            shell: screen.listed_shell(),
             hidden: main.hides(id),
             groups: screen.draws_groups(),
             scope: { screen.scoped_projects().into_iter() }

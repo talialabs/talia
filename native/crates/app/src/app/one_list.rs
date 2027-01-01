@@ -572,7 +572,8 @@ impl App {
         };
         let server = self.shown_server();
         let seen = self.machines.opened_row.as_ref();
-        let section = main.thread_row().map(|row| main.drawn_section(row));
+        let row = { main.starting_row(open).map(|row| &**row) }.or_else(|| main.thread_row());
+        let section = row.map(|row| main.drawn_section(row));
         let pending = match seen {
             Some((of, thread, was, pending)) if of == server && thread == open => {
                 *pending || section.is_some() && *was != section && !tx.is_hovered("thread-list")
@@ -580,7 +581,7 @@ impl App {
             _ => true,
         };
         // A new thread that is being written has no row, and is not looked for once it has one.
-        let draft = main.new_draft().is_some();
+        let draft = main.draft_page().is_some();
         let hidden = main.sidebar_hidden || !main.thread_query().is_empty();
         let key = (pending && !draft && !hidden && main.thread_row().is_some())
             .then(|| self.one_list(main))
