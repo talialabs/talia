@@ -19,8 +19,11 @@ fn every_sentence_of_the_table_names_talia() {
         for with in ["", "Lantern 2.1", "two\nlines"] {
             let text = filled(line, with);
             let shown = said(&text);
-            assert!(shown.contains("talia"), "{line}");
-            let rest = { shown.replace("T3 Code for GitHub", "") }.replace(" (or T3 Code)", "");
+            assert!(shown.to_lowercase().contains("talia"), "{line}");
+            let rest = { shown.replace("T3 Code for GitHub", "") }
+                .replace(" (or T3 Code)", "")
+                // The server reads it by this name.
+                .replace("T3CODE_SERVER_BROWSER_SANDBOX", "");
             assert!(!rest.contains("T3"), "{shown}");
             assert_eq!(said(&shown), shown, "a second time changes nothing");
         }
@@ -45,7 +48,7 @@ fn what_the_server_filled_in_stays() {
         theirs.push_str(last);
         let shown = said(&theirs);
         assert_eq!(shown.matches("«T3 Code»").count(), inside, "{shown}");
-        assert!(shown.contains("talia"), "{shown}");
+        assert!(shown.to_lowercase().contains("talia"), "{shown}");
     }
 }
 
@@ -55,6 +58,7 @@ fn two_sentences_in_one_text_never_have_two_names() {
     for text in [
         format!("{first}T3 Code did not answer."),
         "T3 Code did not answer. T3 Code text generation cannot request user input.".to_owned(),
+        format!("{first}T3 did not answer."),
     ] {
         assert_eq!(said(&text), text);
     }
@@ -114,6 +118,42 @@ fn some_sentences_in_full() {
              Check that the host is on, its SSH server is running, and the address and port are \
              right.",
         ),
+        (
+            "T3 could not install its headless browser: The disk is full. Try again.",
+            "talia could not install its headless browser: The disk is full. Try again.",
+        ),
+        (
+            "Could not save the browser in T3's home directory.",
+            "Could not save the browser in talia's home directory.",
+        ),
+        (
+            "T3 could not install its headless browser: Could not save the browser in T3's home \
+             directory. Try again.",
+            "talia could not install its headless browser: Could not save the browser in talia's \
+             home directory. Try again.",
+        ),
+        (
+            "Link this environment to T3 Connect first.",
+            "Link this environment to Talia Connect first.",
+        ),
+        (
+            "fatal: cannot remove a locked working tree (added by T3 Code). If T3 worktree creation \
+             was interrupted, confirm this is still your lock and that Git and all hooks have \
+             stopped. Save any local work, run 'git worktree unlock -- .' from the worktree root, \
+             then retry cleanup.",
+            "fatal: cannot remove a locked working tree (added by T3 Code). If talia worktree \
+             creation was interrupted, confirm this is still your lock and that Git and all hooks \
+             have stopped. Save any local work, run 'git worktree unlock -- .' from the worktree \
+             root, then retry cleanup.",
+        ),
+        (
+            "Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or \
+             without a desktop, set \"workflowsEnabled\": true in userdata/settings.json in its T3 \
+             home (~/.t3 by default).",
+            "Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or \
+             without a desktop, set \"workflowsEnabled\": true in userdata/settings.json in its \
+             talia home (~/.talia by default).",
+        ),
     ] {
         assert_eq!(said(theirs), shown);
     }
@@ -123,6 +163,10 @@ fn some_sentences_in_full() {
 fn words_that_are_no_sentence_of_the_server_stay() {
     for text in [
         "T3 Code",
+        "T3",
+        "Is T3 faster?",
+        "AT3 server",
+        "Feedback for the T3 team",
         "Import from T3 Code",
         "T3 Code restarted and stopped background work again, why?",
         "It says: T3 Code restarted and stopped background work",

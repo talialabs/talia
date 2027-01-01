@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::keys::{Keys, Unopened};
+use crate::own_words;
 
 /// Draws a picture (a JPEG) where the window shows it, and returns its size.
 pub type Paint = Arc<dyn Fn(&[u8]) -> Option<(u32, u32)> + Send + Sync>;
@@ -315,7 +316,8 @@ async fn connection(
                         GONE | UNAVAILABLE | REFUSED | SET_UP_THE_HOST | POLICY
                     ) || code == LEASE_ENDED && framing != Framing::Pictures;
                     return if over {
-                        End::Over { code, reason: why.unwrap_or(reason) }
+                        let why = why.unwrap_or(reason);
+                        End::Over { code, reason: own_words::said(&why).into_owned() }
                     } else {
                         End::Lost
                     };
