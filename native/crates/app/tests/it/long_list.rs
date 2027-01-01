@@ -26,6 +26,11 @@ const KINDS: [Choices; 4] = [
     &[("sidebarThreadList", || json!("short"))],
 ];
 
+/// There a folder shows its newest six.
+fn is_by_project(choices: Choices) -> bool {
+    { choices.iter() }.any(|one| one.0 == "boringSidebarEnabled")
+}
+
 fn choose(main: &mut Main, choices: Choices) {
     for (key, value) in choices {
         main.keep_preference(key, value());
@@ -207,7 +212,12 @@ fn a_row_that_leaves_or_comes_in_a_long_list_moves_no_other_away() {
             scroll(&mut runtime, by);
             for (name, change) in CHANGES {
                 let case = format!("{:?} at {by}, {name}", choices.first().map(|it| it.0));
-                let mut film = Film::new(&runtime, case, &["t27", "t28"]);
+                // The seventh of a folder is there only while one of the six is away.
+                let changed: &[&str] = match is_by_project(choices) {
+                    true => &["t24", "t27", "t28"],
+                    false => &["t27", "t28"],
+                };
+                let mut film = Film::new(&runtime, case, changed);
                 told(&mut runtime, change);
                 film.frames(&mut runtime, 30);
             }
@@ -235,8 +245,11 @@ fn a_new_thread_in_a_long_list_moves_no_row_away() {
                 choices.first().map(|it| it.0)
             );
             // A folder shows the newest six, and the new one is one of them.
-            let folders = { choices.iter() }.any(|one| one.0 == "boringSidebarEnabled");
-            let sixth: &[&str] = if folders { &["t25"] } else { &[] };
+            let sixth: &[&str] = if is_by_project(choices) {
+                &["t25"]
+            } else {
+                &[]
+            };
             let mut film = Film::new(&runtime, case, sixth);
             start.send(&mut runtime);
             film.look(&runtime);

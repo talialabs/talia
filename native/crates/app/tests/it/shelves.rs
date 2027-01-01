@@ -144,9 +144,9 @@ fn the_list_scrolls_to_a_thread_that_is_opened_in_its_last_section() {
     // What the user scrolls away stays away.
     scroll(&mut runtime, 9000.0);
     assert!(!sees(&runtime, "Settled"));
-    change(&mut runtime, "t28", |row| ThreadRow {
-        title: "Tide table of May".into(),
-        ..row
+    change(&mut runtime, "t28", |mut row| {
+        row.title = "Tide table of May".into();
+        row
     });
     assert!(!sees(&runtime, "Settled"));
     // Moved there while it is open.
