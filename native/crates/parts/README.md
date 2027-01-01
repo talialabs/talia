@@ -183,11 +183,12 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 `Picks` is a list of icons, emoji or colours to choose one from: the icon of a project, of a group and of an
 action, and the colours of a drawing.
 
-- Each is a `Pick` with a face and a name; the name is its tooltip and what is read aloud. `Picks::named` shows
-  it under the face, for a few that the eye does not know.
+- Each is a `Pick` with a face and a name; the name is read aloud, and is its tooltip. `Picks::named` shows it
+  under the face instead, for a few that the eye does not know.
 - All are one group of radios, over several headings too (`part`). Tab comes in once, at the chosen one. Left
   and Right go on, Up and Down go to the one above or below, Home and End to the first and last. Space and
-  Enter choose, going there does not. `leaves_return()` is for a dialog whose Return is its answer everywhere.
+  Enter choose, going there does not.
+  At the edges the arrows stop: nobody goes from the first of a hundred to the last by one too many.
 - The chosen one has a frame in the colour of the words, and a ground where it is a cell.
 - `room` says how wide the place is: eight stand in a row at the most, fewer in a narrow window. Colours that
   need a second row share them equally.

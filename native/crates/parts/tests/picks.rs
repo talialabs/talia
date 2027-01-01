@@ -10,14 +10,18 @@ use talia_native_parts::picks::{Pick, Picks};
 struct Page {
     kit: Kit,
     room: f32,
-    leaves_return: bool,
     on: usize,
     color: usize,
 }
 
+/// A sign that is under no heading.
+const ELSEWHERE: usize = 20;
+
 const INK: Color = Color::BLACK;
 
-fn view(page: &Page, _: &mut Cx<Page>) -> El {
+fn view(page: &Page, cx: &mut Cx<Page>) -> El {
+    // As the app's window.
+    cx.press_on_return();
     let paint = Paint {
         kit: &page.kit,
         ground: Color::WHITE,
@@ -41,12 +45,14 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .on_press(move |page: &mut Page| page.on = at)
     };
     // Ten under the first heading, so that its last row is short, and five under the second.
-    let mut signs = Picks::new("signs", "Icon", page.room)
+    let mut signs = Picks::new("signs", "Icon", page.room);
+    // One that no heading has is above them only while it is chosen.
+    if page.on == ELSEWHERE {
+        signs = signs.part("Current", [pick(ELSEWHERE)]);
+    }
+    let signs = signs
         .part("First", (0..10).map(pick))
         .part("Second", (10..15).map(pick));
-    if page.leaves_return {
-        signs = signs.leaves_return();
-    }
     let colors = (0..18).map(|at| {
         let on = page.color == at;
         Pick::color(format!("color-{at}"), format!("Color {at}"), INK, on)
@@ -62,7 +68,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     )
 }
 
-fn window(room: f32, leaves_return: bool) -> Runtime<Page> {
+fn window(room: f32) -> Runtime<Page> {
     let spec = AppSpec::new("picks", (500.0, 600.0), || unreachable!(), view);
     let host = Host::new_with(spec, move || Page {
         kit: Kit::from_palette(PaletteSeed {
@@ -71,7 +77,6 @@ fn window(room: f32, leaves_return: bool) -> Runtime<Page> {
             accent: INK,
         }),
         room,
-        leaves_return,
         on: 1,
         color: 0,
     });
@@ -109,7 +114,7 @@ fn of(runtime: &Runtime<Page>, key: &str) -> Vec<ElementInfo> {
 #[test]
 fn the_arrows_go_along_the_rows_and_columns_and_choose_nothing() {
     // Eight in a row: 0 to 7, 8 and 9, and under the second heading 10 to 14.
-    let mut runtime = window(400.0, false);
+    let mut runtime = window(400.0);
     press(&mut runtime, Key::Tab);
     assert_eq!(at(&runtime), "pick-1", "the chosen one");
     for (key, next) in [
@@ -141,19 +146,41 @@ fn the_arrows_go_along_the_rows_and_columns_and_choose_nothing() {
 }
 
 #[test]
-fn return_is_left_to_the_dialog_where_it_is_asked_for() {
-    let mut runtime = window(400.0, true);
+fn the_arrows_stop_at_the_edges() {
+    let mut runtime = window(400.0);
     press(&mut runtime, Key::Tab);
+    for (key, next) in [
+        (Key::Home, "pick-0"),
+        (Key::Left, "pick-0"),
+        (Key::End, "pick-14"),
+        (Key::Right, "pick-14"),
+    ] {
+        press(&mut runtime, key.clone());
+        assert_eq!(at(&runtime), next, "{key:?}");
+    }
+}
+
+#[test]
+fn the_keyboard_keeps_its_place_when_a_part_above_goes() {
+    let mut runtime = window(400.0);
+    runtime.update(|page, _| page.on = ELSEWHERE);
+    rest(&mut runtime);
+    press(&mut runtime, Key::Tab);
+    assert_eq!(at(&runtime), "pick-20");
+    press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Right);
-    press(&mut runtime, Key::Enter);
-    assert_eq!(runtime.state.on, 1);
+    assert_eq!(at(&runtime), "pick-1");
     press(&mut runtime, Key::Text(" ".to_owned()));
-    assert_eq!(runtime.state.on, 2);
+    assert_eq!(runtime.state.on, 1);
+    assert!(of(&runtime, "pick-20").iter().all(|one| one.exiting));
+    assert_eq!(at(&runtime), "pick-1");
+    press(&mut runtime, Key::Right);
+    assert_eq!(at(&runtime), "pick-2");
 }
 
 #[test]
 fn each_has_a_name_and_says_whether_it_is_chosen() {
-    let runtime = window(400.0, false);
+    let runtime = window(400.0);
     let signs = of(&runtime, "pick-");
     assert_eq!(signs.len(), 15);
     for (at, one) in signs.iter().enumerate() {
@@ -178,7 +205,7 @@ fn each_has_a_name_and_says_whether_it_is_chosen() {
 #[test]
 fn as_many_stand_in_a_row_as_have_place() {
     for (room, signs, colors) in [(400.0, 8, 18), (326.0, 7, 9), (230.0, 5, 9)] {
-        let runtime = window(room, false);
+        let runtime = window(room);
         let in_first = |key: &str| {
             let all = of(&runtime, key);
             let top = all[0].rect[1];
@@ -192,6 +219,6 @@ fn as_many_stand_in_a_row_as_have_place() {
         assert_eq!(in_first("color-"), colors, "{room}");
     }
     // Those in a short row are as wide as the others.
-    let all = of(&window(400.0, false), "pick-");
+    let all = of(&window(400.0), "pick-");
     assert!((all[0].rect[2] - all[9].rect[2]).abs() < 0.5);
 }

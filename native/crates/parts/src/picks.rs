@@ -3,7 +3,8 @@
 //!
 //! All of them are one group of radios, also over several headings: Tab comes in once, at the chosen
 //! one. Left and Right go from one to the next, Up and Down to the one above or below, Home and End to
-//! the first and the last. Going there chooses nothing, as in `choices`: Space and Enter do.
+//! the first and the last. At the edges they stop. Going there chooses nothing, as in `choices`: Space
+//! and Enter do.
 //!
 //! The sizes are the web app's (`ProjectIconPickerDialog.tsx`), where each is a button and a Tab of its
 //! own.
@@ -94,7 +95,6 @@ pub struct Picks {
     look: Look,
     /// How many stand in a row at the most.
     across: usize,
-    leaves_return: bool,
     parts: Vec<(Option<String>, Vec<Pick>)>,
 }
 
@@ -127,7 +127,6 @@ impl Picks {
             name: name.into(),
             look,
             across: across.max(1),
-            leaves_return: false,
             parts: Vec::new(),
         }
     }
@@ -157,13 +156,6 @@ impl Picks {
         Self::of(key, name, Look::Colors, across(room, PICK_COLOR, 0.0))
     }
 
-    /// Space alone chooses, where Return is the answer of the dialog wherever the keyboard is.
-    #[must_use]
-    pub fn leaves_return(mut self) -> Self {
-        self.leaves_return = true;
-        self
-    }
-
     /// Those without a heading.
     #[must_use]
     pub fn picks(mut self, all: impl IntoIterator<Item = Pick>) -> Self {
@@ -181,7 +173,7 @@ impl Picks {
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
-        let (look, across, by_return) = (self.look, self.across, !self.leaves_return);
+        let (look, across) = (self.look, self.across);
         let kit = paint.kit;
         let small = TextStyle {
             size: kit.text_size(TEXT_META),
@@ -192,8 +184,12 @@ impl Picks {
         let (mut rows, mut keys, mut at) = (Vec::new(), Vec::new(), 0);
         for (heading, all) in self.parts {
             let first = rows.is_empty();
+            // By its heading and not by its place: the keyboard stays where it is when a part above
+            // goes.
+            let part = format!("{}:{}", self.key, heading.as_deref().unwrap_or_default());
             if let Some(words) = heading {
                 let words = text(words).font(small).color(paint.muted);
+                let words = words.key(part.as_str());
                 rows.push(words.pt(if first { 0.0 } else { APART }).pb(APART));
             }
             let across = if look == Look::Colors {
@@ -203,7 +199,9 @@ impl Picks {
                 across
             };
             let mut all = all.into_iter().peekable();
+            let mut line_of_part = 0;
             while all.peek().is_some() {
+                line_of_part += 1;
                 let line: Vec<Pick> = all.by_ref().take(across).collect();
                 keys.push(line.iter().map(|one| one.key.clone()).collect::<Vec<_>>());
                 let missing = if look == Look::Colors {
@@ -213,13 +211,14 @@ impl Picks {
                 };
                 let cells = line.into_iter().map(|one| {
                     at += 1;
-                    draw(one, paint, look, small, by_return).position_in_set(at, count)
+                    draw(one, paint, look, small).position_in_set(at, count)
                 });
                 let cells: Vec<El> = cells.collect();
                 // As wide as the others, also in a row that is not full.
                 let blanks = (0..missing).map(|_| el().w(0.0).grow(1.0));
                 rows.push(
                     row()
+                        .key(format!("{part}:{line_of_part}"))
                         .gap(if look == Look::Colors { 0.0 } else { PICK_GAP })
                         .children(cells)
                         .children(blanks),
@@ -227,11 +226,13 @@ impl Picks {
             }
         }
         let keys = Rc::new(keys);
+        let group = self.key.clone();
         col()
             .key(self.key)
             .role("radiogroup")
             .label(self.name)
             .focus_group()
+            .focus_group_wrap(false)
             .no_focus_follows()
             .gap(if look == Look::Colors { 0.0 } else { PICK_GAP })
             .on_key_any(move |event: &KeyEvent, tx: &mut Tx| {
@@ -245,7 +246,8 @@ impl Picks {
                 }
                 let next = tx.focused().and_then(|at| beside(&keys, at, down));
                 if let Some(next) = next {
-                    tx.focus(next, true);
+                    // Another thing in the window may have the key of one of them.
+                    tx.focus_in(group.as_str(), next, true);
                 }
                 true
             })
@@ -253,7 +255,7 @@ impl Picks {
     }
 }
 
-fn draw(one: Pick, paint: Paint, look: Look, small: TextStyle, by_return: bool) -> El {
+fn draw(one: Pick, paint: Paint, look: Look, small: TextStyle) -> El {
     let [over, on] = paint.grounds();
     let cell = match look {
         Look::Colors => col()
@@ -303,7 +305,6 @@ fn draw(one: Pick, paint: Paint, look: Look, small: TextStyle, by_return: bool) 
         .children(name);
     headless::RadioItem::new(one.key, one.name)
         .checked(one.on)
-        .press_on_return(by_return)
         .with_acts(one.acts)
         .visual(cell)
         .build()

@@ -120,8 +120,6 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
     });
     // All of them in one row.
     let colors = Picks::colors("stroke-colors", "Stroke color", f32::INFINITY)
-        // Return is Done here too.
-        .leaves_return()
         .picks(colors)
         .build(look.paint());
     let cancel = Button::new("Cancel")
@@ -136,7 +134,7 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
         .build(look.paint())
         .on_press(act(Main::finish_drawing))
         .key(DONE)
-        // Return is Done, wherever in the dialog the keyboard is.
+        // Return is Done, except on another control that the keyboard is on.
         .default_button()
         .autofocus();
     vec![
