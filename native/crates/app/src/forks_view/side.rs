@@ -31,7 +31,7 @@ use crate::select_all::SelectAll as _;
 use crate::thread_pulls_view::PullDrag;
 use crate::{
     attachments, choose, composer, icons, link_card, media, mentions, pane_view, pasted_view,
-    secret_card, thread,
+    queue_view, secret_card, thread,
 };
 
 mod agent;
@@ -163,16 +163,16 @@ pub fn pane(app: &App, main: &Main, dark: bool, thread: &str, wide: f32) -> El {
     } else {
         &SIDE
     };
-    read(app, main, dark, thread, words, wide < NARROW)
+    read(app, main, dark, thread, words, wide)
 }
 
 /// Any thread beside something else, `wide` points across, read and written to as a side chat is
 /// (`WorkflowThreadPane`). One its provider runs takes no messages.
 pub fn beside(app: &App, main: &Main, dark: bool, thread: &str, wide: f32) -> El {
-    read(app, main, dark, thread, &THREAD, wide < NARROW)
+    read(app, main, dark, thread, &THREAD, wide)
 }
 
-fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow: bool) -> El {
+fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, wide: f32) -> El {
     let look = app.look(dark);
     let within = thread.to_owned();
     let frame = col()
@@ -224,7 +224,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
     let writes =
         row.is_none_or(|row| row.runs_under.is_none()) || matches!(words.above, Above::Side);
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread, narrow)),
+        (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread, wide < NARROW)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
         (Some(_), Above::Nothing) => None,
     };
@@ -234,6 +234,14 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread, [app.in_field, writes]))
         .children(asked_for(app, look, main, chat, thread))
+        // As over the thread's field: what waits, the files of the one that is edited, and what is
+        // added. Where nothing can be written nothing can wait.
+        .children(
+            { queue_view::beside(look, main, thread, wide, wide - 2.0 * INSET) }
+                .filter(|_| writes)
+                .map(|queue| queue.mx(INSET)),
+        )
+        .children(attachments::kept(look, main, Some(thread)).map(|kept| kept.mx(INSET)))
         .children(
             attachments::low(look, main, &main.side_files(thread)).map(|strip| strip.mx(INSET)),
         )
@@ -698,6 +706,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             app.main_mut()
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
+                || composer::side_enter(app, &pasted, event, tx)
                 || composer::paste(app, event, &pictured)
                 || crate::writing_view::side_key(app, &pasted, event, tx)
         })
@@ -842,22 +851,36 @@ pub fn composer_key(main: &Main) -> String {
 
 /// Send, or stop while something runs and nothing is written.
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
+    let side = Some(thread);
+    let editing = main.editing_queued_of(side).is_some();
     let files = main.side_files(thread);
     let attached = !main.pictures_for(&files).is_empty() || !main.files_for(&files).is_empty();
-    let written = !chat.field.text.trim().is_empty() || attached;
-    let stops = !written && main.side_running(thread);
-    let open = !main.side_deleting(thread) && main.files_ready_of(&files);
+    // A queued message that is edited keeps some words.
+    let written = !chat.field.text.trim().is_empty() || attached && !editing;
+    let running = main.side_running(thread);
+    let stops = !written && !editing && running;
+    let open =
+        !main.side_deleting(thread) && main.files_ready_of(&files) && !main.edit_is_adding(side);
+    // Into the turn that runs, or behind it; with ⌘ (Ctrl) held the other, as in the thread.
+    let follows = !stops && !editing && (running || written && main.turn_is_ahead_of(side));
+    let queues = main.follow_up_queues_of(side, main.command_held);
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let can = stops || open && written && connected && blocked.is_none();
     let (key, name, sign) = if stops {
         ("side-stop", stop_words(main, thread), &icons::STOP)
+    } else if editing {
+        ("side-send", "Update queued message", &icons::CHECK)
     } else {
         let words = match main.side_is_agent(thread) {
             true => "Send to subagent",
             false => "Send to side chat",
         };
-        ("side-send", words, &icons::SEND)
+        let sign = match follows && !queues {
+            true => &icons::STEER,
+            false => &icons::SEND,
+        };
+        ("side-send", words, sign)
     };
     // As the thread's own: it keeps its look until Stop takes its place.
     let starts = !written && connected && main.is_starting_turn(thread);
@@ -869,18 +892,21 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let button = round(key, name, sign, (fill, ink)).aria_disabled(!can);
     let button = match blocked.filter(|_| !stops) {
         Some(why) => button.help(why),
+        None if follows => button.help(composer::follows_help(main, side)),
         None => button,
     };
     if !can {
         return button;
     }
     let thread = thread.to_owned();
-    button.on_press(crate::keys::meant(move |app, _| {
+    button.on_press(crate::keys::meant(move |app, tx| {
+        let other = tx.mods().cmd;
         if let Some(main) = app.main_mut() {
             if stops {
                 main.stop_side(&thread);
             } else {
-                main.send_side(&thread);
+                let queue = main.follow_up_queues_of(Some(&thread), other);
+                main.send_side_as(&thread, queue);
             }
         }
     }))

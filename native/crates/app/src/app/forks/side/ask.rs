@@ -11,7 +11,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::unsent::Answering;
 use talia_native_client::wire::Question;
 
-use crate::app::asked::{all_typed, half, under};
+use crate::app::asked::{all_typed, half};
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::pasted::Place;
@@ -55,7 +55,7 @@ impl Ask {
 
 impl Main {
     /// Whether `thread` stands beside a workflow's run, on the page in front.
-    fn shows_beside_run(&self, thread: &str) -> bool {
+    pub(in crate::app) fn shows_beside_run(&self, thread: &str) -> bool {
         let over = self.settings_page().is_some()
             || self.palette().is_some()
             || self.places.adding.is_some();
@@ -173,13 +173,7 @@ impl Main {
             return;
         };
         for typed in gone.iter().filter(|typed| !typed.is_empty()) {
-            match &mut chat.ask {
-                Some(ask) => ask.kept = under(&ask.kept, typed),
-                None => {
-                    let words = under(&written(&chat.field), typed);
-                    put(&mut chat.field, &words);
-                }
-            }
+            chat.add_under(typed);
         }
         if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref().map(|(request, _)| request) {
             return;
@@ -192,7 +186,7 @@ impl Main {
                 // What was written since the answer went is not lost: it is the message's now.
                 let since = typed.strip_prefix(&old.went_with).unwrap_or(&typed).trim();
                 if !since.is_empty() {
-                    put(&mut chat.field, &under(&old.kept, since));
+                    chat.add_under(since);
                 }
                 typed.clone_from(&old.went_with);
             }
@@ -224,7 +218,7 @@ impl Main {
                 let typed = if has(&typed) { String::new() } else { typed };
                 let typed = all_typed(&old.questions, answers, Some((old.index, typed)));
                 if !typed.is_empty() {
-                    put(&mut chat.field, &under(&old.kept, &typed));
+                    chat.add_under(&typed);
                 }
             }
         }
@@ -281,7 +275,9 @@ impl Main {
             || ask.is_some_and(|ask| self.answers_have_files(thread, &ask.request));
         !attached
             && self.side_chat(thread).is_none_or(|chat| {
-                written(&chat.field).trim().is_empty() && chat.ask.as_ref().is_none_or(Ask::untyped)
+                chat.edit.is_none()
+                    && written(&chat.field).trim().is_empty()
+                    && chat.ask.as_ref().is_none_or(Ask::untyped)
             })
     }
 
@@ -403,11 +399,11 @@ impl Main {
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
             ask.advance_at = one.then_some(now + ADVANCE_AFTER);
-            // As in the thread: the choice takes the place of the words, which are kept.
-            if !typed.is_empty() {
-                ask.kept = under(&ask.kept, &typed);
-                self.say_set_aside();
-            }
+        }
+        // As in the thread: the choice takes the place of the words, which are kept.
+        if !typed.is_empty() {
+            chat.add_under(&typed);
+            self.say_set_aside();
         }
     }
 

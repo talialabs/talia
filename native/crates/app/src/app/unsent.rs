@@ -288,7 +288,8 @@ impl Main {
         let waiting = self.unsent.edits.iter();
         let waiting = waiting.map(|(thread, edit)| (thread.clone(), edit.clone()));
         let in_panes = self.of_all_panes(Self::queued_edits);
-        for (thread, edit) in waiting.chain(in_panes.into_iter().flatten()) {
+        let in_panes = in_panes.into_iter().flatten().chain(self.side_edits());
+        for (thread, edit) in waiting.chain(in_panes) {
             of(&mut all, &thread).editing = Some(edit);
         }
         self.unsent_rounds(&mut all);
@@ -458,7 +459,7 @@ impl Main {
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
                 main.park();
-                main.end_queued_edit();
+                main.end_queued_edit(None);
                 main.leave_quotes();
                 main.set_draft_words("");
             });
@@ -616,7 +617,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let store = Store::new(folder.path().join("app"));
         let (mut main, id) = editing();
-        main.end_queued_edit();
+        main.end_queued_edit(None);
         let row = ThreadRow::sample(&id, "Lamp", "Lighthouse", ThreadState::Idle, 0);
         Arc::make_mut(&mut main.view.shell).threads.push(row.into());
         main.keep_unsent_of(&store, "server1", true);
@@ -738,7 +739,7 @@ mod tests {
         // Kept while the thread's queue is not here yet, for another quit.
         assert!(again.unsent_now()[0].editing.is_some());
         again.view.thread = Some(Arc::new(thread));
-        again.watch_queued_edit();
+        again.watch_queued_edit(None);
         again
     }
 
@@ -802,7 +803,7 @@ mod tests {
         let link = "[Terminal 1 line 1](t3-context://v1/terminal/terminal_1)";
         let words = format!("see {link}");
         let (mut main, id) = editing();
-        main.end_queued_edit();
+        main.end_queued_edit(None);
         main.draft.replace_text(&words);
         main.keep_records(vec![record.clone()]);
         assert!(main.stash_key());

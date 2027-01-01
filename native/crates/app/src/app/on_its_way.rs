@@ -265,10 +265,10 @@ impl Main {
         all.any(|sent| sent.joining.is_under_way() && sent.message == message)
     }
 
-    /// What waits in the open thread's queue, without what goes into the turn by itself and stands
-    /// in the conversation already.
-    pub(crate) fn waiting_queue(&self) -> Vec<&Queued> {
-        let queued = { self.thread() }.map_or(&[][..], |thread| &thread.queued);
+    /// What waits in the queue of the side chat `side`, or of the open thread, without what goes into
+    /// the turn by itself and stands in the conversation already.
+    pub(crate) fn waiting_queue(&self, side: Option<&str>) -> Vec<&Queued> {
+        let queued = { self.view_of(side) }.map_or(&[][..], |thread| &thread.queued);
         { queued.iter() }
             .filter(|one| !self.is_joining(&one.message))
             .collect()

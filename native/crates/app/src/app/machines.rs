@@ -2043,7 +2043,7 @@ mod tests {
         assert_eq!(new.draft_words(), "my own words");
         // The queue is here again: the message is edited on.
         new.view.thread = thread;
-        new.watch_queued_edit();
+        new.watch_queued_edit(None);
         assert_eq!(new.editing_queued(), Some("run"));
         assert_eq!(new.draft_words(), "written anew");
     }
