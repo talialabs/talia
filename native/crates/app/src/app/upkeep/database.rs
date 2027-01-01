@@ -84,10 +84,17 @@ impl Main {
         self.upkeep.database.asking_old = None;
     }
 
+    /// Whether the question has stood for the time of a double click: before that nothing agrees to
+    /// it, a key neither.
+    #[must_use]
+    pub fn old_tool_calls_question_read(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.upkeep.database.asking_old.flatten();
+        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
+    }
+
     /// Yes, pressed at `clock`. Of this machine alone, also on a page about all of them.
     pub fn confirm_old_tool_calls(&mut self, clock: f64, double_click: f64) {
-        let shown = self.upkeep.database.asking_old.flatten();
-        if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
+        if !self.old_tool_calls_question_read(clock, double_click) {
             return;
         }
         self.upkeep.database.asking_old = None;
@@ -141,10 +148,17 @@ impl Main {
         });
     }
 
+    /// Whether the question has stood for the time of a double click: before that nothing agrees to
+    /// it, a key neither.
+    #[must_use]
+    pub fn reclaim_question_read(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.upkeep.database.asking.flatten();
+        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
+    }
+
     /// "Restart and reclaim" of the web app, pressed at `clock`. This server rewrites while it runs.
     pub fn confirm_reclaim(&mut self, clock: f64, double_click: f64) {
-        let shown = self.upkeep.database.asking.flatten();
-        if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
+        if !self.reclaim_question_read(clock, double_click) {
             return;
         }
         self.upkeep.database.asking = None;

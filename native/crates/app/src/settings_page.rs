@@ -384,7 +384,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::SourceControl => trackers_view::page(look, main, layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, layer),
         Page::Environments => crate::environments_page::page(look, app, main, column),
-        Page::Connect => crate::connect_view::page(look, app, main),
+        Page::Connect => crate::connect_view::page(look, app, main, layer),
         Page::Phone => crate::phone_view::page(look, app, main, column),
         Page::Access => access_view::page(look, app, main, layer),
         Page::Secrets => secrets_page_view::page(look, main),
@@ -451,7 +451,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(
                 // Its page, and the results of a search, have the switch that opens it.
                 (shown == Page::SnapShots || searching)
-                    .then(|| crate::snapshot_settings_view::dialog(look, app, window))
+                    .then(|| crate::snapshot_settings_view::dialog(look, app))
                     .flatten(),
             )
             .chain(

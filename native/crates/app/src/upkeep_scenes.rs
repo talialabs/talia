@@ -113,6 +113,19 @@ fn open(app: &mut App) {
     }
 }
 
+/// The rules changed while "Delete now" was asked, and it was pressed: it is asked again.
+fn ask_changed(app: &mut App, dark: bool) {
+    page(app, dark, Page::Maintenance);
+    let mut changed = config();
+    changed["settings"]["storageCleanup"]["worktreeOnMerge"] = json!(false);
+    if let Some(main) = app.main_mut() {
+        main.ask_delete_now();
+        main.cleanup_question_shown(-10.0);
+        main.set_config(&changed);
+        main.confirm_delete_now(0.0, 0.5);
+    }
+}
+
 /// A database from before it shrank on its own, with three GiB that history cleanup freed.
 fn database_of(app: &mut App, dark: bool) {
     page(app, dark, Page::Maintenance);
@@ -335,6 +348,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-maintenance-project", project),
     ("settings-maintenance-ask", ask),
     ("settings-maintenance-ask-dark", ask_dark),
+    ("settings-maintenance-ask-changed", |app| {
+        ask_changed(app, false);
+    }),
+    ("settings-maintenance-ask-changed-dark", |app| {
+        ask_changed(app, true);
+    }),
     ("settings-maintenance-background", background),
     ("settings-maintenance-database", database),
     ("settings-maintenance-database-ask", database_ask),

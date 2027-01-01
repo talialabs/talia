@@ -488,6 +488,7 @@ impl App {
             connect.unsaved.clear();
             connect.removed.clear();
             connect.removed_read = false;
+            connect.asked_out = None;
             connect.signing_out = None;
             connect.no_other = false;
             connect.ended.extend(connect.of.take());
@@ -509,6 +510,11 @@ impl App {
         if !roster.asking {
             connect.settled.clear();
         }
+        // The question about a machine goes with it, and does not come up by itself when it is back.
+        connect.asked_out.take_if(|id| {
+            let mut listed = roster.machines.iter();
+            !listed.any(|one| one.linked.environment_id == *id)
+        });
         // Linked again: what is done with it from here on is something else.
         connect.taken_out.take_if(|id| {
             let mut listed = roster.machines.iter();
