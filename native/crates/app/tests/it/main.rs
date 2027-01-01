@@ -169,6 +169,7 @@ mod narrow;
 mod native_work;
 mod navigate;
 mod navigation_entries;
+mod new_in_list;
 mod no_second_approve;
 mod no_skip;
 mod notes_kept;

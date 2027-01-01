@@ -516,7 +516,8 @@ impl Main {
     pub(super) fn folder_order(&self) -> Vec<String> {
         let server: Arc<str> = Arc::from(self.quotes.environment.as_str());
         let narrowed = !self.scoped_projects().is_empty();
-        let listed: Vec<Listed> = { self.view.shell.threads.iter() }
+        let shell = self.listed_shell();
+        let listed: Vec<Listed> = { shell.threads.iter() }
             .filter(|row| self.lists(&row.project_id, narrowed))
             .map(|row| Listed {
                 server: Arc::clone(&server),

@@ -70,7 +70,7 @@ impl App {
                 let open = main.of_all_panes(|main| main.thread_id().map(str::to_owned));
                 let open: Vec<String> = open.into_iter().flatten().collect();
                 let groups = main.draws_groups();
-                { main.view.shell.threads.iter() }
+                { main.listed_shell().threads.iter() }
                     .filter_map(|row| {
                         // A closed shelf shows the open thread's own row, and its page says when it
                         // wakes.

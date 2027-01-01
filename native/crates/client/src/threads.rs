@@ -15,10 +15,11 @@ use crate::attached::words;
 use crate::places::files::{self, File};
 use crate::project_accounts;
 use crate::send::{Picture, upload};
-use crate::shell::{Access, ThreadRow, ThreadState};
+use crate::shell::{self, Access, ShellView, ThreadRow, ThreadState};
 use crate::spread;
 use crate::thread_title;
-use crate::wire::{ModelSelection, Project};
+use crate::time::Millis;
+use crate::wire::{ModelSelection, Project, Thread};
 
 /// The longest title a first message makes (`truncate`).
 const TITLE: usize = 50;
@@ -423,6 +424,43 @@ pub fn draft_row(id: &str, project: &Project, model: ModelSelection, access: &st
     row.root.clone_from(&project.workspace_root);
     row.project_id.clone_from(&project.id);
     row
+}
+
+/// The row of a new thread whose first message is sent, as the server's list has it once the thread
+/// is made, and before it says so. In `shell` it stands above whatever works: by this clock it may
+/// be older than what the server has just begun.
+#[must_use]
+pub fn started_row(
+    draft: &ThreadRow,
+    model: &ModelSelection,
+    access: &str,
+    shell: &ShellView,
+    now: Millis,
+) -> ThreadRow {
+    let newest = shell.threads.iter().map(|row| row.sent).max();
+    let at = newest.map_or(now, |newest| now.max(newest + 1));
+    let said =
+        jiff::Timestamp::from_millisecond(at).map_or_else(|_| String::new(), |at| at.to_string());
+    let thread = Thread {
+        id: draft.id.clone(),
+        project_id: draft.project_id.clone(),
+        title: draft.title.clone(),
+        // What the server says of every new thread first, with a worktree or without one.
+        status: "preparing".to_owned(),
+        model_selection: model.clone(),
+        runtime_mode: access.to_owned(),
+        latest_run_id: Some(format!("starting:{}", draft.id)),
+        latest_run_requested_at: Some(said.clone()),
+        latest_user_message_at: Some(said.clone()),
+        latest_user_authored_message_at: Some(Some(said.clone())),
+        activity_run_started_at: Some(Some(said.clone())),
+        last_visited_at: Some(said.clone()),
+        created_at: said.clone(),
+        updated_at: said,
+        group: draft.group.as_deref().map(|member| member.group.clone()),
+        ..Thread::default()
+    };
+    shell::row(&thread, &shell.projects)
 }
 
 /// The title until the server has written one (`deriveThreadTitleSeed`).

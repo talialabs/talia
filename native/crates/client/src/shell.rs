@@ -67,6 +67,15 @@ impl ShellView {
     pub fn thread(&self, id: &str) -> Option<&Arc<ThreadRow>> {
         self.threads.iter().find(|thread| thread.id == id)
     }
+
+    /// The same with `rows` among the threads, each where a list of the server would have it.
+    #[must_use]
+    pub fn with_rows(&self, rows: &[Arc<ThreadRow>]) -> Self {
+        let mut view = self.clone();
+        view.threads.extend(rows.iter().cloned());
+        sort(&mut view.threads);
+        view
+    }
 }
 
 /// Whether this is a subagent's thread by its id, which is all there is to tell of one that a whole

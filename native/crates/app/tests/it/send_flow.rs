@@ -420,7 +420,7 @@ fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
 }
 
 /// Time goes on by one frame, and the window hears what there is to hear.
-fn time_goes_on(runtime: &mut Runtime<App>) {
+pub(crate) fn time_goes_on(runtime: &mut Runtime<App>) {
     later(FRAME);
     runtime.update(|app, tx| {
         app::poll(app, 0.0, tx);
@@ -599,15 +599,15 @@ fn aside_plays(pressed: bool) {
 }
 
 /// The first message of a new thread.
-struct Start {
-    size: (f32, f32),
+pub(crate) struct Start {
+    pub(crate) size: (f32, f32),
     /// By the button and not by Return.
-    pressed: bool,
+    pub(crate) pressed: bool,
     /// How many frames the server needs for each of the things it says.
-    answers: usize,
+    pub(crate) answers: usize,
     /// In a new worktree.
-    worktree: bool,
-    picture: bool,
+    pub(crate) worktree: bool,
+    pub(crate) picture: bool,
 }
 
 impl Default for Start {
@@ -622,12 +622,12 @@ impl Default for Start {
     }
 }
 
-const WORDS: &str = "Light the lamp";
+pub(crate) const WORDS: &str = "Light the lamp";
 /// The branch of the project's folder, as the scene has it.
 const HERE: &str = "feat/fog-signal";
 
 /// The newest call of this name.
-fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
     actions(runtime)
         .iter()
         .rev()
@@ -637,18 +637,18 @@ fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
         })
 }
 
-fn answer(runtime: &mut Runtime<App>, method: &str, answer: Value) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, answer: Value) {
     let (number, _) = asked(runtime, method).expect(method);
     let answer = Ok(answer);
     hear(runtime, Event::Answered { number, answer });
 }
 
-const LAUNCH: &str = "orchestration.launchThread";
+pub(crate) const LAUNCH: &str = "orchestration.launchThread";
 const PERSIST: &str = "assets.persistChatAttachments";
 
 impl Start {
     /// The new thread with the words in its field.
-    fn written(&self) -> Runtime<App> {
+    pub(crate) fn written(&self) -> Runtime<App> {
         let mut runtime = scene_in("tools", self.size, goes_on);
         runtime.update(|app, tx| {
             let strip = preferences::setting(COMPOSER_CONTEXT).expect("the setting");
@@ -678,7 +678,7 @@ impl Start {
     }
 
     /// Sends them. The frame that is drawn then is the first with the message.
-    fn send(&self, runtime: &mut Runtime<App>) {
+    pub(crate) fn send(&self, runtime: &mut Runtime<App>) {
         if self.pressed {
             runtime.click("send");
         } else {
@@ -750,7 +750,7 @@ fn type_in(runtime: &mut Runtime<App>, words: &str) {
     }
 }
 
-fn hear(runtime: &mut Runtime<App>, event: Event) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, event: Event) {
     runtime.update(|app, tx| {
         app.main_mut().expect("paired").heard(event);
         app::poll(app, 0.0, tx);
@@ -759,7 +759,7 @@ fn hear(runtime: &mut Runtime<App>, event: Event) {
 
 /// The list has the new thread, in the server's own words: it works in the project's folder until
 /// the `worktree` it was asked for is there, which is a folder and a branch.
-fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
+pub(crate) fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
     let (_, launch) = asked(runtime, LAUNCH).expect("a launch");
     let said = launch.payload;
     let at = "2026-12-21T12:00:00.000Z";
@@ -1160,7 +1160,7 @@ fn a_second_message_stays_when_the_thread_is_refused() {
     assert_eq!(sent(&runtime), 0);
 }
 
-fn refuse(runtime: &mut Runtime<App>) {
+pub(crate) fn refuse(runtime: &mut Runtime<App>) {
     let (number, _) = asked(runtime, LAUNCH).expect("a launch");
     let answer = Err(Refusal {
         tag: String::new(),
