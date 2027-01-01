@@ -267,6 +267,8 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   In the app it says `Left::closes_when_left` too, for Tab.
 - Where nothing else says whether the list is open, the `Search` does: `under` takes the button, opens and
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
+- Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
+  typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
   not known beforehand, and a field without any width cannot have the keyboard.
 - A path under a row's words is `cut`: one line, and all of it under the pointer.

@@ -384,7 +384,8 @@ impl Row {
     pub(crate) fn listed(self, paint: Paint, marked: bool) -> El {
         let chosen = self.kind == Kind::Choice(true);
         let [over, held] = paint.grounds();
-        let line = self.drawn(paint).role("option").a11y_selected(chosen);
+        let selected = chosen || self.kind == Kind::Check(true);
+        let line = self.drawn(paint).role("option").a11y_selected(selected);
         match (marked, chosen) {
             (true, true) => line.fill(held),
             (true, false) => line.fill(over),

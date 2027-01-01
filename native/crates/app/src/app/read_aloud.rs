@@ -20,7 +20,7 @@ use talia_native_parts::searched::Search;
 
 use super::notices::Notice;
 use super::pane::PaneId;
-use super::{App, Main, Screen};
+use super::{App, Main};
 use crate::speaker::{Playing, Speaker};
 
 /// The meter and the marked word move with what is heard.
@@ -1029,19 +1029,15 @@ fn status(reading: &Reading) -> Status {
 }
 
 impl App {
-    /// What the search of the voice list, or of the model list, of `server`'s page writes. Their
-    /// rows are made while the window is laid out, so the server is named here.
+    /// What the search of the voice list, or of the model list, of `server`'s page writes.
     pub(crate) fn reader_search(&mut self, server: &str, voice: bool) -> &mut Search {
-        crate::pane_view::routed();
-        let front = server == self.shown_server();
-        let main = match &mut self.screen {
-            Screen::Main(main) if front => Some(&mut **main),
-            _ => self.machines.parked_main(server),
-        };
-        match main {
-            Some(main) if voice => &mut main.read_aloud.voice_search,
-            Some(main) => &mut main.read_aloud.model_search,
-            None => &mut self.no_list,
-        }
+        self.search_on(server, |main| {
+            let reader = &mut main.read_aloud;
+            Some(if voice {
+                &mut reader.voice_search
+            } else {
+                &mut reader.model_search
+            })
+        })
     }
 }

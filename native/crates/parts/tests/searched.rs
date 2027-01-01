@@ -4,8 +4,8 @@
 
 use rune::a11y::Role;
 use rune::{
-    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Mods, Runtime, col,
-    el,
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Key, KeyEvent, Mods,
+    PhysicalInput, PhysicalKeyCode, Runtime, col, el,
 };
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
@@ -57,6 +57,8 @@ struct Page {
     by_word: bool,
     /// And all of them in the same of a row's words.
     apart: bool,
+    /// Several rows can be on, and the list stays.
+    several: bool,
 }
 
 impl Hears for Page {
@@ -98,6 +100,17 @@ fn list(page: &Page) -> [El; 2] {
             .extend((0..page.many).map(|at| choice(&format!("more-{at}"), &format!("Rope {at}"))));
         choices.push(Choice::new("deep", Row::choice("Anchor", true)));
     }
+    if page.several {
+        let check = |id: &'static str, words: &str| {
+            let on = page.taken.iter().filter(|one| *one == id).count() % 2 == 1;
+            Choice::new(id, Row::check(words, on))
+        };
+        choices = vec![
+            check("all", "All signals").unsearched(),
+            check("fog", "Fog signal"),
+            check("lamp", "Lamp signal"),
+        ];
+    }
     let list = Searched::new("list", "What to do", choices, |page: &mut Page| {
         &mut page.search
     })
@@ -125,6 +138,7 @@ fn list(page: &Page) -> [El; 2] {
         Some(said) => list.said(said),
         None => list,
     };
+    let list = if page.several { list.stays() } else { list };
     list.build(paint(page), &page.search, "opener")
 }
 
@@ -206,6 +220,7 @@ fn window(theme: &str) -> Runtime<Page> {
             lists: 0,
             by_word: false,
             apart: false,
+            several: false,
         }
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
@@ -648,6 +663,52 @@ fn a_list_may_ask_each_of_the_words_of_a_row_by_itself() {
 }
 
 /// Wherever it is drawn, with rows and without: the app counts it, and there is a list on the screen.
+#[test]
+fn a_list_of_which_several_can_be_on_stays_open_with_what_is_typed() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.several = true);
+    runtime.click("opener");
+    rest(&mut runtime);
+    // None is chosen alone, so the mark waits for an arrow.
+    assert_eq!(marked(&runtime), None);
+    assert_eq!(rows(&runtime), ["all", "fog", "lamp"]);
+    types(&mut runtime, "signal");
+    rest(&mut runtime);
+    // The row over them all is not one of what is looked for.
+    assert_eq!(rows(&runtime), ["fog", "lamp"]);
+    stroke(&mut runtime, Key::Enter);
+    runtime.click("list-option-lamp");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken, ["fog", "lamp"]);
+    assert!(runtime.state.open);
+    assert_eq!(rows(&runtime), ["fog", "lamp"]);
+    let on = |runtime: &Runtime<Page>, id: &str| {
+        let tree = runtime.accessibility_tree();
+        node(&tree, &format!("list-option-{id}")).is_selected()
+    };
+    assert_eq!([on(&runtime, "fog"), on(&runtime, "lamp")], [Some(true); 2]);
+    // The field still has the keyboard, and the mark is where the pointer was.
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["fog", "lamp", "lamp"]);
+    assert_eq!(on(&runtime, "lamp"), Some(false));
+    // One that is held down does not turn it on and off.
+    let held = PhysicalInput::Key {
+        key: PhysicalKeyCode::Enter,
+        mods: Mods::default(),
+        pressed: true,
+        repeat: true,
+        text: None,
+        consumed_mods: Mods::default(),
+    };
+    runtime.physical_key_input(held, KeyEvent::from(Key::Enter), None);
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken.len(), 3);
+    types(&mut runtime, "s");
+    assert_eq!(runtime.state.search.query(), "signals");
+    stroke(&mut runtime, Key::Escape);
+    assert!(!runtime.state.open);
+}
+
 #[test]
 fn an_open_list_says_so_by_itself_and_a_closed_one_is_forgotten() {
     for hidden in [false, true] {

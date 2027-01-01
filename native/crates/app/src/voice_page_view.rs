@@ -482,7 +482,7 @@ fn groups(
 
     let models = engine.map(|engine| {
         engine.draw(app, layers, |there, over| {
-            { speech_models_view::section(look, there, over) }
+            { speech_models_view::section(look, app, there, over) }
                 .map(|part| around(look, main, "speech-models", part.px(16.0).py(12.0)))
         })
     });
