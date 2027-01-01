@@ -328,6 +328,43 @@ fn a_thread_at_its_end_stays_there_when_something_opens_beside_it() {
     }
 }
 
+/// The conversation is narrower in the first picture with a side panel, and as wide again in the
+/// first without it. The message at its top edge stays there, however its words are broken.
+#[test]
+fn the_message_that_is_read_stays_when_a_side_panel_opens_and_closes() {
+    for (size, up) in [((1440.0, 900.0), 1_500.0), ((1100.0, 800.0), 1_900.0)] {
+        let mut runtime = crate::scene_in("turns", size, || talia_native::scenes::NOW);
+        drawn(&mut runtime);
+        runtime.wheel(OVER.0, OVER.1, up);
+        drawn(&mut runtime);
+        let timeline = |runtime: &Runtime<App>| {
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| !one.exiting && one.key.as_deref() == Some("timeline"));
+            found.expect("the conversation").rect
+        };
+        let [_, edge, wide, _] = timeline(&runtime);
+        let read = { runtime.elements().into_iter() }.find(|one| {
+            let key = one.key.as_deref().unwrap_or_default();
+            let message = key.starts_with("answer-") || key.starts_with("ask-");
+            message && one.rect[1] <= edge && one.rect[1] + one.rect[3] > edge
+        });
+        let read = read.expect("a message at the edge");
+        let (row, before) = (read.key.expect("its key"), read.rect[1]);
+        for opens in [true, false] {
+            let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+            runtime.key(KeyEvent { key, mods });
+            runtime.frame(FRAME);
+            assert_eq!(timeline(&runtime)[2] < wide, opens, "{size:?}");
+            let soon = top(&runtime, &row);
+            drawn(&mut runtime);
+            let after = top(&runtime, &row);
+            for now in [soon, after] {
+                assert!((now - before).abs() < 1.0, "{row}: {before} became {now}");
+            }
+        }
+    }
+}
+
 /// Goes to another thread and comes back, as by a press on the list: `comes` is the thread as the
 /// server then sends it.
 fn away_and_back(runtime: &mut Runtime<App>, comes: impl FnOnce(&mut ThreadView)) {

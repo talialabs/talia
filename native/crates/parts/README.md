@@ -28,6 +28,13 @@ each value stands the file and the line it is from. The colours are the app's (`
   conversation, whole, and the field is empty and small. A row that unfolds shows no words for a
   tenth of a second, and the server's news of the turn would cut it short. Only a conversation that
   was read further up runs to its end.
+- Another: a side panel, the terminal and every other pane, the sidebar and the column with a thread's
+  details open and close at once, and what the panel shows first does not fade in. Somebody opens one
+  to read or type in it, and a slide with a fade kept that from them for a third of a second. T3 Code
+  has none either. Settings → Appearance → "Panel animations" gives it a time, for who wants to see it
+  (`Main::move_panels`, `PageTurns`). The conversation beside it is narrower in the same picture, and
+  the message at its top edge stays where it is. A pane that gets another place or size is
+  there at once too.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
@@ -150,6 +157,13 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
+- `two_across` puts cards with short names two beside each other, each as wide as the others, `CHOICE_APART` apart
+  as all of them are.
+- A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
+  a tick, and stands apart from the next one. A group *holds* settings that have nothing to do with each other:
+  its one card is not pressed, a line is between its rows, and what is pressed stands in a row. One question with a
+  few answers that need a picture or a sentence takes choice cards, in a dialog mostly; several settings on a page
+  take a group, and a choice among them is a select or `Segmented` in its row.
 - The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
@@ -301,6 +315,19 @@ with rows and a line between two. The heading and the words begin where the card
 - What is optional is added so that the heading's buttons and the card keep their places in the tree.
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## Where there is nothing
+
+`empty.rs`, in two forms. A `notice` is for a list that was narrowed to nothing or cannot be read: a sign, a
+title, words, and the buttons that change the answer. A `page` is for one that has nothing yet: the ghost of its rows, which
+no screen reader hears, and tiles that say how something gets there. Lists of issues and of pull requests have it; the pages
+of workflows, usage and the browser still have their own.
+
+- Its buttons are `Secondary`, 28 high, and `Ghost` for "Check again"; in a tile 24 high. On the web the ones in a
+  tile are ghosts too. Here they have a ground, since no line says where they end.
+- The web app puts the tiles one below the other by the window's width, here it is the list's: a list can be
+  narrow in a wide window.
+- A tile has the ground and the line of a card of the settings, where the web app has only its ground.
 
 ## Changing something here
 

@@ -122,9 +122,14 @@ fn groups<'a>(screens: &Screens<'a>, main: &Main, kept: &Kept, shown: &str) -> V
         let screen = screens.iter().find(|(server, _)| *server == one.server);
         screen.is_some_and(|(_, screen)| screen.is_scratch(one.project))
     };
-    let threads = screens.iter().flat_map(|&(server, screen)| {
-        let rows = screen.view.shell.threads.iter();
-        rows.map(move |row| (server, &**row))
+    // With those that are being started, as the rows in the folders: a folder goes up with the key
+    // that starts a thread in it, and not a second time when the server tells of the thread.
+    let shells: Vec<_> = { screens.iter() }
+        .map(|&(server, screen)| (server, screen.listed_shell()))
+        .collect();
+    let threads = shells.iter().flat_map(|(server, shell)| {
+        let rows = shell.threads.iter();
+        rows.map(move |row| (*server, &**row))
     });
     let groups = grouped(members, shown, &main.grouping_rules(), scratch);
     ranked(groups, threads, order)
@@ -516,7 +521,8 @@ impl Main {
     pub(super) fn folder_order(&self) -> Vec<String> {
         let server: Arc<str> = Arc::from(self.quotes.environment.as_str());
         let narrowed = !self.scoped_projects().is_empty();
-        let listed: Vec<Listed> = { self.view.shell.threads.iter() }
+        let shell = self.listed_shell();
+        let listed: Vec<Listed> = { shell.threads.iter() }
             .filter(|row| self.lists(&row.project_id, narrowed))
             .map(|row| Listed {
                 server: Arc::clone(&server),

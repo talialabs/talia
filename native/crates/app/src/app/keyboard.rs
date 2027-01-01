@@ -18,7 +18,8 @@ impl Main {
     /// folded shelf is not among them.
     #[must_use]
     pub fn listed_order(&self) -> Vec<String> {
-        let threads = &self.view.shell.threads;
+        let shell = self.listed_shell();
+        let threads = &shell.threads;
         let chosen = |row: &ThreadRow| self.thread_id() == Some(row.id.as_str());
         let working = self.shelf_open(Section::Working);
         let snoozed = self.shelf_open(Section::Snoozed);

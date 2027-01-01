@@ -211,6 +211,18 @@ pub fn views(app: &mut App, dark: bool) {
     main.toggle_issue_menu(Dropdown::Views);
 }
 
+/// The page narrowed to one host and every state, kept as a view with a long name.
+pub fn narrowed(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_issue_status(Status::All);
+    main.set_issue_tracker(Some("github.com".to_owned()));
+    main.name_view::<IssueViews>(false);
+    main.issues.views.name = TextEdit::new("Everything about the harbour lights");
+    main.save_view::<IssueViews>(scenes::NOW);
+    answer(main, "issues.list", Ok(listing(entries())));
+}
+
 /// The same, with "Delete view" chosen in the menu.
 pub fn view_asked(app: &mut App, dark: bool) {
     views(app, dark);
@@ -262,6 +274,56 @@ pub fn no_tool(app: &mut App, dark: bool) {
             "scopes": [{"projectId": "p1", "host": "github.com"}]
         });
         answer(main, "issues.list", Ok(told));
+    }
+}
+
+/// The page before the server has answered.
+pub fn loading(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_page(Page::Issues);
+    }
+}
+
+/// The page of a server that could not read them.
+pub fn unread(app: &mut App, dark: bool) {
+    loading(app, dark);
+    if let Some(main) = app.main_mut() {
+        let why = Refusal {
+            tag: "IssueOperationError".to_owned(),
+            text: r#"{"_tag":"IssueOperationError","operation":"list","detail":"The tracker did not answer in time."}"#
+                .to_owned(),
+        };
+        answer(main, "issues.list", Err(why));
+    }
+}
+
+/// The page with an issue beside the list that cannot be read, for a long reason.
+pub fn one_unread(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let first = { main.issues.listing() }.and_then(|listing| listing.entries.first().cloned());
+    let Some(first) = first else { return };
+    main.select_issue(&first);
+    let detail = "The tracker did not answer, and nothing was read. ".repeat(12);
+    let why = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text:
+            json!({"_tag": "IssueOperationError", "operation": "detail", "detail": detail.trim()})
+                .to_string(),
+    };
+    answer(main, "issues.detail", Err(why));
+}
+
+/// A search that finds nothing.
+pub fn unmatched(app: &mut App, dark: bool) {
+    loading(app, dark);
+    if let Some(main) = app.main_mut() {
+        answer(main, "issues.list", Ok(listing(entries())));
+        main.issues.search.replace_text("lantern".to_owned());
+        main.issue_search_typed(0);
+        main.send_issue_search();
+        answer(main, "issues.list", Ok(listing(Vec::new())));
     }
 }
 

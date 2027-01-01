@@ -126,8 +126,9 @@ fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
         };
         let panel = found("/pulls-column/panel");
         let search = found("/pull-search");
+        // In the narrowest list "Refresh" is beside it, which is 28 wide and 8 away.
         assert!(
-            search[2] >= (panel[2] - 40.0).min(224.0) - 0.5,
+            search[2] >= (panel[2] - 40.0 - 36.0).min(224.0) - 0.5,
             "search {search:?} in {panel:?} at {width}"
         );
         for end in [
@@ -1012,8 +1013,8 @@ fn the_titles_of_sessions_to_import_are_read_in_the_smallest_window() {
     assert!(seen > 2, "{seen} sessions");
 }
 
-/// The button that reads the traces again ends where their card does, and that of the issues is not
-/// alone in a line of its own.
+/// The button that reads the traces again ends where their card does, and that of the issues stands
+/// beside the search, as that of the pull requests.
 #[test]
 fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let scene = "settings-diagnostics";
@@ -1023,10 +1024,17 @@ fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let end = card[0] + card[2];
     assert!(again[0] + again[2] <= end + 0.5, "{again:?} {card:?}");
 
-    let runtime = smallest("issues");
-    let again = place_of(&runtime, "issues", "issue-refresh");
-    let hosts = place_of(&runtime, "issues", "issue-tracker");
-    assert!(over([0.0, again[1], 400.0, again[3]], hosts), "{again:?}");
+    for (scene, search, again, tools) in [
+        ("issues", "issue-search", "issue-refresh", "list-tools"),
+        ("pulls", "pull-search", "pulls-refresh", "list-tools"),
+    ] {
+        let runtime = smallest(scene);
+        let [search, again, tools] =
+            [search, again, tools].map(|key| place_of(&runtime, scene, key));
+        assert!(over([0.0, again[1], 400.0, again[3]], search), "{again:?}");
+        assert!(again[0] >= search[0] + search[2], "{again:?} {search:?}");
+        assert!(tools[1] >= search[1] + search[3], "{tools:?} {search:?}");
+    }
 }
 
 /// No two words, and no word and button, of what has the key `outer` lie over each other.
@@ -1320,6 +1328,87 @@ fn an_address_is_read_with_the_largest_text() {
             assert!(holds(row, other) && !over(address, other), "{other:?}");
         }
         assert!(holds(row, address), "{address:?} leaves {row:?}");
+    }
+}
+
+/// A tab that names its profile has the address on a line of its own sooner, with the name before it.
+#[test]
+fn an_address_beside_a_long_profile_is_read_too() {
+    for size in [LARGE_TEXT, SMALLEST, (900.0, 860.0), (1100.0, 860.0)] {
+        let runtime = sized("browser-profile", size);
+        let place = |key: &str| place_of(&runtime, "browser-profile", key);
+        let (row, field) = (place("browser-row"), place("browser-field"));
+        let profile = place("browser-profile");
+        assert!(field[2] >= 100.0, "{size:?}: {field:?}");
+        for other in ["browser-moves", "browser-float-button"] {
+            let other = place(other);
+            assert!(holds(row, other), "{size:?}: {other:?} leaves {row:?}");
+            assert!(!over(field, other) && !over(profile, other), "{other:?}");
+        }
+        assert!(
+            holds(row, field) && holds(row, profile),
+            "{size:?}: {row:?}"
+        );
+        assert!(!over(field, profile), "{field:?} and {profile:?}");
+    }
+}
+
+/// The address of the scene is read to its end, its port too, and whether it has a line of its own.
+fn reads_its_port(runtime: &Runtime<App>, width: f32) -> bool {
+    const ADDRESS: &str = "http://localhost:65535/";
+    let scene = "browser-profile";
+    let room = place_of(runtime, scene, "browser-field");
+    let all = runtime.elements();
+    let field = { all.iter() }.find(|one| {
+        let held = one.path.contains("/browser-field");
+        held && one.text.as_deref() == Some(ADDRESS) && one.text_size.is_some()
+    });
+    let field = field.expect("the address");
+    let wide = field.text_size.map_or(0.0, |[wide, _]| wide);
+    let [left, _, right, _] = field.inset;
+    assert!(wide > 100.0, "{width}: the address is {wide} wide");
+    assert!(
+        wide <= field.rect[2] - left - right && holds(room, field.rect),
+        "{width}: {wide} in {:?}, in {room:?}",
+        field.rect
+    );
+    let profile = place_of(runtime, scene, "browser-profile");
+    assert!(
+        !over(room, profile) && profile[2] >= 48.0,
+        "{width}: {profile:?}"
+    );
+    room[1] >= place_of(runtime, scene, "browser-moves")[1] + 24.0
+}
+
+/// People run several servers on ports next to each other: "localhost:65" would be another one.
+#[test]
+fn the_port_beside_a_long_profile_is_whole_at_every_width() {
+    let mut runtime = sized("browser-profile", (1360.0, 860.0));
+    // The button of a recording is there too.
+    let folder = tempfile::tempdir().expect("a folder");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    let at = |runtime: &mut Runtime<App>, width: f32| {
+        runtime.set_viewport((width, 860.0), 1.0);
+        runtime.update(|_, _| ());
+        settle(runtime);
+        let panel = place_of(runtime, "browser-profile", "browser-row")[2];
+        (panel, reads_its_port(runtime, width))
+    };
+    let alone = (0..=17_u8).map(|step| 360.0 + f32::from(step) * 20.0);
+    let beside = (0..=18_u8).map(|step| 900.0 + f32::from(step) * 50.0);
+    let seen: Vec<_> = { alone.chain(beside) }
+        .map(|width| at(&mut runtime, width))
+        .collect();
+    assert!(runtime.find("browser-record").is_some());
+    // Narrow panels and wide ones were among them, with two lines and with one.
+    assert!(seen.iter().any(|(panel, _)| *panel < 300.0), "{seen:?}");
+    for (panel, two) in &seen {
+        assert_eq!(*two, *panel < 524.0, "{panel}: {seen:?}");
+    }
+    assert!(seen.iter().any(|(_, two)| !two), "{seen:?}");
+    runtime.click("browser-record");
+    for width in [1400.0, 1500.0, 1600.0, 1800.0] {
+        at(&mut runtime, width);
     }
 }
 

@@ -23,6 +23,7 @@ use talia_native_client::thread::{
 use talia_native_client::threads::Mode;
 use talia_native_client::timeline::Row;
 use talia_native_client::turns::banners::RunStop;
+use talia_native_client::usage::iso;
 use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Beside, Call, Event, NOT_REACHED, News, Refusal, View};
 
@@ -421,7 +422,7 @@ fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
 }
 
 /// Time goes on by one frame, and the window hears what there is to hear.
-fn time_goes_on(runtime: &mut Runtime<App>) {
+pub(crate) fn time_goes_on(runtime: &mut Runtime<App>) {
     later(FRAME);
     runtime.update(|app, tx| {
         app::poll(app, 0.0, tx);
@@ -600,15 +601,16 @@ fn aside_plays(pressed: bool) {
 }
 
 /// The first message of a new thread.
-struct Start {
-    size: (f32, f32),
+pub(crate) struct Start {
+    pub(crate) size: (f32, f32),
     /// By the button and not by Return.
-    pressed: bool,
+    pub(crate) pressed: bool,
     /// How many frames the server needs for each of the things it says.
-    answers: usize,
+    pub(crate) answers: usize,
+    pub(crate) project: &'static str,
     /// In a new worktree.
-    worktree: bool,
-    picture: bool,
+    pub(crate) worktree: bool,
+    pub(crate) picture: bool,
 }
 
 impl Default for Start {
@@ -617,18 +619,19 @@ impl Default for Start {
             size: SIZE,
             pressed: false,
             answers: 2,
+            project: "p1",
             worktree: false,
             picture: false,
         }
     }
 }
 
-const WORDS: &str = "Light the lamp";
+pub(crate) const WORDS: &str = "Light the lamp";
 /// The branch of the project's folder, as the scene has it.
 const HERE: &str = "feat/fog-signal";
 
 /// The newest call of this name.
-fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
     actions(runtime)
         .iter()
         .rev()
@@ -638,24 +641,28 @@ fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
         })
 }
 
-fn answer(runtime: &mut Runtime<App>, method: &str, answer: Value) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, answer: Value) {
     let (number, _) = asked(runtime, method).expect(method);
     let answer = Ok(answer);
     hear(runtime, Event::Answered { number, answer });
 }
 
-const LAUNCH: &str = "orchestration.launchThread";
+/// Where the scene's list is in the server's log (`scenes.rs`), and where the launch then stands.
+pub(crate) const LISTED: i64 = 40;
+pub(crate) const MADE: i64 = LISTED + 1;
+
+pub(crate) const LAUNCH: &str = "orchestration.launchThread";
 const PERSIST: &str = "assets.persistChatAttachments";
 
 impl Start {
     /// The new thread with the words in its field.
-    fn written(&self) -> Runtime<App> {
+    pub(crate) fn written(&self) -> Runtime<App> {
         let mut runtime = scene_in("tools", self.size, goes_on);
         runtime.update(|app, tx| {
             let strip = preferences::setting(COMPOSER_CONTEXT).expect("the setting");
             app.set_setting(strip, true.into());
             let main = app.main_mut().expect("paired");
-            main.new_thread_in("p1");
+            main.new_thread_in(self.project);
             composer::focus(main, tx);
         });
         settle(&mut runtime);
@@ -679,7 +686,7 @@ impl Start {
     }
 
     /// Sends them. The frame that is drawn then is the first with the message.
-    fn send(&self, runtime: &mut Runtime<App>) {
+    pub(crate) fn send(&self, runtime: &mut Runtime<App>) {
         if self.pressed {
             runtime.click("send");
         } else {
@@ -727,7 +734,7 @@ impl Start {
             answer(&mut runtime, PERSIST, json!({"attachments": kept}));
             wait(&mut film, &mut runtime, self.answers);
         }
-        answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+        answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
         wait(&mut film, &mut runtime, self.answers);
         list_has_it(&mut runtime, None);
         wait(&mut film, &mut runtime, self.answers);
@@ -751,19 +758,23 @@ fn type_in(runtime: &mut Runtime<App>, words: &str) {
     }
 }
 
-fn hear(runtime: &mut Runtime<App>, event: Event) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, event: Event) {
     runtime.update(|app, tx| {
         app.main_mut().expect("paired").heard(event);
         app::poll(app, 0.0, tx);
     });
 }
 
-/// The list has the new thread, in the server's own words: it works in the project's folder until
-/// the `worktree` it was asked for is there, which is a folder and a branch.
-fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
+/// The list has the new thread, in the server's own words and where the server's list has it: it
+/// works in the project's folder until the `worktree` it was asked for is there, which is a folder
+/// and a branch.
+pub(crate) fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
     let (_, launch) = asked(runtime, LAUNCH).expect("a launch");
     let said = launch.payload;
-    let at = "2026-12-21T12:00:00.000Z";
+    // By the server's clock, for which it is the newest of its threads.
+    let threads = &main_of(runtime).view.shell.threads;
+    let newest = threads.iter().map(|row| row.at).max();
+    let at = iso(newest.map_or(goes_on(), |newest| goes_on().max(newest + 1)));
     let own = said["workspaceStrategy"]["type"] == "root";
     // A thread in the project's folder has the branch that is checked out there (`launchBranch`).
     let branch = worktree.map(|one| one.1).or(own.then_some(HERE));
@@ -779,11 +790,11 @@ fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("paired");
         let mut view = main.view.clone();
-        let project = { view.shell.projects.iter() }.find(|one| one.id == "p1");
+        let project = { view.shell.projects.iter() }.find(|one| said["projectId"] == *one.id);
         let project = project.expect("the project");
         let item = json!({"kind": "snapshot", "snapshot": {
             "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
-            "projects": [{"id": "p1", "title": project.title,
+            "projects": [{"id": project.id, "title": project.title,
                 "workspaceRoot": project.workspace_root}],
             "threads": [thread],
         }});
@@ -792,7 +803,8 @@ fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &str)>) {
         let row = Arc::clone(&fold.view().threads[0]);
         let shell = Arc::make_mut(&mut view.shell);
         shell.threads.retain(|one| one.id != row.id);
-        shell.threads.insert(0, row);
+        *shell = shell.with_rows(&[row]);
+        shell.sequence = Some(MADE);
         main.show_at_once(view);
         app::poll(app, 0.0, tx);
     });
@@ -1011,7 +1023,7 @@ fn a_refused_worktree_is_forgotten_by_the_next_start() {
         assert_eq!(said, ["Local checkout", HERE, "Local checkout", HERE]);
     };
     says(&runtime);
-    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     a_few_frames(&mut runtime);
     says(&runtime);
     list_has_it(&mut runtime, None);
@@ -1084,7 +1096,7 @@ fn sent(runtime: &Runtime<App>) -> usize {
 #[test]
 fn a_second_message_goes_once_the_thread_is_there() {
     let (mut runtime, access) = two_messages();
-    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     a_few_frames(&mut runtime);
     assert_eq!(sent(&runtime), 0);
     assert_eq!(main_of(&runtime).access(), Some(access));
@@ -1106,7 +1118,7 @@ fn a_second_message_is_queued_where_that_is_the_setting() {
     let (mut runtime, _) = two_messages_with(|main| {
         main.keep_preference("followUpBehavior", json!("queue"));
     });
-    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     list_has_it(&mut runtime, None);
     a_few_frames(&mut runtime);
     assert_eq!(sent(&runtime), 1);
@@ -1118,7 +1130,7 @@ fn a_second_message_takes_its_picture_along() {
     let (mut runtime, _) = two_messages_with(|main| {
         main.attach(Picture::new("lamp.png", PNG.to_vec()).expect("a picture"));
     });
-    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     list_has_it(&mut runtime, None);
     a_few_frames(&mut runtime);
     assert_eq!(sent(&runtime), 1);
@@ -1161,7 +1173,7 @@ fn a_second_message_stays_when_the_thread_is_refused() {
     assert_eq!(sent(&runtime), 0);
 }
 
-fn refuse(runtime: &mut Runtime<App>) {
+pub(crate) fn refuse(runtime: &mut Runtime<App>) {
     let (number, _) = asked(runtime, LAUNCH).expect("a launch");
     let answer = Err(Refusal {
         tag: String::new(),

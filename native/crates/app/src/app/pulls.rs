@@ -139,6 +139,8 @@ pub struct State {
     filter: Filter,
     pub search: TextEdit,
     search_due: Option<Millis>,
+    /// The server is told to forget what it read, before the lists are asked for again.
+    forgetting: bool,
     /// The search that went to the server.
     sent: String,
     reads: [Read; 5],
@@ -293,6 +295,38 @@ impl State {
     #[must_use]
     pub fn loading(&self) -> bool {
         self.read(Which::Baseline).awaited() || self.read(Which::Searched).awaited()
+    }
+
+    /// Whether the list is read again because somebody wants it.
+    #[must_use]
+    pub fn checks_again(&self) -> bool {
+        self.forgetting || self.loading()
+    }
+
+    /// Whether the next rows of the same question are on their way.
+    #[must_use]
+    pub fn loads_more(&self) -> bool {
+        let read = self.read(Which::Searched);
+        self.goes_on() && read.awaited() && read.answered != read.request
+    }
+
+    /// Whether more than the first page is wanted.
+    fn goes_on(&self) -> bool {
+        self.cursors.is_some() || self.grown > PAGE
+    }
+
+    /// Whether what is held answers another question than the one that was asked, or that is being
+    /// typed: that it has no rows says nothing then. The same question asked again is not another.
+    #[must_use]
+    pub fn asks_anew(&self) -> bool {
+        let read = if self.sent.is_empty() {
+            self.read(Which::Baseline)
+        } else if self.goes_on() {
+            return self.search_due.is_some();
+        } else {
+            self.read(Which::Searched)
+        };
+        self.search_due.is_some() || (read.loading && read.answered != read.request)
     }
 
     /// Whether an answer is on its way, for somebody or not.
@@ -612,7 +646,9 @@ impl Main {
     /// Reads every list again, past what was read a moment ago: the server forgets first.
     pub fn refresh_pulls(&mut self) {
         let call = Call::change(pulls::INVALIDATE, json!({}));
+        self.pulls.forgetting = true;
         self.call(call, |main, _| {
+            main.pulls.forgetting = false;
             if let Some(grown) = main.pulls.longer_page() {
                 main.pulls.take_longer_page(grown);
             }

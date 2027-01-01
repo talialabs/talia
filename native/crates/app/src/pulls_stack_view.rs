@@ -13,6 +13,7 @@ use talia_native_client::pull_need::Need;
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::Layer;
 use talia_native_client::time::Millis;
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::link;
 
 use crate::app::notices::Notice;
@@ -352,7 +353,7 @@ pub(crate) fn rail(look: &Look, one: &Entry, last: bool) -> El {
     };
     col()
         .a11y_hidden()
-        .absolute(10.0, 0.0)
+        .absolute(12.0, 0.0)
         .w(16.0)
         .h_full()
         .items_center()
@@ -461,9 +462,9 @@ pub(crate) fn stack(
         .focusable(true)
         .expanded(open)
         .label(format!("Stack of {count} {term}s from #{}", bottom.number))
-        .px(10.0)
+        .px(12.0)
         .py(8.0)
-        .gap(10.0)
+        .gap(12.0)
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_stack(&pressed)))
@@ -633,17 +634,11 @@ fn layer_row(look: &Look, from: &Entry, layer: &Layer) -> El {
                 )),
         )
         .children(badge.map(|words| {
-            row()
-                .h(18.0)
-                .px(6.0)
-                .radius(9.0)
-                .items_center()
-                .fill(look.hover)
-                .child(text(words).font(TINY_MEDIUM).color(if current {
-                    look.done
-                } else {
-                    look.muted
-                }))
+            let tone = match current {
+                true => Tone::Of(look.done),
+                false => Tone::Plain,
+            };
+            Badge::new(words).tone(tone).build(look.paint())
         }));
     if current {
         line.a11y_selected(true).fill(look.hover)

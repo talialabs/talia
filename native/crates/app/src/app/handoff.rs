@@ -80,8 +80,9 @@ pub struct Dialog {
     number: u64,
     /// The environment the user chose.
     pub picked: Option<String>,
-    /// The project there the user chose.
-    pub project: Option<String>,
+    /// The project the user chose, with the machine it is on: going over another machine and back
+    /// does not lose it.
+    project: Option<(String, String)>,
     /// The list of projects there is open.
     pub listing: bool,
     /// None while the other machines are asked.
@@ -104,6 +105,14 @@ impl Dialog {
         handoff::chosen(self.listed(), self.picked.as_deref())
     }
 
+    /// The project that the user chose on the machine that is chosen.
+    #[must_use]
+    pub fn picked_project(&self) -> Option<&str> {
+        let (machine, project) = self.project.as_ref()?;
+        let here = self.chosen()?.environment_id == *machine;
+        here.then_some(project.as_str())
+    }
+
     /// What a press of "Move" would send: the machine, and the project where one must be named.
     /// None while something is left to choose, or what goes along is still being read.
     #[must_use]
@@ -113,7 +122,7 @@ impl Dialog {
         if !target.project_selection_required {
             return Some((target, target.project_id.as_deref()));
         }
-        let project = target.project(known, self.project.as_deref())?;
+        let project = target.project(known, self.picked_project())?;
         Some((target, Some(&project.id)))
     }
 }
@@ -255,7 +264,6 @@ impl Main {
     pub fn pick_machine(&mut self, environment: &str) {
         if let Some(dialog) = &mut self.handoff.dialog {
             dialog.picked = Some(environment.to_owned());
-            dialog.project = None;
             dialog.listing = false;
         }
     }
@@ -269,7 +277,8 @@ impl Main {
 
     pub fn pick_project_there(&mut self, project: &str) {
         if let Some(dialog) = &mut self.handoff.dialog {
-            dialog.project = Some(project.to_owned());
+            let machine = dialog.chosen().map(|one| one.environment_id.clone());
+            dialog.project = machine.map(|machine| (machine, project.to_owned()));
             dialog.listing = false;
         }
     }

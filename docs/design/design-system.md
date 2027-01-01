@@ -18,11 +18,12 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
 | one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
 | several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
-| one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
+| one of a few with a picture or a sentence each, as the one question of a dialog or a step | `choice_card::ChoiceCard` in `choice_card::one_of`, short names in `choice_card::two_across`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
 | a select on a page of the settings | `select::outlined`: always with a line | `ui/select.tsx`, `default` |
-| rows of settings under a heading | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
+| several settings, each a row with its own control, under a heading. Not pressed as a whole: that is a `ChoiceCard` | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
+| a list or a page with nothing in it | `empty::Empty`: `notice` where it was narrowed to nothing or cannot be read, `page` with tiles where nothing is there yet. While it loads: the ghost of its rows, `pull_list_rest_view::loading` for issues and pull requests | `ui/empty.tsx`, `PageEmptyState.tsx` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | a count, a state or a kind in one or two words, not pressed | `badge::Badge`. `Plain` for a count or a kind; `Outline` where the ground is grey or several stand together; `Of(colour)` for a state, with a colour of `Look`; `Label(colour)` for a label somebody made, with its colour or `None`, the only one that is cut. `.help(...)` where the words are short for more. 18 high; `Small` in a row of small words, `Large` beside a title | `ui/badge.tsx` |
 | the keys that do the same, in a line that says what they do | `keys::Keys`, `.alone()` for a list of keys on a page. Behind a button's words the button's `shortcut`, in a tooltip `help_keys` | `ui/kbd.tsx` |
@@ -48,7 +49,6 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 | Part | What it is for | Copy | In the web app |
 | --- | --- | --- | --- |
 | field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
-| empty page | nothing there yet, and what to do | `pulls_empty_view.rs` | `ui/empty.tsx` |
 | pressed row | a whole row or card that is pressed | | |
 
 ## The scales
@@ -125,6 +125,7 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
   narrow row a whole binding stands in one cap, as there. Behind a line of a menu or of the command
   palette the binding is bare words, as the web app's `CommandShortcut`, and no cap.
 - **`Outline` of a badge** has the app's flat line.
+- **The word "New" at a model** is no badge, as in the web app: smaller, with its own corner (`MODEL_TAG`).
 
 ## Where talia differs and should not
 
@@ -133,11 +134,9 @@ Seen, not changed yet: each of these changes a picture.
 | Today | The web app |
 | --- | --- |
 | behind a dialog that is made by hand mostly 35, 25 or 20 %, the same in light and dark; 20 and 45 % at the palette, the folders and the recent threads | `SCRIM` 30 %, `SCRIM_DARK` 60 % |
-| signs by hand 14 to 26 high, with corners 4 to 8 and words 8 to 13, as in `choose.rs`, `deliveries_view.rs`, `model_picker_view.rs`, `pull_guide_view.rs`, `git_actions.rs`, `thread_pulls_view.rs` | `Badge` |
-| keys by hand, or as bare words, as in `shortcuts_view.rs`, `project_setup`, `layout_editor_view.rs` | `Keys` |
+| signs by hand, in `layout_editor_view.rs` and `pull_comment_view.rs` | `Badge` |
 | buttons by hand with a corner that is not that of their size, as 28 high with 7 | that of `button::Size`: 8, but 6 for `Compact` and 4 for `Micro` |
 | lists that float with corner 10 | 12 |
-| keys with corner 5 in a control or a dialog (`ask.rs`, `shortcut_sheet_view.rs`) | 4; the 5 of `shortcuts_view.rs`, on a page, is right |
 
 ## What may only become less
 

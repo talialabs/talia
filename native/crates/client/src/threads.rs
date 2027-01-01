@@ -15,10 +15,11 @@ use crate::attached::words;
 use crate::places::files::{self, File};
 use crate::project_accounts;
 use crate::send::{Picture, upload};
-use crate::shell::{Access, ThreadRow, ThreadState};
+use crate::shell::{self, Access, ShellView, ThreadRow, ThreadState};
 use crate::spread;
 use crate::thread_title;
-use crate::wire::{ModelSelection, Project};
+use crate::time::Millis;
+use crate::wire::{ModelSelection, Project, Thread};
 
 /// The longest title a first message makes (`truncate`).
 const TITLE: usize = 50;
@@ -425,6 +426,43 @@ pub fn draft_row(id: &str, project: &Project, model: ModelSelection, access: &st
     row
 }
 
+/// The row of a new thread whose first message is sent, as the server's list has it once the thread
+/// is made, and before it says so. It is newer than all that the server has done in `shell`, as the
+/// server's own will be: by this clock it may be older than what was just begun or taken back there.
+#[must_use]
+pub fn started_row(
+    draft: &ThreadRow,
+    model: &ModelSelection,
+    access: &str,
+    shell: &ShellView,
+    now: Millis,
+) -> ThreadRow {
+    let newest = shell.threads.iter().map(|row| row.stirred).max();
+    let at = newest.map_or(now, |newest| now.max(newest + 1));
+    let said =
+        jiff::Timestamp::from_millisecond(at).map_or_else(|_| String::new(), |at| at.to_string());
+    let thread = Thread {
+        id: draft.id.clone(),
+        project_id: draft.project_id.clone(),
+        title: draft.title.clone(),
+        // What the server says of every new thread first, with a worktree or without one.
+        status: "preparing".to_owned(),
+        model_selection: model.clone(),
+        runtime_mode: access.to_owned(),
+        latest_run_id: Some(format!("starting:{}", draft.id)),
+        latest_run_requested_at: Some(said.clone()),
+        latest_user_message_at: Some(said.clone()),
+        latest_user_authored_message_at: Some(Some(said.clone())),
+        activity_run_started_at: Some(Some(said.clone())),
+        last_visited_at: Some(said.clone()),
+        created_at: said.clone(),
+        updated_at: said,
+        group: draft.group.as_deref().map(|member| member.group.clone()),
+        ..Thread::default()
+    };
+    shell::row(&thread, &shell.projects)
+}
+
 /// The title until the server has written one (`deriveThreadTitleSeed`).
 #[must_use]
 pub fn title(text: &str, pictures: usize) -> String {
@@ -460,6 +498,8 @@ pub fn cancel_setup(thread: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn selection() -> ModelSelection {
@@ -468,6 +508,29 @@ mod tests {
             model: "claude-opus-5-5".into(),
             options: Vec::new(),
         }
+    }
+
+    /// The server's clock goes ahead of this one, and a thread was just taken back there.
+    #[test]
+    fn a_thread_that_is_started_stands_above_what_the_server_has_just_done() {
+        let project: Project = serde_json::from_value(json!({
+            "id": "p", "title": "Lighthouse", "workspaceRoot": "/work/lighthouse",
+        }))
+        .expect("a project");
+        let mut back = ThreadRow::sample("back", "Back", "Lighthouse", ThreadState::Idle, 1_000);
+        back.stirred = 90_000;
+        back.made_sort = shell::order::implied(90_000);
+        let shell = ShellView {
+            projects: vec![Arc::new(project.clone())],
+            threads: vec![Arc::new(back)],
+            ..ShellView::default()
+        };
+        let draft = draft_row("new", &project, selection(), "full-access");
+        let row = started_row(&draft, &selection(), "full-access", &shell, 30_000);
+        let list = vec![Arc::clone(&shell.threads[0]), Arc::new(row)];
+        let order = shell::without_shelf(list);
+        let order: Vec<&str> = order.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(order, ["new", "back"]);
     }
 
     #[test]

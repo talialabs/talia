@@ -5,6 +5,7 @@ use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
+use talia_native_parts::badge::Badge;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
@@ -287,10 +288,9 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool, importing: bo
             .child(text(one.name.clone()).font(SMALL).color(look.text)),
     };
     let badge = default.then(|| {
-        text("Default")
+        Badge::new("Default")
+            .build(look.paint())
             .key(format!("browser-profile-default:{id}"))
-            .font(TINY)
-            .color(look.muted)
     });
     let off = importing || !main.clears_profiles() || main.removing_profile(&id);
     let (chosen, cleared, removed) = (id.clone(), id.clone(), id.clone());

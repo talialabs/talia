@@ -29,8 +29,8 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// The chosen view's name, with "*" when the list has changed since.
-pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
+/// The chosen view's name, with "*" when the list has changed since. `arrow`: with the sign that it opens a list.
+pub fn button<V: ViewsPage>(look: &Look, main: &Main, arrow: bool) -> El {
     let chosen = V::saved(main).chosen(V::current(main));
     let name = chosen.map_or("Views", |(view, _)| &view.name);
     let modified = chosen.is_some_and(|(_, modified)| modified);
@@ -56,6 +56,8 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         )
         .h(32.0)
         .max_w(220.0)
+        .min_w(crate::list_page_view::CUT)
+        .shrink()
         .px(10.0)
         .gap(7.0)
         .radius(8.0)
@@ -71,7 +73,7 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
                 .truncate()
                 .min_w(0.0),
         )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint));
+        .children(arrow.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint)));
     pane_view::opens(main, BUTTON, button)
 }
 

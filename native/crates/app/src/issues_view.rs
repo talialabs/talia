@@ -2,18 +2,19 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::empty::Empty;
 
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
+use crate::list_page_view::{self, Again, Find, LIST, Lists};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::popover::beside_or_below;
-use rune_kit::{Placement, SegmentedControl, TextArea, TextInput};
+use rune_kit::{SegmentedControl, TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
@@ -42,8 +43,6 @@ pub const COMMENT: &str = "issue-comment-field";
 const TYPING: rune::WakeKey = rune::WakeKey::new(60);
 /// Wakes it when trackers are to be asked for people.
 const PICKING: rune::WakeKey = rune::WakeKey::new(61);
-/// The widest the list is.
-const LIST: f32 = 1000.0;
 /// The key of the line with an issue's labels and assignees.
 const FACTS: &str = "issue-facts";
 /// The keys of the fields an issue's title and text are rewritten in.
@@ -198,44 +197,12 @@ fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
         .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
 }
 
-/// A list under the button of this key, and what closes it on a press beside it.
-fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
-    let scrim = crate::floats::scrim(
-        "issue-scrim",
-        pane_view::way_back(main, key),
-        |app: &mut App| act(app, Main::close_issue_menu),
-    );
-    let list = list(look, "issue-menu", label, rows).anchored(
-        pane_view::way_back(main, key),
-        Side::Bottom,
-        rune::Align::End,
-        4.0,
-    );
-    [scrim, list]
-}
-
-/// How wide a list under a button and what opens from it are.
-const LIST_WIDTH: f32 = 250.0;
-
-fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
-    col()
-        .key(key.to_owned())
-        .surface("menu")
-        .focus_group()
-        .label(label.to_owned())
-        .w(LIST_WIDTH)
-        .max_h(420.0)
-        .scroll(scrolls())
-        .padding(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        // A press on a row leaves the caret in the search field.
-        .preserve_focus_on_press(true)
-        .closes(|app: &mut App| act(app, Main::close_issue_menu))
-        .children(rows)
-}
+/// The lists under the buttons of the page.
+const LISTS: Lists = Lists {
+    key: "issue-menu",
+    scrim: "issue-scrim",
+    close: Main::close_issue_menu,
+};
 
 /// A line of a list; `on`: it has a tick.
 pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
@@ -306,7 +273,15 @@ fn head(look: &Look, words: &str) -> El {
 /// The page in its pane, which is `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
-    let list = [Some(controls(look, main)), page_notice(look, main)];
+    // What an open issue takes beside the list is not the list's.
+    let taken = pages_view::beside_width(window, wide);
+    let has_beside = main.panel_pull().is_some() || main.issues.selected().is_some();
+    let column = if has_beside && taken < wide {
+        wide - taken
+    } else {
+        wide
+    };
+    let list = [Some(controls(look, main, column)), page_notice(look, main)];
     let list = list.into_iter().flatten().chain([col()
         .key("issue-list")
         .w_full()
@@ -394,31 +369,9 @@ fn hosts(main: &Main) -> Vec<(String, String)> {
     hosts
 }
 
-fn controls(look: &Look, main: &Main) -> El {
+fn controls(look: &Look, main: &Main, column: f32) -> El {
     let state = &main.issues;
     let filter = state.filter();
-    let search = TextInput::new(&state.search)
-        .label("Search issues")
-        .placeholder("Search issues")
-        .width(None)
-        .height(32.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(14.0)
-        .on_edit(search_field)
-        .on_input_selection(|app: &mut App, tx: &mut Tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut()
-                && let Some(due) = main.issue_search_typed(now)
-            {
-                tx.wake_at_unix_key(TYPING, due);
-            }
-        })
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_issue_search))
-        .build(&look.kit)
-        .key(SEARCH)
-        .fill(look.raised)
-        .radius(8.0);
     let narrowed = [
         filter.status != Status::Open,
         filter.who != Who::Everyone,
@@ -428,40 +381,39 @@ fn controls(look: &Look, main: &Main) -> El {
     let count = narrowed.into_iter().filter(|on| *on).count() + filter.labels.len();
     let filters = button(look, "issue-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
+    let arrows = list_page_view::arrows(column);
+    let arrow = || arrows.then(|| chevron(look));
     // "All" is a choice beside each host, so one host is enough for the menu. With a host chosen
     // the button is only its sign.
     let tracker = (!hosts(main).is_empty() || filter.host.is_some()).then(|| {
         let words = filter.host.clone().unwrap_or_else(|| "All".to_owned());
         let element = match filter.host {
             Some(_) => tool(look, "issue-tracker", &icons::PLUG, "Filter by tracker"),
-            None => button(look, "issue-tracker", &icons::PLUG, &words).child(chevron(look)),
+            None => button(look, "issue-tracker", &icons::PLUG, &words).children(arrow()),
         };
         dropper(main, "issue-tracker", element, Dropdown::Tracker)
             .label(format!("Filter by tracker: {words}"))
     });
-    let refresh = tool(look, "issue-refresh", &icons::RESET, "Refresh issues")
-        .on_press(|app: &mut App| act(app, |main| main.load_issues(true)));
-    row()
-        .w_full()
-        .max_w(LIST)
-        .px(20.0)
-        .pt(16.0)
-        .pb(12.0)
-        .gap(8.0)
-        .items_center()
-        // In a narrow window the buttons go under the search.
-        .flex_wrap()
-        .child(col().grow(1.0).min_w(150.0).child(search))
-        .child(dropper(
-            main,
-            "issue-sort",
-            button(look, "issue-sort", &icons::SORT, "Sort").child(chevron(look)),
-            Dropdown::Sort,
-        ))
-        .child(dropper(main, "issue-filters", filters, Dropdown::Filters))
-        .child(saved_views_view::button::<IssueViews>(look, main))
-        .children(tracker)
-        .child(refresh)
+    let find = Find {
+        key: SEARCH,
+        label: "Search issues",
+        placeholder: "Search issues",
+        field: search_field,
+        typed: Main::issue_search_typed,
+        wake: TYPING,
+        send: Main::send_issue_search,
+    };
+    let sort = button(look, "issue-sort", &icons::SORT, "Sort").children(arrow());
+    let tools = [
+        dropper(main, "issue-sort", sort, Dropdown::Sort),
+        dropper(main, "issue-filters", filters, Dropdown::Filters),
+        saved_views_view::button::<IssueViews>(look, main, arrows),
+    ];
+    let again: Again = ("issue-refresh", "Refresh issues", |main| {
+        main.load_issues(true);
+    });
+    let tools = tools.into_iter().chain(tracker);
+    list_page_view::bar(look, column, (find, &state.search), tools, again)
 }
 
 fn sorts(look: &Look, main: &Main) -> [El; 2] {
@@ -470,40 +422,15 @@ fn sorts(look: &Look, main: &Main) -> [El; 2] {
         entry(look, format!("sort:{order:?}"), order.words(), Some(on))
             .on_press(move |app: &mut App| act(app, |main| main.set_issue_order(order)))
     });
-    dropdown(look, main, "issue-sort", "Sort issues", rows.collect())
+    LISTS.under(look, main, "issue-sort", "Sort issues", rows.collect())
 }
 
 /// A line that opens a list beside it, with what is chosen there.
 fn opener(look: &Look, main: &Main, sub: Sub, words: &str, chosen: String) -> El {
     let open = main.issues.sub() == Some(sub);
-    let line = row()
-        .key(sub_key(sub))
-        .role("menuitem")
-        .focusable(true)
-        .label(format!("{words}: {chosen}"))
-        .expanded(open)
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(sub_sign(sub), 14.0).color(look.muted))
-        .child(
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.text)
-                .grow(1.0),
-        )
-        .child(
-            text(chosen)
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-                .max_w(120.0),
-        )
-        .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+    let said = (sub_sign(sub), words, chosen.as_str());
+    list_page_view::opener(look, main, sub_key(sub), said, open).on_press(
+        move |app: &mut App, tx: &mut Tx| {
             act(app, |main| {
                 main.open_issue_sub(sub);
                 if main.issues.sub() != Some(sub) {
@@ -513,9 +440,8 @@ fn opener(look: &Look, main: &Main, sub: Sub, words: &str, chosen: String) -> El
                     pane_view::focus(main, tx, PICK);
                 }
             });
-        });
-    let line = pane_view::opens(main, sub_key(sub), line);
-    if open { line.fill(look.hover) } else { line }
+        },
+    )
 }
 
 fn sub_key(sub: Sub) -> &'static str {
@@ -578,18 +504,13 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         "Assignee",
         assignee.unwrap_or_else(|| "Anyone".to_owned()),
     ));
-    let mut shown: Vec<El> = dropdown(look, main, "issue-filters", "Filters", rows).into();
+    let mut shown: Vec<El> = LISTS
+        .under(look, main, "issue-filters", "Filters", rows)
+        .into();
     if let Some(sub) = main.issues.sub() {
         let (label, rows) = sublist(look, main, sub);
-        let row = pane_view::way_back(main, sub_key(sub));
-        // On a side with too little room it would lie over the rows it belongs to.
-        let (side, align) = beside_or_below(&row, LIST_WIDTH, Placement::LeftStart, 6.0).split();
-        shown.push(list(look, "issue-submenu", label, rows).anchored_fit(
-            pane_view::way_back(main, sub_key(sub)),
-            side,
-            align,
-            6.0,
-        ));
+        let of = (sub_key(sub), label);
+        shown.push(LISTS.beside(look, main, "issue-submenu", of, rows));
     }
     shown
 }
@@ -958,8 +879,8 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
     }
     // Under the whole line of facts: under its button the panel would cut the list. A press beside
     // it gives the keyboard back to the button all the same.
-    let [scrim, _] = dropdown(look, main, picker_button(part), label, Vec::new());
-    let shown = list(look, "issue-menu", label, rows);
+    let [scrim, _] = LISTS.under(look, main, picker_button(part), label, Vec::new());
+    let shown = LISTS.list(look, LISTS.key, label, rows);
     [
         scrim,
         shown.anchored(
@@ -985,7 +906,7 @@ fn trackers(look: &Look, main: &Main) -> [El; 2] {
             act(app, |main| main.set_issue_tracker(host));
         })
     });
-    dropdown(
+    LISTS.under(
         look,
         main,
         "issue-tracker",
@@ -994,28 +915,25 @@ fn trackers(look: &Look, main: &Main) -> [El; 2] {
     )
 }
 
-/// What stands where the rows would be: a title, more words and a button.
-fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
-    col()
-        .key("issue-notice")
-        .py(48.0)
-        .gap(8.0)
-        .items_center()
-        .child(text(title.to_owned()).font(TITLE).color(look.text))
-        .children(words.map(|words| {
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.muted)
-                .wrap()
-                .max_w(460.0)
-        }))
-        .children(action)
+/// What stands where there are no rows, or no issue.
+fn notice(
+    look: &Look,
+    sign: &'static Icon,
+    title: &str,
+    words: Option<&str>,
+    action: Option<El>,
+) -> El {
+    let notice = Empty::notice(sign, title).actions("issue-notice-actions", action);
+    let notice = match words {
+        Some(words) => notice.words(words),
+        None => notice,
+    };
+    notice.build(look.paint()).key("issue-notice")
 }
 
 fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, &press))
         .key(key.to_owned())
@@ -1024,11 +942,29 @@ fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 's
 fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     let state = &main.issues;
     let filter = state.filter();
-    let retry = || secondary(look, "issue-retry", "Retry", |main| main.load_issues(true));
+    let retry = || {
+        let reads = state.loading();
+        let button = Button::new("Retry")
+            .variant(Variant::Secondary)
+            .loading(reads)
+            .build(look.paint())
+            .key("issue-retry");
+        if reads {
+            button
+        } else {
+            button.on_press(|app: &mut App| act(app, |main| main.load_issues(true)))
+        }
+    };
     let Some(listing) = state.listing() else {
         return vec![match state.error() {
-            Some(error) => notice(look, "Could not load issues", Some(error), Some(retry())),
-            None => notice(look, "Loading issues…", None, None),
+            Some(error) if !state.loading() => notice(
+                look,
+                &icons::WARNING,
+                "Could not load issues",
+                Some(error),
+                Some(retry()),
+            ),
+            _ => crate::pull_list_rest_view::loading(look, "issues-loading", "Loading issues…", 7),
         }];
     };
     let mut rows = Vec::new();
@@ -1060,12 +996,19 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
         rows.push(
             if !shown.is_empty() && shown.iter().all(|p| filter.hidden.contains(&p.id)) {
                 let show = secondary(look, "issue-show-all", "Show all projects", |main| {
-                    main.clear_issue_filters();
+                    main.show_issue_projects(false);
                 });
-                notice(look, "Every project is hidden", None, Some(show))
+                notice(
+                    look,
+                    &icons::CIRCLE_DOT,
+                    "Every project is hidden",
+                    None,
+                    Some(show),
+                )
             } else {
                 notice(
                     look,
+                    &icons::CIRCLE_DOT,
                     "No trackers to read",
                     Some("Add a project whose remote is on a supported tracker."),
                     None,
@@ -1076,7 +1019,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     }
     let several = groups.len() > 1;
     for (index, group) in groups.iter().enumerate() {
-        rows.push(group_head(look, group, index > 0));
+        rows.push(group_head(look, group, index == 0));
         let note = |key: String, words: String, color: Color| {
             col()
                 .key(key)
@@ -1124,7 +1067,13 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
         let clear = secondary(look, "issue-clear-search", "Clear search", |main| {
             main.clear_issue_search();
         });
-        return notice(look, "Nothing matches that.", None, Some(clear));
+        return notice(
+            look,
+            &icons::SEARCH,
+            "Nothing matches that.",
+            None,
+            Some(clear),
+        );
     }
     let narrowed = filter.status != Status::Open
         || filter.who != Who::Everyone
@@ -1137,30 +1086,26 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
             main.clear_issue_filters();
         })
     });
-    notice(look, "No issues under these filters.", None, clear)
+    notice(
+        look,
+        &icons::CIRCLE_DOT,
+        "No issues under these filters.",
+        None,
+        clear,
+    )
 }
 
-fn group_head(look: &Look, group: &Group<'_>, gap: bool) -> El {
+fn group_head(look: &Look, group: &Group<'_>, first: bool) -> El {
     let tracker = group.tracker;
     let name = issues::provider_name(&tracker.tracker);
     let projects = match tracker.project_count {
         1 => "1 project".to_owned(),
         count => format!("{count} projects"),
     };
-    let quiet = |words: String| text(words).font(TINY).color(look.muted);
-    row()
+    let host = (name.to_lowercase() != tracker.host).then(|| tracker.host.clone());
+    let about = host.into_iter().chain([projects]);
+    list_page_view::heading(look, &icons::PLUG, name, about, first)
         .key(format!("group:{} {}", tracker.tracker, tracker.host))
-        .role("heading")
-        .label(format!("{name}, {}, {projects}", tracker.host))
-        .pt(if gap { 12.0 } else { 0.0 })
-        .h(if gap { 40.0 } else { 28.0 })
-        .px(12.0)
-        .gap(8.0)
-        .items_center()
-        .child(text(name.to_owned()).font(TINY_MEDIUM).color(look.muted))
-        .children((name.to_lowercase() != tracker.host).then(|| quiet(tracker.host.clone())))
-        .child(quiet(projects))
-        .child(el().h(1.0).grow(1.0).fill(look.line))
 }
 
 fn line(look: &Look, one: &Entry, selected: bool, scope: bool, tracker: bool, now: i64) -> El {
@@ -1235,7 +1180,7 @@ fn line(look: &Look, one: &Entry, selected: bool, scope: bool, tracker: bool, no
         .w_full()
         .px(12.0)
         .py(8.0)
-        .gap(10.0)
+        .gap(12.0)
         .radius(8.0)
         .on_press(move |app: &mut App| act(app, |main| main.select_issue(&entry)))
         .child(el().pt(1.0).child(glyph(look, &one.state)))
@@ -1288,7 +1233,7 @@ fn linked(look: &Look, main: &Main, opened: &Opened) -> [El; 2] {
             });
         })
     });
-    dropdown(
+    LISTS.under(
         look,
         main,
         "issue-linked",
@@ -1306,7 +1251,7 @@ fn moves(look: &Look, main: &Main, id: &str, detail: &Detail) -> [El; 2] {
         led_entry(look, format!("move:{name}"), &next.name, None, Some(sign))
             .on_press(move |app: &mut App| act(app, |main| main.move_issue(&of, &name)))
     });
-    dropdown(look, main, "issue-state", "Issue state", rows.collect())
+    LISTS.under(look, main, "issue-state", "Issue state", rows.collect())
 }
 
 fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
@@ -1360,7 +1305,7 @@ fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
             }),
         );
     }
-    dropdown(look, main, "issue-actions", "Actions", rows)
+    LISTS.under(look, main, "issue-actions", "Actions", rows)
 }
 
 /// One issue: beside the list, or beside a thread (`beside`).
@@ -1452,7 +1397,6 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
                 );
                 Button::new(words)
                     .variant(Variant::Ghost)
-                    .size(Size::Micro)
                     .build(look.paint())
                     .on_press(move |_: &mut App, tx: &mut Tx| {
                         // A refusal has nowhere to be said before the issue is here.
@@ -1463,17 +1407,22 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
             let buttons = row().gap(8.0).child(retry).children(open);
             notice(
                 look,
+                &icons::WARNING,
                 "Could not load this issue",
                 Some(error),
                 Some(buttons),
             )
         }
-        _ => notice(look, "Loading…", None, None),
+        _ => Empty::plain("Loading…")
+            .build(look.paint())
+            .key("issue-notice"),
     };
     col()
         .key("issue-unread")
         .grow(1.0)
         .min_h(0.0)
+        // In a low panel the buttons of a long refusal stand under its end.
+        .scroll(scrolls())
         .children(seed)
         .child(rest)
 }

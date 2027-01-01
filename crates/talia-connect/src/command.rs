@@ -789,10 +789,21 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         counted?;
     }
     files.forget_preferences()?;
-    drop(one);
     // Asked only now: a server that has started before the wish was gone may have
     // lent the tunnel already, and one that starts later finds no wish.
-    let running = around.running()?;
+    let running = around.running();
+    let none_follows = match &running {
+        Ok(running) => running.as_ref().is_none_or(|it| it.test_session),
+        Err(_) => false,
+    };
+    // Before the lock goes: a server that starts while the service is asked below
+    // may link this machine anew, and that link is not the one that ends here.
+    let link_ended = match none_follows {
+        true => files.forget_link(),
+        false => Ok(()),
+    };
+    drop(one);
+    let running = running?;
     // The server says how it is until all of a link has ended.
     let told = told.filter(|told| running.as_ref().is_some_and(|it| it.said(told)));
     let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
@@ -800,7 +811,12 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         Some(request) => requests::withdraw(around, request).await,
         None => String::new(),
     };
+    let withdrawn = said.clone();
     if !linked && !signed_in {
+        // Nobody had signed in here, so `logout` has nothing to say of that.
+        if !matches!(files.wish(), Ok(None)) {
+            return linked_again(&files, false, withdrawn);
+        }
         said += if said.is_empty() { NOT_LINKED } else { "" };
         return Ok(said);
     }
@@ -817,11 +833,16 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
             match ended.await {
                 Some(End::Closed) => {}
                 // What the account has now is that link, and stays.
-                Some(End::LinkedAgain) => return linked_again(&files, sign_out),
+                Some(End::LinkedAgain) => return linked_again(&files, sign_out, withdrawn),
                 None => open = true,
             }
         }
-        _ => files.forget_link()?,
+        _ => {
+            link_ended?;
+            if !matches!(files.wish(), Ok(None)) {
+                return linked_again(&files, sign_out, withdrawn);
+            }
+        }
     }
     if linked && !open {
         said += "✓ This machine can no longer be reached through Talia Connect.\n";
@@ -834,7 +855,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         None => Err(NOT_SIGNED_IN.to_owned()),
     };
     let taken_out = match taken_out {
-        Ok(None) => return linked_again(&files, sign_out),
+        Ok(None) => return linked_again(&files, sign_out, withdrawn),
         Ok(Some(taken)) => Ok(taken),
         Err(why) => Err(why),
     };
@@ -888,9 +909,8 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     Ok(said)
 }
 
-/// The end was heard, and is not the last word.
-fn linked_again(files: &Files, sign_out: bool) -> Result<String, Refused> {
-    let mut said = String::new();
+/// The end was heard, and is not the last word. `said`: what came of a request that ended too.
+fn linked_again(files: &Files, sign_out: bool, mut said: String) -> Result<String, Refused> {
     if sign_out {
         files.forget_sign_in()?;
         said += "✓ Signed out on this machine.\n";

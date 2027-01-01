@@ -4,6 +4,7 @@ use rune::{El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::providers;
 use talia_native_client::trackers::{self, Account, State, Tool};
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::dialog::Question;
 use talia_native_parts::group::Group;
@@ -14,7 +15,7 @@ use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main};
 use crate::keys;
-use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::{around, only_here};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
@@ -108,18 +109,11 @@ fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 }
 
 fn chip(look: &Look, words: &str, state: State) -> El {
-    let color = match state {
-        State::Good => look.text,
-        State::Plain => look.muted,
-        State::Off => look.faint,
+    let tone = match state {
+        State::Good => Tone::Plain,
+        State::Plain | State::Off => Tone::Outline,
     };
-    row()
-        .px(7.0)
-        .h(20.0)
-        .radius(6.0)
-        .border(1.0, look.line)
-        .items_center()
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(color))
+    Badge::new(words).tone(tone).build(look.paint())
 }
 
 /// A login, hidden until it is pressed: neither drawn nor said until then. `what` names which
