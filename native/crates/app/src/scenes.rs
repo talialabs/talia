@@ -430,6 +430,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-providers-states-dark", |app| {
         settings_scenes::providers(app, true, false)
     }),
+    ("settings-local-environment", |app| {
+        settings_scenes::local_environment(app, false)
+    }),
+    ("settings-local-environment-dark", |app| {
+        settings_scenes::local_environment(app, true)
+    }),
     ("settings-threads", |app| {
         settings_scenes::page(app, false, Page::Threads)
     }),

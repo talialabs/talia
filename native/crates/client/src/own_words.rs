@@ -1,5 +1,5 @@
-//! The server and the agents' drivers call the running program "T3 Code", as upstream does: the
-//! unmodified web app gets the same words. This app is talia, and shows its name there.
+//! The server and the agents' drivers call the running program "T3 Code" or only "T3", as upstream
+//! does: the unmodified web app gets the same words. This app is talia, and shows its name there.
 //!
 //! Only whole sentences of the table (`own_words.txt`) are changed, and only where the server's
 //! own words come in: errors, notices, states. What a person or an agent wrote is never given to
@@ -15,8 +15,14 @@ use serde_json::Value;
 use crate::thread::agent::Record;
 use crate::wire::TurnItem;
 
-const THEIRS: &str = "T3 Code";
-const OURS: &str = "talia";
+/// Whether a text has the other name as a word, with "Code" or without.
+fn names_theirs(text: &str) -> bool {
+    text.match_indices("T3").any(|(at, name)| {
+        let (before, after) = (&text[..at], &text[at + name.len()..]);
+        !before.ends_with(char::is_alphanumeric)
+            && (after.starts_with(' ') || after.starts_with("'s"))
+    })
+}
 
 /// Each sentence as the words between its holes.
 static SENTENCES: LazyLock<Vec<Vec<&'static str>>> = LazyLock::new(|| lines().map(parts).collect());
@@ -73,7 +79,7 @@ fn holes<'a>(text: &'a str, parts: &[&str]) -> Option<Vec<&'a str>> {
     // What is open at an end could take a whole other sentence with it, which would then keep the
     // other name beside this one: better the whole text as it came.
     let open = |words: &str| !words.contains(char::is_alphanumeric);
-    let more = |hole: Option<&&str>| hole.is_some_and(|hole| hole.contains(THEIRS));
+    let more = |hole: Option<&&str>| hole.is_some_and(|hole| names_theirs(hole));
     let mixed = open(first) && more(holes.first()) || open(last) && more(holes.last());
     (!mixed).then_some(holes)
 }
@@ -90,23 +96,28 @@ fn ours(words: &str) -> String {
                 // A Mac lists the app there that started the server, and the words do not say which.
                 .replace("allow T3 Code under", ON_A_MAC)
                 .split(ON_A_MAC)
-                .map(|words| words.replace(THEIRS, OURS))
+                .map(|words| {
+                    words
+                        .replace("T3 Connect", "Talia Connect")
+                        .replace("T3 Code", "talia")
+                        .replace("T3 ", "talia ")
+                        .replace("T3's", "talia's")
+                        .replace("(~/.t3 by default)", "(~/.talia by default)")
+                        // talia's server does not read the variable.
+                        .replace("T3CODE_HOME (or --base-dir)", "--base-dir")
+                })
                 .collect::<Vec<_>>()
                 .join(ON_A_MAC)
-                .replace("T3 server", "talia server")
-                .replace("T3 home", "talia home")
-                // talia's server does not read the variable.
-                .replace("T3CODE_HOME (or --base-dir)", "--base-dir")
         })
         .collect();
     words.join(ON_GITHUB)
 }
 
 /// A text of the server as this app shows it: a sentence of the table names talia, anything else
-/// stays as it is, and so does what the server filled in.
+/// stays as it is, and so does what the server filled in, unless that is such a sentence too.
 #[must_use]
 pub fn said(text: &str) -> Cow<'_, str> {
-    if !text.contains(THEIRS) {
+    if !names_theirs(text) {
         return Cow::Borrowed(text);
     }
     let known = { SENTENCES.iter() }.find_map(|parts| Some((parts, holes(text, parts)?)));
@@ -117,7 +128,8 @@ pub fn said(text: &str) -> Cow<'_, str> {
     let mut holes = holes.into_iter();
     for words in parts {
         out.push_str(&ours(words));
-        out.push_str(holes.next().unwrap_or_default());
+        // One sentence can hold another as its reason, which is the server's too.
+        out.push_str(&said(holes.next().unwrap_or_default()));
     }
     Cow::Owned(out)
 }

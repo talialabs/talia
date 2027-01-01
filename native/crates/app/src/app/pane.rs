@@ -13,10 +13,26 @@ use std::cell::Cell;
 
 use talia_native_client::threads::visit::Visits;
 use talia_native_client::vcs::Changes;
+use talia_native_parts::searched::Search;
 
 use super::companions::Held;
 use super::right::Surface;
 use super::*;
+
+/// The pane with this id, on the screen that is shown or on one that was put aside.
+fn held_by<'a>(
+    screen: &'a mut Screen,
+    machines: &'a mut machines::State,
+    id: PaneId,
+) -> Option<&'a mut Pane> {
+    crate::pane_view::routed();
+    match screen {
+        Screen::Main(main) if main.has_pane(id) => main.pane_mut(id),
+        _ => { machines.every_parked() }
+            .filter(|main| !main.aside)
+            .find_map(|main| main.pane_mut(id)),
+    }
+}
 
 /// One pane of one server, for as long as it is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -282,14 +298,18 @@ impl App {
         id: PaneId,
         text: impl FnOnce(&mut Pane) -> Option<&mut TextEdit>,
     ) -> &mut TextEdit {
-        crate::pane_view::routed();
-        let pane = match &mut self.screen {
-            Screen::Main(main) if main.has_pane(id) => main.pane_mut(id),
-            _ => { self.machines.every_parked() }
-                .filter(|main| !main.aside)
-                .find_map(|main| main.pane_mut(id)),
-        };
+        let pane = held_by(&mut self.screen, &mut self.machines, id);
         pane.and_then(text).unwrap_or(&mut self.nowhere)
+    }
+
+    /// The same for what the search of a list in a pane writes.
+    pub(crate) fn search_in(
+        &mut self,
+        id: PaneId,
+        search: impl FnOnce(&mut Pane) -> &mut Search,
+    ) -> &mut Search {
+        let pane = held_by(&mut self.screen, &mut self.machines, id);
+        pane.map(search).unwrap_or(&mut self.no_list)
     }
 
     pub(crate) fn leave_pane(&mut self, entered: Entered) {

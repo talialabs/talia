@@ -2263,7 +2263,9 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search; the rows have no file icons.
+  web app's list to search (`parts::searched`), which floats by its button and
+  hangs on that of its own pane. Different: the keyboard goes back to the message
+  after a choice and after Escape.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
@@ -3418,10 +3420,6 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Four questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is removed, before
-a route is removed, before a machine is deregistered and before signing out of
-Talia Connect. The one about the local environment does not keep Tab yet.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -4757,6 +4755,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
   with more it wants a picture for each before it gives the first.
+- The system's decoder is loaded while the first part of the file is on its way (`gets_ready` in `rune-media-av`, by the file's
+  ending), on a thread of its own: the first time after a start that takes longer than to decode the picture. Not with the start, and
+  not for a thread without a video, as it takes about 35 MB. Not on a Mac, where the system decodes in a process of its own.
 - GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
   process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
   stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.
@@ -5349,8 +5350,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 
 ## Settings: local environment
 
-- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
-  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch at the
+  top of Environments, asked before it changes. The question goes when its page is left. Off is a mark on this device; the app then stops the
   server it started and starts none, also after a restart, and the pairing screen offers to turn it
   on. A server installed with `talia service` is not the app's and keeps running. Offered only where
   the app has a program of a server.
@@ -8011,18 +8012,18 @@ The folders offered are those of the shown machine; picking another machine drop
 
 ## The server's "T3 Code" is shown as talia
 
-On the wire the server's sentences say "T3 Code", for the unmodified web app. `client/src/own_words.txt`
+On the wire the server's sentences say "T3 Code", or only "T3", for the unmodified web app. `client/src/own_words.txt`
 lists each one that speaks of the running program, as it stands in the source, and `own_words.rs` changes
 a text only if the whole of it is one of them; what the server filled in stays. It is applied where the
 server's own words are read (items of a thread that the server words, refusals, the states of providers,
-limits, devices, trackers, sign-ins and workflows, a thread's last error), never to a message, a title or
+limits, devices, trackers, sign-ins and workflows, why there is no browser or a process was not signalled, a thread's last error), never to a message, a title or
 a tool's output. So copying, finding in the thread, reading aloud and notices have the words that are
 shown. `thread/limit.rs` compares an item's error with its session's and gets both as they came. The file of
 a thread that an agent reads has the wire's words.
 
 A text that holds more than one sentence is changed whole or not at all: longer forms stand first in the
-table, and what is open at an end of a sentence may not say "T3 Code". The Mac's "Files and Folders" lists the
+table, and what is open at an end of a sentence may not name it. The Mac's "Files and Folders" lists the
 app that started the server, which the words do not say, so that sentence names both.
 
-A new sentence with "T3 Code" in a crate fails the source rule `own_words` until it is in the table or
+A new sentence with "T3 Code" or "T3" in a crate fails the source rule `own_words` until it is in the table or
 among those that stay, with a reason.

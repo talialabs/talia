@@ -553,3 +553,16 @@ fn nothing_is_looked_at_before_the_menu_is_opened() {
     let scene = crate::scene("settings-browser");
     assert!(scene.state.browser_import.computer.is_none());
 }
+
+/// However many there are to choose from on each side.
+#[test]
+fn both_sides_of_the_import_begin_at_the_same_height() {
+    let runtime = crate::scene("browser-import");
+    let all = runtime.elements();
+    let [from, into] = ["From", "Into"].map(|words| {
+        let mut all = all.iter();
+        let found = all.find(|one| one.text.as_deref() == Some(words));
+        found.unwrap_or_else(|| panic!("no {words}")).rect
+    });
+    assert!((from[1] - into[1]).abs() < 0.5, "{from:?} and {into:?}");
+}

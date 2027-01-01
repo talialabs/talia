@@ -2,8 +2,9 @@
 //! one it started and starts none, until it is turned on again (`LocalEnvironmentSetting.tsx`).
 //! A server installed as a service is not the app's and keeps running.
 
-use super::App;
 use super::notices::Notice;
+use super::settings::Page;
+use super::{App, Main};
 
 #[derive(Default)]
 pub struct State {
@@ -31,6 +32,14 @@ impl App {
 
     pub fn ask_local_environment(&mut self, ask: bool) {
         self.local_env.asking = ask;
+    }
+
+    /// A question that was not answered on its page is not there to be answered later.
+    pub(super) fn follow_local_question(&mut self) -> bool {
+        let page = self.main().and_then(Main::settings_page);
+        self.local_env.asking
+            && page != Some(Page::Environments)
+            && std::mem::take(&mut self.local_env.asking)
     }
 
     /// Turns it on or off, and does so at once.

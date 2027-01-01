@@ -107,6 +107,12 @@ struct Answer {
     left: u64,
 }
 
+/// Of the file at this path, as `mp4`. Empty where its name has none.
+pub(super) fn ending(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    name.rsplit_once('.').map_or("", |(_, ending)| ending)
+}
+
 fn end((first, bytes): &Part) -> u64 {
     first + bytes.len() as u64
 }
@@ -151,11 +157,10 @@ impl Parts {
             });
             got.extend(both.into_iter().flatten());
         }
-        let name = from.path.rsplit('/').next().unwrap_or_default();
-        let ending = name.rsplit_once('.').map(|(_, ending)| ending.to_owned());
+        let ending = ending(&from.path).to_owned();
         Ok(Self {
             from,
-            ending: ending.unwrap_or_default(),
+            ending,
             told,
             stays: got.len(),
             read: AtomicU64::new(got.iter().map(|part| part.1.len() as u64).sum()),

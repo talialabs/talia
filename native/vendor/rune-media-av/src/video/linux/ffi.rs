@@ -12,7 +12,7 @@ mod element;
 pub(crate) use element::GstElementRef;
 
 use super::abi::{
-    GError, GST_MAP_READ, GST_MESSAGE_ASYNC_DONE, GST_MESSAGE_DURATION_CHANGED, GST_MESSAGE_EOS,
+    GError, GST_PAD_SINK, GST_RANK_MARGINAL, GST_VIDEO_DECODERS, GST_MAP_READ, GST_MESSAGE_ASYNC_DONE, GST_MESSAGE_DURATION_CHANGED, GST_MESSAGE_EOS,
     GST_MESSAGE_ERROR, GST_STREAM_TYPE_AUDIO, GstApi, GstBuffer, GstMapInfo, GstMessage,
     take_gerror,
 };
@@ -219,6 +219,34 @@ impl GstCapsRef {
             return Err(format!("invalid GStreamer caps: {}", caps.to_string_lossy()));
         }
         Ok(Self { api, ptr })
+    }
+
+    /// talia: loads the decoder that GStreamer takes for pictures of this kind, the first by rank.
+    pub(crate) fn load_decoder(&self) {
+        let api = self.api;
+        let (Some(all), Some(filter), Some(load), Some(free)) = (
+            api.gst_element_factory_list_get_elements,
+            api.gst_element_factory_list_filter,
+            api.gst_plugin_feature_load,
+            api.gst_plugin_feature_list_free,
+        ) else {
+            return;
+        };
+        // SAFETY: both lists are owned here and freed once (NULL is an empty one), `self.ptr` is a
+        // live `GstCaps*`. `load` borrows a factory of the list and returns a reference of its own,
+        // or NULL.
+        unsafe {
+            let decoders = all(GST_VIDEO_DECODERS, GST_RANK_MARGINAL);
+            let fitting = filter(decoders, self.ptr, GST_PAD_SINK, 0);
+            if let Some(first) = fitting.as_ref() {
+                let loaded = load(first.data);
+                if !loaded.is_null() {
+                    (api.gst_object_unref)(loaded);
+                }
+            }
+            free(fitting);
+            free(decoders);
+        }
     }
 }
 
