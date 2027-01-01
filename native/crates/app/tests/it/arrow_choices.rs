@@ -8,7 +8,9 @@ use talia_native::app::schedule_form::Field;
 use talia_native::app::workflows::Scope;
 use talia_native::{SIZE, scenes};
 use talia_native_client::Action;
+use talia_native_client::appearance::{self, Style};
 use talia_native_client::schedule_form::Mode;
+use talia_native_client::settings::Appearance;
 use talia_native_client::usage::SUMMARY;
 
 use crate::window::{actions, main_of};
@@ -384,4 +386,30 @@ fn how_far_a_pane_reaches_is_chosen_with_space() {
     assert_eq!(span(&runtime), [true, false]);
     space(&mut runtime);
     assert_eq!(span(&runtime), [false, true]);
+}
+
+#[test]
+fn a_style_and_the_appearance_wait_for_space() {
+    let mut runtime = scene("appearance");
+    let now = |runtime: &Runtime<App>| {
+        let style = appearance::style(main_of(runtime).device());
+        (style, runtime.state.appearance())
+    };
+    let before = now(&runtime);
+    assert_eq!(before.0, Style::Standard);
+    stand(&mut runtime, "style-gradient-rim");
+    let next = format!("style-{}", Style::ALL[1].value());
+    go(&mut runtime, Key::Right, &next);
+    assert_eq!(now(&runtime), before);
+    space(&mut runtime);
+    assert_eq!(now(&runtime), (Style::ALL[1], before.1));
+    // The app is drawn anew, and the keyboard is where it was.
+    assert_eq!(at(&runtime).as_deref(), Some(next.as_str()));
+
+    stand(&mut runtime, "theme-light");
+    // The button on the card is a stop of its own, not one of the choices.
+    go(&mut runtime, Key::Right, "theme-dark");
+    assert_eq!(now(&runtime).1, before.1);
+    space(&mut runtime);
+    assert_eq!(now(&runtime).1, Appearance::Dark);
 }

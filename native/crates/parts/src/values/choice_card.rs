@@ -30,3 +30,21 @@ pub const CHOICE_PAD_HIGH: f32 = 8.0;
 /// `apps/web/src/components/mcp/UseInAnotherAppDialog.tsx:534`
 pub const CHOICE_APART: f32 = 8.0;
 // e260c7ba7847
+
+/// Around what is in a card with a large picture.
+///
+/// `apps/web/src/components/settings/ThemeSettings.tsx:873`
+pub const CHOICE_PICTURE_PAD: f32 = 8.0;
+// 693d679d6ac7
+
+/// Between the picture and its name.
+///
+/// `apps/web/src/components/settings/ThemeSettings.tsx:873`
+pub const CHOICE_PICTURE_GAP: f32 = 7.0;
+// 61981e04ec95
+
+/// Between two cards with a large picture.
+///
+/// `apps/web/src/components/settings/ThemeSettings.tsx:860`
+pub const CHOICE_PICTURES_APART: f32 = 12.0;
+// 6e814462ad07

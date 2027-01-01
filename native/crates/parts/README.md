@@ -152,11 +152,18 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
 - `two_across` puts cards with short names two beside each other, each as wide as the others, `CHOICE_APART` apart
   as all of them are.
+- One that is chosen by its looks, as light or dark, has a large picture over its name: `above`, and the cards in
+  `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
+  picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
+  the arrows only go.
+- The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
+  is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
   a tick, and stands apart from the next one. A group *holds* settings that have nothing to do with each other:
   its one card is not pressed, a line is between its rows, and what is pressed stands in a row. One question with a
-  few answers that need a picture or a sentence takes choice cards, in a dialog mostly; several settings on a page
-  take a group, and a choice among them is a select or `Segmented` in its row.
+  few answers that need a picture or a sentence takes choice cards, in a dialog mostly, or on a page with a large
+  picture each; several settings on a page take a group, and a choice among them is a select or `Segmented` in its
+  row.
 - The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 

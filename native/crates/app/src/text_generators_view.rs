@@ -7,6 +7,7 @@ use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -298,34 +299,15 @@ fn services(look: &Look, wizard: &Wizard) -> El {
             let brand = rules::brand(one.kind, one.base_url);
             agent_sign::generator(look, brand, words, 20.0)
         };
-        let choice = el()
+        ChoiceCard::new(words, chosen)
+            .before(sign)
+            .unavailable(wizard.checking)
+            .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)))
+            .build(look.paint())
             .key(format!("generator-service-{}", one.id))
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .checked(chosen)
-            .grow(1.0)
-            .h(56.0)
-            .radius(8.0)
-            .center()
-            .border(1.0, if chosen { look.text } else { look.line })
-            .hover_fill(look.hover)
-            .child(
-                col().gap(4.0).items_center().child(sign).child(
-                    text(words)
-                        .font(SMALL)
-                        .color(if chosen { look.text } else { look.muted })
-                        .a11y_hidden(),
-                ),
-            )
-            .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)));
-        if wizard.checking {
-            choice.aria_disabled(true)
-        } else {
-            choice
-        }
     });
-    row().key("generator-services").gap(8.0).children(choices)
+    // An arrow only goes: a choice writes the address anew.
+    one_of("Service", two_across(choices).key("generator-services")).no_focus_follows()
 }
 
 fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) -> Vec<El> {

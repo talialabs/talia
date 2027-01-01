@@ -412,6 +412,13 @@ fn a_server_that_could_not_check_the_hosts_is_asked_again_by_a_press() {
         let name = format!("{host}, Could not check. Try again");
         assert!(says(&runtime, &name), "{name}");
     }
+    // It is to be pressed, and looks like it.
+    let dimmed = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let card = all.find(|one| one.key.as_deref() == Some(key));
+        card.unwrap_or_else(|| panic!("no {key}")).opacity < 1.0
+    };
+    assert!(!dimmed(&runtime, "publish-host:gitlab"));
     let before = discoveries(&runtime).len();
     press(&mut runtime, "publish-host:gitlab");
     assert!(runtime.find("publish-dialog").is_some());
