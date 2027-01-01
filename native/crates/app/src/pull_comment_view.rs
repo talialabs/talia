@@ -449,7 +449,8 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             text(place.clone())
                 .font(TINY.mono())
                 .color(look.muted)
-                .truncate()
+                // The name of the file and the line stand at its end.
+                .truncate_head()
                 .min_w(0.0),
         )
         .children((!marks.is_empty()).then(|| text(marks.join(" · ")).font(TINY).color(look.faint)))

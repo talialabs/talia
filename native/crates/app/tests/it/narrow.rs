@@ -1,9 +1,9 @@
 //! Three threads side by side in a small window: nothing at a field or on a card is drawn over
 //! something else or outside what holds it.
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
-use talia_native::{host_with, scenes};
+use talia_native::{host_with, pull_review_scenes, scenes};
 use talia_native_client::Store;
 use talia_native_client::browser_settings::profiles;
 use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
@@ -1145,6 +1145,37 @@ fn the_device_toolbar_ends_in_a_narrow_panel() {
     }
 }
 
+/// The fields of a narrow device toolbar hold the sizes of large screens.
+#[test]
+fn four_digits_are_read_in_a_narrow_device_toolbar() {
+    for size in [(900.0, 860.0), SMALLEST, LARGE_TEXT] {
+        let mut runtime = sized("browser-devices", size);
+        for (key, digits) in [("browser-width", "2560"), ("browser-height", "3840")] {
+            runtime.click(key);
+            runtime.key(KeyEvent {
+                key: Key::Text("a".to_owned()),
+                mods: Mods {
+                    cmd: true,
+                    ..Mods::default()
+                },
+            });
+            // Without Return, which would send the size and close the fields.
+            crate::enter_text(&mut runtime, digits);
+            let inside = format!("/{key}");
+            let all = runtime.elements();
+            let field = { all.iter() }.find(|one| {
+                let held = one.path.contains(&inside);
+                held && one.text.as_deref() == Some(digits) && one.text_size.is_some()
+            });
+            let field = field.expect("what was typed");
+            let wide = field.text_size.map_or(0.0, |[wide, _]| wide);
+            let [left, _, right, _] = field.inset;
+            let room = field.rect[2] - left - right;
+            assert!(wide > 20.0 && wide <= room, "{size:?}: {wide} in {room}");
+        }
+    }
+}
+
 /// The path of a review thread has the width of the card, and the button goes under it.
 #[test]
 fn the_path_of_a_review_thread_is_read_with_the_largest_text() {
@@ -1154,6 +1185,13 @@ fn the_path_of_a_review_thread_is_read_with_the_largest_text() {
         let path = { all.iter() }.find(|one| one.text.as_deref() == Some("src/lamp.rs:18"));
         let path = path.expect("where the thread is");
         assert!(!path.text_cut, "{size:?}: {:?}", path.rect);
+        // A longer one is cut, and has the whole line for what is left: the picture shows its end.
+        let runtime = sized("pull-talk-path", size);
+        let all = runtime.elements();
+        let long = format!("{}:18", pull_review_scenes::LONG_PATH);
+        let path = { all.iter() }.find(|one| one.text.as_deref() == Some(long.as_str()));
+        let path = path.expect("where the thread is");
+        assert!(path.text_cut && path.rect[2] > 200.0, "{:?}", path.rect);
     }
 }
 

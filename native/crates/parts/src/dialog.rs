@@ -279,7 +279,9 @@ impl Card {
             .on_press(self.crossed.take().unwrap_or_else(|| self.close.clone()))
             .press_on_return();
         Some(if first {
-            cross.focusable(true).autofocus()
+            // A hint shows at once at what the keyboard is on. Here nobody went to it, so the dialog
+            // would open with "Close" over it. Its name stays for a screen reader.
+            cross.help("").focusable(true).autofocus()
         } else {
             cross
         })

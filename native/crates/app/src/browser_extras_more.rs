@@ -257,7 +257,7 @@ fn side(look: &Look, main: &Main, width: bool, tab: &str, off: bool) -> El {
     let tab = tab.to_owned();
     TextInput::new(edit)
         .label(label)
-        .width(Some(if little { 46.0 } else { 58.0 }))
+        .width(Some(if little { 50.0 } else { 58.0 }))
         .height(26.0)
         .text_style(SMALL)
         .invalid(!valid)

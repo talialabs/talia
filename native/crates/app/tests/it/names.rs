@@ -61,7 +61,8 @@ fn typed_into(role: Role) -> bool {
 /// Signs that say nothing to the pointer, by how their key begins, each with why.
 const SILENT: &[(&str, &str)] = &[];
 
-/// Whether it is a button of a sign alone that says nothing to the pointer resting on it.
+/// Whether it is a button of a sign alone that says nothing to the pointer resting on it. A sign
+/// inside something that has a hint itself is not seen: that hint is shown there.
 fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
     let [_, _, width, height] = element.rect;
     let button = matches!(element.role, "button" | "link");
@@ -76,10 +77,14 @@ fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
         { inner.strip_prefix(outer) }.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
     let says = |words: &Option<String>| words.as_deref().is_some_and(|one| !one.trim().is_empty());
-    !all.iter().any(|one| {
-        holds(&element.path, &one.path) && (says(&one.text) || says(&one.help))
-            || says(&one.help) && holds(&one.path, &element.path)
-    })
+    // The cross that the keyboard begins at has no hint, which would pop up as the dialog opens.
+    let begins = element.accessible_name.as_deref() == Some("Close") && { all.iter() }
+        .any(|one| dialog(one) && holds(&one.path, &element.path));
+    !begins
+        && !all.iter().any(|one| {
+            holds(&element.path, &one.path) && (says(&one.text) || says(&one.help))
+                || says(&one.help) && holds(&one.path, &element.path)
+        })
 }
 
 #[test]
@@ -110,6 +115,10 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             if element.role == "textbox" {
                 continue;
             }
+            // Before what follows: a sign without the keyboard inside a named row is pressed, too.
+            if silent(element, &elements) {
+                found(&mut faults, "says nothing to the pointer", name, element);
+            }
             // A backdrop is hidden from readers (a press outside closes; Escape does the same),
             // and what is drawn inside a named control is a part of it.
             let backdrop = element
@@ -122,9 +131,6 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             });
             if !element.focusable && (backdrop || part) {
                 continue;
-            }
-            if silent(element, &elements) {
-                found(&mut faults, "says nothing to the pointer", name, element);
             }
             let control = CONTROLS.contains(&element.role);
             if (element.focusable || control || dialog(element)) && !named(element) {
