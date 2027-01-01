@@ -136,7 +136,8 @@ impl App {
         if waits || many.rows.iter().any(|row| row.how == How::Connecting) {
             return;
         }
-        // Only one can be held that is not saved, and the next might not be saved either.
+        // What kept one from being saved would most likely keep the next, and each that is paired then
+        // uses up its code.
         if unsaved {
             for row in many.rows.iter_mut().filter(|row| row.how == How::Waits) {
                 row.how = How::Failed(NOT_SAVED.to_owned());

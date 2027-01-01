@@ -10,6 +10,7 @@ use talia_native_client::machines_map::{Focus, node_id};
 
 use super::machines::Goes;
 use super::settings::Page;
+use super::unwritten::Change;
 use super::{App, Main, Phase, Screen, Server};
 
 /// The answer of [`App::connected`] for one that is off.
@@ -180,7 +181,8 @@ impl App {
     /// last: when it is on again, that is still the one that is shown now.
     pub(super) fn remember_shown(&mut self) {
         if let Some(shown) = self.machines.current.clone() {
-            self.keep(
+            self.keep_change(
+                Change::Choose(shown.clone()),
                 None,
                 move |store| store.choose(&shown),
                 |app, _, _| app.read_machines(),

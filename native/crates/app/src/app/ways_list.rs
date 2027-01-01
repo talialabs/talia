@@ -14,6 +14,7 @@ use talia_native_client::{Action, Machine};
 
 use super::notices::Notice;
 use super::server_ways::Unused;
+use super::unwritten::Change;
 use super::{App, machines};
 
 /// What is done with the ways, by the environment id of their server.
@@ -232,7 +233,12 @@ impl App {
         }
         let (id, way) = (environment_id.to_owned(), saved.to_owned());
         let (of, at) = (id.clone(), way.clone());
-        self.keep(
+        let change = Change::RemoveWay {
+            environment_id: of.clone(),
+            origin: at.clone(),
+        };
+        self.keep_change(
+            change,
             Some(tx),
             move |store| store.remove_way(&of, &at),
             move |app, removed, _| {

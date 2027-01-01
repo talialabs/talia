@@ -27,7 +27,6 @@ use talia_native_client::{Pairing as Code, Session};
 
 use super::last_work::LastWork;
 use super::notices::Notice;
-use super::server_ways::gives_way;
 use super::ssh_many::{How, Many};
 use super::{App, Pairing, Phase, Screen};
 
@@ -926,14 +925,6 @@ impl App {
         self.connect_now(environment_id);
     }
 
-    /// As [`gives_way`], for one that the pairing screen has added.
-    fn gives_way(&self, session: &Session) -> Option<String> {
-        match &self.screen {
-            Screen::Pairing(pairing) => gives_way(&self.store, &self.machines, pairing, session),
-            Screen::Main(_) => self.saved_elsewhere(session),
-        }
-    }
-
     /// Notes how an added machine is reached, and leads its door there. False when that could not be
     /// written, which is said.
     fn ssh_keeps(&mut self, id: &str, target: Target, up: Up) -> bool {
@@ -1280,7 +1271,7 @@ impl App {
                         (Purpose::Add, Some(session)) if attempt.left => {
                             self.ssh_added_aside(attempt.target, *up, session, attempt.number);
                         }
-                        (Purpose::Add, Some(session)) => match self.gives_way(&session) {
+                        (Purpose::Add, Some(session)) => match self.gives_way_asked(&session) {
                             // As with a pasted link: it gets no saved server's place unasked.
                             Some(was) => {
                                 let id = session.environment_id.clone();
