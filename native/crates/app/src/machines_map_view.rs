@@ -2147,7 +2147,7 @@ fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
             .size(Size::Micro)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
             .key(format!("map-link-forget:{}", edge.id))

@@ -366,7 +366,8 @@ fn press(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
     Button::new(label)
         .variant(Variant::Default)
         .size(Size::Xs)
-        .disabled(sending || list.left == 0)
+        .disabled(list.left == 0)
+        .busy(sending)
         .build(look.paint())
         // A double press on "Look at it" of the report below closes this text and brings the
         // button of that one to where the pointer is. Its second press sends nothing.

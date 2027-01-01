@@ -8,6 +8,7 @@ use crate::changes;
 use crate::shell::ThreadRow;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
 use crate::time::Millis;
+use crate::turns::compact;
 use crate::work;
 
 /// A step is named in place of "Working" once it has gone on for this long: one that is over at once
@@ -55,6 +56,21 @@ pub struct Changed {
 pub fn running(thread: &ThreadView) -> Option<&RunTimes> {
     let mut runs = thread.runs.iter().rev();
     runs.find(|run| run.status == RunStatus::Running)
+}
+
+/// Whether the turn that runs now was asked for to compact the context, and nothing else
+/// (`promoteSkipsCompaction`).
+#[must_use]
+pub fn compacts(thread: &ThreadView) -> bool {
+    let Some(run) = running(thread) else {
+        return false;
+    };
+    let mut items = thread.items.iter();
+    items.any(|item| {
+        item.run.as_deref() == Some(run.id.as_str())
+            && matches!(&item.kind, Kind::User { text, attachments, .. }
+                if compact::is_command(text, !attachments.is_empty()))
+    })
 }
 
 /// Whether the conversation has a turn that the list has not heard of: the two are two streams, and

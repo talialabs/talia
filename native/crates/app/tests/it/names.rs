@@ -7,7 +7,7 @@ use rune::a11y::Role;
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::scenes;
-use talia_native_parts::menu;
+use talia_native_parts::{menu, searched};
 
 use crate::{scene, settle, still};
 
@@ -108,6 +108,9 @@ fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
         })
 }
 
+/// What only hands the keyboard on: to a row, or past the end of a list.
+const HAND_ON: [&str; 3] = [menu::UP, menu::DOWN, searched::AFTER_ALL];
+
 #[test]
 fn every_control_and_dialog_of_every_scene_has_a_name() {
     let mut faults = BTreeMap::new();
@@ -123,9 +126,8 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             if element.exiting || element.inert {
                 continue;
             }
-            // These only hand the keyboard on to a row. They need no name, as no reader meets them.
-            let hands_on =
-                { element.key.as_deref() }.filter(|key| [menu::UP, menu::DOWN].contains(key));
+            // These only hand the keyboard on. They need no name, as no reader meets them.
+            let hands_on = { element.key.as_deref() }.filter(|key| HAND_ON.contains(key));
             if let Some(key) = hands_on {
                 if met.contains(key) {
                     found(&mut faults, "met by a reader", name, element);

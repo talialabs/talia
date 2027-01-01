@@ -101,6 +101,17 @@ pub fn branch(app: &mut App) {
     }
 }
 
+/// Two of its files open, compared with a branch whose name is longer than the head has room for.
+pub fn long_base(app: &mut App) {
+    let mut listed = listed();
+    listed["sources"][0]["baseRef"] = json!("feature/fog-signal-by-day-and-lamp-by-night");
+    let Some(main) = app.main_mut() else { return };
+    main.open_surface(Surface::Diff);
+    answer(main, "review.getDiffPreview", listed);
+    open(main, "README.md", README);
+    open(main, "src/signal.rs", PATCH);
+}
+
 /// A branch with two test files among its files, which are hidden.
 pub fn tests_hidden(app: &mut App) {
     let file = |path: &str| {
@@ -413,6 +424,11 @@ pub fn tree(app: &mut App) {
 
 /// Answers both requests of the list of bases: the local branches and the remote ones.
 pub fn answer_refs(main: &mut Main) {
+    answer_refs_with(main, &[]);
+}
+
+/// The same, with more branches here.
+fn answer_refs_with(main: &mut Main, more: &[&str]) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -429,7 +445,9 @@ pub fn answer_refs(main: &mut Main) {
             json!([{"name": "origin/main", "remoteName": "origin"},
                    {"name": "origin/tide-tables", "remoteName": "origin"}])
         } else {
-            json!([{"name": "main"}, {"name": "fog-signal"}])
+            let here = ["main", "fog-signal"];
+            let names = here.iter().chain(more);
+            names.map(|name| json!({"name": name})).collect()
         };
         main.heard(Event::Answered {
             number,
@@ -444,5 +462,26 @@ pub fn base(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.open_diff_menu(Menu::Base);
         answer_refs(main);
+    }
+}
+
+/// The same list with more branches than it shows at once, one of them with a long name.
+pub fn many_bases(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Base);
+        answer_refs_with(
+            main,
+            &[
+                "feature/the-lamp-turns-at-night-and-the-fog-signal-sounds-by-day",
+                "harbour-lights",
+                "keeper-log",
+                "lens-cleaning",
+                "oil-store",
+                "radio-beacon",
+                "storm-shutters",
+                "tower-stairs",
+            ],
+        );
     }
 }

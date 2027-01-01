@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rune::{El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
@@ -20,9 +20,8 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_base;
 use crate::diff_comments;
-use crate::diff_stat::grouped;
+use crate::diff_stat::{self, grouped};
 use crate::diff_tree;
-use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -30,8 +29,24 @@ use crate::opened::menu_opened;
 use crate::pane_view;
 
 const ROW: f32 = 32.0;
-/// Narrower than this the header of two pickers has no counts and no layout switch (`@max-[30rem]`).
-const CRAMPED: f32 = 480.0;
+/// The header: what is beside its ends, between its two halves and between two names, and between
+/// two buttons; and how wide a button is.
+const SIDE: f32 = 12.0;
+const APART: f32 = 8.0;
+const CLOSE: f32 = 4.0;
+const BUTTON: f32 = 28.0;
+/// The two signs of "Diff layout" in their track.
+const LAYOUT: f32 = 70.0;
+/// What a button with a name has beside the name: its edges, and the arrow with its gap.
+const NAMED: f32 = 34.0;
+/// So much of every name is seen before a button has room: "vs origin/main" and a little more.
+const READS: f32 = 104.0;
+/// The least of a name that gives way, with its button; and of the base, where nothing else is left.
+const LEAST: f32 = 56.0;
+const LEAST_BASE: f32 = 36.0;
+
+/// How much of changes that others will take the place of is covered with their ground.
+const COVERED: f32 = 0.5;
 
 /// The lists over the tab, of which one is open, and the most one takes of the window.
 const LIST: &str = "diff-menu";
@@ -40,6 +55,7 @@ const HIGH: f32 = 360.0;
 const SCOPE: &str = "diff-scope";
 const REPOSITORY: &str = "diff-repository";
 const SECTION: &str = "diff-section";
+const OPTIONS: &str = "diff-options";
 
 /// The diff of a thread that a pane shows.
 fn state<'a>(app: &'a App, pane: PaneId, thread: &str) -> &'a DiffState {
@@ -58,6 +74,13 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .min_h(0.0)
         .child(header(app.look(dark), main, wide))
         .child(content(app, main, dark, wide))
+}
+
+/// The most the words of the scope take.
+const SCOPE_WORDS: f32 = 220.0;
+
+fn base_words(base: &str) -> String {
+    format!("vs {base}")
 }
 
 fn scope_words(main: &Main, turns: &[Turn]) -> String {
@@ -99,23 +122,31 @@ fn switch(look: &Look, key: &'static str, label: &str, which: &'static Icon, on:
         .checked(on)
 }
 
+/// The two views of "Diff layout": key, name, sign, and whether it is the split one.
+const LAYOUTS: [(&str, &str, &Icon, bool); 2] = [
+    ("diff-stacked", "Stacked diff view", &icons::ROWS, false),
+    (
+        "diff-side-by-side",
+        "Split diff view",
+        &icons::COLUMNS,
+        true,
+    ),
+];
+
+fn set_split(main: &mut Main, to: bool) {
+    if main.changes.split != to {
+        main.toggle_split();
+    }
+}
+
 /// "Diff layout": the two views side by side, as one switch.
 fn layout(look: &Look, split: bool) -> El {
-    let views = [
-        ("diff-stacked", "Stacked diff view", &icons::ROWS, false),
-        (
-            "diff-side-by-side",
-            "Split diff view",
-            &icons::COLUMNS,
-            true,
-        ),
-    ];
     Segmented::new("diff-layout", "Diff layout")
-        .choices(views.map(|(key, words, sign, to)| {
+        .choices(LAYOUTS.map(|(key, words, sign, to)| {
             let one = Choice::new(key, words, split == to).sign(sign);
             one.on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut().filter(|main| main.changes.split != to) {
-                    main.toggle_split();
+                if let Some(main) = app.main_mut() {
+                    set_split(main, to);
                 }
             })
         }))
@@ -124,55 +155,180 @@ fn layout(look: &Look, split: bool) -> El {
 
 /// The lines all the files gained and lost.
 fn counts(look: &Look, added: u64, removed: u64) -> El {
-    let count = |words: String, ink| {
-        text(words)
-            .font(TINY)
-            .color(ink)
-            .font_features([(*b"tnum", 1)])
-    };
-    row()
+    diff_stat::lines(look, added, removed)
         .key("diff-counts")
-        .gap(4.0)
-        .mr(4.0)
-        .label(format!("{added} additions, {removed} deletions"))
-        .child(count(format!("+{}", grouped(added)), look.added))
-        .child(count(format!("-{}", grouped(removed)), look.removed))
+        .mr(CLOSE)
+}
+
+/// What gives way in the header so that its names can be read, the first of these first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Room {
+    /// There is room for everything.
+    All,
+    /// The lines gained and lost are left out.
+    Uncounted,
+    /// The switches and "Diff layout" are in one menu.
+    Folded,
+    /// "Refresh diff" and "Collapse all files" are in it too.
+    Bare,
+}
+
+impl Room {
+    fn has_menu(self) -> bool {
+        matches!(self, Self::Folded | Self::Bare)
+    }
+}
+
+/// How the room of the header is given out.
+struct Head {
+    room: Room,
+    /// The least the button of the scope keeps, and that of the base.
+    scope: f32,
+    base: f32,
+}
+
+fn wide_of(words: &str, font: rune::tok::TextStyle) -> f32 {
+    rune::text::measure(words, &[], font, None).0.ceil()
+}
+
+fn counted(main: &Main) -> (u64, u64) {
+    let files = main.diff_files();
+    files.iter().fold((0, 0), |(added, removed), file| {
+        (added + file.entry.additions, removed + file.entry.deletions)
+    })
+}
+
+/// What fits in the header of a pane `wide` points across. The web app hides the counts and the
+/// layout only under 30rem and only beside two pickers; its base is cut to an arrow long before.
+fn head(main: &Main, wide: f32) -> Head {
+    let room = wide - 2.0 * SIDE - APART;
+    let files = !main.diff_files().is_empty();
+    let row_of = |buttons: u8| f32::from(buttons) * (BUTTON + CLOSE);
+    // "Refresh diff", and of files that all of them fold and their tree.
+    let stays = row_of(u8::from(main.can_refresh_diff()) + if files { 2 } else { 0 });
+    let folded = stays + row_of(1) - CLOSE;
+    let bare = row_of(1 + u8::from(files)) - CLOSE;
+    let switches = 2 + u8::from(main.diff_tests() > 0);
+    let uncounted = stays + row_of(switches) + LAYOUT;
+    let counts = if files {
+        let (added, removed) = counted(main);
+        let words =
+            diff_stat::signed(grouped(added), grouped(removed)).map(|words| wide_of(&words, TINY));
+        words[0] + words[1] + 3.0 * CLOSE
+    } else {
+        0.0
+    };
+
+    let scope = wide_of(&scope_words(main, &main.diff_turns()), SMALL_MEDIUM).min(SCOPE_WORDS);
+    let base = main.diff_base().map(|base| {
+        let words = wide_of(&base_words(base), SMALL);
+        words.min(READS) + NAMED
+    });
+    // What stands between the scope and the base: as it is read, and at the least.
+    let (mut read, mut least) = (0.0, 0.0);
+    for (_, words, _) in crumb_words(main) {
+        read += APART + wide_of(&words, SMALL).min(READS) + NAMED;
+        least += APART + LEAST;
+    }
+    if let Some(sha) = main.diff_commit() {
+        // The hash does not give way: its words, and the arrow where it leads to the forge.
+        let hash = wide_of(commits::short(sha), TINY.mono()) + 19.0;
+        read += APART + hash;
+        least += APART + hash;
+    }
+    let names = scope.min(READS) + NAMED + read + base.map_or(0.0, |base| APART + base);
+    let for_tools = room - names;
+    let (shown, tools) = if for_tools >= uncounted + counts {
+        (Room::All, uncounted + counts)
+    } else if for_tools >= uncounted {
+        (Room::Uncounted, uncounted)
+    } else if for_tools >= folded {
+        (Room::Folded, folded)
+    } else {
+        (Room::Bare, bare)
+    };
+
+    // The base keeps what is read of it as long as the others have their least.
+    let left = room - tools - least;
+    let base = base.map(|base| base.min((left - LEAST - APART).max(LEAST_BASE)));
+    let taken = base.map_or(0.0, |base| APART + base);
+    // Beside a commit or a repository the words of the scope give way too, as in the web app.
+    let gives = main.diff_commit().is_some() || !main.diff_sections().is_empty();
+    let scope = if gives {
+        LEAST
+    } else {
+        (scope + NAMED).min((left - taken).max(LEAST))
+    };
+    Head {
+        room: shown,
+        scope,
+        base: base.unwrap_or(LEAST_BASE),
+    }
+}
+
+/// What a press does to all the files at once.
+fn all_files(main: &Main) -> (&'static str, &'static Icon) {
+    if main.diff_files().iter().any(|file| file.open) {
+        ("Collapse all files", &icons::CHEVRONS_IN)
+    } else {
+        ("Expand all files", &icons::CHEVRONS_OUT)
+    }
 }
 
 /// What can be done with the diff, at the right of the header (`DiffPanel.tsx`).
-fn tools(look: &Look, main: &Main, wide: f32) -> Vec<El> {
+fn tools(look: &Look, main: &Main, room: Room) -> Vec<El> {
     let state = &main.changes;
-    let press = |button: El, act: fn(&mut Main)| {
-        button.on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                act(main);
-            }
-        })
-    };
     let files = main.diff_files();
     let mut tools = Vec::new();
-    if wide >= CRAMPED && !files.is_empty() {
-        let (added, removed) = files.iter().fold((0, 0), |(added, removed), file| {
-            (added + file.entry.additions, removed + file.entry.deletions)
-        });
+    if room == Room::All && !files.is_empty() {
+        let (added, removed) = counted(main);
         tools.push(counts(look, added, removed));
     }
-    if main.can_refresh_diff() {
+    if room != Room::Bare && main.can_refresh_diff() {
         let refresh = sign(look, "diff-refresh", "Refresh diff", &icons::SYNC);
         tools.push(press(refresh, Main::refresh_diff));
     }
-    if !files.is_empty() {
-        let (words, which) = if files.iter().any(|file| file.open) {
-            ("Collapse all files", &icons::CHEVRONS_IN)
-        } else {
-            ("Expand all files", &icons::CHEVRONS_OUT)
-        };
+    if room != Room::Bare && !files.is_empty() {
+        let (words, which) = all_files(main);
         let all = sign(look, "diff-all", words, which);
         tools.push(press(all, Main::toggle_all_files));
     }
-    if wide >= CRAMPED {
-        tools.push(layout(look, state.split));
+    if room.has_menu() {
+        tools.push(options_button(look, main));
+    } else {
+        tools.extend(switches(look, main));
     }
+    if !files.is_empty() {
+        let words = if state.tree {
+            "Hide file tree"
+        } else {
+            "Show file tree"
+        };
+        let tree = switch(
+            look,
+            "diff-tree-toggle",
+            words,
+            &icons::FOLDER_TREE,
+            state.tree,
+        );
+        tools.push(press(tree, |main| main.changes.tree = !main.changes.tree));
+    }
+    tools
+}
+
+/// A press on a button of the header.
+fn press(button: El, act: fn(&mut Main)) -> El {
+    button.on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            act(main);
+        }
+    })
+}
+
+/// How the lines are shown, each with a button of its own.
+fn switches(look: &Look, main: &Main) -> Vec<El> {
+    let state = &main.changes;
+    let mut tools = vec![layout(look, state.split)];
     let wraps = !state.unwrapped;
     let words = if wraps {
         "Disable line wrapping"
@@ -206,25 +362,92 @@ fn tools(look: &Look, main: &Main, wide: f32) -> Vec<El> {
         );
         tools.push(press(button.help(words), Main::toggle_hide_tests));
     }
-    if !files.is_empty() {
-        let words = if state.tree {
-            "Hide file tree"
-        } else {
-            "Show file tree"
-        };
-        let tree = switch(
-            look,
-            "diff-tree-toggle",
-            words,
-            &icons::FOLDER_TREE,
-            state.tree,
-        );
-        tools.push(press(tree, |main| main.changes.tree = !main.changes.tree));
-    }
     tools
 }
 
+/// The same in one menu, where the header has no room for them.
+fn options_button(look: &Look, main: &Main) -> El {
+    let open = main.diff().menu == Some(Menu::Options);
+    let button = IconButton::new(&icons::SLIDERS, "Diff options")
+        .icon_size(14.0)
+        .help("Diff options")
+        .on(open)
+        .build(look.paint())
+        .key(OPTIONS)
+        .opens_menu(
+            open,
+            LIST,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.open_diff_menu(Menu::Options);
+                }
+            },
+            |app| {
+                if let Some(main) = app.main_mut() {
+                    main.diff_mut().menu = None;
+                }
+            },
+        );
+    pane_view::opens(main, OPTIONS, button)
+}
+
+/// The rows of that menu, as in the web app's code of a pull request (`PullRequestCodeTab.tsx`).
+/// Each has the key of the button it stands for.
+fn options(look: &Look, main: &Main, room: Room) -> Vec<El> {
+    let state = &main.changes;
+    let line = |key: &str, row: Row, act: fn(&mut Main)| {
+        choice(key.to_owned(), row, look, OPTIONS, move |main| {
+            main.diff_mut().menu = None;
+            act(main);
+        })
+    };
+    let mut rows = Vec::new();
+    if room == Room::Bare {
+        if main.can_refresh_diff() {
+            let row = Row::new("Refresh diff").icon(&icons::SYNC);
+            rows.push(line("diff-refresh", row, Main::refresh_diff));
+        }
+        if !main.diff_files().is_empty() {
+            let (words, which) = all_files(main);
+            let row = Row::new(words).icon(which);
+            rows.push(line("diff-all", row, Main::toggle_all_files));
+        }
+        if !rows.is_empty() {
+            rows.push(menu::separator(look.paint()).key("diff-files-rule"));
+        }
+    }
+    rows.extend([
+        line(
+            "diff-wrap",
+            Row::check("Wrap lines", !state.unwrapped),
+            Main::toggle_wrap,
+        ),
+        line(
+            "diff-spaces",
+            Row::check("Hide whitespace changes", !state.spaces),
+            Main::toggle_spaces,
+        ),
+    ]);
+    let tests = main.diff_tests();
+    if tests > 0 {
+        let words = format!("Hide test files ({tests})");
+        let row = Row::check(words, main.hides_test_files());
+        rows.push(line("diff-hide-tests", row, Main::toggle_hide_tests));
+    }
+    rows.push(menu::separator(look.paint()).key("diff-layout-rule"));
+    rows.extend(LAYOUTS.map(|(key, words, sign, to)| {
+        // Their signs in the bar, so that their words stand under those of the rows above.
+        let row = Row::choice(words, state.split == to).icon(sign).ticked();
+        choice(key.to_owned(), row, look, OPTIONS, move |main| {
+            main.diff_mut().menu = None;
+            set_split(main, to);
+        })
+    }));
+    rows
+}
+
 fn header(look: &Look, main: &Main, wide: f32) -> El {
+    let head = head(main, wide);
     let words = scope_words(main, &main.diff_turns());
     let scope = row()
         .key(SCOPE)
@@ -257,25 +480,23 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
         .items_center()
         .hover_fill(look.hover)
         .min_w(0.0)
+        .shrink()
         .child(
             text(words)
                 .font(SMALL_MEDIUM)
                 .color(look.text)
                 .truncate()
-                .max_w(220.0)
+                .max_w(SCOPE_WORDS)
                 .min_w(0.0)
                 .shrink(),
         )
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-    // Beside a commit or a repository the words of the scope give way too, as in the web app.
-    let gives = main.diff_commit().is_some() || !main.diff_sections().is_empty();
-    let scope = if gives { scope.shrink() } else { scope };
     let base = main.diff_base().map(|base| {
         row()
-            .key("diff-base")
-            // As in the web app, so that a digit pressed here answers no question.
-            .role("combobox")
+            .key(diff_base::BUTTON)
             .focusable(true)
+            .press_on_return()
+            .on_key_preview(diff_base::opens)
             .label(format!("Change comparison target. Currently {base}"))
             .expanded(main.diff().menu == Some(Menu::Base))
             .h(28.0)
@@ -286,16 +507,16 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(|app: &mut App, tx: &mut Tx| {
+            .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.diff_mut().by_keys = tx.by_keys();
                     main.open_diff_menu(Menu::Base);
-                    // The press has left the focus on the button.
-                    pane_view::focus(main, tx, "base-search");
                 }
             })
+            // As in the web app, so that a digit pressed here answers no question. After the press:
+            // what takes one is a button by itself.
+            .role("combobox")
             .child(
-                text(format!("vs {base}"))
+                text(base_words(base))
                     .font(SMALL)
                     .color(look.muted)
                     .truncate()
@@ -312,33 +533,25 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
         .min_w(0.0)
         .shrink()
         .clip_x()
-        .gap(8.0)
+        .gap(APART)
         .items_center()
-        .child(if gives {
-            scope.min_w(56.0).shrink()
-        } else {
-            scope
-        })
+        .child(scope.min_w(head.scope).shrink())
         .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| shown_commit(look, main, sha)))
-        .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()));
-    // Two pickers, or a commit's hash that is pressed, leave less room for the rest.
-    let picks = main.diff_commit().is_some()
-        || main.diff_base().is_some()
-        || !main.diff_sections().is_empty();
+        .children(base.map(|base| at(main, diff_base::BUTTON, base).min_w(head.base).shrink()));
     row()
         .h(40.0)
-        .px(12.0)
-        .gap(8.0)
+        .px(SIDE)
+        .gap(APART)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(said)
         .child(
             row()
                 .key("diff-tools")
-                .gap(4.0)
+                .gap(CLOSE)
                 .items_center()
-                .children(tools(look, main, if picks { wide } else { f32::MAX })),
+                .children(tools(look, main, head.room)),
         )
 }
 
@@ -421,19 +634,26 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
                     .shrink(),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-        at(main, key, button).min_w(56.0).shrink()
+        at(main, key, button).min_w(LEAST).shrink()
     };
+    let all = crumb_words(main).into_iter();
+    all.map(|(key, words, menu)| crumb(key, words, menu))
+        .collect()
+}
+
+/// The names of those, each with its button and its list.
+fn crumb_words(main: &Main) -> Vec<(&'static str, String, Menu)> {
     let mut crumbs = Vec::new();
     let git = !matches!(main.diff_scope(), Scope::Turn(_) | Scope::Call);
     if git && !main.diff_repositories().is_empty() {
         let words = main.diff_repository().map(|one| one.name);
         let words = words.unwrap_or_else(|| main.diff_folder_name());
-        crumbs.push(crumb(REPOSITORY, words, Menu::Repository));
+        crumbs.push((REPOSITORY, words, Menu::Repository));
     }
     if !main.diff_sections().is_empty() {
         let words = main.diff_section().map(|one| one.name.clone());
         let words = words.unwrap_or_else(|| ALL_REPOSITORIES.to_owned());
-        crumbs.push(crumb(SECTION, words, Menu::Sections));
+        crumbs.push((SECTION, words, Menu::Sections));
     }
     crumbs
 }
@@ -712,13 +932,38 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .min_w(0.0)
         .min_h(0.0)
         .on_secondary_press(selection_menu)
-        .child(list);
+        .child(list)
+        .children(main.diff().from_start.then(|| {
+            let starts = el().key("starts").absolute(0.0, 0.0).a11y_hidden();
+            starts.on_mount(move |app: &mut App, tx: &mut Tx| {
+                pane_view::act_in(app, pane, |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.start_diff(tx);
+                    }
+                });
+            })
+        }))
+        // Still against the base before the one that was chosen.
+        .children(main.diff_goes_elsewhere().then(|| dimmed(look)));
     let tree = main
         .changes
         .tree
         .then(|| diff_tree::view(app, main, dark, wide));
     let body = diff_tree::beside("diff-body", diff, tree, wide);
     col().grow(1.0).min_h(0.0).children(cut).child(body)
+}
+
+/// Lies over changes that are still read, scrolled and pressed under it. Most answers are there
+/// before it is seen.
+fn dimmed(look: &Look) -> El {
+    let cover = el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(look.kit.c.bg_base.alpha(COVERED))
+        .inert()
+        .a11y_hidden();
+    after_a_moment("diff-dimmed", cover)
 }
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
@@ -756,21 +1001,7 @@ fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
     } else {
         &icons::CHEVRON
     };
-    let counts = (entry.additions > 0 || entry.deletions > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", grouped(entry.additions)), look.added))
-            .child(count(
-                format!("-{}", grouped(entry.deletions)),
-                look.removed,
-            ))
-    });
+    let counts = diff_stat::any_lines(look, entry.additions, entry.deletions);
     // The name opens the file: in a tab, or in the editor for a repository elsewhere.
     let shown = text(entry.path.clone())
         .font(SMALL)
@@ -1024,8 +1255,9 @@ fn commit_rows(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
     rows
 }
 
-/// The list that is open over the tab, and what closes it on a press beside it.
-pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
+/// The list that is open over the tab, in a pane `wide` points across, and what closes it on a
+/// press beside it.
+pub fn menu(app: &App, main: &Main, dark: bool, wide: f32) -> Vec<El> {
     let Some(menu) = main.diff().menu else {
         return Vec::new();
     };
@@ -1041,57 +1273,30 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         Menu::Commits => (SCOPE, "Commits", 384.0, commit_rows(look, main, app.now)),
         Menu::Repository => (REPOSITORY, "Repository", 288.0, repositories(look, main)),
         Menu::Sections => (SECTION, "Repository", 288.0, sections(look, main)),
-        Menu::Base => return bases(look, main, close),
+        Menu::Options => {
+            let room = head(main, wide).room;
+            if !room.has_menu() {
+                // The pane became wider: each of its rows is a button again.
+                return Vec::new();
+            }
+            (OPTIONS, "Diff options", 230.0, options(look, main, room))
+        }
+        Menu::Base => return diff_base::list(look, main),
     };
     let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
     let at = At {
         anchor: pane_view::way_back(main, button).into(),
         side: rune::Side::Bottom,
-        align: rune::Align::Start,
+        align: if menu == Menu::Options {
+            rune::Align::End
+        } else {
+            rune::Align::Start
+        },
     };
     let list = menu::menu::<App>(look.paint(), at, HIGH, rows)
         .key(LIST)
         .label(label)
         .w(wide)
         .closes_to(close, Opener::pane(button));
-    vec![scrim, list]
-}
-
-/// The list of what the branch's changes are counted against. Its search field has the keyboard, so
-/// it is no menu of the shared parts yet.
-fn bases(look: &Look, main: &Main, close: fn(&mut App)) -> Vec<El> {
-    let button = "diff-base";
-    let back = { main.diff().by_keys }.then(|| pane_view::way_back(main, button));
-    let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
-    let list = col()
-        .key(LIST)
-        // It reaches over the thread beside the tab.
-        .surface("menu")
-        .label("Comparison target")
-        // Arrows, Home and End go from row to row; Return presses one.
-        .focus_group()
-        .anchored(
-            pane_view::way_back(main, button),
-            rune::Side::Bottom,
-            rune::Align::Start,
-            4.0,
-        )
-        .w(290.0)
-        .max_h(HIGH)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .px(4.0)
-        .py(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
-        .closes(close)
-        .children(diff_base::rows(look, main));
-    let list = match back {
-        Some(button) => list.focus_return(button),
-        None => list,
-    };
     vec![scrim, list]
 }

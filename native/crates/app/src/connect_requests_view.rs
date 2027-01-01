@@ -206,7 +206,7 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64, narrow: bool
         let button = Button::new(words)
             .variant(variant)
             .size(Size::Micro)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(meant_here(move |app: &mut App, tx: &mut Tx| {
                 if app.takes_request_presses(tx) {

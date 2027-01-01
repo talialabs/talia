@@ -1220,11 +1220,11 @@ fn four_digits_are_read_in_a_narrow_device_toolbar() {
 #[test]
 fn the_head_of_a_file_is_whole_in_a_narrow_pane() {
     const BUTTONS: [&str; 5] = [
-        "file-back",
         "file-add",
         "file-open-in",
         "file-copy",
         "file-save",
+        "file-explorer",
     ];
     for scene in ["file-markdown", "file-page", "file-table"] {
         let mut runtime = sized(scene, (304.0, 860.0));
@@ -1318,7 +1318,7 @@ fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
         let all = runtime.elements();
         let lines = all
             .iter()
-            .filter(|one| !one.exiting && one.key.as_deref() == Some("pull-line-title"));
+            .filter(|one| !one.exiting && one.key.as_deref() == Some("row-title"));
         let mut seen = 0;
         for line in lines {
             let title = within(&all, &line.path);

@@ -401,7 +401,9 @@ fn a_turns_file_of_a_repository_beside_the_folder_has_no_tab_in_it() {
 
 #[test]
 fn test_files_are_hidden_counted_and_brought_back() {
-    let mut runtime = scene("diff-tests");
+    // So wide that the switch is a button; in a narrower one it is a row of "Diff options".
+    let mut runtime = crate::scene_in("diff-tests", ROOMY, || talia_native::scenes::NOW);
+    settle(&mut runtime);
     let shown = ["README.md", "src/signal.rs"];
     assert_eq!(paths(&runtime), shown);
     assert_eq!(main_of(&runtime).diff_tests(), 2);
@@ -962,7 +964,7 @@ fn the_list_beside_the_diff_opens_files_and_folders() {
 /// The line of the list of bases that has the look of the one Return takes.
 fn lit_base(runtime: &Runtime<App>) -> Vec<String> {
     { runtime.elements().into_iter() }
-        .filter(|one| one.role == "menuitemradio" && one.fill.a > 0.0)
+        .filter(|one| one.role == "option" && one.fill.a > 0.0)
         .filter_map(|one| one.accessible_name)
         .collect()
 }
@@ -999,7 +1001,7 @@ fn the_base_of_the_branch_is_chosen_with_the_keys() {
     enter_text(&mut runtime, "fog");
     assert_eq!(lit_base(&runtime), ["fog-signal"]);
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("diff-menu").is_none());
+    assert!(runtime.find("diff-against-content").is_none());
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
     let elements = runtime.elements();
     let focused = elements.iter().find(|one| one.focused).expect("a focus");
@@ -1011,7 +1013,7 @@ fn the_base_of_the_branch_is_chosen_with_the_keys() {
     // Nothing fits: Return takes nothing and the list stays.
     enter_text(&mut runtime, "no such ref");
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("diff-menu").is_some());
+    assert!(runtime.find("diff-against-content").is_some());
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
 }
 
@@ -1034,10 +1036,18 @@ fn a_narrow_panel_keeps_the_buttons_of_the_diff_in_reach() {
         settle(&mut runtime);
         let elements = runtime.elements();
         let mut from = 0.0;
-        for button in ["diff-refresh", "diff-wrap", "diff-tree-toggle"] {
+        // The switches are buttons, or behind one.
+        let folded = { elements.iter() }.any(|one| one.key.as_deref() == Some("diff-options"));
+        let switches = if folded { "diff-options" } else { "diff-wrap" };
+        for button in ["diff-refresh", switches, "diff-tree-toggle"] {
             let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(button));
             let Some([left, _, wide, _]) = found.map(|one| one.rect) else {
-                assert_eq!(button, "diff-tree-toggle", "{screen} {size:?}");
+                // Beside two long names the menu has that one as well.
+                let inside = button == "diff-refresh" && folded;
+                assert!(
+                    inside || button == "diff-tree-toggle",
+                    "{screen} {size:?}: no {button}"
+                );
                 continue;
             };
             assert!(
@@ -1055,14 +1065,210 @@ fn a_narrow_panel_keeps_the_buttons_of_the_diff_in_reach() {
     }
 }
 
+/// A window in which the head of the diff has room for everything.
+const ROOMY: (f32, f32) = (1900.0, 900.0);
+
+/// The place of what has this key in the head of the diff, where it is there.
+fn in_head(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let all = runtime.elements();
+    let one = { all.iter() }.find(|one| one.key.as_deref() == Some(key) && !one.exiting);
+    one.map(|one| one.rect)
+}
+
+/// The files of the branch, against this base.
+fn listed_against(base: &str) -> Value {
+    let mut listed = diff_scenes::listed();
+    for source in listed["sources"].as_array_mut().expect("the sources") {
+        source["baseRef"] = json!(base);
+    }
+    listed
+}
+
+fn diff_against(base: &str, size: (f32, f32)) -> Runtime<App> {
+    crate::still::forget();
+    let mut runtime = crate::scene_in("panel", size, || talia_native::scenes::NOW);
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, listed_against(base));
+    let shown = main_of(&runtime).diff_base().map(str::to_owned);
+    assert_eq!(shown.as_deref(), Some(base));
+    runtime
+}
+
+/// What a branch is compared with is read at every width: first the counts go, then the switches
+/// into one menu, and only then is a name cut.
+#[test]
+fn the_name_of_the_base_is_read_before_the_buttons_have_room() {
+    let long = "feature/the-lamp-turns-at-night-and-the-fog-signal-sounds-by-day";
+    for base in ["main", "origin/main", long] {
+        let roomy = diff_against(base, ROOMY);
+        let whole = |key: &str| in_head(&roomy, key).expect("a name")[2];
+        assert!(in_head(&roomy, "diff-counts").is_some(), "{base}");
+        // What `diff_panel::LAYOUT` says of the shared part.
+        let layout = whole("diff-layout");
+        assert!((layout - 70.0).abs() < 0.5, "{layout}");
+        // Of a long name as much as "origin/main" needs, and its button.
+        let read = whole("diff-base").min(138.0);
+        // How wide the head is, and how much of it has given way.
+        let mut given = Vec::new();
+        for wide in [1700.0, 1500.0, 1360.0, 1200.0, 1000.0, 640.0, 420.0] {
+            let case = format!("{base} at {wide}");
+            let runtime = diff_against(base, (wide, 800.0));
+            let place = |key: &str| in_head(&runtime, key);
+            let at = |key: &str| place(key).unwrap_or_else(|| panic!("{case}: no {key}"));
+            let [left, _, width, _] = at("diff-base");
+            assert!(width >= read - 1.0, "{case}: {width} of {read}");
+            let scope = at("diff-scope");
+            assert!(scope[0] + scope[2] <= left, "{case}: {scope:?}");
+            let tools = at("diff-tools");
+            assert!(
+                left + width <= tools[0] + 0.5,
+                "{case}: {left} {width} {tools:?}"
+            );
+            let right = tools[0] + tools[2];
+            assert!(right <= wide - 8.0, "{case}: {tools:?}");
+
+            // Each switch is a button, or all of them are behind one. In a window of the usual
+            // size there is room for them beside a short name.
+            let folded = place("diff-options").is_some();
+            assert!(!folded || (base, wide) != ("main", 1360.0), "{case}");
+            for key in ["diff-layout", "diff-wrap", "diff-spaces"] {
+                assert_eq!(place(key).is_none(), folded, "{case}: {key}");
+            }
+            let counted = place("diff-counts").is_some();
+            assert!(!folded || !counted, "{case}");
+            // So are those for all the files, where that is still not enough.
+            let bare = place("diff-refresh").is_none();
+            assert_eq!(place("diff-all").is_none(), bare, "{case}");
+            assert!(!bare || folded, "{case}");
+            // The scope is whole as long as there is a button that can give way.
+            if !bare {
+                let all = whole("diff-scope");
+                assert!((scope[2] - all).abs() < 1.0, "{case}: {scope:?} of {all}");
+            }
+            given.push((
+                right - scope[0],
+                u8::from(!counted) + u8::from(folded) + u8::from(bare),
+            ));
+        }
+        // The narrowest has the menu, and beside a long name all of it.
+        let gone = given.last().map(|(_, gone)| *gone);
+        assert_eq!(gone, Some(if base == "main" { 2 } else { 3 }), "{base}");
+        given.sort_by(|one, other| one.0.total_cmp(&other.0));
+        assert!(
+            given.is_sorted_by(|narrow, wider| narrow.1 >= wider.1),
+            "{base}: {given:?}"
+        );
+    }
+}
+
+/// In a narrow panel the switches and "Diff layout" are rows of one menu, which do the same.
+#[test]
+fn a_narrow_diff_has_its_switches_and_its_layout_in_a_menu() {
+    let mut runtime = crate::scene_in("diff-tests", (420.0, 800.0), || talia_native::scenes::NOW);
+    settle(&mut runtime);
+    let focused = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        all.into_iter().find(|one| one.focused)?.key
+    };
+    let is_open = |runtime: &Runtime<App>| in_head(runtime, "diff-menu").is_some();
+    let choose = |runtime: &mut Runtime<App>, key: &'static str| {
+        press(runtime, "Diff options");
+        assert!(is_open(runtime), "{key}");
+        runtime.click(key);
+        settle(runtime);
+        assert!(!is_open(runtime), "{key}");
+    };
+    let split = |runtime: &Runtime<App>| main_of(runtime).changes.split;
+    assert!(!split(&runtime));
+    choose(&mut runtime, "diff-side-by-side");
+    assert!(split(&runtime));
+    // The chosen one again changes nothing.
+    choose(&mut runtime, "diff-side-by-side");
+    assert!(split(&runtime));
+    choose(&mut runtime, "diff-stacked");
+    assert!(!split(&runtime));
+
+    let (wraps, spaces) = {
+        let changes = &main_of(&runtime).changes;
+        (changes.unwrapped, changes.spaces)
+    };
+    choose(&mut runtime, "diff-wrap");
+    assert_eq!(main_of(&runtime).changes.unwrapped, !wraps);
+    choose(&mut runtime, "diff-wrap");
+    assert_eq!(main_of(&runtime).changes.unwrapped, wraps);
+    let hides = main_of(&runtime).hides_test_files();
+    choose(&mut runtime, "diff-hide-tests");
+    assert_eq!(main_of(&runtime).hides_test_files(), !hides);
+
+    // By the keyboard: into the menu, and with Escape back on its button.
+    runtime.update(|_, tx| tx.focus("diff-options", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(is_open(&runtime));
+    // At which row depends on the pointer, which still lies where it pressed last.
+    let all = runtime.elements();
+    let at = { all.iter() }.find(|one| one.focused).expect("a focus");
+    assert!(at.path.contains("diff-menu/"), "{}", at.path);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!is_open(&runtime));
+    assert_eq!(focused(&runtime).as_deref(), Some("diff-options"));
+
+    // The last, as the changes are asked for again with it.
+    choose(&mut runtime, "diff-spaces");
+    assert_eq!(main_of(&runtime).changes.spaces, !spaces);
+}
+
+/// Beside a long name the menu has "Refresh diff" and "Collapse all files" too.
+#[test]
+fn a_narrow_diff_against_a_long_name_has_all_its_files_in_the_menu() {
+    let mut runtime = crate::scene_in("diff-base-long", (420.0, 800.0), || {
+        talia_native::scenes::NOW
+    });
+    settle(&mut runtime);
+    let opened = |runtime: &Runtime<App>| {
+        let files = main_of(runtime).diff_files();
+        files.iter().filter(|file| file.open).count()
+    };
+    assert_eq!(opened(&runtime), 2);
+    assert!(in_head(&runtime, "diff-all").is_none());
+    press(&mut runtime, "Diff options");
+    press(&mut runtime, "Collapse all files");
+    assert_eq!(opened(&runtime), 0);
+    press(&mut runtime, "Diff options");
+    press(&mut runtime, "Expand all files");
+    assert_eq!(opened(&runtime), 3);
+
+    let asked = |runtime: &Runtime<App>| {
+        let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
+            panic!("a scripted server");
+        };
+        let calls = actions.iter();
+        calls
+            .filter(|one| matches!(one, Action::Call { call, .. } if call.method == PREVIEW))
+            .count()
+    };
+    let before = asked(&runtime);
+    press(&mut runtime, "Diff options");
+    press(&mut runtime, "Refresh diff");
+    assert_eq!(asked(&runtime), before + 1);
+    assert!(in_head(&runtime, "diff-menu").is_none());
+}
+
 #[test]
 fn the_base_of_the_branch_is_chosen_from_its_refs() {
+    // Only the remote has it, which its row says at the end.
+    const TIDES: &str = "origin/tide-tables, Remote only";
     let mut runtime = scene("panel");
     press(&mut runtime, "Change comparison target. Currently main");
     assert_eq!(asked(&runtime, "vcs.listRefs")["limit"], 100);
     runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
     settle(&mut runtime);
-    for name in ["Automatic", "main", "fog-signal", "origin/tide-tables"] {
+    for name in ["Automatic", "main", "fog-signal", TIDES] {
         assert!(says(&runtime, name), "{name}");
     }
 
@@ -1070,9 +1276,9 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     assert!(!says(&runtime, "origin/main"));
     press(&mut runtime, "Use remote version of main");
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "origin/main");
-    assert!(runtime.find("diff-menu").is_some());
+    assert!(runtime.find("diff-against-content").is_some());
     press(&mut runtime, "fog-signal");
-    assert!(runtime.find("diff-menu").is_none());
+    assert!(runtime.find("diff-against-content").is_none());
     assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
 
     // What is typed is asked for, and what has it stays.
@@ -1084,17 +1290,231 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     settle(&mut runtime);
     enter_text(&mut runtime, "tide");
     assert_eq!(asked(&runtime, "vcs.listRefs")["query"], "tide");
-    assert!(says(&runtime, "origin/tide-tables") && !says(&runtime, "fog-signal"));
+    assert!(says(&runtime, TIDES) && !says(&runtime, "fog-signal"));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert!(runtime.find("diff-menu").is_none());
+    assert!(runtime.find("diff-against-content").is_none());
 
+    answer(&mut runtime, PREVIEW, listed_against("fog-signal"));
     press(
         &mut runtime,
         "Change comparison target. Currently fog-signal",
     );
     press(&mut runtime, "Automatic");
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+/// So many files that the list of them scrolls, against this base.
+fn many_against(base: &str) -> Value {
+    let files = (0..60).map(|at| {
+        json!({"path": format!("src/part-{at:02}.rs"), "previousPath": null,
+               "changeType": "change", "additions": 1, "deletions": 1})
+    });
+    json!({"sources": [{"kind": "branch-range", "baseRef": base, "truncated": false, "diff": "",
+           "files": files.collect::<Vec<_>>()}]})
+}
+
+/// The files in sight, each with how far down it is. Those above it are drawn too.
+fn in_sight(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+    let [_, top, _, high] = in_head(runtime, "diff-files").expect("the files");
+    let all = runtime.elements().into_iter();
+    all.filter_map(|one| {
+        let name = one.label.as_deref()?.strip_prefix("Expand src/")?;
+        let [_, y, _, own] = one.rect;
+        (y + own > top && y < top + high).then(|| (name.to_owned(), y))
+    })
+    .collect()
+}
+
+/// How much is seen of what dims the changes.
+fn dimmed(runtime: &Runtime<App>) -> f32 {
+    let all = runtime.elements();
+    let one = { all.iter() }.find(|one| one.key.as_deref() == Some("diff-dimmed") && !one.exiting);
+    one.map_or(0.0, |one| one.opacity)
+}
+
+/// A quick answer makes nothing flicker, and with a slow one it is seen that others are on their way.
+#[test]
+fn the_changes_before_dim_only_when_the_next_ones_take_a_moment() {
+    for by_return in [false, true] {
+        for quick in [false, true] {
+            let case = format!("by return: {by_return}, quick: {quick}");
+            let (mut runtime, _) = scrolled_down();
+            press(&mut runtime, "Change comparison target. Currently main");
+            runtime.update(|app, _| {
+                diff_scenes::answer_refs(app.main_mut().expect("the main screen"));
+            });
+            settle(&mut runtime);
+            if by_return {
+                enter_text(&mut runtime, "fog");
+                runtime.key(KeyEvent::from(Key::Enter));
+            } else {
+                runtime.click("diff-against-option-ref:fog-signal");
+            }
+            for _ in 0..6 {
+                runtime.frame(FRAME);
+                assert!(main_of(&runtime).diff_goes_elsewhere(), "{case}");
+                assert!(dimmed(&runtime) < 0.01, "{case}");
+            }
+            if !quick {
+                for _ in 0..30 {
+                    runtime.frame(FRAME);
+                }
+                assert!(dimmed(&runtime) > 0.99, "{case}");
+            }
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("the main screen");
+                diff_scenes::answer(main, PREVIEW, many_against("fog-signal"));
+            });
+            for _ in 0..30 {
+                runtime.frame(FRAME);
+                assert!(dimmed(&runtime) < 0.01, "{case}");
+            }
+        }
+    }
+}
+
+/// Opens the list of bases and takes one.
+fn compare_with(runtime: &mut Runtime<App>, now: &str, base: &str) {
+    let button = format!("Change comparison target. Currently {now}");
+    press(runtime, &button);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(runtime);
+    press(runtime, base);
+}
+
+/// The branch against "main", scrolled down.
+fn scrolled_down() -> (Runtime<App>, Vec<(String, f32)>) {
+    let mut runtime = scene("panel");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, many_against("main"));
+    let first = in_sight(&runtime);
+    assert!(
+        first.iter().any(|(name, _)| name == "part-00.rs"),
+        "{first:?}"
+    );
+    let (x, y) = runtime.find("diff-files").expect("the files");
+    runtime.wheel(x, y, -600.0);
+    settle(&mut runtime);
+    let down = in_sight(&runtime);
+    assert!(
+        !down.is_empty() && down.iter().all(|(name, _)| name != "part-00.rs"),
+        "{down:?}"
+    );
+    (runtime, down)
+}
+
+#[test]
+fn a_base_that_is_refused_leaves_the_diff_where_it_was() {
+    let (mut runtime, down) = scrolled_down();
+    compare_with(&mut runtime, "main", "fog-signal");
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+    // The button says the new one at once, and the files stay until theirs are there.
+    assert!(says(
+        &runtime,
+        "Change comparison target. Currently fog-signal"
+    ));
+    assert!(main_of(&runtime).diff_goes_elsewhere());
+    assert_eq!(in_sight(&runtime), down);
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let refusal = Refusal {
+            tag: "GitCommandError".to_owned(),
+            text: json!({"_tag": "GitCommandError", "detail": "No such branch."}).to_string(),
+        };
+        issues_scenes::answer(main, PREVIEW, Err(refusal));
+    });
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert!(!main.diff_goes_elsewhere());
+    assert_eq!(main.diff_phase(), Some(&Phase::Ready));
+    assert_eq!(main.chosen_diff_base(), None);
+    let (_, title, why) = main.notices_said().into_iter().next().expect("a notice");
+    assert_eq!(title, "Couldn't compare with fog-signal");
+    assert_eq!(why.as_deref(), Some("No such branch."));
+    assert!(says(&runtime, "Change comparison target. Currently main"));
+    assert_eq!(in_sight(&runtime), down);
+}
+
+#[test]
+fn the_changes_against_another_base_are_read_from_their_start() {
+    let (mut runtime, down) = scrolled_down();
+    compare_with(&mut runtime, "main", "fog-signal");
+    answer(&mut runtime, PREVIEW, many_against("fog-signal"));
+    let now = in_sight(&runtime);
+    assert!(now.iter().any(|(name, _)| name == "part-00.rs"), "{now:?}");
+    assert_ne!(now, down);
+
+    // The one before, chosen again while another is asked for, asks for nothing and stays.
+    compare_with(&mut runtime, "fog-signal", "Automatic");
+    assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+    assert!(main_of(&runtime).diff_goes_elsewhere());
+    runtime.click("diff-base");
+    settle(&mut runtime);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    press(&mut runtime, "fog-signal");
+    assert!(!main_of(&runtime).diff_goes_elsewhere());
+    // Its answer comes too late.
+    answer(&mut runtime, PREVIEW, many_against("main"));
+    assert_eq!(main_of(&runtime).diff_base(), Some("fog-signal"));
+    assert_eq!(in_sight(&runtime), now);
+}
+
+/// Back at "Automatic" before the other base was answered: whatever comes of that one is too late.
+#[test]
+fn a_base_that_was_given_up_takes_the_place_of_nothing() {
+    for refused in [false, true] {
+        let (mut runtime, down) = scrolled_down();
+        let notices = |runtime: &Runtime<App>| main_of(runtime).notices_said().len();
+        let before = notices(&runtime);
+        compare_with(&mut runtime, "main", "fog-signal");
+        compare_with(&mut runtime, "fog-signal", "Automatic");
+        // Nothing else is asked for: the changes on screen are the wanted ones.
+        assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+        assert!(!main_of(&runtime).diff_goes_elsewhere());
+        assert_eq!(in_sight(&runtime), down);
+
+        let late = if refused {
+            Err(Refusal {
+                tag: "GitCommandError".to_owned(),
+                text: "No such branch.".to_owned(),
+            })
+        } else {
+            Ok(many_against("fog-signal"))
+        };
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            issues_scenes::answer(main, PREVIEW, late);
+        });
+        settle(&mut runtime);
+        let main = main_of(&runtime);
+        assert_eq!(main.diff_base(), Some("main"), "refused: {refused}");
+        assert_eq!(main.chosen_diff_base(), None, "refused: {refused}");
+        assert_eq!(notices(&runtime), before, "refused: {refused}");
+        assert_eq!(in_sight(&runtime), down, "refused: {refused}");
+    }
+}
+
+#[test]
+fn down_and_up_open_the_list_of_bases_and_escape_goes_back_to_its_button() {
+    for key in [Key::Down, Key::Up] {
+        let mut runtime = scene("panel");
+        runtime.update(|_, tx| tx.focus("diff-base", true));
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+        assert!(runtime.find("diff-against-content").is_some());
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("diff-against-content").is_none());
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused).expect("a focus");
+        assert_eq!(focused.key.as_deref(), Some("diff-base"));
+    }
 }
 
 /// The errors of git come as the JSON of their fields.

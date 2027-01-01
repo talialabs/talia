@@ -73,7 +73,7 @@ pub(crate) fn button(look: &Look, run: &str, asked: bool, pane: PaneId) -> El {
     let button = Button::new(words)
         .variant(Variant::Secondary)
         .size(Size::Micro)
-        .disabled(asked)
+        .busy(asked)
         .build(look.paint())
         .key("retry")
         .label(words);

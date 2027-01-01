@@ -270,12 +270,21 @@ fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
         let main = runtime.state.main().expect("a screen");
         main.price_table().expect("the table").targets.len()
     };
+    // By the keyboard, which stays on the button while it runs and after a failure.
+    let save = |runtime: &mut Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let held = all.find(|one| one.focused).and_then(|one| one.key);
+        assert_eq!(held.as_deref(), Some("prices-save"));
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
     // All three of the page, also the one that is not connected: it says so when written to.
     assert_eq!(targets(&runtime), 3);
     // They differ in this rate: it says so, and each keeps its own until one is typed.
     type_into(&mut runtime, "price-model:gpt-6-sol-Rate(0)", "3");
-    runtime.click("prices-save");
+    runtime.update(|_, tx| tx.focus("prices-save", true));
     settle(&mut runtime);
+    save(&mut runtime);
     let desk = price_writes(&mut runtime, false);
     let tower = price_writes(&mut runtime, true);
     assert_eq!((desk.len(), tower.len()), (1, 1));
@@ -286,8 +295,7 @@ fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
         );
     }
     // Nothing is pressed or changed again while it runs.
-    runtime.click("prices-save");
-    settle(&mut runtime);
+    save(&mut runtime);
     assert_eq!(price_writes(&mut runtime, false).len(), 1);
 
     let mut saved = usage_rest_scenes::settings();
@@ -315,8 +323,7 @@ fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
         Some("Retry failed saves")
     );
 
-    runtime.click("prices-save");
-    settle(&mut runtime);
+    save(&mut runtime);
     assert_eq!(price_writes(&mut runtime, false).len(), 1);
     let again = price_writes(&mut runtime, true);
     assert_eq!(again.len(), 2);

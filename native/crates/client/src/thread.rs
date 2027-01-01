@@ -124,6 +124,19 @@ pub struct Queued {
     pub joins: Option<Joins>,
 }
 
+impl Queued {
+    /// Whether it is a command, which the server runs as a turn of its own (`isSlashCommand`).
+    #[must_use]
+    pub fn is_command(&self) -> bool {
+        let Some(rest) = self.text.trim().strip_prefix('/') else {
+            return false;
+        };
+        let name = rest.split(char::is_whitespace).next().unwrap_or_default();
+        let fits = |one: char| one.is_ascii_alphanumeric() || matches!(one, '_' | ':' | '-');
+        self.attachments.is_empty() && !name.is_empty() && name.chars().all(fits)
+    }
+}
+
 /// When a message goes into the turn that it was sent to before that was ready for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Joins {

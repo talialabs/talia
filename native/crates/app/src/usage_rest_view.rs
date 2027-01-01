@@ -343,7 +343,8 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
             })
             .variant(Variant::Default)
             .size(Size::Xs)
-            .disabled(saving || !(failed || table.may_save))
+            .disabled(!(failed || table.may_save))
+            .busy(saving)
             .build(look.paint())
             .on_press(App::save_prices)
             .key("prices-save"),

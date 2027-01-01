@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::{TextEdit, Tx};
+use rune::Tx;
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use serde_json::Value;
 use talia_native_client::changes::repositories::Section;
@@ -22,6 +22,7 @@ use talia_native_client::pull_code::{context, is_test};
 use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
+use talia_native_parts::searched::Search;
 
 use super::Main;
 use super::notices::Notice;
@@ -60,6 +61,8 @@ pub enum Menu {
     Repository,
     /// The repositories the shown turn changed.
     Sections,
+    /// How the lines are shown, where the header has no room for a button for each.
+    Options,
 }
 
 /// The call of the agent whose changes a thread's Diff tab shows.
@@ -242,8 +245,6 @@ pub struct State {
 #[derive(Default)]
 pub struct Open {
     pub menu: Option<Menu>,
-    /// The keyboard opened the list of bases, which gives it back to its button.
-    pub(crate) by_keys: bool,
     /// The file that was last picked in the list.
     pub picked: Option<String>,
     /// A file to bring into view once the diff it is in has been read.
@@ -251,14 +252,16 @@ pub struct Open {
     /// A file that was asked for by name, which is shown even if it is a test.
     requested: Option<String>,
     shown: Option<Shown>,
+    /// The changes against another base that are asked for. What is shown stays until they are there.
+    other: Option<Other>,
+    /// The changes are against another base than before: they are read from their start.
+    pub(crate) from_start: bool,
     /// What the view draws the files from.
     pub view: DiffState,
     /// What has been read since the view was last given the files.
     undrawn: usize,
-    /// What is typed in the list of bases.
-    pub base_search: TextEdit,
-    /// The line of that list the arrow keys stand on, by its key.
-    pub base_lit: Option<String>,
+    /// What is typed in the list of bases, and where its mark is.
+    pub(crate) bases: Search,
     refs: Option<Refs>,
     commit_list: Option<CommitList>,
     /// The repositories the thread reaches.
@@ -285,6 +288,14 @@ impl Open {
             self.view.set_collapsed(index, !open);
         }
     }
+}
+
+/// The question for the branch's changes against another base.
+#[derive(Debug)]
+struct Other {
+    of: Of,
+    /// Answers to an earlier question are dropped.
+    number: u64,
 }
 
 /// The branch's commits, as far as the server has answered.
@@ -322,9 +333,9 @@ impl State {
         Some(&mut self.open.get_mut(thread)?.view)
     }
 
-    /// The field the base is looked for in.
-    pub(crate) fn base_search_of(&mut self, thread: &str) -> Option<&mut TextEdit> {
-        Some(&mut self.open.get_mut(thread)?.base_search)
+    /// What is typed in the list of bases.
+    pub(crate) fn bases_of(&mut self, thread: &str) -> Option<&mut Search> {
+        Some(&mut self.open.get_mut(thread)?.bases)
     }
 
     fn of_mut(&mut self, thread: &str) -> &mut Open {
@@ -505,8 +516,7 @@ impl Main {
         match open.menu {
             Some(Menu::Commits) => self.ask_commits(),
             Some(Menu::Base) => {
-                open.base_search = TextEdit::new("");
-                open.base_lit = None;
+                open.bases.open();
                 open.refs = None;
                 self.search_bases();
             }
@@ -636,7 +646,23 @@ impl Main {
         self.set_diff_base(base);
     }
 
-    /// As [`Main::choose_diff_base`], with the list left open.
+    /// Closes the list of bases, and leaves another one open that came in its place.
+    pub(crate) fn close_bases(&mut self) {
+        let open = self.diff_mut();
+        open.menu.take_if(|menu| *menu == Menu::Base);
+        open.bases.close();
+    }
+
+    /// Shows the changes against another base from their first file, unless one was asked for.
+    pub(crate) fn start_diff(&mut self, tx: &mut Tx) {
+        let open = self.diff_mut();
+        open.from_start = false;
+        if open.jump.is_none() {
+            open.view.scroll_to_file(0, tx);
+        }
+    }
+
+    /// As [`Main::choose_diff_base`], with the list left as it is.
     pub fn set_diff_base(&mut self, base: Option<String>) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
@@ -658,12 +684,11 @@ impl Main {
             return;
         };
         let open = self.diff_mut();
-        let query = open.base_search.text.trim().to_owned();
+        let query = open.bases.query().to_owned();
         let asked = open.refs.as_ref();
         if asked.is_some_and(|refs| refs.cwd == cwd && refs.query == query) {
             return;
         }
-        open.base_lit = None;
         let before = open.refs.take().filter(|refs| refs.cwd == cwd);
         // What was there stays until the answer.
         let (local, remote) = before.map_or((None, None), |refs| (refs.local, refs.remote));
@@ -704,7 +729,7 @@ impl Main {
         let (local, remote) = (refs.local.as_ref()?, refs.remote.as_ref()?);
         let shown = self.diff().shown.as_ref();
         let head = shown.and_then(|shown| shown.preview.head.as_deref());
-        let typed = &self.diff().base_search.text;
+        let typed = self.diff().bases.query();
         let mut choices = base::choices(local, remote, head);
         choices.retain(|choice| base::matches(choice, typed));
         Some(choices)
@@ -729,9 +754,17 @@ impl Main {
         let waits = |file: &&File| {
             file.open && file.failed.is_none() && (file.stale || file.patch.is_none())
         };
-        self.diff().shown.as_ref().map_or(0, |shown| {
+        let shown = self.diff().shown.as_ref().map_or(0, |shown| {
             usize::from(shown.asking) + shown.files.iter().filter(waits).count()
-        })
+        });
+        shown + usize::from(self.diff_goes_elsewhere())
+    }
+
+    /// Whether another base was chosen and its changes are not there yet: what is shown is still
+    /// against the one before.
+    #[must_use]
+    pub fn diff_goes_elsewhere(&self) -> bool {
+        self.diff().other.is_some()
     }
 
     #[must_use]
@@ -760,6 +793,8 @@ impl Main {
             return None;
         }
         let found = shown.preview.base.as_deref();
+        // What was chosen is said at once.
+        let found = found.filter(|_| self.diff().other.is_none());
         Some(
             found
                 .or_else(|| self.chosen_diff_base())
@@ -1194,13 +1229,18 @@ impl Main {
         self.leave_undone_call();
         self.follow_diff_repositories();
         let Some(of) = self.wanted() else {
-            self.diff_mut().shown = None;
+            (self.diff_mut().shown, self.diff_mut().other) = (None, None);
             return;
         };
         let hide = self.hide_tests();
         if { self.diff().shown.as_ref() }.is_some_and(|shown| shown.hides != hide) {
             self.sort_out_tests();
         }
+        if { self.diff().other.as_ref() }.is_some_and(|other| other.of == of) {
+            return;
+        }
+        // What was asked for is not wanted any more, as when the former base was chosen again.
+        self.diff_mut().other = None;
         let open = self.diff();
         if open.shown.as_ref().is_none_or(|shown| shown.of != of) {
             self.ask_diff(of);
@@ -1234,6 +1274,12 @@ impl Main {
     fn ask_diff(&mut self, of: Of) {
         self.changes.numbers += 1;
         let number = self.changes.numbers;
+        let shown = self.diff().shown.as_ref();
+        if shown.is_some_and(|shown| shown.phase == Phase::Ready && shown.of.other_base(&of)) {
+            self.ask_other_base(of, number);
+            return;
+        }
+        self.diff_mut().other = None;
         // Of the same changes read again, what is there stays until the answer.
         let before = self.diff_mut().shown.take().filter(|shown| {
             let shown = &shown.of;
@@ -1324,6 +1370,46 @@ impl Main {
                     .is_some()
             };
             main.diff_read(&thread, take, Self::draw_diff);
+        });
+    }
+
+    /// Asks for the branch's changes against another base. What is shown stays where it is until they
+    /// are there, and for good where the server refuses them: then the base is the one before again.
+    fn ask_other_base(&mut self, of: Of, number: u64) {
+        let what = of.what;
+        let mut payload = changes::preview(&of.cwd, Against::Base, !of.spaces);
+        if let Some(base) = &of.base {
+            payload["baseRef"] = serde_json::json!(base);
+        }
+        let thread = of.thread.clone();
+        let folder = self.diff_folder_name();
+        self.diff_mut().other = Some(Other { of, number });
+        let call = Call::read("review.getDiffPreview", payload);
+        self.call(call, move |main, answer| {
+            let (expanded, hide) = (main.changes.expanded, main.hide_tests());
+            let Some(open) = main.changes.open.get_mut(&thread) else {
+                return;
+            };
+            let Some(Other { of, .. }) = open.other.take_if(|other| other.number == number) else {
+                return;
+            };
+            let tried = of.base.clone();
+            let mut shown = Shown::new(of, number);
+            shown.take(what, answer, expanded, (folder.as_str(), None));
+            if let Phase::Failed(why) = shown.phase {
+                let before = open.shown.as_ref().and_then(|shown| shown.of.base.clone());
+                match before {
+                    Some(base) => main.changes.bases.insert(thread, base),
+                    None => main.changes.bases.remove(&thread),
+                };
+                let tried = tried.as_deref().unwrap_or("the automatic base");
+                let title = format!("Couldn't compare with {tried}");
+                main.notify(Notice::error(title).text(why));
+                return;
+            }
+            shown.sort_out(hide, open.requested.as_deref());
+            (open.shown, open.from_start) = (Some(shown), true);
+            main.diff_read(&thread, |_| true, Self::draw_diff);
         });
     }
 
@@ -1460,7 +1546,33 @@ impl File {
     }
 }
 
+impl Of {
+    /// Whether `other` are the changes of the same branch, against another base.
+    fn other_base(&self, other: &Self) -> bool {
+        let of = |one: &Self| (one.thread.clone(), one.cwd.clone(), one.what, one.spaces);
+        self.what == What::Checkout(Against::Base)
+            && of(self) == of(other)
+            && self.base != other.base
+    }
+}
+
 impl Shown {
+    /// Nothing of it is there yet.
+    fn new(of: Of, number: u64) -> Self {
+        Self {
+            of,
+            number,
+            phase: Phase::Loading,
+            preview: Preview::default(),
+            files: Vec::new(),
+            asking: true,
+            hidden: Vec::new(),
+            hides: false,
+            sections: Vec::new(),
+            folded: false,
+        }
+    }
+
     /// The answer to the question for its files.
     fn take(
         &mut self,
