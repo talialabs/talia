@@ -608,12 +608,14 @@ mod tests {
 
     #[test]
     fn a_large_environment_is_read_whole() {
+        // Another copy of the tests may run beside this one.
+        let mark = format!("mark-{}", std::process::id());
         let mut one = Command::new("/bin/sleep");
         one.arg("600").env_clear();
         one.envs((0..6).map(|at| (format!("A{at}"), "x".repeat(100 << 10))));
-        let running = Running(vec![one.env("LAST", "mark").spawn().unwrap()]);
+        let running = Running(vec![one.env("LAST", &mark).spawn().unwrap()]);
         let mut found = Vec::new();
-        each("LAST=mark", |one| {
+        each(&format!("LAST={mark}"), |one| {
             found.push(raw(one));
             ControlFlow::Continue(())
         });
