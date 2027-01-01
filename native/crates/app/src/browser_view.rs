@@ -397,18 +397,23 @@ fn strip(look: &Look, live: Option<&Live>, tab: &Tab) -> Option<El> {
             button
         }
     });
+    let said = control.map_or("Connecting...", |control| control.label());
     Some(
         row()
             .key("browser-strip")
             .h(32.0)
             .px(8.0)
+            .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(
-                text(control.map_or("Connecting...", |control| control.label()))
+                text(said)
                     .font(TINY)
                     .color(look.muted)
-                    .grow(1.0),
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate()
+                    .help(said),
             )
             .children(change),
     )

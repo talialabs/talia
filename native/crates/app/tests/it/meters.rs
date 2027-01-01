@@ -197,7 +197,7 @@ fn whole_rows(name: &str) -> [Vec<String>; 2] {
 #[test]
 fn a_kept_limit_whose_reset_has_passed_says_that_and_its_name_is_whole() {
     let [session, week] = whole_rows("limits-kept-reset");
-    assert_eq!(session, ["Session", "reset", "not read yet"]);
+    assert_eq!(session, ["Session", "not read yet"]);
     assert_eq!(week[0], "Weekly");
     assert!(
         week[1].starts_with("read ") && week[1].ends_with('M'),
@@ -208,7 +208,7 @@ fn a_kept_limit_whose_reset_has_passed_says_that_and_its_name_is_whole() {
 #[test]
 fn a_kept_limit_of_another_day_says_which_in_its_row() {
     let [session, week] = whole_rows("limits-kept-yesterday");
-    assert_eq!(session, ["Session", "reset", "not read yet"]);
+    assert_eq!(session, ["Session", "not read yet"]);
     assert_eq!(week, ["Weekly", "read yesterday", "8%", "left"]);
     let [session, week] = whole_rows("limits-kept-days");
     for row in [&session, &week] {

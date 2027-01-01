@@ -143,10 +143,10 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
         .gap(8.0)
         .items_center()
         // The buttons go under what it says where there is no room beside it.
-        .flex_wrap()
-        .child(icon(&icons::PULL_REQUEST, 14.0).color(state));
+        .flex_wrap();
+    let sign = icon(&icons::PULL_REQUEST, 14.0).color(state);
     let line = if says != Row::Place {
-        line.children(number(look, main, detail)).child(
+        line.child(sign).children(number(look, main, detail)).child(
             row().grow(1.0).min_w(140.0).child(
                 text(detail.title.clone())
                     .font(SMALL_MEDIUM)
@@ -183,6 +183,8 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
                 .min_w(0.0)
                 .gap(8.0)
                 .items_center()
+                // In here it does not stay alone on a line when the rest has to go under it.
+                .child(sign.shrink_by(0.0))
                 .child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
                 .child(repository.shrink())
                 .children(number(look, main, detail))
@@ -941,7 +943,7 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> 
         .children(branches(look, "pull-head-branch", detail))
         .child(quiet(
             look,
-            format!("+{} −{} · {files}", detail.additions, detail.deletions),
+            format!("+{} -{} · {files}", detail.additions, detail.deletions),
         ));
     let (pane, key) = (main.pane(), main.pull_key().unwrap_or_default());
     Some(

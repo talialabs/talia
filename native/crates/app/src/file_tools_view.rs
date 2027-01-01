@@ -51,7 +51,7 @@ const DRAWN: usize = 2_000;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
-pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
+pub fn head(look: &Look, main: &Main, path: &str) -> Option<El> {
     let (rendered, words, labels) = match file_tools::form(path) {
         Form::Markdown => (
             main.renders_markdown(path),
@@ -73,9 +73,9 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             "Preview",
             ["Show notebook preview", "Show notebook source"],
         ),
-        Form::Picture | Form::Text => return Vec::new(),
+        Form::Picture | Form::Text => return None,
     };
-    vec![views(look, path, rendered, words, labels)]
+    Some(views(look, path, rendered, words, labels))
 }
 
 /// The two ways of looking at a file, one of which is on.
@@ -732,6 +732,7 @@ fn rendered(
         text("The file is large. Only its beginning is shown.")
             .font(TINY)
             .color(look.muted)
+            .wrap()
     });
     col()
         .key("rendered")

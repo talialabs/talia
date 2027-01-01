@@ -11,6 +11,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, Spinner, TextAreaMetri
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
+use talia_native_parts::steps::{self, Inks, Step};
 use talia_native_parts::{Paint, values};
 
 use crate::app::theme_previews;
@@ -353,6 +354,15 @@ impl Look {
         }
     }
 
+    /// The steps of a window that has several, of which `now` is the present one.
+    pub(crate) fn steps(&self, key: &str, now: usize, all: impl IntoIterator<Item = Step>) -> El {
+        let inks = Inks {
+            done: self.done,
+            now: self.working,
+        };
+        steps::steps(self.paint(), inks, key, now, all)
+    }
+
     /// The sign that something is under way. Rune's own takes 30 steps a second.
     pub(crate) fn spinner(&self, size: f32, color: Color) -> El {
         let spinner = Spinner::new().size(size).color(color).fps(10.0);
@@ -453,6 +463,10 @@ impl Look {
                 && themes::chosen(device, mode)
                     .is_some_and(|theme| theme.id == theme_previews::CLASSIC);
             look.wear(appearance::style(device));
+            // After the style, which changes the ground of what floats.
+            let (menu, row) = talia_native_parts::menu::metrics(look.paint());
+            look.kit.metrics.menu = Some(menu);
+            look.kit.metrics.popup_row = Some(row);
             look
         })
     }

@@ -16,7 +16,7 @@ use talia_native_client::browser::stream::Seen;
 use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
 use talia_native_client::send::Outgoing;
-use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_client::{Action, Event, News, Refusal, Store, View};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
 use crate::send_flow::{
@@ -817,6 +817,37 @@ fn the_branch_and_changes_rows_stand_before_git_has_answered() {
         "{:?}",
         names(&runtime)
     );
+}
+
+/// A thread whose folder was seen before comes with the lines it had, and not without any until the
+/// server has told them again.
+#[test]
+fn the_changed_lines_of_a_folder_stay_until_others_are_told() {
+    let mut runtime = scene("details-calm");
+    let lines = "Changes vs main: 42 additions, 7 deletions";
+    assert!(has(&runtime, lines), "{:?}", names(&runtime));
+    let told = |runtime: &mut Runtime<App>, change: fn(&mut View)| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            change(&mut view);
+            main.show_at_once(view);
+        });
+        runtime.frame(FRAME);
+    };
+    told(&mut runtime, |view| view.changes = None);
+    assert!(has(&runtime, lines), "{:?}", names(&runtime));
+    // What is done about the changes waits for the server.
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.view.changes.is_none());
+    // Another folder has none of them.
+    told(&mut runtime, |view| {
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            std::sync::Arc::make_mut(row).cwd = "/work/elsewhere".into();
+        }
+    });
+    assert!(has(&runtime, "Changes"), "{:?}", names(&runtime));
 }
 
 #[test]

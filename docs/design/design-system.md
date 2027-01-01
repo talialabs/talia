@@ -17,6 +17,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
 | one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
+| one of many icons, emoji or colours, in rows | `picks::Picks` | `settings/ProjectIconPickerDialog.tsx` |
 | several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
 | one of a few with a picture or a sentence each, as the one question of a dialog or a step | `choice_card::ChoiceCard` in `choice_card::one_of`, short names in `choice_card::two_across`, with a large picture each (`.above`) in `choice_card::pictures`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a second menu | `ui/menu.tsx` |
@@ -32,6 +33,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | the arrow of what folds | `fold::chevron` | `ui/collapsible.tsx` |
 | a list whose rows come, go and move | `list::Rows` | `Sidebar.motion.ts` |
 | something to fill in, to choose from or to read, over the window | `dialog::Dialog`; `.in_page(…)` for the one that stands in a page's own flow and holds nothing back | `ui/dialog.tsx` |
+| the steps of a window that has several | `steps::steps`; in the app `Look::steps` | `ui/wizard.tsx`, `WizardSteps` |
 | a question before something is done | `dialog::Question`, and `keys::act` for what it does; `by_itself` where no press just now opened it | `ui/alert-dialog.tsx` |
 | a message over the window, the offer to undo | `notice` | `ui/toast.tsx` |
 | a surface that changes its size | `surface::Surface` | only refurnish: `chat/ComposerActivityPill.css` |

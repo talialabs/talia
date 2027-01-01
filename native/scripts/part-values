@@ -298,10 +298,14 @@ def check():
             sys.exit(f"{file.relative_to(NATIVE)} compares with {at[1][:10]}, the values are of {WEB[:10]}: "
                      "move WEB in native/scripts/part-values, run it, and look at what changed")
     for file in sorted(NATIVE.glob("crates/parts/tests/web/*.json")):
-        at = json.loads(file.read_text())["refurnish"]
-        if at != CALM:
-            sys.exit(f"{file.relative_to(NATIVE)} was measured on refurnish at {at[:10]}, the values are of {CALM[:10]}: "
-                     f"run native/tools/parts-video/web-{file.stem}.mjs with --ref, and look at what changed")
+        measured = json.loads(file.read_text())
+        of = [one for one in (("refurnish", CALM, "--ref"), ("web", WEB, "--web")) if one[0] in measured]
+        if not of:
+            sys.exit(f"{file.relative_to(NATIVE)} does not say at which commit it was measured")
+        for name, want, option in of:
+            if measured[name] != want:
+                sys.exit(f"{file.relative_to(NATIVE)} was measured on {name} at {measured[name][:10]}, the values are of {want[:10]}: "
+                         f"run native/tools/parts-video/web-{file.stem}.mjs with {option}, and look at what changed")
     if UPSTREAM.is_dir() and REFURNISH.is_dir():
         if written() != there:
             sys.exit("the web app's code says something else: run native/scripts/part-values")

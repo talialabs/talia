@@ -202,6 +202,15 @@ impl Main {
         }
     }
 
+    /// A press on one of the steps. Only back: what comes next is asked for one by one.
+    pub(crate) fn mcp_goes_back_to(&mut self, step: Step) {
+        if let Some(wizard) = &mut self.access.wizard
+            && (step == Step::App || wizard.step == Step::Connect && step == Step::Access)
+        {
+            wizard.step = step;
+        }
+    }
+
     pub fn toggle_another_way(&mut self) {
         if let Some(wizard) = &mut self.access.wizard {
             wizard.another_way = !wizard.another_way;
