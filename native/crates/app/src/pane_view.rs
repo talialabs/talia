@@ -194,7 +194,7 @@ fn edited_in(of: Of, access: EditFn) -> EditFn {
 
 /// Nothing that takes keys has the keyboard: at most the pane, which has it after a press on words.
 pub(crate) fn is_nowhere(tx: &Tx) -> bool {
-    tx.focused().is_none_or(|key| key == surfaces::PANEL)
+    tx.focused().is_none_or(|key| key == crate::surfaces::PANEL)
 }
 
 /// The same for what is there already, or comes with this change, and otherwise not at all.
