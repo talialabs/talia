@@ -54,7 +54,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     ];
     let ours = menu::menu::<Page>(paint, at, 400.0, rows).key("ours-menu");
     let mut kit = page.kit.clone();
-    kit.metrics = menu::metrics(paint);
+    let (menu, row) = menu::metrics(paint);
+    kit.metrics.menu = Some(menu);
+    kit.metrics.popup_row = Some(row);
     let mut layer = Vec::new();
     Menu::new("kits")
         .at(440.0, 40.0)
