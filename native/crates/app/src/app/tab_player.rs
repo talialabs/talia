@@ -125,7 +125,7 @@ impl Main {
 
     /// The same for its player, which may fill the window meanwhile and is seen then.
     pub(super) fn tree_hides_player(&self, key: &str) -> bool {
-        let full = self.players.full.as_ref();
+        let full = self.full_player();
         self.tree_hides_file() && full.is_none_or(|(_, full, _)| full != key)
     }
 
