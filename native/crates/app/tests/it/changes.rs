@@ -1096,8 +1096,11 @@ fn the_name_of_the_base_is_read_before_the_buttons_have_room() {
         let roomy = diff_against(base, ROOMY);
         let whole = |key: &str| in_head(&roomy, key).expect("a name")[2];
         assert!(in_head(&roomy, "diff-counts").is_some(), "{base}");
+        // What `diff_panel::LAYOUT` says of the shared part.
+        let layout = whole("diff-layout");
+        assert!((layout - 70.0).abs() < 0.5, "{layout}");
         // Of a long name as much as "origin/main" needs, and its button.
-        let read = whole("diff-base").min(154.0);
+        let read = whole("diff-base").min(138.0);
         // How wide the head is, and how much of it has given way.
         let mut given = Vec::new();
         for wide in [1700.0, 1500.0, 1360.0, 1200.0, 1000.0, 640.0, 420.0] {
@@ -1117,8 +1120,10 @@ fn the_name_of_the_base_is_read_before_the_buttons_have_room() {
             let right = tools[0] + tools[2];
             assert!(right <= wide - 8.0, "{case}: {tools:?}");
 
-            // Each switch is a button, or all of them are behind one.
+            // Each switch is a button, or all of them are behind one. In a window of the usual
+            // size there is room for them beside a short name.
             let folded = place("diff-options").is_some();
+            assert!(!folded || (base, wide) != ("main", 1360.0), "{case}");
             for key in ["diff-layout", "diff-wrap", "diff-spaces"] {
                 assert_eq!(place(key).is_none(), folded, "{case}: {key}");
             }

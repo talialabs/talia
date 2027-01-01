@@ -32,17 +32,15 @@ const ROW: f32 = 32.0;
 /// The header: what is beside its ends, between its two halves and between two names, and between
 /// two buttons; and how wide a button is.
 const SIDE: f32 = 12.0;
-/// What a pane leaves free beside the tab (`tabs_view::held`).
-const BESIDE: f32 = 8.0;
 const APART: f32 = 8.0;
 const CLOSE: f32 = 4.0;
 const BUTTON: f32 = 28.0;
 /// The two signs of "Diff layout" in their track.
-const LAYOUT: f32 = 66.0;
+const LAYOUT: f32 = 70.0;
 /// What a button with a name has beside the name: its edges, and the arrow with its gap.
 const NAMED: f32 = 34.0;
-/// So much of every name is seen before a button has room: "vs origin/main" and some more.
-const READS: f32 = 120.0;
+/// So much of every name is seen before a button has room: "vs origin/main" and a little more.
+const READS: f32 = 104.0;
 /// The least of a name that gives way, with its button; and of the base, where nothing else is left.
 const LEAST: f32 = 56.0;
 const LEAST_BASE: f32 = 36.0;
@@ -211,7 +209,7 @@ fn counted(main: &Main) -> (u64, u64) {
 /// What fits in the header of a pane `wide` points across. The web app hides the counts and the
 /// layout only under 30rem and only beside two pickers; its base is cut to an arrow long before.
 fn head(main: &Main, wide: f32) -> Head {
-    let room = wide - BESIDE - 2.0 * SIDE - APART;
+    let room = wide - 2.0 * SIDE - APART;
     let files = !main.diff_files().is_empty();
     let row_of = |buttons: u8| f32::from(buttons) * (BUTTON + CLOSE);
     // "Refresh diff", and of files that all of them fold and their tree.
@@ -421,8 +419,9 @@ fn options(look: &Look, main: &Main) -> Vec<El> {
         rows.push(line("diff-hide-tests", row, Main::toggle_hide_tests));
     }
     rows.push(menu::separator(look.paint()).key("diff-layout-rule"));
-    rows.extend(LAYOUTS.map(|(key, words, _, to)| {
-        let row = Row::choice(words, state.split == to);
+    rows.extend(LAYOUTS.map(|(key, words, sign, to)| {
+        // Their signs in the bar, so that their words stand under those of the rows above.
+        let row = Row::choice(words, state.split == to).icon(sign).ticked();
         choice(key.to_owned(), row, look, OPTIONS, move |main| {
             main.diff_mut().menu = None;
             set_split(main, to);
