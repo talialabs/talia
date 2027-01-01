@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::access;
+use crate::before;
 use crate::core::Core;
 use crate::deadline::Bodies;
 use crate::front::{self, Stage, StageSender};
@@ -153,6 +154,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let env = system_env();
     let mut shutdown = std::pin::pin!(shutdown);
     create_folders(&options.server)?;
+    let state = StateDir::new(&options.server.state_dir);
+    tokio::select! {
+        () = before::let_go(&*env.clock, &state) => {}
+        () = shutdown.as_mut() => return Ok(()),
+    }
 
     let (stage, stages) = watch::channel(Stage::Opening(None));
     let stage: StageSender = Arc::new(stage);

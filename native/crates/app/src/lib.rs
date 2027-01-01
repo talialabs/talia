@@ -1009,12 +1009,14 @@ fn hears_every_press() -> El {
     el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
-        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+        .on_any_press(|app: &mut App, button, at, tx: &mut Tx| {
             let place = [at.window_x, at.window_y];
+            app.button_down(button, &at);
             app.hand_line_over(tx);
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
             app.rename_next = None;
+            app.ssh_is_left_behind();
             keys::notes_control(place, tx);
         })
 }
@@ -1035,6 +1037,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.titlebar_height(44.0 * zoom.max(1.0));
     // Return presses the button that has the keyboard, as Space does and as in a web page.
     cx.press_on_return();
+    // Nor after a question of `ssh` has gone: the rest of a password would press it.
+    if app.ssh.keeps_strays() {
+        cx.no_focus_rescue();
+    }
     clips::can_show(cx.renderer_kind().is_gpu());
     clips::scale(cx.env().scale);
     let system_dark = cx.system_dark();
@@ -1063,7 +1069,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             return col()
                 // Those requests scroll with the page, under a pointer that rests.
                 .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                    app.presses.moved([at.window_x, at.window_y]);
+                    app.pointer_at(&at, tx);
                     tx.live_only();
                 })
                 .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
@@ -1080,6 +1086,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look))
                 .children(ssh_view::question(app, look, cx.window_size()))
+                .children(ssh_view::strays(app))
                 .children(quit);
         }
         Screen::Main(main) => main,
@@ -1122,7 +1129,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                app.presses.moved([at.window_x, at.window_y]);
+                app.pointer_at(&at, tx);
                 tx.live_only();
             })
             .child(hears_every_press())
@@ -1309,7 +1316,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            app.presses.moved([at.window_x, at.window_y]);
+            app.pointer_at(&at, tx);
             let list = app
                 .low_limit_room
                 .pointed(at.window_x, at.pressing, app.time());
@@ -1319,8 +1326,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
-            if !focused && let Some(main) = app.main_mut() {
-                main.leave_selection();
+            if !focused {
+                app.button_up(tx);
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
             }
             tx.wake_at_unix_key(terminal_view::WAKE, app.time());
         })
@@ -1411,6 +1421,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
+        .children(ssh_view::strays(app))
         // Over every page: the microphone is never open without a way to see and stop it.
         .children(
             app.main()

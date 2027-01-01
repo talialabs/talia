@@ -1,14 +1,14 @@
 //! "Add environment" over SSH on the pairing screen, and what `ssh` asks, over whatever is shown.
 
-use rune::{El, Tx, col, row, text};
+use rune::{El, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::ssh::{From as Source, Kind};
 use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::dialog::{Dialog, Question};
+use talia_native_parts::dialog::{Act, Dialog, Question};
 
 use crate::app::App;
 use crate::app::add_way::OVER_SSH;
-use crate::app::ssh::{Asked, Form, HOST, answer_key};
+use crate::app::ssh::{Asked, Form, HOST, STRAYS, answer_key, has_field};
 use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::{alert, strong, words};
@@ -178,25 +178,18 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         Kind::HostKey => "Trust this SSH host?",
         Kind::Notice => "SSH is waiting",
     };
-    let field = matches!(kind, Kind::Password | Kind::Passphrase | Kind::Code).then(|| {
+    let field = has_field(kind).then(|| {
         let answer = TextInput::new(&asked.answer)
             .label("Response")
             .width(None)
             .secure()
             .on_edit(move |app: &mut App| app.ssh_answer_field(id))
-            .on_submit(move |app: &mut App, _: &mut Tx| app.ssh_answer(id))
+            .on_submit(move |app: &mut App, tx: &mut Tx| app.ssh_answer(id, tx))
             .build(&look.kit)
             .key(answer_key(id));
         col()
             .gap(6.0)
-            .child(
-                // One that stands aside takes no keys from what is typed into.
-                if asked.quiet {
-                    answer
-                } else {
-                    answer.autofocus()
-                },
-            )
+            .child(answer)
             .child(text(KEPT).font(TINY).color(look.muted).wrap())
     });
     let yes = match kind {
@@ -204,19 +197,19 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         Kind::Notice => None,
         Kind::Password | Kind::Passphrase | Kind::Code => Some("Submit"),
     };
-    if asked.quiet {
-        let width = WIDE.min(window.0 - 32.0);
-        return Some(aside(look, asked, [title, &destination], field, yes, width));
-    }
-    let give_up = move |app: &mut App, _: &mut Tx| app.ssh_cancel(id);
+    let give_up = move |app: &mut App, tx: &mut Tx| app.ssh_cancel(id, tx);
     // Another question is another dialog: no press that was under way for the one answers the next.
     let over = format!("ssh-asks:{id}");
     let act = yes.map(|label| {
         // Its own key for each question: a second click is not the next one's.
         let key = format!("ssh-yes:{id}");
         let read = move |app: &App| app.ssh_was_read(id);
-        keys::act_once(&key, label, read, move |app, _| app.ssh_press_yes(id))
+        keys::act_once(&key, label, read, move |app, tx| app.ssh_press_yes(id, tx))
     });
+    if asked.quiet {
+        let width = WIDE.min(window.0 - 32.0);
+        return Some(aside(look, asked, [title, &destination], field, act, width));
+    }
     if kind == Kind::HostKey {
         // All that ssh says of the host is what is agreed to: it is read aloud with the question, and
         // where not all of it fits a bar says so.
@@ -245,11 +238,26 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         .foot([no])
         // What is typed is not lost by a press beside it.
         .closes_outside(nothing_typed);
+    let dialog = match has_field(kind) {
+        true => dialog.begins_in_body(),
+        false => dialog,
+    };
     let dialog = match act {
         Some(act) => dialog.act(act.disabled(nothing_typed)),
         None => dialog,
     };
     Some(dialog.build(look.paint()))
+}
+
+/// What has the keyboard after a question with a field ended by itself. The keys themselves go
+/// nowhere ([`App::ssh_keeps_key`]).
+pub fn strays(app: &App) -> Option<El> {
+    app.ssh.has_strays().then(|| {
+        let place = el().key(STRAYS).label("The question of SSH has ended");
+        let place = place.absolute(0.0, 0.0).size(1.0, 1.0);
+        // Also over a dialog that the question lay on, whose first button would have it otherwise.
+        place.focusable(true).tab_index(-1).modal_exempt(true)
+    })
 }
 
 /// A question that came while somebody typed: aside, and nothing behind it is held back.
@@ -258,17 +266,16 @@ fn aside(
     asked: &Asked,
     [title, destination]: [&str; 2],
     field: Option<El>,
-    yes: Option<&'static str>,
+    yes: Option<Act>,
     width: f32,
 ) -> El {
     let id = asked.question.id;
     let nothing_typed = field.is_some() && asked.answer.text.is_empty();
-    let button =
-        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Micro);
     let card = col()
         .key("ssh-question")
         .role("dialog")
         .label(title)
+        .described_by("ssh-machine")
         .w(width)
         .padding(20.0)
         .gap(14.0)
@@ -277,7 +284,7 @@ fn aside(
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .child(strong(look, title))
-        .child(words(look, destination))
+        .child(words(look, destination).key("ssh-machine"))
         .child(words(look, asked.question.words.as_str()).wrap_anywhere())
         .children(field)
         .child(
@@ -287,19 +294,16 @@ fn aside(
                 .gap(8.0)
                 .justify_end()
                 .child(
-                    button("Cancel", Variant::Secondary)
+                    Button::new("Cancel")
+                        .variant(Variant::Secondary)
+                        .size(Size::Micro)
                         .build(look.paint())
-                        .on_press(move |app: &mut App| app.ssh_cancel(id))
+                        .on_press(move |app: &mut App, tx: &mut Tx| app.ssh_cancel(id, tx))
                         .key("ssh-cancel"),
                 )
-                .children(yes.map(|label| {
-                    button(label, Variant::Default)
-                        .disabled(nothing_typed)
-                        .build(look.paint())
-                        .on_press(move |app: &mut App| app.ssh_press_yes(id))
-                        // Its own key for each question: a second click is not the next one's.
-                        .key(format!("ssh-yes:{id}"))
-                })),
+                .children(
+                    yes.map(|yes| yes.disabled(nothing_typed).aside(look.paint(), Size::Micro)),
+                ),
         )
         // A press on the card ends there, and takes no keys from what is typed into.
         .preserve_focus_on_press(true)

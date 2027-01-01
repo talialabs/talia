@@ -625,12 +625,16 @@ fn a_runtime_is_removed_only_after_the_question() {
     press(&mut runtime, "remove-question-cancel");
     assert!(runtime.find("remove-question").is_none());
     press(&mut runtime, "install-remove");
-    assert!(says(
-        &runtime,
-        "Google sign-in and thread history are kept."
-    ));
+    let words = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("remove-question-words"))
+        .and_then(|one| one.accessible_name)
+        .expect("its words");
+    let kept = "Google sign-in and thread history are kept.";
+    assert!(words.contains(kept), "{words}");
     // The second press of a double press has not read it.
     press(&mut runtime, "remove-question-confirm");
+    crate::starts::press_beside(&mut runtime);
+    assert!(runtime.find("remove-question").is_some());
     assert!(nothing_was_installed(&runtime));
     PASSED.set(PASSED.get() + 600);
     crate::threads::wait_out_a_double_click(&mut runtime);

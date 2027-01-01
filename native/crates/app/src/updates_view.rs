@@ -722,7 +722,10 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let running = main.running_threads();
     let continues = main.server_offer().is_some_and(|offer| offer.continues);
     let why = main.why_not_update_server();
-    let act = keys::act("update-question-confirm", "Update", |app, _| {
+    let read = |app: &App, _: &Tx| {
+        { app.main() }.is_some_and(|main| main.is_update_question_read(app.time()))
+    };
+    let act = keys::act_after("update-question-confirm", "Update", read, |app, _| {
         let now = app.time();
         if let Some(main) = app.main_mut() {
             main.note_time(now);
@@ -772,7 +775,9 @@ fn removal(look: &Look, main: &Main, layer: &mut Vec<El>) {
         main.machine_name(),
         &users,
     );
-    let act = keys::act("remove-question-confirm", "Remove", |app, _| {
+    let read =
+        |app: &App, _: &Tx| { app.main() }.is_some_and(|main| main.is_removal_read(app.time()));
+    let act = keys::act_after("remove-question-confirm", "Remove", read, |app, _| {
         let now = app.time();
         if let Some(main) = app.main_mut() {
             main.note_time(now);

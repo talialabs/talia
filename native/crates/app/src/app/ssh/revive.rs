@@ -54,7 +54,7 @@ struct Press {
     at: Millis,
     /// There was no network then, and the person was told so.
     is_offline: bool,
-    /// How many keys had written into a field by then (`State::keys`).
+    /// How many keys had written somewhere by then (`State::keys`).
     keys: u64,
 }
 
@@ -150,10 +150,6 @@ impl Revival {
         if let Some(press) = &mut self.pressed {
             press.keys = keys;
         }
-    }
-
-    pub(super) fn waits_for_a_press(&self) -> bool {
-        self.pressed.is_some()
     }
 
     /// When the press that waits counts no longer. None while the machine is asked.

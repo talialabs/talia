@@ -38,7 +38,7 @@ use rune::{
 use rune_kit::{ScrollBar, ScrollBarStyle};
 
 use crate::Paint;
-use crate::button::{Button, IconButton, Square, Variant};
+use crate::button::{Button, IconButton, Size, Square, Variant};
 use crate::values::{
     DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
     DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
@@ -85,6 +85,8 @@ struct Card {
     crossed: Option<TxHandler>,
     /// The cross has the keyboard first.
     at_cross: bool,
+    /// The first field of the body has it, also where the card has an act.
+    in_body: bool,
     /// A bar stands beside what scrolls for as long as not all of it fits.
     bar: bool,
     outside: bool,
@@ -289,7 +291,7 @@ impl Card {
     /// first stop of Tab, which can be the act. What the body gives it to itself comes before. Gives
     /// back what takes it where nothing says no.
     fn begins_at_no(&mut self) -> Option<El> {
-        if self.asks() || self.acts.is_empty() {
+        if self.asks() || self.acts.is_empty() || self.in_body {
             return None;
         }
         let mut foot = std::mem::take(&mut self.foot).into_iter();
@@ -310,7 +312,7 @@ impl Card {
             Some((_, inside)) => inside.clone(),
             None => self.inside(),
         };
-        let described = (self.asks() && self.words.is_some()).then(|| self.said());
+        let described = self.words.is_some().then(|| self.said());
         let inner = self.inner(paint).into_iter().flatten();
         let cross = self.cross(paint);
         let foot = self.foot(paint);
@@ -456,6 +458,7 @@ impl Dialog {
             cross: None,
             crossed: None,
             at_cross: false,
+            in_body: false,
             bar: false,
             outside: false,
             close: close.into_tx_handler(),
@@ -556,6 +559,15 @@ impl Dialog {
     #[must_use]
     pub fn begins_at_cross(mut self) -> Self {
         self.0.at_cross = true;
+        self
+    }
+
+    /// The first field has the keyboard when it opens, also where there is an act: for one that is
+    /// there to be filled in, and where Return in the field is what is wanted. `autofocus` on what
+    /// the kit builds for a field does not do that, as it is the field's frame.
+    #[must_use]
+    pub fn begins_in_body(mut self) -> Self {
+        self.0.in_body = true;
         self
     }
 
@@ -798,11 +810,24 @@ impl Act {
         self
     }
 
+    /// The button alone, for a card that stands at the side and came by itself: there is no dialog
+    /// to put it into.
+    #[must_use]
+    pub fn aside(self, paint: Paint, size: Size) -> El {
+        self.stood.borrow_mut().alone = true;
+        self.sized(paint, false, size)
+    }
+
     /// `works`: one of the card's is at work.
     fn build(self, paint: Paint, works: bool) -> El {
+        self.sized(paint, works, Size::Default)
+    }
+
+    fn sized(self, paint: Paint, works: bool, size: Size) -> El {
         let on = !self.disabled && !works;
         let built = Button::new(self.words.as_str())
             .variant(self.variant)
+            .size(size)
             .disabled(!on && !self.busy)
             .loading(self.busy)
             .build(paint)

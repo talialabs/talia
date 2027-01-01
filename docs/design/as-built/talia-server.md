@@ -253,6 +253,11 @@ a new service, for the tests on a machine whose talia is in use.
   to a live server's home. The first port tried is 4773, not 3773, so that talia
   never sits where the clients of an installed T3 Code connect.
 - The token is printed to standard output only and never logged.
+- A start that finds the data held, and no `server-runtime.json` of a process that runs, waits for it, for 10 s at most:
+  the server before has just ended (`before.rs`). Upstream gives up after 250 ms. A process that began after the record
+  was written is another one with the same number. Nobody may count such starts to know the time: the app goes by three
+  minutes, systemd does not try again after 78, launchd tries for ever, the app's script over SSH starts one and looks
+  at it for a minute.
 - When the ownership lock file is replaced the server stops; upstream logs an
   error and goes on.
 - `--port 0` takes a free port; `--static-dir` is talia's own, by

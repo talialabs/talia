@@ -147,23 +147,26 @@ const THREAD: Words = Words {
     above: Above::Nothing,
 };
 
-/// The tab of the side chat or subagent `thread`.
-pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
+/// In a narrower tab the branch and the effort under the field are signs only.
+const NARROW: f32 = 440.0;
+
+/// The tab of the side chat or subagent `thread`, in a pane `wide` points across.
+pub fn pane(app: &App, main: &Main, dark: bool, thread: &str, wide: f32) -> El {
     let words = if main.side_is_agent(thread) {
         &SUBAGENT
     } else {
         &SIDE
     };
-    read(app, main, dark, thread, words)
+    read(app, main, dark, thread, words, wide < NARROW)
 }
 
 /// Any thread beside something else, read and written to as a side chat is
 /// (`WorkflowThreadPane`). One its provider runs takes no messages.
 pub fn beside(app: &App, main: &Main, dark: bool, thread: &str) -> El {
-    read(app, main, dark, thread, &THREAD)
+    read(app, main, dark, thread, &THREAD, false)
 }
 
-fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
+fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow: bool) -> El {
     let look = app.look(dark);
     let within = thread.to_owned();
     let frame = col()
@@ -211,7 +214,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     };
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread)),
+        (None, _) | (_, Above::Side) => Some(writing(app, look, main, chat, thread, narrow)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
         (Some(_), Above::Nothing) => None,
     };
@@ -261,7 +264,7 @@ fn asked_for(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> 
 const CARDS_HIGH: f32 = 320.0;
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
-fn writing(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
+fn writing(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str, narrow: bool) -> El {
     let before = pane_view::way_back(main, &format!("side-lists:{thread}"));
     let list = choose::menu(look, main, app.now, before.clone(), false)
         .filter(|_| main.menu_of() == Some(thread));
@@ -274,7 +277,7 @@ fn writing(app: &App, look: &Look, main: &Main, chat: &Chat, thread: &str) -> El
         // that its buttons keep their place, and the keyboard, when a list comes or goes.
         .children(list.into_iter().flatten())
         .child(
-            choose::line(look, main, Some(thread), true, false)
+            choose::line(look, main, Some(thread), true, narrow)
                 .key("side-line")
                 .mx(INSET),
         )

@@ -169,6 +169,13 @@ fn shown(page: &Page) -> El {
                 let no = button(page, "no", "Cancel", Variant::Secondary);
                 (inside.focusable(true).autofocus(), dialog.foot([no]))
             }
+            // As the kit builds a field: a frame that takes no keyboard, and the field in it.
+            "dialog-act-framed" => {
+                let no = button(page, "no", "Cancel", Variant::Secondary);
+                let field = el().key("field").h(40.0).focusable(true);
+                let frame = col().key("inside").child(field);
+                (frame.autofocus(), dialog.foot([no]).begins_in_body())
+            }
             _ => (inside, dialog),
         };
         let dialog = dialog.body([inside]).act(act);
@@ -849,6 +856,7 @@ fn a_dialog_that_deletes_opens_with_the_keyboard_at_no() {
         ("dialog-own", "no"),
         ("dialog-act-cross", "cross"),
         ("dialog-act-field", "inside"),
+        ("dialog-act-framed", "field"),
         ("dialog-act", "card-start"),
         ("dialog-at-cross", "cross"),
     ] {

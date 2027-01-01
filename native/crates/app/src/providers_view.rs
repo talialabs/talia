@@ -1523,7 +1523,11 @@ fn question(look: &Look, main: &Main) -> Option<El> {
             main.keep_provider();
         }
     };
-    let act = keys::act("remove-confirm", "Confirm", |app, tx| {
+    let read = |app: &App, tx: &Tx| {
+        let (now, twice) = (tx.clock(), tx.double_click_interval());
+        { app.main() }.is_some_and(|main| main.is_provider_question_read(now, twice))
+    };
+    let act = keys::act_after("remove-confirm", "Confirm", read, |app, tx| {
         if let Some(main) = app.main_mut() {
             main.remove_provider(tx.clock(), tx.double_click_interval());
         }

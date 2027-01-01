@@ -387,6 +387,12 @@ fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
             "device-remove-yes",
         ),
         ("access", "revoke-phone", "revoke-no", "revoke-yes"),
+        (
+            "providers-second",
+            "provider-delete",
+            "remove-cancel",
+            "remove-confirm",
+        ),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);

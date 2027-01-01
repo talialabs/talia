@@ -810,10 +810,11 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let list = listed(NewTab::Whole, keys)
         .py(24.0)
         .child(
-            row().px(10.0).pb(4.0).child(
+            col().px(10.0).pb(4.0).child(
                 text("Choose a thread in the list, or start one in")
                     .font(TINY)
-                    .color(look.muted),
+                    .color(look.muted)
+                    .wrap(),
             ),
         )
         .children(projects)

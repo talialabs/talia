@@ -138,8 +138,9 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
         .child(
             col()
                 .grow(1.0)
-                .flex_basis(0.0)
-                .min_w(230.0)
+                .shrink()
+                .flex_basis(230.0)
+                .min_w(0.0)
                 .gap(2.0)
                 .child(title)
                 .child(status),

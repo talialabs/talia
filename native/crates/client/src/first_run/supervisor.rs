@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 
 use super::keep::{alive, private, program_now, signal};
 use super::{
@@ -33,8 +34,9 @@ const READY_LOOKS: u32 = 3 * 60 * 5;
 const SERVICE_LOOKS: u32 = 10 * 5;
 /// The server's exit when another has its data folder.
 const TAKEN: i32 = 78;
-/// After this many starts in a row that found the folder taken, the app says so. It goes on.
-const TAKEN_STARTS: u32 = 90;
+/// When starts have found the folder taken for so long, the app says so. It goes on. By the time and
+/// not by the starts: each waits for the folder itself before it gives up.
+const TAKEN_PATIENCE: Duration = Duration::from_secs(3 * 60);
 const PAIR_PATIENCE: Duration = Duration::from_secs(30);
 const HUNG: &str = "`talia pair` did not finish.";
 /// How long a server is given to end while the app quits, as upstream gives its own; then it is
@@ -164,29 +166,8 @@ impl Supervisor {
         let (orders, received) = mpsc::unbounded_channel();
         let ends_with_it = Arc::new(AtomicBool::new(false));
         let widens = watch::Sender::new(None);
-        let watch = Watch {
-            ends_with_it: ends_with_it.clone(),
-            local,
-            store,
-            tell: Box::new(tell),
-            told: None,
-            child: None,
-            looks: 0,
-            failed: 0,
-            log_from: 0,
-            up: None,
-            paired: None,
-            pair_again: false,
-            lacks: None,
-            widens: widens.clone(),
-            widened: false,
-            refused: false,
-            taken: 0,
-            stale: None,
-            doubted: false,
-            given_up: false,
-            pause: Duration::ZERO,
-        };
+        let tell = Box::new(tell);
+        let watch = Watch::new(local, store, tell, ends_with_it.clone(), widens.clone());
         let thread = std::thread::Builder::new()
             .name("local-server".to_owned())
             .spawn(move || run(watch, received))?;
@@ -393,8 +374,7 @@ struct Watch {
     widened: bool,
     /// Signing in failed; not tried again until asked or until the server is another.
     refused: bool,
-    /// Starts in a row that found another server with the data folder.
-    taken: u32,
+    taken: Taken,
     /// A record that may be left over from a server that is gone.
     stale: Option<Record>,
     /// One was doubted already: the next failure to sign in is said.
@@ -403,7 +383,63 @@ struct Watch {
     pause: Duration,
 }
 
+/// The starts in a row that found another server with the data folder.
+#[derive(Default)]
+struct Taken {
+    starts: u32,
+    /// When the first of them ended.
+    since: Option<Instant>,
+    is_said: bool,
+}
+
+impl Taken {
+    /// One more. True when that is to be said now.
+    fn once_more(&mut self, now: Instant) -> bool {
+        self.starts = self.starts.saturating_add(1);
+        let since = *self.since.get_or_insert(now);
+        let is_long = now.saturating_duration_since(since) >= TAKEN_PATIENCE;
+        is_long && !std::mem::replace(&mut self.is_said, is_long)
+    }
+
+    /// The other one may still be ending: the folder is tried again, soon and then slower.
+    fn pause(&self) -> Duration {
+        (LOOK * (1 << self.starts.min(4))).min(WATCH)
+    }
+}
+
 impl Watch {
+    fn new(
+        local: Local,
+        store: Store,
+        tell: Box<dyn Fn(Status) + Send>,
+        ends_with_it: Arc<AtomicBool>,
+        widens: watch::Sender<Option<String>>,
+    ) -> Self {
+        Self {
+            ends_with_it,
+            local,
+            store,
+            tell,
+            told: None,
+            child: None,
+            looks: 0,
+            failed: 0,
+            log_from: 0,
+            up: None,
+            paired: None,
+            pair_again: false,
+            lacks: None,
+            widens,
+            widened: false,
+            refused: false,
+            taken: Taken::default(),
+            stale: None,
+            doubted: false,
+            given_up: false,
+            pause: Duration::ZERO,
+        }
+    }
+
     fn say(&mut self, status: Status) {
         if self.told.as_ref() != Some(&status) {
             self.told = Some(status.clone());
@@ -420,7 +456,7 @@ impl Watch {
         self.told = None;
         self.given_up = false;
         self.refused = false;
-        self.taken = 0;
+        self.taken = Taken::default();
         self.stale = None;
         self.doubted = false;
         self.failed = 0;
@@ -465,13 +501,12 @@ impl Watch {
         };
         self.child = None;
         self.looks = 0;
-        // The other one may still be ending: the folder is tried again, soon and then slower.
         if status.code() == Some(TAKEN) {
-            self.taken = self.taken.saturating_add(1);
             // What was doubted is the server that has the folder after all.
             self.stale = None;
-            self.pause = (LOOK * (1 << self.taken.min(4))).min(WATCH);
-            if self.taken == TAKEN_STARTS {
+            let is_to_be_said = self.taken.once_more(Instant::now());
+            self.pause = self.taken.pause();
+            if is_to_be_said {
                 self.failure(
                     "Another talia server has this computer's data folder but does not answer."
                         .to_owned(),
@@ -479,6 +514,7 @@ impl Watch {
             }
             return true;
         }
+        self.taken = Taken::default();
         if self.up.take().is_some() {
             self.say(Status::Starting);
             self.pause = self.local.first_delay;
@@ -600,7 +636,7 @@ impl Watch {
     async fn present(&mut self, record: Record, environment: Environment) {
         self.failed = 0;
         self.looks = 0;
-        self.taken = 0;
+        self.taken = Taken::default();
         self.given_up = false;
         self.pause = WATCH;
         let id = environment.environment_id;
@@ -1044,5 +1080,48 @@ mod tests {
         ] {
             assert_eq!(for_a_server(OsStr::new(name)), own, "{name}");
         }
+    }
+
+    /// A start waits for the folder itself, so a count of them says nothing of the time.
+    #[tokio::test(start_paused = true)]
+    async fn a_folder_that_stays_taken_is_told_after_three_minutes() {
+        let home = tempfile::tempdir().unwrap();
+        let local = Local {
+            program: None,
+            base_dir: home.path().join("base"),
+            home: home.path().to_owned(),
+            config_home: None,
+            env: None,
+            first_port: None,
+            first_delay: Duration::from_millis(500),
+        };
+        let (tell, told) = std::sync::mpsc::channel();
+        let mut watch = Watch::new(
+            local,
+            Store::new(home.path().join("store")),
+            Box::new(move |status| tell.send(status).unwrap()),
+            Arc::default(),
+            watch::Sender::new(None),
+        );
+        // How often a failure was told after so many starts that ended with that, 12 seconds apart.
+        let mut ends = async |code: i32, times: u32| {
+            for _ in 0..times {
+                tokio::time::advance(Duration::from_secs(12)).await;
+                let mut sh = Command::new("sh");
+                let mut child = sh.args(["-c", &format!("exit {code}")]).spawn().unwrap();
+                child.wait().await.unwrap();
+                watch.child = Some(child);
+                assert!(watch.ended().await);
+            }
+            told.try_iter()
+                .filter(|status| matches!(status, Status::Failed { .. }))
+                .count()
+        };
+        assert_eq!(ends(TAKEN, 15).await, 0);
+        // One that ended for another reason had the folder: the time begins anew with the next.
+        assert_eq!(ends(1, 1).await, 0);
+        assert_eq!(ends(TAKEN, 15).await, 0);
+        assert_eq!(ends(TAKEN, 1).await, 1);
+        assert_eq!(ends(TAKEN, 30).await, 0, "once");
     }
 }

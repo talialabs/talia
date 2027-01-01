@@ -25,6 +25,7 @@ const USUAL: f32 = 256.0;
 /// What is left of the tab for the diff, where there is room for both.
 const DIFF_LEAST: f32 = 256.0;
 const ROW: f32 = 26.0;
+const HEAD: f32 = 36.0;
 const INDENT: f32 = 12.0;
 
 /// Whose files the list is of: the Diff tab's, or a pull request's.
@@ -56,6 +57,55 @@ const CHANGES: Of = Of {
     chosen_width: |main| main.changes.tree_width,
     set_width: |main, wide| main.changes.tree_width = Some(wide),
 };
+
+/// In a narrower tab there is no room for the two beside each other: the files stand over the diff.
+fn stands_over(wide: f32) -> bool {
+    wide < NARROWEST + DIFF_LEAST
+}
+
+/// How high the files over the diff are at the most, and never more than half of the tab.
+const OVER: f32 = 200.0;
+
+/// What a list of files remembers for when it goes from beside the diff to over it, or back: it
+/// draws only the rows in view, and the one with the keyboard may be out of it then.
+#[derive(Default)]
+pub struct Rested {
+    over: Option<bool>,
+    /// The row that had the keyboard last, and whether with its ring.
+    row: Option<(String, bool)>,
+}
+
+/// The list `key` was laid out, over the diff or beside it. Says whether it goes to a row.
+fn laid_out(main: &mut Main, tx: &mut Tx, of: &'static Of, key: &str, over: bool) -> bool {
+    let rested = main.changes.tree_rested.entry(key.to_owned()).or_default();
+    let before = rested.over.replace(over);
+    if before.is_none_or(|before| before == over) {
+        return false;
+    }
+    let free = tx.focused().is_none() || tx.focus_within(key);
+    if let Some((row, ring)) = rested.row.clone().filter(|_| free) {
+        tx.scroll_into_view_in(key, row.as_str());
+        tx.focus_when_shown_in(key, row, ring);
+        return true;
+    }
+    let Some(picked) = (of.picked)(main) else {
+        return false;
+    };
+    tx.scroll_into_view_in(key, picked);
+    true
+}
+
+/// The diff and, where they are shown, its files: at its right, or over it in a narrow tab, `wide`
+/// points across.
+pub fn beside(key: &'static str, diff: El, files: Option<[El; 2]>, wide: f32) -> El {
+    if stands_over(wide) {
+        let files = files.map(|[_, column]| column);
+        let body = col().key(key).grow(1.0).min_h(0.0);
+        return body.children(files).child(diff);
+    }
+    let body = row().key(key).grow(1.0).min_h(0.0);
+    body.child(diff).children(files.into_iter().flatten())
+}
 
 fn wide_of(main: &Main, of: &Of, wide: f32) -> f32 {
     let usual = (wide * 0.4).clamp(NARROWEST, USUAL);
@@ -110,7 +160,7 @@ fn head(look: &Look, main: &Main, of: &'static Of, count: usize, lines: &[Line])
             })
     });
     row()
-        .h(36.0)
+        .h(HEAD)
         .px(10.0)
         .gap(6.0)
         .items_center()
@@ -175,12 +225,23 @@ fn line(
         return el();
     };
     let list = list_key(&main.pane_key());
+    let (rests, row_key) = (list.clone(), line.path.clone());
     let file = line.file.and_then(|index| changes.get(index));
     let shown = row()
         .key("line")
         .role("treeitem")
         .focusable(true)
         .on_key(arrows(of, Rc::clone(lines), at, list))
+        .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            let rested = main.changes.tree_rested.entry(rests.clone()).or_default();
+            if on {
+                rested.row = Some((row_key.clone(), tx.focus_visible()));
+            } else if tx.focused().is_some() {
+                // It went elsewhere; a row that is only no longer drawn gets it back.
+                rested.row = None;
+            }
+        })
         .label(line.path.trim_end_matches('/').to_owned())
         .w_full()
         .h(ROW)
@@ -249,6 +310,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
             .collect(),
     );
     let head = head(look, main, of, changes.len(), &lines);
+    let count = lines.len();
     let keys = Rc::clone(&lines);
     let wanted = wide_of(main, of, wide);
     let pane = main.pane();
@@ -260,7 +322,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
         .py(4.0)
         .growth(GrowthSpec::default())
         .virtual_rows(
-            lines.len(),
+            count,
             ROW,
             move |_: &App, index| {
                 let path = keys.get(index).map(|line| line.path.clone());
@@ -272,20 +334,36 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
                 })
             }),
         );
-    let column = col()
-        .key("diff-tree")
-        .w(wanted)
-        .min_h(0.0)
-        .child(head)
-        .child(
-            col()
-                .key(list_key(&main.pane_key()))
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(list),
-        );
+    let column = col().key("diff-tree").min_h(0.0);
+    let over = stands_over(wide);
+    let place = list_key(&main.pane_key());
+    let column = if over {
+        #[expect(clippy::cast_precision_loss, reason = "a count of files")]
+        let all = HEAD + 8.0 + count as f32 * ROW;
+        column
+            .h(all.min(OVER))
+            .max_h_frac(0.5)
+            .shrink()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+    } else {
+        column.w(wanted)
+    };
+    let column = column.child(head).child(
+        col()
+            .key(place.clone())
+            .on_layout_tx(move |app: &mut App, _: [f32; 4], tx: &mut Tx| {
+                let goes =
+                    { app.main_mut() }.is_some_and(|main| laid_out(main, tx, of, &place, over));
+                if !goes {
+                    tx.live_only();
+                }
+            })
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(list),
+    );
     [handle(look, of, wanted), column]
 }
