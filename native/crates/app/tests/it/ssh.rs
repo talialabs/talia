@@ -18,8 +18,10 @@ use talia_native_client::ssh::{Options, Saved, over_ssh};
 use talia_native_client::{Action, Store};
 use talia_native_testing::{PATIENCE, server_program};
 
+use crate::held_keys::has_the_keyboard;
 use crate::keychain::Keychain;
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::{FRAME, enter};
 
 const PASSWORD: &str = "me@devbox's password: ";
@@ -31,10 +33,12 @@ const HOST_KEY: &str = "The authenticity of host 'devbox' can't be established.\
 thread_local! {
     /// How far this test's clock has been moved on.
     static LATER: Cell<i64> = const { Cell::new(0) };
+    /// The time at which this test's clock stands still.
+    static STANDS: Cell<Option<i64>> = const { Cell::new(None) };
 }
 
 fn clock() -> i64 {
-    now() + LATER.get()
+    STANDS.get().unwrap_or_else(now) + LATER.get()
 }
 
 /// The question on the screen has stood long enough to be agreed to.
@@ -175,15 +179,28 @@ impl Machines {
     pub(crate) fn open_at(&self, store: &Store, clock: fn() -> i64) -> Runtime<App> {
         let host = host_with(store.clone(), clock);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        self.leads(&mut runtime.state);
+        runtime.frame(FRAME);
+        runtime
+    }
+
+    /// The app finds the scripted `ssh` and its settings.
+    fn leads(&self, app: &mut App) {
         let at = self.folder.path();
-        runtime.state.ssh.options = Options {
+        app.ssh.options = Options {
             ssh: at.join("ssh"),
             config: None,
             temp: at.join("temp"),
             patience: PATIENCE,
         };
-        runtime.state.ssh.home = Some(at.join("here"));
-        runtime.frame(FRAME);
+        app.ssh.home = Some(at.join("here"));
+    }
+
+    /// A scene, from which a machine can be reached. Its time goes on with `double_press::wait`.
+    fn beside_scene(&self, name: &str) -> Runtime<App> {
+        crate::still::forget();
+        let mut runtime = crate::scene_timed(name, crate::goes_on);
+        self.leads(&mut runtime.state);
         runtime
     }
 
@@ -464,9 +481,13 @@ fn switched_off_only_the_connection_ends_and_on_it_is_signed_in_again() {
     assert!(off(&runtime) && !asked(&runtime));
     assert_eq!(machines.sign_ins(), before);
 
+    // Who switches it on and types nothing else answers without a click.
     runtime.click(&format!("switch-on:{id}"));
     until(&mut runtime, "the question", asked);
-    answer(&mut runtime);
+    runtime.frame(FRAME);
+    enter(&mut runtime, ANSWER);
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime), "the answer was not taken");
     until(&mut runtime, "the connection", connected);
     assert_eq!(machines.serving(), Some(pid));
 }
@@ -482,14 +503,20 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     let id = question.question.id;
     assert!(question.question.words.contains("SHA256:of-the-test"));
 
-    // Return trusts nothing: the keyboard is on "Cancel", which it presses.
+    // A Return that was on its way when the question came is not for it.
     runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(asked(&runtime) && runtime.state.ssh.adding());
+    // Nor does one trust anything later: the keyboard is on "Cancel", which it presses.
+    wait_out_a_double_click(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     crate::settle(&mut runtime);
     assert!(!asked(&runtime) && !runtime.state.ssh.adding());
     assert!(Saved::read(&store).machines.is_empty());
 
-    // The host's name is still in the form.
+    // The host's name is still in the form. The time stands still until the press that comes at once.
+    STANDS.set(Some(now()));
     runtime.click("ssh-add");
     until(&mut runtime, "the question again", asked);
     let (question, _) = runtime.state.ssh.asked().expect("asked");
@@ -503,7 +530,9 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     runtime.frame(FRAME);
     runtime.click(&format!("ssh-yes:{id}"));
     assert!(asked(&runtime));
+    STANDS.set(None);
     read_it(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
     runtime.click(&format!("ssh-yes:{id}"));
     until(&mut runtime, "the password's question", asked);
     // A second press of the same button is not the next question's answer.
@@ -641,6 +670,250 @@ fn a_question_after_a_break_does_not_take_the_keys() {
     });
 }
 
+/// The form is filled in, the keyboard is in the field of another server's address, where `words` are,
+/// and the connection is asked for.
+fn asked_for_from_another_field(runtime: &mut Runtime<App>, words: &str) {
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    types(runtime, "devbox");
+    runtime.click("link");
+    types(runtime, words);
+    runtime.update(|app, _| app.ssh_add());
+    crate::settle(runtime);
+}
+
+fn types(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    crate::settle(runtime);
+}
+
+/// What stands in the field of the address, and in that of the question.
+fn written(runtime: &Runtime<App>) -> (String, Option<String>) {
+    let Screen::Pairing(pairing) = &runtime.state.screen else {
+        panic!("another screen");
+    };
+    let asked = runtime.state.ssh.asked();
+    let answer = asked.map(|(one, _)| one.answer.text.to_string());
+    (pairing.link.text.to_string(), answer)
+}
+
+/// Nobody has to click who has typed nothing since the press, wherever the keyboard is; and it goes
+/// back there.
+#[test]
+fn a_question_that_was_asked_for_takes_the_keyboard_from_a_field_and_gives_it_back() {
+    let machines = Machines::new();
+    machines.asks(&[[HOST_KEY, "yes"], [PASSWORD, ANSWER]]);
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    asked_for_from_another_field(&mut runtime, "tide");
+    until(&mut runtime, "the question", asked);
+    crate::settle(&mut runtime);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(!question.quiet);
+    assert!(has_the_keyboard(&runtime, "ssh-cancel"));
+    // Given up: what was written stays, and is gone on with.
+    wait_out_a_double_click(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime));
+    types(&mut runtime, "s");
+    assert_eq!(written(&runtime), ("tides".to_owned(), None));
+
+    // The same for a password, which is typed without a click.
+    machines.asks(&[[PASSWORD, ANSWER]]);
+    runtime.update(|app, _| app.ssh_add());
+    until(&mut runtime, "the password's question", asked);
+    crate::settle(&mut runtime);
+    types(&mut runtime, "a");
+    let both = ("tides".to_owned(), Some("a".to_owned()));
+    assert_eq!(written(&runtime), both);
+    runtime.key(KeyEvent::from(Key::Backspace));
+    enter(&mut runtime, ANSWER);
+    // A key is heard with the next frame.
+    runtime.frame(FRAME);
+    assert!(!asked(&runtime), "the answer was not taken");
+    until(&mut runtime, "the machine's screen", connected);
+}
+
+/// The field is switched off while the connection is made, and is gone on with where that fails.
+#[test]
+fn after_a_sign_in_that_failed_the_host_is_typed_on() {
+    let machines = Machines::new();
+    machines.fails("ssh: connect to host devbox port 22: Connection refused\n");
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    enter(&mut runtime, "devbox");
+    runtime.frame(FRAME);
+    assert!(runtime.state.ssh.adding());
+    until(&mut runtime, "its end", |runtime| {
+        !runtime.state.ssh.adding()
+    });
+    types(&mut runtime, "2");
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    assert!(form.problem.is_some());
+    assert_eq!(form.host.text.to_string(), "devbox2");
+}
+
+/// The form of `store`, whose connection to a host that was typed hangs, and is refused once it goes on.
+fn refused_later(machines: &Machines, store: &Store) -> Runtime<App> {
+    machines.hangs_and_fails("ssh: connect to host devbox port 22: Connection refused\n");
+    let mut runtime = machines.open(store);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    enter(&mut runtime, "devbox");
+    runtime.frame(FRAME);
+    assert!(runtime.state.ssh.adding());
+    runtime
+}
+
+/// What stands in the field of the form's host.
+fn host_of(runtime: &Runtime<App>) -> String {
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    form.host.text.to_string()
+}
+
+/// A password is typed before `ssh` asks for it, and `ssh` never does: its rest is not read in the
+/// field of the host, nor does Return connect with it.
+#[test]
+fn a_password_typed_ahead_does_not_go_on_in_the_host() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = refused_later(&machines, &store);
+    types(&mut runtime, "a-pass");
+    machines.goes_on();
+    until(&mut runtime, "its end", |runtime| {
+        !runtime.state.ssh.adding()
+    });
+    types(&mut runtime, "word");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(!runtime.state.ssh.adding(), "it was asked for once more");
+    assert_eq!(host_of(&runtime), "devbox");
+    // It is gone on with after a click.
+    runtime.click("ssh-host");
+    runtime.key(KeyEvent::from(Key::End));
+    types(&mut runtime, "2");
+    assert_eq!(host_of(&runtime), "devbox2");
+}
+
+/// A half typed answer whose question ended by itself goes nowhere, and then the form is gone on with:
+/// once nobody types any more, or after Escape.
+#[test]
+fn after_half_a_password_the_host_is_typed_on() {
+    for escapes in [false, true] {
+        let machines = Machines::new();
+        let store = Store::new(machines.folder.path().join("store"));
+        let mut runtime = machines.open(&store);
+        ask_for(&mut runtime, "devbox");
+        runtime.frame(FRAME);
+        types(&mut runtime, "a-pass");
+        ends_by_itself(&runtime);
+        until(&mut runtime, "it ended", |runtime| !asked(runtime));
+        types(&mut runtime, "word");
+        assert!(has_the_keyboard(&runtime, "ssh-strays"), "{escapes}");
+        assert_eq!(host_of(&runtime), "devbox", "{escapes}");
+        if escapes {
+            runtime.key(KeyEvent::from(Key::Escape));
+        } else {
+            LATER.set(LATER.get() + 5_500);
+        }
+        hears(&mut runtime, "the end of its rest", |runtime| {
+            runtime.find("ssh-strays").is_none()
+        });
+        let mut at = (false, None);
+        runtime.update(|_, tx| {
+            at = (tx.focus_within("ssh-host"), tx.focused().map(str::to_owned));
+        });
+        assert!(at.0, "escapes: {escapes}, the keyboard is at {:?}", at.1);
+        types(&mut runtime, "2");
+        assert_eq!(host_of(&runtime), "devbox2", "{escapes}");
+    }
+}
+
+/// A question at the side is no dialog, from which the keyboard goes back: it does not go on to the
+/// form's "Cancel" either, which would give up what was just answered.
+#[test]
+fn a_return_after_an_answer_at_the_side_does_not_give_up_the_sign_in() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    // It asks twice: until the second is answered, the machine is being added.
+    machines.asks(&[[PASSWORD, ANSWER], ["Verification code: ", "123456"]]);
+    runtime.frame(FRAME);
+    crate::machines::pair_another(&mut runtime);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    types(&mut runtime, "devbox");
+    runtime.click("link");
+    runtime.update(|app, _| app.ssh_add());
+    types(&mut runtime, "t");
+    until(&mut runtime, "the question", asked);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(question.quiet);
+    let first = question.question.id;
+    assert!(runtime.find("cancel-pairing").is_some());
+    runtime.click(&field(&runtime));
+    enter(&mut runtime, ANSWER);
+    wait_out_a_double_click(&mut runtime);
+    let now = runtime.state.ssh.asked().map(|(one, _)| one.question.id);
+    assert_ne!(now, Some(first), "the answer was not taken");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(runtime.state.ssh.adding(), "it was given up");
+    until(&mut runtime, "the second question", asked);
+}
+
+/// What was typed since the press goes on where it was begun, and ssh gets none of it.
+#[test]
+fn a_question_that_was_asked_for_stands_aside_when_somebody_has_typed_since() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    types(&mut runtime, "devbox");
+    runtime.click("link");
+    // Nothing is heard of the question between the press and the first letter.
+    runtime.update(|app, _| app.ssh_add());
+    runtime.key(KeyEvent::from(Key::Text("t".to_owned())));
+    until(&mut runtime, "the question", asked);
+    types(&mut runtime, "ide");
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(question.quiet);
+    let both = ("tide".to_owned(), Some(String::new()));
+    assert_eq!(written(&runtime), both);
+    // Its field takes what is typed once it is clicked.
+    answer(&mut runtime);
+    until(&mut runtime, "the machine's screen", connected);
+}
+
+/// Somebody fills in one thing after the other: the keyboard has moved on, and no letter was written
+/// where it is now.
+#[test]
+fn what_was_typed_in_one_field_counts_in_the_next() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    asked_for_from_another_field(&mut runtime, "tide");
+    types(&mut runtime, "s");
+    runtime.key(KeyEvent::from(Key::Tab));
+    until(&mut runtime, "the question", asked);
+    types(&mut runtime, "x");
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(question.quiet);
+    assert_eq!(question.answer.text.to_string(), "");
+}
+
 #[test]
 fn a_known_host_on_another_port_is_signed_in_to_on_that_port() {
     let machines = Machines::new();
@@ -770,28 +1043,274 @@ fn after_a_question_ended_by_itself_the_next_takes_no_keys() {
     until(&mut runtime, "its question", asked);
     let (question, _) = runtime.state.ssh.asked().expect("asked");
     let given_up = question.question.id;
-    runtime.update(|app, _| app.ssh_cancel(given_up));
+    runtime.update(|app, tx| app.ssh_cancel(given_up, tx));
 
     ask_for(&mut runtime, "devbox");
     runtime.frame(FRAME);
     runtime.key(KeyEvent::from(Key::Text("a-pass".to_owned())));
-    let (question, _) = runtime.state.ssh.asked().expect("asked");
-    let ended = std::process::Command::new("kill")
-        .arg(question.question.id.to_string())
-        .status()
-        .expect("kill");
-    assert!(ended.success());
+    ends_by_itself(&runtime);
     until(&mut runtime, "it ended", |runtime| !asked(runtime));
+    // Not in the field of the host either, which had the keyboard before.
+    types(&mut runtime, "wo");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(!runtime.state.ssh.adding(), "it was asked for once more");
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    assert_eq!(form.host.text.to_string(), "devbox");
     runtime.update(|app, _| app.ssh_connect_asked(&second));
     until(&mut runtime, "the second's question", asked);
     runtime.frame(FRAME);
-    runtime.key(KeyEvent::from(Key::Text("word".to_owned())));
+    runtime.key(KeyEvent::from(Key::Text("rd".to_owned())));
     runtime.key(KeyEvent::from(Key::Enter));
     crate::settle(&mut runtime);
     let (question, destination) = runtime.state.ssh.asked().expect("still asked");
     assert_eq!(destination, "box2");
     assert!(question.quiet);
     assert_eq!(question.answer.text.to_string(), "");
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    assert_eq!(form.host.text.to_string(), "devbox");
+    assert_eq!(written(&runtime).0, "");
+    // A press ends it: what is typed then is for what was pressed.
+    runtime.click("link");
+    types(&mut runtime, "x");
+    assert_eq!(written(&runtime).0, "x");
+}
+
+/// The `ssh` that asks goes, as with a server that hangs up.
+fn ends_by_itself(runtime: &Runtime<App>) {
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    let ended = std::process::Command::new("kill")
+        .arg(question.question.id.to_string())
+        .status()
+        .expect("kill");
+    assert!(ended.success());
+}
+
+/// The person presses for the machine from wherever they are, by the list of several.
+fn presses_for_one(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        app.ssh_many_open();
+        let many = app.ssh.many.as_ref().expect("the list");
+        let key = many.rows.first().expect("a host").host.target.key();
+        app.ssh_many_tick(&key);
+        app.ssh_many_connect();
+    });
+}
+
+/// [`until`], for a scene, which nothing wakes, and then all is at rest.
+fn until_heard(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    hears(runtime, what, done);
+    crate::settle(runtime);
+}
+
+fn hears(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let started = std::time::Instant::now();
+    while !done(runtime) {
+        assert!(started.elapsed() < PATIENCE, "{what} did not happen");
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        runtime.frame(FRAME);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// A terminal is no field, and what is typed there is a command, or a password of its own.
+#[test]
+fn a_terminal_keeps_the_keyboard_when_somebody_has_typed_there() {
+    const TERMINAL: &str = "screen:term-1";
+    let machines = Machines::new();
+    for has_typed in [true, false] {
+        let mut runtime = machines.beside_scene("terminal");
+        crate::terminal::answer(&mut runtime);
+        runtime.click(TERMINAL);
+        crate::settle(&mut runtime);
+        assert!(has_the_keyboard(&runtime, TERMINAL));
+        presses_for_one(&mut runtime);
+        if has_typed {
+            crate::enter_text(&mut runtime, "l");
+        }
+        until_heard(&mut runtime, "the question", asked);
+        crate::enter_text(&mut runtime, "s");
+        let (question, _) = runtime.state.ssh.asked().expect("asked");
+        assert_eq!(question.quiet, has_typed);
+        let answer = if has_typed { "" } else { "s" };
+        assert_eq!(question.answer.text.to_string(), answer);
+        assert_eq!(has_the_keyboard(&runtime, TERMINAL), has_typed);
+        runtime.click("ssh-cancel");
+        crate::settle(&mut runtime);
+        assert!(!asked(&runtime));
+        assert!(has_the_keyboard(&runtime, TERMINAL), "typed: {has_typed}");
+    }
+}
+
+fn draft(runtime: &Runtime<App>) -> String {
+    crate::window::main_of(runtime).draft.text.to_string()
+}
+
+/// The message field had the keyboard: half a password is not read there, nor sent to the agent.
+#[test]
+fn the_rest_of_a_password_does_not_go_into_the_message() {
+    let machines = Machines::new();
+    let mut runtime = machines.beside_scene("tools");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "be");
+    let before = draft(&runtime);
+    presses_for_one(&mut runtime);
+    until_heard(&mut runtime, "the question", asked);
+    crate::enter_text(&mut runtime, "a-pass");
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(question.answer.text.to_string(), "a-pass");
+    ends_by_itself(&runtime);
+    until_heard(&mut runtime, "its end", |runtime| !asked(runtime));
+    crate::enter_text(&mut runtime, "word");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert_eq!(draft(&runtime), before);
+
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::End));
+    crate::enter_text(&mut runtime, "ta");
+    assert_eq!(draft(&runtime), format!("{before}ta"));
+}
+
+/// The scene "tools", where the message field had the keyboard when a machine was pressed for that asks
+/// `words`, and `typed` was typed for it. Then the question ends by itself, a moment ago. With what the
+/// message is.
+fn ended_over_the_message(machines: &Machines, words: &str, typed: &str) -> (Runtime<App>, String) {
+    machines.asks(&[[words, "yes"]]);
+    let mut runtime = machines.beside_scene("tools");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "be");
+    let before = draft(&runtime);
+    presses_for_one(&mut runtime);
+    until_heard(&mut runtime, "the question", asked);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(!question.quiet);
+    crate::enter_text(&mut runtime, typed);
+    ends_by_itself(&runtime);
+    hears(&mut runtime, "its end", |runtime| !asked(runtime));
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    (runtime, before)
+}
+
+/// Somebody comes back to a question that ended long ago, and types without a click.
+#[test]
+fn the_keyboard_is_free_again_once_nobody_types_the_rest() {
+    let machines = Machines::new();
+    let (mut runtime, before) = ended_over_the_message(&machines, PASSWORD, "a-pass");
+    // Each letter shows that the rest is still on its way.
+    for rest in ["wo", "rd"] {
+        crate::double_press::wait(&mut runtime, 3.0);
+        assert!(has_the_keyboard(&runtime, "ssh-strays"));
+        crate::enter_text(&mut runtime, rest);
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert_eq!(draft(&runtime), before);
+    crate::double_press::wait(&mut runtime, 5.5);
+    assert!(runtime.find("ssh-strays").is_none());
+    crate::enter_text(&mut runtime, "x");
+    assert_eq!(draft(&runtime).len(), before.len() + 1);
+}
+
+/// Nothing of an answer is on its way: the keyboard is back where it was, and only a Return that was
+/// for the question does nothing.
+#[test]
+fn a_question_that_ends_before_anything_is_typed_gives_the_keyboard_back() {
+    let machines = Machines::new();
+    for words in [PASSWORD, HOST_KEY] {
+        let (mut runtime, before) = ended_over_the_message(&machines, words, "");
+        assert!(runtime.find("ssh-strays").is_none(), "{words}");
+        runtime.key(KeyEvent::from(Key::Enter));
+        crate::settle(&mut runtime);
+        assert_eq!(draft(&runtime), before, "{words}");
+        let mut is_back = false;
+        runtime.update(|_, tx| is_back = tx.focus_within("message"));
+        assert!(is_back, "{words}");
+        crate::enter_text(&mut runtime, "x");
+        assert_eq!(draft(&runtime).len(), before.len() + 1, "{words}");
+    }
+}
+
+/// What is left behind stands after everything else in the window: from there Tab goes on to the first
+/// control of the window, as from the end of a page.
+#[test]
+fn tab_and_escape_leave_what_an_ended_question_left_behind() {
+    let machines = Machines::new();
+    for leaves in [Key::Tab, Key::Escape] {
+        let (mut runtime, before) = ended_over_the_message(&machines, PASSWORD, "a-pass");
+        assert!(has_the_keyboard(&runtime, "ssh-strays"));
+        runtime.key(KeyEvent::from(leaves.clone()));
+        crate::settle(&mut runtime);
+        assert!(!has_the_keyboard(&runtime, "ssh-strays"), "{leaves:?}");
+        assert_eq!(draft(&runtime), before, "{leaves:?}");
+        let mut at = None;
+        runtime.update(|_, tx| at = tx.focused().map(str::to_owned));
+        crate::enter_text(&mut runtime, "x");
+        // A letter that a button has no use for draws nothing, and what is gone is seen with the
+        // next change.
+        crate::settle(&mut runtime);
+        let is_there = runtime.find("ssh-strays").is_some();
+        assert!(!is_there, "{leaves:?} went to {at:?}");
+        // With the keyboard nowhere a letter goes to the message.
+        if leaves == Key::Escape {
+            assert_eq!(draft(&runtime).len(), before.len() + 1);
+        }
+    }
+}
+
+/// Nobody pressed for it: the connection broke while somebody is in a terminal, where nothing was
+/// typed yet.
+#[test]
+fn a_question_that_comes_by_itself_leaves_the_keyboard_in_a_terminal() {
+    const TERMINAL: &str = "screen:term-1";
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    crate::still::forget();
+    let (_, fill) = { talia_native::scenes::ALL.iter() }
+        .find(|(name, _)| *name == "terminal")
+        .expect("the scene");
+    fill(&mut runtime.state);
+    crate::settle(&mut runtime);
+    crate::terminal::answer(&mut runtime);
+    runtime.click(TERMINAL);
+    crate::settle(&mut runtime);
+    assert!(has_the_keyboard(&runtime, TERMINAL));
+    machines.break_off();
+    until_heard(&mut runtime, "the question", asked);
+    crate::enter_text(&mut runtime, "s");
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(question.quiet);
+    assert_eq!(question.answer.text.to_string(), "");
+    assert!(has_the_keyboard(&runtime, TERMINAL));
+}
+
+/// The first Return answers, and the keyboard is back in the message at once.
+#[test]
+fn a_second_return_after_an_answer_sends_no_message() {
+    let machines = Machines::new();
+    let mut runtime = machines.beside_scene("tools");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "be");
+    let before = draft(&runtime);
+    presses_for_one(&mut runtime);
+    until_heard(&mut runtime, "the question", asked);
+    enter(&mut runtime, ANSWER);
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(!asked(&runtime), "the answer was not taken");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert_eq!(draft(&runtime), before);
+    // One that comes later is for the message.
+    wait_out_a_double_click(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert_ne!(draft(&runtime), before);
 }
 
 /// A double press on "Trust" agrees to one key, not to the one that takes its place.
@@ -824,6 +1343,9 @@ fn a_second_press_does_not_trust_the_next_key() {
     let (question, _) = runtime.state.ssh.asked().expect("asked");
     let second = question.question.id;
     read_it(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
+    // On a busy computer the next question may stand for long enough to be read before the second press.
+    STANDS.set(Some(now()));
     runtime.click(&format!("ssh-yes:{second}"));
     crate::settle(&mut runtime);
     let (question, destination) = runtime.state.ssh.asked().expect("the first one's");
@@ -970,16 +1492,18 @@ fn several_machines_of_a_list_are_added_one_after_the_other() {
     let (_, destination) = runtime.state.ssh.asked().expect("asked");
     assert_eq!(destination, "box2");
     assert_eq!(listed(&runtime)[1].2, How::Waits);
+    // Nobody has to click: what answers one question is not typed elsewhere.
     runtime.frame(FRAME);
-    let field = field(&runtime);
-    runtime.click(&field);
     enter(&mut runtime, "the-second-password");
     until(&mut runtime, "the other one's question", |runtime| {
         let asked = runtime.state.ssh.asked();
         asked.is_some_and(|(_, destination)| destination == "again")
     });
     assert!(matches!(listed(&runtime)[0].2, How::Added(_)));
-    answer(&mut runtime);
+    runtime.frame(FRAME);
+    enter(&mut runtime, ANSWER);
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime), "the answer was not taken");
     until(&mut runtime, "both to end", |runtime| {
         matches!(listed(runtime)[1].2, How::Failed(_))
     });
@@ -998,6 +1522,30 @@ fn several_machines_of_a_list_are_added_one_after_the_other() {
     assert!(runtime.state.ssh.many.is_none());
     press(&mut runtime, "ssh-many-open");
     assert_eq!(listed(&runtime), [offered("again")]);
+}
+
+/// "Connect" is switched off once it is pressed: the keyboard does not go on to "Close" beside it,
+/// where a second Return would end what the first began.
+#[test]
+fn a_second_return_on_connect_does_not_close_the_list() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "box2");
+    // Neither gets there nor asks, so nothing else has the keyboard.
+    machines.hangs();
+    runtime.update(|_, tx| tx.focus("ssh-many-connect", true));
+    crate::settle(&mut runtime);
+    assert!(has_the_keyboard(&runtime, "ssh-many-connect"));
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Enter));
+        wait_out_a_double_click(&mut runtime);
+        let many = runtime.state.ssh.many.as_ref().expect("the list");
+        assert!(many.is_busy());
+    }
 }
 
 /// A machine whose question is given up says so, and the next one begins. "Close" ends the rest.

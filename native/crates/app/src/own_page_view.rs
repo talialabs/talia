@@ -54,10 +54,13 @@ fn held(mods: Mods) -> Held {
     }
 }
 
+/// How the key of a page's element begins. What is typed there is the page's.
+pub(crate) const KEYS: &str = "own-page-";
+
 /// The key of a page's element, which also takes the keyboard.
 #[must_use]
 pub fn key_of(spot: Spot, attachment: &str) -> String {
-    format!("own-page-{spot:?}-{attachment}")
+    format!("{KEYS}{spot:?}-{attachment}")
 }
 
 fn press(app: &mut App, key: &Key, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {

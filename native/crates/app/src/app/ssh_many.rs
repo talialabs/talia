@@ -13,6 +13,8 @@ const NOT_SAVED: &str =
 /// The list, while it is open.
 pub struct Many {
     pub rows: Vec<Row>,
+    /// How many keys had been typed when "Connect" was pressed.
+    pub(crate) since: u64,
 }
 
 pub struct Row {
@@ -94,6 +96,7 @@ impl App {
             });
         self.ssh.many = Some(Many {
             rows: rows.collect(),
+            since: self.ssh.keys,
         });
     }
 
@@ -122,6 +125,7 @@ impl App {
                 row.how = How::Waits;
             }
         }
+        many.since = self.ssh.keys;
         self.ssh_many_next();
     }
 

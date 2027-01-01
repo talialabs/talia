@@ -22,7 +22,7 @@ use crate::device_settings_clouds_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::{around, differs, listed, marked, only_here, switch_of};
 use crate::settings_page::card;
-use crate::sign_in_view::{alert, button, over_window, words};
+use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 use crate::tools_view::{about, managed};
 
 fn environment(main: &Main) -> String {
@@ -830,58 +830,27 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     ))
 }
 
-/// Asks before a host is removed. The button is a plain one, so the question is what guards it.
+/// Asks before a host is removed.
 fn question(
     look: &Look,
-    window: (f32, f32),
     (name, under): (&str, String),
     off: bool,
     keep: fn(&mut Main),
     remove: fn(&mut Main),
 ) -> El {
     let title = format!("Remove {name}?");
-    let content = col()
-        .gap(12.0)
-        .child(
-            text(title.clone())
-                .role("heading")
-                .font(TITLE)
-                .color(look.title)
-                .wrap(),
-        )
-        .child(words(look, under))
-        .child(
-            row()
-                .key("buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(button(
-                    look,
-                    "device-remove-no",
-                    "Cancel",
-                    ButtonVariant::Neutral,
-                    false,
-                    keep,
-                ))
-                .child(button(
-                    look,
-                    "device-remove-yes",
-                    "Remove",
-                    ButtonVariant::Contrast,
-                    off,
-                    remove,
-                )),
-        );
-    over_window(look, &title, 400.0_f32.min(window.0 - 32.0), keep, content)
+    asks("device-remove-question", &title, ("device-remove-no", keep))
+        .words(under)
+        .act(takes_away("device-remove-yes", "Remove", remove).disabled(off))
+        .build(look.paint())
 }
 
-fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+fn remove_dialog(look: &Look, main: &Main) -> Option<El> {
     if let Some(row) = main.removing_device_host() {
         let host = &row.host;
         let off = !editable(main);
         return Some(question(
             look,
-            window,
             (&host.label, under(&row)),
             off,
             Main::keep_device_host,
@@ -892,7 +861,6 @@ fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let label = host["label"].as_str().unwrap_or_default();
     Some(question(
         look,
-        window,
         (label, clouds::limits_words(kind, &host)),
         !editable_of(main, kind.setting()),
         Main::keep_cloud_host,
@@ -904,6 +872,6 @@ pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     let editor = editor_dialog(look, main, window);
     editor
         .into_iter()
-        .chain(remove_dialog(look, main, window))
+        .chain(remove_dialog(look, main))
         .collect()
 }
