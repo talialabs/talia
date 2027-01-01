@@ -315,6 +315,24 @@ pub fn one_unread(app: &mut App, dark: bool) {
     answer(main, "issues.detail", Err(why));
 }
 
+/// The page with a long list, to scroll in.
+pub fn long(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    let three = entries();
+    let rows = (0..crate::pulls_scenes::LONG).zip(three.iter().cycle());
+    let rows = rows.map(|(at, row)| {
+        let number = 1000 + at;
+        let mut row = row.clone();
+        row["key"] = number.to_string().into();
+        row["displayKey"] = format!("#{number}").into();
+        row["url"] = format!("https://github.com/Harbour/Lighthouse/issues/{number}").into();
+        row
+    });
+    answer(main, "issues.list", Ok(listing(rows.collect())));
+}
+
 /// A search that finds nothing.
 pub fn unmatched(app: &mut App, dark: bool) {
     loading(app, dark);

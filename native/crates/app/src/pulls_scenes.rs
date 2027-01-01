@@ -235,6 +235,36 @@ pub fn answer_ready(main: &mut Main) {
     answer_with(main, ready_listing);
 }
 
+/// How many rows a long list has.
+pub(crate) const LONG: u64 = 200;
+
+/// The list of [`ready`] forty times over, each row with a number of its own.
+#[must_use]
+pub fn long_listing(involvement: &str) -> Value {
+    let mut listing = ready_listing(involvement);
+    let Some(rows) = listing["entries"].as_array().cloned() else {
+        return listing;
+    };
+    let turns = (0..LONG / ROWS.len() as u64).flat_map(|turn| {
+        rows.iter().cloned().map(move |mut row| {
+            let number = 1000 + turn * 50 + row["number"].as_u64().unwrap_or_default();
+            row["number"] = number.into();
+            row["url"] = format!("https://github.com/Harbour/Lighthouse/pull/{number}").into();
+            row
+        })
+    });
+    listing["entries"] = turns.collect();
+    listing
+}
+
+/// The page with a long list, to scroll in.
+pub fn long(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Pulls);
+    answer_with(main, long_listing);
+}
+
 /// The page with a stack folded into one row, or with its layers under it.
 pub fn stack(app: &mut App, unfolded: bool, dark: bool) {
     scenes::tools(app, dark);

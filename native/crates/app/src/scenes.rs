@@ -522,6 +522,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
     }),
+    ("issues-long", issues_scenes::long),
     ("issues-narrowed", |app| {
         issues_scenes::narrowed(app, false);
     }),
@@ -637,6 +638,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-long", pulls_scenes::long),
     ("pulls-ready", |app| pulls_scenes::ready(app, false)),
     ("pulls-ready-dark", |app| pulls_scenes::ready(app, true)),
     ("pulls-stack", |app| pulls_scenes::stack(app, false, false)),
