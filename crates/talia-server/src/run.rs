@@ -791,6 +791,55 @@ mod tests {
         store.close().await;
     }
 
+    /// Whoever tells the capabilities goes through the contract's type, which drops a name that it does
+    /// not know without a word: then the feature works in its own tests and no client uses it.
+    ///
+    /// Two are announced only where the app is that talia imports from. So this runs once more by
+    /// itself, with a home that has one: no test may change its own variables.
+    #[test]
+    fn every_capability_that_a_feature_announces_is_told() {
+        const ALONE: &str = "TALIA_TEST_WITH_ANOTHER_APP";
+        if std::env::var_os(ALONE).is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let state = home.path().join(".t3/userdata");
+            std::fs::create_dir_all(&state).unwrap();
+            std::fs::write(state.join("statev2.sqlite"), "").unwrap();
+            let name = "run::tests::every_capability_that_a_feature_announces_is_told";
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([name, "--exact", "--nocapture"])
+                .env(ALONE, "1")
+                .env("HOME", home.path())
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout);
+            let complained = String::from_utf8_lossy(&ran.stderr);
+            assert!(
+                ran.status.success() && said.contains("1 passed"),
+                "{said}\n{complained}"
+            );
+            return;
+        }
+        let mut registry = Registry::new();
+        for feature in features(false, Serves::Nobody) {
+            registry.add(&*feature);
+        }
+        let announced = registry.slot::<talia_app::EnvironmentCapabilities>();
+        let announced = announced.0.clone();
+        let typed: talia_contracts::ExecutionEnvironmentCapabilities =
+            serde_json::from_value(announced.clone().into()).unwrap();
+        let typed = serde_json::to_value(typed).unwrap();
+        let added = talia_contracts::ADDED_CAPABILITIES;
+        let is_told = |name: &str| typed.get(name).is_some() || added.contains(&name);
+        let dropped: Vec<_> = announced.keys().filter(|name| !is_told(name)).collect();
+        assert_eq!(dropped, [""; 0], "add them to `ADDED_CAPABILITIES`");
+        let nobodys = added.iter().filter(|name| !announced.contains_key(**name));
+        assert_eq!(
+            nobodys.collect::<Vec<_>>(),
+            [&""; 0],
+            "nobody announces them"
+        );
+    }
+
     struct Example;
 
     impl PublicHost for Example {

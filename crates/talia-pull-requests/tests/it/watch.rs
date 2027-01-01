@@ -275,10 +275,14 @@ impl Server {
 
     /// Asks for a watch, as the tool does.
     pub async fn watch(&self, number: u64) {
+        self.set_watching(number, true).await;
+    }
+
+    async fn set_watching(&self, number: u64, watching: bool) {
         let command: ClientCommand = serde_json::from_value(json!({
             "type": "thread.pull-request.watch", "commandId": format!("watch-{number}"),
             "threadId": "thread-1", "host": self.on.0, "repository": self.on.1,
-            "number": number, "watching": true, "checksPending": true,
+            "number": number, "watching": watching, "checksPending": watching.then_some(true),
         }))
         .unwrap();
         self.run(command.into()).await.unwrap();
@@ -729,6 +733,25 @@ async fn a_required_check_that_never_reports_is_named_once_a_head() {
     let told = server.told();
     assert_eq!(told.len(), 3, "{told:?}");
     assert!(told[2].contains("All 2 required checks passed"), "{told:?}");
+}
+
+#[tokio::test]
+async fn who_watches_again_is_told_again_of_a_required_check_that_never_comes() {
+    let (server, host, watcher) = before_the_required_job().await;
+    minutes(&server, 15).await;
+    watcher.sweep().await;
+    assert_eq!(server.told().len(), 1, "{:?}", server.told());
+    server.set_watching(7, false).await;
+    assert_eq!(server.watched_numbers(), Vec::<u64>::new());
+
+    server.watch(7).await;
+    gate(&host, "aaaaaaa", &[POLICY], &["Check"]);
+    watcher.sweep().await;
+    minutes(&server, 15).await;
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].contains("has not reported on aaaaaaa"), "{told:?}");
 }
 
 #[tokio::test]

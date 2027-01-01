@@ -145,15 +145,15 @@ files you changed, so that two pull requests do not meet in lines neither is abo
 
 | What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
 | --- | --- | --- |
-| corners that are typed | 787 in 232 files | `by_hand.txt`, `corner` |
+| corners that are typed | 713 in 224 files | `by_hand.txt`, `corner` |
 | a badge's corner outside of `Badge` | 7 in 7 | `badge` |
 | a key's corner outside of `Keys` | none | `keys` |
 | sizes of words that are typed | 15 in 10 | `words` |
 | colours that are typed, also black and white seen through | 136 in 55 | `colour` |
 | dialogs | 56 in 50 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 64 in 39 | `choice` |
-| buttons | 403 in 176 | `buttons_by_hand.txt` |
-| menus, lists to choose from and their rows | 83 in 31 | `menus_by_hand.txt` |
+| radios and their groups, and buttons by hand that stay pressed | 62 in 39 | `choice` |
+| buttons | 337 in 164 | `buttons_by_hand.txt` |
+| menus, lists to choose from and their rows | 68 in 29 | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an
 `if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper

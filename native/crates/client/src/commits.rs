@@ -15,7 +15,7 @@ mod progress;
 pub mod pulls;
 
 pub use offers::{
-    Confirmation, Item, Items, confirmation, feature_branch_unavailable, needs_confirmation,
+    BUSY, Confirmation, Item, Items, confirmation, feature_branch_unavailable, needs_confirmation,
 };
 pub use progress::{Done, Next, Progress, elapsed, failure_words};
 

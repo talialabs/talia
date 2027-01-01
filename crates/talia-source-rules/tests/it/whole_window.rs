@@ -45,9 +45,10 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("opened.rs", 1, "for what lies over the window"),
     (
         "left.rs",
-        3,
+        4,
         "of a key's lists one is open, the card that floats is there once, and so is the button \
-         over the settings that opened a list",
+         over the settings that opened a list, which is asked for in one way after the keys and in \
+         another after the pointer",
     ),
     (
         "plan.rs",
@@ -238,7 +239,6 @@ const HUNG: &[(&str, usize, &str)] = &[
         1,
         "the key was made with the pane when the field took the caret",
     ),
-    ("diff_panel.rs", 2, "the pane is in the key"),
     ("mentions.rs", 1, "the pane is in the key"),
     ("navigate_view.rs", 4, "the pane is in the key"),
     (

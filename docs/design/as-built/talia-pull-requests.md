@@ -511,7 +511,7 @@ Unlike upstream, a check the base branch requires and the head does not list cou
 branch protection, by name (a rule's app is not looked at), asked only where the detail's read
 shows a rule to ask about, held ten minutes a login and branch. Where they cannot be read, and on
 every other host, the listed checks decide as upstream. One that has not come 15 minutes after
-nothing else runs is named once a head; `checksAwaitedSince` then holds the millisecond before
+nothing else runs is named once a head and watch; `checksAwaitedSince` then holds the millisecond before
 1970, which no clock gives and which needs no new field on the wire. An older talia would read that as a clock only on a head with no checks.
 
 Not as upstream:

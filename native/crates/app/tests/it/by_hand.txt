@@ -39,7 +39,7 @@ corner devices_view.rs 14
 corner dictation_view.rs 9
 corner diff_base.rs 2
 corner diff_comments.rs 2
-corner diff_panel.rs 11
+corner diff_panel.rs 7
 corner diff_stat.rs 1
 corner draft_heading_view.rs 3
 corner drafts_view.rs 1
@@ -60,9 +60,9 @@ corner forks_view/lineage.rs 6
 corner forks_view/side.rs 2
 corner forks_view/side/ask.rs 1
 corner forks_view/subagents.rs 4
-corner git_actions.rs 9
+corner git_actions.rs 6
 corner git_actions/pull.rs 2
-corner git_actions/repositories.rs 5
+corner git_actions/repositories.rs 2
 corner glance_card_view.rs 4
 corner glance_view.rs 1
 corner group_icon_view.rs 5
@@ -108,7 +108,7 @@ corner pasted_view.rs 2
 corner pdf_view.rs 1
 corner pill_view.rs 3
 corner pin_view.rs 1
-corner plan.rs 4
+corner plan.rs 2
 corner player_view.rs 13
 corner preferences_view.rs 1
 corner pressure_view.rs 4
