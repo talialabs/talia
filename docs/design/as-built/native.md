@@ -467,6 +467,11 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   queue goes on. After that the end is shown as far as it is known, and nothing is kept a second time:
   an error after which the turn goes on is waited for once. An answer to a command ends the wait too,
   as it was said after the news. Only threads on a pane count, not one that is loaded ahead.
+- A new thread's row is in the list from the press on (`app/threads/starting.rs`), made by the code
+  that makes the server's rows. Only the lists have it (`Main::listed_shell`): whatever asks if the
+  server has a thread asks `view.shell`, which does not. It says "Setting up", the first word of the
+  server's own, and is dated after all others of that server, whose clock may be ahead. The web app
+  waits for the server. Not for a message to several models: the server makes those threads.
 - While a message waits in the queue the list's row names that message's run as the newest, which has
   not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
   (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
