@@ -18,7 +18,7 @@ use talia_native_client::themes::{self, Mode, color};
 use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
-use crate::{scene, scene_with, settle};
+use crate::{FRAME, scene, scene_with, settle};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
@@ -602,7 +602,7 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
 
     // A quick second press restores nothing, though the question would take an answer by then.
     runtime.click("restore-defaults");
-    runtime.frame(crate::FRAME);
+    runtime.frame(FRAME);
     for pause in [0.1, 0.45] {
         crate::double_press::wait(&mut runtime, pause);
         runtime.click("restore-confirm");
@@ -958,9 +958,12 @@ fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
     assert!(runtime.find("theme-fan-reef-night-dark").is_none());
 
     click(&mut runtime, "theme-remove-collection-reef");
-    click(&mut runtime, "theme-leaving-reef-dusk");
-    // The second of two quick presses at the button, which the tick has just made one.
-    click(&mut runtime, "theme-leaving-remove");
+    // A press at once on the button, which the tick has just made one. Not by `click`: that waits until
+    // all is at rest, and by then it may be pressed.
+    runtime.click("theme-leaving-reef-dusk");
+    runtime.frame(FRAME);
+    runtime.click("theme-leaving-remove");
+    runtime.frame(FRAME);
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 3);
     wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "theme-leaving-remove");
@@ -1002,7 +1005,7 @@ fn panels_open_and_close_in_the_chosen_time_and_at_once_at_zero() {
     let press = |runtime: &mut Runtime<App>, key: &str| {
         runtime.click(key);
         runtime.update(|_, _| ());
-        runtime.frame(crate::FRAME);
+        runtime.frame(FRAME);
         let first = width(runtime, "/sidebar");
         settle(runtime);
         (first, width(runtime, "/sidebar"))

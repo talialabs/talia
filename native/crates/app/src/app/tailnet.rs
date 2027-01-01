@@ -413,12 +413,13 @@ impl App {
         self.tailnet.question = None;
     }
 
-    /// A question that was not answered on its page, or in the results of a search that had its
-    /// switch, is not there to be answered later. True when one was taken away.
+    /// A question that was not answered on its page is not there to be answered later: not after
+    /// another page, and not after the page of another machine. True when one was taken away.
     pub(super) fn drop_unseen_tailnet(&mut self) -> bool {
         let seen = self.main().is_some_and(|main| {
-            let found = main.settings_page() == Some(Page::Home) && main.preferences.searching();
-            found || main.settings_page() == Some(Page::Access)
+            // Not the shown server: a page can be about one that is not on the window.
+            let about = main.settings_about().unwrap_or(self.fronted());
+            main.settings_page() == Some(Page::Access) && self.tailnet_of(about).is_some()
         });
         !seen && self.tailnet.question.take().is_some()
     }
@@ -448,11 +449,13 @@ impl App {
         });
     }
 
-    /// Whether the last answer about the port has stood for longer than a double click: until then a
-    /// key that was meant for "Check" would press what the button says now.
+    /// Whether the button hears a key. Not where it has said "Restart and enable" for less than a double
+    /// click takes: the key was meant for "Check". That one only looks, and hears each.
     #[must_use]
     pub(crate) fn is_tailnet_answer_read(&self, clock: f64, double_click: f64) -> bool {
-        { self.tailnet.answered }.is_none_or(|since| settled(since, clock, double_click))
+        let looks = self.tailnet.question().is_some_and(|one| !one.is_ready());
+        let answered = self.tailnet.answered;
+        looks || answered.is_none_or(|since| settled(since, clock, double_click))
     }
 
     /// Yes. A port that was not looked at yet is looked at first, and the question stays.
@@ -524,6 +527,12 @@ impl App {
     pub fn show_tailnet(&mut self, shown: Shown, question: Option<Question>) {
         self.tailnet.shown = Some(shown);
         self.tailnet.question = question;
+    }
+
+    /// For tests: the program says this of `port`, as soon as the app listens again.
+    #[doc(hidden)]
+    pub fn tailscale_says(&mut self, port: u16, look: Look) {
+        self.tailnet.tell.send(Said::Port(port, look)).ok();
     }
 
     /// Whether the server says that it is there.

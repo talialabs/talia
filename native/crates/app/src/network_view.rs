@@ -411,7 +411,12 @@ pub(crate) fn question(look: &Look, app: &App) -> Option<El> {
                 App::close_tailnet_question,
                 ("tailscale-no", "Cancel"),
             );
-            let off = off.wide(WIDE).words(ENDS).aloud(aloud.join(" ")).body(rest);
+            let off = off
+                .wide(WIDE)
+                .shows_bar()
+                .words(ENDS)
+                .aloud(aloud.join(" "))
+                .body(rest);
             let off = off.act(answer(yes, Variant::DestructiveOutline, reads));
             return Some(off.build(look.paint()));
         }
@@ -442,6 +447,8 @@ pub(crate) fn question(look: &Look, app: &App) -> Option<El> {
         .foot([no])
         .act(answer(yes, Variant::Default, question.checking()))
         .begins_in_body()
+        // That threads are interrupted stands last: in a low window one would agree to it unread.
+        .shows_bar()
         // Another port that was typed is not lost by a press beside it.
         .closes_outside(question.is_as_offered())
         .build(look.paint()),

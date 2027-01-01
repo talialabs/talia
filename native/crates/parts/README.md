@@ -351,8 +351,9 @@ these forms:
   heading, in the middle of its first line.
 - The body and the foot have keys of their own, so that words or an error that come while it is open
   move nothing in the tree: a field keeps the caret, a button the press under way.
-- `Question::shows_bar` puts a bar beside what scrolls for as long as not all of it fits. For what one
-  yes agrees to unread otherwise, as several commands: they are counted over the first too.
+- `shows_bar` (`Question`, `Dialog`) puts a bar beside what scrolls for as long as not all of it fits.
+  For what one yes agrees to unread otherwise, as several commands: they are counted over the first
+  too.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed

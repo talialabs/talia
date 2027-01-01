@@ -588,6 +588,13 @@ impl Dialog {
         self
     }
 
+    /// As [`Question::shows_bar`]: for a dialog that says what its act does.
+    #[must_use]
+    pub fn shows_bar(mut self) -> Self {
+        self.0.bar = true;
+        self
+    }
+
     /// The cross has the keyboard when it opens: where there is nothing to fill in, and Return on the
     /// first button of the foot would do more than close it.
     #[must_use]
