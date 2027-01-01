@@ -160,7 +160,7 @@ pub use player::Video;
 pub use probe::MediaInfo;
 pub use probe::probe_media;
 #[cfg(target_os = "linux")]
-pub use self::linux::{FirstPicture, first_picture, has_players}; // talia: for a video nobody has started
+pub use self::linux::{FirstPicture, first_picture, gets_ready, has_players}; // talia: for a video nobody has started
 pub use source::ByteStream;
 pub use source::MediaRequest;
 pub use source::MediaSource;

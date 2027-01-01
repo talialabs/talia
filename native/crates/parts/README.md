@@ -175,7 +175,7 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   few answers that need a picture or a sentence takes choice cards, in a dialog mostly, or on a page with a large
   picture each; several settings on a page take a group, and a choice among them is a select or `Segmented` in its
   row.
-- The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
+- The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
@@ -257,6 +257,11 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
 - Tab closes it and goes on from the button, and Shift+Tab stops at the button, as in the web app: what
   floats comes after all else in the window, so the next place would be somewhere else. `goes_on` does it, and
   `Left::closes_to` with `Opener::Window` for a menu without a field.
+- It goes to the other side of its button where there is no room, and stays on that side until it is closed,
+  as the web app's (`lazyFlip`): fewer rows after a letter would fit again, and the field would jump over the
+  button while one types. Rune tells the side (`memo::anchor_placement`), but also that of the list that was
+  open before, so `Search::stands` says whether this one was drawn yet. A place has to drop its `Search` when
+  the list closes, which it does for what was typed anyway.
 - What fits is asked anew with each key, not taken from what was last drawn: Return right after the last
   letter takes the row that fits all of them.
 - A row is a menu's `Row` in a `Choice` with an id. It is found by its words, those under them, and what
@@ -273,6 +278,8 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
 - Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
   typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
+- `back_to` is for a list about a text, which gets the keyboard back in place of the button.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
   not known beforehand, and a field without any width cannot have the keyboard.
 - A path under a row's words is `cut`: one line, and all of it under the pointer.

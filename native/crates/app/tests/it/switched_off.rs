@@ -52,6 +52,8 @@ fn is_off(runtime: &Runtime<App>, id: &str) -> bool {
 /// The switch in the row of the page "Environments".
 fn turn(runtime: &mut Runtime<App>, id: &str) {
     environments(runtime);
+    // It may have been pressed just now, and the second of two quick presses is none.
+    wait_out_a_double_click(runtime);
     press(runtime, &format!("machine-switch:{id}"));
 }
 

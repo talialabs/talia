@@ -60,7 +60,8 @@ for a hit while the file is there, 1 for a miss. When the file last changed
   it was then. It is never in the future.
 - `projects.writeFile` takes `expected`, the SHA-256 in hex of the contents as `projects.readFile`
   answered them (UTF-8, no byte order mark). It is compared through the handle that then writes, with
-  the file locked (`flock`), so of two such saves at once one is refused; a program that writes between that look and the write, a moment
+  the file locked (`flock`), so of two such saves at once one is refused (it is unlocked by hand: a program that is started
+  meanwhile has a copy of the open file, and with it the lock, until its `exec`); a program that writes between that look and the write, a moment
   later, is still overwritten. Upstream's schema drops the field, so `talia-server` (`keep_added`)
   carries it past the decoding.
 - A save writes over the file and cuts it to length, where upstream empties it first.

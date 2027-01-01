@@ -264,7 +264,7 @@ pub use video::Thumbnails;
 pub use video::Video;
 pub use video::probe_media;
 #[cfg(target_os = "linux")]
-pub use video::{FirstPicture, first_picture, has_players}; // talia: for a video nobody has started
+pub use video::{FirstPicture, first_picture, gets_ready, has_players}; // talia: for a video nobody has started
 pub use voice::FakeVoice;
 pub use voice::Voice;
 pub use voice::VoiceError;

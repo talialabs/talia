@@ -1,10 +1,8 @@
 about_view.rs
   choice 1
 access_extras_view.rs
-  dialog 1
 access_view.rs
-  corner 4
-  choice 2
+  corner 3
 action_view.rs
   corner 2
 actions.rs
@@ -129,8 +127,7 @@ draw_view.rs
   colour 2
   choice 3
 environments.rs
-  corner 2
-  dialog 1
+  corner 1
 environments_page.rs
 events_view.rs
   corner 5
@@ -345,8 +342,7 @@ quotes_view.rs
   corner 4
   dialog 1
 read_aloud_view.rs
-  corner 2
-  choice 2
+  corner 1
 readable_error_view.rs
   corner 1
 recent_view.rs
@@ -361,8 +357,6 @@ reply_view.rs
 report_box_view.rs
   corner 6
 routes_view.rs
-  corner 1
-  dialog 1
 row_layout_view.rs
   corner 4
 row_samples_view.rs
@@ -527,4 +521,3 @@ workflows_view/run.rs
   corner 6
   choice 1
 writing_view.rs
-  corner 3
