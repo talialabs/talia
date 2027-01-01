@@ -311,6 +311,34 @@ impl Card {
         })
     }
 
+    /// The card alone, as a part of its page: it is as high as what it says, and the page has the keys.
+    fn in_page(mut self, paint: Paint) -> El {
+        let described = self.words.is_some().then(|| self.said());
+        let inner = self.inner(paint).into_iter().flatten();
+        let cross = self.cross(paint);
+        let foot = self.foot(paint);
+        let card = Self::face(paint, self.key, self.role, self.title, self.wide);
+        let card = card.children(inner).children(foot).children(cross);
+        match described {
+            Some(said) => card.described_by(said),
+            None => card,
+        }
+    }
+
+    /// The card with nothing in it.
+    fn face(paint: Paint, key: String, role: &'static str, title: String, wide: f32) -> El {
+        col()
+            .key(key)
+            .role(role)
+            .label(title)
+            .w(wide)
+            .max_w_full()
+            .radius(DIALOG_ROUND)
+            .fill(paint.raised)
+            .border(1.0, paint.line)
+            .border_layout()
+    }
+
     fn build(mut self, paint: Paint) -> El {
         let start = self.begins_at_no();
         let scrolls = match &self.plain {
@@ -324,17 +352,8 @@ impl Card {
         let waits = std::mem::take(&mut self.waits);
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let named = self.key.clone();
-        let mut card = col()
-            .key(self.key)
-            .role(self.role)
-            .label(self.title)
-            .w(self.wide)
-            .max_w_full()
+        let mut card = Self::face(paint, self.key, self.role, self.title, self.wide)
             .max_h_full()
-            .radius(DIALOG_ROUND)
-            .fill(paint.raised)
-            .border(1.0, paint.line)
-            .border_layout()
             .box_shadow(paint.float())
             .transition(grows)
             .transition_motion(even(DIALOG), even(DIALOG))
@@ -586,6 +605,18 @@ impl Dialog {
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
         self.0.build(paint)
+    }
+
+    /// The card where the page has it, in the place of what it is about, as the web app's warning
+    /// before Labs: nothing behind it is dimmed or held, Escape is the page's, and Tab goes on past
+    /// it. Only for what has to be read before its page is there, never for an [`Act`].
+    #[must_use]
+    pub fn in_page(self, paint: Paint) -> El {
+        debug_assert!(
+            self.0.acts.is_empty(),
+            "an act needs the ground of a dialog"
+        );
+        self.0.in_page(paint)
     }
 }
 

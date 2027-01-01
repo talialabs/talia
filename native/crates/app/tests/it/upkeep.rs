@@ -860,6 +860,38 @@ fn delete_now_waits_for_a_rule_that_is_on_its_way() {
     assert_eq!(calls.last().map(|one| one.1), Some(RUN), "{calls:?}");
 }
 
+/// What changed is said over what goes, and is in sight wherever that was read to.
+#[test]
+fn what_changed_is_in_sight_when_delete_now_asks_again_in_a_low_window() {
+    let mut runtime = crate::scene_in("settings-maintenance-ask", (400.0, 360.0), || scenes::NOW);
+    wait_out_a_double_click(&mut runtime);
+    for _ in 0..20 {
+        runtime.key(KeyEvent::from(Key::PageDown));
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_cleanup_flag(talia_native_client::upkeep::Flag::Merged, false);
+    });
+    settle(&mut runtime);
+    let whole = |runtime: &Runtime<App>, key: &str| {
+        let one = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+        { one.rect.iter().zip(one.visible) }.all(|(a, b)| (a - b).abs() < 1.0)
+    };
+    assert!(whole(&runtime, "delete-now-saving"));
+    let number = asked(&runtime)[0].0;
+    taken(&mut runtime, number, "worktreeOnMerge", json!(false));
+    for _ in 0..20 {
+        runtime.key(KeyEvent::from(Key::PageDown));
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "delete-now-confirm");
+    assert!(whole(&runtime, "delete-now-changed"));
+    assert_eq!(asked(&runtime).len(), 1, "{:?}", asked(&runtime));
+}
+
 /// With the question `question` up, ⌘K does nothing, Tab stays in it and Escape ends it.
 fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
     runtime.update(|app, _| {

@@ -7,6 +7,7 @@ use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profil
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 use talia_native_parts::badge::Badge;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
 use crate::app::browser_settings::Field;
@@ -15,6 +16,7 @@ use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::browser_import_view;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, section, way_back};
 use crate::settings_page::{outlined, setting_noted};
@@ -375,22 +377,13 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
             "Clear data",
         )
     };
-    let answer = |key: &str, label: &str, variant, off, press: fn(&mut App, f64)| {
-        Button::new(label)
-            .variant(variant)
-            .size(Size::Xs)
-            .disabled(off)
-            .build(look.paint())
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                let (clock, double) = (tx.clock(), tx.double_click_interval());
-                let takes = |main: &Main| main.takes_profile_answer(clock, double);
-                if app.main().is_some_and(takes) {
-                    press(app, clock);
-                }
-            })
-            .key(key.to_owned())
-            .press_on_return()
+    let read = |app: &App, tx: &Tx| {
+        let (clock, double) = (tx.clock(), tx.double_click_interval());
+        { app.main() }.is_some_and(|main| main.takes_profile_answer(clock, double))
     };
+    let yes = keys::act_after("browser-profile-confirm", yes, read, |app, tx| {
+        app.clear_profile_confirmed(tx.clock());
+    });
     let line = |key: &str, words: String| {
         text(words)
             .key(key.to_owned())
@@ -422,86 +415,42 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
         };
         line("browser-profile-connect", why.to_owned())
     });
-    let error = asking.error.clone().map(|error| {
-        text(error)
-            .key("browser-profile-error")
-            .role("alert")
-            .font(SMALL)
-            .color(look.failed)
-            .wrap()
-    });
-    let card = col()
-        .key("browser-profile-question")
-        .role("alertdialog")
-        .label(title.clone())
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.profile_question_shown(tx.clock());
+    // Escape does not take the question away while the data is being removed.
+    let leaves = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            let id = main.profile_question().map(|asking| asking.id.clone());
+            if !id.is_some_and(|id| main.removing_profile(&id)) {
+                main.leave_profile_question();
             }
-        })
-        .modal(false, |app: &mut App| {
-            // Escape does not take the question away while the data is being removed.
-            if let Some(main) = app.main_mut() {
-                let id = main.profile_question().map(|asking| asking.id.clone());
-                if !id.is_some_and(|id| main.removing_profile(&id)) {
-                    main.leave_profile_question();
-                }
-            }
-        })
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
-        .children(also)
-        .children(unreached)
-        .children(lost)
-        .children(error)
-        .child(
-            row()
-                // The words of an error come before it.
-                .key("browser-profile-answers")
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    answer(
-                        "browser-profile-cancel",
-                        "Cancel",
-                        Variant::Secondary,
-                        removing,
-                        |app, _| {
-                            if let Some(main) = app.main_mut() {
-                                main.leave_profile_question();
-                            }
-                        },
-                    )
-                    .autofocus(),
-                )
-                .child(answer(
-                    "browser-profile-confirm",
-                    yes,
-                    Variant::DestructiveOutline,
-                    removing || !main.clears_profiles(),
-                    App::clear_profile_confirmed,
-                )),
-        );
-    layer.push(
-        col()
-            .key("browser-profile-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        }
+    };
+    let question = Question::new(
+        "browser-profile-backdrop",
+        "browser-profile-question",
+        title,
+        leaves,
+        ("browser-profile-cancel", "Cancel"),
     );
+    let question = question
+        // Nor does "Cancel" hear the second press of the two that opened it.
+        .declines(move |app: &mut App, tx: &mut Tx| {
+            if read(app, tx) {
+                leaves(app);
+            }
+        })
+        .words(said)
+        .body({ also.into_iter() }.chain(unreached).chain(lost))
+        .error(asking.error.clone())
+        .held(removing)
+        .act(
+            yes.variant(Variant::DestructiveOutline)
+                .busy(removing)
+                .disabled(!main.clears_profiles()),
+        )
+        .build(look.paint());
+    layer.push(question.on_mount(|app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.profile_question_shown(tx.clock());
+        }
+    }));
 }

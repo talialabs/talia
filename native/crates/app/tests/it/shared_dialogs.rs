@@ -33,6 +33,8 @@ fn a_press_beside_closes_what_holds_nothing_typed() {
         ("publish-done", "publish-dialog"),
         ("shortcut-sheet", "shortcut-sheet"),
         ("usage-model", "usage-model"),
+        ("snapshot-settings-set-up", "snap-shot-setup"),
+        ("browser-import", "browser-import"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -217,6 +219,66 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "shortcut-sheet",
             ["shortcut-sheet-close"; 2],
         ),
+        (
+            "settings-maintenance-ask",
+            "delete-now-question",
+            ["delete-now-cancel", "delete-now-confirm"],
+        ),
+        (
+            "settings-maintenance-background",
+            "background-dialog",
+            ["background-reset-all", "background-done"],
+        ),
+        (
+            "settings-maintenance-database-ask",
+            "database-question",
+            ["database-cancel", "database-confirm"],
+        ),
+        (
+            "settings-maintenance-old-tool-calls",
+            "old-tool-calls-question",
+            ["old-tool-calls-cancel", "old-tool-calls-confirm"],
+        ),
+        (
+            "settings-diagnostics-stop",
+            "signal-question",
+            ["signal-cancel", "signal-confirm"],
+        ),
+        (
+            "connect-deregister",
+            "connect-deregister-question",
+            ["connect-deregister-cancel", "connect-deregister-confirm"],
+        ),
+        (
+            "connect-sign-out",
+            "connect-sign-out-question",
+            ["connect-sign-out-cancel", "connect-sign-out-confirm"],
+        ),
+        (
+            "snapshot-settings-set-up",
+            "snap-shot-setup",
+            ["snap-shot-later"; 2],
+        ),
+        (
+            "snapshot-settings-linux-gnome",
+            "snap-shot-setup",
+            ["snap-shot-later", "snap-shot-continue"],
+        ),
+        (
+            "snapshot-settings-linux-niri",
+            "snap-shot-setup",
+            ["snap-shot-back", "snap-shot-done"],
+        ),
+        (
+            "settings-browser-clear",
+            "browser-profile-question",
+            ["browser-profile-cancel", "browser-profile-confirm"],
+        ),
+        (
+            "browser-import",
+            "browser-import",
+            ["browser-import-leave", "browser-import-start"],
+        ),
     ] {
         crate::still::forget();
         let runtime = scene_in(name, small, || scenes::NOW);
@@ -392,6 +454,24 @@ fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
             "provider-delete",
             "remove-cancel",
             "remove-confirm",
+        ),
+        (
+            "settings-browser",
+            "browser-profile-clear:default",
+            "browser-profile-cancel",
+            "browser-profile-confirm",
+        ),
+        (
+            "settings-maintenance",
+            "delete-now",
+            "delete-now-cancel",
+            "delete-now-confirm",
+        ),
+        (
+            "settings-maintenance-database",
+            "database-reclaim",
+            "database-cancel",
+            "database-confirm",
         ),
     ] {
         crate::still::forget();

@@ -11,16 +11,18 @@ use talia_native_client::preferences::CONNECT_ACCOUNT;
 use talia_native_client::time;
 use talia_native_client::updates::UPDATE_COMMAND;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Question;
 
 use crate::app::connect::{InAccount, is_of_account};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::connect_requests_view;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::opened::opened;
 use crate::preferences_view;
 use crate::settings_page::{card, heading};
+use crate::sign_in_view::words;
 use crate::updates_view::{copy_for, update_this_app};
 
 pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
@@ -454,7 +456,7 @@ pub(crate) fn stays_in_account(look: &Look, app: &App, machine: &Machine) -> Opt
 /// The way to what the sign-in service has pages for. In the web app these open over the settings
 /// (Clerk's `UserProfile`); this app has no session of its own there, but the browser has. It keeps
 /// that when somebody signs out here, so another account has a way of its own.
-fn manage(look: &Look, app: &App) -> El {
+fn manage(look: &Look) -> El {
     let words = "Your name, email addresses and where you are signed in. Opens Talia Connect in your browser: press your picture at the bottom left there. “Use another account” signs you out here first.";
     row()
         .key("connect-manage-row")
@@ -487,10 +489,8 @@ fn manage(look: &Look, app: &App) -> El {
                     Variant::Secondary,
                     App::manage_connect_account,
                 ))
-                .children(app.connect.signing_out.is_none().then(|| {
-                    plain(look, "connect-another", ANOTHER, |app, _| {
-                        app.use_another_account();
-                    })
+                .child(plain(look, "connect-another", ANOTHER, |app, _| {
+                    app.use_another_account();
                 })),
         )
 }
@@ -539,7 +539,7 @@ fn signed_in_apps(look: &Look, app: &App) -> Option<El> {
 }
 
 /// The account: who, its machines and how many of its tunnels are in use.
-pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let page = col().key("connect-page").gap(24.0);
     // What the settings' search leads to.
     let found = |card: El| preferences_view::around(look, main, CONNECT_ACCOUNT, card);
@@ -567,19 +567,11 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                 )
                 .child(small(look, "Signed in to Talia Connect")),
         )
-        .children(app.connect.signing_out.is_none().then(|| {
-            plain(look, "connect-sign-out", "Sign out", |app, _| {
-                app.ask_to_sign_out();
-            })
+        .child(plain(look, "connect-sign-out", "Sign out", |app, _| {
+            app.ask_to_sign_out();
         }));
     let asked = app.connect.signing_out.as_deref();
-    let asked = asked.map(|loses| {
-        col()
-            .key("connect-sign-out-asked")
-            .px(16.0)
-            .pb(12.0)
-            .child(signing_out(look, loses, app.connect.for_another))
-    });
+    layer.extend(asked.map(|loses| signing_out(look, loses, app.connect.for_another)));
     let roster = &app.connect.roster;
     let known = roster.sign_in.is_some();
     let refresh = Button::new(if roster.asking {
@@ -617,6 +609,14 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
         rows.push(unlisted(look, &problem.to_string()));
     }
     rows.extend({ roster.machines.iter() }.map(|listed| registered(look, app, listed)));
+    let asked = app.connect.asked_out.as_deref();
+    let asked = { roster.machines.iter() }
+        .find(|listed| asked == Some(listed.linked.environment_id.as_str()));
+    layer.extend(asked.map(|listed| {
+        let id = listed.linked.environment_id.as_str();
+        let going = app.connect.going_out.as_deref() == Some(id);
+        question(look, id, listed.label(), going)
+    }));
     if rows.is_empty() {
         rows.push(if known {
             nothing(
@@ -633,9 +633,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                 .child(small(look, "Loading environments…"))
         });
     }
-    let account = col().child(account).children(asked);
     let requests = connect_requests_view::section(look, app);
-    let mut of_account = vec![account, manage(look, app)];
+    let mut of_account = vec![account, manage(look)];
     of_account.extend(signed_in_apps(look, app));
     let account = found(card(look, of_account));
     let page = page.child(account).children(requests);
@@ -657,57 +656,20 @@ fn signing_out(look: &Look, loses: &[String], for_another: bool) -> El {
     } else {
         "Sign out of Talia Connect?"
     };
-    let confirm = Button::new("Sign out")
-        .variant(Variant::DestructiveOutline)
-        .size(Size::Micro)
-        .build(look.paint())
-        .on_press(crate::keys::meant(|app: &mut App, _: &mut Tx| {
-            app.answer_sign_out(true);
-        }))
-        .key("connect-sign-out-confirm")
-        .press_on_return();
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
-        .build(look.paint())
-        .on_press(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
-        .key("connect-sign-out-cancel")
-        .press_on_return();
-    let line = |words: &String| {
-        text(words.clone())
-            .font(TINY)
-            .color(look.failed)
-            .wrap_anywhere()
-    };
-    let question = col()
-        .key("connect-sign-out-question")
-        .role("alertdialog")
-        .label("Sign out of Talia Connect")
-        .on_escape(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
-        .padding(12.0)
-        .gap(8.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(
-            text(title)
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .wrap(),
-        )
-        .child(small(
-            look,
-            "The machines of your account leave this device. Message drafts are kept. Not saved or sent, and lost:",
-        ))
-        .children(loses.iter().map(line))
-        .child(
-            row()
-                .gap(8.0)
-                // It has the keyboard, so that a second press of the key that asked says no.
-                .child(opened(cancel, "connect-sign-out-cancel"))
-                .child(confirm),
-        );
-    let stops = vec!["connect-sign-out-cancel", "connect-sign-out-confirm"];
-    crate::keys::holds_tab(question, "connect-sign-out-question", stops)
+    let out = keys::act("connect-sign-out-confirm", "Sign out", |app, _| {
+        app.answer_sign_out(true);
+    });
+    Question::new(
+        "connect-sign-out-over",
+        "connect-sign-out-question",
+        title,
+        |app: &mut App| app.answer_sign_out(false),
+        ("connect-sign-out-cancel", "Cancel"),
+    )
+    .words("The machines of your account leave this device. Message drafts are kept. Not saved or sent, and lost:")
+    .body(loses.iter().map(|one| words(look, one.as_str()).color(look.failed).wrap_anywhere()))
+    .act(out.variant(Variant::DestructiveOutline))
+    .build(look.paint())
 }
 
 fn nothing(look: &Look, title: &str, words: &str) -> El {
@@ -766,8 +728,6 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
     } else {
         listed.linked.origin.clone()
     };
-    let asked = app.connect.asked_out.as_deref() == Some(&*id);
-    let going = app.connect.going_out.as_deref() == Some(&*id);
     let ask = {
         let id = id.clone();
         button(
@@ -779,7 +739,6 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
             move |app, _| app.ask_to_deregister(Some(&id)),
         )
     };
-    let question = asked.then(|| question(look, &id, &label, going));
     let without = app.without_connect(&id);
     let without = without.map(|words| small(look, words).key(format!("connect-without:{id}")));
     col()
@@ -801,67 +760,34 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
                         .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
                         .child(small(look, format!("{linked} · {way}"))),
                 )
-                .children((!asked).then_some(ask)),
+                .child(ask),
         )
         .children(without)
-        .children(question)
 }
 
 fn question(look: &Look, id: &str, label: &str, going: bool) -> El {
     let id = id.to_owned();
-    let confirm = Button::new(if going {
+    let yes = if going {
         "Deregistering…"
     } else {
         "Deregister"
-    })
-    .variant(Variant::DestructiveOutline)
-    .size(Size::Micro)
-    .disabled(going)
-    .build(look.paint())
-    // A question that closes above moves this one under the pointer.
-    .on_press(crate::keys::meant(move |app: &mut App, _: &mut Tx| {
+    };
+    let out = keys::act("connect-deregister-confirm", yes, move |app, _| {
         app.deregister(&id);
-    }))
-    .key("connect-deregister-confirm")
-    .press_on_return();
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
-        .disabled(going)
-        .build(look.paint())
-        .on_press(|app: &mut App, _: &mut Tx| app.ask_to_deregister(None))
-        .key("connect-deregister-cancel")
-        .press_on_return();
-    let question = col()
-        .key("connect-deregister-question")
-        .role("alertdialog")
-        .label("Deregister server")
-        .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_deregister(None))
-        .padding(12.0)
-        .gap(8.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(
-            text("Deregister server")
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .wrap(),
-        )
-        .child(small(
-            look,
-            format!("“{label}” will be removed from this account."),
-        ))
-        .child(small(
-            look,
-            "Talia Connect access will be revoked, any managed tunnel will be removed, and a host space will become available. It leaves this app too, unless it has a connection of its own here. Local connections on your devices are not changed.",
-        ))
-        .child(
-            row()
-                .gap(8.0)
-                // It has the keyboard, so that a second press of the key that asked says no.
-                .child(opened(cancel, "connect-deregister-cancel"))
-                .child(confirm),
-        );
-    let stops = vec!["connect-deregister-cancel", "connect-deregister-confirm"];
-    crate::keys::holds_tab(question, "connect-deregister-question", stops)
+    });
+    Question::new(
+        "connect-deregister-over",
+        "connect-deregister-question",
+        "Deregister server",
+        |app: &mut App| app.ask_to_deregister(None),
+        ("connect-deregister-cancel", "Cancel"),
+    )
+    .words(format!("“{label}” will be removed from this account."))
+    .body([words(
+        look,
+        "Talia Connect access will be revoked, any managed tunnel will be removed, and a host space will become available. It leaves this app too, unless it has a connection of its own here. Local connections on your devices are not changed.",
+    )])
+    .held(going)
+    .act(out.variant(Variant::DestructiveOutline).busy(going))
+    .build(look.paint())
 }

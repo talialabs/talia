@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rune::{Env, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::connect::Who;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, closing};
@@ -573,6 +573,19 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
         all.any(|one| one.text.as_deref() == Some("1 of 5 tunnels in use"))
     });
     let delete = format!("/v1/client/environment-links/{MACHINE}");
+    // The second press of a double click does not take it out, and Return says no.
+    runtime.click(&ask);
+    runtime.frame(FRAME);
+    runtime.click("connect-deregister-confirm");
+    some_frames(&mut runtime);
+    let has = crate::held_keys::has_the_keyboard;
+    assert!(has(&runtime, "connect-deregister-cancel"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    some_frames(&mut runtime);
+    assert!(runtime.find("connect-deregister-question").is_none());
+    assert!(has(&runtime, &ask), "the keyboard goes back");
+    assert_eq!(stage.there.count(&delete), 0);
+
     runtime.click(&ask);
     crate::double_press::wait(&mut runtime, 0.6);
     runtime.click("connect-deregister-cancel");
@@ -936,9 +949,13 @@ fn signing_out_asks_when_something_would_be_lost() {
         runtime.find(ask).is_some()
     });
     runtime.click(ask);
+    runtime.frame(FRAME);
+    runtime.click(confirm);
+    some_frames(&mut runtime);
+    assert!(runtime.find(confirm).is_some(), "a double click agreed");
     crate::double_press::wait(&mut runtime, 0.6);
     runtime.click("connect-sign-out-cancel");
-    runtime.frame(FRAME);
+    some_frames(&mut runtime);
     assert!(runtime.find(confirm).is_none());
     assert!(runtime.state.connect_who().is_some());
 

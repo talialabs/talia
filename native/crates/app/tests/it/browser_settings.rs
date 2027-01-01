@@ -342,7 +342,7 @@ fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
     assert!(runtime.find("browser-profile-question").is_some());
     answer(&mut runtime, "preview.clearProfile", Err(lost()));
     assert_eq!(
-        text_of(&runtime, "browser-profile-error").as_deref(),
+        text_of(&runtime, "browser-profile-question-error").as_deref(),
         Some("No answer came about New profile; it may have been done")
     );
     assert!(runtime.find("browser-profile:profile-1").is_some());
@@ -427,7 +427,7 @@ fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
     };
     far_clears(&mut runtime, Err(refused));
     assert_eq!(
-        text_of(&runtime, "browser-profile-error").as_deref(),
+        text_of(&runtime, "browser-profile-question-error").as_deref(),
         Some("New profile's data could not be deleted on Far. Try again.")
     );
     assert!(runtime.find("browser-profile:profile-1").is_some());
