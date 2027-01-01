@@ -6,6 +6,7 @@ use std::os::unix::thread::JoinHandleExt as _;
 
 use nix::sys::pthread::pthread_kill;
 use nix::sys::signal::Signal;
+use tokio::signal::unix::{SignalKind, signal};
 
 /// What `read` makes of `first` and then, after many a process has ended, of `rest`.
 pub(super) fn interrupted<T: Send + 'static>(
@@ -13,13 +14,13 @@ pub(super) fn interrupted<T: Send + 'static>(
     rest: &[u8],
     read: impl FnOnce(&mut UnixStream) -> T + Send + 'static,
 ) -> T {
-    // The app hears of the end of its processes as soon as it has started one.
+    // With nobody listening for it the signal is dropped before it reaches a thread.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("a runtime");
-    let ran = runtime.block_on(async { tokio::process::Command::new("true").status().await });
-    assert!(ran.expect("it runs").success());
+    let _entered = runtime.enter();
+    let _listens = signal(SignalKind::child()).expect("heard");
 
     let (mut ours, mut theirs) = UnixStream::pair().expect("a pair");
     ours.write_all(first).expect("written");
