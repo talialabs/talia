@@ -84,8 +84,39 @@ fn whom_the_settings_are_for_begins_where_the_headings_do() {
     assert!((said.rect[0] - body(&runtime)[0]).abs() < 0.51);
 }
 
+/// Whether what opens a list has a sign before its words, and whether it has one behind them. A
+/// select shows what is chosen and has its arrow behind it; what opens things to do ("Add profile")
+/// has only the sign of what it does, before its words, and is a button as any other.
+fn signs(page: &[ElementInfo], trigger: &ElementInfo) -> [bool; 2] {
+    let [left, top, wide, high] = trigger.rect;
+    let inside: Vec<_> = { page.iter() }
+        .filter(|one| {
+            let [x, y, w, h] = one.rect;
+            x >= left - 0.5
+                && y >= top - 0.5
+                && x + w <= left + wide + 0.5
+                && y + h <= top + high + 0.5
+        })
+        .collect();
+    let said = |one: &&&ElementInfo| one.text.as_deref().is_some_and(|words| !words.is_empty());
+    let words: Vec<_> = inside.iter().filter(said).map(|one| one.rect).collect();
+    let begin = words.iter().map(|at| at[0]).fold(f32::MAX, f32::min);
+    let end = words.iter().map(|at| at[0] + at[2]).fold(0.0, f32::max);
+    let sign = |is: &dyn Fn([f32; 4]) -> bool| {
+        { inside.iter().filter(|one| one.text.is_none()) }.any(|one| {
+            let [_, _, w, h] = one.rect;
+            (8.0..=20.0).contains(&w) && (w - h).abs() < 0.51 && is(one.rect)
+        })
+    };
+    [
+        sign(&|at| at[0] + at[2] <= begin + 0.5),
+        sign(&|at| at[0] >= end - 0.5),
+    ]
+}
+
 #[test]
 fn every_select_has_a_line_around_it() {
+    let mut wrong = Vec::new();
     for name in [
         "voice-settings",
         "settings-general",
@@ -98,28 +129,35 @@ fn every_select_has_a_line_around_it() {
     ] {
         let runtime = scene(name);
         let page = on_the_page(&runtime);
-        let selects: Vec<_> = { page.iter() }
-            .filter(|one| {
-                let key = one.key.as_deref().unwrap_or_default();
-                key.ends_with("-trigger") || key == "voice-language"
-            })
-            .collect();
-        assert!(!selects.is_empty(), "{name} has no select");
-        for one in selects {
-            let what = format!("{name}: {:?}", one.key);
+        let mut selects = 0;
+        for one in &page {
+            let key = one.key.as_deref().unwrap_or_default();
+            if !key.ends_with("-trigger") && key != "voice-language" {
+                continue;
+            }
+            let what = format!("{name}: {key}");
+            match signs(&page, one) {
+                [_, true] => selects += 1,
+                [true, false] => continue,
+                [false, false] => wrong.push(format!("{what} has no arrow")),
+            }
             // Some have the key on what lies around their button: the last one drawn at its place counts.
             let same = |other: &&ElementInfo| {
                 { 0..3 }.all(|at| (other.rect[at] - one.rect[at]).abs() < 0.51)
             };
             let button = { page.iter() }.rfind(same).expect("itself");
-            assert!(button.border_color.is_some(), "{what} has no line");
-            assert!(
-                (button.rect[3] - values::CONTROL_HIGH).abs() < 0.51,
-                "{what} is {} high",
-                button.rect[3]
-            );
+            if button.border_color.is_none() {
+                wrong.push(format!("{what} has no line"));
+            }
+            if (button.rect[3] - values::CONTROL_HIGH).abs() > 0.5 {
+                wrong.push(format!("{what} is {} high", button.rect[3]));
+            }
+        }
+        if selects == 0 {
+            wrong.push(format!("{name} has no select"));
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// The place of the first element for which `is` holds.
