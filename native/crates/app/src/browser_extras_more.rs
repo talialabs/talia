@@ -1,5 +1,6 @@
 //! A browser tab's "more" menu, its device toolbar, and what stands there when the address turned
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
@@ -220,14 +221,10 @@ fn open(app: &mut App, tx: &mut Tx, url: &str) {
 pub fn badge(look: &Look, tab: &Tab) -> Option<El> {
     let profile = tab.shown.profile.filter(|name| *name != "Default")?;
     Some(
-        row()
-            .key("browser-profile")
-            .h(20.0)
-            .px(6.0)
-            .items_center()
-            .radius(6.0)
-            .border(1.0, look.edge)
-            .child(text(profile).font(TINY).color(look.muted)),
+        Badge::new(profile)
+            .tone(Tone::Outline)
+            .build(look.paint())
+            .key("browser-profile"),
     )
 }
 

@@ -4,7 +4,9 @@
 use rune::{El, Tx, col, row, text};
 use talia_native_client::places::actions::visible;
 use talia_native_client::shell::ProjectAction;
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::keys::Keys;
 
 use super::inherited;
 use crate::actions::{NAME, form, icon_of, offers, pinned, sign, small};
@@ -149,15 +151,7 @@ fn to_form(tx: &mut Tx) {
 
 /// One action, with when it runs by itself, its command, its shortcut and the way to its form.
 fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: bool) -> El {
-    let badge = |words: &str| {
-        row()
-            .h(17.0)
-            .px(5.0)
-            .items_center()
-            .radius(4.0)
-            .border(1.0, look.line)
-            .child(text(words.to_owned()).font(TINY).color(look.muted))
-    };
+    let badge = |words: &str| Badge::new(words).tone(Tone::Outline).build(look.paint());
     let setup = action.raw["runOnWorktreeCreate"] == true;
     let settle = action.raw["runOnSettle"] == true;
     let title = row()
@@ -187,7 +181,7 @@ fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: boo
             .truncate(),
     );
     let keys = keys_of(main, &format!("script.{}.run", action.id()))
-        .map(|keys| text(keys).font(TINY).color(look.muted));
+        .map(|keys| Keys::new([keys]).alone().build(look.paint()));
     let edit = small(
         &format!("edit-page-action-{index}"),
         &format!("Edit {}", visible(&action.name)),

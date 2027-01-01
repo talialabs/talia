@@ -10,6 +10,7 @@ use talia_native_client::question_words;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
 use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::keys::Keys;
 use talia_native_parts::link::{Link, Tone};
 
 use crate::app::pill::About;
@@ -790,15 +791,7 @@ pub(crate) fn badge(index: usize, in_field: bool) -> Option<String> {
 }
 
 fn keycap(look: &Look, keys: String) -> El {
-    row()
-        .key("badge")
-        .h(20.0)
-        .min_w(20.0)
-        .px(4.0)
-        .center()
-        .radius(5.0)
-        .fill(look.code)
-        .child(text(keys).font(TINY).color(look.muted))
+    Keys::new([keys]).build(look.paint()).key("badge")
 }
 
 /// `badge`: what to press for it, where a key chooses it.

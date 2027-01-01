@@ -125,6 +125,7 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
   narrow row a whole binding stands in one cap, as there. Behind a line of a menu or of the command
   palette the binding is bare words, as the web app's `CommandShortcut`, and no cap.
 - **`Outline` of a badge** has the app's flat line.
+- **The word "New" at a model** is no badge, as in the web app: smaller, with its own corner (`MODEL_TAG`).
 
 ## Where talia differs and should not
 
@@ -133,11 +134,10 @@ Seen, not changed yet: each of these changes a picture.
 | Today | The web app |
 | --- | --- |
 | behind a dialog that is made by hand mostly 35, 25 or 20 %, the same in light and dark; 20 and 45 % at the palette, the folders and the recent threads | `SCRIM` 30 %, `SCRIM_DARK` 60 % |
-| signs by hand 14 to 26 high, with corners 4 to 8 and words 8 to 13, as in `choose.rs`, `deliveries_view.rs`, `model_picker_view.rs`, `pull_guide_view.rs`, `git_actions.rs`, `thread_pulls_view.rs` | `Badge` |
-| keys by hand, or as bare words, as in `shortcuts_view.rs`, `project_setup`, `layout_editor_view.rs` | `Keys` |
+| signs by hand: "default" at a branch (`git_actions.rs`), in `layout_editor_view.rs`, `plan.rs`, `pull_comment_view.rs`, `trackers_view.rs` | `Badge` |
+| keys by hand, in `shortcuts_view.rs` | `Keys` |
 | buttons by hand with a corner that is not that of their size, as 28 high with 7 | that of `button::Size`: 8, but 6 for `Compact` and 4 for `Micro` |
 | lists that float with corner 10 | 12 |
-| keys with corner 5 in a control or a dialog (`ask.rs`, `shortcut_sheet_view.rs`) | 4; the 5 of `shortcuts_view.rs`, on a page, is right |
 
 ## What may only become less
 

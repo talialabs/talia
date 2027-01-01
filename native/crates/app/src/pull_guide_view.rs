@@ -4,8 +4,8 @@
 use rune::{El, Icon, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
+use talia_native_parts::badge::{self, Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::values;
 
 use crate::app::pull_code::Tab;
 use crate::app::pull_guide::Page;
@@ -257,11 +257,10 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
         let on = index == at;
         let seen = progress.seen.contains(&index);
         let badge = stop.attention.is_some().then(|| {
-            row()
-                .px(5.0)
-                .radius(values::BADGE)
-                .fill(look.waiting.alpha(0.16))
-                .child(text("Look closely").font(TINY_MEDIUM).color(look.waiting))
+            Badge::new("Look closely")
+                .tone(Tone::Of(look.waiting))
+                .size(badge::Size::Small)
+                .build(look.paint())
         });
         let under = row()
             .gap(6.0)
