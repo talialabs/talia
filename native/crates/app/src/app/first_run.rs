@@ -1707,7 +1707,10 @@ mod review {
             let (keychain, store, mut app) = two_ways_and_locked(home.path());
             let [one, two] = ["https://one.example", "https://two.example"];
             let three = "https://three.example";
-            assert_eq!(paired_again(&mut app, two, three).as_deref(), Some(two));
+            // Not the one that the store would choose by itself.
+            let by_itself = app.gives_way(&elsewhere("elsewhere", three), None);
+            assert_eq!(by_itself.as_deref(), Some(two));
+            assert_eq!(paired_again(&mut app, one, three).as_deref(), Some(one));
             app.answer_replace(true);
             if heard {
                 app.hear_all_kept();
@@ -1722,7 +1725,7 @@ mod review {
             keychain.open.store(true, Ordering::SeqCst);
             app.save_again();
             app.hear_all_kept();
-            assert_eq!(ways(&store), [one, three], "heard: {heard}");
+            assert_eq!(ways(&store), [three, two], "heard: {heard}");
         }
     }
 
@@ -1733,9 +1736,13 @@ mod review {
         let mut app = App::new(store.clone(), || 0);
         app.take_session(elsewhere("one", "https://one.example"));
         app.hear_all_kept();
-        let held = hold(&store);
         app.add_machine();
         app.take_session(elsewhere("two", "https://two.example"));
+        app.hear_all_kept();
+        // Neither the one that the file names nor the one that is saved last.
+        let held = hold(&store);
+        app.add_machine();
+        app.take_session(elsewhere("three", "https://three.example"));
         let tx = &mut Tx::default();
         app.switch_machine("one", tx);
         app.add_machine();
@@ -1744,7 +1751,7 @@ mod review {
         assert_eq!(app.machines.current.as_deref(), Some("one"));
         drop(held);
         app.hear_all_kept();
-        assert_eq!(store.machines().len(), 3);
+        assert_eq!(store.machines().len(), 4);
         assert_eq!(store.load().expect("current").environment_id, "one");
     }
 
