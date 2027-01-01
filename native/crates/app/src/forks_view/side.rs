@@ -813,6 +813,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // Else the next letter went to the thread beside it (`composer::typed_beside`).
         .preserve_focus_on_press(true)
         .label(name)
+        .help(name)
         .aria_disabled(!can)
         .size(32.0, 32.0)
         .radius(10.0)

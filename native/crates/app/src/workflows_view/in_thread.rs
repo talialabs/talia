@@ -83,6 +83,7 @@ fn one(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
             format!("{words} {label}"),
             move |main| main.toggle_workflow(&id),
         )
+        .help(format!("{words} {label}"))
     };
     let name = row()
         .h(24.0)

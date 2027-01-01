@@ -1042,6 +1042,7 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .role("button")
         .focusable(true)
         .label(label)
+        .help(label)
         .hover_fill(hover)
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copies.to_string()))
         .child(icon(&icons::COPY, 12.0).color(ink))

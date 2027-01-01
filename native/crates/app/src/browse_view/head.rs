@@ -106,6 +106,7 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
             .role("button")
             .focusable(true)
             .label(format!("Browse {}", step.label))
+            .help(format!("Browse {}", step.label))
             .expanded(open)
             .size(18.0, 20.0)
             .center()

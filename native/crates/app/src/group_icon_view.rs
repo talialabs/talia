@@ -255,6 +255,7 @@ fn colors(look: &Look, draft: &Draft) -> El {
             .role("button")
             .focusable(true)
             .label(label.clone())
+            .help(label.clone())
             .checked(chosen)
             .hover_fill(look.hover)
             .child(dot)

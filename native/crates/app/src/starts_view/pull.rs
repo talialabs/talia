@@ -96,6 +96,7 @@ pub(super) fn open_lines(look: &Look, main: &Main, root: &str, lit: Option<&str>
             .role("button")
             .focusable(true)
             .label(format!("Open #{}", one.number))
+            .help(format!("Open #{}", one.number))
             .w(20.0)
             .h(20.0)
             .items_center()

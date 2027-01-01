@@ -58,8 +58,17 @@ fn typed_into(role: Role) -> bool {
     )
 }
 
-/// Signs that say nothing to the pointer, by how their key begins, each with why.
-const SILENT: &[(&str, &str)] = &[];
+/// Buttons without words that say nothing to the pointer, by their key, each with why.
+const SILENT: &[(&str, &str)] = &[
+    (
+        "overview-rail",
+        "the list of the messages opens under the pointer",
+    ),
+    (
+        "picture",
+        "a small picture in a text: it is no sign, and a press shows it large",
+    ),
+];
 
 /// Whether it is a button of a sign alone that says nothing to the pointer resting on it. A sign
 /// inside something that has a hint itself is not seen: that hint is shown there.
@@ -70,7 +79,7 @@ fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
         return false;
     }
     let key = element.key.as_deref().unwrap_or_default();
-    if SILENT.iter().any(|(begins, _)| key.starts_with(begins)) {
+    if SILENT.iter().any(|(one, _)| key == *one) {
         return false;
     }
     let holds = |outer: &str, inner: &str| {
@@ -78,6 +87,7 @@ fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
     };
     let says = |words: &Option<String>| words.as_deref().is_some_and(|one| !one.trim().is_empty());
     // The cross that the keyboard begins at has no hint, which would pop up as the dialog opens.
+    // So it is with the kit's dialogs, too.
     let begins = element.accessible_name.as_deref() == Some("Close") && { all.iter() }
         .any(|one| dialog(one) && holds(&one.path, &element.path));
     !begins

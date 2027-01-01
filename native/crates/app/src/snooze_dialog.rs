@@ -116,6 +116,7 @@ fn square(look: &Look, key: String, name: &'static str, sign: &'static rune::Ico
         .key(key)
         .role("button")
         .label(name)
+        .help(name)
         .w(24.0)
         .h(24.0)
         .items_center()
