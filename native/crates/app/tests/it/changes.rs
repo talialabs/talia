@@ -289,11 +289,11 @@ fn a_folder_of_repositories_shows_a_turns_patches_of_all_of_them_or_of_one() {
     assert!(!reads(&runtime, "Not a git repository"));
     // Each file is named from the project's folder.
     assert_eq!(paths(&runtime), [api, web]);
-    runtime.click("diff-menu/section:1");
+    runtime.click("section:1");
     settle(&mut runtime);
     assert_eq!(paths(&runtime), [web]);
     press(&mut runtime, "Repository: web");
-    runtime.click("diff-menu/section:all");
+    runtime.click("section:all");
     settle(&mut runtime);
     assert_eq!(paths(&runtime), [api, web]);
 }
@@ -304,9 +304,9 @@ fn the_changes_of_a_repository_are_read_in_its_folder() {
     // A folder that is none reads the first of them, and offers no branch of its own.
     assert!(says(&runtime, "Repository: api"));
     assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/api");
-    assert!(runtime.find("diff-menu/repository:folder").is_none());
-    assert!(runtime.find("diff-menu/repository:2").is_none());
-    runtime.click("diff-menu/repository:1");
+    assert!(runtime.find("repository:folder").is_none());
+    assert!(runtime.find("repository:2").is_none());
+    runtime.click("repository:1");
     settle(&mut runtime);
     assert!(says(&runtime, "Repository: web"));
     // It is read once the server has said what the folder is like.

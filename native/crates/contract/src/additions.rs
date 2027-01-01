@@ -104,6 +104,25 @@ const FIELDS: &[(&str, &str, &str)] = &[
         FLAG,
     ),
     ("OrchestrationV2TurnItemDynamicTool", "outputExpired", FLAG),
+    // Upstream's 7d8f43233, after the pin: which log a place in it is of (`talia-log`, `log_runs.rs`)
+    ("OrchestrationV2SubscribeShellInput", "eventLogId", TEXT),
+    ("OrchestrationV2SubscribeThreadInput", "eventLogId", TEXT),
+    ("OrchestrationV2ShellSnapshot", "eventLogId", TEXT),
+    (
+        "OrchestrationV2ShellStreamItemSynchronized",
+        "eventLogId",
+        TEXT,
+    ),
+    (
+        "OrchestrationV2ThreadStreamItemSnapshot",
+        "eventLogId",
+        TEXT,
+    ),
+    (
+        "OrchestrationV2ThreadStreamItemSynchronized",
+        "eventLogId",
+        TEXT,
+    ),
     // §1 the capability of the new method
     (
         "ExecutionEnvironmentCapabilities",

@@ -185,6 +185,14 @@ pub fn filter_labels(app: &mut App, dark: bool) {
     answer(main, "issues.candidates", Ok(candidates()));
 }
 
+/// The name of a view that is to be kept.
+pub(crate) fn view_name(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.name_view::<IssueViews>(false);
+    }
+}
+
 /// Two saved views and their menu; the list has since been narrowed otherwise than the second.
 pub fn views(app: &mut App, dark: bool) {
     page(app, dark);

@@ -2,19 +2,20 @@
 //! Each takes the page as `V`: a page puts [`button`] among its controls, [`menu`] into the same
 //! tree and [`dialog`] over the window.
 
-use rune::{Align, Color, El, Side, TextEdit, Tx, col, icon, row, text};
+use rune::{Align, El, Side, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::saved_views::view_name_error;
-use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::dialog::Question;
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::{Dialog, Question};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
 use crate::left::{Left as _, Opener, and_back};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::pane_view;
+use crate::starts_view::foot;
 use crate::{icons, keys};
 
 /// The key of the button, under which the menu hangs.
@@ -190,80 +191,48 @@ pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
         .label("View name")
         .placeholder(V::WORDS.placeholder)
         .width(None)
-        .height(30.0)
-        .text_style(SMALL)
         .on_edit(name_field::<V>)
         .on_submit(|app: &mut App, _: &mut Tx| save::<V>(app))
         .build(&look.kit)
         .key(VIEW_NAME);
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::close_view_dialog::<V>))
-        .key("view-cancel");
-    let keep = Button::new("Save")
-        .variant(Variant::Default)
-        .size(Size::Micro)
-        .disabled(error.is_some())
-        .build(look.paint())
-        .on_press(save::<V>)
-        .key("view-keep");
-    let panel = col()
-        .key("view-dialog")
-        .role("dialog")
-        .label(title)
-        .w(420.0)
-        .max_w_full()
-        .px(20.0)
-        .py(18.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            act(app, Main::close_view_dialog::<V>);
-        })
-        .child(text(title).font(TITLE).color(look.title))
-        .child(
-            text("Save your search, filters, and sort order on this device.")
-                .font(SMALL)
-                .color(look.muted)
-                .wrap(),
-        )
-        .child(
+    let close = |app: &mut App| act(app, Main::close_view_dialog::<V>);
+    let cancel = foot(
+        look,
+        "view-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        move |app: &mut App, _: &mut Tx| close(app),
+    );
+    let keep = foot(
+        look,
+        "view-keep",
+        "Save",
+        Variant::Default,
+        error.is_some(),
+        |app: &mut App, _: &mut Tx| save::<V>(app),
+    );
+    // A name that was written is not lost by a press beside it.
+    let before = { saved.list().iter() }
+        .find(|one| Some(one.id.as_str()) == renaming)
+        .map_or(V::suggested_name(main), |view| view.name.as_str());
+    let field = col()
+        .gap(6.0)
+        .child(text("View name").font(SMALL_MEDIUM).color(look.text))
+        .child(field)
+        // Nothing is said of a field that is still empty.
+        .children(error.filter(|_| !name.is_empty()).map(|error| {
             col()
-                .gap(6.0)
-                .child(text("View name").font(SMALL_MEDIUM).color(look.text))
-                .child(field)
-                // Nothing is said of a field that is still empty.
-                .children(error.filter(|_| !name.is_empty()).map(|error| {
-                    col()
-                        .key("view-error")
-                        .role("alert")
-                        .child(text(error).font(TINY).color(look.failed).wrap())
-                })),
-        )
-        .child(
-            row()
-                .key("view-buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(cancel)
-                .child(keep),
-        );
+                .key("view-error")
+                .role("alert")
+                .child(text(error).font(TINY).color(look.failed).wrap())
+        }));
     Some(
-        col()
-            .key("view-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(panel),
+        Dialog::new("view-backdrop", "view-dialog", title, close)
+            .words("Save your search, filters, and sort order on this device.")
+            .body([field])
+            .closes_outside(name == before)
+            .foot([cancel, keep])
+            .build(look.paint()),
     )
 }

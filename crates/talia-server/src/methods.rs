@@ -169,6 +169,8 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         // "Done" of a message (`talia-web`, `user_action.rs`), and which run it tries again
         // (`talia-cmd-message`).
         "orchestration.dispatchCommand" => &["doneTaskIds", "retryOfRunId"],
+        // Which log a client's place is of (`talia_kernel::LogRuns`), newer than the pin.
+        "orchestration.subscribeShell" | "orchestration.subscribeThread" => &["eventLogId"],
         // A tab of the server's own browser (`talia-preview`).
         "preview.open" => &["headless"],
         _ => &[],

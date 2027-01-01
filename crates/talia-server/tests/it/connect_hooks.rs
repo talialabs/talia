@@ -16,7 +16,7 @@ use crate::connect_request::Service;
 use crate::server::{PATIENCE, Server};
 use crate::tunnel::{Answer, Bench, Tunnel};
 
-const PERSON: &str = "theo@example.com";
+pub const PERSON: &str = "theo@example.com";
 const HOUR: i64 = 3_600_000;
 const SAID: &str = "what the sender said";
 

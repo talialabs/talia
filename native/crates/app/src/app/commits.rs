@@ -60,8 +60,8 @@ pub struct State {
     retained: HashMap<String, String>,
     /// The files left out of the next commit.
     excluded: HashSet<String>,
-    /// The list of the editors is shown.
-    pub editors_open: bool,
+    /// The list of the editors is shown: the key of the button that opened it.
+    pub editors_open: Option<&'static str>,
     /// The editor used last, by id.
     last_editor: Option<String>,
 }
@@ -168,7 +168,7 @@ impl Main {
         if self.is_front() {
             self.commits.menu = false;
             self.commits.row_menu = None;
-            self.commits.editors_open = false;
+            self.commits.editors_open = None;
             self.commits.dialog = None;
             self.commits.question = None;
             self.commits.excluded.clear();
@@ -339,7 +339,7 @@ impl Main {
         if !self.commits.menu {
             return;
         }
-        self.commits.editors_open = false;
+        self.commits.editors_open = None;
         self.close_menu();
         if let Some(cwd) = self.git_cwd() {
             let payload = json!({ "cwd": cwd });
@@ -803,7 +803,7 @@ impl Main {
 
     /// Opens the open thread's folder, in the preferred editor when none is named.
     pub fn open_folder(&mut self, editor: Option<&'static str>) {
-        self.commits.editors_open = false;
+        self.commits.editors_open = None;
         let folder = self.thread_row().map(|row| row.cwd.clone());
         let Some(folder) = folder.filter(|folder| !folder.is_empty()) else {
             return;

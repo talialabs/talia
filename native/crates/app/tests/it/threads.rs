@@ -389,7 +389,9 @@ fn a_thread_is_started_on_the_real_server() {
     });
     // The server hears that the answer was seen, so no "Done" stays.
     until(&mut runtime, "the visit", |runtime| {
-        let row = runtime.state.main().and_then(Main::thread_row);
+        // By the server's own list: the one that is shown does not wait for it.
+        let main = runtime.state.main();
+        let row = main.and_then(|main| main.server_shell().thread(main.thread_id()?));
         row.is_some_and(|row| {
             let done = row.marks.completed.as_ref();
             done.is_some() && row.marks.visited.as_ref() >= done

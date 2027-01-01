@@ -1,16 +1,21 @@
 //! What the message field shows of keys that wait beside it (the web app's `PastedSecretChips`),
 //! the choice between files and a secret, and "Add a secret".
 
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::pasted::{AS_IS, NameProblem, PRIVACY};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
 use crate::app::pasted::{self, Place};
 use crate::app::{App, Main, PaneId};
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY};
+use crate::starts_view::foot;
 use crate::{composer, icons, pane_view};
+
+/// "Add a secret" (`max-w-md`).
+const WIDE: f32 = 448.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -355,19 +360,22 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .color(color)
             .wrap()
     });
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::close_add_secret))
-        .key("secret-cancel");
-    let add = Button::new("Add to message")
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .disabled(!dialog.can_add())
-        .build(look.paint())
-        .on_press(|app: &mut App| act(app, Main::add_secret))
-        .key("secret-add");
+    let cancel = foot(
+        look,
+        "secret-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        |app: &mut App, _: &mut Tx| act(app, Main::close_add_secret),
+    );
+    let add = foot(
+        look,
+        "secret-add",
+        "Add to message",
+        Variant::Default,
+        !dialog.can_add(),
+        |app: &mut App, _: &mut Tx| act(app, Main::add_secret),
+    );
     let labelled = |key: &str, words: &str, field: El| {
         col()
             .key(key.to_owned())
@@ -375,48 +383,20 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .child(text(words.to_owned()).font(TINY).color(look.text))
             .child(field)
     };
-    let card = col()
-        .key("add-secret")
-        .role("dialog")
-        .label("Add a secret")
-        .w(440.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| act(app, Main::close_add_secret))
-        .child(
-            col()
-                .key("secret-head")
-                .gap(4.0)
-                .child(text("Add a secret").font(TITLE).color(look.text))
-                .child(text(PRIVACY).font(TINY).color(look.muted).wrap()),
-        )
-        .child(labelled("secret-value-row", "Value", value))
-        .child(labelled("secret-name-row", "Name", name).children(problem))
-        .child(
-            row()
-                .key("secret-buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(cancel)
-                .child(add),
-        );
+    // What is pasted is not lost by a press beside it.
+    let empty = dialog.value.text.is_empty() && dialog.name.text.is_empty();
+    let close = |app: &mut App| act(app, Main::close_add_secret);
     Some(
-        col()
-            .key("add-secret-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(card),
+        Dialog::new("add-secret-backdrop", "add-secret", "Add a secret", close)
+            .wide(WIDE)
+            .words(PRIVACY)
+            .body([
+                labelled("secret-value-row", "Value", value),
+                labelled("secret-name-row", "Name", name).children(problem),
+            ])
+            .closes_outside(empty)
+            .foot([cancel, add])
+            .build(look.paint()),
     )
 }
 

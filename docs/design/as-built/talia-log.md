@@ -30,6 +30,12 @@ and needs the `Store` and the `Env`.
   a live parent's open task needs stays until that ends.
   `tests/upstream/purge.mjs` records upstream's purge on made-up rows, and
   `tests/it/purge.rs` compares every table after every step.
+- Which log a client's place is of (`log_runs.rs`, `talia_kernel::LogRuns`, upstream's 7d8f43233, newer than the pin). Each
+  start writes a row `event-log-run:<16 hex>` into `orchestration_v2_projection_metadata` with the head of the log, before
+  anything is appended, and keeps the last 1,000. A place counts if the database knows the run that told it and it is not
+  after the start of the next one. A client without a name is believed, as before; if the row cannot be written, no name is
+  given and every client is believed, until the next start. Not noticed: a server from before these rows that ran on the
+  restored database past the client's place (the run before it seems to have written that much), as in T3 Code.
 - What the log deletes of threads that stay (`prune.rs`, all its deleting
   statements; `maintain.rs` says when). The conditions are upstream's:
 

@@ -513,6 +513,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("issues-view-delete-dark", |app| {
         issues_scenes::view_asked(app, true)
     }),
+    ("issues-view-name", |app| {
+        issues_scenes::view_name(app, false)
+    }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
@@ -2834,6 +2837,7 @@ fn field(app: &mut App, dark: bool) {
         text: "Then update the notes for the keeper.".into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
     }]
     .into();
     show(app, dark, thread);

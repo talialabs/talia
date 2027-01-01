@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use rune::ElementInfo;
 use talia_native_client::background::{Kind as Work, Line as Background};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::doing::{self, Changed, Doing, STEP_NAMED_AFTER};
+use talia_native_client::doing::{self, Changed, Doing, STEP_NAMED_AFTER, Step};
 use talia_native_client::requests::Asked;
 use talia_native_client::thread::agent::State as AgentState;
 use talia_native_client::thread::panel::Line as Helper;
@@ -23,6 +23,10 @@ use super::{App, Ask, Main, Screen, pill_asks};
 /// What a turn changed is said for this long after it, and after one has looked at it.
 const CHANGED_FOR: Millis = 12_000;
 
+/// How long the name of a step stays after it: the next one takes a moment to begin, and the end of
+/// the turn too.
+const NAMED_ON: Millis = 1_000;
+
 /// How long a message has to rest after its last letter before what asks opens over it.
 const TYPED_FOR: Millis = 1_500;
 
@@ -38,6 +42,8 @@ pub struct State {
     turned: Option<(Option<String>, About)>,
     /// The turn that was seen at work here: its thread, and it.
     ran: Option<(String, String)>,
+    /// The step that is named.
+    named: Option<Named>,
     /// When what a turn changed was last closed.
     looked: Option<Millis>,
     /// One was looking at it, or at what stood before it, at the last tick.
@@ -61,6 +67,15 @@ pub struct State {
     pub(super) to_do: Option<(String, String, Option<String>)>,
     /// The thread whose running work is unfolded under what the user has to do.
     work_open: Option<String>,
+}
+
+/// A step of a turn, as the pill says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Named {
+    run: String,
+    words: String,
+    /// When it is named no more, once it is over.
+    until: Option<Millis>,
 }
 
 /// A thread, a task that waits for the user, and since when it does: marked anew, it is another
@@ -123,6 +138,11 @@ pub struct Face {
     pub rests: bool,
 }
 
+/// It is something the agent does, and has gone on for long enough. Between two steps there is none.
+fn is_named(step: &Step, now: Millis) -> bool {
+    !step.item.is_empty() && step.lasts(now)
+}
+
 impl Main {
     /// The open thread has a message field, and so a pill that says what it does.
     pub(crate) fn has_pill(&self) -> bool {
@@ -148,6 +168,13 @@ impl Main {
         let finds =
             self.navigate.find.is_some() && self.navigate.thread.as_deref() == self.thread_id();
         !finds && self.has_pill() && self.is_connected()
+    }
+
+    /// A message was sent whose turn the pill is going to tell of. Its room is there with the
+    /// message: given only with the turn, it would push the message up a second time.
+    pub(crate) fn pill_comes(&self) -> bool {
+        self.has_pill() && self.is_connected() && { self.thread_id() }
+            .is_some_and(|thread| self.is_starting_turn(thread))
     }
 
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
@@ -292,18 +319,52 @@ impl Main {
         if !doing.commands.is_empty() {
             return "Working".to_owned();
         }
-        if let Some(step) = &doing.step {
-            // Open, the step has a line of its own. Between two steps there is none to name.
-            let named = !step.item.is_empty() && step.lasts(now);
-            return match named && !self.pill_is_open(About::Work) {
-                true => step.words.clone(),
-                false => "Working".to_owned(),
-            };
+        // Open, the step has a line of its own.
+        let open = self.pill_is_open(About::Work);
+        if let Some(step) = { doing.step.as_ref() }.filter(|step| !open && is_named(step, now)) {
+            return step.words.clone();
         }
-        match self.helpers().iter().filter(|line| line.active).count() {
-            0 => "Working".to_owned(),
-            count => on_subagents(count),
+        let helpers = match &doing.step {
+            Some(_) => 0,
+            None => self.helpers().iter().filter(|line| line.active).count(),
+        };
+        if helpers > 0 {
+            return on_subagents(helpers);
         }
+        let named = { self.pill.named.as_ref() }.filter(|named| {
+            let run = self.thread().and_then(doing::running);
+            !open
+                && run.is_some_and(|run| run.id == named.run)
+                && named.until.is_none_or(|until| now < until)
+        });
+        named.map_or_else(|| "Working".to_owned(), |named| named.words.clone())
+    }
+
+    /// Notes which step is named, and from when on it no longer is. True when what the pill says
+    /// may be another thing by that.
+    pub(super) fn name_step(&mut self, now: Millis) -> bool {
+        let run = self.thread().and_then(doing::running);
+        let run = run.map(|run| run.id.clone());
+        let step = self.doing().and_then(|doing| doing.step);
+        let step = step.filter(|step| is_named(step, now));
+        let named = match (run, step) {
+            (Some(run), Some(step)) => Some(Named {
+                run,
+                words: step.words,
+                until: None,
+            }),
+            (Some(run), None) => { self.pill.named.clone() }
+                .filter(|named| named.run == run)
+                .map(|named| Named {
+                    until: named.until.or(Some(now + NAMED_ON)),
+                    ..named
+                })
+                .filter(|named| named.until.is_none_or(|until| now < until)),
+            (None, _) => None,
+        };
+        let gone = self.pill.named.is_some() && named.is_none();
+        self.pill.named = named;
+        gone
     }
 
     /// What the running turn is at.
@@ -590,6 +651,7 @@ impl Main {
         let named = { self.doing().into_iter() }
             .filter_map(|doing| Some(doing.step?.since? + STEP_NAMED_AFTER))
             .find(|at| *at > now);
+        let after = self.pill.named.as_ref().and_then(|named| named.until);
         let held = { self.pill.typed.filter(|_| self.pill.held) }.map(|at| at + TYPED_FOR);
         let old = self.just_ended(now).and_then(|(_, until)| until);
         let counts = self.pill_face(now).is_some_and(|face| face.since.is_some());
@@ -597,6 +659,7 @@ impl Main {
         { named.into_iter().chain(old) }
             .chain(second)
             .chain(held)
+            .chain(after)
             .chain(self.pill_said_until())
             .min()
     }

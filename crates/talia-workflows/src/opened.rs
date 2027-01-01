@@ -46,6 +46,9 @@ pub(crate) struct Looks {
     /// When a waited-on pull request was last looked at, by run and wait.
     pub(crate) watched: HashMap<String, i64>,
     pub(crate) no_checks_since: HashMap<String, i64>,
+    /// Since when only a required check that is not listed is waited for, and
+    /// at which commit.
+    pub(crate) missing_since: HashMap<String, (i64, Value)>,
 }
 
 pub(crate) struct Listed {

@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use talia_app::{Feature, Registry, ServerOptions, assemble};
 use talia_auth::AuthFeature;
 use talia_kernel::{
-    CommandCommit, CommandReceipt, Committed, Env, EventSink, EventStream, RejectedCommand,
-    SinkError, Subscription, Write, Written,
+    CommandCommit, CommandReceipt, Committed, Env, EventSink, EventStream, LogRuns,
+    RejectedCommand, SinkError, Subscription, Write, Written,
 };
 use talia_model::{CommandId, ThreadId};
 use talia_prims::{ManualClock, SystemRandom, Uuids};
@@ -75,6 +75,7 @@ struct Surroundings {
     store: Store,
     env: Env,
     options: ServerOptions,
+    runs: Option<Arc<LogRuns>>,
 }
 
 impl Feature for Surroundings {
@@ -87,6 +88,9 @@ impl Feature for Surroundings {
         app.provides(Arc::new(self.env.clone()));
         app.provides(Arc::new(self.options.clone()));
         app.provides::<dyn EventSink>(Arc::new(NoEvents));
+        if let Some(runs) = &self.runs {
+            app.provides(Arc::clone(runs));
+        }
     }
 }
 
@@ -148,6 +152,13 @@ fn expand_all(value: &mut Value) {
 
 /// A server over a recording's rows, signing key and time of day.
 pub(crate) async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
+    server_with(recording, None).await
+}
+
+async fn server_with(
+    recording: &Value,
+    runs: Option<Arc<LogRuns>>,
+) -> anyhow::Result<(TempDir, MethodRouter)> {
     let directory = tempfile::tempdir()?;
     let state = directory.path().join("userdata");
     std::fs::create_dir_all(state.join("secrets"))?;
@@ -178,6 +189,7 @@ pub(crate) async fn server(recording: &Value) -> anyhow::Result<(TempDir, Method
             no_browser: true,
             auto_bootstrap_project_from_cwd: false,
         },
+        runs,
     };
     let app = assemble(&[&AuthFeature::default(), &ThreadStreamFeature, &surroundings])
         .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
@@ -401,3 +413,33 @@ recordings!(
     codex_subagent_v2_nested: "codex-subagent_v2_nested",
     kiro_fork_from_turn: "kiro-kiro_fork_from_turn",
 );
+
+/// A newer upstream's (7d8f43233). The tag stays that of the thread: a server that started again still
+/// says that nothing changed.
+#[tokio::test]
+async fn a_bounded_snapshot_names_the_run_of_the_server() -> anyhow::Result<()> {
+    let recording: Value = talia_json::from_str(include_str!("../http/synthetic.json"))?;
+    let requests = recording["requests"].as_array().cloned();
+    let mut requests = requests.unwrap_or_default().into_iter();
+    let Some(recorded) = requests.find(|one| one["name"] == "many-turns bounded") else {
+        anyhow::bail!("the request is missing");
+    };
+    let mut answers = Vec::new();
+    for name in [None, Some("one"), Some("two")] {
+        let runs = name.map(|name: &str| {
+            let runs = LogRuns::default();
+            runs.begin(Vec::new(), (name.to_owned(), 0));
+            Arc::new(runs)
+        });
+        let (_directory, router) = server_with(&recording, runs).await?;
+        answers.push(answer(router, request(&recorded["request"])?).await?);
+    }
+    let [(plain, body), (first, of_one), (second, of_two)] = &answers[..] else {
+        anyhow::bail!("an answer is missing");
+    };
+    assert_eq!((plain, plain), (first, second));
+    let rest = body.strip_prefix('{').unwrap_or_default();
+    assert_eq!(*of_one, format!("{{\"eventLogId\":\"one\",{rest}"));
+    assert_eq!(*of_two, format!("{{\"eventLogId\":\"two\",{rest}"));
+    Ok(())
+}

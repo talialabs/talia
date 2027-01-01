@@ -89,6 +89,15 @@ impl DeviceKey {
         key.map_err(|error| Refusal::new(Kind::Later, unusable(&error)))
     }
 
+    /// What the account service calls this device by. For tests with a real server.
+    ///
+    /// # Errors
+    /// When the key cannot be read or made.
+    #[cfg(feature = "testing")]
+    pub async fn thumbprint(&self) -> Result<String, Refusal> {
+        Ok(self.key().await?.thumbprint().to_owned())
+    }
+
     /// The key to name in a sign-in, whose browser does not wait for long: while something else has
     /// the files, it is the one that was known before. None where none is known. Only the wait for
     /// the files is short: a question of the Keychain that this read asks has its time.

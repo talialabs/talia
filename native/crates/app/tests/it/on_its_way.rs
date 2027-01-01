@@ -483,6 +483,7 @@ fn a_message_that_turns_out_to_be_in_the_queue_leaves_the_field() {
             text: message.text.clone(),
             attachments: Vec::new(),
             editable: true,
+            held: false,
         }]
         .into();
     });
@@ -748,6 +749,7 @@ fn a_queued_message_waits_in_the_queue_and_not_in_the_conversation() {
             text: message.text.clone(),
             attachments: Vec::new(),
             editable: true,
+            held: false,
         }]
         .into();
     });
