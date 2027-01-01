@@ -243,6 +243,7 @@ fn a_host_is_checked_as_written_saved_and_removed() {
     click(&mut runtime, "device-remove-no");
     assert_eq!(sent(&runtime, "server.updateSettings").len(), writes);
     click(&mut runtime, "device-remove-attic");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     let (_, payload) = sent(&runtime, "server.updateSettings")
         .pop()
@@ -256,6 +257,7 @@ fn a_host_is_checked_as_written_saved_and_removed() {
 fn an_outcome_is_still_said_after_the_server_was_put_aside() {
     let mut runtime = scene("settings-devices");
     click(&mut runtime, "device-remove-attic");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     let number = sent(&runtime, "server.updateSettings")
         .pop()
@@ -509,6 +511,7 @@ fn a_saved_key_stays_on_the_server_until_it_is_cleared() {
     click(&mut runtime, "device-remove-no");
     assert_eq!(sent(&runtime, "server.updateSettings").len(), writes);
     click(&mut runtime, "device-remove-cloud");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     let (_, payload) = sent(&runtime, "server.updateSettings")
         .pop()

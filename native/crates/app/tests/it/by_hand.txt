@@ -95,9 +95,6 @@ composer.rs
   corner 3
   choice 1
 connect_setup_view.rs
-  corner 1
-  colour 1
-  dialog 1
 connect_view.rs
   corner 4
   dialog 2
@@ -203,7 +200,7 @@ issue_links_view.rs
   colour 1
   dialog 1
 issues_view.rs
-  corner 25
+  corner 22
   choice 1
 labs_view.rs
   corner 1
@@ -227,6 +224,8 @@ linking_view.rs
   corner 2
   colour 1
 links_view.rs
+  corner 2
+list_page_view.rs
   corner 2
 look.rs
   words 1
@@ -311,14 +310,12 @@ project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
 project_setup_view/picker.rs
-  corner 6
-  choice 4
+  corner 4
+  choice 3
 project_setup_view/places.rs
   corner 2
 providers_view.rs
-  corner 6
-  colour 2
-  dialog 2
+  corner 4
   choice 1
 publish_view.rs
 pull_artifacts_view.rs
@@ -353,7 +350,7 @@ pulls_stack_view.rs
   corner 5
   dialog 1
 pulls_view.rs
-  corner 5
+  corner 2
 pullwork_view.rs
   corner 1
 quotes_view.rs
@@ -401,7 +398,6 @@ settings_list_view.rs
   corner 3
 settings_page.rs
   corner 4
-  choice 2
 settings_scope_view.rs
   corner 4
 setup_card.rs
@@ -432,7 +428,6 @@ spread_view.rs
   corner 1
 ssh_view.rs
   corner 2
-  colour 1
   dialog 1
 starts_view.rs
   corner 3
@@ -448,7 +443,6 @@ starts_view/repositories.rs
 strip_view.rs
   corner 1
 style_view.rs
-  choice 2
 subagent.rs
   corner 2
 surfaces.rs
@@ -460,10 +454,10 @@ task_line_view.rs
 terminal_view.rs
   corner 2
 text_generators_view.rs
-  corner 3
+  corner 2
   colour 1
   dialog 2
-  choice 2
+  choice 1
 theme_collections.rs
   corner 5
   colour 1
@@ -485,8 +479,7 @@ thread.rs
 thread_groups_view.rs
   corner 2
 thread_menu_view.rs
-  corner 2
-  choice 2
+  corner 1
 thread_pulls_view.rs
   corner 6
 tidy_view.rs
@@ -505,13 +498,7 @@ trackers_view/rules.rs
 turn_fold_view.rs
   corner 2
 updater_view.rs
-  corner 1
-  colour 1
-  dialog 1
 updates_view.rs
-  corner 1
-  colour 1
-  dialog 1
 updates_view/install.rs
   corner 1
 upkeep_view.rs

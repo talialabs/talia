@@ -184,6 +184,7 @@ pub struct Segmented {
     all: Vec<Choice>,
     fill: bool,
     follows: bool,
+    autofocus: bool,
     disabled: bool,
 }
 
@@ -197,6 +198,7 @@ impl Segmented {
             all: Vec::new(),
             fill: false,
             follows: false,
+            autofocus: false,
             disabled: false,
         }
     }
@@ -225,6 +227,13 @@ impl Segmented {
     #[must_use]
     pub fn arrows_choose(mut self) -> Self {
         self.follows = true;
+        self
+    }
+
+    /// A dialog that opens puts the keyboard on the chosen one.
+    #[must_use]
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
         self
     }
 
@@ -261,7 +270,7 @@ impl Segmented {
         if self.fill {
             track = track.w_full();
         }
-        let (fill, disabled) = (self.fill, self.disabled);
+        let (fill, disabled, autofocus) = (self.fill, self.disabled, self.autofocus);
         let all = self.all.into_iter().map(|one| {
             let dress = Dress {
                 rest: if one.on { on } else { Color::TRANSPARENT },
@@ -278,6 +287,11 @@ impl Segmented {
                 drawn.grow(1.0)
             } else {
                 drawn.shrink()
+            };
+            let drawn = if autofocus && one.on {
+                drawn.autofocus()
+            } else {
+                drawn
             };
             headless::RadioItem::new(one.key, one.said.unwrap_or(one.words))
                 .checked(one.on)

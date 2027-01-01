@@ -162,25 +162,39 @@ fn chosen_label(main: &Main) -> Option<String> {
     ))
 }
 
-/// "All", or the forge the list is narrowed to.
-pub(crate) fn host_button(look: &Look, main: &Main) -> El {
+/// "All", or the forge the list is narrowed to. `arrow`: with the sign that it opens a list.
+pub(crate) fn host_button(look: &Look, main: &Main, arrow: bool) -> El {
     let chosen = chosen_label(main);
     let words = chosen.clone().unwrap_or_else(|| "All".to_owned());
     let label = format!(
         "Filter by provider: {}",
         chosen.unwrap_or_else(|| "All forges".to_owned())
     );
+    let long = words.chars().count() > "GitHub".len();
     let button = Button::new(words)
         .size(Size::Lg)
         .variant(Variant::Outline)
         .icon(&icons::PLUG)
-        .trailing(&icons::CHEVRON_DOWN)
-        .icon_size(14.0)
+        .icon_size(14.0);
+    let button = if arrow {
+        button.trailing(&icons::CHEVRON_DOWN)
+    } else {
+        button
+    };
+    let button = button
         .build(look.paint())
         .key("pull-host")
         // As "Sort", "Filters" and "Views" beside it.
         .fill(look.raised)
         .label(label);
+    // "All", "GitHub" and "GitLab" are whole, and the name of the view beside them gives way. A longer
+    // one is cut too, but keeps as much room as those.
+    let button = if long {
+        let whole = if arrow { 106.0 } else { 86.0 };
+        button.max_w(220.0).min_w(whole).shrink()
+    } else {
+        button
+    };
     dropper(button, Dropdown::Host, "pull-host", main)
 }
 

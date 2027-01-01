@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::project_setup::icon::{self as rules, Chosen};
 use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
 use talia_native_parts::button::Variant;
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::values;
 
 use super::icon::{chosen, drawing, names, shade};
@@ -44,7 +45,14 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         (Tab::Emoji, "emoji", "Emoji"),
         (Tab::Monogram, "monogram", "Monogram"),
     ];
-    let tabs = tabs.map(|(tab, key, words)| segment(look, key, words, picker.tab == tab, tab));
+    let tabs = tabs.map(|(tab, key, words)| {
+        let one = Choice::new(format!("icon-tab-{key}"), words, picker.tab == tab);
+        one.on_press(move |app: &mut App| {
+            if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
+                picker.tab = tab;
+            }
+        })
+    });
     let pane = match picker.tab {
         Tab::Icons => icons_pane(look, picker, window),
         Tab::Emoji => emoji_pane(look, picker, window),
@@ -64,15 +72,10 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 .color(look.muted),
         )
         .child(
-            row()
-                .key("icon-tabs")
-                .role("group")
-                .label("Icon type")
-                .padding(2.0)
-                .gap(2.0)
-                .radius(9.0)
-                .fill(look.hover)
-                .children(tabs),
+            Segmented::new("icon-tabs", "Icon type")
+                .choices(tabs)
+                .fill()
+                .build(look.paint()),
         )
         // Each pane by its own key: the three are built differently.
         .child(
@@ -119,34 +122,6 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         Main::close_icon_picker,
         content,
     ))
-}
-
-fn segment(look: &Look, key: &str, words: &str, on: bool, tab: Tab) -> El {
-    let one = col()
-        .key(format!("icon-tab-{key}"))
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .checked(on)
-        .grow(1.0)
-        .h(28.0)
-        .center()
-        .radius(7.0)
-        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(if on {
-            look.text
-        } else {
-            look.muted
-        }))
-        .on_press(move |app: &mut App| {
-            if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
-                picker.tab = tab;
-            }
-        });
-    if on {
-        one.fill(look.raised).box_shadow(look.raised_shadow)
-    } else {
-        one.hover_fill(look.hover)
-    }
 }
 
 fn section(look: &Look, words: &str) -> El {

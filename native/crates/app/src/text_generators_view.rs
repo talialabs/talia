@@ -7,6 +7,7 @@ use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -282,6 +283,10 @@ fn input(
         .key(key)
 }
 
+/// How wide a service's card is at least: the longest name stands in one line beside its logo and the
+/// tick. The dialog has two beside each other, and one in a window of 400.
+const SERVICE: f32 = 180.0;
+
 /// The services, one of which is chosen.
 fn services(look: &Look, wizard: &Wizard) -> El {
     let choices = PRESETS.iter().map(|one| {
@@ -298,34 +303,21 @@ fn services(look: &Look, wizard: &Wizard) -> El {
             let brand = rules::brand(one.kind, one.base_url);
             agent_sign::generator(look, brand, words, 20.0)
         };
-        let choice = el()
+        ChoiceCard::new(words, chosen)
+            .before(sign)
+            .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)))
+            .build(look.paint())
+            // Not the card's own way, which dims: the whole form is dimmed while it is checked.
+            .aria_disabled(wizard.checking)
             .key(format!("generator-service-{}", one.id))
-            .role("button")
-            .focusable(true)
-            .label(words)
-            .checked(chosen)
-            .grow(1.0)
-            .h(56.0)
-            .radius(8.0)
-            .center()
-            .border(1.0, if chosen { look.text } else { look.line })
-            .hover_fill(look.hover)
-            .child(
-                col().gap(4.0).items_center().child(sign).child(
-                    text(words)
-                        .font(SMALL)
-                        .color(if chosen { look.text } else { look.muted })
-                        .a11y_hidden(),
-                ),
-            )
-            .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)));
-        if wizard.checking {
-            choice.aria_disabled(true)
-        } else {
-            choice
-        }
     });
-    row().key("generator-services").gap(8.0).children(choices)
+    let choices = row()
+        .key("generator-services")
+        .flex_wrap()
+        .gap(values::CHOICE_APART)
+        .children(choices.map(|one| one.min_w(SERVICE).grow(1.0)));
+    // An arrow only goes: a choice writes the address anew.
+    one_of("Service", choices).no_focus_follows()
 }
 
 fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) -> Vec<El> {

@@ -54,6 +54,8 @@ struct Press {
     at: Millis,
     /// There was no network then, and the person was told so.
     is_offline: bool,
+    /// How many keys had written somewhere by then (`State::keys`).
+    keys: u64,
 }
 
 /// How the machine answered.
@@ -131,6 +133,7 @@ impl Revival {
             let press = Press {
                 at: now,
                 is_offline,
+                keys: 0,
             };
             let before = self.pressed.replace(press);
             let news = before.is_none_or(|before| before.is_offline != is_offline);
@@ -139,6 +142,13 @@ impl Revival {
             Asked::NothingRuns
         } else {
             Asked::NotKnown
+        }
+    }
+
+    /// For the press that has just come.
+    pub(super) fn notes_keys(&mut self, keys: u64) {
+        if let Some(press) = &mut self.pressed {
+            press.keys = keys;
         }
     }
 
@@ -320,8 +330,9 @@ impl App {
                 });
                 self.ssh_hears_of_server(&id, &mut one, answer);
             }
+            let keys = one.pressed.map_or(0, |press| press.keys);
             match one.press_comes_to(now, heard).filter(|_| !is_connected) {
-                Some(Comes::ToAStart) => pressed.push(id.clone()),
+                Some(Comes::ToAStart) => pressed.push((id.clone(), keys)),
                 Some(Comes::ToNothing(why)) => {
                     changed = true;
                     in_vain.push((id.clone(), why));
@@ -370,8 +381,12 @@ impl App {
         for (id, why) in in_vain {
             self.ssh_pressed_in_vain(&id, why);
         }
-        for id in pressed {
+        for (id, keys) in pressed {
             self.ssh_connect_asked(&id);
+            // What was typed since the press counts, not only from now on.
+            if let Some(since) = self.ssh.pressed.get_mut(&id) {
+                *since = keys;
+            }
         }
         (due, changed)
     }

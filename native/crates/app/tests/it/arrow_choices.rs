@@ -5,10 +5,13 @@ use rune::{ElementInfo, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::App;
 use talia_native::app::access::Choice;
 use talia_native::app::schedule_form::Field;
+use talia_native::app::thread_menu::Choice as Destination;
 use talia_native::app::workflows::Scope;
 use talia_native::{SIZE, scenes};
 use talia_native_client::Action;
+use talia_native_client::appearance::{self, Style};
 use talia_native_client::schedule_form::Mode;
+use talia_native_client::settings::Appearance;
 use talia_native_client::usage::SUMMARY;
 
 use crate::window::{actions, main_of};
@@ -401,4 +404,59 @@ fn how_far_a_pane_reaches_is_chosen_with_space() {
     assert_eq!(span(&runtime), [true, false]);
     space(&mut runtime);
     assert_eq!(span(&runtime), [false, true]);
+}
+
+#[test]
+fn a_style_and_the_appearance_wait_for_space() {
+    let mut runtime = scene("appearance");
+    let now = |runtime: &Runtime<App>| {
+        let style = appearance::style(main_of(runtime).device());
+        (style, runtime.state.appearance())
+    };
+    let before = now(&runtime);
+    assert_eq!(before.0, Style::Standard);
+    stand(&mut runtime, "style-gradient-rim");
+    let next = format!("style-{}", Style::ALL[1].value());
+    go(&mut runtime, Key::Right, &next);
+    assert_eq!(now(&runtime), before);
+    space(&mut runtime);
+    assert_eq!(now(&runtime), (Style::ALL[1], before.1));
+    // The app is drawn anew, and the keyboard is where it was.
+    assert_eq!(at(&runtime).as_deref(), Some(next.as_str()));
+
+    stand(&mut runtime, "theme-light");
+    // The button on the card is a stop of its own, not one of the choices.
+    go(&mut runtime, Key::Right, "theme-dark");
+    assert_eq!(now(&runtime).1, before.1);
+    space(&mut runtime);
+    assert_eq!(now(&runtime).1, Appearance::Dark);
+}
+
+#[test]
+fn an_arrow_chooses_where_a_thread_moves_to() {
+    let mut runtime = scene("move-thread");
+    let chosen = |runtime: &Runtime<App>| main_of(runtime).move_chosen();
+    click(&mut runtime, "move-p2");
+    assert_eq!(chosen(&runtime), Some(Destination::Project("p2".into())));
+    stand(&mut runtime, "move-p2");
+    key(&mut runtime, Key::End);
+    assert_eq!(at(&runtime).as_deref(), Some("move-none"));
+    assert_eq!(chosen(&runtime), Some(Destination::Scratch));
+    key(&mut runtime, Key::Up);
+    assert_ne!(chosen(&runtime), Some(Destination::Scratch));
+}
+
+#[test]
+fn the_service_of_a_generator_waits_for_space() {
+    let mut runtime = scene("generators-add");
+    let service = |runtime: &Runtime<App>| {
+        let wizard = main_of(runtime).generators.wizard.as_ref();
+        wizard.expect("the form").preset.id
+    };
+    assert_eq!(service(&runtime), "custom");
+    stand(&mut runtime, "generator-service-custom");
+    go(&mut runtime, Key::Left, "generator-service-anthropic");
+    assert_eq!(service(&runtime), "custom");
+    space(&mut runtime);
+    assert_eq!(service(&runtime), "anthropic");
 }

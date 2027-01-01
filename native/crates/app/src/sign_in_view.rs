@@ -902,22 +902,36 @@ fn dialog_over_window(
         .build(look.paint())
 }
 
-/// Asks before `act` is done. `no` is the key of "Cancel" and what it does, as Escape; a press beside
-/// it does nothing.
-pub(crate) fn asks_over_window(
-    look: &Look,
-    key: &str,
-    [title, about]: [&str; 2],
-    (no, keep): (&str, fn(&mut Main)),
-    act: Act,
-) -> El {
+/// A question over the window about what the server's screen shows. `no` is the key of "Cancel" and
+/// what it does, as Escape; a press beside it does nothing.
+pub(crate) fn asks(key: &str, title: &str, (no, keep): (&str, fn(&mut Main))) -> Question {
     let keep = move |app: &mut App| {
         if let Some(main) = app.main_mut() {
             keep(main);
         }
     };
-    let ground = format!("{key}-backdrop");
-    Question::new(ground, key, title, keep, (no, "Cancel"))
+    Question::new(format!("{key}-backdrop"), key, title, keep, (no, "Cancel"))
+}
+
+/// What takes something away, on that screen.
+pub(crate) fn takes_away(key: &str, words: &str, press: fn(&mut Main)) -> Act {
+    let act = keys::act(key, words, move |app, _| {
+        if let Some(main) = app.main_mut() {
+            press(main);
+        }
+    });
+    act.variant(Variant::DestructiveOutline)
+}
+
+/// Asks before `act` is done, with nothing but words.
+pub(crate) fn asks_over_window(
+    look: &Look,
+    key: &str,
+    [title, about]: [&str; 2],
+    no: (&str, fn(&mut Main)),
+    act: Act,
+) -> El {
+    asks(key, title, no)
         .words(about)
         .act(act.variant(Variant::DestructiveOutline))
         .build(look.paint())
@@ -1045,10 +1059,8 @@ fn sign_out_question(look: &Look, main: &Main) -> Option<El> {
     let id = main.signing_out()?;
     let subject = main.sign_in_subject(id)?;
     let (title, about) = sign_in::sign_out_question(&subject.name, &main.environment);
-    let act = keys::act("sign-out-yes", "Sign out", |app, _| {
-        if let Some(main) = app.main_mut() {
-            main.answer_sign_out(true);
-        }
+    let act = takes_away("sign-out-yes", "Sign out", |main| {
+        main.answer_sign_out(true)
     });
     Some(asks_over_window(
         look,

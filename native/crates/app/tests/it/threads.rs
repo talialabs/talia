@@ -944,6 +944,21 @@ fn a_time_of_ones_own_is_typed_in_the_dialog() {
         "Choose when snoozed threads return to your inbox."
     ));
     assert!(said(&runtime, "Returns "), "when two hours are over");
+    // The keyboard is on the first question, whose arrows only go.
+    let at = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.focused).and_then(|one| one.key)
+    };
+    assert_eq!(at(&runtime).as_deref(), Some("snooze-by-length"));
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    assert_eq!(at(&runtime).as_deref(), Some("snooze-by-date"));
+    assert!(runtime.find("snooze-length").is_some());
+    runtime.click("snooze-by-date");
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-moment").is_some());
+    runtime.click("snooze-by-length");
+    settle(&mut runtime);
     runtime.click("snooze-confirm");
     settle(&mut runtime);
     let sent = commands(&runtime);

@@ -165,7 +165,7 @@ project_setup_view.rs
 project_setup_view/files.rs
   button 1
 project_setup_view/picker.rs
-  button 4
+  button 3
 project_setup_view/places.rs
   button 1
 providers_view.rs
@@ -265,7 +265,7 @@ tabs_view.rs
 task_line_view.rs
   button 1
 text_generators_view.rs
-  button 2
+  button 1
 theme_collections.rs
   button 3
 theme_previews.rs
