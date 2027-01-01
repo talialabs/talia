@@ -7713,6 +7713,12 @@ Side chats and the panes of subagents and linked threads fold as the setting say
 - The live line of several steps has the latest thought over it (`Row::Live::thought`).
 - An opened thought is titled "Thinking" or "Thought" and is drawn as formatted text; its whole text is
   fetched when the snapshot left it out.
+  A thread is asked for in two of the web app's short forms (`opened::subscription`): every row once (`acceptCompactTurnItems`), and
+  of a long thought, and of what a subagent that is over was told and answered, only the beginning (`acceptCompactItemBodies`).
+  The bench's thread of 600 items is 72 KB so, 137 KB without, and 75 KB in the web app's form: its other forms save nothing
+  once the socket is packed. A linked thread is asked for in the same way, a side chat only in the second, since it is not
+  bounded. So the copy on this computer has the beginning of a long thought too, and without a connection no more of it can be
+  read, as in the web app. A thought that was written out here stays whole at its end (`Entry::keep_thought`).
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
 - A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
   wrappers of `cmd` and PowerShell are left as they are.

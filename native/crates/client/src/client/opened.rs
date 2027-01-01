@@ -62,6 +62,12 @@ pub(super) fn subscription(thread: &str) -> Value {
         // The last ten turns; the ones before come page by page.
         "acceptBoundedSnapshot": true,
         "acceptTextDeltas": true,
+        // Each row once, and not again in `turnItems`.
+        "acceptCompactTurnItems": true,
+        // Of a long thought and of what a subagent was told and said only the beginning: a row that is
+        // opened asks for the rest ([`super::details`]). With both it is half as many bytes, fewer than
+        // the web app's. Its other forms (`acceptCompactIds` and the like) save nothing once packed.
+        "acceptCompactItemBodies": true,
     })
 }
 

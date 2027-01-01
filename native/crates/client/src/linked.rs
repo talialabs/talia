@@ -26,6 +26,8 @@ pub const RETRY_AFTER: Millis = 15_000;
 pub fn follow(machine: &str, thread: &str) -> Follow {
     let payload = json!({
         "environmentId": machine, "threadId": thread, "acceptTextDeltas": true,
+        // As a thread of a connected machine is asked for.
+        "acceptCompactTurnItems": true, "acceptCompactItemBodies": true,
     });
     Follow::always(SUBSCRIBE, payload)
 }

@@ -867,6 +867,8 @@ impl Main {
         chat.fold = ThreadFold::new(thread.as_str());
         let payload = json!({
             "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": true,
+            // The rest of a long thought is asked for when its row is opened.
+            "acceptCompactItemBodies": true,
         });
         let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let heard = thread.clone();

@@ -306,6 +306,14 @@ async fn a_thread_loaded_ahead_is_there_when_it_is_opened_and_not_asked_for_agai
     let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
         let (request, payload) = asked(&mut server, THREAD).await;
         assert_eq!(payload["threadId"], "t");
+        // Without these a thread of 600 items is twice as many bytes, and more than in the web app.
+        for form in [
+            "acceptBoundedSnapshot",
+            "acceptCompactTurnItems",
+            "acceptCompactItemBodies",
+        ] {
+            assert_eq!(payload[form], true, "{form}");
+        }
         chunk(&mut server, &request, json!([snapshot()])).await;
         let there = |view: &View| view.beside.get("t").is_some_and(|one| one.thread.loaded);
         view.wait_for(there).await.unwrap();
