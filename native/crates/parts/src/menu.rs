@@ -19,11 +19,12 @@ use std::rc::Rc;
 
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{MenuMetrics, Metrics, PopupRowMetrics};
 
 use crate::Paint;
 use crate::popover::{At, EDGE, still};
 use crate::values::{
-    CONTROL, CONTROL_HIGH, DIMMED, MENU_GAP, MENU_HEAD_TEXT, MENU_ICON, MENU_ICON_SEEN,
+    CARD, CONTROL, CONTROL_HIGH, DIMMED, MENU_GAP, MENU_HEAD_TEXT, MENU_ICON, MENU_ICON_SEEN,
     MENU_KEYS_APART, MENU_LEADS_PULL, MENU_PAD, MENU_ROW_HIGH, MENU_ROW_PAD, MENU_RULE_HIGH,
     MENU_RULE_SIDE, MENU_TEXT, MENU_WIDE,
 };
@@ -39,6 +40,36 @@ pub const DOWN: &str = "menu-down";
 /// Where the keyboard rests when its row has gone, or while there are no rows. It is the one of the
 /// three where a person can be, so a screen reader finds it, with a name.
 const ANEW: &str = "menu-anew";
+
+/// What gives rune-kit's own menus, those of a right press, this look: for `Kit::metrics`, where the
+/// app makes its look. Their rows, keys and submenus stay the kit's.
+#[must_use]
+pub fn metrics(paint: Paint) -> Metrics {
+    let kit = paint.kit;
+    Metrics {
+        menu: Some(MenuMetrics {
+            // The kit draws the line over this room, here it has its own.
+            padding: EDGE + MENU_PAD,
+            separator_above: MENU_RULE_HIGH,
+            separator_below: MENU_RULE_HIGH,
+            separator_inset: Some(MENU_RULE_SIDE),
+            border_width: EDGE,
+            border_color: Some(paint.line),
+            fill: Some(paint.raised),
+            radius: Some(CARD),
+            shadow: Some(paint.float()),
+            row_padding: Some(MENU_ROW_PAD),
+            icon: Some((MENU_ICON, paint.muted.alpha(MENU_ICON_SEEN))),
+            ..MenuMetrics::kit(kit)
+        }),
+        popup_row: Some(PopupRowMetrics {
+            height: CONTROL_HIGH,
+            radius: CONTROL,
+            ..PopupRowMetrics::kit(kit)
+        }),
+        ..kit.metrics.clone()
+    }
+}
 
 /// The box of the rows, which scrolls in a menu that floats.
 const ROWS: &str = "menu-rows";

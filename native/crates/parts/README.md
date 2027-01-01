@@ -234,8 +234,9 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. That is
   `searched`, below. A second menu beside the first has no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
-  do not have this look yet.
+  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press, and those of a "…", are rune-kit's
+  and are not counted. `menu::metrics` gives them the values from here, once, in the app's `look.rs`:
+  ground, line, corners, shadow, rooms and icons. What stays the kit's: a tick or a dot stands at the end of a row.
 
 ## Lists with a search field
 

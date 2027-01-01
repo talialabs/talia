@@ -453,6 +453,8 @@ impl Look {
                 && themes::chosen(device, mode)
                     .is_some_and(|theme| theme.id == theme_previews::CLASSIC);
             look.wear(appearance::style(device));
+            // After the style, which changes the ground of what floats.
+            look.kit.metrics = talia_native_parts::menu::metrics(look.paint());
             look
         })
     }
