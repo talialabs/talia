@@ -165,7 +165,7 @@ fn put(to: &Path, value: &serde_json::Value) -> io::Result<()> {
 /// Held by one running app at a time.
 pub(crate) struct Held {
     store: Store,
-    _lock: std::fs::File,
+    _lock: Lock,
 }
 
 impl Store {
@@ -288,8 +288,18 @@ impl Store {
         }
         Ok(Held {
             store: self.clone(),
-            _lock: file,
+            _lock: Lock(file),
         })
+    }
+}
+
+/// Given back by hand: a process that is being started holds a copy of the file until it has begun,
+/// and with it the lock.
+struct Lock(std::fs::File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
     }
 }
 

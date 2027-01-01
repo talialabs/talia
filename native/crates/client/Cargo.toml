@@ -78,3 +78,7 @@ talia-native-testing = { path = "../testing" }
 talia-native-contract = { path = "../contract" }
 talia-contracts-rpc.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+# A signal for one thread, as a process that ends sends it.
+nix = { workspace = true, features = ["pthread", "signal"] }
