@@ -39,6 +39,11 @@ pub(super) struct Searcher {
 }
 
 impl Searcher {
+    /// The query that the newest answer is of.
+    pub(super) fn answers(&self) -> Option<String> {
+        self.answer.as_ref().map(|(query, _)| query.clone())
+    }
+
     /// The field holds `query` now. Returns when to send it.
     pub fn changed(&mut self, query: String, now: Millis) -> Option<Millis> {
         if query == self.query {
