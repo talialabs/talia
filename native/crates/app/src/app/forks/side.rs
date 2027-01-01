@@ -622,8 +622,11 @@ impl Main {
     }
 
     pub fn stop_side(&mut self, thread: &str) {
-        let thread = thread.to_owned();
-        self.act(Action::Stop { thread });
+        let view = self.side_chat(thread).and_then(|chat| chat.view());
+        let run = view.and_then(doing::running).map(|run| run.id.clone());
+        self.press_stop(thread.to_owned(), run, None, |main, why| {
+            main.notify(Notice::error(why));
+        });
     }
 
     /// Stops one subagent: its run is told, and a thread of its own is stopped with it.
