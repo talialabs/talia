@@ -1,4 +1,4 @@
-talia @VERSION@ is an early pre-release: a server written in Rust for the web app of T3 Code (pingdotgg/t3code, MIT licence), which is inside, unchanged. Your agents run with the logins you already have.
+talia @VERSION@ is a server written in Rust for the web app of T3 Code (pingdotgg/t3code, MIT licence), which is inside, unchanged. Your agents run with the logins you already have.
 
 **Works:** threads with Claude, Codex, Antigravity, OpenCode, Kiro, Pi, Muse Code, fx and agents from the ACP Registry; projects and worktrees, terminals, diffs, commit and push, GitHub pull requests, scheduled and delegated tasks. `talia import` copies the projects and threads of T3 Code, and changes nothing there.
 

@@ -182,7 +182,7 @@ impl Release {
 
 /// `newestCliReleaseVersion`: the first of the channel in GitHub's list, which
 /// has the newest first. That GitHub calls a release a pre-release says nothing
-/// here, as in upstream: every one of talia is.
+/// here, as in upstream: a version with a suffix is one.
 pub(crate) fn newest(
     releases: &[Release],
     channel: Channel,
@@ -262,6 +262,30 @@ mod tests {
             let (left, right) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
             let ordering = i64::from(compare(left, right) as i8);
             assert_eq!(ordering, case[2].as_i64().unwrap(), "{left} {right}");
+        }
+    }
+
+    /// Until `0.1.0-rehearsal.N` talia's versions had a suffix; 0.2.0 is the
+    /// first without. Both are of one channel.
+    #[test]
+    fn whole_versions_come_after_the_rehearsals() {
+        let order = [
+            "0.1.0-rehearsal.9",
+            "0.1.0-rehearsal.65",
+            "0.1.0-rehearsal.100",
+            "0.2.0",
+            "0.2.9",
+            "0.2.10",
+            "0.3.0",
+        ];
+        for pair in order.windows(2) {
+            assert!(compare(pair[0], pair[1]).is_lt(), "{pair:?}");
+        }
+        for version in order {
+            assert!(is_exact(version) && Channel::of(version) == Channel::Stable);
+        }
+        for version in ["0.2", "0.2.1-", "00.2.1", "0.2.1.4"] {
+            assert!(!is_exact(version), "{version}");
         }
     }
 

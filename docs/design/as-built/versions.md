@@ -1,9 +1,13 @@
 # The versions of the Mac app, out of GitHub alone
 
 Every two hours `.github/workflows/version.yml` makes the newest commit of `main` a version, 0.1.0-rehearsal.N: it asks whether there is
-one now, builds and tries it, has it signed and notarized, and publishes it as a pre-release. The app reads GitHub's releases by
+one now, builds and tries it, has it signed and notarized, and publishes it. The app reads GitHub's releases by
 itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No person, no agent and no other machine has a part in it.
 
+- **The name.** `native/scripts/cut/version` names the line, and a person changes it: `0.2` makes 0.2.0, 0.2.1 and so on, `0.3.0-beta` makes
+  0.3.0-beta.0, 0.3.0-beta.1. Names order as SemVer has it, 0.2.10 after 0.2.9 and every 0.1.0-rehearsal.N before 0.2.0; what is no such name (0.2, 00.2.1,
+  0.2.1.4) is refused. One with a word is a pre-release on GitHub. One without is none, and "Latest" when it is the highest: `sign.yml` says so each time,
+  else GitHub would go by the date.
 - **On and off**: the repository variable `VERSIONS`; only `on` is on. A run that has begun goes on: cancel it too, and one of `sign.yml`. By hand: `gh workflow run version.yml`, the same questions.
 - **Whether there is a version now** is decided by `native/scripts/cut/decide`; its head has the questions. `decide-test` tries every no.
 - **Tests do not stop a version** (the user, December 25). All of them run every four hours beside the versions (docs/ci.md), and what is red is
@@ -24,8 +28,11 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
 `native/scripts/cut/plan` finds the last good version on GitHub: a run of `version.yml` on `main` whose job `app` passed. From it come what is
 new (the commits of the app and the server since), the build folder and the server. It goes on only from a commit that could have been signed: in its own history,
 and once the head of `main`. Else a commit with a changed workflow, taken back before its merge, could leave a server in a version that is
-signed. A trial (`version-try/**`) goes on only from trials of its own branch, and nothing goes on from a trial. The number is one more than
-the highest there was, given out or built. (`plan-test`.)
+signed. A trial (`version-try/**`) goes on only from trials of its own branch, and nothing goes on from a trial. (`plan-test`.)
+
+The number is one more than the highest of the line that was given out or built, and the first of a line is 0. What the last version is, is asked
+of all lines, so the first of a new one has what is new since the last of the one before. No number comes twice, also when its run failed: `ask` leaves an artifact
+`version-<version>` in its run, and a number that has one is passed over. It is kept for 90 days, longer than a failed run can matter.
 
 - **The server inside** is the last one's while `server-key` gives the same hash for both commits: all of `crates/`, the installer that
   it carries (`scripts/install`), the lock file, the toolchain and cargo's settings, without the Rust files in `crates/<name>/tests` (they count when a source names one; `server-key-test`).
@@ -146,6 +153,13 @@ and writes those that say something else than they should, so a missed start is 
 
 **The order when the questions change**: land it on `main`, move `signing`, and only then switch the versions on. Else the old questions on
 `signing` refuse, and each refusal is one of a package's three signings.
+
+**The order when the line changes** (`native/scripts/cut/version`): only after a version is out that was made with the scripts as they are,
+and while no run of `version.yml` is going. Else the last of the old line and the first of the new one can have their tags on the same commit of
+`main`, and so the same date in GitHub's list, of which a server takes the first.
+
+**No release by hand while `Sign` runs** (`release.yml` with `publish=true`): what is "Latest" is decided before the signing and told to GitHub after it, so a
+higher version that comes out between the two would lose the mark.
 
 **Moving `signing` along** is needed when something changed that counts there: `sign.yml`, `native/scripts/cut/{decide,signing,apple}`,
 `native/scripts/{check-version,mac-app.entitlements}`, `scripts/release/{mac-dmg,check-private}`, TEAM in `store.rs`, and

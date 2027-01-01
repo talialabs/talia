@@ -14,8 +14,8 @@ use crate::internet::Witness;
 use crate::store::Store;
 use crate::transport::Trust;
 
-/// Where the releases are listed. Every one is published as a pre-release, which `releases/latest`
-/// leaves out, so the list is read.
+/// Where the releases are listed. `releases/latest` leaves out pre-releases, which every version
+/// with a suffix is, so the list is read.
 pub const LIST: &str = "https://api.github.com/repos/talialabs/talia/releases?per_page=30";
 /// The page of one release is this and its tag. It is made here from a version that was checked:
 /// no address out of an answer is ever opened.
@@ -126,7 +126,9 @@ fn version(text: &str) -> Option<Version<'_>> {
         None => (text, None),
     };
     let number = |part: &str| {
-        let digits = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        // As SemVer has it: `01` is no number.
+        let digits = part.bytes().all(|byte| byte.is_ascii_digit())
+            && (part == "0" || !part.starts_with('0'));
         digits.then(|| part.parse::<u64>().ok()).flatten()
     };
     let mut numbers = numbers.split('.').map(number);
@@ -137,7 +139,11 @@ fn version(text: &str) -> Option<Version<'_>> {
     let parts = suffix.map_or(Some(Vec::new()), |suffix| {
         let parts = suffix.split('.').map(|part| {
             let word = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric());
-            word.then(|| number(part).map_or(Part::Word(part), Part::Number))
+            let digits = part.bytes().all(|byte| byte.is_ascii_digit());
+            match number(part) {
+                Some(number) => Some(Part::Number(number)),
+                None => (word && !digits).then_some(Part::Word(part)),
+            }
         });
         parts.collect()
     })?;
@@ -449,6 +455,68 @@ mod tests {
         assert_eq!(found("0.3.0", &releases), None);
         let whole = [("v0.3.0", false, ASSET)];
         assert_eq!(found("0.3.0-rc.2", &whole).as_deref(), Some("0.3.0"));
+    }
+
+    /// Until rehearsal.N the versions of talia had a suffix; 0.2.0 is the first without.
+    #[test]
+    fn a_rehearsal_goes_to_the_whole_version_and_never_back() {
+        let list = |tags: &[&'static str]| -> Vec<(&str, bool, &str)> {
+            tags.iter().map(|tag| (*tag, false, ASSET)).collect()
+        };
+        let all = list(&[
+            "v0.2.0",
+            "v0.1.0-rehearsal.999",
+            "v0.1.0-rehearsal.89",
+            "v0.1.0-rehearsal.88",
+        ]);
+        for this in ["65", "88", "89", "999"] {
+            let this = format!("0.1.0-rehearsal.{this}");
+            assert_eq!(found(&this, &all).as_deref(), Some("0.2.0"), "{this}");
+        }
+        for this in ["0.2.0", "0.2.1", "0.3.0"] {
+            assert_eq!(found(this, &all), None, "{this}");
+        }
+        let next = list(&["v0.2.9", "v0.2.10", "v0.2.1", "v0.1.0-rehearsal.999"]);
+        for this in ["0.1.0-rehearsal.88", "0.2.0", "0.2.9"] {
+            assert_eq!(found(this, &next).as_deref(), Some("0.2.10"), "{this}");
+        }
+        assert_eq!(found("0.2.10", &next), None);
+    }
+
+    #[test]
+    fn what_is_no_name_of_a_version_is_refused() {
+        for good in [
+            "0.2.0",
+            "0.2.10",
+            "10.0.0",
+            "0.1.0-rehearsal.88",
+            "0.1.0-rehearsal.0",
+            "0.3.0-beta.1",
+            "0.3.0-0a",
+        ] {
+            assert!(is_version(good), "{good}");
+        }
+        for bad in [
+            "",
+            "0.2",
+            "0.2.",
+            "0.2.1-",
+            "00.2.1",
+            "0.02.1",
+            "0.2.01",
+            "0.2.1.4",
+            "0.2.1-rehearsal.01",
+            "0.2.1-rehearsal.",
+            "0.2.1-a..b",
+            "v0.2.1",
+            "0.2.1 ",
+            "0.2.-1",
+            "0.2.99999999999999999999",
+            "0.2.1-99999999999999999999",
+        ] {
+            assert!(!is_version(bad), "{bad}");
+            assert!(!offered("0.1.0", bad) && !offered(bad, "0.3.0"), "{bad}");
+        }
     }
 
     #[test]

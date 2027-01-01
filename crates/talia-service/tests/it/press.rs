@@ -504,6 +504,43 @@ async fn a_newer_release_is_fetched_ahead_offered_and_installed_by_a_press() {
     );
 }
 
+/// The last of the names with a word is led to the first whole one, which is
+/// led to no rehearsal, neither by the hour nor by a client that names one.
+#[tokio::test]
+async fn a_rehearsal_is_led_to_the_whole_version_and_not_back() {
+    let mut machine = fetch::machine_of("0.1.0-rehearsal.88").await;
+    hub("0.2.0").serve(&mut machine);
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(
+        server.says().as_deref(),
+        Some("talia 0.1.0-rehearsal.88 (0.2.0 is ready)")
+    );
+    let (_, done) = server.update(&machine).await;
+    done.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+
+    let mut machine = fetch::machine_of("0.2.0").await;
+    let hub = hub("0.1.0-rehearsal.999");
+    let asked = Arc::clone(&hub.asked);
+    hub.serve(&mut machine);
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(server.says(), None);
+    let named = json!({ "targetVersion": "0.1.0-rehearsal.999" });
+    let refused = server.ask(named).await.unwrap_err();
+    assert!(
+        refused.starts_with("talia 0.2.0 is the newest version that is ready here."),
+        "{refused}"
+    );
+    assert_eq!(
+        asked.lock().unwrap().len(),
+        1,
+        "the list, and none of its files"
+    );
+    assert_eq!(installed(&machine), "1111111");
+}
+
 /// talia's app is newer already, and nobody waits for the hour.
 #[tokio::test]
 async fn a_press_that_names_a_newer_release_fetches_it_at_once() {
@@ -610,8 +647,8 @@ async fn still_published(lists: usize, minutes: i64) -> (Machine, Arc<Mutex<Vec<
 #[tokio::test]
 async fn a_press_waits_for_the_files_of_a_release_that_is_minutes_old() {
     let named = json!({ "targetVersion": "0.2.0", "stageOnly": true });
-    let lacks = "talia 0.2.0 was not installed: its release has no talia-linux-x64.tar.gz. \
-                 Nothing was changed.";
+    let lacks = "talia 0.2.0 was not installed: its release has no talia-linux-x64.tar.gz, \
+                 which may still be on its way: try again in a few minutes. Nothing was changed.";
 
     let (machine, _) = still_published(3, 1).await;
     let server = Server::of(&machine).await;

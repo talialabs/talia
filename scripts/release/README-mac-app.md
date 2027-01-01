@@ -1,6 +1,6 @@
 # talia @VERSION@ for Mac (Apple silicon, macOS 13 or newer)
 
-The native app, with a talia server inside it. Early pre-release, built from @COMMIT@; the web app in
+The native app, with a talia server inside it. Built from @COMMIT@; the web app in
 a browser does more.
 
 - **Install:** open `talia-mac-app-arm64.dmg` and drag talia to Applications. The `.zip` of the

@@ -6,7 +6,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
 mkdir "$top/bin" "$top/repo" "$top/temp"
-# $STATE/runs: number, branch, commit, what became of `app`, repository, artifacts by comma.
+# $STATE/runs: number, branch, commit, what became of `app`, repository, artifacts by comma, maybe its version.
+# $STATE/given: a version, the branch of the run that was given it, and the repository of its commit.
 cat >"$top/bin/gh" <<'S2'
 #!/usr/bin/env python3
 import json, os, sys
@@ -14,12 +15,15 @@ S = os.environ["STATE"]; given = sys.argv[1:]
 runs = [l.split() for l in open(f"{S}/runs")]
 if given[0] == "run":
     to = given[given.index("-D") + 1]; run = next(r for r in runs if r[0] == given[2]); os.makedirs(to, exist_ok=True)
-    json.dump({"version": f"0.1.0-rehearsal.{run[0]}", "commit": run[2]}, open(f"{to}/about.json", "w")); sys.exit()
+    json.dump({"version": run[6] if len(run) > 6 else f"0.1.0-rehearsal.{run[0]}", "commit": run[2]}, open(f"{to}/about.json", "w")); sys.exit()
 path = given[-1].split("talia/", 1)[1].removeprefix("actions/")
 def lines(name): return [l.split() for l in open(f"{S}/{name}")] if os.path.exists(f"{S}/{name}") else []
 if path.startswith("activity?ref=refs/heads/"):
     # $STATE/main: its pushes.
     a = [{"ref": "refs/heads/main", "after": l[0], "timestamp": f"2026-12-25T{i // 60:02}:{i % 60:02}:00Z"} for i, l in enumerate(lines("main"))][::-1]
+elif path.startswith("artifacts?name=version-"):
+    name = path.split("name=version-")[1].split("&")[0]
+    a = {"artifacts": [{"name": f"version-{l[0]}", "expired": False, "workflow_run": {"head_branch": l[1], "repository_id": 1, "head_repository_id": int(l[2])}} for l in lines("given") if l[0] == name]}
 elif "task.yml" in path: sys.exit("plan asks for the complete run of all tests")
 elif path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]},
          "event": "schedule", "status": "completed", "conclusion": "success", "run_started_at": "2026-12-25T00:00:00Z", "updated_at": "2026-12-25T01:00:00Z"} for r in runs]}
@@ -40,20 +44,24 @@ b=$(commit "native: two" native/crates/app/src/a.rs); commit "docs: three" docs/
 git switch -q -c back "$a"; back=$(commit "ci: changed" native/crates/app/src/w.rs); git rm -q native/crates/app/src/w.rs; git commit -qm "ci: as it was"
 git switch -q next; git merge -q --no-ff back -m "Merge back"; git merge-base --is-ancestor "$back" HEAD
 printf '%s\n' "$a" "$b" "$(git rev-parse HEAD)" >"$top/main"
+# `plan` with a line of its own, whatever the repository's is now.
+mkdir "$top/cut"; cp "$here/plan" "$top/cut/"; plan=$top/cut/plan
+line() { echo "$1" >"$top/cut/version"; }
+line 0.1.0-rehearsal
 T=talialabs/talia all=about,warm,server,talia-mac-app-arm64
 count=0
 # is <branch> <runs> <the run it goes on from> <version> <warm> <server> <new>
 is() {
   count=$((count + 1)); printf '%b' "$2" >"$top/runs"; : >"$top/out"
   rm -rf "${top:?}/temp"; mkdir "$top/temp"
-  GITHUB_REF_NAME=$1 "$here/plan" "$top/out" >"$top/said" 2>&1 || { cat "$top/said"; exit 1; }
+  GITHUB_REF_NAME=$1 "$plan" "$top/out" >"$top/said" 2>&1 || { cat "$top/said"; exit 1; }
   local wanted; wanted=$(printf '%s\n' "version=$4" "commit=$(git rev-parse HEAD)" "new=$7" "before=$3" "warm=$5" "server=$6")
   [ "$(cat "$top/out")" = "$wanted" ] || { echo "plan-test: $count: not as it should be:"; diff <(echo "$wanted") "$top/out"; exit 1; }
 }
 # The number: after the highest that is published, by hand too, and after the last cut.
 published() { git push -q origin "HEAD:refs/published/$1"; }
 begins="What came since the version before"
-printf '' >"$top/runs"; ! GITHUB_REF_NAME=main "$here/plan" "$top/out" >"$top/said" 2>&1 && grep -q "is not known" "$top/said" || { echo "plan-test: it gives a number without knowing one"; exit 1; }
+printf '' >"$top/runs"; ! GITHUB_REF_NAME=main "$plan" "$top/out" >"$top/said" 2>&1 && grep -q "is not known" "$top/said" || { echo "plan-test: it gives a number without knowing one"; exit 1; }
 published 0.1.0-rehearsal.9; published 0.1.0-rehearsal.14; published 0.2.0-beta.70
 is main "" "" 0.1.0-rehearsal.15 "" "" "$begins"
 is main "20 main $a success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
@@ -77,6 +85,33 @@ mv "$top/main" "$top/main.old"; : >"$top/main"; is main "$two" "" $V "" "" "$beg
 # GitHub has thrown the build folder away; and a cut that did not come to its end.
 is main "20 main $a success $T about,server\n" 20 $V "" 20 "1 change: two"
 is main "20 main $a success $T $all\n21 main $b success $T warm,server\n" 20 $V 20 20 "1 change: two"
+# A number that a run was given is taken, whatever became of the run. Those of a trial or of somebody's copy take none.
+printf '%s\n' "0.1.0-rehearsal.31 main 1" "0.1.0-rehearsal.32 main 1" "0.1.0-rehearsal.33 version-try/1 1" "0.1.0-rehearsal.33 main 2" >"$top/given"
+is main "20 main $a success $T $all\n" 20 0.1.0-rehearsal.33 20 20 "1 change: two"
+# The next line: it begins with 0, goes on from the last cut of the one before, and has 10 after 9.
+line 0.2
+last="20 main $a success $T $all 0.1.0-rehearsal.30"
+is main "$last\n" 20 0.2.0 20 20 "1 change: two"
+# Its first one was built and not published; or failed before it was built.
+is main "$last\n21 main $b success $T $all 0.2.0\n" 21 0.2.1 21 21 "Nothing you can see"
+echo "0.2.0 main 1" >>"$top/given"
+is main "$last\n21 main $b failure $T warm\n" 20 0.2.1 20 20 "1 change: two"
+published 0.2.0; published 0.2.9; published 0.1.0-rehearsal.31; published 0.2.1-beta.40; published 0.20.50
+is main "$last\n" 20 0.2.10 20 20 "1 change: two"
+published 0.2.10
+is main "$last\n" 20 0.2.11 20 20 "1 change: two"
+# One that a person released by hand (release.yml) has a tag alone.
+git push -q origin "HEAD:refs/tags/v0.2.12"; is main "$last\n" 20 0.2.13 20 20 "1 change: two"
+# Back to the line before: no number of it again. And the one after.
+line 0.1.0-rehearsal; is main "$last\n" 20 0.1.0-rehearsal.33 20 20 "1 change: two"
+line 0.3; is main "$last\n" 20 0.3.0 20 20 "1 change: two"
+for wrong in 0.2.0 0.2. 00.2 0.2.0- 0.2-beta 0.2.0-beta.1 v0.2 "0 2" ""; do
+  line "$wrong"; printf '%b' "$last\n" >"$top/runs"
+  ! GITHUB_REF_NAME=main "$plan" "$top/out" >"$top/said" 2>&1 && grep -q "names no line" "$top/said" || { echo "plan-test: takes '$wrong' for a line"; exit 1; }
+done
+# The repository's own.
+cp "$here/version" "$top/cut/version"; GITHUB_REF_NAME=main "$plan" "$top/out" >/dev/null
+line 0.1.0-rehearsal; : >"$top/given"; V=0.1.0-rehearsal.32
 # What is new: a title without its kind and number, and none that is about the builds.
 commit "ci: quicker (#7)" native/crates/app/src/b.rs >/dev/null; commit "feat(native): Three: and four (#12)" native/crates/app/src/a.rs >/dev/null
 is main "21 main $b success $T $all\n" 21 $V 21 21 "1 change: Three: and four"

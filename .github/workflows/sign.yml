@@ -1,4 +1,4 @@
-# Signs a version of the Mac app with the Developer ID, has Apple check it, and publishes it as a pre-release.
+# Signs a version of the Mac app with the Developer ID, has Apple check it, and publishes it.
 # version.yml starts it, with the number of its own run.
 #
 # SECURITY: the key is a lent one. It lies in the environment `release`, and that is open to the branch `signing` alone. That branch
@@ -48,6 +48,7 @@ jobs:
       commit: ${{ steps.check.outputs.commit }}
       sum: ${{ steps.check.outputs.sum }}
       new: ${{ steps.check.outputs.new }}
+      latest: ${{ steps.check.outputs.latest }}
     steps:
       # A second attempt would go on from what the first one had checked, whatever was found since. Start a new run instead.
       - name: Only the first attempt
@@ -169,10 +170,11 @@ jobs:
         with:
           name: signed
           path: signed
-      - name: The pre-release
+      - name: The release
         env:
           SUMS: ${{ needs.sign.outputs.sums }}
           NEW: ${{ needs.check.outputs.new }}
+          LATEST: ${{ needs.check.outputs.latest }}
         run: |
           set -euo pipefail
           tr , '\n' <<<"$SUMS" > sums
@@ -190,14 +192,17 @@ jobs:
           main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
           on=$COMMIT
           [ "$(workflows "$COMMIT")" = "$(workflows "$main")" ] || on=$main
+          # A name with a word in it is a pre-release. A whole one is none, and GitHub's "Latest" when it is the highest.
+          mark=(--prerelease) shown=(--prerelease)
+          [[ $VERSION == *-* ]] || { mark=(--prerelease=false) shown=(--prerelease=false "--latest=$LATEST"); }
           # A draft that nobody sees until all of it is there. What was given out is noted before a person can take it: a number is never used twice.
-          gh release create "v$VERSION" --draft --prerelease --target "$on" --title "talia $VERSION" --notes-file new.txt \
+          gh release create "v$VERSION" --draft "${mark[@]}" --target "$on" --title "talia $VERSION" --notes-file new.txt \
             signed/talia-mac-app-arm64.zip signed/talia-mac-app-arm64.dmg signed/SHA256SUMS
           note=$(gh api "repos/$GH_REPO/git/blobs" -f "content=$COMMIT" --jq .sha)
           gh api "repos/$GH_REPO/git/refs" -f "ref=refs/published/$VERSION" -f "sha=$note" --silent
           # A workflow can have changed on `main` since. What could not be published was seen by nobody: its number is free again.
           for _ in 1 2 3 4 5; do
-            gh release edit "v$VERSION" --draft=false --prerelease && break
+            gh release edit "v$VERSION" --draft=false "${shown[@]}" && break
             sleep 30
             main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) || continue
             [ "$(workflows "$on")" = "$(workflows "$main")" ] || on=$main

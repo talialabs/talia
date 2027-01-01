@@ -10,8 +10,10 @@ that name nor a commit that was merged later with others is in it). A trial (`ve
 of its own branch, and nothing goes on from a trial.
 It gives what is new (the commits since) and the run whose server and build folder are taken. Writes `about.json`'s fields
 as lines name=value. Needs gh and some history.
-The number is one more than the highest there was: of the versions that were given out (refs/published/<version> at GitHub), and of
-the runs before this one.
+The name is the line in the file `version` beside this and a number: `0.2` gives 0.2.0, 0.2.1 and so on, `0.3.0-beta` 0.3.0-beta.0. A new
+line begins when a person changes that file. The number is one more than the highest of the line: of the versions that were given out
+(refs/published/<version> at GitHub, and the tags of releases by hand) and of the last cut. One that an earlier run was given is not
+given again, whatever became of that run: version.yml leaves the artifact version-<version> before anything is built.
 """
 import calendar
 import json
@@ -76,15 +78,25 @@ def idle(run):
     return run["status"] == "completed" and run["conclusion"] == "success" and at(run["updated_at"]) - at(run["run_started_at"]) < 240
 
 
-def highest(name):
-    """The highest number of a version of this name, published or cut."""
-    there = [line.split("refs/published/", 1)[1] for line in out("git", "ls-remote", "origin", "refs/published/*").splitlines()]
-    if not there and not TRY:
+def given(version):
+    """Whether a run of this branch was given this name."""
+    return any(a["workflow_run"]["head_branch"] == BRANCH and a["workflow_run"]["head_repository_id"] == a["workflow_run"]["repository_id"]
+               for a in api(f"actions/artifacts?name=version-{version}&per_page=100")["artifacts"])
+
+
+def next_of(line):
+    """The next version of this line."""
+    refs = [ref.split("\t", 1)[1] for ref in out("git", "ls-remote", "origin", "refs/published/*", "refs/tags/v*").splitlines()]
+    if not TRY and not any(ref.startswith("refs/published/") for ref in refs):
         sys.exit("plan: which versions are published is not known (refs/published)")
+    there = [re.sub("^refs/(published/|tags/v)", "", ref) for ref in refs]
     cut = next((run for run in earlier() if "about" in kept_of(run)), None)
     if cut:
         there.append(about_of(cut)["version"])
-    return max([0] + [int(v[len(name) + 1:]) for v in there if re.fullmatch(re.escape(name) + r"\.\d+", v)])
+    number = max([-1] + [int(v[len(line) + 1:]) for v in there if re.fullmatch(re.escape(line) + r"\.(0|[1-9][0-9]*)", v)]) + 1
+    while given(f"{line}.{number}"):
+        number += 1
+    return f"{line}.{number}"
 
 
 def last_good():
@@ -122,15 +134,15 @@ def new_since(commit):
 
 def main():
     head = out("git", "rev-parse", "HEAD").strip()
-    name = open(f"{HERE}/version").read().strip()
-    version = f"{name}.{highest(name) + 1}"
+    line = open(f"{HERE}/version").read().strip()
+    if not re.fullmatch(r"N\.N(\.N-[a-z]+)?".replace("N", "(0|[1-9][0-9]*)"), line):
+        sys.exit(f"plan: native/scripts/cut/version names no line of versions, such as 0.2 or 0.3.0-beta: {line}")
+    version = next_of(line)
     run, about, kept = last_good()
     if run is None:
         new = "What came since the version before"
     else:
         new = new_since(run["head_sha"])
-    if not re.fullmatch(r"\d+\.\d+\.\d+-[a-z]+\.\d+", version):
-        sys.exit(f"plan: not a version: {version}")
     said = {"version": version, "commit": head, "new": new, "before": run["id"] if run else "",
             "warm": run["id"] if "warm" in kept else "", "server": run["id"] if "server" in kept else ""}
     with open(sys.argv[1], "a") as f:

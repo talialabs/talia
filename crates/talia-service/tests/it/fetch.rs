@@ -224,7 +224,7 @@ pub fn listed(version: &str, archive: &[u8], sums: &str) -> Value {
         })
     };
     json!([{
-        "tag_name": format!("v{version}"), "draft": false, "prerelease": true,
+        "tag_name": format!("v{version}"), "draft": false, "prerelease": version.contains('-'),
         "assets": [
             file(3, "talia-linux-arm64.tar.gz", b"other"),
             file(1, NAME, archive),
@@ -264,10 +264,15 @@ pub fn machine_without_service() -> Machine {
 }
 
 /// The same on this machine.
-pub fn with_release(mut machine: Machine) -> Machine {
+pub fn with_release(machine: Machine) -> Machine {
+    with_version(machine, "0.1.0")
+}
+
+/// The same with this version.
+pub fn with_version(mut machine: Machine, version: &str) -> Machine {
     std::fs::remove_dir_all(app(&machine)).unwrap();
     let old = machine.home().join(".local/share/talia-apps/1111111");
-    of_release(&package(&old, "1111111"), "0.1.0");
+    of_release(&package(&old, "1111111"), version);
     symlink("talia-apps/1111111", app(&machine)).unwrap();
     machine.around.own = std::fs::read_to_string(old.join("VERSION")).unwrap();
     machine
@@ -275,7 +280,12 @@ pub fn with_release(mut machine: Machine) -> Machine {
 
 /// The same, as a service.
 pub async fn machine() -> Machine {
-    let machine = machine_without_service();
+    machine_of("0.1.0").await
+}
+
+/// This version as a service.
+pub async fn machine_of(version: &str) -> Machine {
+    let machine = with_version(Machine::new(), version);
     machine.run(machine.install()).await.unwrap();
     std::fs::remove_file(machine.bin().join("calls")).unwrap();
     told();
@@ -338,7 +348,6 @@ async fn the_newest_release_is_fetched_checked_and_run() {
     let order = [
         "  Checking for updates...\n",
         "  Updating talia 0.1.0 → 0.2.0\n",
-        "GitHub marks 0.2.0 as a pre-release",
         "Restarting it interrupts",
         "  Downloading...\n",
         "  Verifying the download...\n",
@@ -392,6 +401,43 @@ async fn the_newest_release_is_fetched_checked_and_run() {
     std::fs::write(apps(&machine).join(".fetching/download.tar.gz"), "").unwrap();
     let said = machine.run(Command::RemoveAll { yes: true }).await.unwrap();
     assert!(!apps(&machine).exists(), "{said}");
+}
+
+/// The last of the names with a word goes to the first whole one.
+#[tokio::test]
+async fn a_rehearsal_is_updated_to_the_first_whole_version() {
+    let mut machine = machine_of("0.1.0-rehearsal.88").await;
+    hub("0.2.0").serve(&mut machine);
+    update(&machine, asked_for()).await.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+    let told = told();
+    let line = "  Updating talia 0.1.0-rehearsal.88 → 0.2.0\n";
+    assert!(told.contains(line), "{told}");
+    assert!(!told.contains("pre-release"), "{told}");
+}
+
+#[tokio::test]
+async fn a_version_with_a_word_is_said_to_be_a_pre_release() {
+    let mut machine = machine_of("0.1.0-rehearsal.88").await;
+    hub("0.1.0-rehearsal.89").serve(&mut machine);
+    update(&machine, asked_for()).await.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+    let told = told();
+    let line = "  GitHub marks 0.1.0-rehearsal.89 as a pre-release.\n";
+    assert!(told.contains(line), "{told}");
+}
+
+#[tokio::test]
+async fn a_whole_version_never_goes_back_to_a_rehearsal() {
+    let mut machine = machine_of("0.2.0").await;
+    hub("0.1.0-rehearsal.999").serve(&mut machine);
+    let refused = update(&machine, asked_for()).await.unwrap_err();
+    assert_eq!(
+        refused,
+        "talia 0.1.0-rehearsal.999 is older than the installed 0.2.0. Pass --allow-downgrade to \
+         install it anyway."
+    );
+    assert!(is_untouched(&machine));
 }
 
 /// The room is asked for before a few hundred megabytes are fetched.
@@ -532,7 +578,7 @@ async fn what_is_not_the_release_is_refused_before_anything_changes() {
         ),
         (
             listed(&|assets| assets[0]["name"] = json!(NAME)),
-            "has no talia-linux-x64.tar.gz",
+            "has more than one talia-linux-x64.tar.gz",
         ),
         (
             listed(&|assets| assets[2]["name"] = json!("other")),
@@ -808,8 +854,8 @@ async fn a_release_is_looked_for_as_upstream_does() {
             (Some(version), _) => assert_eq!(
                 refused,
                 format!(
-                    "talia {version} was not installed: its release has no {NAME}. Nothing was \
-                     changed."
+                    "talia {version} was not installed: its release has no {NAME}, which may \
+                     still be on its way: try again in a few minutes. Nothing was changed."
                 ),
                 "{name}"
             ),

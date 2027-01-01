@@ -13,7 +13,7 @@ async function download(file) {
   const kept = { cf: { cacheEverything: true, cacheTtl: 300 }, headers: { "user-agent": "talialabs-site" } };
   const got = await fetch(`${RELEASES}.atom`, kept).catch(() => null);
   const feed = got?.ok ? await got.text().catch(() => "") : "";
-  const tags = [...new Set([...feed.matchAll(/\/talialabs\/talia\/releases\/tag\/(v\d+\.\d+\.\d+(?:-rehearsal\.\d+)?)"/g)].map((m) => m[1]))];
+  const tags = [...new Set([...feed.matchAll(/\/talialabs\/talia\/releases\/tag\/(v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-rehearsal\.(?:0|[1-9]\d*))?)"/g)].map((m) => m[1]))];
   const parts = (tag) => { const n = tag.match(/\d+/g).map(Number); return n.length === 3 ? [...n, Infinity] : n; };
   const later = (a, b) => { const x = parts(a), y = parts(b), at = x.findIndex((n, i) => n !== y[i]); return at < 0 ? 0 : y[at] - x[at]; };
   let to = RELEASES;

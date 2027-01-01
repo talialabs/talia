@@ -2,10 +2,11 @@
 
 `.github/workflows/release.yml` makes a version, started by hand:
 
-    gh workflow run release.yml --ref main -f version=0.1.0 -f commit=<sha> -f publish=false
+    gh workflow run release.yml --ref main -f version=0.3.0-beta.1 -f commit=<sha> -f publish=false
 
 With `publish=false` the downloads are artifacts of the run; with `publish=true` they become the
-pre-release `v<version>`, and a version that exists is refused. `only=` names some of the downloads,
+release `v<version>`, and a version that exists is refused. A name with a word in it is a pre-release, one
+without is none (versions.md, "The name"). `only=` names some of the downloads,
 for a try: a release holds all six. Afterwards `scripts/release-links <version>` prints the list for
 the public page. Nothing is built on a developer's machine: a program built there holds its paths and
 user name.
@@ -114,8 +115,8 @@ the new version stays installed and the service stopped. The way out is
 ## Updating a downloaded talia
 
 The native app is built with `TALIA_RELEASE_VERSION` set to the release's version
-(`option_env!`), since an installed copy has no VERSION file beside it. A release is a pre-release on
-GitHub, so `releases/latest` does not name it: whoever looks for a newer one lists
+(`option_env!`), since an installed copy has no VERSION file beside it. A version with a word in
+its name is a pre-release, which `releases/latest` does not name: whoever looks for a newer one lists
 `api.github.com/repos/talialabs/talia/releases` and leaves out drafts.
 
 `talia update` (talia-service, `fetch.rs`) depends on this: the tag `v<version>`, the files

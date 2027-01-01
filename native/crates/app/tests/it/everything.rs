@@ -486,7 +486,7 @@ fn is_ours(runtime: &mut Runtime<App>, home: &std::path::Path) {
     let installed = Installed {
         package: LINUX,
         app,
-        this: "0.1.0-rehearsal.34".to_owned(),
+        this: "0.2.4".to_owned(),
     };
     runtime.update(|app, _| app.is_installed(installed, false));
     settle(runtime);
@@ -608,10 +608,7 @@ fn everything_is_updated_and_a_machine_that_comes_back_is_offered() {
     // The machine on the window has gone back to an older one: the same as one that is back.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        main.set_config(&talia(
-            "Lighthouse",
-            &updates_to_newest("0.1.0-rehearsal.9"),
-        ));
+        main.set_config(&talia("Lighthouse", &updates_to_newest("0.2.3")));
         session(main);
     });
     settle(&mut runtime);

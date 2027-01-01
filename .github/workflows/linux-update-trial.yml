@@ -1,5 +1,7 @@
 # The Linux app replaces itself and the server beside it out of a folder of versions (native/scripts/linux-update-trial),
-# and with a step made to fail the pair before is still there. By a push to ci-linux-update/<name>. Nothing is released.
+# and with a step made to fail the pair before is still there. Beside it servers that people have, of released versions, update
+# themselves to this commit's as a service (crates/talia-service/tests/trial/run-press). By a push to ci-linux-update/<name>.
+# Nothing is released.
 name: Linux update trial
 
 on:
@@ -18,10 +20,12 @@ env:
   CARGO_BUILD_JOBS: "4"
 
 jobs:
-  linux:
+  programs:
     # Where the release is built.
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.programs.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v4
       # A round that changes only a script has its programs already.
@@ -29,7 +33,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: programs
-          key: linux-update-trial-${{ hashFiles('native/**', '!native/scripts/**', '!native/looks/**', 'crates/**', 'Cargo.*', '.cargo/**', 'rust-toolchain.toml') }}
+          key: linux-update-trial-${{ hashFiles('.github/workflows/linux-update-trial.yml', 'native/**', '!native/scripts/**', '!native/looks/**', 'crates/**', 'Cargo.*', '.cargo/**', 'rust-toolchain.toml') }}
       - name: The server, and the app for the trial
         if: steps.programs.outputs.cache-hit != 'true'
         env:
@@ -41,12 +45,62 @@ jobs:
           cargo build --locked -p talia-server --bin talia && cp target/debug/talia programs/server && rm -rf target
           cd native
           cargo build --locked -p talia-native --bin talia-native
-          strip --strip-debug -o ../programs/trial target/debug/talia-native && rm -rf target
+          strip --strip-debug -o ../programs/trial target/debug/talia-native
+          # The names of the versions changed from 0.1.0-rehearsal.N to 0.2.N: an app of the first kind has to come to the second.
+          TALIA_RELEASE_VERSION=0.2.0 cargo build --locked -p talia-native --bin talia-native
+          strip --strip-debug -o ../programs/whole target/debug/talia-native && rm -rf target
       - uses: actions/cache/save@v4
         if: steps.programs.outputs.cache-hit != 'true'
         with:
           path: programs
           key: ${{ steps.programs.outputs.cache-primary-key }}
+
+  servers:
+    name: A released server updates itself (rehearsal.${{ matrix.old }})
+    needs: programs
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest that is supported, and one of the last before the whole names.
+        old: [65, 88]
+    steps:
+      - uses: actions/checkout@v4
+      # All of its dependencies: what the client does is upstream's web code, and .github/actions/upstream leaves those out.
+      - run: scripts/setup-upstream.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: programs
+          key: ${{ needs.programs.outputs.key }}
+          fail-on-cache-miss: true
+      - name: What was released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
+          gh release download "v0.1.0-rehearsal.${{ matrix.old }}" -R "$GITHUB_REPOSITORY" -p talia-linux-x64.tar.gz -p SHA256SUMS
+          sha256sum --ignore-missing --strict -c SHA256SUMS
+          tar -xzf talia-linux-x64.tar.gz talia-linux-x64/talia talia-linux-x64/VERSION
+          cat talia-linux-x64/VERSION && sha256sum talia-linux-x64/talia
+          grep -qx "release 0.1.0-rehearsal.${{ matrix.old }}" talia-linux-x64/VERSION
+      - name: The trial
+        timeout-minutes: 30
+        run: |
+          . scripts/upstream-env.sh
+          python3 -u crates/talia-service/tests/trial/run-press --old "$RUNNER_TEMP/old/talia-linux-x64/talia" --binary programs/server
+
+  linux:
+    needs: programs
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: programs
+          key: ${{ needs.programs.outputs.key }}
+          fail-on-cache-miss: true
       - name: What a desktop has, and a screen that is none
         run: |
           sudo apt-get update -qq
@@ -58,7 +112,7 @@ jobs:
             "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
       - name: The trial
         timeout-minutes: 30
-        run: python3 -u native/scripts/linux-update-trial programs/trial programs/server "$RUNNER_TEMP/LICENSE-upstream" out
+        run: python3 -u native/scripts/linux-update-trial programs/trial programs/whole programs/server "$RUNNER_TEMP/LICENSE-upstream" out
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

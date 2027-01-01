@@ -120,6 +120,10 @@ const r = "v0.1.0-rehearsal.";
 for (const [what, answer, without, to, system = "mac", noLinux = []] of [
   ["the newest", feed(`${r}9`, `${r}21`, `${r}22`), [], image(`${r}22`)],
   ["the first real one", feed(`${r}30`, "v0.1.0"), [], image("v0.1.0")],
+  ["the next line", feed(`${r}88`, "v0.2.0", `${r}89`), [], image("v0.2.0")],
+  ["10 after 9", feed("v0.2.9", "v0.2.10", "v0.2.1", `${r}99`), [], image("v0.2.10")],
+  ["the next line, Linux waits", feed("v0.2.0", `${r}89`), [], packed(`${r}89`), "linux", ["v0.2.0"]],
+  ["what is no name of a version", feed("v0.3", "v0.3.1-", "v00.3.1", "v0.3.1.4", "v0.2.0"), [], image("v0.2.0")],
   ["a trial is passed over", feed("v0.1.0-nightly.20261224.92", `${r}21`), [], image(`${r}21`)],
   ["one without an image", feed(`${r}22`, `${r}21`), [`${r}22`], image(`${r}21`)],
   ["Linux, the newest", feed(`${r}22`, `${r}21`), [], packed(`${r}22`), "linux"],
