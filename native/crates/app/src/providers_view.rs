@@ -3,7 +3,7 @@
 //! is removed. The list of models is `provider_models_view`'s. Words and order are those of the web app's `ProviderInstanceCard` and
 //! `AddProviderInstanceDialog`.
 
-use rune::{El, Key, KeyEvent, ScrollFade, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
@@ -11,9 +11,9 @@ use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
-use talia_native_parts::dialog::{Dialog, Question};
+use talia_native_parts::dialog::{Dialog, Question, scrolls};
 use talia_native_parts::steps::Step;
-use talia_native_parts::values::{DIALOG_BARE_UNDER, DIALOG_FADE, DIALOG_PAD};
+use talia_native_parts::values::{DIALOG_BARE_UNDER, DIALOG_PAD};
 
 use crate::agent_sign;
 use crate::app::providers::{Adding, Editor, RowDraft, Scope, SourceAt, Text, is_run};
@@ -1465,22 +1465,15 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     };
     // Each step has its own place to scroll, and begins at its top. The steps stay over it.
     let inside = format!("add-body-{}", adding.step);
-    let fields = col()
-        .key(inside.clone())
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
-        .scroll_margin(DIALOG_PAD)
-        .child(
-            col()
-                .px(DIALOG_PAD)
-                .pb(DIALOG_BARE_UNDER)
-                .gap(10.0)
-                .children(body),
-        );
+    let fields = scrolls(
+        look.paint(),
+        inside.clone(),
+        col()
+            .px(DIALOG_PAD)
+            .pb(DIALOG_BARE_UNDER)
+            .gap(10.0)
+            .children(body),
+    );
     let steps = col().px(DIALOG_PAD).child(steps(look, main));
     let (back, on) = footer(look, main, adding);
     let close = |app: &mut App| {

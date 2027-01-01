@@ -737,6 +737,21 @@ fn a_question_that_shows_a_bar_has_it_where_not_all_of_it_fits() {
     assert!(element(&runtime, "thumb").is_none(), "only where asked for");
 }
 
+/// The fade alone is not seen where a piece ends just at the buttons.
+#[test]
+fn a_dialog_without_a_line_has_a_bar_where_not_all_of_it_fits() {
+    let has_a_bar = |story, high| {
+        let mut runtime = window(story, [400.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        // Where all fits it is there too, with no height.
+        element(&runtime, "thumb").is_some_and(|thumb| thumb.rect[3] > 0.0)
+    };
+    assert!(has_a_bar("dialog-bare", 200.0));
+    assert!(!has_a_bar("dialog-bare", 600.0), "all of it fits");
+    assert!(!has_a_bar("dialog", 200.0), "the line says it");
+}
+
 /// Rune names what has no key by its place among the others: a field that gets another name loses
 /// the caret, and a button the press that is under way.
 #[test]

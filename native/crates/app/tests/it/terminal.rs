@@ -21,6 +21,7 @@ use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
 use crate::held_keys::has_the_keyboard;
+use crate::threads::say_to;
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
 const SCREEN: &str = "screen:term-1";
@@ -202,8 +203,7 @@ fn a_terminal_is_closed_only_after_the_question() {
     assert!(runtime.find(SCREEN).is_some());
 
     close(&mut runtime, "term-1");
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     let closed = calls(&runtime, "terminal.close");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["terminalId"], "term-1");
@@ -241,8 +241,7 @@ fn a_close_that_is_not_answered_is_not_sent_again() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
     close(&mut runtime, "term-1");
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     let main = runtime.state.main().expect("main");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -281,8 +280,7 @@ fn a_terminal_that_is_still_opening_is_closed_only_after_the_question() {
     let terminal = main.held_terminal().expect("a terminal").to_owned();
     close(&mut runtime, &terminal);
     assert!(runtime.find("close-confirm").is_some());
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     assert_eq!(runtime.state.main().expect("main").held_terminal(), None);
     assert_eq!(runtime.state.main().expect("main").panes().len(), 1);
     // The shell that opens after all is ended.
@@ -329,8 +327,7 @@ fn the_question_is_about_the_terminal_it_will_close() {
             .iter()
             .any(|one| { one.accessible_name.as_deref() == Some("Close \"cargo\"?") })
     );
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     let closed = calls(&runtime, "terminal.close");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["threadId"], thread.as_str());
@@ -358,8 +355,7 @@ fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
     gone(&mut runtime, Connection::Connected { failures: 0 });
     close(&mut runtime, "term-1");
     gone(&mut runtime, away);
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     assert!(runtime.find(SCREEN).is_some());
     assert!(calls(&runtime, "terminal.close").is_empty());
 }
@@ -915,6 +911,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
     until(&mut real.runtime, "the question", |runtime| {
         runtime.find("close-confirm").is_some()
     });
+    crate::double_press::wait(&mut real.runtime, 0.6);
     real.runtime.click("close-confirm");
     until(&mut real.runtime, "the tab to go", |runtime| {
         shown_surface(runtime).is_none()
@@ -1253,8 +1250,7 @@ fn closing_a_part_leaves_the_others_and_closing_the_tab_asks_once_for_all() {
     runtime.click(SCREEN);
     settle(&mut runtime);
     control(&mut runtime, 'w', false);
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     answer(&mut runtime);
     let closed = calls(&runtime, "terminal.close");
     assert_eq!(closed.len(), 1);
@@ -1276,8 +1272,7 @@ fn closing_a_part_leaves_the_others_and_closing_the_tab_asks_once_for_all() {
     let main = runtime.state.main().expect("main");
     let (title, _) = main.closing_question().expect("the question");
     assert_eq!(title, "Close 2 terminals?");
-    runtime.click("close-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "close-confirm");
     assert_eq!(calls(&runtime, "terminal.close").len(), 3);
     let main = runtime.state.main().expect("main");
     assert_eq!(main.tab_pane().expect("a pane").tabs.len(), 1);
