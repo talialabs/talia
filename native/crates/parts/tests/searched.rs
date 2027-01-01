@@ -1158,9 +1158,10 @@ fn the_names_of_the_columns_stand_over_the_words_and_the_end_of_the_rows() {
         let one = all.find(|one| one.text.as_deref() == Some(words));
         one.unwrap_or_else(|| panic!("no {words}")).rect
     };
-    let (name, end, row) = (place("Signal"), place("Remote"), place("Fog signal"));
+    // Not the first row, whose words the button has too.
+    let (name, end, row) = (place("Signal"), place("Remote"), place("Lamp signal"));
     assert!((name[0] - row[0]).abs() < 0.5, "{name:?} over {row:?}");
-    let line = found(&runtime, "list-option-fog").rect;
+    let line = found(&runtime, "list-option-lamp").rect;
     let right = line[0] + line[2] - 8.0;
     assert!(
         (end[0] + end[2] - right).abs() < 0.5,

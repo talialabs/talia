@@ -1414,6 +1414,41 @@ fn the_changes_against_another_base_are_read_from_their_start() {
     assert_eq!(in_sight(&runtime), now);
 }
 
+/// Back at "Automatic" before the other base was answered: whatever comes of that one is too late.
+#[test]
+fn a_base_that_was_given_up_takes_the_place_of_nothing() {
+    for refused in [false, true] {
+        let (mut runtime, down) = scrolled_down();
+        let notices = |runtime: &Runtime<App>| main_of(runtime).notices_said().len();
+        let before = notices(&runtime);
+        compare_with(&mut runtime, "main", "fog-signal");
+        compare_with(&mut runtime, "fog-signal", "Automatic");
+        // Nothing else is asked for: the changes on screen are the wanted ones.
+        assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+        assert!(!main_of(&runtime).diff_goes_elsewhere());
+        assert_eq!(in_sight(&runtime), down);
+
+        let late = if refused {
+            Err(Refusal {
+                tag: "GitCommandError".to_owned(),
+                text: "No such branch.".to_owned(),
+            })
+        } else {
+            Ok(many_against("fog-signal"))
+        };
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            issues_scenes::answer(main, PREVIEW, late);
+        });
+        settle(&mut runtime);
+        let main = main_of(&runtime);
+        assert_eq!(main.diff_base(), Some("main"), "refused: {refused}");
+        assert_eq!(main.chosen_diff_base(), None, "refused: {refused}");
+        assert_eq!(notices(&runtime), before, "refused: {refused}");
+        assert_eq!(in_sight(&runtime), down, "refused: {refused}");
+    }
+}
+
 #[test]
 fn down_and_up_open_the_list_of_bases_and_escape_goes_back_to_its_button() {
     for key in [Key::Down, Key::Up] {
