@@ -10,14 +10,17 @@ use talia_native_client::snapshot::linux::setup::{
 };
 use talia_native_client::snapshot::linux::{Action, Backend};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
 use crate::app::snapshot_settings::{Choices, Step};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TITLE};
+use crate::look::{Look, SMALL};
 use crate::preferences_view::marked;
 use crate::settings_page::{setting, switch};
-use crate::snapshot_settings_view::{recorder, said, section, sound};
+use crate::snapshot_settings_view::{
+    empty, foot_button, recorder, said, section, sound, step_words, works,
+};
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) -> El {
     let page = col().key("settings-snap-shot").gap(16.0);
@@ -625,7 +628,7 @@ fn advanced(look: &Look, app: &App, rows: Vec<El>) -> Option<El> {
     )
 }
 
-pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step) -> El {
+pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step) -> Dialog {
     let title = desktop.desktop_name().map_or_else(
         || "Set up snapshots".to_owned(),
         |name| format!("Set up snapshots for {name}"),
@@ -644,32 +647,32 @@ pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step)
             .to_owned(),
         ),
     };
-    let mut middle = Vec::new();
+    let mut rows = Vec::new();
     let mut under = Vec::new();
     match step {
         Step::Access => {
             if app.snap.linux.checked && !busy {
-                middle.push(said(look, desktop.check_message()).key("snap-shot-checked"));
+                rows.push(said(look, desktop.check_message()).key("snap-shot-checked"));
             }
             under = access_advanced(look, desktop);
         }
         Step::Shortcut => {
             if in_config(desktop) {
-                middle.push(recorder(look, app).items_start().key("snap-shot-keys"));
-                middle.extend(
+                rows.push(recorder(look, app).items_start().key("snap-shot-keys"));
+                rows.extend(
                     desktop
                         .shortcut_status()
                         .map(|words| said(look, words).key("snap-shot-desktop-said")),
                 );
-                middle.push(config(look, app, desktop));
+                rows.push(config(look, app, desktop));
                 under = config_advanced(look, app, desktop);
             } else {
-                middle.push(keys(look, app, desktop).items_start().key("snap-shot-keys"));
+                rows.push(keys(look, app, desktop).items_start().key("snap-shot-keys"));
             }
         }
     }
     if app.snap.linux.error.is_some() {
-        middle.push(
+        rows.push(
             said(
                 look,
                 "Couldn't finish this step. Try again or check Advanced for help.",
@@ -680,91 +683,49 @@ pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step)
     if let Some(error) = &app.snap.linux.error {
         under.push(said(look, error.clone()).key("snap-shot-error-more"));
     }
-    let close = Button::new(if was_on { "Close" } else { "Finish later" })
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| app.close_snapshot_setup(false))
-        .key("snap-shot-later");
+    let close = if was_on { "Close" } else { "Finish later" };
+    let close = foot_button(look, "snap-shot-later", close, Variant::Secondary, |app| {
+        app.close_snapshot_setup(false);
+    });
     let next = match step {
-        _ if busy => Some(said(look, "Working…").key("snap-shot-busy")),
+        _ if busy => Some(works(look, "snap-shot-busy")),
         Step::Access => {
             let (label, next) = next_of(desktop);
-            Some(
-                Button::new(label)
-                    .variant(Variant::Default)
-                    .size(Size::Xs)
-                    .build(look.paint())
-                    .on_press(move |app: &mut App| match next {
-                        Next::Set(action) => app.snapshot_setup(action),
-                        Next::Check => {
-                            app.snap.linux.checked = true;
-                            app.check_snapshot_desktop();
-                        }
-                        Next::Continue => app.open_snapshot_setup(Step::Shortcut, was_on),
-                    })
-                    .key("snap-shot-continue"),
-            )
+            let goes_on = move |app: &mut App| match next {
+                Next::Set(action) => app.snapshot_setup(action),
+                Next::Check => {
+                    app.snap.linux.checked = true;
+                    app.check_snapshot_desktop();
+                }
+                Next::Continue => app.open_snapshot_setup(Step::Shortcut, was_on),
+            };
+            let (key, variant) = ("snap-shot-continue", Variant::Default);
+            Some(foot_button(look, key, label, variant, goes_on))
         }
         Step::Shortcut => (desktop.shortcut_ready(false)
             || Choices::of(&app.snapshot_device()).shortcut.is_none())
         .then(|| {
-            Button::new("Done")
-                .variant(Variant::Default)
-                .size(Size::Xs)
-                .build(look.paint())
-                .on_press(|app: &mut App| app.close_snapshot_setup(true))
-                .key("snap-shot-done")
+            foot_button(look, "snap-shot-done", "Done", Variant::Default, |app| {
+                app.close_snapshot_setup(true);
+            })
         }),
     };
     let back = (step == Step::Shortcut).then(|| {
-        Button::new("Back")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(move |app: &mut App| app.open_snapshot_setup(Step::Access, was_on))
-            .key("snap-shot-back")
+        foot_button(
+            look,
+            "snap-shot-back",
+            "Back",
+            Variant::Secondary,
+            move |app| {
+                app.open_snapshot_setup(Step::Access, was_on);
+            },
+        )
     });
-    col()
-        .key("snap-shot-setup")
-        .role("dialog")
-        .label("Set up snapshots")
-        .gap(12.0)
-        .padding(24.0)
-        .radius(12.0)
-        .border(1.0, look.line)
-        .fill(look.raised)
-        .child(
-            text(title)
-                .font(TITLE)
-                .color(look.muted)
-                .key("snap-shot-title"),
-        )
-        .child(
-            text(heading)
-                .font(TITLE)
-                .color(look.text)
-                .key("snap-shot-heading"),
-        )
-        .child(said(look, words).key("snap-shot-words"))
-        .child(
-            col()
-                .key("snap-shot-step")
-                .gap(8.0)
-                .items_start()
-                .children(middle),
-        )
-        .children(advanced(look, app, under))
-        .child(
-            row()
-                .key("snap-shot-buttons")
-                .gap(8.0)
-                .pt(6.0)
-                .justify_end()
-                .children(back)
-                .child(close)
-                .children(next),
-        )
+    let middle = col().key("snap-shot-step").gap(8.0).items_start();
+    let pieces = [step_words(look, heading, words), middle.children(rows)];
+    empty(title)
+        .body(pieces.into_iter().chain(advanced(look, app, under)))
+        .foot(back.into_iter().chain([close]).chain(next))
 }
 
 #[cfg(test)]

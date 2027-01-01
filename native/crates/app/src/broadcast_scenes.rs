@@ -18,6 +18,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("broadcast-dark", |app| scene(app, true, true)),
     ("broadcast-off", |app| scene(app, false, false)),
     ("broadcast-steps", steps),
+    ("settings-labs", |app| warning(app, false)),
+    ("settings-labs-dark", |app| warning(app, true)),
     ("broadcast-labs", |app| labs(app, false)),
     ("broadcast-labs-dark", |app| labs(app, true)),
     ("broadcast-access", |app| access(app, false)),
@@ -65,6 +67,14 @@ fn steps(app: &mut App) {
     let Some(main) = app.main_mut() else { return };
     main.toggle("group:step-0");
     main.keep_preference(broadcast_view::ON, json!(true));
+}
+
+/// The page Labs before it was ever read.
+fn warning(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Labs);
+    }
 }
 
 /// The switch on the page Labs.

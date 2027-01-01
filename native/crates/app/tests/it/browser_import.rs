@@ -152,6 +152,17 @@ impl Trial {
         words.unwrap_or_default()
     }
 
+    fn heading(&self) -> String {
+        let all = self
+            .runtime
+            .elements()
+            .into_iter()
+            .filter(|one| !one.exiting);
+        let mut all = all.filter(|one| one.path.contains("/browser-import/"));
+        let heading = all.find(|one| one.role == "heading");
+        heading.and_then(|one| one.text).unwrap_or_default()
+    }
+
     fn press(&mut self, key: &str) {
         assert!(self.element(key).is_some(), "no {key}");
         self.runtime.click(key);
@@ -162,18 +173,14 @@ impl Trial {
     fn until(&mut self, about: &str, is: impl Fn(&Self) -> bool) {
         let end = Instant::now() + PATIENCE;
         while !is(self) {
-            assert!(
-                Instant::now() < end,
-                "{about}: {}",
-                self.says("browser-import-title")
-            );
+            assert!(Instant::now() < end, "{about}: {}", self.heading());
             std::thread::yield_now();
             self.tick();
         }
     }
 
     fn title(&mut self, words: &str) {
-        self.until(words, |trial| trial.says("browser-import-title") == words);
+        self.until(words, |trial| trial.heading() == words);
     }
 
     fn opens_menu(&mut self) {
@@ -252,7 +259,7 @@ fn a_new_profile_gets_the_cookies_and_is_listed_once_it_has_them() {
     assert_eq!(trial.secrets.asked.load(Ordering::Relaxed), 0);
     trial.press("browser-import-start");
     let given = trial.given();
-    assert_eq!(trial.says("browser-import-title"), "Importing cookies");
+    assert_eq!(trial.heading(), "Importing cookies");
     // It stays while they are on their way.
     trial.runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut trial.runtime);
@@ -266,12 +273,12 @@ fn a_new_profile_gets_the_cookies_and_is_listed_once_it_has_them() {
     trial.title("Imported 2 cookies");
     assert!(
         trial
-            .says("browser-import-about")
+            .says("browser-import-words")
             .starts_with("Added to Helium for ")
     );
     assert!(
         trial
-            .says("browser-import-about")
+            .says("browser-import-words")
             .ends_with(" 1 cookie skipped.")
     );
     let listed = trial.profiles();
@@ -408,7 +415,7 @@ fn a_running_browser_is_to_be_quit_first() {
     trial.title("Quit Helium to import");
     trial.press("browser-import-quit");
     trial.until("it to be looked at again", |trial| {
-        trial.says("browser-import-title") == "Quit Helium to import"
+        trial.heading() == "Quit Helium to import"
     });
     std::fs::remove_file(&lock).expect("quit");
     trial.press("browser-import-quit");
@@ -434,7 +441,7 @@ fn a_keychain_that_the_person_refuses_ends_it() {
     trial.press("browser-import-start");
     trial.title("Couldn\u{2019}t import from Helium");
     assert_eq!(
-        trial.says("browser-import-about"),
+        trial.says("browser-import-words"),
         Reason::NeedsKeychainApproval.words()
     );
     assert!(trial.engine.7.borrow().is_empty() && trial.profiles().is_empty());

@@ -25,6 +25,12 @@ pub const SEGMENT_HIGH: f32 = 24.0;
 pub const SEGMENT_PAD: f32 = 10.0;
 // 50db364caa47
 
+/// How much nearer to the edge a sign stands than words.
+///
+/// `apps/web/src/components/ui/toggle.tsx:7`
+pub const SEGMENT_SIGN: f32 = 2.0;
+// 0625448185e7
+
 /// How much of the input colour the track has.
 ///
 /// `refurnish, apps/web/src/components/ui/toggle-group.tsx:33`
