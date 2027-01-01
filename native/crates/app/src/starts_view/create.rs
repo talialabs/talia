@@ -1,6 +1,6 @@
 //! The rows that add a project, and the forms of a new project and of a repository looked up.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts::projects::{self, Host};
 use talia_native_parts::button::Variant;
