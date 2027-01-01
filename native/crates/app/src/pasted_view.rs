@@ -187,7 +187,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .key("show");
     let replace = duplicate.then(|| {
         let button = small("Replace existing", Variant::Warning)
-            .busy(busy)
+            .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.replace_key(id)))
             .key("replace");

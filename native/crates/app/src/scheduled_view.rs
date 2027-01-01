@@ -440,14 +440,7 @@ fn task_row(
         .items_center()
         .child(about)
         .child(enabled(look, task, &on, busy || !main.may_operate()))
-        .child(menu(
-            look,
-            main,
-            layer,
-            task,
-            &on,
-            busy || !main.may_operate(),
-        ))
+        .child(menu(look, main, layer, task, &on, busy))
 }
 
 /// Which machine a row's task lives on, and the row's part of the keys: two machines can have a
@@ -525,12 +518,13 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
     let trigger = IconButton::new(&icons::DOTS, format!("Actions for {}", task.title))
         .size(Square::Sm)
         .icon_size(16.0)
+        .disabled(!main.may_operate())
         .busy(busy)
         .build(look.paint());
     let mut menu = Menu::new(format!("task-menu-{}", on.key))
         .label(format!("Actions for {}", task.title))
         .trigger(trigger)
-        .open(!busy && main.task_menu() == Some(task.id.as_str()));
+        .open(!busy && main.may_operate() && main.task_menu() == Some(task.id.as_str()));
     let (edit, run) = (id.clone(), id.clone());
     let (at_edit, at_run) = (on.clone(), on.clone());
     menu = menu.item(

@@ -326,8 +326,7 @@ pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
     let load = Button::new("Load new commits")
         .variant(Variant::Secondary)
         .size(Size::Xs)
-        .disabled(page.merging)
-        .busy(page.reading)
+        .disabled(page.reading || page.merging)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

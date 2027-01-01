@@ -1568,6 +1568,11 @@ fn a_session_that_may_not_operate_changes_nothing() {
     for key in ["new-task", "task-switch-triage"] {
         assert_eq!(disabled(&runtime, key), Some(true), "{key}");
     }
+    // Off, and not at work for ever: Tab passes it over.
+    let actions = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("task-menu-deploy-trigger"))
+        .expect("the actions of a task");
+    assert!(actions.disabled && !actions.busy && !actions.focusable);
     click(&mut runtime, "task-menu-deploy-trigger");
     assert!(runtime.find("task-delete").is_none());
     // Opened from elsewhere, the dialog saves and rotates nothing.

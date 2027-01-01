@@ -1,6 +1,7 @@
 //! A button that is switched off while its own press is carried out loses the keyboard of whoever
 //! pressed it: the next Tab begins at the top of the window. `busy` of the shared button keeps it.
-//! The app's sources are read.
+//! The app's sources are read. Only the words in the brackets of `disabled` are: work behind another
+//! name (`!form.ready()`, `!usable`) or in the parameter of a helper is not seen.
 
 use std::fs;
 use std::path::Path;
@@ -40,8 +41,7 @@ const WORK: &[&str] = &[
     "working",
 ];
 
-/// The files with buttons that are off for what another one does, how many at most, and which. Lower
-/// the number when one goes.
+/// The files with buttons that are off for what another one does, how many, and which.
 const KNOWN: &[(&str, usize, &str)] = &[
     ("access_view.rs", 1, "the presets while the link is made"),
     (
@@ -60,6 +60,11 @@ const KNOWN: &[(&str, usize, &str)] = &[
         "still to be moved: the imports; the others stand beside them",
     ),
     ("git_actions.rs", 1, "still to be moved: the commit"),
+    (
+        "git_actions/pull.rs",
+        1,
+        "\"Load new commits\", which goes with its press, during another read or the merge",
+    ),
     (
         "guest_share_view.rs",
         1,
@@ -88,7 +93,7 @@ const KNOWN: &[(&str, usize, &str)] = &[
     ),
     (
         "pasted_view.rs",
-        4,
+        5,
         "what else can be done with a key while it is saved",
     ),
     ("plan.rs", 1, "\"Cancel\" beside what is saved"),
@@ -97,6 +102,11 @@ const KNOWN: &[(&str, usize, &str)] = &[
         "project_setup_view/actions.rs",
         2,
         "what opens a form or a question while another change is saved",
+    ),
+    (
+        "publish_view.rs",
+        1,
+        "\"Push\", whose press closes its dialog, during other work in the folder",
     ),
     (
         "pull_checks_view.rs",
@@ -219,6 +229,11 @@ fn a_button_whose_own_work_goes_on_keeps_the_keyboard() {
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
+    for (file, ..) in KNOWN {
+        if !folder.join(file).is_file() {
+            wrong.push(format!("{file}: in KNOWN, and no longer there"));
+        }
+    }
     for file in files {
         let text = fs::read_to_string(&file).expect("a source file");
         let code = { text.lines() }.filter(|line| !line.trim_start().starts_with("//"));
@@ -228,9 +243,9 @@ fn a_button_whose_own_work_goes_on_keeps_the_keyboard() {
         let known = KNOWN.iter().find(|(file, ..)| *file == name);
         let known = known.map_or(0, |(_, count, _)| *count);
         let found = off_at_work(&text);
-        if found.len() > known {
+        if found.len() != known {
             wrong.push(format!(
-                "{name}: {} and not {known} at most: {found:?}",
+                "{name}: {} and not {known}: {found:?}",
                 found.len()
             ));
         }
@@ -239,6 +254,7 @@ fn a_button_whose_own_work_goes_on_keeps_the_keyboard() {
     assert!(
         wrong.is_empty(),
         "{wrong:#?}\nA button that is off while its own work goes on says `.busy(…)` after \
-         `.disabled(…)`. One that is off for what another one does is counted in KNOWN."
+         `.disabled(…)`. One that is off for what another one does is counted in KNOWN: \
+         correct the number there when one comes or goes."
     );
 }
