@@ -66,6 +66,21 @@ impl Main {
         }
     }
 
+    /// The same for the panes. At zero they are drawn at once whichever way led to them
+    /// ([`PageTurns`]), and the tabs over them still move.
+    ///
+    /// [`PageTurns`]: super::page_turns::PageTurns
+    pub(crate) fn move_panes(&self, tx: &mut Tx) {
+        if !self.panels_stand() {
+            self.move_panels(tx);
+        }
+    }
+
+    /// Whether panels open and close at once.
+    pub(crate) fn panels_stand(&self) -> bool {
+        appearance::panel_animation(self.device()) == 0
+    }
+
     #[must_use]
     pub fn theme_imports(&self) -> &Imports {
         &self.appearance.imports

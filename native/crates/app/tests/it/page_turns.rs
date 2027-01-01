@@ -3,6 +3,7 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::scenes;
 
 use crate::keyboard::primary;
@@ -146,6 +147,74 @@ fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     press(&mut runtime, 't', true);
     fades(&mut runtime, "composer", "after it was closed");
     assert!(main_of(&runtime).held().is_some(), "it is back");
+}
+
+/// Where everything in the panes and beside them stands, and how much of it is seen.
+fn places(runtime: &Runtime<App>) -> Vec<(String, [f32; 4], f32)> {
+    let parts = ["main-column", "details-column"];
+    { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting && one.path.split('/').any(|part| parts.contains(&part)))
+        .map(|one| (one.path, one.rect, one.opacity))
+        .collect()
+}
+
+/// The first picture after it is the last one: nothing slides, and nothing fades in or out.
+fn lands(runtime: &mut Runtime<App>, way: &str) {
+    runtime.frame(FRAME);
+    assert_eq!(half(runtime), Vec::<String>::new(), "{way}");
+    let first = places(runtime);
+    settle(runtime);
+    let last = places(runtime);
+    assert_eq!(first.len(), last.len(), "{way}");
+    for (one, other) in first.iter().zip(&last) {
+        let apart = one.1.iter().zip(other.1).map(|(a, b)| (a - b).abs());
+        let same = one.0 == other.0 && (one.2 - other.2).abs() < 0.001;
+        assert!(
+            same && apart.fold(0.0, f32::max) < 0.5,
+            "{way}: {one:?} {other:?}"
+        );
+    }
+}
+
+/// By a key, by a button and by what an answer leads to, in a wide window and in a narrow one.
+#[test]
+fn a_side_panel_opens_and_closes_at_once() {
+    let press = |runtime: &mut Runtime<App>, letter| {
+        let (key, mods) = (Key::Command(letter), primary());
+        runtime.key(KeyEvent { key, mods });
+    };
+    for (shown, size) in [
+        ("light", (1440.0, 900.0)),
+        ("dark", (1100.0, 800.0)),
+        ("light", (400.0, 800.0)),
+    ] {
+        let mut runtime = crate::scene_in(shown, size, || scenes::NOW);
+        let before = places(&runtime);
+        for letter in ['d', 'j'] {
+            let panes = main_of(&runtime).panes().len();
+            press(&mut runtime, letter);
+            assert_eq!(main_of(&runtime).panes().len(), panes + 1, "{letter}");
+            lands(&mut runtime, &format!("{letter} opens in {size:?}"));
+            press(&mut runtime, letter);
+            assert_eq!(main_of(&runtime).panes().len(), panes, "{letter}");
+            lands(&mut runtime, &format!("{letter} closes in {size:?}"));
+        }
+        let after = places(&runtime);
+        assert_eq!(before.len(), after.len(), "{shown} in {size:?}");
+    }
+    let mut runtime = crate::scene_in("light", (1440.0, 900.0), || scenes::NOW);
+    for key in ["panel-toggle", "terminal-toggle"] {
+        for way in ["opens", "closes"] {
+            runtime.click(key);
+            lands(&mut runtime, &format!("{key} {way}"));
+        }
+    }
+    // Without the focus that the keys and the buttons move.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("src/signal.rs".into()));
+    });
+    lands(&mut runtime, "a file");
 }
 
 /// Under the palette, which goes in its own way.

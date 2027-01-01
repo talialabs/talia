@@ -43,7 +43,7 @@ pub(crate) struct PageTurns {
     now: RefCell<Drawn>,
     /// The panes whose page changes at once in this drawing.
     turned: RefCell<HashSet<String>>,
-    /// All of them do or stay, and none comes or goes beside another.
+    /// All of them do or stay, or one comes or goes beside another and is not to slide.
     whole: Cell<bool>,
     /// What covers the panes comes, goes or changes its page at once.
     cover: Cell<bool>,
@@ -71,7 +71,7 @@ impl PageTurns {
             .extend(open.map(of_tab).filter(|tab| last.seen.contains(tab)));
         // Nobody sees the page before under the settings: it is not to come through them as they go.
         let covered = last.cover.is_some() || now.cover.is_some();
-        let mut waits = false;
+        let (mut waits, mut kept_waits) = (false, false);
         let mut turned = HashSet::new();
         for (shown, _) in columns.iter().flat_map(|column| &column.panes) {
             let (place, page, stands) = match shown {
@@ -91,6 +91,7 @@ impl PageTurns {
             };
             if last.panes.get(&place) != Some(&page) {
                 waits |= !stands;
+                kept_waits |= !stands && last.panes.contains_key(&place);
                 if stands || covered {
                     turned.insert(place.clone());
                 }
@@ -101,7 +102,10 @@ impl PageTurns {
         let same = was.keys().eq(is.keys());
         let others = !was.is_empty() && !was.keys().any(|place| is.contains_key(place));
         let whole = covered || (same || others) && !waits;
-        self.whole.set(whole && !turned.is_empty());
+        // One that opens or closes: nothing stood in its place, and what it shows before its server
+        // has answered is its own. The one beside it is narrower in the same picture.
+        let opens = !same && front.panels_stand() && !kept_waits;
+        self.whole.set(whole && !turned.is_empty() || opens);
         // Over a thread that still loads they fade, as a page before it would.
         let leaves_blank = now.cover.is_none() && waits;
         self.cover.set(last.cover != now.cover && !leaves_blank);
@@ -129,7 +133,8 @@ impl PageTurns {
         at_once(self.turned.borrow().contains(place), inside)
     }
 
-    /// The same for what belongs to all panes. One that comes beside another still slides.
+    /// The same for what belongs to all panes. One that comes beside another, or goes, slides only
+    /// where "Panel animations" says so.
     pub(crate) fn panes(&self, part: El) -> El {
         at_once(self.whole.get(), part)
     }

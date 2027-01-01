@@ -1144,7 +1144,8 @@ task).
 - Another page stands at once in its pane, whichever way led to it (`app/page_turns.rs`), as in the web app. Rune fades by itself what a press
   puts in and takes out, for a third of a second; what has another page than the window has is told to land. Rune may draw several times for
   one press and keeps the last drawing, so what the window has is noted by an element that is mounted with it, never while drawing. The
-  palette and the menus keep their own fade over it, and a pane that comes beside another still slides. A thread that still loads, and a tab
+  palette and the menus keep their own fade over it. A pane that comes beside another, or goes, lands at once too, unless "Panel animations"
+  has a time. A thread that still loads, and a tab
   beside a conversation that is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
   pane would else be blank until the server has answered. The settings and the usage are in a place of their own (`covers`), which stays and has no
   size while it is empty: only so can they go at once. Left for a thread that still loads, they fade.
@@ -5554,9 +5555,13 @@ and writes on them with the theme's text colour, so this is left as it is there.
   or device floats over the conversation; an MCP app's row is never widened.
 - The sidebar, the details column and the panes open and close on an ease-out
   of the chosen length, at once at zero and where the system asks for less
-  movement. `Main::move_panels` is called where one of them changes
-  (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
-  of the setting.
+  movement. Zero is the default, as in the released T3 Code; the redesigned web
+  app has 150 ms. Who never chose a time had 150 ms before and has none now.
+  `Main::move_panels` is called where the sidebar or the column changes. For
+  the panes `tabs_view::focus` asks for the time (`Main::move_panes`), and at
+  zero `page_turns.rs` sees any that came or went, also by a link that leads
+  to no `focus`: the tabs over them still move. `motion_preview.rs` is the
+  little window of the setting.
 
 A change of the look (theme, light and dark, code colours, font) reaches what is
 already drawn: every restyle gives the look a new `stamp`. A memo names
