@@ -122,7 +122,7 @@ const KNOWN: &[(&str, usize, &str)] = &[
     (
         "queue_view.rs",
         2,
-        "\"Cancel\" beside what is saved, and \"Send now\" while another button stops the turn",
+        "\"Cancel\" beside what is saved, and \"Send now\" while the turn stops",
     ),
     (
         "secret_card.rs",
