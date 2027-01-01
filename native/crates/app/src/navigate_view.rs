@@ -58,6 +58,7 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll() else {
         return;
     };
+    main.lines.leave(main.pane());
     let timeline = main.scroll_key();
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),

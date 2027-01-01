@@ -16,6 +16,7 @@ use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines};
 use crate::guest_share_view;
+use crate::line_stays::{self, Spot};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
@@ -322,16 +323,24 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .on_visible_rows_detail(move |app: &mut App, seen| {
             navigate_view::seen(app, pane, of_seen.seen(seen))
         });
+    let spot = Spot {
+        pane,
+        timeline: main.scroll_key(),
+        thread: main.thread_id().unwrap_or_default().to_owned(),
+    };
+    let (laid, read) = (spot.clone(), spot.clone());
     col()
         .key(SCROLL)
         .grow(1.0)
         .min_h(0.0)
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
-        // The rows alone keep only which row stands at the top: in a long answer whose words break
-        // elsewhere, as beside a panel that opens, what is read would be far away.
-        .scroll_anchor()
-        .on_layout(navigate_view::laid_out)
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            navigate_view::laid_out(app, rect);
+            if let Some(main) = app.main_with_mut(pane) {
+                main.lines.stands(tx, &laid, rect);
+            }
+        })
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
@@ -345,6 +354,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             }
             let reads = { app.main_with_mut(pane) }
                 .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
+            if let Some(main) = app.main_with_mut(pane) {
+                main.lines.moved(tx, &read, matches!(reads, Some(Some(_))));
+            }
             if let Some((rows, thread)) = reads.flatten() {
                 tx.read_anchors(rows, reading_place::ROWS, move |app: &mut App, rows, tx| {
                     if let Some(main) = app.main_with_mut(pane) {
@@ -396,6 +408,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .children(guest_share_view::waiting(look, main))
         .children(folder_is_gone(look, main))
         .child(el().key(END).w_full().h(room).min_h(room))
+        .children(line_stays::mark(spot))
 }
 
 /// A conversation without rows. That its folder is gone holds messages back here too, and a guest

@@ -68,6 +68,10 @@ const SOUGHT: usize = 40;
 /// This near to the end, the reader is at it (`TIMELINE_FOLLOW_REARM_THRESHOLD_PX`).
 const NEAR_END: f32 = 40.0;
 
+pub(crate) fn near_end(at: &ScrollPos) -> bool {
+    at.max[1] - at.offset[1] <= NEAR_END
+}
+
 /// Where the conversation is to be scrolled to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scroll {
@@ -359,7 +363,7 @@ impl Main {
             return None;
         }
         let thread = self.thread_id()?.to_owned();
-        if at.max[1] - at.offset[1] <= NEAR_END {
+        if near_end(at) {
             self.readings.forget(&thread);
             return None;
         }

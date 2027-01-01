@@ -667,6 +667,8 @@ pub struct Main {
     trail: going::Trail,
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
+    /// The words at the top of each conversation, for when it gets another width.
+    pub(crate) lines: crate::line_stays::Lines,
     /// The environment of this screen's server, which its places carry.
     pub(crate) machine: String,
     /// Of the threads that are not open.
@@ -2331,6 +2333,7 @@ impl Main {
             settled_open: None,
             trail: going::Trail::default(),
             readings: reading_place::Readings::default(),
+            lines: crate::line_stays::Lines::default(),
             machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
