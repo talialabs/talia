@@ -2,23 +2,26 @@
 //! After `SidebarSearchResultRow` and `ThreadSearchMatchExcerpt`.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    El, Key, KeyEvent, PointerPress, ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text,
+    El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, row, text,
 };
-use rune_kit::TextInput;
 use talia_native_client::find::{self, Match};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::groups::Member;
 use talia_native_client::time::age;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::menu::Row;
+use talia_native_parts::searched::{Choice, Fits, Search, Searched};
 
 use crate::app::find::FoundAt;
 use crate::app::one_list::Scoped;
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::left::Left as _;
+use crate::look::{BODY, Look, SMALL, TINY, TITLE};
 use crate::project_setup_view::icon;
 use crate::{composer, glance_view, sidebar, tidy_view};
 
@@ -80,59 +83,36 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
         .keyboard_focus_only()
         .hover_fill(look.hover)
         .child(sign)
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let mods = event.mods;
+            let plain = !(mods.shift || mods.cmd || mods.ctrl || mods.alt || mods.logo);
+            let ours = plain && matches!(event.key, Key::Down | Key::Up);
+            let main = app.main_mut().filter(|main| !main.places.menu);
+            // A key that is held down opens it once.
+            if let Some(main) = main.filter(|_| ours && !tx.key_repeat()) {
+                main.open_scope_menu();
+            }
+            ours
+        })
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_scope_menu();
             }
         })
+        // After it: what takes a press is a button by itself.
+        .role("combobox")
 }
 
-fn menu_query(app: &mut App) -> &mut TextEdit {
+fn typed(app: &mut App) -> &mut Search {
     match &mut app.screen {
-        Screen::Main(main) => &mut main.find.menu_query,
-        Screen::Pairing(_) => &mut app.nowhere,
+        Screen::Main(main) => &mut main.find.projects,
+        Screen::Pairing(_) => &mut app.no_list,
     }
 }
 
 fn close(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.close_projects();
-    }
-}
-
-/// A line of the project list.
-pub(crate) fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> El {
-    let line = row()
-        .key(key)
-        .role(if on.is_some() {
-            "menuitemcheckbox"
-        } else {
-            "menuitem"
-        })
-        .focusable(true)
-        .preserve_focus_on_press(true)
-        .label(label.to_owned())
-        .h(30.0)
-        .px(8.0)
-        .gap(8.0)
-        .items_center()
-        .radius(6.0)
-        .hover_fill(look.hover)
-        .child(sign)
-        .child(
-            text(label.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
-        );
-    match on {
-        Some(on) => line.checked(on).child(
-            el().w(14.0)
-                .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
-        ),
-        None => line,
     }
 }
 
@@ -255,43 +235,6 @@ fn is_on(app: &App, members: &[ProjectOf]) -> bool {
     })
 }
 
-fn project_line(app: &App, look: &Look, line: Line) -> El {
-    let key = line_key(app, &line);
-    let Line {
-        name,
-        stands: (server, id),
-        members,
-        away,
-    } = line;
-    let on = is_on(app, &members);
-    let sign = icon::on(app, look, &server, &id, 16.0);
-    let (name_of_pin, pins) = (name.clone(), members.clone());
-    let settings = IconButton::new(&icons::SETTINGS, format!("Project settings for {name}"))
-        .size(Square::Xs)
-        .variant(Variant::GhostMuted)
-        .build(look.paint())
-        .key(format!("manage:{key}"))
-        .preserve_focus_on_press(true)
-        .on_press(move |app: &mut App| {
-            close(app);
-            app.open_project_page_on(&server, &id);
-        });
-    let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
-    // A sign and no words: the project's name needs the room.
-    if let Some((kind, words)) = away {
-        choice = choice
-            .label(format!("{name}, {words}"))
-            .child(glance_view::machine(look, kind).help(words));
-    }
-    let pin = tidy_view::project_pin(app, look, &name_of_pin, &pins);
-    choice.hover_group().children(pin).child(settings).on_press(
-        move |app: &mut App, tx: &mut Tx| {
-            let more = tx.mods().shift;
-            pick(app, tx, &members, on, more);
-        },
-    )
-}
-
 /// A line of the list under the button.
 enum Offer {
     Add,
@@ -300,15 +243,15 @@ enum Offer {
 }
 
 impl Offer {
-    fn key(&self, app: &App) -> String {
+    fn id(&self, app: &App) -> String {
         match self {
-            Self::Add => "add-project".into(),
-            Self::All => "scope-all".into(),
-            Self::Of(line) => format!("scope:{}", line_key(app, line)),
+            Self::Add => "add".into(),
+            Self::All => "all".into(),
+            Self::Of(line) => format!("project:{}", line_key(app, line)),
         }
     }
 
-    /// Does what a press of it does; `more` is Shift.
+    /// Does what a press of it does; `more` is Shift. The list is closed already without that.
     fn take(&self, app: &mut App, tx: &mut Tx, more: bool) {
         match self {
             Self::Add => {
@@ -328,30 +271,63 @@ impl Offer {
         }
     }
 
-    fn drawn(self, app: &App, look: &Look, main: &Main) -> El {
-        let key = self.key(app);
-        let line = match self {
-            Self::Of(line) => return project_line(app, look, line),
-            Self::Add => {
-                let add = icon(&icons::FOLDER_PLUS, 16.0).color(look.muted);
-                choice(look, key, "Add project", add, None)
-            }
+    fn drawn(&self, app: &App, look: &Look, main: &Main) -> Choice {
+        // As high as the rows with buttons.
+        let room = || el().h(BUTTON);
+        let row = match self {
+            Self::Of(line) => return project(app, look, line, self.id(app)),
+            Self::Add => Row::new("Add project").icon(&icons::FOLDER_PLUS),
             Self::All => {
-                let folder = icon(&icons::FOLDER, 16.0).color(look.muted);
-                let all = !app.narrowed(main);
-                choice(look, key, "All projects", folder, Some(all))
+                let row = Row::check("All projects", !app.narrowed(main)).ticked();
+                row.icon(&icons::FOLDER)
             }
         };
-        line.on_press(move |app: &mut App, tx: &mut Tx| {
-            let more = tx.mods().shift;
-            self.take(app, tx, more);
-        })
+        Choice::new(self.id(app), row.end(room())).unsearched()
     }
 }
 
-/// What the list offers for the words in its field.
+/// How high the buttons of a row are.
+const BUTTON: f32 = 24.0;
+
+fn project(app: &App, look: &Look, line: &Line, id: String) -> Choice {
+    let (server, project) = line.stands.clone();
+    let on = is_on(app, &line.members);
+    let settings = IconButton::new(
+        &icons::SETTINGS,
+        format!("Project settings for {}", line.name),
+    )
+    .size(Square::Xs)
+    .variant(Variant::GhostMuted)
+    .build(look.paint())
+    .key(format!("manage:{}", line_key(app, line)))
+    .preserve_focus_on_press(true)
+    .on_press(move |app: &mut App| {
+        close(app);
+        app.open_project_page_on(&server, &project);
+    });
+    let (server, project) = &line.stands;
+    let row = Row::check(line.name.clone(), on)
+        .ticked()
+        .before(icon::on(app, look, server, project, 16.0));
+    // A sign and no words: the project's name needs the room.
+    let row = match &line.away {
+        Some((kind, words)) => {
+            let sign = glance_view::machine(look, *kind).help(words.clone());
+            row.heard(words.clone()).end(sign)
+        }
+        None => row,
+    };
+    let row = row.end_over(settings);
+    let row = match tidy_view::pin_button(app, look, &line.name, &line.members) {
+        Some((pin, true)) => row.end(pin),
+        Some((pin, false)) => row.end_over(pin),
+        None => row,
+    };
+    Choice::new(id, row).begins(on)
+}
+
+/// What the list offers. Of the projects those that fit what is typed are left by the list itself.
 fn offered(app: &App, main: &Main) -> Vec<Offer> {
-    let query = find::fold(&main.find.menu_query.text);
     let mut listed = project_lines(app, main);
     // Those of a machine that is filtered out are not offered, nor are archived ones.
     for line in &mut listed {
@@ -365,143 +341,58 @@ fn offered(app: &App, main: &Main) -> Vec<Offer> {
     }
     listed.retain(|line| !line.members.is_empty());
     listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));
-    listed.retain(|line| find::fold(&line.name).contains(&query));
-    let first = [Offer::Add, Offer::All].into_iter();
-    first
-        .filter(|_| query.is_empty())
+    [Offer::Add, Offer::All]
+        .into_iter()
         .chain(listed.into_iter().map(Offer::Of))
         .collect()
 }
 
-/// The line Return takes: where the arrows stand, else the first of what was searched for, else the
-/// one project that is chosen (`autoHighlight` and `initialSelectedIndex` of the web app's).
-fn lit(app: &App, main: &Main, offers: &[Offer]) -> Option<usize> {
-    let held = main.find.menu_lit.as_deref();
-    if let Some(held) = held {
-        return offers.iter().position(|offer| offer.key(app) == held);
-    }
-    if !find::fold(&main.find.menu_query.text).is_empty() {
-        return (!offers.is_empty()).then_some(0);
-    }
-    let chosen = |offer: &Offer| matches!(offer, Offer::Of(line) if is_on(app, &line.members));
-    offers.iter().position(chosen)
-}
+/// The key of the list. What is in it has keys that begin with this.
+const LIST: &str = "scope";
 
-/// The keys of the list's field. With Shift, Return adds a project to those chosen or takes it out,
-/// as a press does.
-fn menu_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.key == Key::Escape {
-        close(app);
-        return true;
-    }
-    let mods = event.mods;
-    if mods.cmd || mods.ctrl || mods.alt || !matches!(event.key, Key::Up | Key::Down | Key::Enter) {
-        return false;
-    }
-    let Some(main) = app.main() else {
-        return false;
-    };
-    let offers = offered(app, main);
-    let at = lit(app, main, &offers);
-    if event.key == Key::Enter {
-        if let Some(offer) = at.and_then(|at| offers.get(at)) {
-            offer.take(app, tx, mods.shift);
-        }
-        return true;
-    }
-    if mods.shift || offers.is_empty() {
-        return false;
-    }
-    let to = crate::new_thread::next(at, event.key == Key::Down, offers.len());
-    let key = offers[to].key(app);
-    tx.scroll_into_view_in(MENU, key.clone());
-    if let Some(main) = app.main_mut() {
-        main.find.menu_lit = Some(key);
-    }
-    true
-}
-
-const MENU: &str = "project-list-menu";
-
-/// The list of the projects, under the button (`SidebarProjectScopeMenu`).
-pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
+/// The list of the projects, under the button (`SidebarProjectScopeMenu`), and what closes it on a press
+/// beside it.
+pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     if !main.places.menu || main.sidebar_hidden {
-        return None;
+        return Vec::new();
     }
     let look = app.look(dark);
-    let field = TextInput::new(&main.find.menu_query)
-        .label("Search projects")
-        .placeholder("Search projects...")
-        .width(None)
-        .height(28.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(14.0)
-        .on_edit(menu_query)
-        .on_change(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.find.menu_lit = None;
+    let offers = offered(app, main);
+    let choices = { offers.iter() }
+        .map(|offer| offer.drawn(app, look, main))
+        .collect();
+    let offers: Rc<HashMap<String, Offer>> = {
+        let by_id = offers.into_iter().map(|offer| (offer.id(app), offer));
+        Rc::new(by_id.collect())
+    };
+    let added = Rc::clone(&offers);
+    let [beside, list] = Searched::new(LIST, "Projects", choices, typed)
+        .hint("Search projects...")
+        .none("No matching projects.")
+        .fits(Fits {
+            words: find::fold,
+            typed: |typed| vec![find::fold(typed)],
+            apart: false,
+        })
+        .wide(288.0)
+        .tab_inside()
+        .foot(tidy_view::machine_filter(app, look, main))
+        .on_close(|app: &mut App, tx| {
+            close(app);
+            tx.focus(SCOPE, tx.by_keys());
+        })
+        .on_take(move |app, id, tx| {
+            if let Some(offer) = offers.get(id) {
+                offer.take(app, tx, false);
             }
         })
-        .build(&look.kit)
-        .key("scope-search")
-        .radius(7.0)
-        .autofocus()
-        .on_key_preview(menu_key);
-    let offers = offered(app, main);
-    let lit = lit(app, main, &offers);
-    let mut lines: Vec<El> = (offers.into_iter().enumerate())
-        .map(|(at, offer)| {
-            let line = offer.drawn(app, look, main);
-            // What Return takes.
-            let line = if lit == Some(at) {
-                line.fill(look.hover)
-            } else {
-                line
-            };
-            line.a11y_selected(lit == Some(at))
+        .on_more(move |app, id, tx| {
+            if let Some(offer) = added.get(id) {
+                offer.take(app, tx, true);
+            }
         })
-        .collect();
-    if lines.is_empty() {
-        lines.push(
-            col()
-                .key("scope-none")
-                .px(8.0)
-                .py(6.0)
-                .child(text("No matching projects.").font(TINY).color(look.muted)),
-        );
-    }
-    let list = col()
-        .key("scope-rows")
-        .max_h(320.0)
-        .min_h(0.0)
-        .gap(1.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .children(lines);
-    Some(
-        col()
-            .key(MENU)
-            .role("menu")
-            .label("Projects")
-            .anchored_fit(SCOPE, rune::Side::Bottom, rune::Align::Start, 4.0)
-            .w(264.0)
-            .px(4.0)
-            .py(4.0)
-            .gap(1.0)
-            .radius(10.0)
-            .fill(look.raised)
-            .border(1.0, look.line)
-            .box_shadow(look.raised_shadow)
-            .hit()
-            .modal(true, close)
-            // A press on a row leaves the caret in the search field.
-            .preserve_focus_on_press(true)
-            .child(field)
-            .child(list)
-            .children(tidy_view::machine_filter(app, look, main)),
-    )
+        .build(look.paint(), &main.find.projects, SCOPE);
+    vec![beside, list.closes_when_left(close)]
 }
 
 /// Ends the filter by project, on every server.

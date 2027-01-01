@@ -231,7 +231,7 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     // The filter by project has the projects of both, and hides the other server's threads.
     runtime.click("project-list");
     settle(&mut runtime);
-    let theirs = format!("scope:{id_a}:");
+    let theirs = format!("scope-option-project:{id_a}:");
     let choice = { runtime.elements().into_iter() }
         .find(|one| one.path.contains(&theirs))
         .expect("the other server's project");
@@ -242,7 +242,7 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     stays(&runtime);
     runtime.click("project-list");
     settle(&mut runtime);
-    runtime.click("scope-all");
+    runtime.click("scope-option-all");
     settle(&mut runtime);
     assert!(runtime.find("two/card").is_some());
 
@@ -587,7 +587,7 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
     let line = projects(&runtime).remove(0);
     // Both have their data here, so no other machine is said.
     assert_eq!(line, "Lighthouse");
-    runtime.click(&format!("scope:{PROJECT}"));
+    runtime.click(&format!("scope-option-project:{PROJECT}"));
     settle(&mut runtime);
     assert!(runtime.find("one/card").is_some() && runtime.find("two/card").is_some());
 
@@ -1180,7 +1180,10 @@ fn filter_of_two(remote: Option<&str>) {
     let elements = runtime.elements();
     let rows: Vec<_> = elements
         .iter()
-        .filter(|one| one.role == "menuitemcheckbox" && one.key.as_deref() != Some("scope-all"))
+        .filter(|one| {
+            let key = one.key.as_deref().unwrap_or_default();
+            one.role == "option" && key.starts_with("scope-option-project:")
+        })
         .filter_map(|one| Some((one.key.as_deref()?, one.label.as_deref()?, &one.path)))
         .collect();
     let signs = |of: &str| {

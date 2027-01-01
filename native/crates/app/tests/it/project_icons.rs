@@ -811,7 +811,7 @@ fn every_list_that_names_a_project_has_its_icon() {
             Some("pulls-project"),
             vec!["pull-project:p1", "pull-project:p2"],
         ),
-        ("project-filter", None, vec!["scope:p1", BUTTON]),
+        ("project-filter", None, vec!["scope-option-project:p1", BUTTON]),
     ] {
         let mut runtime = crate::scene(name);
         give_fish(&mut runtime);

@@ -14,6 +14,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::timeline::turn_fold;
 use talia_native_client::wire::Project;
 use talia_native_client::{Refusal, Store};
+use talia_native_parts::searched::Search;
 
 use super::*;
 use light::Light;
@@ -120,10 +121,8 @@ pub struct State {
     store: Option<(Store, String)>,
     /// The projects the list is filtered by, as the user chose them; none means all.
     scope: Vec<String>,
-    /// What the project filter's list is searched for.
-    pub menu_query: TextEdit,
-    /// The line of that list the arrows stand on, by its key.
-    pub menu_lit: Option<String>,
+    /// What is typed over the list of the project filter.
+    pub projects: Search,
     /// The thread last looked at for whether the filter hides it.
     revealed: Option<String>,
 }
@@ -278,8 +277,7 @@ impl Main {
     /// Opens the list of the projects, or closes it.
     pub fn open_scope_menu(&mut self) {
         self.toggle_projects();
-        self.find.menu_query.replace_text(String::new());
-        self.find.menu_lit = None;
+        self.find.projects = Search::default();
     }
 
     /// What the field holds, as it is searched; empty when the list is not searched.

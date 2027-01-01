@@ -924,7 +924,7 @@ fn project_page() -> Runtime<App> {
 #[test]
 fn a_project_is_set_up_from_the_sidebars_menu() {
     let runtime = project_page();
-    assert!(runtime.find("project-list-menu").is_none());
+    assert!(runtime.find("scope-content").is_none());
     assert!(runtime.find("project-name").is_some());
     assert!(runtime.find("project-dialog").is_none());
 }

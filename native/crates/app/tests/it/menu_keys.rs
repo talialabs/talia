@@ -764,12 +764,12 @@ fn the_filter_by_project_takes_the_arrows() {
     assert!(before.is_empty(), "{before:?}");
     // With nothing chosen none is lit, and Return does nothing.
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("project-list-menu").is_some());
+    assert!(runtime.find("scope-content").is_some());
     for _ in 0..3 {
         stroke(&mut runtime, Key::Down);
     }
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("project-list-menu").is_none());
+    assert!(runtime.find("scope-content").is_none());
     let one = scoped(&runtime);
     assert_eq!(one.len(), 1, "{one:?}");
 
@@ -783,7 +783,7 @@ fn the_filter_by_project_takes_the_arrows() {
     let key = Key::Enter;
     runtime.key(KeyEvent { key, mods });
     settle(&mut runtime);
-    assert!(runtime.find("project-list-menu").is_some());
+    assert!(runtime.find("scope-content").is_some());
     assert_eq!(scoped(&runtime).len(), 2);
 
     // The first line adds a project.
@@ -793,7 +793,7 @@ fn the_filter_by_project_takes_the_arrows() {
         letter(&mut runtime, letters);
     }
     stroke(&mut runtime, Key::Enter);
-    assert!(runtime.find("project-list-menu").is_some(), "nothing found");
+    assert!(runtime.find("scope-content").is_some(), "nothing found");
     assert_eq!(scoped(&runtime).len(), 2);
 }
 

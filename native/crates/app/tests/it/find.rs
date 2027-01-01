@@ -258,7 +258,7 @@ fn the_project_filter_lists_the_threads_of_what_is_picked() {
             .iter()
             .any(|one| one == "Projects: Harbour map")
     );
-    assert!(runtime.find("add-project").is_some() && runtime.find("scope-all").is_some());
+    assert!(runtime.find("scope-option-add").is_some() && runtime.find("scope-option-all").is_some());
 
     // The list of projects is searched.
     runtime.click("scope-search");
@@ -268,20 +268,20 @@ fn the_project_filter_lists_the_threads_of_what_is_picked() {
             .iter()
             .any(|one| one == "No matching projects.")
     );
-    assert!(runtime.find("scope-all").is_none());
+    assert!(runtime.find("scope-option-all").is_none());
     for _ in 0..2 {
         runtime.key(KeyEvent::from(Key::Backspace));
     }
     typed(&mut runtime, "light");
-    runtime.click("scope:p1");
+    runtime.click("scope-option-project:p1");
     settle(&mut runtime);
-    assert!(runtime.find("project-list-menu").is_none());
+    assert!(runtime.find("scope-content").is_none());
     assert!(shows(&runtime, LIGHTHOUSE));
     assert!(!shows(&runtime, HARBOUR));
 
     runtime.click("project-list");
     settle(&mut runtime);
-    runtime.click("scope-all");
+    runtime.click("scope-option-all");
     settle(&mut runtime);
     assert!(shows(&runtime, LIGHTHOUSE) && shows(&runtime, HARBOUR));
 }
@@ -384,7 +384,7 @@ fn a_word_of_a_message_leads_to_the_message_on_a_real_server() {
 
     // The project filter is kept for the next start.
     runtime.click("project-list");
-    runtime.click(&format!("scope:{PROJECT}"));
+    runtime.click(&format!("scope-option-project:{PROJECT}"));
     until(&mut runtime, "the filter", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.scoped_projects().len() == 1)

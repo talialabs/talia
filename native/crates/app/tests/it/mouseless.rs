@@ -79,10 +79,10 @@ fn projects_opens_by_return_and_space_and_escape_brings_the_keyboard_back() {
         tab_to(&mut runtime, "project-list");
         stroke(&mut runtime, code, false);
         hold(&mut runtime, code);
-        assert!(runtime.find("project-list-menu").is_some(), "{code:?}");
+        assert!(runtime.find("scope-content").is_some(), "{code:?}");
         runtime.key(Key::Escape.into());
         settle(&mut runtime);
-        assert!(runtime.find("project-list-menu").is_none());
+        assert!(runtime.find("scope-content").is_none());
         assert!(has_the_keyboard(&runtime, "project-list"), "{code:?}");
     }
 }

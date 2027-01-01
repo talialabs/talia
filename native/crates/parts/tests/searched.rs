@@ -338,17 +338,20 @@ fn node<'a>(tree: &'a rune::a11y::TreeUpdate, key: &str) -> &'a rune::a11y::Node
     &found.unwrap_or_else(|| panic!("{key}")).1
 }
 
+/// The row that a screen reader is told of.
+fn named(tree: &rune::a11y::TreeUpdate) -> Option<String> {
+    let named = { tree.nodes.iter() }.find_map(|(_, node)| node.active_descendant())?;
+    let row = { tree.nodes.iter() }.find(|(id, _)| *id == named);
+    let key = row.and_then(|(_, node)| node.author_id()).expect("a row");
+    Some(key["list-option-".len()..].to_owned())
+}
+
 /// The row with the mark, which the field names to a screen reader. It alone is drawn with it: the
 /// chosen row at rest has a ground too, as dark as the mark of any other row.
 #[track_caller]
 fn marked(runtime: &Runtime<Page>) -> Option<String> {
     let tree = runtime.accessibility_tree();
-    let named = { tree.nodes.iter() }.find_map(|(_, node)| node.active_descendant());
-    let own = named.map(|named| {
-        let row = { tree.nodes.iter() }.find(|(id, _)| *id == named);
-        let key = row.and_then(|(_, node)| node.author_id()).expect("a row");
-        key["list-option-".len()..].to_owned()
-    });
+    let own = named(&tree);
     let chosen = |id: &str| {
         let key = format!("list-option-{id}");
         let row = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(&*key));
@@ -992,14 +995,14 @@ fn with_shift_a_row_joins_those_that_are_on_and_the_list_stays() {
     shifted(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.taken, ["more lamp"]);
     assert!(there(&runtime, "list-content"));
-    assert_eq!(marked(&runtime).as_deref(), Some("list-option-lamp"));
+    assert_eq!(named(&runtime.accessibility_tree()).as_deref(), Some("lamp"));
     stroke(&mut runtime, Key::Enter);
     assert_eq!(runtime.state.taken, ["more lamp", "lamp"]);
     assert!(!there(&runtime, "list-content"));
     // It opens at the one that is on.
     runtime.click("opener");
     rest(&mut runtime);
-    assert_eq!(marked(&runtime).as_deref(), Some("list-option-lamp"));
+    assert_eq!(named(&runtime.accessibility_tree()).as_deref(), Some("lamp"));
 }
 
 #[test]
