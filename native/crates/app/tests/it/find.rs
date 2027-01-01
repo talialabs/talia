@@ -12,6 +12,8 @@ use talia_native_client::shell::Section;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
+use crate::held_keys::has_the_keyboard;
+use crate::one_list::shift;
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
@@ -286,6 +288,58 @@ fn the_project_filter_lists_the_threads_of_what_is_picked() {
     runtime.click("scope-option-all");
     settle(&mut runtime);
     assert!(shows(&runtime, LIGHTHOUSE) && shows(&runtime, HARBOUR));
+}
+
+fn scoped(runtime: &Runtime<App>) -> Vec<String> {
+    let scoped = main_of(runtime).scoped_projects().into_iter();
+    scoped.map(|one| one.id.clone()).collect()
+}
+
+/// A press with Shift asks for the key that is held, and not for the key of an event.
+#[test]
+fn a_press_with_shift_adds_a_project_to_the_filter_and_takes_it_out_at_the_same_place() {
+    let mut runtime = scene("project-filter");
+    assert_eq!(scoped(&runtime), ["p2"]);
+    shift(&mut runtime, true);
+    let row = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("scope-option-project:p1"))
+        .expect("the other project");
+    let [x, y, wide, high] = row.rect;
+    // Where the buttons of the row end. None of them may come under the pointer.
+    let (x, y) = (x + wide - 2.0, y + high / 2.0);
+    for both in [true, false, true] {
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert!(runtime.find("scope-content").is_some(), "the list stays");
+        let now = scoped(&runtime);
+        assert!(now.contains(&"p2".to_owned()), "{now:?}");
+        assert_eq!(now.contains(&"p1".to_owned()), both, "{now:?}");
+    }
+    runtime.click("scope-option-all");
+    settle(&mut runtime);
+    assert!(scoped(&runtime).is_empty());
+    assert!(runtime.find("scope-content").is_none());
+    shift(&mut runtime, false);
+}
+
+/// "All projects" closes the list with Shift too, and the keyboard is not lost with it.
+#[test]
+fn all_projects_by_shift_and_return_gives_the_keyboard_back_to_the_button() {
+    let mut runtime = scene("project-filter");
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Up));
+    }
+    let mods = rune::Mods {
+        shift: true,
+        ..rune::Mods::default()
+    };
+    let key = Key::Enter;
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    assert!(scoped(&runtime).is_empty());
+    assert!(runtime.find("scope-content").is_none());
+    assert!(has_the_keyboard(&runtime, "project-list"));
 }
 
 #[test]

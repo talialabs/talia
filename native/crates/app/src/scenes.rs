@@ -260,8 +260,16 @@ const FIRST: &[(&str, Scene)] = &[
             main.open_commit_dialog();
         }
     }),
-    ("commit-branches", |app| commit_branches(app, false)),
-    ("commit-branches-dark", |app| commit_branches(app, true)),
+    ("commit-branches", |app| {
+        commit_branches(app, false, "feat/fog-signal");
+    }),
+    ("commit-branches-dark", |app| {
+        commit_branches(app, true, "feat/fog-signal");
+    }),
+    ("commit-branches-long", |app| {
+        let branch = "keeper/the-fog-signal-starts-at-once-and-keeps-sounding-through-short-gaps";
+        commit_branches(app, false, branch);
+    }),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
@@ -1475,17 +1483,6 @@ fn pairing_over_ssh(app: &mut App, dark: bool) {
 }
 
 /// The same with a link to the port that a machine opens at home for the devices of its account.
-/// The dialog of a commit with the list of its branches open.
-fn commit_branches(app: &mut App, dark: bool) {
-    git(app, dark);
-    if let Some(main) = app.main_mut() {
-        main.open_commit_dialog();
-        if let Some(dialog) = main.commits.dialog.as_mut() {
-            dialog.choosing = true;
-        }
-    }
-}
-
 fn for_the_account(app: &mut App, dark: bool, why: &HttpError) {
     app.dark = Some(dark);
     let link = "http://192.168.1.20:3773/pair";
@@ -1566,15 +1563,30 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 
 /// A thread whose checkout has two changed files.
 pub(crate) fn git(app: &mut App, dark: bool) {
+    git_on(app, dark, "feat/fog-signal");
+}
+
+fn git_on(app: &mut App, dark: bool, branch: &str) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
-    changed_checkout(app);
+    changed_checkout(app, branch);
+}
+
+/// The dialog of a commit with the list of its branches open.
+fn commit_branches(app: &mut App, dark: bool, branch: &str) {
+    git_on(app, dark, branch);
+    if let Some(main) = app.main_mut() {
+        main.open_commit_dialog();
+        if let Some(dialog) = main.commits.dialog.as_mut() {
+            dialog.choosing = true;
+        }
+    }
 }
 
 /// A started thread that has no message yet: it can still be moved to a new worktree.
 fn unstarted(app: &mut App, dark: bool) {
     show(app, dark, thread_of(Vec::new(), &[]));
-    changed_checkout(app);
+    changed_checkout(app, "feat/fog-signal");
 }
 
 /// The same with the line that stays under the field.
@@ -1587,10 +1599,10 @@ fn unstarted_strip(app: &mut App, dark: bool) {
 }
 
 /// The open thread's folder is a repository with two changed files.
-fn changed_checkout(app: &mut App) {
+fn changed_checkout(app: &mut App, branch: &str) {
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
     let local = serde_json::json!({
-        "isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,
+        "isRepo": true, "refName": branch, "isDefaultRef": false,
         "hasPrimaryRemote": true, "hasWorkingTreeChanges": true,
         "sourceControlProvider": {"kind": "github"},
         "workingTree": {"rootPath": "/work/lighthouse", "files": [

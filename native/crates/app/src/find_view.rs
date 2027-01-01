@@ -114,6 +114,12 @@ fn close(app: &mut App) {
     }
 }
 
+/// The same, and the button has the keyboard again.
+fn leave(app: &mut App, tx: &mut Tx) {
+    close(app);
+    tx.focus(SCOPE, tx.by_keys());
+}
+
 /// A server and a project of it.
 pub(crate) type ProjectOf = (Arc<str>, String);
 
@@ -253,13 +259,13 @@ impl Offer {
     fn take(&self, app: &mut App, tx: &mut Tx, more: bool) {
         match self {
             Self::Add => {
-                close(app);
+                leave(app, tx);
                 // The project's thread comes in their place.
                 app.leave_settings_for();
                 app.add_project();
             }
             Self::All => {
-                close(app);
+                leave(app, tx);
                 every_project(app, tx);
             }
             Self::Of(line) => {
@@ -366,6 +372,7 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let added = Rc::clone(&offers);
     let [beside, list] = Searched::new(LIST, "Projects", choices, typed)
         .hint("Search projects...")
+        .named("Search projects")
         .none("No matching projects.")
         .fits(Fits {
             words: find::fold,
@@ -375,10 +382,7 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .wide(288.0)
         .tab_inside()
         .foot(tidy_view::machine_filter(app, look, main))
-        .on_close(|app: &mut App, tx| {
-            close(app);
-            tx.focus(SCOPE, tx.by_keys());
-        })
+        .on_close(leave)
         .on_take(move |app, id, tx| {
             if let Some(offer) = offers.get(id) {
                 offer.take(app, tx, false);

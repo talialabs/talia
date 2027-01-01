@@ -61,6 +61,8 @@ struct Page {
     several: bool,
     /// Those have a button, and there is a foot under them.
     buttons: bool,
+    /// So many of these are gone, and the foot with the first.
+    gone: usize,
     /// The keyboard goes to another place than the button.
     elsewhere: bool,
     /// So far down stands the button.
@@ -134,6 +136,7 @@ fn list(page: &Page) -> [El; 2] {
                 let row = row.end(el().key(format!("{id}-sign")).size(14.0, 14.0));
                 Choice::new(*id, row.end_over(button(id))).begins(on(id))
             })
+            .skip(page.gone)
             .collect();
         choices.extend((0..page.many).map(|at| choice(&format!("more-{at}"), "Rope")));
     }
@@ -141,6 +144,7 @@ fn list(page: &Page) -> [El; 2] {
         &mut page.search
     })
     .hint("Search it")
+    .named("What to look for")
     .wide(320.0)
     .on_close(|page: &mut Page, tx| {
         page.open = false;
@@ -173,7 +177,7 @@ fn list(page: &Page) -> [El; 2] {
             .key("foot-row");
         list.on_more(|page, id, _| page.taken.push(format!("more {id}")))
             .tab_inside()
-            .foot(Some(foot))
+            .foot((page.gone == 0).then_some(foot))
     } else {
         list
     };
@@ -272,6 +276,7 @@ fn window(theme: &str) -> Runtime<Page> {
             apart: false,
             several: false,
             buttons: false,
+            gone: 0,
             elsewhere: false,
             down: 0.0,
         }
@@ -847,7 +852,7 @@ fn a_screen_reader_hears_the_field_the_rows_and_which_one_is_marked() {
     assert_eq!(of("list-option-chosen").1.is_selected(), Some(true));
     let field = { tree.nodes.iter() }.find(|(_, node)| node.active_descendant() == Some(*row));
     let field = &field.expect("the field").1;
-    assert_eq!(field.label(), Some("Search it"));
+    assert_eq!(field.label(), Some("What to look for"));
     assert_eq!(field.role(), Role::EditableComboBox);
     assert_eq!(field.is_expanded(), Some(true));
     assert_eq!(field.controls(), [*list]);
@@ -1033,6 +1038,36 @@ fn tab_goes_through_the_buttons_and_the_foot_and_then_on_from_the_button_of_the_
     shifted(&mut runtime, Key::Tab);
     assert!(!there(&runtime, "list-content"));
     assert_eq!(with_the_keyboard(&runtime), "opener");
+}
+
+/// As when a project is archived on another computer.
+#[test]
+fn where_the_last_button_goes_the_field_has_its_keyboard_and_the_list_stays() {
+    let mut runtime = with_buttons(0);
+    let field = with_the_keyboard(&runtime);
+    stroke(&mut runtime, Key::Tab);
+    stroke(&mut runtime, Key::Tab);
+    assert_eq!(with_the_keyboard(&runtime), "lamp-button");
+    change(&mut runtime, |page| page.gone = 1);
+    assert_eq!(with_the_keyboard(&runtime), "lamp-button");
+    change(&mut runtime, |page| page.gone = 2);
+    rest(&mut runtime);
+    assert!(there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), field);
+    // Tab itself goes on all the same.
+    stroke(&mut runtime, Key::Tab);
+    assert!(!there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), "below");
+}
+
+/// A second press at the same place shall not meet the button beside.
+#[test]
+fn the_buttons_of_a_row_stay_where_they_are_as_it_gets_its_tick() {
+    let mut runtime = with_buttons(0);
+    let place = |runtime: &Runtime<Page>| found(runtime, "lamp-button").rect;
+    let before = place(&runtime);
+    change(&mut runtime, |page| page.taken.push("lamp".to_owned()));
+    assert_eq!(place(&runtime), before);
 }
 
 #[test]

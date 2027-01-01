@@ -674,13 +674,13 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .build(paint)
     });
     let open = dialog.choosing;
-    let branches = select::holds(
+    let target = select::holds(
         select::outlined(paint, words.clone(), open, false),
         Some(icon(sign, 14.0).color(look.muted)),
         badge,
     );
     let targets = col().gap(6.0).child(caption(look, "Branch")).child(
-        branches
+        target
             .key(BRANCH)
             .w_full()
             .label(words)
@@ -860,7 +860,8 @@ fn branches(look: &Look, new: bool, branch: &str, default: bool) -> [El; 2] {
     };
     let other = Row::choice("New branch", new)
         .icon(&icons::BRANCH_PLUS)
-        .detail(format!("from {branch}"));
+        .detail(format!("from {branch}"))
+        .cut();
     let rows = [
         (current, "commit-on-current", false),
         (other, "commit-on-new", true),

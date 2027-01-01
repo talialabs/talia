@@ -396,6 +396,23 @@ fn the_branch_of_a_commit_is_chosen_from_a_list_that_floats() {
     assert_eq!(payload["featureBranch"], true);
 }
 
+#[test]
+fn a_long_branch_makes_room_for_new_branch_in_the_list() {
+    let runtime = scene("commit-branches-long");
+    let all = runtime.elements();
+    let of = |end: &str| {
+        let mut all = all.iter();
+        let one = all.find(|one| one.path.ends_with(end));
+        one.unwrap_or_else(|| panic!("no {end}")).rect
+    };
+    let list = of("/commit-branches");
+    let words = of("/commit-on-new/menu-words");
+    let from = of("/commit-on-new/menu-detail");
+    assert!(words[2] > 60.0, "\"New branch\" is {} wide", words[2]);
+    assert!(words[0] + words[2] <= from[0] + 0.5);
+    assert!(from[2] > 60.0 && from[0] + from[2] <= list[0] + list[2]);
+}
+
 /// Return is a new line of the message, and the key the button names commits from the field.
 #[test]
 fn the_message_of_a_commit_has_lines_and_is_sent_with_the_key_of_the_button() {

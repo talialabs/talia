@@ -87,6 +87,27 @@ fn projects_opens_by_return_and_space_and_escape_brings_the_keyboard_back() {
     }
 }
 
+#[test]
+fn projects_opens_by_down_and_up_once_however_long_they_are_held() {
+    for (key, code) in [
+        (Key::Down, PhysicalKeyCode::ArrowDown),
+        (Key::Up, PhysicalKeyCode::ArrowUp),
+    ] {
+        let mut runtime = scene("environments");
+        tab_to(&mut runtime, "project-list");
+        // Held down since before: it opens nothing.
+        hold(&mut runtime, code);
+        assert!(runtime.find("scope-content").is_none(), "{code:?}");
+        runtime.key(key.into());
+        settle(&mut runtime);
+        assert!(runtime.find("scope-content").is_some(), "{code:?}");
+        runtime.key(Key::Escape.into());
+        settle(&mut runtime);
+        assert!(runtime.find("scope-content").is_none());
+        assert!(has_the_keyboard(&runtime, "project-list"), "{code:?}");
+    }
+}
+
 /// A press of the mouse takes the caret from the message field there, as it did before the keys
 /// reached these: the half-written words stay, and what is typed next goes nowhere, as in the web
 /// app, where the button has the keyboard then (`composerFocusRedirect.ts`).

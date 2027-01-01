@@ -542,9 +542,11 @@ fn checkout(home: &Home) {
 /// The lines of the open list of projects that are of projects.
 fn projects(runtime: &Runtime<App>) -> Vec<String> {
     { runtime.elements().into_iter() }
-        .filter(|one| one.role == "menuitemcheckbox")
+        .filter(|one| {
+            let key = one.key.as_deref().unwrap_or_default();
+            one.role == "option" && key.starts_with("scope-option-project:")
+        })
         .filter_map(|one| one.label)
-        .filter(|label| label != "All projects")
         .collect()
 }
 

@@ -18,7 +18,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Align, Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 
 use crate::Paint;
 use crate::popover::{At, EDGE, still};
@@ -304,7 +304,8 @@ impl Row {
     }
 
     /// What stands under the words is cut where it is too long, as a path. All of it is under the
-    /// pointer then.
+    /// pointer then. In a row of one line it is what stands at the end ([`detail`](Self::detail)), as
+    /// the name of a branch: otherwise the words make room for that.
     #[must_use]
     pub fn cut(mut self) -> Self {
         self.cut = true;
@@ -342,7 +343,8 @@ impl Row {
 
     /// A tick at its end where it is the chosen one (`MenuRadioItemIndicator`). One that is on by
     /// itself has its tick there too then, and not before its words: for a list whose other rows have
-    /// none.
+    /// none. It has the room of the tick when it is off too, so that the buttons before it
+    /// ([`end`](Self::end)) stay where they are.
     #[must_use]
     pub fn ticked(mut self) -> Self {
         self.ticked = true;
@@ -507,6 +509,8 @@ impl Row {
             .truncate()
             .min_w(0.0);
         let words = match self.second {
+            // What stands at the end has the room that they leave.
+            None if self.cut && self.detail.is_some() => words,
             None => words.grow(1.0),
             Some(second) => {
                 let whole = second.clone();
@@ -524,9 +528,16 @@ impl Row {
             .children(before)
             .child(words)
             .children(self.detail.map(|detail| {
+                let whole = detail.clone();
                 let detail = text(detail).font(font(paint, MENU_TEXT, 400.0));
                 // Twice as far from the words as an icon is.
-                detail.color(paint.muted).nowrap().pl(2.0 * MENU_ROW_PAD)
+                let detail = detail.color(paint.muted).pl(2.0 * MENU_ROW_PAD);
+                if self.cut && !two {
+                    let detail = detail.key(DETAIL).truncate().grow(1.0).min_w(0.0);
+                    detail.align(Align::End).help_when_truncated(whole)
+                } else {
+                    detail.nowrap()
+                }
             }))
             .children(self.keys.map(|keys| {
                 let font = font(paint, MENU_HEAD_TEXT, 500.0);
@@ -555,11 +566,12 @@ impl Row {
             line.hover_group()
                 .child(row().items_center().children(ends))
         };
-        let on = matches!(self.kind, Kind::Choice(true) | Kind::Check(true));
-        let line = line.children((self.ticked && on).then(|| {
-            let tick = icon(&TICK, MENU_ICON).color(paint.words);
-            tick.a11y_hidden()
-        }));
+        let tick = || icon(&TICK, MENU_ICON).color(paint.words).a11y_hidden();
+        let line = line.children(match self.kind {
+            Kind::Choice(true) | Kind::Check(true) if self.ticked => Some(tick()),
+            Kind::Check(false) if self.ticked => Some(el().w(MENU_ICON)),
+            _ => None,
+        });
         // Words that are cut stand whole under the pointer.
         let cut = if two {
             format!("{LINES}/{WORDS}")
@@ -590,6 +602,8 @@ fn presses(event: &KeyEvent) -> bool {
 /// The keys of a row's words, and of the box round them where it has a second line.
 const WORDS: &str = "menu-words";
 const LINES: &str = "menu-lines";
+/// The key of what stands at the end and can be cut.
+const DETAIL: &str = "menu-detail";
 
 /// A sign beside the first of two lines, as high as it stands in a row of one.
 fn beside_first_line(sign: El) -> El {

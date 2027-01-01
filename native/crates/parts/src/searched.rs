@@ -105,6 +105,8 @@ pub struct Search {
     marked: Option<String>,
     /// It was drawn since it was opened, so that it stands on a side.
     stands: bool,
+    /// Tab was pressed in it, and it was not drawn since.
+    tabbed: bool,
 }
 
 impl Search {
@@ -135,10 +137,9 @@ impl Search {
     #[must_use]
     pub fn of(words: &str) -> Self {
         Self {
-            open: true,
             query: TextEdit::new(words),
-            marked: None,
-            stands: false,
+            open: true,
+            ..Self::default()
         }
     }
 }
@@ -200,6 +201,7 @@ pub struct Searched<A> {
     key: String,
     label: String,
     hint: String,
+    name: Option<String>,
     none: String,
     said: Option<String>,
     choices: Vec<Choice>,
@@ -306,6 +308,7 @@ impl<A: Hears> Searched<A> {
             key: key.into(),
             label: label.into(),
             hint: "Search".to_owned(),
+            name: None,
             none: "No matches found.".to_owned(),
             said: None,
             choices,
@@ -327,10 +330,17 @@ impl<A: Hears> Searched<A> {
         }
     }
 
-    /// What the empty field says, which is its name too.
+    /// What the empty field says, which is its name too unless it is [`named`](Self::named).
     #[must_use]
     pub fn hint(mut self, words: impl Into<String>) -> Self {
         self.hint = words.into();
+        self
+    }
+
+    /// What a screen reader calls the field, where that is not its [`hint`](Self::hint).
+    #[must_use]
+    pub fn named(mut self, words: impl Into<String>) -> Self {
+        self.name = Some(words.into());
         self
     }
 
@@ -546,7 +556,7 @@ impl<A: Hears> Searched<A> {
                 .border_sides([EDGE, 0.0, 0.0, 0.0], paint.line)
                 .child(foot)
         });
-        let last = inside.then(|| after_all(button, &close));
+        let last = inside.then(|| after_all(button, format!("{key}-search"), &self.reach, &close));
         // It is there without rows too, so that whoever looks for an open list finds one.
         let list = col()
             .key(format!("{key}-rows"))
@@ -592,6 +602,11 @@ impl<A: Hears> Searched<A> {
         let reach = Rc::clone(&self.reach);
         let stood = el().key("stood").absolute(0.0, 0.0).a11y_hidden();
         let stood = stood.on_mount(move |app: &mut A, _: &mut Tx| reach(app).stands = true);
+        let (tabs, moved) = (Rc::clone(&self.reach), Rc::clone(&self.reach));
+        let tabbed = search.tabbed.then(|| {
+            let tabbed = el().key("tabbed").absolute(0.0, 0.0).a11y_hidden();
+            tabbed.on_mount(move |app: &mut A, _: &mut Tx| moved(app).tabbed = false)
+        });
         let at = At {
             anchor: button.into(),
             side: side.map_or(self.side, |(side, _)| side),
@@ -612,7 +627,18 @@ impl<A: Hears> Searched<A> {
             .children(last)
             .child(told::<A>())
             .child(sight)
-            .child(stood);
+            .child(stood)
+            .children(tabbed);
+        let panel = if inside {
+            panel.on_key_preview(move |app: &mut A, event: &KeyEvent, _: &mut Tx| {
+                if is_tab(event) {
+                    tabs(app).tabbed = true;
+                }
+                false
+            })
+        } else {
+            panel
+        };
         let panel = match high {
             Some(high) => panel.max_h(high),
             None => panel,
@@ -738,7 +764,7 @@ impl<A: Hears> Searched<A> {
         let (edit, typed) = (Rc::clone(&self.reach), Rc::clone(&self.reach));
         let of_typed = Rc::clone(rows);
         let input = TextInput::new(&search.query)
-            .label(self.hint.clone())
+            .label(self.name.as_ref().unwrap_or(&self.hint).clone())
             .placeholder(self.hint.clone())
             .plain()
             .width(None)
@@ -860,9 +886,10 @@ impl<A: Hears> Searched<A> {
 }
 
 /// Comes after all that Tab reaches in the list, and hands the keyboard on: what comes after the list in
-/// the window is somewhere else.
-fn after_all<A: 'static>(button: &str, close: &Act<A>) -> El {
-    let (button, close) = (button.to_owned(), Rc::clone(close));
+/// the window is somewhere else. Where the button that had the keyboard is gone, as with its row, Rune
+/// gives it to the next that can have it, which may be this: then it goes back to `field`.
+fn after_all<A: 'static>(button: &str, field: String, reach: &Reach<A>, close: &Act<A>) -> El {
+    let (button, reach, close) = (button.to_owned(), Rc::clone(reach), Rc::clone(close));
     el().key("after-all")
         .size(1.0, 1.0)
         .mt(-1.0)
@@ -870,9 +897,11 @@ fn after_all<A: 'static>(button: &str, close: &Act<A>) -> El {
         .focusable(true)
         .focus_ring(0.0, 0.0, Color::TRANSPARENT)
         .on_focus_change(move |app: &mut A, focused, tx: &mut Tx| {
-            if focused {
+            if focused && reach(app).tabbed {
                 close(app, tx);
                 goes_on(&KeyEvent::from(Key::Tab), &button, tx);
+            } else if focused {
+                tx.focus(field.clone(), false);
             }
         })
 }
