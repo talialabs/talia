@@ -5,6 +5,7 @@ use rune::{ElementInfo, Key, KeyEvent, PhysicalKeyCode, Runtime};
 use talia_native::app::issues::IssueViews;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
+use talia_native::connect_switch_scenes::may_everything;
 use talia_native::scenes;
 use talia_native_client::first_run::Look;
 
@@ -719,7 +720,14 @@ fn the_question_of_tailscale_goes_with_its_machine() {
         assert!(seen(&runtime, "tailscale-question").is_none(), "{machine}");
         assert!(runtime.state.tailnet.question().is_none(), "{machine}");
     }
+    // The page asks anew what may be done here, and shows the switch once the server has said.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        may_everything(main, "loopback-browser");
+    });
+    settle(&mut runtime);
     assert!(seen(&runtime, "tailscale-switch").is_some());
+    assert!(seen(&runtime, "tailscale-question").is_none());
 }
 
 /// `tailscale` answers what was asked about the usual port.
