@@ -212,8 +212,10 @@ What `native/` does with a thread. The layout of the workspace is in
   since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
   there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
-  the buttons below a question are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app.
+  the buttons below a question in the pill are others for each part. After a choice made by key the keyboard
+  is on the next part's choice, as in the web app. In a side chat it stays in the chat: on "Next", which is the same
+  button for each part, and in the field once the question or the approval is answered (`Main::compose_beside`).
+  Without it the next letter would go to the thread beside the chat.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
   answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
@@ -7493,8 +7495,10 @@ at its end while a pill stands there.
   `select` of a Pi extension, which knows its choice only alone. They go to the message when the question is gone, away when it is dismissed. Those of an
   answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
-  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
-  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill. A question is a card
+  over their field that looks as the opened pill, drawn by the same parts (`ask::Choices`, `head`, `dismiss`), and the
+  field is the answer of one's own, with "Next" or the arrow in it (`ask::goes_on`); "Stop" stands beside that, as in the web
+  app. An approval is on a card, with the pill's two equally wide answers. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 

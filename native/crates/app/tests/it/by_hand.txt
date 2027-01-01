@@ -30,8 +30,8 @@ approval.rs
 archive_view.rs
   corner 2
 ask.rs
-  corner 11
-  choice 3
+  corner 9
+  choice 2
 attachments.rs
   corner 5
   colour 6
@@ -155,7 +155,6 @@ forks_view/lineage.rs
 forks_view/side.rs
   corner 2
 forks_view/side/ask.rs
-  corner 1
 forks_view/subagents.rs
   corner 4
 git_actions.rs
