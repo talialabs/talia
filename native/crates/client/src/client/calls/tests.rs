@@ -1,5 +1,6 @@
 //! What is sent after a connection has ended: a press never, a message once.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use futures_util::{FutureExt as _, StreamExt as _};
