@@ -1242,9 +1242,9 @@ fn the_bar_that_finds_in_a_thread_stays_in_a_narrow_pane() {
     let all = runtime.elements();
     let bar = { all.iter() }.find(|one| one.key.as_deref() == Some("thread-find"));
     let bar = bar.expect("the bar").rect;
-    let panes = { all.iter() }.filter(|one| one.key.as_deref() == Some("panel"));
+    let mut panes = { all.iter() }.filter(|one| one.key.as_deref() == Some("panel"));
     assert!(
-        panes.into_iter().any(|one| holds(one.rect, bar)),
+        panes.any(|one| holds(one.rect, bar)),
         "{bar:?} is in no pane"
     );
 }
