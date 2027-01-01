@@ -2335,12 +2335,108 @@ mod review {
         app.hear_all_kept();
         let [one, two] = ONE_TWO;
         assert_eq!(ways(&store), [one, THREE, two]);
-        let said = match &app.screen {
-            Screen::Main(main) => format!("{:?}", main.notices_said()),
-            Screen::Pairing(_) => app.machines.said.clone().unwrap_or_default(),
-        };
+        let said = all_said(&app);
         assert!(said.contains("could not be switched on"), "{said}");
         assert!(!said.contains("was not added"), "{said}");
+    }
+
+    const SSH: [&str; 3] = [
+        "http://one.ssh.invalid",
+        "http://two.ssh.invalid",
+        "http://three.ssh.invalid",
+    ];
+
+    /// The second route over SSH could not be saved in the place of the first, which was removed.
+    fn held_over_ssh(home: &std::path::Path) -> (Arc<Keychain>, Store, App) {
+        let ways = [ONE_TWO[0], SSH[0]];
+        let (keychain, store, mut app) = two_ways_and_locked(home, "elsewhere", ways);
+        let was = paired_again(&mut app, "elsewhere", SSH[0], SSH[1]);
+        assert_eq!(was.as_deref(), Some(SSH[0]));
+        app.hear_all_kept();
+        app.remove_way("elsewhere", SSH[0], &mut Tx::default());
+        app.hear_all_kept();
+        assert!(app.machines.unsaved());
+        keychain.open.store(true, Ordering::SeqCst);
+        (keychain, store, app)
+    }
+
+    #[test]
+    fn save_again_gives_no_second_route_over_ssh() {
+        for (heard, pressed_before) in [(true, false), (false, true), (false, false)] {
+            let home = tempfile::tempdir().unwrap();
+            let (keychain, store, mut app) = held_over_ssh(home.path());
+            app.take_way(newer(elsewhere("elsewhere", SSH[2])), None, (true, 0));
+            if heard {
+                app.hear_all_kept();
+                assert!(!app.machines.unsaved());
+            }
+            if pressed_before {
+                app.save_again();
+            }
+            let case = format!("heard: {heard}, pressed before: {pressed_before}");
+            // A question names the one that stays.
+            let named = app.gives_way(&elsewhere("elsewhere", SSH[0]), None);
+            assert_eq!(named.as_deref(), Some(SSH[2]), "{case}");
+            app.hear_all_kept();
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [SSH[2], ONE_TWO[0]], "{case}");
+            assert_eq!(tokens(&keychain), ["of the one elsewhere", "the newer"]);
+        }
+    }
+
+    #[test]
+    fn save_again_at_closing_gives_no_second_route_over_ssh() {
+        let home = tempfile::tempdir().unwrap();
+        let (_, store, mut app) = held_over_ssh(home.path());
+        app.take_way(newer(elsewhere("elsewhere", SSH[2])), None, (true, 0));
+        app.save_again();
+        app.finish_keeping();
+        app.store_is_through();
+        assert_eq!(ways(&store), [SSH[2], ONE_TWO[0]]);
+    }
+
+    /// "Pair again" at an address, and over SSH on the page it leads to.
+    #[test]
+    fn a_pairing_over_ssh_takes_the_place_of_the_route_over_ssh() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = two_ways(&store, "elsewhere", [ONE_TWO[0], SSH[0]]);
+        let was = paired_again(&mut app, "elsewhere", ONE_TWO[0], SSH[1]);
+        assert_eq!(was.as_deref(), Some(SSH[0]));
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [SSH[1], ONE_TWO[0]]);
+    }
+
+    fn all_said(app: &App) -> String {
+        match &app.screen {
+            Screen::Main(main) => format!("{:?}", main.notices_said()),
+            Screen::Pairing(_) => app.machines.said.clone().unwrap_or_default(),
+        }
+    }
+
+    #[test]
+    fn a_pairing_is_saved_also_where_the_server_cannot_be_switched_on() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        for one in [elsewhere("elsewhere", THREE), session(1)] {
+            store.save(&one).unwrap();
+            assert!(store.switch_off(&one.environment_id, true).unwrap());
+        }
+        let mut app = App::new(store.clone(), || 0);
+        std::fs::create_dir(home.path().join("switched-off.json.new")).unwrap();
+        app.take_session(newer(elsewhere("elsewhere", THREE)));
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved() && !app.is_switched_off("elsewhere"));
+        let kept = store.open("elsewhere").expect("kept").expect("its token");
+        assert_eq!(kept.token, "the newer".into());
+        let said = all_said(&app);
+        assert!(said.contains("switched off at the next start"), "{said}");
+        assert!(!said.contains("was not saved"), "{said}");
+        // It is switched on with the next sign-in that is saved.
+        std::fs::remove_dir(home.path().join("switched-off.json.new")).unwrap();
+        app.save(newer(elsewhere("elsewhere", THREE)));
+        app.hear_all_kept();
+        assert!(!store.switched_off().contains("elsewhere"));
     }
 
     /// The press came first, and the removal hid what it was for.

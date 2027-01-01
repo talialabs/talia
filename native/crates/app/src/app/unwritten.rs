@@ -38,6 +38,12 @@ impl Taken {
     }
 }
 
+/// Whether a server has only one of the two ways: both lead to one address, or both over SSH, where
+/// this app keeps how to get there once for each server.
+pub(super) fn same_place(one: &str, other: &str) -> bool {
+    one == other || (over_ssh(one) && over_ssh(other))
+}
+
 /// Which one that is. None of them: it is one more, and none goes that nobody named.
 fn first_there<'a>(gone: &'a Gone, ways: &[String]) -> Option<&'a str> {
     let there = gone.iter().find(|way| ways.contains(way));
@@ -99,9 +105,16 @@ impl Change {
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
     }
 
-    /// Where the way at this address gets a newer token by it: whether the store took that. Every
-    /// change that writes a token is here, and its answer goes to [`App::newer_one_has`].
+    /// Where the way at this address gets a newer token by it, or another over SSH comes instead of
+    /// one: whether the store took that.
     pub(super) fn newer_at(&self, id: &str, way: &str) -> Option<&Taken> {
+        let (origin, taken) = self.writes(id)?;
+        same_place(origin, way).then_some(taken)
+    }
+
+    /// The way to this server that gets a token by it, and whether the store took that. Every change
+    /// that writes a token is here, and its answer goes to [`App::newer_one_has`].
+    fn writes(&self, id: &str) -> Option<(&str, &Taken)> {
         match self {
             Self::Save {
                 environment_id,
@@ -118,7 +131,7 @@ impl Change {
                 environment_id,
                 origin,
                 taken,
-            } if environment_id == id && origin == way => Some(taken),
+            } if environment_id == id => Some((origin.as_str(), taken)),
             Self::Save { .. }
             | Self::AddWay { .. }
             | Self::Renew { .. }
@@ -279,6 +292,15 @@ impl App {
         soon.current = current;
         for (session, gone) in self.machines.held() {
             let (id, own) = (&session.environment_id, &session.origin);
+            // Where another way over SSH was asked for since, and comes, that one stays.
+            let comes = |way: &String| {
+                let mut all = self.machines.unwritten.iter();
+                all.any(|change| change.writes(id).is_some_and(|(of, _)| of == way))
+            };
+            let mut ways = soon.ways(id).unwrap_or_default().iter();
+            if ways.any(|way| way != own && same_place(way, own) && comes(way)) {
+                continue;
+            }
             let gone = self.machines.without_newer(id, own, gone, 0);
             soon.pair(id, own, &gone);
         }
@@ -298,6 +320,10 @@ impl App {
         let ways = soon.ways(&session.environment_id)?;
         if ways.contains(&session.origin) {
             return None;
+        }
+        // It has one over SSH, whatever was meant.
+        if let Some(ssh) = ways.iter().find(|way| same_place(way, &session.origin)) {
+            return Some(ssh.clone());
         }
         // Its place may have been taken by one that the list of ways does not show yet.
         let taken = |meant: &str| {

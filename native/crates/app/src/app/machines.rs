@@ -20,7 +20,7 @@ use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Opened, Session, Store};
 
 use super::server_ways::Ways;
-use super::unwritten::{Change, Gone, Taken, save_in};
+use super::unwritten::{Change, Gone, Taken, same_place, save_in};
 use super::{App, Main, Pairing, Phase, Screen, Server, pull_sharing};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -143,6 +143,15 @@ impl Goes {
     }
 }
 
+/// What came of a session that was taken to the store.
+struct Written {
+    saved: std::io::Result<()>,
+    /// Switching the server on, where it is saved.
+    on: std::io::Result<()>,
+    /// Naming the one that is shown as the current one again, where it is saved.
+    shown: std::io::Result<()>,
+}
+
 /// Saves a session, and `shown` is the current one again.
 fn write(
     store: &Store,
@@ -151,16 +160,18 @@ fn write(
     turns_on: bool,
     shown: Option<&str>,
     taken: &Taken,
-) -> std::io::Result<()> {
-    save_in(store, session, gone)?;
-    taken.note(true);
-    if turns_on {
-        store.switch_off(&session.environment_id, false)?;
-    }
-    if let Some(shown) = shown {
-        store.choose(shown)?;
-    }
-    Ok(())
+) -> Written {
+    let saved = save_in(store, session, gone);
+    taken.note(saved.is_ok());
+    let on = match saved.is_ok() && turns_on {
+        true => store.switch_off(&session.environment_id, false).map(drop),
+        false => Ok(()),
+    };
+    let shown = match shown.filter(|_| saved.is_ok()) {
+        Some(shown) => store.choose(shown).map(drop),
+        None => Ok(()),
+    };
+    Written { saved, on, shown }
 }
 
 pub(super) struct Unkept {
@@ -1045,15 +1056,18 @@ impl App {
                 let shown = shown.as_deref();
                 write(store, &session, &instead, turns_on.is_some(), shown, &taken)
             },
-            move |app, kept, _| {
+            move |app, Written { saved, on, shown }, _| {
                 // Also where it is held from now on: it is the newest at its address.
                 app.newer_one_has(&id, &way);
-                if kept.is_ok() && app.machines.on_again.get(&id).copied() == turns_on {
+                if saved.is_ok()
+                    && on.is_ok()
+                    && app.machines.on_again.get(&id).copied() == turns_on
+                {
                     app.machines.on_again.remove(&id);
                 }
                 // Not where a later one comes instead of it.
                 let mut later = app.machines.unwritten.iter();
-                if let Err(error) = kept
+                if let Err(error) = saved
                     && !later.any(|change| change.comes_instead(&id, &held.origin))
                 {
                     // The pairing screen says it by itself, for as long as it is so.
@@ -1077,9 +1091,26 @@ impl App {
                 }
                 app.read_machines();
                 app.save_asked_again();
+                app.say_half_written(&id, on, shown);
                 app.ssh_many_next();
             },
         );
+    }
+
+    /// The session is saved, and what belongs to it is not: that is no reason to pair again.
+    fn say_half_written(&mut self, id: &str, on: std::io::Result<()>, shown: std::io::Result<()>) {
+        let Some(label) = self.name_of(id) else {
+            return;
+        };
+        if let Err(error) = shown {
+            let title = format!("The next start may show “{label}” first");
+            self.notify_shown(Notice::warning(title).text(error.to_string()));
+        }
+        // It is on until then ([`State::on_again`]).
+        if let Err(error) = on {
+            let title = format!("“{label}” will be switched off at the next start");
+            self.notify_shown(Notice::warning(title).text(error.to_string()));
+        }
     }
 
     /// Every one that waits for it.
@@ -1128,16 +1159,16 @@ impl App {
             let shown = shown.clone().filter(|id| *id != session.environment_id);
             let work = move |store: &Store| {
                 if own.iter().any(Taken::is) {
-                    return Ok(());
+                    return;
                 }
                 let gone = gone
                     .into_iter()
                     .filter(|(_, newer)| !newer.iter().any(Taken::is));
                 let gone = gone.map(|(way, _)| way).collect();
                 let (shown, taken) = (shown.as_deref(), Taken::default());
-                write(store, &session, &gone, turns_on, shown, &taken)
+                let _ = write(store, &session, &gone, turns_on, shown, &taken);
             };
-            self.keep(None, work, |_, _, _| ());
+            self.keep(None, work, |_, (), _| ());
         }
     }
 
@@ -1152,12 +1183,12 @@ impl App {
 
     /// The one rule for what is held, whoever wrote the newer token: an older one for the same way
     /// goes, and none for another way of that server takes its place any more. That was said of what
-    /// was there before.
+    /// was there before. Of two ways over SSH the newer stays, as a server has one.
     fn newer_one_has(&mut self, id: &str, way: &str) {
-        self.let_go_unkept(|held| held.environment_id == id && held.origin == way);
+        self.let_go_unkept(|held| held.environment_id == id && same_place(&held.origin, way));
         for held in &mut self.machines.unkept {
             if held.session.environment_id == id {
-                held.gone.retain(|gone| gone != way);
+                held.gone.retain(|gone| !same_place(gone, way));
             }
         }
     }
