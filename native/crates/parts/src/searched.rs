@@ -833,7 +833,7 @@ impl<A: Hears> Searched<A> {
         let line = if search.query.focused {
             paint.words.alpha(FOCUS_INK)
         } else {
-            paint.line
+            paint.edge
         };
         let sign = icon(&SIGN, SEARCHED_SIGN)
             .color(paint.muted.alpha(SEARCHED_SIGN_SEEN))

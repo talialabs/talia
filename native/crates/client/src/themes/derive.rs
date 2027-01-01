@@ -129,6 +129,52 @@ pub(super) fn readable_on(color_text: &str, surface: &str, wanted: f64) -> Strin
     color::rgb_hex(rgb(solve(color, &[surface], wanted, lighter)))
 }
 
+/// What an edge or a box of a control may lie on.
+const GROUNDS: [&str; 4] = ["canvas", "surface", "surfaceRaised", "surfaceOverlay"];
+
+/// The colour of `role` as it can be seen on each of the theme's surfaces: as written where its
+/// contrast is at least `least`, else with the nearest lightness that has it, its hue kept.
+///
+/// The web app draws the rims of its boxes and switches in see-through black or white, whatever the
+/// theme (`--well-rim`). Here they take the theme's own colour, which a file may leave out: then it is
+/// that of another theme, and can come out as the surface it lies on.
+#[must_use]
+pub fn seen(colors: &Colors, role: &str, least: f64) -> String {
+    let said = colors.get(role);
+    let canvas = read(colors.get("canvas"), BLACK);
+    let on = |text: &str, otherwise: Rgb| {
+        let Some(color) = color::parse(text) else {
+            return otherwise;
+        };
+        mix(canvas, rgb(color), color.alpha)
+    };
+    let grounds = GROUNDS.map(|ground| on(colors.get(ground), canvas));
+    let Some(color) = color::parse(said) else {
+        return said.to_owned();
+    };
+    let on_all = |ink: &dyn Fn(Rgb) -> Rgb| {
+        let all = grounds.iter().map(|ground| contrast(ink(*ground), *ground));
+        all.fold(f64::INFINITY, f64::min)
+    };
+    let own = rgb(color);
+    if on_all(&|ground| mix(ground, own, color.alpha)) >= least {
+        return said.to_owned();
+    }
+    let solid = oklch_of(mix(canvas, own, color.alpha));
+    // The screen shows whole numbers.
+    let shown = |l: f64| rgb(lit(solid, l)).map(f64::round);
+    let toward = |lighter: bool| {
+        let steps = (1..=200_i32).map(|step| f64::from(step) / 200.0);
+        let ways = steps.map(|by| solid.l + if lighter { by } else { -by });
+        let mut ways = ways.take_while(|l| (0.0..=1.0).contains(l)).map(shown);
+        ways.find(|ink| on_all(&|_| *ink) >= least)
+    };
+    // Away from the canvas first, as lines are.
+    let dark = luminance(canvas) < MIDDLE;
+    let found = toward(dark).or_else(|| toward(!dark));
+    found.map_or_else(|| said.to_owned(), color::rgb_hex)
+}
+
 /// The words of the app's own that read best on a surface.
 fn words_on(background: Rgb) -> Rgb {
     let light = contrast(background, LIGHT_WORDS);

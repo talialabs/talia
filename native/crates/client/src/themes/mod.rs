@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 
 use crate::preferences::Device;
 
-pub use derive::{changed, contrast};
+pub use derive::{changed, contrast, seen};
 pub use import::{
     humanized, numbered_name, oversized, paired, parse_import, truncated_name, unclashed,
     versioned_copy,
@@ -253,6 +253,20 @@ pub fn stock(mode: Mode) -> Colors {
         Mode::Light => stock.light.clone(),
         Mode::Dark => stock.dark.clone(),
     })
+}
+
+/// The least contrast of what shows a control on a theme that is not the app's own: that of the app
+/// without a theme, which no one would call loud. `BOX` is an empty box and the track of a switch
+/// that is off, `EDGE` the edge of a field and of a card that is not chosen.
+pub const BOX: f64 = 1.35;
+pub const EDGE: f64 = 1.18;
+
+/// The colours of a theme the app ships, or an exact copy of them: they stay as they are.
+#[must_use]
+pub fn is_shipped(colors: &Colors) -> bool {
+    let all = built_in().iter();
+    all.flat_map(|theme| std::iter::once(&theme.colors).chain(&theme.variant))
+        .any(|one| one == colors)
 }
 
 /// What fills the colours a theme file leaves out (`getDefaultThemeColors`): T3 Chat's.

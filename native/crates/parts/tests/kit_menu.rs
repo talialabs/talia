@@ -31,6 +31,7 @@ fn paint(page: &Page) -> Paint<'_> {
         words: page.words,
         muted: Color::srgb_u8(120, 120, 120),
         line: page.words.alpha(0.1),
+        edge: page.words.alpha(0.1),
         hover: page.words.alpha(0.06),
         input: page.words,
         red: page.words,
