@@ -13,8 +13,7 @@ use std::collections::HashMap;
 
 use rune::{El, TextHit, Transition, Tx, el};
 
-use crate::app::App;
-use crate::app::pane::PaneId;
+use crate::app::{App, PaneId};
 
 /// How far under the top edge it looks for the first words that begin in sight. They stand still;
 /// one paragraph higher than this is kept by its own top, however far above the edge.
