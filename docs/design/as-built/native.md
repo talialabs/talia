@@ -1918,6 +1918,11 @@ answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/re
 - What can be done with the diff is in buttons at the right of its bar, as in refurnish
   (`diff_panel::tools`); "Hide test files" is there only where there are some, and is the pull
   requests' setting.
+- `diff_panel::head` measures what the names in the bar need and gives the room out: the lines
+  gained and lost go first, then the switches and "Diff layout" into one menu, "Diff options", and
+  only then is a name cut, that of the base last. This is ours: the web app's Diff tab cuts the base
+  to its arrow beside all of its buttons, and has such a menu only in the code tab of a pull request
+  (`PullRequestCodeTab.tsx`).
 - Not built: the web's lines and totals of a turn in the conversation and a file
   link's "Open diff" still count the thread's folder only.
 
