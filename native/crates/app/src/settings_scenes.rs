@@ -1,8 +1,11 @@
 //! Made-up data for pictures of the settings, the limits and the other things this area draws.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_native_client::first_run::Local;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::iso;
 
@@ -174,4 +177,19 @@ pub fn page(app: &mut App, dark: bool, page: Page) {
     if let Some(main) = app.main_mut() {
         main.open_settings(page);
     }
+}
+
+/// Asked before the server of this computer is stopped. None is looked after.
+pub fn local_environment(app: &mut App, dark: bool) {
+    page(app, dark, Page::Environments);
+    app.here.config = Some(Local {
+        program: None,
+        base_dir: PathBuf::from("/nowhere"),
+        home: PathBuf::from("/nowhere"),
+        config_home: None,
+        env: None,
+        first_port: None,
+        first_delay: Duration::ZERO,
+    });
+    app.ask_local_environment(true);
 }

@@ -15,7 +15,7 @@ const STILL: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn switches_and_checkboxes_are_the_shared_parts() {
+fn switches_checkboxes_and_segments_are_the_shared_parts() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
@@ -25,6 +25,11 @@ fn switches_and_checkboxes_are_the_shared_parts() {
         let text: String = text.split_whitespace().collect();
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.to_string_lossy().replace('\\', "/");
+        if text.contains("SegmentedControl") {
+            wrong.push(format!(
+                "{name}: the kit's segments, take Segmented of talia_native_parts::choices"
+            ));
+        }
         for (built, part) in [("Switch", "switch"), ("Checkbox", "checkbox")] {
             let ours = format!("talia_native_parts::{part}::");
             if text.contains(&format!("{built}::new(")) && !text.contains(&ours) {

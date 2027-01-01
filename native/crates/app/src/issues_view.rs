@@ -2,6 +2,7 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::empty::Empty;
 
 use crate::app::notices::Notice;
@@ -14,7 +15,7 @@ use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{SegmentedControl, TextArea, TextInput};
+use rune_kit::{TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
@@ -1827,19 +1828,24 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
             .child(col().grow(1.0).min_w(0.0).child(shown))
             .children(pencil);
     };
-    let of = id.to_owned();
-    let mode = SegmentedControl::new(&["Write", "Preview"], Some(usize::from(editor.preview)))
-        .label("Markdown editor mode")
-        .on_pick(move |app: &mut App, picked, _: &mut Tx| {
-            let Some(main) = app.main_mut() else {
-                return;
-            };
-            if let Some(editor) = main.issue_editor(&of, Wording::Body) {
-                editor.preview = picked == 1;
-            }
-        })
-        .build(&look.kit)
-        .key("body-mode");
+    let modes = [
+        ("body-mode-write", "Write", false),
+        ("body-mode-preview", "Preview", true),
+    ];
+    let mode = Segmented::new("body-mode", "Markdown editor mode")
+        .disabled(editor.saving)
+        .choices(modes.map(|(key, words, preview)| {
+            let of = id.to_owned();
+            Choice::new(key, words, editor.preview == preview).on_press(move |app: &mut App| {
+                let editor = app
+                    .main_mut()
+                    .and_then(|main| main.issue_editor(&of, Wording::Body));
+                if let Some(editor) = editor {
+                    editor.preview = preview;
+                }
+            })
+        }))
+        .build(look.paint());
     let written = editor.field.text.to_string();
     let shown = if editor.preview {
         if written.trim().is_empty() {
@@ -1884,7 +1890,7 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
     col()
         .key("issue-text-editor")
         .gap(8.0)
-        .child(mode)
+        .child(row().child(mode))
         .child(shown)
         .child(editor_buttons(look, id, Wording::Body, editor, false))
 }

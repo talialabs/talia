@@ -352,6 +352,31 @@ fn how_a_review_and_a_merge_go_out_is_chosen_with_space() {
     );
 }
 
+/// What a new link lets in, and how fast is read: on the way nothing is ticked and no voice begins again.
+#[test]
+fn permissions_and_the_reading_speed_are_chosen_with_space() {
+    goes_then_chooses("access-new-link", &["preset-read-only", "preset-standard"]);
+    goes_then_chooses(
+        "read-aloud",
+        &["speed-0.75", "speed-1", "speed-1.25", "speed-1.5"],
+    );
+}
+
+/// What is written stays, whichever of the two is looked at.
+#[test]
+fn the_text_of_an_issue_is_previewed_with_space() {
+    let modes = ["body-mode-write", "body-mode-preview"];
+    goes_then_chooses("issue-rewrite", &modes);
+    let (_folder, mut runtime) = alone("issue-rewrite");
+    assert!(runtime.find("issue-body-field").is_some());
+    click(&mut runtime, modes[1]);
+    assert!(runtime.find("issue-body-field").is_none());
+    assert!(runtime.find("body-preview").is_some());
+    click(&mut runtime, modes[0]);
+    assert!(runtime.find("issue-body-field").is_some());
+    assert!(runtime.find("body-preview").is_none());
+}
+
 /// How a diff and a file are shown: both are kept for the next start, so an arrow changes nothing.
 #[test]
 fn how_a_diff_and_a_file_are_seen_is_chosen_with_space() {

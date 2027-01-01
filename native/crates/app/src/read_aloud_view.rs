@@ -21,7 +21,7 @@ use talia_native_parts::{select as parts_select, values};
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
 use crate::floats::searched;
-use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::look::{Look, SMALL};
 use crate::pane_view::own_machine;
 use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
 use crate::voice_keys_view;
@@ -138,35 +138,17 @@ fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El 
         .key(key)
 }
 
-/// The speeds, side by side.
+/// The speeds, side by side. An arrow only goes: a voice of the system begins its sentence again at
+/// another speed.
 fn speeds(look: &Look, current: f32) -> El {
-    row()
-        .key("speeds")
-        .role("radiogroup")
-        .label("Read-aloud speed")
-        .gap(2.0)
-        .children(SPEEDS.into_iter().map(|speed| {
-            let on = (speed - current).abs() < 0.01;
-            let name = format!("{speed}×");
-            let choice = el()
-                .key(format!("speed-{speed}"))
-                .h(22.0)
-                .px(6.0)
-                .radius(6.0)
-                .center()
-                .role("radio")
-                .focusable(true)
-                .label(name.clone())
-                .checked(on)
-                .hover_fill(look.hover)
-                .child(
-                    text(name)
-                        .font(TINY_MEDIUM)
-                        .color(if on { look.text } else { look.muted }),
-                )
-                .on_press(move |app: &mut App, _: &mut Tx| app.set_reading_speed(speed));
-            if on { choice.fill(look.hover) } else { choice }
-        }))
+    use talia_native_parts::choices::{Choice, Segmented};
+    let all = SPEEDS.into_iter().map(|speed| {
+        let on = (speed - current).abs() < 0.01;
+        Choice::new(format!("speed-{speed}"), format!("{speed}×"), on)
+            .on_press(move |app: &mut App| app.set_reading_speed(speed))
+    });
+    let speeds = Segmented::new("speeds", "Read-aloud speed").snug();
+    speeds.choices(all).build(look.paint())
 }
 
 /// How loud what is heard is and has just been, as the web app's `VoiceWaveform`: a bar a level,

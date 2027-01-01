@@ -55,4 +55,3 @@ trackers_view/rules.rs
   menu 1
 voice_device_view.rs
 writing_view.rs
-  menu 2
