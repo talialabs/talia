@@ -86,7 +86,7 @@ fn there(runtime: &Runtime<App>, key: &str) -> bool {
 
 /// A press of the pointer. `Runtime::click` first lands every motion there is, which takes a
 /// conversation that was scrolled up back to its end.
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     // What the last layout told of the rows is drawn first.
     settle(runtime);
     let found =
@@ -346,7 +346,7 @@ fn counts_later(name: &'static str) -> Runtime<App> {
     runtime
 }
 
-fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
+pub(crate) fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
     let asked = actions(runtime).iter().filter_map(|action| match action {
         Action::Follow { number, follow } if follow.method == FIND_STREAM => {
             Some((*number, follow.clone()))
@@ -356,7 +356,7 @@ fn follows(runtime: &Runtime<App>) -> Vec<(u64, Follow)> {
     asked.collect()
 }
 
-fn given_up(runtime: &Runtime<App>, number: u64) -> bool {
+pub(crate) fn given_up(runtime: &Runtime<App>, number: u64) -> bool {
     (actions(runtime).iter())
         .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number))
 }
@@ -706,7 +706,7 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     enter(&mut runtime, &link);
     until(&mut runtime, "the thread on another computer", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.thread().is_some() && main.finds())
+        main.is_some_and(|main| main.thread().is_some() && main.finds(None))
     });
     let loaded = |runtime: &Runtime<App>| {
         let thread = runtime.state.main().and_then(|main| main.thread());

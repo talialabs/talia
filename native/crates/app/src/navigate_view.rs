@@ -2,6 +2,9 @@
 //! user's messages at its left side, and the find bar. After the web app's `TimelineOverlays.tsx`,
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
+use std::borrow::Cow;
+use std::rc::Rc;
+
 use rune::{
     Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Transition,
     Tx, col, el, icon, row, text,
@@ -10,15 +13,17 @@ use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
 use talia_native_client::navigate::{self, TARGET_OFFSET};
 use talia_native_client::thread::Kind;
+use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
+use crate::forks_view::{SIDE_FIELD, side_timeline};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
-use crate::{composer, group_box, icons, keys, panel};
+use crate::{composer, group_box, icons, keys, pane_view, panel};
 
 pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
@@ -45,6 +50,19 @@ pub fn edge(main: &Main, edge: &str) -> El {
     el().key(own_key(main, edge)).w_full().h(0.0)
 }
 
+/// The side chat that something is for; none for the thread.
+type Of = Option<Rc<str>>;
+
+/// [`TOP`] of the side chat `thread`, over its conversation.
+fn side_top(main: &Main, thread: &str) -> String {
+    own_key(main, &format!("{TOP}-{thread}"))
+}
+
+/// The same, to be put there.
+pub(crate) fn side_edge(main: &Main, thread: &str) -> El {
+    el().key(side_top(main, thread)).w_full().h(0.0)
+}
+
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
     if main.take_was_there() {
@@ -55,11 +73,27 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
             tx.scroll_to_bottom_instant(main.scroll_key());
         }
     }
-    let Some(scroll) = main.take_scroll() else {
+    show_in(main, None, tx);
+}
+
+/// The same in the side chat of this pane, if it shows one: when its find is due again.
+pub(crate) fn tick_side(main: &mut Main, now: Millis, tx: &mut Tx) -> Option<Millis> {
+    let side = main.side_shown().map(str::to_owned)?;
+    // Shown in two panes it has one find, which goes on in the one with the keyboard.
+    if main.side_goes_on_elsewhere(main.pane(), &side) {
+        return None;
+    }
+    let due = main.find_tick_of(Some(&side), now);
+    show_in(main, Some(&side), tx);
+    due
+}
+
+fn show_in(main: &mut Main, side: Option<&str>, tx: &mut Tx) {
+    let Some(scroll) = main.take_scroll(side) else {
         return;
     };
     main.lines.leave(main.pane(), scroll == Scroll::End);
-    let timeline = main.scroll_key();
+    let timeline = side.map_or_else(|| main.scroll_key(), |side| side_timeline(main, side));
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
         Scroll::Place(left) => {
@@ -69,7 +103,7 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
             tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
         }
         Scroll::Top(row) => {
-            let (row, _) = place_of(main, &row);
+            let (row, _) = place_of(main, side, &row);
             // Two servers beside each other can have rows of one name.
             let row = format!("{timeline}/rows/{row}");
             tx.release_stick_bottom(timeline);
@@ -77,17 +111,18 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
         }
         Scroll::Hit(row) => {
             tx.release_stick_bottom(timeline);
-            let (place, in_group) = place_of(main, &row);
+            let (place, in_group) = place_of(main, side, &row);
             if in_group {
                 tx.scroll_into_view_in(place.clone(), row);
             }
+            // By the pane: a side chat can stand in two.
             tx.scroll_center_highlight_unless_visible_in(main.pane_key(), place, HIT);
         }
     }
 }
 
-fn place_of(main: &Main, row: &str) -> (String, bool) {
-    group_box::place_of(main.rows.iter().map(|entry| &entry.row), row)
+fn place_of(main: &Main, side: Option<&str>, row: &str) -> (String, bool) {
+    group_box::place_of(main.rows_read(side), row)
 }
 
 pub(crate) fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
@@ -118,29 +153,51 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
     in_pane(app, pane, |main| main.sees_rows(rows.overlapping))
 }
 
+/// The same two of a side chat. Nothing it draws goes by them.
+pub(crate) fn side_at_end(app: &mut App, pane: PaneId, thread: &str, at_end: bool) -> bool {
+    let chat = { app.main_with_mut(pane) }.and_then(|main| main.side_navigate(thread));
+    if let Some(way) = chat {
+        way.away = !at_end;
+    }
+    false
+}
+
+pub(crate) fn side_seen(
+    app: &mut App,
+    pane: PaneId,
+    thread: &str,
+    rows: rune::VisibleRows,
+) -> bool {
+    let chat = { app.main_with_mut(pane) }.and_then(|main| main.side_navigate(thread));
+    if let Some(way) = chat {
+        way.seen = rows.overlapping;
+    }
+    false
+}
+
 fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {
     let main = app.main_with_mut(pane);
     let done = main.and_then(|main| main.in_pane(pane, run));
     done.unwrap_or(false)
 }
 
-/// `chat.find` in the thread. False when there is nothing to find in.
-pub(crate) fn find_in_thread(main: &mut Main, tx: &mut Tx) -> bool {
+/// `chat.find` in the thread, or in the side chat `side`. False when there is nothing to find in.
+pub(crate) fn find_in_thread(main: &mut Main, side: Option<&str>, tx: &mut Tx) -> bool {
     let now = tx.unix_ms();
-    if !main.open_find(now) {
+    if !main.open_find_of(side, now) {
         return false;
     }
-    if let Some(due) = main.find_tick(now) {
+    if let Some(due) = main.find_tick_of(side, now) {
         tx.wake_at_unix_key(WAKE, due);
     }
     tx.focus_when_shown_in(main.pane_key(), FIELD, false);
     true
 }
 
-/// `thread.previousTurn` and `thread.nextTurn`.
-pub(crate) fn turn(main: &mut Main, tx: &mut Tx, forward: bool) -> bool {
-    let went = main.step_turn(forward);
-    show(main, tx);
+/// `thread.previousTurn` and `thread.nextTurn`, in the thread or in the side chat `side`.
+pub(crate) fn turn(main: &mut Main, side: Option<&str>, tx: &mut Tx, forward: bool) -> bool {
+    let went = main.step_turn_of(side, forward);
+    show_in(main, side, tx);
     went
 }
 
@@ -161,10 +218,9 @@ fn mark(look: &Look, row: El, words: &str, shown: Option<u64>) -> El {
 }
 
 /// `el` with the find's words marked, for the part of a row that the find reads: a message, the
-/// answers of a question card. `beside` is what stands next to the thread, which it does not read.
+/// answers of a question card. What stands beside the thread has a find of its own, or none.
 pub fn found(look: &Look, el: El, id: &str, shown: &Shown) -> El {
-    let find = shown.links.navigate.find.as_ref();
-    let find = find.filter(|_| shown.beside.is_none());
+    let find = shown.links.find_of(shown.beside);
     let Some(words) = find.and_then(|find| find.marked()) else {
         return el;
     };
@@ -208,7 +264,10 @@ pub fn overlays(app: &App, main: &Main, dark: bool, card: bool) -> Vec<El> {
     over.extend(overview(look, main));
     if let Some(find) = &main.navigate.find {
         let room = if card { panel::COVER + 4.0 } else { 0.0 };
-        over.push(find_bar(look, main, find, room));
+        // Beside the details card, and before the first frame, there is room.
+        let wide = main.conversation_width().filter(|_| !card);
+        let wide = wide.unwrap_or(f32::INFINITY);
+        over.push(find_bar(look, main, None, find, (wide, room)));
     } else if main.navigate.away {
         // The pill over the message field has the way itself, or this stands over it.
         let pill = main.pill_face(app.now).is_some();
@@ -499,71 +558,110 @@ fn rail_key(app: &mut App, items: usize, event: &KeyEvent, tx: &mut Tx) -> bool 
     true
 }
 
-fn typed(app: &mut App, tx: &mut Tx) {
+fn typed(app: &mut App, side: Option<&str>, tx: &mut Tx) {
     let now = app.time();
-    if let Some(due) = app.main_mut().and_then(|main| main.find_typed(now)) {
+    let main = app.main_mut();
+    if let Some(due) = main.and_then(|main| main.find_typed_in(side, now)) {
         tx.wake_at_unix_key(WAKE, due);
     }
 }
 
-fn close(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.close_find();
-        composer::focus(main, tx);
+/// The field that is written in there has the keyboard again.
+fn close(app: &mut App, side: Option<&str>, tx: &mut Tx) {
+    let Some(main) = app.main_mut() else { return };
+    main.close_find_of(side);
+    match side {
+        Some(side) if main.writes_beside(side) => {
+            pane_view::focus(main, tx, &format!("{SIDE_FIELD}{side}"));
+        }
+        // It takes no messages.
+        Some(_) => tx.blur(),
+        None => composer::focus(main, tx),
     }
 }
 
-fn step(app: &mut App, forward: bool, tx: &mut Tx) {
-    then_show(app, tx, |main| {
-        main.step_find(forward);
-    });
+fn step(app: &mut App, side: Option<&str>, forward: bool, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.step_find(side, forward);
+        show_in(main, side, tx);
+    }
 }
 
 /// Return goes to the next hit, with Shift to the one before; Escape closes.
-fn field_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn field_keys(app: &mut App, side: Option<&str>, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     if mods.alt || mods.cmd || mods.ctrl {
         return false;
     }
     match event.key {
-        Key::Enter => step(app, !mods.shift, tx),
-        Key::Escape => close(app, tx),
+        Key::Enter => step(app, side, !mods.shift, tx),
+        Key::Escape => close(app, side, tx),
         _ => return false,
     }
     true
 }
 
 /// Escape on a button of the bar closes it as in its field.
-fn button_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn button_keys(app: &mut App, side: Option<&str>, event: &KeyEvent, tx: &mut Tx) -> bool {
     let closes = event.key == Key::Escape && event.mods == Mods::default();
     if closes {
-        close(app, tx);
+        close(app, side, tx);
     }
     closes
 }
 
-/// Whether Escape anywhere else closes this bar too: the keyboard is in its pane, or nowhere. One
-/// in a side chat, in another pane or on another server's side of the window is for what is there.
-fn escape_is_for(main: &Main) -> bool {
-    main.pane() == main.keyboard_pane() && !main.beside.behind && main.side_has_keyboard().is_none()
+/// Whether Escape anywhere else closes this bar too: the keyboard is in its conversation, or
+/// nowhere. One in the other of a thread and its side chat, in another pane or on another server's
+/// side of the window is for what is there.
+fn escape_is_for(main: &Main, side: Option<&str>) -> bool {
+    let here = main.pane() == main.keyboard_pane() && !main.beside.behind;
+    here && main.side_has_keyboard() == side
 }
 
-fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
+/// The bar of the find in the side chat `thread`, in a pane `wide` points across.
+pub(crate) fn side_bar(look: &Look, main: &Main, thread: &str, wide: f32) -> Option<El> {
+    let find = main.find_of(Some(thread))?;
+    Some(find_bar(look, main, Some(thread), find, (wide, 0.0)))
+}
+
+/// `wide`: of the conversation. `room`: what stays free at its end.
+fn find_bar(
+    look: &Look,
+    main: &Main,
+    side: Option<&str>,
+    find: &Find,
+    (wide, room): (f32, f32),
+) -> El {
     let pane = main.pane();
-    let field = TextInput::new(&find.query)
+    let of: Of = side.map(Into::into);
+    let [edited, changed, pressed] = [&of, &of, &of].map(Of::clone);
+    let query = match side {
+        Some(side) => main.side_field_drawn(side, &find.query),
+        None => Cow::Borrowed(&find.query),
+    };
+    let field = TextInput::new(&query)
         .label("Find in thread")
         .placeholder("Find in thread")
         .width(None)
         .height(BUTTON)
         .text_style(SMALL)
-        .on_change(typed)
-        .on_edit(move |app: &mut App| {
-            app.text_in(pane, |pane| Some(&mut pane.navigate.find.as_mut()?.query))
+        .on_change(move |app: &mut App, tx: &mut Tx| typed(app, changed.as_deref(), tx))
+        .on_edit(move |app: &mut App| match edited.as_deref() {
+            // The pane that the keyboard left does not take it from the other one.
+            Some(side) => app.field_of(pane, |main| {
+                if main.side_goes_on_elsewhere(pane, side) {
+                    return None;
+                }
+                Some(&mut main.find_mut(Some(side))?.query)
+            }),
+            None => app.text_in(pane, |pane| Some(&mut pane.navigate.find.as_mut()?.query)),
         })
         .build(&look.kit)
         .key(FIELD)
         .radius(values::CONTROL)
-        .on_key_preview(field_keys);
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            field_keys(app, pressed.as_deref(), event, tx)
+        });
     let button = |key: &'static str, label: &'static str, sign, off: bool| {
         IconButton::new(sign, label)
             .variant(Variant::GhostMuted)
@@ -579,17 +677,15 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
             return one;
         }
         // The keyboard stays in the field, so that Return goes on from where the press led.
+        let of = of.clone();
         one.preserve_focus_on_press(true)
-            .on_press(move |app: &mut App, tx: &mut Tx| step(app, forward, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| step(app, of.as_deref(), forward, tx))
     };
     let none = !find.words.is_empty() && !find.searching && !find.failed && !find.steps();
     let label = find.label();
     // In a narrow pane it keeps to the pane.
-    let wide = match main.conversation_width() {
-        // Beside the details card, and before the first frame, there is room.
-        Some(wide) if room <= 0.0 => BAR_WIDTH.min(wide - 2.0 * BAR_ASIDE),
-        _ => BAR_WIDTH,
-    };
+    let wide = BAR_WIDTH.min(wide - 2.0 * BAR_ASIDE);
+    let [retried, closed, left, escaped] = [&of, &of, &of, &of].map(Of::clone);
     let bar = row()
         .key("thread-find")
         .role("search")
@@ -622,9 +718,9 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
                 .variant(Variant::Ghost)
                 .build(look.paint())
                 .key("thread-find-retry")
-                .on_press(|app: &mut App| {
+                .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.retry_find();
+                        main.retry_find(retried.as_deref());
                     }
                 })
         }))
@@ -640,23 +736,29 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
             &icons::CHEVRON_DOWN,
             true,
         ))
-        .child(button("thread-find-close", "Close find", &icons::CLOSE, false).on_press(close))
-        .on_key(button_keys);
-    let bar = if escape_is_for(main) {
+        .child(
+            button("thread-find-close", "Close find", &icons::CLOSE, false)
+                .on_press(move |app: &mut App, tx: &mut Tx| close(app, closed.as_deref(), tx)),
+        )
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            button_keys(app, left.as_deref(), event, tx)
+        });
+    let bar = if escape_is_for(main, side) {
         // The keyboard stays where it is.
-        bar.on_escape(|app: &mut App, _: &mut Tx| {
+        bar.on_escape(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.close_find();
+                main.close_find_of(escaped.as_deref());
             }
         })
         .escape_band(keys::FIND)
     } else {
         bar
     };
+    let top = side.map_or_else(|| own_key(main, TOP), |side| side_top(main, side));
     col()
         // Keyed: what else lies over the conversation comes and goes with the pane's width.
         .key("thread-find-place")
         .pr(room)
-        .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
+        .anchored(top, Side::Bottom, Align::End, 10.0)
         .child(bar)
 }

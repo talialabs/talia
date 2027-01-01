@@ -1,5 +1,6 @@
 //! Filtering the threads by project, and searching inside messages: the state, and what changes it.
 
+use crate::app::forks::Chat;
 use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -396,7 +397,7 @@ impl Main {
         let id = thread.items[at].id.clone();
         let thread = target.thread.clone();
         self.find.target = None;
-        self.open_to(at);
+        self.open_to(None, at);
         self.find.marked = Some(Marked {
             thread,
             row: id.clone(),
@@ -407,12 +408,17 @@ impl Main {
     }
 
     /// Opens the fold the item at `at` of the open thread is in, so that its row is there.
-    pub(super) fn open_to(&mut self, at: usize) {
-        let Some(thread) = self.thread() else {
+    /// `side`: of that side chat.
+    pub(super) fn open_to(&mut self, side: Option<&str>, at: usize) {
+        let thread = match side {
+            Some(side) => self.side_chat(side).and_then(Chat::view),
+            None => self.thread(),
+        };
+        let Some(thread) = thread else {
             return;
         };
         let item = &thread.items[at];
-        if self.rows.iter().any(|entry| entry.row.key() == item.id) {
+        if self.rows_read(side).any(|row| row.key() == item.id) {
             return;
         }
         // Where each turn's work is folded as one, its line has the run in its key, and so has
@@ -425,7 +431,7 @@ impl Main {
             Some(began.id.as_str())
         });
         let shut = turn.and_then(|run| {
-            self.rows.iter().find_map(|entry| match &entry.row {
+            self.rows_read(side).find_map(|row| match row {
                 Row::Fold {
                     key,
                     open: false,

@@ -173,7 +173,7 @@ fn field(runtime: &Runtime<App>) -> String {
     chat.field.text.clone()
 }
 
-fn side_choice(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn side_choice(runtime: &Runtime<App>) -> Vec<String> {
     let asked = main_of(runtime).side_asked(ASIDE).expect("a question");
     asked.3.selected
 }

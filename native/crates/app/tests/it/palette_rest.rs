@@ -153,7 +153,7 @@ fn chord(runtime: &mut Runtime<App>, letter: char, shift: bool) {
 }
 
 /// The rows: the title as one text, and the command whose keys it shows.
-fn rows(runtime: &Runtime<App>) -> Vec<(String, Option<&'static str>)> {
+pub(crate) fn rows(runtime: &Runtime<App>) -> Vec<(String, Option<&'static str>)> {
     let main = main_of(runtime);
     let listed = main.palette_listed(runtime.state.appearance(), NOW);
     let entries = listed.groups.into_iter().flat_map(|group| group.entries);

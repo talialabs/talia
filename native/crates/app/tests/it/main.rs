@@ -287,6 +287,7 @@ mod short_drag;
 mod short_list;
 mod shortcuts;
 mod side_asks;
+mod side_navigate;
 mod side_queue;
 mod sign_in;
 mod sign_in_terminal;

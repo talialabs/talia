@@ -48,6 +48,8 @@ impl Main {
             main.forks.side.going.remove(&thread);
             match answer {
                 Ok(_) => {
+                    // While it is known what its find has asked for.
+                    main.navigate_side_left(&thread);
                     main.forks.side.chats.remove(&thread);
                     if let Some(panel) = panel {
                         main.drop_surface(&panel, &Surface::Side(thread).id());

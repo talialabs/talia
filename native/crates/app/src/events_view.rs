@@ -576,8 +576,7 @@ fn own(
 fn body(item: &Item, shown: &Shown, words: &str, context: &Value) -> El {
     let look = shown.look;
     // What the find in the thread looks for, and which of this item's hits it is at.
-    let find = shown.links.navigate.find.as_ref();
-    let find = find.filter(|_| shown.beside.is_none());
+    let find = shown.links.find_of(shown.beside);
     let finding = Finding {
         looked: find.and_then(|find| find.marked()),
         at: find

@@ -8,7 +8,7 @@ use crate::settle;
 use crate::window::main_of;
 
 /// Of every pane, what `look` says.
-fn of_panes<T>(runtime: &Runtime<App>, look: impl Fn(&Main) -> T) -> Vec<T> {
+pub fn of_panes<T>(runtime: &Runtime<App>, look: impl Fn(&Main) -> T) -> Vec<T> {
     let main = main_of(runtime);
     let panes = main.panes().into_iter();
     panes

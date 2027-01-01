@@ -244,7 +244,8 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::GoToFile => browse_view::toggle_picker(main, tx),
         Command::SearchFiles => browse_view::toggle_search(main, tx),
         Command::Find => {
-            navigate_view::find_in_thread(main, tx);
+            let side = main.side_has_keyboard().map(str::to_owned);
+            navigate_view::find_in_thread(main, side.as_deref(), tx);
         }
         Command::Pulls => main.open_page(Shown::Pulls),
         Command::Workflows => main.open_page(Shown::Workflows),

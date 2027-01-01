@@ -1,5 +1,8 @@
 //! Getting around in a long thread: what of it is in sight, the way to its end, from one message
-//! of the user to the next, and find in the thread. One [`State`] is for one view of a thread.
+//! of the user to the next, and find in the thread. One [`State`] is for one view of a thread: each
+//! pane with a conversation has one, and so has each side chat. What is for both takes `side`, which
+//! is the side chat, or none for the open thread. Of a side chat only what its keys do is kept: what
+//! is in sight, the turns, find and where to go.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -194,13 +197,23 @@ fn entry_of(item: &Item) -> Option<&str> {
     }
 }
 
+/// The rows with the user's messages.
+fn turns_of<'a>(rows: impl Iterator<Item = &'a Row>) -> Arc<[usize]> {
+    let is_turn =
+        |row: &Row| matches!(row, Row::Item(item) if matches!(item.kind, Kind::User { .. }));
+    { rows.enumerate() }
+        .filter(|(_, row)| is_turn(row))
+        .map(|(index, _)| index)
+        .collect()
+}
+
 impl Main {
     /// The rows have changed, or the thread that is shown.
     pub(super) fn navigate_refold(&mut self) {
         let thread = self.thread_id().map(str::to_owned);
         if self.navigate.thread != thread {
             self.navigate.thread = thread;
-            self.find_give_up();
+            self.find_give_up(None);
             self.navigate.find = None;
             self.navigate.hover = None;
             self.navigate.scroll = None;
@@ -222,12 +235,7 @@ impl Main {
             Some(Older::Failed) => self.navigate.earlier.forget_ask(),
             _ => {}
         }
-        let turns: Vec<usize> = (self.rows.iter().enumerate())
-            .filter(|(_, entry)| {
-                matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. }))
-            })
-            .map(|(index, _)| index)
-            .collect();
+        let turns = turns_of(self.rows_read(None));
         let approvals = self.thread().map_or((0, 0), |thread| {
             let own = (thread.items.iter())
                 .filter(|item| {
@@ -242,7 +250,7 @@ impl Main {
                 false => (own, below),
             }
         });
-        self.navigate.turns = turns.into();
+        self.navigate.turns = turns;
         self.navigate.opened.is_whole = false;
         self.navigate.approvals = approvals;
         let opens = self.open_in_place();
@@ -256,16 +264,103 @@ impl Main {
         if opens && !behind && scroll.is_none() && place.is_none() {
             self.get_pictures_at_end();
         }
-        let items = self.thread().map(|thread| Arc::clone(&thread.items));
-        if let Some(find) = &mut self.navigate.find
+        self.find_refold(None);
+        self.earlier_goes_on();
+    }
+
+    /// The rows of the side chat `thread` have changed.
+    pub(super) fn navigate_side(&mut self, thread: &str) {
+        let side = Some(thread);
+        if self.side_is_gone(thread) {
+            self.close_find_of(side);
+            return;
+        }
+        let turns = turns_of(self.rows_read(side));
+        if let Some(way) = self.way_mut(side) {
+            way.turns = turns;
+        }
+        self.find_refold(side);
+    }
+
+    /// The side chat `thread` is no longer shown: its find ends, and it comes back at its end.
+    pub(super) fn navigate_side_left(&mut self, thread: &str) {
+        self.find_give_up(Some(thread));
+        if let Some(way) = self.way_mut(Some(thread)) {
+            *way = State::default();
+        }
+    }
+
+    /// What is known of getting around in this conversation.
+    fn way(&self, side: Option<&str>) -> Option<&State> {
+        match side {
+            Some(side) => Some(&self.side_chat(side)?.navigate),
+            None => Some(&self.navigate),
+        }
+    }
+
+    fn way_mut(&mut self, side: Option<&str>) -> Option<&mut State> {
+        match side {
+            Some(side) => self.side_navigate(side),
+            None => Some(&mut self.navigate),
+        }
+    }
+
+    /// Find in this conversation, while its bar is open.
+    #[must_use]
+    pub fn find_of(&self, side: Option<&str>) -> Option<&Find> {
+        self.way(side)?.find.as_ref()
+    }
+
+    pub(crate) fn find_mut(&mut self, side: Option<&str>) -> Option<&mut Find> {
+        self.way_mut(side)?.find.as_mut()
+    }
+
+    /// What find marks in the row `key`: its words, whether any are typed, and which hit of the row
+    /// is the shown one.
+    pub(crate) fn find_marks(
+        &self,
+        side: Option<&str>,
+        key: &str,
+    ) -> (Option<String>, bool, Option<u64>) {
+        let Some(find) = self.find_of(side) else {
+            return (None, false, None);
+        };
+        let hit = find.hit.as_ref();
+        let hit = hit.filter(|_| find.row.as_deref() == Some(key));
+        let words = find.marked().map(str::to_owned);
+        (words, find.typed(), hit.map(|hit| hit.occurrence))
+    }
+
+    /// The thread that is read there, once its messages are.
+    fn conversation_of(&self, side: Option<&str>) -> Option<&ThreadView> {
+        match side {
+            Some(side) => { self.side_chat(side)?.view() }
+                .filter(|view| view.loaded && !self.side_is_gone(side)),
+            None => self.thread(),
+        }
+    }
+
+    /// The rows of this conversation.
+    pub(crate) fn rows_read(&self, side: Option<&str>) -> impl Iterator<Item = &Row> {
+        let own = side.is_none().then_some(&self.rows).into_iter().flatten();
+        let beside = side.and_then(|side| self.side_chat(side));
+        let beside = beside.into_iter().flat_map(|chat| &chat.rows);
+        own.map(|entry| &entry.row).chain(beside)
+    }
+
+    /// Find follows what has changed in the thread.
+    fn find_refold(&mut self, side: Option<&str>) {
+        let items = self
+            .conversation_of(side)
+            .map(|thread| Arc::clone(&thread.items));
+        if let Some(find) = self.find_mut(side)
             && !find.words.is_empty()
             && let (Some(before), Some(now)) = (&find.items, &items)
             && !Arc::ptr_eq(before, now)
         {
             find.stale = true;
         }
-        self.find_reveal();
-        self.earlier_goes_on();
+        self.find_reveal(side);
     }
 
     /// The conversation has moved, or its size has changed. True when it was at its end and has
@@ -530,24 +625,30 @@ impl Main {
         self.navigate.opened.veil != super::page_room::Veil::Lifted || shown(self) != before
     }
 
-    /// The row that stands at `number` of the overview.
-    fn turn_row(&self, number: usize) -> Option<&Entry> {
-        self.rows.get(*self.navigate.turns.get(number)?)
-    }
-
     /// The message of the overview whose turn is being read.
     #[must_use]
     pub fn current_turn(&self) -> Option<usize> {
-        navigate::current_index(&self.navigate.seen, &self.navigate.turns)
+        self.current_turn_of(None)
+    }
+
+    #[must_use]
+    pub fn current_turn_of(&self, side: Option<&str>) -> Option<usize> {
+        let way = self.way(side)?;
+        navigate::current_index(&way.seen, &way.turns)
     }
 
     /// The message before or after the one being read; none at an end.
     #[must_use]
     pub fn turn_beside(&self, forward: bool) -> Option<usize> {
-        let current = self.current_turn()?;
+        self.turn_beside_of(None, forward)
+    }
+
+    fn turn_beside_of(&self, side: Option<&str>, forward: bool) -> Option<usize> {
+        let way = self.way(side)?;
+        let current = self.current_turn_of(side)?;
         if forward {
             let next = current + 1;
-            (self.navigate.away && next < self.navigate.turns.len()).then_some(next)
+            (way.away && next < way.turns.len()).then_some(next)
         } else {
             current.checked_sub(1)
         }
@@ -555,22 +656,39 @@ impl Main {
 
     /// Goes to the message at `number` of the overview.
     pub fn go_to_turn(&mut self, number: usize) {
-        if let Some(key) = self
-            .turn_row(number)
-            .map(|entry| entry.row.key().to_owned())
-        {
-            self.stay();
-            self.navigate.scroll = Some(Scroll::Top(key));
+        self.go_to_turn_of(None, number);
+    }
+
+    fn go_to_turn_of(&mut self, side: Option<&str>, number: usize) {
+        let row = self
+            .way(side)
+            .and_then(|way| way.turns.get(number).copied());
+        let row = row.and_then(|at| self.rows_read(side).nth(at));
+        if let Some(key) = row.map(|row| row.key().to_owned()) {
+            self.scrolls(side, Scroll::Top(key));
         }
     }
 
     /// Goes to the message before or after. False when there is none.
     pub fn step_turn(&mut self, forward: bool) -> bool {
-        let next = self.turn_beside(forward);
+        self.step_turn_of(None, forward)
+    }
+
+    /// The same in the side chat `side`, or in the open thread.
+    pub fn step_turn_of(&mut self, side: Option<&str>, forward: bool) -> bool {
+        let next = self.turn_beside_of(side, forward);
         if let Some(number) = next {
-            self.go_to_turn(number);
+            self.go_to_turn_of(side, number);
         }
         next.is_some()
+    }
+
+    /// The reader, or what they asked for, goes there next.
+    fn scrolls(&mut self, side: Option<&str>, to: Scroll) {
+        if let Some(way) = self.way_mut(side) {
+            way.place = None;
+            way.scroll = Some(to);
+        }
     }
 
     /// Goes to the end.
@@ -591,26 +709,34 @@ impl Main {
     }
 
     /// Where to scroll to, once.
-    pub fn take_scroll(&mut self) -> Option<Scroll> {
-        self.navigate.scroll.take()
+    pub fn take_scroll(&mut self, side: Option<&str>) -> Option<Scroll> {
+        self.way_mut(side)?.scroll.take()
     }
 
     /// Whether the server finds in threads, and there is a thread to find in.
     #[must_use]
-    pub fn finds(&self) -> bool {
-        self.thread().is_some() && self.server_config().value()["threadFind"] == true
+    pub fn finds(&self, side: Option<&str>) -> bool {
+        self.conversation_of(side).is_some() && self.server_config().value()["threadFind"] == true
     }
 
     /// Opens find. Open already, it starts again from what is in sight. False when the server
     /// cannot.
     pub fn open_find(&mut self, now: Millis) -> bool {
-        if !self.finds() {
+        self.open_find_of(None, now)
+    }
+
+    /// The same in the side chat `side`, or in the open thread.
+    pub fn open_find_of(&mut self, side: Option<&str>, now: Millis) -> bool {
+        if !self.finds(side) {
             return false;
         }
-        self.navigate.hover = None;
-        let start = self.find_position();
-        let opens = self.navigate.find.is_none();
-        let find = self.navigate.find.get_or_insert_with(Find::new);
+        let start = self.find_position(side);
+        let Some(way) = self.way_mut(side) else {
+            return false;
+        };
+        way.hover = None;
+        let opens = way.find.is_none();
+        let find = way.find.get_or_insert_with(Find::new);
         let length = find.query.text.len();
         find.query.set_selection(0, length);
         if !find.words.is_empty() {
@@ -619,24 +745,30 @@ impl Main {
             find.number += 1;
             find.due = Some(now);
         }
-        // What the pill says instead can be found in the conversation meanwhile.
-        if opens {
+        // What the pill says instead can be found in the conversation meanwhile. A side chat has no
+        // pill.
+        if opens && side.is_none() {
             self.refold();
         }
         true
     }
 
     pub fn close_find(&mut self) {
-        self.find_give_up();
-        if self.navigate.find.take().is_some() {
+        self.close_find_of(None);
+    }
+
+    pub fn close_find_of(&mut self, side: Option<&str>) {
+        self.find_give_up(side);
+        let closed = self.way_mut(side).and_then(|way| way.find.take());
+        if closed.is_some() && side.is_none() {
             self.refold();
         }
     }
 
     /// The first message, plan or card in sight: where a new search starts.
-    fn find_position(&self) -> Option<Start> {
-        let rows = self.rows.get(self.navigate.seen.start..)?;
-        let entry = rows.iter().find_map(|entry| match &entry.row {
+    fn find_position(&self, side: Option<&str>) -> Option<Start> {
+        let from = self.way(side)?.seen.start;
+        let entry = self.rows_read(side).skip(from).find_map(|row| match row {
             Row::Item(item) | Row::Answer(item) => entry_of(item),
             _ => None,
         })?;
@@ -648,14 +780,18 @@ impl Main {
 
     /// The find field was edited. Returns when [`Main::find_tick`] is due.
     pub fn find_typed(&mut self, now: Millis) -> Option<Millis> {
-        let start = self.find_position();
-        let find = self.navigate.find.as_mut()?;
+        self.find_typed_in(None, now)
+    }
+
+    pub fn find_typed_in(&mut self, side: Option<&str>, now: Millis) -> Option<Millis> {
+        let start = self.find_position(side);
+        let find = self.find_mut(side)?;
         let words = navigate::find_query(&find.query.text);
         if words == find.words {
             return find.due;
         }
-        self.find_give_up();
-        let find = self.navigate.find.as_mut()?;
+        self.find_give_up(side);
+        let find = self.find_mut(side)?;
         find.words = words;
         find.start = start;
         find.offset = 0;
@@ -673,7 +809,11 @@ impl Main {
 
     /// Sends what waits to be sent. Returns when to come again.
     pub fn find_tick(&mut self, now: Millis) -> Option<Millis> {
-        let find = self.navigate.find.as_mut()?;
+        self.find_tick_of(None, now)
+    }
+
+    pub fn find_tick_of(&mut self, side: Option<&str>, now: Millis) -> Option<Millis> {
+        let find = self.find_mut(side)?;
         if find.stale && find.due.is_none() && !find.searching {
             find.stale = false;
             find.quiet = true;
@@ -692,16 +832,16 @@ impl Main {
                 });
                 find.offset = 0;
             }
-            self.find_ask(false);
+            self.find_ask(side, false);
         } else {
-            self.find_ask(true);
+            self.find_ask(side, true);
         }
         None
     }
 
     /// Nobody waits any longer for what was asked: the server may stop.
-    fn find_give_up(&mut self) {
-        let Some(find) = self.navigate.find.as_mut() else {
+    fn find_give_up(&mut self, side: Option<&str>) {
+        let Some(find) = self.find_mut(side) else {
             return;
         };
         find.counting = false;
@@ -712,16 +852,16 @@ impl Main {
     }
 
     /// Asks the server. `moves` brings the answered hit into sight.
-    fn find_ask(&mut self, moves: bool) {
-        self.find_give_up();
+    fn find_ask(&mut self, side: Option<&str>, moves: bool) {
+        self.find_give_up(side);
         let provider = self
-            .thread_row()
+            .field_row(side)
             .map(|row| row.selection.instance_id.clone());
-        let thread = self.thread_id().map(str::to_owned);
+        let thread = side.or_else(|| self.thread_id()).map(str::to_owned);
         // Without a connection a call says so at once, and a stream would wait for one.
         let streams = self.server_config().value()["threadFindProgressive"] == true
             && matches!(self.view.connection, Connection::Connected { .. });
-        let (Some(thread), Some(find)) = (thread, self.navigate.find.as_mut()) else {
+        let (Some(thread), Some(find)) = (thread, self.find_mut(side)) else {
             return;
         };
         if find.words.is_empty() {
@@ -741,10 +881,11 @@ impl Main {
             find.start.as_ref(),
             find.offset,
         );
+        let beside = side.is_some();
         if !streams {
             self.call(call, move |main, answer| {
                 let found = answer.ok().and_then(|answer| navigate::found(&answer));
-                main.find_answered(&thread, number, moves, found);
+                main.find_answered((&thread, beside), number, moves, found);
             });
             return;
         }
@@ -754,33 +895,43 @@ impl Main {
             News::Again => {}
             News::Values(values) => {
                 for value in &values {
-                    main.find_answered(&thread, number, moves, navigate::found(value));
+                    main.find_answered((&thread, beside), number, moves, navigate::found(value));
                 }
             }
             News::Ended(_) => {
-                let find = main.navigate.find.as_mut();
+                let find = main.find_mut(beside.then_some(&*thread));
                 if let Some(find) = find.filter(|find| find.number == number) {
                     find.follow = None;
                     // It ended before it had counted.
                     if find.searching {
-                        main.find_answered(&thread, number, moves, None);
+                        main.find_answered((&thread, beside), number, moves, None);
                     }
                 }
             }
         });
-        if let Some(find) = self.navigate.find.as_mut() {
+        if let Some(find) = self.find_mut(side) {
             find.follow = Some(follow);
         }
     }
 
-    /// An answer to the request `number` in `thread`; none when it failed. A stream answers twice:
-    /// with the first hit, which is gone to, and with the count.
-    fn find_answered(&mut self, thread: &str, number: u64, moves: bool, found: Option<Found>) {
-        let items = self.thread().map(|thread| Arc::clone(&thread.items));
-        if self.navigate.thread.as_deref() != Some(thread) {
+    /// An answer to the request `number` in this thread, which is the open one or one `beside` it;
+    /// none when it failed. A stream answers twice: with the first hit, which is gone to, and with
+    /// the count.
+    fn find_answered(
+        &mut self,
+        (thread, beside): (&str, bool),
+        number: u64,
+        moves: bool,
+        found: Option<Found>,
+    ) {
+        let side = beside.then_some(thread);
+        let items = self
+            .conversation_of(side)
+            .map(|thread| Arc::clone(&thread.items));
+        if !beside && self.navigate.thread.as_deref() != Some(thread) {
             return;
         }
-        let Some(find) = self.navigate.find.as_mut() else {
+        let Some(find) = self.find_mut(side) else {
             return;
         };
         if find.number != number {
@@ -819,16 +970,16 @@ impl Main {
             find.row = None;
         }
         if pending == 0 {
-            self.find_reveal();
+            self.find_reveal(side);
         } else {
-            self.find_go_by(pending);
+            self.find_go_by(side, pending);
         }
     }
 
     /// Goes to the hit after or before. Returns true when there was something to step from.
-    pub fn step_find(&mut self, forward: bool) -> bool {
+    pub fn step_find(&mut self, side: Option<&str>, forward: bool) -> bool {
         let delta = if forward { 1 } else { -1 };
-        let Some(find) = self.navigate.find.as_mut() else {
+        let Some(find) = self.find_mut(side) else {
             return false;
         };
         if !find.steps() {
@@ -839,13 +990,13 @@ impl Main {
             find.pending += delta;
             return true;
         }
-        self.find_go_by(delta);
+        self.find_go_by(side, delta);
         true
     }
 
     /// Goes `delta` hits on from the one that is shown.
-    fn find_go_by(&mut self, delta: i64) {
-        let Some(find) = self.navigate.find.as_mut() else {
+    fn find_go_by(&mut self, side: Option<&str>, delta: i64) {
+        let Some(find) = self.find_mut(side) else {
             return;
         };
         let Some(found) = &find.found else {
@@ -863,7 +1014,7 @@ impl Main {
             find.index = next;
             find.hit = Some(hit);
             find.reveal = true;
-            self.find_reveal();
+            self.find_reveal(side);
             return;
         }
         if find.searching {
@@ -875,72 +1026,76 @@ impl Main {
             });
             find.offset = delta;
         }
-        self.find_ask(true);
+        self.find_ask(side, true);
     }
 
     /// Asks again after a search that failed.
-    pub fn retry_find(&mut self) {
-        if let Some(find) = self.navigate.find.as_mut() {
+    pub fn retry_find(&mut self, side: Option<&str>) {
+        if let Some(find) = self.find_mut(side) {
             find.number += 1;
         }
-        self.find_ask(true);
+        self.find_ask(side, true);
     }
 
     /// Brings the shown hit into sight: opens the fold it is in, or loads older turns.
-    fn find_reveal(&mut self) {
-        let Some(find) = self.navigate.find.as_ref().filter(|find| find.reveal) else {
+    fn find_reveal(&mut self, side: Option<&str>) {
+        let Some(find) = self.find_of(side).filter(|find| find.reveal) else {
             return;
         };
         let Some(entry) = find.hit.as_ref().map(|hit| hit.entry.clone()) else {
             return;
         };
-        self.stay();
-        let Some(thread) = self.thread() else {
+        if let Some(way) = self.way_mut(side) {
+            way.place = None;
+        }
+        let Some(thread) = self.conversation_of(side) else {
             return;
         };
         let at = (thread.items.iter()).position(|item| entry_of(item) == Some(&*entry));
         let Some(at) = at else {
-            match thread.older {
-                Older::More => {
+            match (side, thread.older) {
+                (None, Older::More) => {
                     self.load_older();
                 }
-                Older::Loading => {}
-                _ => self.found_nowhere(),
+                (None, Older::Loading) => {}
+                // A side chat is asked for as a whole, and has no older turns to load.
+                _ => self.found_nowhere(side),
             }
             return;
         };
         let key = thread.items[at].id.clone();
         // Before the row is opened: that folds anew, and comes by here again.
-        if let Some(find) = self.navigate.find.as_mut() {
+        if let Some(find) = self.find_mut(side) {
             find.reveal = false;
             find.row = Some(key.clone());
         }
-        self.open_to(at);
-        self.open_hit(&key);
-        self.navigate.scroll = Some(Scroll::Hit(key));
+        self.open_to(side, at);
+        self.open_hit(side, &key);
+        self.scrolls(side, Scroll::Hit(key));
     }
 
     /// Goes to a row of the conversation.
     pub(crate) fn go_to_row(&mut self, key: &str) {
-        self.stay();
-        self.navigate.scroll = Some(Scroll::Hit(key.to_owned()));
+        self.scrolls(None, Scroll::Hit(key.to_owned()));
     }
 
     /// Opens the row of the shown hit, when the words may be in a part of it that is folded: a
     /// long message, what an agent or a task sent, an answered question, the script of a
     /// workflow's own thread.
-    fn open_hit(&mut self, key: &str) {
+    fn open_hit(&mut self, side: Option<&str>, key: &str) {
         let item = self
-            .thread()
+            .conversation_of(side)
             .and_then(|thread| (thread.items.iter()).find(|item| item.id == key));
-        let script = item.and_then(|item| self.opening_of(item));
+        let script = item
+            .filter(|_| side.is_none())
+            .and_then(|item| self.opening_of(item));
         if let Some(opening) = script {
             if !opening.full {
                 self.toggle_opening_script();
             }
             return;
         }
-        let folds = self.thread().is_some_and(|thread| {
+        let folds = self.conversation_of(side).is_some_and(|thread| {
             (thread.items.iter()).any(|item| {
                 item.id == key && matches!(item.kind, Kind::User { .. } | Kind::Question(_))
             })
@@ -951,8 +1106,8 @@ impl Main {
     }
 
     /// The hit is in nothing that can be shown.
-    fn found_nowhere(&mut self) {
-        if let Some(find) = self.navigate.find.as_mut() {
+    fn found_nowhere(&mut self, side: Option<&str>) {
+        if let Some(find) = self.find_mut(side) {
             find.reveal = false;
             find.row = None;
         }

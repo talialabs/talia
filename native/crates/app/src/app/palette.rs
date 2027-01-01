@@ -691,6 +691,17 @@ impl Main {
         self.thread_id().filter(|_| !covered)
     }
 
+    /// A conversation is in front: the thread, or one beside a workflow's run with the keyboard.
+    fn reads_in_front(&self) -> bool {
+        let beside_run = || {
+            self.settings_page().is_none()
+                && self.page() == Some(super::pages::Page::Workflows)
+                && self.side_has_keyboard().is_some()
+                && self.side_has_keyboard() == self.side_shown()
+        };
+        self.thread_in_front().is_some() || beside_run()
+    }
+
     /// What can be done with the thread in front: the entries of its own menu
     /// (`useCommandPaletteThreadActions`).
     fn thread_offers(&self, now: Millis, groups: &[ThreadGroup]) -> Vec<Offer> {
@@ -993,7 +1004,7 @@ impl Main {
                 action(Command::WithoutProject, title, &terms).keys("chat.newWithoutProject"),
             );
         }
-        if self.thread_in_front().is_some() && self.finds() {
+        if self.reads_in_front() && self.finds(self.side_has_keyboard()) {
             let terms = ["find", "search", "messages", "plans"];
             offers.push(action(Command::Find, "Find in current thread", &terms).keys("chat.find"));
         }
@@ -1231,11 +1242,12 @@ impl Main {
         offers
     }
 
-    /// Copying, linking and restarting, of the thread in front.
+    /// Copying, linking and restarting, of the thread in front. Copying is of the conversation with
+    /// the keyboard.
     fn open_thread_offers(&self) -> Vec<Offer> {
-        let Some(thread) = self.thread_in_front() else {
+        if !self.reads_in_front() {
             return Vec::new();
-        };
+        }
         let copy = |target: &Target| {
             let command = Command::Copy {
                 value: target.value.clone(),
@@ -1243,11 +1255,14 @@ impl Main {
             };
             action(command, target.title, target.terms).under(&target.value)
         };
-        let reference = self.reference();
+        let reference = self.reference_here();
         let mut offers: Vec<Offer> = { reference.iter() }
             .map(|one| copy(one).keys("thread.copyReference"))
             .collect();
         offers.extend(self.own_link(reference.as_ref()).iter().map(copy));
+        let Some(thread) = self.thread_in_front() else {
+            return offers;
+        };
         if self.links_pulls() {
             let terms = ["link", "pull request", "pr", "attach", "stack"];
             let title = "Link pull request to thread";

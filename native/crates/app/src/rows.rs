@@ -768,9 +768,8 @@ pub fn said(
     let code = &main.code_blocks;
     let count = answer::texts(&written).len();
     // What the find in the thread looks for, and which of this item's hits it is at.
-    // It looks in the thread, not in what stands beside it.
-    let find = main.navigate.find.as_ref();
-    let find = find.filter(|_| searched && beside.is_none());
+    // A side chat has a find of its own.
+    let find = main.find_of(beside).filter(|_| searched);
     let looked = find.and_then(|find| find.marked());
     let at = find
         .filter(|find| find.row.as_deref() == Some(id))
