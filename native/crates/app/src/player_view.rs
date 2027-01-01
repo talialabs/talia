@@ -746,29 +746,31 @@ fn lost_buttons((inks, paint): Dressed<'_>, of: &Of, face: &Face) -> El {
         .children(save)
 }
 
-/// A sound that cannot be played here: what it is, why, and what can be done. As high as its player.
+/// A sound that cannot be played here: what it is, why, and what can be done. As high as its
+/// player, but in a message: there it is narrow, and what can be done stands below the words.
 fn lost((inks, paint): Dressed<'_>, of: &Of, face: &Face) -> El {
     let said = Said::of(of, face);
     let title = name_of(inks, &said.title);
     let why = row().h(LINE).min_w(0.0).items_center();
-    // In a message it is narrow: its name has the room of the sign, and the words say the same.
-    let sign = (!of.sent).then(|| {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(title)
+        .child(why.child(said.why(inks).shrink().min_w(0.0)));
+    let card = sound_frame(inks, of).child(
         el().size(36.0, 36.0)
             .radius(8.0)
             .center()
             .fill(inks.hover)
-            .child(icon(&icons::WARNING, 16.0).color(inks.muted))
-    });
-    sound_frame(inks, of)
-        .children(sign)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(title)
-                .child(why.child(said.why(inks).shrink().min_w(0.0))),
-        )
-        .child(lost_buttons((inks, paint), of, face))
+            .child(icon(&icons::WARNING, 16.0).color(inks.muted)),
+    );
+    let buttons = lost_buttons((inks, paint), of, face);
+    if of.sent {
+        card.items_start()
+            .child(words.child(row().pt(6.0).child(buttons)))
+    } else {
+        card.child(words).child(buttons)
+    }
 }
 
 /// The video that fills the window. Its presses act in the pane it is of.
