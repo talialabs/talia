@@ -197,7 +197,7 @@ fn answering(
     side: Option<&str>,
     act: impl Fn(&mut Main, (Millis, bool), &mut Tx) + 'static,
 ) -> El {
-    let act = keys::answers_question_with(side.map(str::to_owned), move |app, by_key, tx| {
+    let act = keys::answers_question(side.map(str::to_owned), move |app, by_key, tx| {
         let now = app.time();
         if let Some(main) = app.main_mut() {
             act(main, (now, by_key), tx);

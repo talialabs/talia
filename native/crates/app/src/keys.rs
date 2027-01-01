@@ -255,14 +255,6 @@ pub(crate) fn comes(button: El, name: String) -> El {
 /// is told whether it was a key.
 pub(crate) fn answers_question(
     side: Option<String>,
-    act: impl Fn(&mut App, bool) + 'static,
-) -> impl Fn(&mut App, &mut Tx) + 'static {
-    answers_question_with(side, move |app, by_key, _| act(app, by_key))
-}
-
-/// [`answers_question`], for what also moves something in the window.
-pub(crate) fn answers_question_with(
-    side: Option<String>,
     act: impl Fn(&mut App, bool, &mut Tx) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
