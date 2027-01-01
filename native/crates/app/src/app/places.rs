@@ -265,7 +265,7 @@ impl Main {
         let key = candidate.as_ref().map(|one| (one.kind, one.start));
         // An answer of the user to a question is taken as it is written.
         let answering = match side {
-            Some(side) => self.side_words_aside(side).is_some(),
+            Some(side) => self.side_asked(side).is_some(),
             None => false,
         };
         let mentions = &mut self.places.mentions;
@@ -524,7 +524,7 @@ impl Main {
         // A `$skill` that was written before the provider's skills were known.
         self.each_pane(Self::chips_for_links);
         if let Some(side) = self.places.mentions.beside.clone() {
-            self.chips_in_side(&side);
+            self.chips_in_side(&side, false);
         }
         self.follow_open();
         // And one that stands in the conversation.
@@ -926,7 +926,7 @@ impl Main {
         field.set_selection(now.start, end);
         field.insert(&text[now.start..caret]);
         match &side {
-            Some(side) => self.chips_in_side(side),
+            Some(side) => self.chips_in_side(side, false),
             None => self.chips_for_links(),
         }
         let seen = { self.listed_field() }.map(|field| field.text.to_string());

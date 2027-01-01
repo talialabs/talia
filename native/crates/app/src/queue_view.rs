@@ -8,36 +8,81 @@ use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::{App, Main};
+use crate::forks_view::SIDE_FIELD;
 use crate::look::{Look, TINY, lane_pad};
 use crate::pressed_words;
-use crate::{icons, palette_view};
+use crate::{icons, palette_view, pane_view};
 
 /// The line with a message's words, and the one with its buttons where they have one of their own.
 const LINE: f32 = 26.0;
 const BUTTONS: f32 = 24.0;
 const GAP: f32 = 2.0;
+/// What the list has on its sides.
+const PAD: f32 = 14.0;
 /// The first row's buttons need 300 points. In a list less wide than this too little of the message
 /// was left, or its last buttons were outside.
 const ONE_LINE: f32 = 420.0;
 
-/// Whether the buttons stand under the words, as in the web app. Two lines, and not signs alone: by
-/// its words one knows which message it is, and "Send now" keeps its own.
-fn is_narrow(main: &Main) -> bool {
-    let wide = main.navigate.size.0;
-    // What the message field and this list have on their sides. Nought: not laid out yet.
-    wide > 0.0 && wide - 2.0 * (lane_pad(wide) + 18.0) < ONE_LINE
+/// Whose queue is drawn.
+#[derive(Clone, Copy)]
+struct Of<'a> {
+    main: &'a Main,
+    /// A side chat; none for the open thread.
+    side: Option<&'a str>,
+    /// The buttons stand under the words, as in the web app. Two lines, and not signs alone: by its
+    /// words one knows which message it is, and "Send now" keeps its own.
+    narrow: bool,
 }
 
+impl Of<'_> {
+    /// What a button does with the queue.
+    fn act(
+        &self,
+        act: impl Fn(&mut Main, Option<&str>) + 'static,
+    ) -> impl Fn(&mut App, &mut Tx) + 'static {
+        let side = self.side.map(str::to_owned);
+        move |app, _| {
+            if let Some(main) = app.main_mut() {
+                act(main, side.as_deref());
+            }
+        }
+    }
+
+    /// The same for one that the second of two quick presses does not press.
+    fn meant(
+        &self,
+        act: impl Fn(&mut Main, Option<&str>) + 'static,
+    ) -> impl Fn(&mut App, &mut Tx) + 'static {
+        crate::keys::meant(self.act(act))
+    }
+}
+
+/// The queue of the open thread, over its message field.
 pub fn view(look: &Look, main: &Main) -> Option<El> {
-    let listed = main.waiting_queue();
-    let open = main.thread_id()?;
+    let wide = main.navigate.size.0;
+    // What the message field and this list have on their sides.
+    list(look, main, None, wide, wide - 2.0 * (lane_pad(wide) + 18.0))
+}
+
+/// That of the side chat `side`, over its field, where the list has `room` points of a pane that is
+/// `wide`.
+pub fn beside(look: &Look, main: &Main, side: &str, wide: f32, room: f32) -> Option<El> {
+    list(look, main, Some(side), wide, room - 2.0 * PAD)
+}
+
+fn list(look: &Look, main: &Main, side: Option<&str>, wide: f32, room: f32) -> Option<El> {
+    // Nought: not laid out yet.
+    let narrow = wide > 0.0 && room < ONE_LINE;
+    let of = Of { main, side, narrow };
+    let listed = main.waiting_queue(side);
+    let open = side.or_else(|| main.thread_id())?;
     let sending: Vec<(&str, &str, usize)> = main.sent_queued(open).collect();
     let count = listed.len() + sending.len();
     if count == 0 {
         return None;
     }
     let long = count > VISIBLE_ROWS;
-    let all = main.turns.queue_all;
+    let all = main.turns.queue_all.contains(open);
     let shown = if long && !all {
         VISIBLE_ROWS - 1
     } else {
@@ -53,7 +98,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     }
     let runs: Vec<&str> = order.iter().map(|one| one.run.as_str()).collect();
     let rows = order.iter().take(shown).enumerate();
-    let rows = rows.map(|(index, one)| queued(look, main, &runs, (index, count), shown, one));
+    let rows = rows.map(|(index, one)| queued(look, of, &runs, (index, count), shown, one));
     // Those on their way stand behind, with nothing to do with them yet.
     let room = shown.saturating_sub(order.len());
     let ours = sending.into_iter().enumerate().take(room);
@@ -79,14 +124,18 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         } else {
             format!("Show all {count} queued")
         };
+        let thread = open.to_owned();
         row().key("queue-more-row").justify_end().child(
             pressed_words::act(words)
                 .build(look.paint())
                 .key("queue-more")
                 .expanded(all)
-                .on_press(|app: &mut App| {
+                .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.turns.queue_all = !main.turns.queue_all;
+                        let all = &mut main.turns.queue_all;
+                        if !all.remove(&thread) {
+                            all.insert(thread.clone());
+                        }
                     }
                 }),
         )
@@ -97,7 +146,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             .key("queue")
             .role("list")
             .label(format!("{count} queued {plural}"))
-            .px(14.0)
+            .px(PAD)
             .pt(8.0)
             .gap(GAP)
             // A long queue scrolls; the conversation above keeps its room.
@@ -195,10 +244,11 @@ fn full(look: &Look, message: &str, words: &str, open: bool) -> Option<El> {
 }
 
 /// Takes a queued message to another of the `shown` places. Escape puts it back.
-fn grip(look: &Look, run: &str, index: usize, shown: usize, narrow: bool) -> El {
+fn grip(look: &Look, of: Of<'_>, run: &str, index: usize, shown: usize) -> El {
     let run = run.to_owned();
+    let side = of.side.map(str::to_owned);
     // From one row to the next.
-    let step = LINE + if narrow { BUTTONS } else { 0.0 } + GAP;
+    let step = LINE + if of.narrow { BUTTONS } else { 0.0 } + GAP;
     el().key("grip")
         .size(13.0, 26.0)
         .center()
@@ -222,7 +272,7 @@ fn grip(look: &Look, run: &str, index: usize, shown: usize, narrow: bool) -> El 
                     let to = (drag.data + (drag.dy / step).round()).clamp(0.0, last);
                     main.drag_queued(&run, to as usize);
                 }
-                Phase::Up => main.drop_queued(!drag.cancelled()),
+                Phase::Up => main.drop_queued(side.as_deref(), !drag.cancelled()),
             }
         })
 }
@@ -230,17 +280,17 @@ fn grip(look: &Look, run: &str, index: usize, shown: usize, narrow: bool) -> El 
 /// `at`: its place among all that wait, those on their way too.
 fn queued(
     look: &Look,
-    main: &Main,
+    of: Of<'_>,
     runs: &[&str],
     at: (usize, usize),
     shown: usize,
     one: &Queued,
 ) -> El {
     let (index, count) = at;
-    let editing = main.editing_queued() == Some(one.run.as_str());
-    let narrow = is_narrow(main);
+    let Of { main, side, narrow } = of;
+    let editing = main.editing_queued_of(side) == Some(one.run.as_str());
     let mark = if runs.len() > 1 && !editing {
-        grip(look, &one.run, index, shown, narrow)
+        grip(look, of, &one.run, index, shown)
     } else {
         icon(&icons::QUEUE, 13.0).color(look.muted)
     };
@@ -249,7 +299,7 @@ fn queued(
     let line = line_of(look, mark, &one.text, one.attachments.len(), open);
     let full = full(look, &one.message, &one.text, open);
     if editing {
-        let saving = main.is_saving_keys();
+        let saving = main.saves_keys(side);
         let cancel = Button::new("Cancel")
             .size(Size::Xs)
             .variant(Variant::Ghost)
@@ -260,11 +310,7 @@ fn queued(
         let cancel = if saving {
             cancel
         } else {
-            cancel.on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.cancel_queued_edit();
-                }
-            })
+            cancel.on_press(of.act(|main, side| main.cancel_queued_edit_of(side)))
         };
         let says = text("Editing in the composer").font(TINY).color(look.muted);
         let mut buttons: Vec<El> = full.into_iter().collect();
@@ -274,28 +320,18 @@ fn queued(
     let moves = (runs.len() > 1).then(|| {
         row()
             .key("moves")
-            .child(mover(look, one, "move-up", "Move up", runs, index, false))
-            .child(mover(
-                look,
-                one,
-                "move-down",
-                "Move down",
-                runs,
-                index,
-                true,
-            ))
+            .child(mover(look, of, one, runs, index, false))
+            .child(mover(look, of, one, runs, index, true))
     });
     let run = one.run.clone();
-    let send = main.missing_folder().is_none().then(|| {
-        let send = send_now(look, main, one, index == 0, narrow);
-        if main.stop_blocks(one) {
+    let send = (!main.lacks_folder(side)).then(|| {
+        let send = send_now(look, of, one, index == 0);
+        if main.stop_blocks(side, one) {
             return send;
         }
-        send.on_press(crate::keys::meant_for(move |main| {
-            main.send_queued(&run);
-        }))
+        send.on_press(of.meant(move |main, side| main.send_queued(side, &run)))
     });
-    let blocked = main.edit_blocked().filter(|_| one.editable);
+    let blocked = main.edit_blocked(side).filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
     let edit = sign(&icons::PENCIL, "Edit queued message")
@@ -305,10 +341,14 @@ fn queued(
         .key("edit-queued")
         .help_above();
     let edit = if can_edit {
-        edit.on_press(move |app: &mut App, tx: &mut rune::Tx| {
+        let side = side.map(str::to_owned);
+        edit.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.edit_queued(&run);
-                crate::composer::focus(main, tx);
+                main.edit_queued_of(side.as_deref(), &run);
+                match &side {
+                    Some(side) => pane_view::focus(main, tx, &format!("{SIDE_FIELD}{side}")),
+                    None => crate::composer::focus(main, tx),
+                }
             }
         })
     } else {
@@ -320,9 +360,7 @@ fn queued(
         .build(look.paint())
         .key("remove-queued")
         .help_above()
-        .on_press(crate::keys::meant_for(move |main| {
-            main.queued(&run, false);
-        }));
+        .on_press(of.meant(move |main, side| main.queued(side, &run, false)));
     let buttons = { moves.into_iter() }.chain(full).chain(send);
     let buttons = buttons.chain([edit, remove]).collect();
     row_of(&one.run, label, line, buttons, narrow)
@@ -331,14 +369,19 @@ fn queued(
 /// "Send now", which says what it does and with which keys; the `first` row also shows them, as
 /// those keys send that one (`QueuedRunsControl.tsx`), where there is room. Without the web app's
 /// arrow, which is that of "Move up" here.
-fn send_now(look: &Look, main: &Main, one: &Queued, first: bool, narrow: bool) -> El {
-    let stopping = main.stop_blocks(one);
+fn send_now(look: &Look, of: Of<'_>, one: &Queued, first: bool) -> El {
+    let Of { main, side, narrow } = of;
+    let stopping = main.stop_blocks(side, one);
+    let (ends, runs) = match side {
+        Some(side) => (main.is_stopping(side), main.side_running(side)),
+        None => (main.open_is_stopping(), main.is_running()),
+    };
     let does = if stopping {
         "Wait until the turn has stopped"
-    } else if main.open_is_stopping() {
+    } else if ends {
         // The turn is a compaction, or this is a command.
         "Send as soon as the turn has stopped"
-    } else if main.is_running() {
+    } else if runs {
         "Send into the current turn"
     } else {
         "Start a turn with this message"
@@ -379,20 +422,11 @@ fn sign(drawn: &'static Icon, name: &str) -> IconButton {
         .icon_size(13.0)
 }
 
-fn mover(
-    look: &Look,
-    one: &Queued,
-    key: &str,
-    words: &str,
-    runs: &[&str],
-    index: usize,
-    down: bool,
-) -> El {
+fn mover(look: &Look, of: Of<'_>, one: &Queued, runs: &[&str], index: usize, down: bool) -> El {
     let there = queue::moved(runs, index, down).is_some();
-    let drawn = if down {
-        &icons::ARROW_DOWN
-    } else {
-        &icons::SEND
+    let (key, words, drawn) = match down {
+        true => ("move-down", "Move down", &icons::ARROW_DOWN),
+        false => ("move-up", "Move up", &icons::SEND),
     };
     let button = sign(drawn, words)
         .disabled(!there)
@@ -402,7 +436,5 @@ fn mover(
         return button;
     }
     let run = one.run.clone();
-    button.on_press(crate::keys::meant_for(move |main| {
-        main.move_queued(&run, down);
-    }))
+    button.on_press(of.meant(move |main, side| main.move_queued(side, &run, down)))
 }

@@ -1,7 +1,6 @@
 //! The message being written: sent, taken back, stopped.
 
 use talia_native_client::doing;
-use talia_native_client::side;
 use talia_native_client::thread::{Queued, RunStatus};
 use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
@@ -226,14 +225,7 @@ impl Main {
             return;
         }
         if self.editing_queued().is_some() {
-            // A queued message stays in its thread, so saving `/side` would send it there.
-            if side::parse(&self.draft_words()).is_some() {
-                let why = "A queued message can't move to a side chat. \
-                           Remove /side or /btw to save it.";
-                self.notify(Notice::warning("Queued message not updated").text(why));
-                return;
-            }
-            self.save_queued_edit();
+            self.save_queued_edit(None);
             return;
         }
         // With nothing written, Return does what "Resume thread" does.
@@ -514,8 +506,9 @@ impl Main {
     /// command, which has a turn of its own, nor while that turn is a compaction, which is skipped
     /// (`stopBlocksPromotion`).
     #[must_use]
-    pub(crate) fn stop_blocks(&self, one: &Queued) -> bool {
-        self.open_is_stopping() && !one.is_command() && !self.thread().is_some_and(doing::compacts)
+    pub(crate) fn stop_blocks(&self, side: Option<&str>, one: &Queued) -> bool {
+        let stopping = side.map_or_else(|| self.open_is_stopping(), |side| self.is_stopping(side));
+        stopping && !one.is_command() && !self.view_of(side).is_some_and(doing::compacts)
     }
 
     /// [`Self::is_stopping`] of the open thread.

@@ -84,7 +84,12 @@ impl Main {
         let asked =
             { self.side_asked(thread) }.filter(|(_, _, question, _)| self.takes_files(question));
         asked.map_or_else(
-            || thread.to_owned(),
+            || {
+                let asks = self.side_asked(thread).is_some();
+                // Into the queued message that is edited, unless a question has the field.
+                let edit = self.edit_files(Some(thread)).filter(|_| !asks);
+                edit.unwrap_or_else(|| thread.to_owned())
+            },
             |(asked, _, question, _)| key(thread, &asked.request, &question.id),
         )
     }

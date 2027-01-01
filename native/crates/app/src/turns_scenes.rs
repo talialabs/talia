@@ -115,6 +115,10 @@ pub(crate) fn compact(app: &mut App, dark: bool) {
 }
 
 fn waiting(app: &mut App, dark: bool, texts: &[&str]) {
+    show(app, dark, waits(texts));
+}
+
+fn waits(texts: &[&str]) -> ThreadView {
     let items = vec![
         user("ask", "r1", "Make the fog signal start at once."),
         answer("first-words", "r1", "Reading how it decides when to start."),
@@ -130,7 +134,7 @@ fn waiting(app: &mut App, dark: bool, texts: &[&str]) {
         joins: None,
     });
     thread.queued = queued.collect::<Vec<_>>().into();
-    show(app, dark, thread);
+    thread
 }
 
 const NEXT: [&str; 4] = [
@@ -172,7 +176,16 @@ pub(crate) fn queue_edit_files(app: &mut App) {
         thread.queued = queued.into();
     }
     main.edit_queued("r3");
-    main.toggle_edited_attachment("lamps");
+    main.toggle_edited_attachment(None, "lamps");
+}
+
+/// The queue of a side chat, over its own field; with `edit` one of them is written anew there.
+pub(crate) fn queue_aside(app: &mut App, dark: bool, edit: bool) {
+    let texts = if edit { &NEXT[..3] } else { &NEXT[..] };
+    let side = crate::scenes::with_aside(app, dark, waits(texts));
+    if let Some(main) = app.main_mut().filter(|_| edit) {
+        main.edit_queued_of(Some(side), "r3");
+    }
 }
 
 /// A turn that was stopped, with nothing written: the button beside the field resumes. With

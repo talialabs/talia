@@ -289,7 +289,7 @@ impl Main {
         self.field_back.insert(of, (clock, words));
     }
 
-    fn words_in_field(&self, side: Option<&str>) -> &str {
+    pub(super) fn words_in_field(&self, side: Option<&str>) -> &str {
         match side {
             Some(thread) => (self.side_chat(thread)).map_or("", |chat| &chat.field.text),
             None => &self.draft.text,

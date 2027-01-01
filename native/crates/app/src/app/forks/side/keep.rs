@@ -13,13 +13,10 @@ pub struct Leftovers {
 
 impl Main {
     /// What the side chats' fields hold, by thread. While a question waits, the field has its
-    /// answer and the message is beside it.
+    /// answer and the message is beside it, and so it is while a queued message is edited.
     pub(crate) fn side_drafts(&self) -> impl Iterator<Item = (&String, String)> {
         self.forks.side.chats.iter().filter_map(|(thread, chat)| {
-            let words = match &chat.ask {
-                Some(ask) => ask.kept.clone(),
-                None => written(&chat.field),
-            };
+            let words = { chat.words_aside() }.map_or_else(|| written(&chat.field), str::to_owned);
             (!words.is_empty()).then_some((thread, words))
         })
     }
@@ -40,12 +37,14 @@ impl Main {
         if let Some(chat) = self.forks.side.chats.get_mut(thread) {
             chat.field.replace_text(String::new());
             chat.ask = None;
+            chat.edit = None;
         }
     }
 
     /// What the side chats of a screen that goes leave behind: the words of their fields, and the
     /// message of one that was being made.
     pub(crate) fn side_leftovers(&mut self) -> Leftovers {
+        self.put_side_edits_aside();
         let drafts = (self.side_drafts())
             .map(|(thread, words)| (thread.clone(), words))
             .collect();
@@ -195,5 +194,51 @@ mod tests {
         let said = "Subagent: It is not known whether";
         assert!(line(&main).starts_with(said), "{}", line(&main));
         assert!(main.may_have_arrived("helper"));
+    }
+
+    /// The edit of a message that is queued in a side chat is kept as one of the thread's is: with
+    /// its words, and the chat's own beside it.
+    #[test]
+    fn an_edit_in_a_side_chat_comes_back_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let queued = |main: &mut Main| {
+            let mut view = crate::scenes::thread_of(Vec::new(), &[]);
+            view.id = "side".into();
+            view.loaded = true;
+            view.queued = vec![talia_native_client::thread::Queued {
+                run: "run".to_owned(),
+                message: "m".to_owned(),
+                text: "Read the log.".to_owned(),
+                attachments: Vec::new(),
+                editable: true,
+                held: false,
+                joins: None,
+            }]
+            .into();
+            main.hold_side_view("side", view);
+        };
+        let side = Some("side");
+        let mut main = started(folder.path());
+        main.switch("one");
+        side_pane(&mut main);
+        queued(&mut main);
+        main.set_side_words("side", "mine");
+        main.edit_queued_of(side, "run");
+        main.set_side_words("side", "Read it twice.");
+        main.flush_unsent();
+        drop(main);
+
+        let mut main = started(folder.path());
+        main.switch("one");
+        side_pane(&mut main);
+        // Until the queue is here the field has the chat's own words.
+        assert_eq!(main.words_in(side), "mine");
+        queued(&mut main);
+        main.watch_queued_edit(side);
+        assert_eq!(main.editing_queued_of(side), Some("run"));
+        let chat = main.side_chat("side").expect("the side chat");
+        assert_eq!(chat.words(), "Read it twice.");
+        main.cancel_queued_edit_of(side);
+        assert_eq!(main.words_in(side), "mine");
     }
 }

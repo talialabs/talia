@@ -2837,7 +2837,7 @@ impl Main {
         self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
-            main.watch_queued_edit();
+            main.watch_queued_edit(None);
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();

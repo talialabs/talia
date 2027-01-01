@@ -18,6 +18,7 @@ use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::Config;
 use talia_native_client::shell::ThreadState;
 use talia_native_client::shell::groups::{self, Mode, Rules};
+use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, limits, time};
 
@@ -596,8 +597,24 @@ impl Main {
     /// as soon as the server has the message, and the thread if that is new.
     #[must_use]
     pub fn turn_is_ahead(&self) -> bool {
+        self.turn_is_ahead_of(None)
+    }
+
+    /// The same of the side chat `side`, or of the open thread.
+    pub(crate) fn turn_is_ahead_of(&self, side: Option<&str>) -> bool {
         let begins = |thread: &str| self.turn_begins(thread);
-        self.is_running() || self.thread_id().is_some_and(begins)
+        let running = side.map_or_else(|| self.is_running(), |side| self.side_running(side));
+        running || side.or_else(|| self.thread_id()).is_some_and(begins)
+    }
+
+    /// Whether an approval waits there, which a message declines.
+    fn waits_for_approval(&self, side: Option<&str>) -> bool {
+        match side {
+            Some(side) => self
+                .side_items(side)
+                .any(|kind| matches!(kind, Kind::Approval(approval) if approval.waiting.pending)),
+            None => self.approvals().next().is_some(),
+        }
     }
 
     /// Whether a turn is about to begin in `thread`, or has begun, and the list does not say so yet.
@@ -648,9 +665,10 @@ impl Main {
         says_so || !catalog::takes_early(self.server_config().value(), instance)
     }
 
-    /// Whether the open thread's next message waits, whatever is pressed.
-    pub(crate) fn only_queues(&self) -> bool {
-        self.thread_id()
+    /// Whether the next message of the side chat `side`, or of the open thread, waits, whatever is
+    /// pressed.
+    pub(crate) fn only_queues(&self, side: Option<&str>) -> bool {
+        side.or_else(|| self.thread_id())
             .is_some_and(|thread| self.takes_none_yet(thread))
     }
 
@@ -658,24 +676,35 @@ impl Main {
     /// opposite of the setting.
     #[must_use]
     pub fn follow_up_queues(&self, other: bool) -> bool {
-        let asks = self.approvals().next().is_some();
-        self.only_queues() || preferences::queues(self.device(), self.turn_is_ahead(), asks, other)
+        self.follow_up_queues_of(None, other)
+    }
+
+    #[must_use]
+    pub fn follow_up_queues_of(&self, side: Option<&str>, other: bool) -> bool {
+        let (ahead, asks) = (self.turn_is_ahead_of(side), self.waits_for_approval(side));
+        self.only_queues(side) || preferences::queues(self.device(), ahead, asks, other)
     }
 
     /// What Return does in the message field.
     #[must_use]
     pub fn return_does(&self, command: bool, shift: bool) -> Return {
+        self.return_does_of(None, command, shift)
+    }
+
+    /// The same in the field of the side chat `side`, or of the open thread.
+    #[must_use]
+    pub fn return_does_of(&self, side: Option<&str>, command: bool, shift: bool) -> Return {
         let does = preferences::on_return(
             self.device(),
-            &self.draft.text,
+            self.words_in_field(side),
             command,
             shift,
-            self.turn_is_ahead(),
-            self.approvals().next().is_some(),
+            self.turn_is_ahead_of(side),
+            self.waits_for_approval(side),
         );
         match does {
             Return::Send { queue } => Return::Send {
-                queue: queue || self.only_queues(),
+                queue: queue || self.only_queues(side),
             },
             line => line,
         }

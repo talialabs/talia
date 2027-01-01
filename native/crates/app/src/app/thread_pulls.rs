@@ -354,13 +354,17 @@ impl Main {
                 }
             });
         } else if self.side_words_aside(&thread).is_some() {
-            // An answer goes without what a chip points at: it belongs to the message.
+            // An answer goes without what a chip points at: it belongs to the message. So it is with a
+            // queued message that is edited.
             self.in_side_words(&thread, added);
-            let after = "It is in the field again after the question.";
+            let after = match self.editing_queued_of(Some(&thread)) {
+                Some(_) => "It is in the field again after the edit.",
+                None => "It is in the field again after the question.",
+            };
             self.notify(Notice::info("Added to your message").text(after));
         } else {
             self.in_side_words(&thread, added);
-            self.chips_in_side(&thread);
+            self.chips_in_side(&thread, false);
         }
     }
 }

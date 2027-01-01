@@ -21,12 +21,14 @@ use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
 
+use crate::app::asked::under;
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::pasted::Place;
 use crate::app::quotes::{in_words, put, written};
 use crate::app::right::Surface;
 use crate::app::to_do::BEFORE_IT;
+use crate::app::turns::QueueEdit;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
 mod ask;
@@ -79,6 +81,9 @@ pub struct Chat {
     pub field: TextEdit,
     /// The question that waits, while one does.
     ask: Option<Ask>,
+    /// The queued message that is written anew in the field. A question that comes meanwhile takes
+    /// the field from it, and gives it back.
+    pub(in crate::app) edit: Option<QueueEdit>,
     /// What opened steps have, by item, with the state of the step it was asked in.
     steps: HashMap<String, (String, Arc<Detail>)>,
     /// The commands whose output is followed while their rows are open.
@@ -103,11 +108,46 @@ impl Chat {
             rows: Vec::new(),
             field: TextEdit::new(""),
             ask: None,
+            edit: None,
             steps: HashMap::new(),
             printing: HashMap::new(),
             wrote: false,
             agent: false,
         }
+    }
+
+    /// What is written in the field, or was before a question took it: a message, or a queued one
+    /// that is edited.
+    pub(in crate::app) fn words(&self) -> String {
+        match &self.ask {
+            Some(ask) => ask.kept.clone(),
+            None => written(&self.field),
+        }
+    }
+
+    /// The words of its own message where the field holds something else: a queued message that is
+    /// edited, or an answer.
+    fn words_aside(&self) -> Option<&str> {
+        let edited = self.edit.as_ref().map(|edit| &*edit.aside);
+        edited.or_else(|| Some(&*self.ask.as_ref()?.kept))
+    }
+
+    fn words_aside_mut(&mut self) -> Option<&mut String> {
+        let edited = self.edit.as_mut().map(|edit| &mut edit.aside);
+        edited.or_else(|| Some(&mut self.ask.as_mut()?.kept))
+    }
+
+    /// Changes its own message, wherever that is.
+    fn in_own_words(&mut self, change: impl FnOnce(&mut TextEdit)) {
+        match self.words_aside_mut() {
+            Some(words) => in_words(words, change),
+            None => change(&mut self.field),
+        }
+    }
+
+    /// Puts words that were typed for something else under its own message.
+    fn add_under(&mut self, typed: &str) {
+        self.in_own_words(|field| put(field, &under(&written(field), typed)));
     }
 
     /// What it holds, once that is here.
@@ -436,10 +476,32 @@ impl Main {
         Some(&mut self.forks.side.chats.get_mut(thread)?.field)
     }
 
-    /// Its own words while the field holds an answer to a question.
+    /// Its own words while the field holds an answer to a question, or a queued message.
     pub(in crate::app) fn side_words_aside(&self, thread: &str) -> Option<&str> {
-        let ask = self.side_chat(thread)?.ask.as_ref()?;
-        Some(&ask.kept)
+        self.side_chat(thread)?.words_aside()
+    }
+
+    /// Where the edit of a message that is queued in it is kept.
+    pub(in crate::app) fn side_edit(&mut self, thread: &str) -> Option<&mut Option<QueueEdit>> {
+        Some(&mut self.forks.side.chats.get_mut(thread)?.edit)
+    }
+
+    /// All of them, by thread.
+    pub(in crate::app) fn side_fields(&self) -> impl Iterator<Item = (&String, &Chat)> {
+        self.forks.side.chats.iter()
+    }
+
+    /// Writes `words` into the field, or where they wait while a question has it.
+    pub(in crate::app) fn set_side_words(&mut self, thread: &str, words: &str) {
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
+        if let Some(ask) = &mut chat.ask {
+            words.clone_into(&mut ask.kept);
+            return;
+        }
+        put(&mut chat.field, words);
+        self.chips_in_side(thread, true);
     }
 
     /// Changes its own words, wherever they are.
@@ -448,12 +510,8 @@ impl Main {
         thread: &str,
         change: impl FnOnce(&mut TextEdit),
     ) {
-        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
-            return;
-        };
-        match &mut chat.ask {
-            Some(ask) => in_words(&mut ask.kept, change),
-            None => change(&mut chat.field),
+        if let Some(chat) = self.forks.side.chats.get_mut(thread) {
+            chat.in_own_words(change);
         }
     }
 
@@ -473,12 +531,18 @@ impl Main {
 
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.
     pub fn side_typed(&mut self, thread: &str) {
-        self.chips_in_side(thread);
+        self.chips_in_side(thread, false);
         self.follow_chips(thread);
     }
 
-    /// What was written goes: as a message, or as the answer while a question waits.
+    /// What was written goes: as a message, as the answer while a question waits, or into the queued
+    /// message that is edited.
     pub fn send_side(&mut self, thread: &str) {
+        self.send_side_as(thread, self.follow_up_queues_of(Some(thread), false));
+    }
+
+    /// `queue` has the message wait for the running turn to end.
+    pub fn send_side_as(&mut self, thread: &str, queue: bool) {
         // Nothing goes while a pasted key waits.
         if let Some(why) = self.keys_block_at(&Place::side(thread)) {
             self.notify(Notice::error(why));
@@ -490,6 +554,10 @@ impl Main {
         }
         // A side chat that is being deleted takes no message; the words stay.
         if self.side_deleting(thread) {
+            return;
+        }
+        if self.editing_queued_of(Some(thread)).is_some() {
+            self.save_queued_edit(Some(thread));
             return;
         }
         let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
@@ -543,7 +611,7 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
-            queue: self.takes_none_yet(thread),
+            queue: queue || self.takes_none_yet(thread),
             follows: self.goes_into_turn(thread),
             pictures: self.field.take(thread),
             files: self.take_files(thread),
@@ -803,6 +871,7 @@ impl Main {
     /// The rows of a side chat, with what is open in its pane.
     fn side_rows(&mut self, thread: &str) {
         self.settle_side_ask(thread);
+        self.watch_queued_edit(Some(thread));
         let asks = { self.view.shell.thread(thread) }
             .is_some_and(|row| row.state == talia_native_client::shell::ThreadState::NeedsInput);
         let agent = self.side_is_agent(thread);

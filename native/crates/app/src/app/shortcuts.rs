@@ -472,7 +472,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     ("thread.editQueuedMessage", Reach::Thread, |main, _| {
-        commands::edit_queued(main)
+        commands::edit_queued(main, None)
     }),
     ("thread.jump", Reach::List, |_, _| false),
     ("thread.next", Reach::List, |main, tx| step(main, tx, false)),
@@ -490,7 +490,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.thread_key("s")
     }),
     ("thread.steerQueuedMessage", Reach::Thread, |main, _| {
-        commands::steer_queued(main)
+        commands::steer_queued(main, None)
     }),
     ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
     ("threadPanel.toggle", Reach::Thread, |main, tx| {
@@ -1055,10 +1055,13 @@ impl Main {
             // The key of the element with the focus is the one inside the field.
             composer_focus: side.is_some() || tx.focus_within(composer::FIELD),
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
-            composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
+            composer_requires_modifier: matches!(
+                self.return_does_of(side, false, false),
+                Return::Line
+            ),
             composer_empty: side
                 .map_or_else(|| self.is_message_empty(), |side| self.is_side_empty(side)),
-            turn_running: side.map_or_else(|| self.turn_is_ahead(), |side| self.side_running(side)),
+            turn_running: self.turn_is_ahead_of(side),
             // Once its first message is sent, the next one cannot start it in the background.
             draft_thread_route: side.is_none() && self.draft_page().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model) || self.picks_model(),
@@ -1118,6 +1121,7 @@ impl Main {
         chat.is_none_or(|chat| chat.field.text.trim().is_empty())
             && self.pictures_for(thread).is_empty()
             && self.files_for(thread).is_empty()
+            && self.editing_queued_of(Some(thread)).is_none()
             && self.side_asked(thread).is_none()
             && !self.is_awaited(thread)
             && !self.is_dictating_for(thread)
@@ -1207,20 +1211,33 @@ impl Main {
     }
 
     /// What a command of the message does with the keyboard in the side chat `thread`: the same as
-    /// the button at that chat's field, and nothing where there is no such button. Its queue is not
-    /// shown there, so no key sends or changes what waits in it.
+    /// the button at that chat's field or in its queue, and nothing where there is no such button.
     fn run_in_side(&mut self, thread: &str, command: &str, tx: &mut Tx) -> bool {
         let (name, number) = numbered(command);
+        let of_queue = ["thread.steerQueuedMessage", "thread.editQueuedMessage"];
         let known = name == "thread.stop"
+            || name == "composer.sendAlternate"
+            || of_queue.contains(&name)
             || name.starts_with("modelPicker.")
             || commands::side_menu(name).is_some()
             || commands::effort_goes_down(name).is_some();
         if !known || !self.reaches(name, Reach::Thread) || !self.writes_beside(thread) {
             return false;
         }
+        // With nothing to edit the key is the caret's, also while it is held.
+        let side = Some(thread);
+        if name == "thread.editQueuedMessage" && !commands::can_edit_queued(self, side) {
+            return false;
+        }
         // A held key runs a command once.
         if tx.key_repeat() {
             return true;
+        }
+        match name {
+            "thread.steerQueuedMessage" => return commands::steer_queued(self, side),
+            "thread.editQueuedMessage" => return commands::edit_queued(self, side),
+            "composer.sendAlternate" => return commands::send_alternate_in(self, thread),
+            _ => {}
         }
         if let Some(menu) = commands::side_menu(name) {
             return commands::open_in_side(self, thread, menu, tx);

@@ -668,12 +668,12 @@ impl Main {
     }
 
     /// The same in the field of a side chat or a subagent.
-    pub(crate) fn chips_in_side(&mut self, thread: &str) {
+    pub(crate) fn chips_in_side(&mut self, thread: &str, ended: bool) {
         let Some(field) = self.side_chat(thread).map(|chat| &chat.field) else {
             return;
         };
         let row = self.view.shell.thread(thread);
-        let due = chips_due(field, &|name| self.skill_chip(row?, name), false);
+        let due = chips_due(field, &|name| self.skill_chip(row?, name), ended);
         if let Some(field) = self.side_field(thread) {
             make_chips(field, due);
         }
