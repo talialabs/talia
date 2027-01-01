@@ -695,7 +695,7 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
         );
     }
     if groups.is_empty() {
-        if state.loading() {
+        if state.asks_anew() {
             let query = state.search.text.trim();
             rows.push(if query.is_empty() {
                 loading(look)
@@ -735,7 +735,10 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
             }
         }
     }
-    if state.has_more() {
+    // A list without rows says itself whether there is more to read.
+    let said =
+        groups.is_empty() && (state.asks_anew() || crate::pulls_empty_view::offers_more(main));
+    if state.has_more() && !said {
         rows.push(
             col()
                 .key("pull-more-row")

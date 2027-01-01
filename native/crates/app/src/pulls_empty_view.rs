@@ -37,6 +37,21 @@ fn press(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     })
 }
 
+/// "Retry": a read that goes on keeps the button, and the keyboard on it.
+pub(crate) fn retry(look: &Look, main: &Main) -> El {
+    let checks = main.pulls.checks_again();
+    let button = Button::new("Retry")
+        .variant(Variant::Secondary)
+        .loading(checks)
+        .build(look.paint())
+        .key("pulls-retry");
+    if checks {
+        button
+    } else {
+        button.on_press(|app: &mut App| act(app, Main::refresh_pulls))
+    }
+}
+
 /// In a tile.
 fn small(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     button(look, key, words, run, |button| {
@@ -113,27 +128,56 @@ pub(crate) fn says_the_hosts(main: &Main) -> bool {
             && !listing.errors.is_empty())
 }
 
+/// Whether the notice has a button for more rows: where the filters were only applied to what was
+/// read so far, or nothing is open there.
+pub(crate) fn offers_more(main: &Main) -> bool {
+    let state = &main.pulls;
+    let Some(listing) = state.listing() else {
+        return false;
+    };
+    (state.has_more() || state.loads_more())
+        && !main.view.shell.projects.is_empty()
+        && pull_empty::sign_in(&listing.providers).is_none()
+        && state.search.text.trim().is_empty()
+        && (filtered(main) || pull_empty::unread(&listing.errors).is_none())
+}
+
 /// What stands in place of the rows.
 pub(crate) fn empty(look: &Look, main: &Main) -> Option<El> {
     let state = &main.pulls;
     let listing = state.listing()?;
     let query = state.search.text.trim();
     let again = || {
-        button(
-            look,
-            "pull-check-again",
-            "Check again",
-            Main::refresh_pulls,
-            |button| button.variant(Variant::Ghost),
-        )
+        let checks = state.checks_again();
+        let button = Button::new(if checks { "Checking…" } else { "Check again" })
+            .variant(Variant::Ghost)
+            .icon(&icons::RESET)
+            .loading(checks)
+            .build(look.paint())
+            .key("pull-check-again");
+        if checks {
+            button
+        } else {
+            button.on_press(|app: &mut App| act(app, Main::refresh_pulls))
+        }
     };
-    let more = state.has_more().then(|| {
-        press(
-            look,
-            "pull-empty-more",
-            "Load more pull requests",
-            Main::more_pulls,
-        )
+    let more = offers_more(main).then(|| {
+        let loads = state.loads_more();
+        let words = if loads {
+            "Loading…"
+        } else {
+            "Load more pull requests"
+        };
+        let button = Button::new(words)
+            .variant(Variant::Secondary)
+            .unavailable(loads)
+            .build(look.paint())
+            .key("pull-empty-more");
+        if loads {
+            button
+        } else {
+            button.on_press(|app: &mut App| act(app, Main::more_pulls))
+        }
     });
     if main.view.shell.projects.is_empty() {
         let add = press(
@@ -201,7 +245,7 @@ pub(crate) fn empty(look: &Look, main: &Main) -> Option<El> {
         && !filtered
         && let Some(words) = pull_empty::unread(&listing.errors)
     {
-        let retry = press(look, "pulls-retry", "Retry", Main::refresh_pulls);
+        let retry = retry(look, main);
         return Some(notice(
             look,
             &icons::WARNING,
@@ -257,7 +301,7 @@ pub(crate) fn empty(look: &Look, main: &Main) -> Option<El> {
         );
         return Some(notice(
             look,
-            &icons::PULL_REQUEST,
+            &icons::PULL_REQUEST_CLOSED,
             "No pull requests match",
             words.as_deref().unwrap_or("Widen the filters to see more."),
             [Some(clear), more].into_iter().flatten().collect(),

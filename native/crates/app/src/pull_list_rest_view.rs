@@ -40,7 +40,7 @@ fn ways(look: &Look, main: &Main) -> Vec<El> {
             main.open_settings(settings::Page::SourceControl);
         })
     });
-    let retry = press(look, "pulls-retry", "Retry", Main::refresh_pulls);
+    let retry = crate::pulls_empty_view::retry(look, main);
     settings.into_iter().chain([retry]).collect()
 }
 

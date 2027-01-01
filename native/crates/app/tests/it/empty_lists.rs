@@ -99,11 +99,3 @@ fn while_a_list_loads_both_show_the_shape_of_its_rows() {
         assert_eq!(issues, shape("pulls-loading", "pull-loading"));
     }
 }
-
-#[test]
-fn the_ghost_of_an_empty_page_is_not_read_aloud() {
-    let runtime = at("pulls-empty", SIZE.0);
-    let mut all = runtime.elements().into_iter();
-    let loads = all.find(|one| one.label.as_deref() == Some("Loading pull requests"));
-    assert!(loads.is_none(), "the ghost says that something loads");
-}

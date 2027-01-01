@@ -992,19 +992,29 @@ fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 's
 fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     let state = &main.issues;
     let filter = state.filter();
-    let retry = || secondary(look, "issue-retry", "Retry", |main| main.load_issues(true));
+    let retry = || {
+        let reads = state.loading();
+        let button = Button::new("Retry")
+            .variant(Variant::Secondary)
+            .loading(reads)
+            .build(look.paint())
+            .key("issue-retry");
+        if reads {
+            button
+        } else {
+            button.on_press(|app: &mut App| act(app, |main| main.load_issues(true)))
+        }
+    };
     let Some(listing) = state.listing() else {
         return vec![match state.error() {
-            Some(error) => notice(
+            Some(error) if !state.loading() => notice(
                 look,
                 &icons::WARNING,
                 "Could not load issues",
                 Some(error),
                 Some(retry()),
             ),
-            None => {
-                crate::pull_list_rest_view::loading(look, "issues-loading", "Loading issues…", 7)
-            }
+            _ => crate::pull_list_rest_view::loading(look, "issues-loading", "Loading issues…", 7),
         }];
     };
     let mut rows = Vec::new();
@@ -1036,7 +1046,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
         rows.push(
             if !shown.is_empty() && shown.iter().all(|p| filter.hidden.contains(&p.id)) {
                 let show = secondary(look, "issue-show-all", "Show all projects", |main| {
-                    main.clear_issue_filters();
+                    main.show_issue_projects(false);
                 });
                 notice(
                     look,
@@ -1471,6 +1481,8 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
         .key("issue-unread")
         .grow(1.0)
         .min_h(0.0)
+        // In a low panel the buttons of a long refusal stand under its end.
+        .scroll(scrolls())
         .children(seed)
         .child(rest)
 }
