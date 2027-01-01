@@ -4,7 +4,7 @@ use rune::{El, col, row};
 use talia_native_parts::choices::{Chips, Choice, Segmented};
 
 use super::{LOOKS, Look, PIECE, Part, Setup, Story, Then, piece, story};
-use crate::Gallery;
+use crate::{CHEVRON, Gallery};
 
 /// Three to choose from. The one in the middle is what the picture is of.
 fn few(on: bool, off: bool) -> [Choice; 3] {
@@ -28,6 +28,20 @@ impl Part for Segments {
         let segments = Segmented::new("segments", "How to show it").choices(few(self.on, self.off));
         let segments = if self.fill { segments.fill() } else { segments };
         let line = row().w_full().child(segments.build(paint));
+        col().padding(8.0).w_full().child(line)
+    }
+}
+
+/// Two signs, the first one on.
+#[derive(Clone, Copy)]
+struct Signs;
+
+impl Part for Signs {
+    fn draw(self, page: &Gallery) -> El {
+        let two = [(PIECE, true), ("Side by side", false)];
+        let two = two.map(|(words, on)| Choice::new(words, words, on).sign(&CHEVRON));
+        let segments = Segmented::new("segments", "How to show it").choices(two);
+        let line = row().w_full().child(segments.build(page.paint()));
         col().padding(8.0).w_full().child(line)
     }
 }
@@ -83,7 +97,8 @@ pub(super) fn stories(stories: &mut Vec<Story>) {
         on: true,
         off: false,
     };
-    let shown: [(&str, (f32, f32), Setup); 3] = [
+    let shown: [(&str, (f32, f32), Setup); 4] = [
+        ("segments-signs-rest", (100.0, 44.0), Box::new(piece(Signs))),
         (
             "segments-fill-rest",
             (320.0, 44.0),

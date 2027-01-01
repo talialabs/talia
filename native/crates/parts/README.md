@@ -155,6 +155,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   passes over all that lie between.
 - Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
   box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
+- `sign` puts a sign in the place of the words, which are its name and its tooltip then. `label` gives a
+  longer name to one whose words are enough only to the eye ("Source").
+- `snug()` is for a bar whose own words need the room, as the head of a file with its name.
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.

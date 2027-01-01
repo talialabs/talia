@@ -62,7 +62,7 @@ dictation_view.rs
 diff_comments.rs
   button 1
 diff_panel.rs
-  button 4
+  button 3
 draft_heading_view.rs
   button 2
 draw_view.rs
@@ -77,7 +77,7 @@ everything_view.rs
 failed.rs
   button 3
 file_tools_view.rs
-  button 2
+  button 1
 find_view.rs
   button 1
 folders_view.rs
