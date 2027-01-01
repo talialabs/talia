@@ -14,11 +14,17 @@ jobs = json.loads(gh(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?p
 FAILED = re.compile(r"error(\[|:)|^\s*--> |\bFAIL\b|panicked at|\.\.\. FAILED|^Diff in|^source rules:|^DIED |TIMEOUT|^warning: no test")
 SAID = re.compile(r"^\s*Summary \[.*|FLAKY .*|test result: .*|^PASS: .*|warning: no test.*|\d+ of \d+ tests|^changed files: .*|changed screens: .*")
 lines = []
+# Of each part of the app's tests: how many its program ran, and how many there are in all parts.
+ran = {}
 for job in jobs:
     if job["conclusion"] in (None, "skipped"):
         continue
     text = gh("--allow-escape-sequences", f"repos/{repo}/actions/jobs/{job['id']}/logs") or ""
     text = re.sub(r"\x1b\[[0-9;]*m", "", re.sub(r"(?m)^\ufeff?\S+Z ", "", text)).splitlines()
+    if part := re.fullmatch(r"App tests (\d+)/(\d+)", job["name"]):
+        results = [m for m in map(re.compile(r"test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored").search, text) if m]
+        whole = [m for m in map(re.compile(r"^\d+ of (\d+) tests$").search, text) if m]
+        ran[int(part[1])] = (int(part[2]), sum(int(n) for m in results for n in m.groups()), int(whole[0][1]) if whole else -1)
     if job["conclusion"] == "success":
         found = [m[0].strip() for m in map(SAID.search, text) if m]
         lines.append(f"ok      {job['name']}" + (": " + "; ".join(dict.fromkeys(found))[:400] if found else ""))
@@ -39,5 +45,14 @@ for line in lines:
         print(line)
     seen.add(line)
 bad = [name for name, job in needs.items() if job["result"] not in ("success", "skipped")]
+# No test is left out between the machines. A part that broke off is red by itself.
+if ran and "native" not in bad and min(whole for _, _, whole in ran.values()) < 0:
+    print("warning: not every log of the app's tests is there, so nobody counted whether all ran")
+elif ran and "native" not in bad:
+    parts, whole, sum_of = {p for p, _, _ in ran.values()}, {w for _, _, w in ran.values()}, sum(n for _, n, _ in ran.values())
+    fine = parts == {len(ran)} and whole == {sum_of}
+    print(f"{'ok     ' if fine else 'FAILED '} App tests: {sum_of} ran in {len(ran)} parts, of {'/'.join(map(str, sorted(whole)))} in {'/'.join(map(str, sorted(parts)))}")
+    if not fine:
+        bad.append("native (tests were left out)")
 print(f"=== {'GREEN' if not bad else 'RED: ' + ', '.join(bad)}")
 sys.exit(bool(bad))
