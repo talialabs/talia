@@ -3,7 +3,7 @@
 use rune::{App, AppSpec, Cx, El, Env, Runtime, col, text};
 use talia_native_parts::wait::after_a_moment;
 
-const FRAME: f32 = 1.0 / 60.0;
+const FRAME: f64 = 1.0 / 60.0;
 const SIZE: (f32, f32) = (400.0, 300.0);
 
 #[derive(Default)]
