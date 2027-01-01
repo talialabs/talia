@@ -15,6 +15,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::glance_view::machine_sign;
 use crate::handoff_view::said;
+use crate::link_level_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::settings_page::outlined;
@@ -426,26 +427,6 @@ fn form(
     } else {
         (address.autofocus(), code)
     };
-    let choices = linking::ACCESS.iter().map(|(value, name, _)| {
-        let on = *value == form.access;
-        let value: &'static str = value;
-        Button::new(*name)
-            .variant(if on {
-                Variant::Default
-            } else {
-                Variant::Secondary
-            })
-            .size(Size::Xs)
-            .disabled(form.busy)
-            .build(look.paint())
-            .on_press(move |app: &mut App| act(app, |main| main.pick_link_access(value)))
-            .key(format!("link-access:{value}"))
-            .checked(on)
-    });
-    let meaning = linking::ACCESS
-        .iter()
-        .find(|(value, ..)| *value == form.access)
-        .map_or("", |one| one.2);
     let from = form.from.as_deref();
     // On the map nothing else on the window says who links and to whom.
     let title = match (from, form.to()) {
@@ -524,6 +505,20 @@ fn form(
         pick: Main::pick_link,
     };
     let machines = (!shown.choices.is_empty()).then(|| machines(look, &all, &mut *over_all));
+    let asks = format!("What {whose} may do {there}");
+    let leveling = form.leveling;
+    let level = link_level_view::list("link-access", form.access, false, look)
+        .label(&asks)
+        .open(leveling)
+        .disabled(form.busy)
+        .on_toggle(move |app: &mut App| act(app, |main| main.list_link_access(!leveling)))
+        .on_close(|app: &mut App| act(app, |main| main.list_link_access(false)))
+        .on_choose(|app: &mut App, id, _: &mut Tx| {
+            if let Some(level) = link_level_view::level(id) {
+                act(app, |main| main.pick_link_access(level));
+            }
+        })
+        .build(&look.kit, over_all);
     let address = shown
         .address
         .then(|| labelled(look, "link-address-row", "Address", address));
@@ -573,17 +568,11 @@ fn form(
         .children(code)
         .child(
             col()
-                .key("link-access")
+                .key("link-access-row")
                 .gap(4.0)
-                .child(
-                    text(format!("What {whose} may do {there}"))
-                        .font(TINY)
-                        .color(look.muted)
-                        .wrap(),
-                )
-                .child(row().gap(6.0).flex_wrap().children(choices))
-                .child(said(meaning, look.muted))
-                .child(said(linking::ACCESS_LIMIT, look.muted)),
+                .child(text(asks).font(TINY).color(look.muted).wrap())
+                .child(row().child(link_level_view::button(look, level)))
+                .child(said(link_level_view::meaning(form.access), look.muted)),
         )
         .child(
             row()

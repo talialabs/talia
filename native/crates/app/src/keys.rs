@@ -258,14 +258,6 @@ pub(crate) fn comes_mark(name: String) -> El {
 /// is told whether it was a key.
 pub(crate) fn answers_question(
     side: Option<String>,
-    act: impl Fn(&mut App, bool) + 'static,
-) -> impl Fn(&mut App, &mut Tx) + 'static {
-    answers_question_with(side, move |app, by_key, _| act(app, by_key))
-}
-
-/// [`answers_question`], for what also moves something in the window.
-pub(crate) fn answers_question_with(
-    side: Option<String>,
     act: impl Fn(&mut App, bool, &mut Tx) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
@@ -424,6 +416,9 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     });
     let answers = |main: &Main| {
         main.takes_thread_keys()
+            // They answer the open thread's: with the keyboard in a side chat they were meant for
+            // what asks there.
+            && main.side_has_keyboard().is_none()
             // The details card over a narrow window hides what a key would answer.
             && !main.card_floats()
             // Escape first drops a recording that is not on the screen (the web app's

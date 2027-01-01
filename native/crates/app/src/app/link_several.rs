@@ -91,6 +91,8 @@ pub struct Dialog {
     /// Machines picked before that this app knows only from links.
     pub need_codes: usize,
     pub access: &'static str,
+    /// The list of what agents may do there is open.
+    pub leveling: bool,
     pub back: bool,
     pub outcomes: HashMap<String, Outcome>,
     run: Option<Run>,
@@ -301,6 +303,7 @@ impl App {
             picked: picked.iter().cloned().collect(),
             only: only.then_some(picked),
             access: DEFAULT_ACCESS,
+            leveling: false,
             back: false,
             outcomes: HashMap::new(),
             run: None,
@@ -419,7 +422,7 @@ impl App {
     }
 
     /// What "Link" would do now. None: nothing is picked, or a run goes on.
-    pub(crate) fn link_plan(&self) -> Option<Plan> {
+    pub fn link_plan(&self) -> Option<Plan> {
         let dialog = { self.link_several.dialog.as_ref() }.filter(|one| !one.busy())?;
         let from = self.known_for_link(&dialog.from)?.machine;
         let rows = self.link_rows().into_iter().filter(|one| one.picked);
@@ -491,9 +494,10 @@ impl App {
     }
 
     /// Links what the dialog showed when "Link" was pressed.
-    pub(crate) fn link_planned(&mut self, plan: &Plan) {
+    pub fn link_planned(&mut self, plan: &Plan) {
         self.edit_link_several(|dialog| {
             if dialog.from == plan.from.environment_id && !plan.to.is_empty() {
+                dialog.leveling = false;
                 dialog.run = Some(Run {
                     plan: plan.clone(),
                     left: (0..plan.to.len()).collect(),

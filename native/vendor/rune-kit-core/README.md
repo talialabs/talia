@@ -37,6 +37,8 @@ moves, copy the crate again.
   citation's number and not a formula.
 - `src/overlays/select.rs`: an open list begins at its current option and shows it, as Base UI's
   does, also when the pointer opened it. In Rune's the first arrow only showed the option.
+- `src/overlays/select.rs`: `Select::explains` draws the second text of each option under its name.
+  In Rune's only who hears the screen is told it.
 - `src/overlays/popover.rs` and `menu/item/render.rs`: a submenu with too little room on both sides
   of its row opens below it, or above, at its full width, as Base UI's does. Rune squeezed it into
   the wider side and cut its words.

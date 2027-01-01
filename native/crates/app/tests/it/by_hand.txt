@@ -29,8 +29,8 @@ approval.rs
 archive_view.rs
   corner 2
 ask.rs
-  corner 11
-  choice 3
+  corner 9
+  choice 2
 attachments.rs
   corner 5
   colour 6
@@ -152,7 +152,6 @@ forks_view/lineage.rs
 forks_view/side.rs
   corner 2
 forks_view/side/ask.rs
-  corner 1
 forks_view/subagents.rs
   corner 4
 git_actions.rs
@@ -415,7 +414,7 @@ terminal_view.rs
 text_generators_view.rs
   corner 1
 theme_collections.rs
-  corner 4
+  corner 3
   choice 2
 theme_previews.rs
   corner 7
@@ -424,10 +423,9 @@ theme_previews.rs
 theme_search_view.rs
   corner 1
 themes_view.rs
-  corner 4
+  corner 3
   colour 1
   dialog 2 the editor stands beside what it colours; "Add a theme" can go
-  choice 1
 thread.rs
   corner 4
 thread_groups_view.rs

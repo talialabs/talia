@@ -117,6 +117,7 @@ pub struct Select {
     leading: Option<El>,
     trailing: Option<El>,
     option_leading: Option<OptionLeadingFn>,
+    explains: bool,
     invalid: bool,
     state: State,
     appearance: SelectAppearance,
@@ -138,7 +139,7 @@ impl Select {
                 .emit_active_descendant(false),
             width: None, fill: false, menu_width: MenuWidth::default(),
             max_height: None, help: None,
-            icon: None, leading: None, trailing: None, option_leading: None, invalid: false,
+            icon: None, leading: None, trailing: None, option_leading: None, explains: false, invalid: false,
             state: State::Rest, appearance: SelectAppearance::Inline,
             size: None, surface: PopupSurface::default(),
             focus_highlight: false, focus_highlight_color: None,
@@ -396,6 +397,14 @@ impl Select {
         self
     }
 
+    /// talia: draws each option's [`SelectOption::detail`] under its label, wrapped, for options that
+    /// one has to understand before choosing. Give the list a width ([`Self::menu_width`]), which the
+    /// words wrap in. Without this a detail is only told to assistive technology.
+    pub fn explains(mut self) -> Self {
+        self.explains = true;
+        self
+    }
+
     /// Overrides the open listbox's maximum height in points (default
     /// `4.0 + 6.0 * (row_height + 2.0) + (row_height - 6.0).max(0.0)`, 206 points at the default
     /// 28-point row height).
@@ -457,6 +466,8 @@ impl Select {
         let check_side = k.text_size(14.0);
         let overlay_motion = k.motion.overlay;
         let option_leading = self.option_leading;
+        let explains = self.explains;
+        let (detail_font, detail_ink) = (k.ty.small.lh(k.text_size(16.0)), c.text_muted);
         let opt_hl = self.focus_highlight.then(|| self.focus_highlight_color.unwrap_or(hover));
 
         let max_h = self.max_height.unwrap_or_else(|| listbox_max_height(row_m.height));
@@ -493,8 +504,13 @@ impl Select {
             })
             .render_option(move |opt| {
                 let after_item = opt.index > 0 && !opt.after_group_header;
-                let mut item = row()
-                    .h(row_m.height)
+                let detail = opt.detail.filter(|_| explains);
+                let item = row();
+                let item = match detail {
+                    Some(_) => item.py(6.0),
+                    None => item.h(row_m.height),
+                };
+                let mut item = item
                     .pl(12.0)
                     .pr(6.0)
                     .gap(8.0)
@@ -504,20 +520,30 @@ impl Select {
                 if let Some(leading) = option_leading.as_ref().and_then(|render| render(opt)) {
                     item = item.child(row().key("leading").center_y().a11y_hidden().child(leading));
                 }
+                let label = text(opt.label)
+                    .key("label")
+                    .font(ui_compact)
+                    .color(text_base)
+                    .shrink()
+                    .truncate()
+                    .a11y_hidden();
+                let label = match detail {
+                    Some(detail) => col().grow(1.0).min_w(0.0).gap(2.0).child(label).child(
+                        text(detail)
+                            .key("detail")
+                            .font(detail_font)
+                            .color(detail_ink)
+                            .wrap()
+                            .a11y_hidden(),
+                    ),
+                    None => label,
+                };
                 item = item
                     // Keep the label's intrinsic width (no `grow(1.0)`, whose zero flex-basis
                     // would leave the listbox at its 160 pt minimum) while still shrinking and
                     // truncating when capped; the spacer keeps the check at the trailing edge.
-                    .child(
-                        text(opt.label)
-                            .key("label")
-                            .font(ui_compact)
-                            .color(text_base)
-                            .shrink()
-                            .truncate()
-                            .a11y_hidden(),
-                    )
-                    .child(spacer().a11y_hidden())
+                    .child(label)
+                    .children(detail.is_none().then(|| spacer().a11y_hidden()))
                     .child(
                         el().key("indicator").size(ind_side, ind_side).center().a11y_hidden().child(
                             icon(check_small, check_side)

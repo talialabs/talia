@@ -49,6 +49,8 @@ each value stands the file and the line it is from. The colours are the app's (`
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags. Nor does a list glide to a row it is sent to
   (`list::Rows::jumps`): it is there, and only what changed its place among the others glides.
+- Words that say something loads come after 150 ms and go at once (`wait.rs`): most of it is there before, and
+  words for a few pictures only flicker. Done in the side panel: changes, files, a file, an attachment, a side chat.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
   gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
   or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or
@@ -170,6 +172,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
   picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
   the arrows only go.
+- A card that holds buttons of its own, or can be chosen in part (a theme: for light, for dark or for both), is no
+  radio but a button that is on. `framed` gives it the same line, ground and tick.
 - The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
   is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
