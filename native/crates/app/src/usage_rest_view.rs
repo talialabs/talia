@@ -1,9 +1,9 @@
 //! The dialog "Custom model prices" (`UsagePriceOverrides.tsx`).
 
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::usage::prices::{self, FIELDS, Target};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::usage_rest::{Editor, Outcome, Part, Row, Table};
 use crate::app::{App, Main, Screen};
@@ -138,17 +138,12 @@ fn offering(
     } else {
         "Models to map to"
     };
-    let trigger = el()
-        .key(format!("{key}-trigger"))
-        .size(20.0, ACT)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(words)
+    let trigger = IconButton::new(&icons::CHEVRON_DOWN, words)
+        .size(Square::Micro)
+        .icon_size(12.0)
         .help(words)
-        .hover_fill(look.hover)
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint));
+        .build(look.paint())
+        .key(format!("{key}-trigger"));
     let open = editor.suggesting(&id, part);
     let mut menu = Menu::new(key.clone())
         .label(words)
@@ -389,19 +384,14 @@ fn grid(
     layer: &mut Vec<El>,
 ) -> El {
     let saving = editor.locked();
-    let add = el()
-        .key("prices-add")
-        .size(ACT, ACT)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Add model price")
+    let add = IconButton::new(&icons::PLUS, "Add model price")
+        .icon_size(14.0)
         .help("Add model price")
-        .hover_fill(look.hover)
-        .child(icon(&icons::PLUS, 14.0).color(look.muted));
+        .unavailable(saving)
+        .build(look.paint())
+        .key("prices-add");
     let add = if saving {
-        add.aria_disabled(true).opacity(0.4)
+        add
     } else {
         add.on_press(|app: &mut App, tx: &mut Tx| {
             // The new row's model is what is typed next.
@@ -582,19 +572,14 @@ fn line(
             &icons::RESET,
         )
     };
-    let act = el()
-        .key(format!("price-{}-act", one.id))
-        .size(ACT, ACT)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(words.as_str())
+    let act = IconButton::new(sign, words.as_str())
+        .icon_size(14.0)
         .help(words.as_str())
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted));
+        .unavailable(saving)
+        .build(look.paint())
+        .key(format!("price-{}-act", one.id));
     let act = if saving {
-        act.aria_disabled(true).opacity(0.4)
+        act
     } else {
         let id = one.id.clone();
         act.on_press(move |app: &mut App| {

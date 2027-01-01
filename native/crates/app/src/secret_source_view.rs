@@ -1,9 +1,10 @@
 //! "Value" or a secret provider beside a secret field, and the path that is read from the
 //! provider: the web app's `SecretSourceInput`. Every page with such a field draws it from here.
 
-use rune::{El, col, el, icon, row, text};
+use rune::{El, col, row, text};
 use rune_kit::{Select, SelectOption};
 use talia_native_client::providers::{self as rules, Reference, Source};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::providers::{Check, SourceAt, SourceDraft};
 use crate::app::{App, Main};
@@ -118,7 +119,7 @@ fn check_button(look: &Look, main: &Main, key: String, label: &str, reference: &
             "Check that the secret resolves",
             name,
         ),
-        Some(Check::Checking) => (&icons::SYNC, look.faint, "Checking the secret", name),
+        Some(Check::Checking) => (&icons::SYNC, look.muted, "Checking the secret", name),
         Some(Check::Resolved) => (
             &icons::CHECK,
             look.done,
@@ -136,27 +137,24 @@ fn check_button(look: &Look, main: &Main, key: String, label: &str, reference: &
     let (color, words) = if may {
         (color, words)
     } else {
-        (look.faint, rules::CANNOT_CHECK)
+        (look.muted, rules::CANNOT_CHECK)
     };
-    let button = el()
-        .key(key)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .help(words.to_owned())
-        .child(icon(sign, 13.0).color(color));
-    if !may || matches!(main.secret_check(reference), Some(Check::Checking)) {
-        return button.disabled(true);
+    let off = !may || matches!(main.secret_check(reference), Some(Check::Checking));
+    let button = IconButton::new(sign, name)
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .icon_color(color)
+        .help(words)
+        .disabled(off)
+        .build(look.paint())
+        .key(key);
+    if off {
+        return button;
     }
     let reference = reference.clone();
-    button
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.check_secret(&reference);
-            }
-        })
+    button.on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.check_secret(&reference);
+        }
+    })
 }

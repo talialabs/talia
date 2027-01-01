@@ -110,8 +110,6 @@ details_card_view.rs
   corner 14
   colour 1
 device_settings_view.rs
-  corner 2
-  choice 2
 devices_fold_view.rs
   corner 2
   choice 1
@@ -148,7 +146,6 @@ environments.rs
   corner 2
   dialog 1
 environments_page.rs
-  corner 1
 events_view.rs
   corner 5
 everything_view.rs
@@ -242,7 +239,7 @@ look.rs
 low_limits_view.rs
   corner 3
 machines_map_view.rs
-  corner 20
+  corner 18
   words 1
   choice 3
 mcp_apps_view.rs
@@ -311,7 +308,6 @@ player_view.rs
   colour 1
   dialog 1
 preferences_view.rs
-  corner 1
 pressure_view.rs
   corner 4
   dialog 1
@@ -375,7 +371,7 @@ quotes_view.rs
   corner 4
   dialog 1
 read_aloud_view.rs
-  corner 3
+  corner 2
   choice 2
 readable_error_view.rs
   corner 1
@@ -385,7 +381,7 @@ recent_view.rs
 recording_view.rs
   corner 4
 release_view.rs
-  corner 3
+  corner 2
   dialog 1
 reply_view.rs
   corner 1
@@ -404,14 +400,10 @@ rows.rs
 saved_views_view.rs
   corner 1
 scheduled_view.rs
-  corner 1
 secret_card.rs
   corner 1
 secret_source_view.rs
-  corner 1
 secrets_page_view.rs
-  corner 1
-  choice 1
 settings_list_view.rs
   corner 4
 settings_page.rs
@@ -435,7 +427,7 @@ sidebar.rs
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
-  corner 4
+  corner 3
   choice 2
 snapshot_linux_view.rs
   corner 1
@@ -542,18 +534,16 @@ usage_chart.rs
   corner 1
   colour 6
 usage_limits_view.rs
-  corner 3
+  corner 2
   words 1
   colour 1
 usage_many_view.rs
-  corner 1
 usage_rest_view.rs
-  corner 3
 usage_sources_view.rs
   corner 1
   colour 1
 usage_view.rs
-  corner 14
+  corner 9
   words 3
   colour 1
 viewer_view.rs
@@ -573,7 +563,6 @@ warnings_view.rs
 ways_view.rs
   corner 2
 window_frame_view.rs
-  corner 1
 workflows_view.rs
   corner 5
   choice 1

@@ -376,7 +376,10 @@ pub(crate) fn in_row(
     let named = format!("Update {} to {}", main.environment, offer.to);
     let press = of_row(look, format!("machine-update:{id}"), "Update", named);
     let press = match &why {
-        Some(why) => press.aria_disabled(true).opacity(0.5).help(why.clone()),
+        Some(why) => press
+            .aria_disabled(true)
+            .opacity(values::DIMMED)
+            .help(why.clone()),
         None => press
             .help(restarts(main.running_threads(), offer.continues))
             .on_press(|app: &mut App| {

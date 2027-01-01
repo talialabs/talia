@@ -5,7 +5,9 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::values;
 
 use crate::app::usage::{Breakdown, ChartOf, Metric};
@@ -144,47 +146,19 @@ pub(crate) fn away() -> El {
 }
 
 fn button(look: &Look, key: &str, words: &str) -> El {
-    row()
+    Button::new(words)
+        .variant(Variant::Outline)
+        .build(look.paint())
         .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .h(28.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .border(1.0, look.line)
-        .fill(look.raised)
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
 }
 
 /// The answer the page leans to.
 fn primary(look: &Look, key: &str, words: &str) -> El {
-    row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .h(28.0)
-        .px(12.0)
-        .center()
-        .radius(7.0)
-        .fill(look.title)
-        .child(text(words).font(SMALL_MEDIUM).color(look.raised))
+    Button::new(words).build(look.paint()).key(key)
 }
 
-fn tool(look: &Look, key: &str, sign: &'static Icon, name: &str) -> El {
-    el().key(key)
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .help(name)
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
+fn tool(sign: &'static Icon, name: &str) -> IconButton {
+    IconButton::new(sign, name).icon_size(14.0).help(name)
 }
 
 /// "All providers", and the list that says which of them the page counts.
@@ -200,24 +174,13 @@ fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         [one] => one.label().to_owned(),
         several => format!("{} providers", several.len()),
     };
-    let trigger = row()
-        .key("usage-providers-trigger")
-        .h(28.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .role("button")
-        .focusable(true)
-        .label(words.as_str())
-        .hover_fill(look.hover)
-        .child(
-            text(words.as_str())
-                .font(SMALL)
-                .color(look.muted)
-                .truncate(),
-        )
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+    let trigger = Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Sm)
+        .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key("usage-providers-trigger");
     let pick = |hidden: Vec<Provider>| {
         move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -279,11 +242,15 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
     } else {
         period_select(look, main, layer)
     };
-    let refresh = tool(look, "usage-refresh", &icons::RESET, "Refresh usage");
     // Off while the limits are read: a press would be lost, and a held credit waits for one. Not
     // while the sessions are counted, which may take minutes the first time.
-    let refresh = if main.usage.limits_refreshing() {
-        refresh.aria_disabled(true).opacity(0.4)
+    let reads = main.usage.limits_refreshing();
+    let refresh = tool(&icons::RESET, "Refresh usage")
+        .unavailable(reads)
+        .build(look.paint())
+        .key("usage-refresh");
+    let refresh = if reads {
+        refresh
     } else {
         refresh.on_press(|app: &mut App| {
             let now = app.time();
@@ -293,7 +260,9 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
             app.refresh_all_limits(now);
         })
     };
-    let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
+    let close = tool(&icons::CLOSE, "Close usage")
+        .build(look.paint())
+        .key("close-usage")
         .help("Close (Esc)")
         .press_on_return()
         .on_press(|app: &mut App| {
@@ -393,19 +362,14 @@ fn period_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .iter()
         .find(|one| one.0 == days)
         .map_or("Period", |one| one.1);
-    let trigger = row()
+    let trigger = Button::new(said)
+        .variant(Variant::Ghost)
+        .size(Size::Sm)
+        .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(14.0)
+        .build(look.paint())
         .key("usage-period-trigger")
-        .h(28.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .role("button")
-        .focusable(true)
-        .label(format!("Usage period: {said}"))
-        .hover_fill(look.hover)
-        .child(text(said).font(SMALL).color(look.text))
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+        .label(format!("Usage period: {said}"));
     let mut menu = Menu::new("usage-period-menu")
         .label("Usage period")
         .trigger(trigger)
@@ -854,12 +818,12 @@ pub(crate) fn access_setting(
             )
         };
         let instance = instance.to_owned();
-        row()
+        Link::new(said)
+            .name(label)
+            .tone(Tone::Muted)
+            .font(SMALL)
+            .build(look.paint())
             .key(format!("provider-usage-email-{instance}"))
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .child(text(said).font(SMALL).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_login_email(&instance);

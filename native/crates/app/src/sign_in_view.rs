@@ -6,7 +6,7 @@ use rune::{El, ScrollFade, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::dialog::{Act, Dialog, Question};
 use talia_native_parts::values::{self, DIALOG_FADE, DIALOG_PAD};
 
@@ -1153,16 +1153,11 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
         Sign::SignedOut | Sign::NoModels | Sign::Warning => (&icons::WARNING, look.waiting),
     };
     let key = notice.key.clone();
-    let dismiss = el()
+    let dismiss = IconButton::new(&icons::CLOSE, notice.dismiss)
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .build(look.paint())
         .key("signed-out-dismiss")
-        .role("button")
-        .focusable(true)
-        .label(notice.dismiss)
-        .size(22.0, 22.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
         .on_press(once_still(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_signed_out(&key);
