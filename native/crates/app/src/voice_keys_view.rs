@@ -4,8 +4,9 @@
 use rune::{El, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::dictation::KeyForm;
@@ -55,9 +56,7 @@ fn provider_row(
         (false, _) => "No key saved",
     };
     let button = |key: String, words: &str, label: String, remove: bool| {
-        let button = Button::new(words.to_owned())
-            .variant(Variant::Outline)
-            .size(Size::Xs)
+        let button = row_action(words.to_owned())
             .disabled(off.is_some())
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {

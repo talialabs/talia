@@ -806,7 +806,7 @@ impl Main {
         };
         let next = Self::mentioned_after(&written(field), path);
         put(field, &next);
-        self.chips_in_side(thread);
+        self.chips_in_side(thread, false);
     }
 
     fn mentioned_after(draft: &str, path: &str) -> String {

@@ -20,7 +20,7 @@ use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::group::Group;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::app::model_picker::{Job, Offer, Place};
@@ -35,8 +35,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
-use crate::settings_page::{Pick, card, group, pick, reset, setting_noted, switch};
-use crate::sign_in_view::button;
+use crate::settings_page::{Pick, card, group, pick, reset, row_button, setting_noted, switch};
 use crate::threads_page::mode_about;
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -79,27 +78,19 @@ fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
 /// are reached from the page of the one that opens (`checkouts`).
 fn chooser(look: &Look, app: &App, main: &Main) -> El {
     let listed = app.listed_projects(main);
-    let add = |variant| {
-        button(
-            look,
-            "projects-add",
-            "Add project",
-            variant,
-            false,
-            |main| {
-                main.close_settings();
-                main.ask_add_project();
-            },
-        )
+    let add = || {
+        row_button(look, "projects-add", "Add project", false, |main| {
+            main.close_settings();
+            main.ask_add_project();
+        })
     };
     if listed.is_empty() {
-        let mut controls = vec![add(Variant::Secondary)];
+        let mut controls = vec![add()];
         if main.scratch_root().is_some() {
-            controls.push(button(
+            controls.push(row_button(
                 look,
                 "projects-scratch",
                 "Chat without a project",
-                Variant::Ghost,
                 false,
                 Main::chat_without_project,
             ));
@@ -164,7 +155,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 look.paint(),
                 "Choose a project to manage its name and what new threads in it start with.",
             )
-            .actions([add(Variant::Secondary)])
+            .actions([add()])
             .build(look.paint()),
     )
 }
@@ -333,11 +324,10 @@ fn name_note(look: &Look, app: &App, main: &Main, copies: &[Copied], title: &str
             .items_center()
             .flex_wrap()
             .child(line(look, "name-elsewhere", said))
-            .child(button(
+            .child(row_button(
                 look,
                 "name-everywhere",
                 "Use this name everywhere",
-                Variant::Ghost,
                 false,
                 Main::use_title_everywhere,
             ))
@@ -422,11 +412,10 @@ fn icon_note(
     };
     // Between the answers of two machines they differ for a moment.
     (!busy).then(|| {
-        let everywhere = button(
+        let everywhere = row_button(
             look,
             "icon-everywhere",
             "Use this icon everywhere",
-            Variant::Ghost,
             false,
             Main::use_icon_everywhere,
         );
@@ -477,9 +466,7 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
     });
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
         // Not disabled while the icon is saved: the keyboard comes back to it just then.
-        let button = Button::new(words)
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        let button = row_action(words)
             .unavailable(busy)
             .build(look.paint())
             .key(key.to_owned())
@@ -606,9 +593,7 @@ fn archive_row(
     let told: Vec<(String, String)> = told.collect();
     let press = |key: &'static str, on: bool| {
         let (id, told) = (project.id.clone(), told.clone());
-        Button::new(if on { "Archive" } else { "Unarchive" })
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        row_action(if on { "Archive" } else { "Unarchive" })
             .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| {

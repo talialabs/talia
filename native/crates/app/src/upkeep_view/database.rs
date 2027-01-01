@@ -4,7 +4,8 @@
 
 use rune::{El, Tx};
 use talia_native_client::upkeep::database::DELETES_OLD;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
+use talia_native_parts::group::row_action;
 
 use super::{agrees, locked, policy, reads, section};
 use crate::app::{App, Main};
@@ -88,9 +89,7 @@ fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<[El; 2]> {
     .key("database-head");
     let amount = offer.amount();
     let machine = main.machine_name();
-    let dismiss = Button::new("Dismiss")
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    let dismiss = row_action("Dismiss")
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -107,13 +106,11 @@ fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<[El; 2]> {
             ),
         };
         let reclaiming = main.reclaiming(&offer);
-        let button = Button::new(if reclaiming {
+        let button = row_action(if reclaiming {
             "Reclaiming…"
         } else {
             "Reclaim"
         })
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
         .busy(reclaiming)
         .build(look.paint())
         .on_press(|app: &mut App| {
@@ -125,9 +122,7 @@ fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<[El; 2]> {
         (words, button)
     } else {
         let command = offer.command.clone();
-        let button = Button::new("Copy command")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        let button = row_action("Copy command")
             .build(look.paint())
             .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(command.clone()))
             .key("database-copy");

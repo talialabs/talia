@@ -5,9 +5,10 @@ use rune::{El, col, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::browser_import::SourceId;
 use talia_native_client::browser_import::wizard::{Check, Step, count_label, hosts_in_words};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::App;
@@ -25,10 +26,8 @@ const NARROW: f32 = 560.0;
 
 pub(crate) fn menu(look: &Look, app: &App, is_full: bool) -> Menu {
     let state = &app.browser_import;
-    let trigger = Button::new("Add profile")
+    let trigger = row_action("Add profile")
         .icon(&icons::PLUS)
-        .variant(Variant::Outline)
-        .size(Size::Sm)
         .disabled(state.is_importing())
         .build(look.paint())
         .key("browser-profile-new-trigger");
@@ -161,9 +160,7 @@ fn access(look: &Look, wizard: &Wizard, is_checked: bool) -> El {
             .child(icon(&icons::CIRCLE_CHECK, 14.0).color(look.done))
             .child(text("Allowed").font(TINY).color(look.done))
     } else {
-        Button::new("Allow")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        row_action("Allow")
             .build(look.paint())
             .on_press(|app: &mut App| app.import_asks_access(Press(())))
             .key("browser-import-allow")

@@ -25,6 +25,7 @@ use crate::browser::{page_zooms, press_with_command};
 use crate::{enter, goes_on, later, scene_timed, settle};
 
 mod boxes;
+mod mac_run;
 mod marks;
 mod usual;
 

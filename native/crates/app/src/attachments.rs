@@ -29,13 +29,14 @@ const DETAILS: f32 = 40.0;
 
 /// The files the edited queued message carries: each can be taken off, and put back while the
 /// edit is open.
-pub fn kept(look: &Look, main: &Main) -> Option<El> {
-    let all = main.edited_attachments();
+pub fn kept(look: &Look, main: &Main, side: Option<&str>) -> Option<El> {
+    let all = main.edited_attachments(side);
     if all.is_empty() {
         return None;
     }
     let rows = all.into_iter().map(|(file, removed)| {
         let id = file.id.clone();
+        let of = side.map(str::to_owned);
         let name = file.label().to_owned();
         let (verb, sign) = match removed {
             true => ("Restore", &icons::UNDO),
@@ -49,7 +50,7 @@ pub fn kept(look: &Look, main: &Main) -> Option<El> {
             .key(format!("kept-{id}"))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.toggle_edited_attachment(&id);
+                    main.toggle_edited_attachment(of.as_deref(), &id);
                 }
             });
         row()

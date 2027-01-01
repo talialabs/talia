@@ -7,13 +7,14 @@ use talia_native_client::places::{projects, removal};
 use talia_native_client::project_setup::folders::{self, Declared, MAX_FOLDERS};
 use talia_native_client::starts::approval;
 use talia_native_client::wire;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
+use talia_native_parts::group::row_action;
 
 use crate::app::project_setup::folders::Adding;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::settings_page::{card, heading, setting};
+use crate::settings_page::{card, heading, row_button, setting};
 use crate::sign_in_view::{button, over_window};
 
 /// How many folders the listing of the dialog shows.
@@ -32,11 +33,10 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
     let tracked = places.tracked.as_deref().unwrap_or_default();
     let off = places.saving || places.tracked.is_none();
     let id = project.id.clone();
-    let add = button(
+    let add = row_button(
         look,
         "add-folder",
         "Add folder",
-        Variant::Secondary,
         off || tracked.len() >= MAX_FOLDERS,
         Main::open_add_folder,
     );
@@ -65,11 +65,10 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
         // A repository inside the project's folder is there for as long as it is on disk.
         if !folder.discovered {
             let (project, path) = (id.clone(), folder.path.clone());
-            let remove = button(
+            let remove = row_button(
                 look,
                 &format!("untrack-{}", folder.path),
                 "Remove",
-                Variant::Ghost,
                 off,
                 move |main| main.untrack_folder(&project, &path),
             );
@@ -81,11 +80,10 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
     }
     for folder in &places.suggested {
         let (project_id, offered) = (id.clone(), folder.clone());
-        let add = button(
+        let add = row_button(
             look,
             &format!("track-{}", folder.path),
             "Add",
-            Variant::Ghost,
             off,
             move |main| main.track_folder(&project_id, &offered),
         )
@@ -107,19 +105,17 @@ fn command_row(look: &Look, one: &Declared, off: bool, allowed: bool) -> El {
     let approved = one.approved;
     let command = &one.command;
     let drawn = one.clone();
-    let (words, variant, label) = if approved {
-        ("Revoke", Variant::Ghost, "Revoke approval of the")
+    let (words, label) = if approved {
+        ("Revoke", "Revoke approval of the")
     } else {
-        ("Approve", Variant::Secondary, "Approve the")
+        ("Approve", "Approve the")
     };
     let state = text(match (allowed, approved) {
         (false, _) => "Off",
         (true, true) => "Approved",
         (true, false) => "Needs approval",
     });
-    let act = Button::new(words)
-        .variant(variant)
-        .size(Size::Xs)
+    let act = row_action(words)
         .disabled(off || (!approved && !allowed))
         .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
@@ -186,11 +182,10 @@ pub(super) fn worktree(look: &Look, main: &Main) -> Vec<El> {
         let problem = places.commands_problem.as_ref();
         return problem.map_or_else(Vec::new, |problem| {
             let words = format!("Could not load the worktree layout commands. {problem}");
-            let again = button(
+            let again = row_button(
                 look,
                 "retry-commands",
                 "Retry",
-                Variant::Secondary,
                 false,
                 Main::read_commands_again,
             );
@@ -232,9 +227,7 @@ pub(super) fn elsewhere(look: &Look, project: &wire::Project) -> Vec<El> {
     }
     let id = project.id.clone();
     // Where it can go is found at the press, which says when there is nowhere.
-    let add = Button::new("Add to another machine…")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let add = row_action("Add to another machine…")
         .build(look.paint())
         .on_press(move |app: &mut App| app.ask_add_project(&id, None, None))
         .key("project-add-elsewhere");
@@ -250,9 +243,8 @@ pub(super) fn danger(look: &Look, main: &Main, project: &wire::Project) -> Vec<E
         &project.workspace_root,
         &project.id,
     );
-    let remove = Button::new("Remove project")
+    let remove = row_action("Remove project")
         .variant(Variant::DestructiveOutline)
-        .size(Size::Xs)
         .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
             let now = app.time();

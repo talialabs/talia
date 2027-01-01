@@ -646,7 +646,7 @@ fn an_edit_with_a_picture_on_its_way_is_not_closed_by_return() {
         .run
         .clone();
     main.edit_queued(&run);
-    let key = main.edit_files().expect("an edit");
+    let key = main.edit_files(None).expect("an edit");
     // From the disk, as a window reads it: it is the edit's, not the thread's own message's.
     attach_beside(&mut runtime, &file);
     settle(&mut runtime);

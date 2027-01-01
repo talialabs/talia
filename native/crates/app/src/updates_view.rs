@@ -11,9 +11,9 @@ use rune::{Color, El, Tx, col, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::dialog::{Act, Question};
-use talia_native_parts::group::Group;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::app::notices::Notice;
@@ -35,13 +35,10 @@ fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: Variant,
     on: bool,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    Button::new(words)
-        .variant(variant)
-        .size(Size::Xs)
+    row_action(words)
         .disabled(!on)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -56,20 +53,13 @@ fn button(
 }
 
 /// The button that updates the server, and under it why it cannot be pressed.
-fn update_button(
-    look: &Look,
-    main: &Main,
-    prefix: &str,
-    key: &str,
-    words: &str,
-    variant: Variant,
-) -> El {
+fn update_button(look: &Look, main: &Main, prefix: &str, key: &str, words: &str) -> El {
     let why = main.why_not_update_server();
     let key = format!("{prefix}{key}");
     let on = why.is_none();
     col()
         .gap(4.0)
-        .child(row().child(button(look, &key, words, variant, on, Main::update_server)))
+        .child(row().child(button(look, &key, words, on, Main::update_server)))
         .children(why.map(|why| {
             line(why.clone(), look.muted)
                 .key(format!("{prefix}update-why"))
@@ -79,9 +69,7 @@ fn update_button(
 
 /// Puts `command` on the clipboard and says so.
 fn copy(look: &Look, key: &str, words: &str, command: String, said: (String, String)) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    row_action(words)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             tx.copy(command.clone());
@@ -120,9 +108,7 @@ fn action(look: &Look, main: &Main, offer: &Offer, prefix: &str, words: &str) ->
     }
     match &offer.way {
         Way::Note(note) => line(note.clone(), look.muted),
-        Way::Run { .. } => {
-            update_button(look, main, prefix, "update-server", words, Variant::Default)
-        }
+        Way::Run { .. } => update_button(look, main, prefix, "update-server", words),
         Way::Copy { command, install } => {
             let label = main.server_label();
             let (words, title, said) = if *install {
@@ -209,16 +195,7 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                         .role("alert")
                         .label(why.clone()),
                 )
-                .children(again.then(|| {
-                    update_button(
-                        look,
-                        main,
-                        prefix,
-                        "retry-update",
-                        "Retry",
-                        Variant::Secondary,
-                    )
-                }))
+                .children(again.then(|| update_button(look, main, prefix, "retry-update", "Retry")))
         }
         None => block
             .child(
@@ -375,8 +352,7 @@ pub(crate) fn in_row(
     let why = main.why_not_update_server();
     let named = format!("Update {} to {}", main.environment, offer.to);
     let help = { why.clone() }.unwrap_or_else(|| restarts(main.running_threads(), offer.continues));
-    let press = Button::new("Update")
-        .variant(Variant::Outline)
+    let press = row_action("Update")
         .unavailable(why.is_some())
         .help(help)
         .build(look.paint())
@@ -478,7 +454,6 @@ pub(crate) fn update_all(look: &Look, main: &Main) -> Option<El> {
             look,
             "update-all",
             words,
-            Variant::GhostMuted,
             !running,
             Main::update_all_providers,
         )
@@ -561,9 +536,7 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
         let of = instance.to_owned();
         block = block.child(
             row().key("provider-update-buttons").child(
-                Button::new(words.as_str())
-                    .variant(Variant::Secondary)
-                    .size(Size::Xs)
+                row_action(words.as_str())
                     .disabled(main.server_updating() || main.updates.installs.busy(instance))
                     .busy(updating)
                     .build(look.paint())

@@ -65,6 +65,11 @@ pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value
 
 /// [`hear`], for another side chat.
 pub(crate) fn hear_of(runtime: &mut Runtime<App>, chat: &str, items: &[Value], requests: &Value) {
+    hear_snapshot(runtime, chat, snapshot_of(items, requests));
+}
+
+/// The server says all of a side chat.
+pub(crate) fn hear_snapshot(runtime: &mut Runtime<App>, chat: &str, snapshot: Value) {
     let number = actions(runtime)
         .iter()
         .rev()
@@ -75,7 +80,6 @@ pub(crate) fn hear_of(runtime: &mut Runtime<App>, chat: &str, items: &[Value], r
             _ => None,
         });
     let number = number.expect("the side chat is followed");
-    let snapshot = snapshot_of(items, requests);
     heard(
         runtime,
         Event::Streamed {

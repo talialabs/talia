@@ -226,9 +226,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::banners_view::lines(look, main))
         .children(crate::reply_view::bar(look, main))
         .children(queue_view::view(look, main))
-        .children(attachments::kept(look, main))
+        .children(attachments::kept(look, main, None))
         .children(
-            (main.edit_files())
+            (main.edit_files(None))
                 .or_else(|| main.thread_id().map(str::to_owned))
                 .and_then(|key| attachments::view(look, main, &key)),
         )
@@ -661,6 +661,35 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
+/// The same in the field of the side chat `side`. Return alone goes on with the answer to a question,
+/// which is written there too.
+pub(crate) fn side_enter(app: &mut App, side: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut().filter(|_| event.key == Key::Enter) else {
+        return false;
+    };
+    let (command, shift) = (event.mods.cmd, event.mods.shift);
+    if main.side_asked(side).is_some() {
+        return false;
+    }
+    match main.return_does_of(Some(side), command, shift) {
+        Return::Line if shift => false,
+        Return::Line => {
+            if let Some(field) = main.side_field(side) {
+                field.insert("\n");
+            }
+            true
+        }
+        Return::Send { .. } if !command && !shift => false,
+        Return::Send { queue } => {
+            let (clock, wait) = (tx.clock(), tx.double_click_interval());
+            if !tx.key_repeat() && main.return_settled(Some(side), clock, wait) {
+                main.send_side_as(side, queue);
+            }
+            true
+        }
+    }
+}
+
 fn attach(look: &Look, main: &Main, on: bool) -> El {
     let button = attach_button(look, "attach", !on);
     if !on {
@@ -763,7 +792,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let held = missing.or(held);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // An edit is saved once what it adds is at the server.
-    let adding = main.edit_is_adding();
+    let adding = main.edit_is_adding(None);
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
@@ -772,9 +801,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let blocked = main.keys_block();
     let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
     let can = can && blocked.is_none() && !adding;
-    // Into the turn that runs, or behind it: the "Follow-up behavior".
-    let by_default = main.follow_up_queues(false);
-    // Words for a turn that is about to run say it too. Without any the button keeps its look.
+    // Into the turn that runs, or behind it: the "Follow-up behavior". Words for a turn that is about to run say it too. Without any the button keeps its look.
     let follows = main.is_running() || has_words && main.turn_is_ahead();
     // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
     let queues = follows && main.follow_up_queues(main.command_held);
@@ -812,13 +839,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if follows && main.open_is_stopping() => {
-            send.help("Click to queue. The turn is being stopped.")
-        }
-        None if follows && main.only_queues() => {
-            send.help("Click to queue. This agent takes no message into a turn that begins.")
-        }
-        None if follows => send.help(other_way(main, by_default)),
+        None if follows => send.help(follows_help(main, None)),
         None => send,
     };
     if can {
@@ -834,8 +855,17 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     }
 }
 
-/// `dispatchTooltip`: what a click does while a turn runs, and what does the other.
-fn other_way(main: &Main, by_default: bool) -> String {
+/// `dispatchTooltip`: what a click does while a turn runs, and what does the other. In the field of
+/// the side chat `side`, or of the open thread.
+pub(crate) fn follows_help(main: &Main, side: Option<&str>) -> String {
+    let stops = side.map_or_else(|| main.open_is_stopping(), |side| main.is_stopping(side));
+    if stops {
+        return "Click to queue. The turn is being stopped.".to_owned();
+    }
+    if main.only_queues(side) {
+        return "Click to queue. This agent takes no message into a turn that begins.".to_owned();
+    }
+    let by_default = main.follow_up_queues_of(side, false);
     let (click, other) = if by_default {
         ("queue", "steer")
     } else {
@@ -846,7 +876,7 @@ fn other_way(main: &Main, by_default: bool) -> String {
         mac: cfg!(target_os = "macos"),
         composer_focus: true,
         turn_running: true,
-        composer_requires_modifier: matches!(main.return_does(false, false), Return::Line),
+        composer_requires_modifier: matches!(main.return_does_of(side, false, false), Return::Line),
         ..Context::default()
     };
     let keys = palette_view::keys_while(main, "composer.sendAlternate", context)

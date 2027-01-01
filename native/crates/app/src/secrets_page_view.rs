@@ -10,7 +10,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::marked;
-use crate::settings_page::card;
+use crate::settings_page::{card, row_button};
 use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 use crate::tools_view::{about, saying};
 use talia_native_parts::group::Group;
@@ -37,14 +37,9 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
     }
     let editable = main.changes_secrets();
     let add = editable.then(|| {
-        button(
-            look,
-            "secret-add",
-            "Add provider",
-            ButtonVariant::Neutral,
-            false,
-            |main| main.open_secret_provider(None),
-        )
+        row_button(look, "secret-add", "Add provider", false, |main| {
+            main.open_secret_provider(None)
+        })
     });
     let providers = main.secret_providers();
     let mut rows: Vec<El> = providers
@@ -96,18 +91,22 @@ fn listed(look: &Look, main: &Main, one: &Provider, editable: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(text(one.label.clone()).font(TITLE).color(look.text).wrap())
+                .child(
+                    text(one.label.clone())
+                        .font(TITLE)
+                        .color(look.text)
+                        .wrap_anywhere(),
+                )
                 .child(under),
         );
-    // Plain, as in the web app: neither is the one thing to do here. Removing asks first.
+    // Neither is the one thing to do here. Removing asks first.
     let controls = editable.then(|| {
         let edit = known.then(|| {
             let id = one.id.clone();
-            button(
+            row_button(
                 look,
                 &format!("secret-edit-{}", one.id),
                 "Edit",
-                ButtonVariant::Ghost,
                 false,
                 move |main| main.open_secret_provider(Some(&id)),
             )
@@ -118,11 +117,10 @@ fn listed(look: &Look, main: &Main, one: &Provider, editable: bool) -> El {
             .gap(6.0)
             .items_center()
             .children(edit)
-            .child(button(
+            .child(row_button(
                 look,
                 &format!("secret-remove-{}", one.id),
                 "Remove",
-                ButtonVariant::Ghost,
                 false,
                 move |main| main.ask_remove_secret_provider(&id),
             ))

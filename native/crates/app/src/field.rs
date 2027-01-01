@@ -290,8 +290,8 @@ impl Main {
     }
 
     /// Takes a queued message away, or with `steer` puts it into the turn that runs.
-    pub fn queued(&mut self, run: &str, steer: bool) {
-        let Some(thread) = self.thread() else {
+    pub fn queued(&mut self, side: Option<&str>, run: &str, steer: bool) {
+        let Some(thread) = self.view_of(side) else {
             return;
         };
         let running = thread

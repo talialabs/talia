@@ -871,6 +871,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
     ("queue-edit-files", turns_scenes::queue_edit_files),
+    ("queue-side", |app| {
+        turns_scenes::queue_aside(app, false, false)
+    }),
+    ("queue-side-dark", |app| {
+        turns_scenes::queue_aside(app, true, false)
+    }),
+    ("queue-side-edit", |app| {
+        turns_scenes::queue_aside(app, false, true)
+    }),
+    ("queue-side-edit-dark", |app| {
+        turns_scenes::queue_aside(app, true, true)
+    }),
     ("banners", |app| turns_scenes::banners(app, false)),
     ("banners-dark", |app| turns_scenes::banners(app, true)),
     ("feedback", |app| turns_scenes::codex(app, false)),
@@ -2858,10 +2870,18 @@ fn question_with_a_choice(app: &mut App, dark: bool) {
 
 /// The same as [`question_with_files`] in a side chat.
 fn question_with_files_aside(app: &mut App, dark: bool) {
+    let side = with_aside(app, dark, question_thread());
+    if let Some(files) = app.main().map(|main| main.side_files(side)) {
+        attach_both(app, &files);
+    }
+}
+
+/// A thread with a side chat in its panel that holds `side`. The side chat's id.
+pub(crate) fn with_aside(app: &mut App, dark: bool, mut side: ThreadView) -> &'static str {
     const ASIDE: &str = "aside";
     tools(app, dark);
     let Some(main) = app.main_mut() else {
-        return;
+        return ASIDE;
     };
     let mut view = main.view.clone();
     let shell = Arc::make_mut(&mut view.shell);
@@ -2870,7 +2890,7 @@ fn question_with_files_aside(app: &mut App, dark: bool) {
         .and_then(|id| shell.thread(id))
         .map(|row| (**row).clone())
     else {
-        return;
+        return ASIDE;
     };
     row.kin.parent = Some(std::mem::replace(&mut row.id, ASIDE.to_owned()));
     row.kin.side_chat = true;
@@ -2878,11 +2898,9 @@ fn question_with_files_aside(app: &mut App, dark: bool) {
     shell.threads.push(Arc::new(row));
     main.show_at_once(view);
     main.open_side_chat(ASIDE);
-    let mut side = question_thread();
     side.id = ASIDE.into();
     main.hold_side_view(ASIDE, side);
-    let files = main.side_files(ASIDE);
-    attach_both(app, &files);
+    ASIDE
 }
 
 pub(crate) fn attach_both(app: &mut App, files: &str) {

@@ -5,7 +5,8 @@ use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
 use talia_native_client::time;
-use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::button::IconButton;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::dictation::{TEST_SECONDS, TestPhase};
@@ -35,8 +36,7 @@ fn square(
 
 /// A button with a word.
 fn worded(look: &Look, key: &str, words: &str, drawing: &'static Icon, on: bool) -> El {
-    Button::new(words)
-        .variant(Variant::Outline)
+    row_action(words)
         .icon(drawing)
         .icon_size(14.0)
         .disabled(!on)

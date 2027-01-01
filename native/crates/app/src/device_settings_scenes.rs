@@ -14,6 +14,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-devices-off", |app| off(app, false)),
     ("settings-devices-add", |app| add(app, false)),
     ("settings-devices-add-dark", |app| add(app, true)),
+    ("settings-devices-long", |app| long(app, false)),
     ("settings-devices-expo", |app| expo(app, false)),
     ("settings-devices-pool", |app| pool(app, false)),
     ("settings-devices-pool-dark", |app| pool(app, true)),
@@ -106,6 +107,21 @@ pub(crate) fn give(main: &mut Main, name: &str, hosts: Value) {
 /// The settings at Devices, for a session that may change them.
 pub fn page(app: &mut App, dark: bool) {
     show(app, dark, true);
+}
+
+/// Names with no place to break, and with more words than one line has room for.
+fn long(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let host = |id: &str, label: &str| json!({"kind": "ssh", "id": id, "label": label, "target": "keeper@the-long-forgotten-lighthouse.test"});
+        let words = "The long-forgotten lighthouse keepers of the northern harbour";
+        let unbroken = "the_long_forgotten_keepers_of_the_harbour_lights";
+        give(
+            main,
+            "harbour",
+            json!([host("attic", words), host("barn", unbroken)]),
+        );
+    }
 }
 
 fn off(app: &mut App, dark: bool) {

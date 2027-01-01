@@ -79,21 +79,69 @@ pub(super) fn effort_goes_down(command: &str) -> Option<bool> {
     }
 }
 
-/// `thread.steerQueuedMessage`: the first queued message is sent now.
-pub(super) fn steer_queued(main: &mut Main) -> bool {
-    let first = main.waiting_queue().first().map(|one| one.run.clone());
-    first.map(|run| main.send_queued(&run)).is_some()
-}
-
-/// `thread.editQueuedMessage`: the last queued message goes back into the field, from its start.
-pub(super) fn edit_queued(main: &mut Main) -> bool {
-    if main.draft.range() != (0, 0) || main.edit_blocked().is_some() {
+/// The same in the field of the side chat `side`.
+pub(super) fn send_alternate_in(main: &mut Main, side: &str) -> bool {
+    let of = Some(side);
+    let written = !main.words_in(of).trim().is_empty()
+        || !main.pictures_for(side).is_empty()
+        || !main.files_for(side).is_empty();
+    // The field may hold an answer, or a queued message that is edited.
+    let free = main.side_asked(side).is_none() && main.editing_queued_of(of).is_none();
+    if !main.turn_is_ahead_of(of) || !written || !free {
         return false;
     }
-    let queue = main.waiting_queue();
-    let last = queue.iter().rev().find(|one| one.editable);
-    let last = last.map(|one| one.run.clone());
-    last.map(|run| main.edit_queued(&run)).is_some()
+    main.send_side_as(side, main.follow_up_queues_of(of, true));
+    true
+}
+
+/// `thread.steerQueuedMessage`: the first message in the queue of the side chat `side`, or of the
+/// open thread, is sent now. While that one is edited the key does nothing, and nobody else has it.
+pub(super) fn steer_queued(main: &mut Main, side: Option<&str>) -> bool {
+    let first = main.waiting_queue(side).first().map(|one| one.run.clone());
+    let Some(open) = side.or_else(|| main.thread_id()) else {
+        return false;
+    };
+    let Some(first) = first else {
+        // One that is still on its way there keeps the key too.
+        return main.sent_queued(open).next().is_some();
+    };
+    if !main.is_edited(open, &first) {
+        main.send_queued(side, &first);
+    }
+    true
+}
+
+/// The last queued message that can be edited, where the field is free for it: while one is edited
+/// the key moves the caret.
+fn last_to_edit(main: &Main, side: Option<&str>) -> Option<String> {
+    let caret = match side {
+        Some(side) => main.side_chat(side)?.field.range(),
+        None => main.draft.range(),
+    };
+    let busy = main.edit_blocked(side).is_some() || main.editing_queued_of(side).is_some();
+    if caret != (0, 0) || busy {
+        return None;
+    }
+    let queue = main.waiting_queue(side);
+    let last = queue.iter().rev().find(|one| one.editable)?;
+    Some(last.run.clone())
+}
+
+pub(super) fn can_edit_queued(main: &Main, side: Option<&str>) -> bool {
+    last_to_edit(main, side).is_some()
+}
+
+/// `thread.editQueuedMessage`: the last queued message goes back into the field, from its start. Its
+/// row is seen, also where the queue is long (`setShowAll` in `QueuedRunsControl.tsx`).
+pub(super) fn edit_queued(main: &mut Main, side: Option<&str>) -> bool {
+    let Some(last) = last_to_edit(main, side) else {
+        return false;
+    };
+    if let Some(open) = side.or_else(|| main.thread_id()).map(str::to_owned) {
+        main.turns.queue_all.insert(open);
+    }
+    main.edit_queued_of(side, &last);
+    true
 }
 
 /// The keyboard goes into the list a shortcut opened, and back to the message field when it

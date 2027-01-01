@@ -6,8 +6,9 @@ use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 use talia_native_parts::badge::Badge;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::dialog::Question;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::browser_settings::Field;
@@ -199,9 +200,7 @@ fn small(
     off: bool,
     press: impl Fn(&mut App) + 'static,
 ) -> El {
-    Button::new(label)
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    row_action(label)
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| press(app))

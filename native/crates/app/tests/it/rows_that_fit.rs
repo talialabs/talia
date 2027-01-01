@@ -253,12 +253,17 @@ fn the_rows_of_the_secret_providers_have_no_main_button() {
         let one = all.find(|one| one.key.as_deref() == Some(key));
         one.unwrap_or_else(|| panic!("no {key}")).fill
     };
+    let look = runtime.state.look(false);
+    // As the parts fill `Variant::Secondary` and `Variant::Default`.
+    let paint = look.paint();
+    let (grey, main) = (paint.grounds()[0], paint.words);
+    assert_ne!(grey, main);
     for key in [
         "secret-edit-work",
         "secret-remove-work",
         "secret-remove-cellar",
     ] {
-        assert!(fill(&runtime, key).a < 0.01, "{key}");
+        assert_eq!(fill(&runtime, key), grey, "{key}");
     }
     // One press asks, and the keyboard is on what removes nothing.
     runtime.click("secret-remove-work");
@@ -267,6 +272,112 @@ fn the_rows_of_the_secret_providers_have_no_main_button() {
     let focused = { runtime.elements().into_iter() }.find(|one| one.focused);
     let focused = focused.and_then(|one| one.key);
     assert_eq!(focused.as_deref(), Some("secret-remove-no"));
+}
+
+/// An override for one owner has an account and a button to remove it. Both stay in the window, and
+/// where there is room the account is beside the words.
+#[test]
+fn an_account_override_and_its_button_stay_in_the_window() {
+    for size in [WIDE, NARROW] {
+        let runtime = sized("source-control-accounts", size);
+        let all = runtime.elements();
+        let starts = |with: &str| {
+            let mut keyed = all.iter();
+            let one = keyed.find(|one| one.key.as_deref().is_some_and(|key| key.starts_with(with)));
+            one.unwrap_or_else(|| panic!("no {with}")).rect
+        };
+        let (card, account) = (starts("account-rules"), starts("rule:"));
+        let remove = starts("drop:");
+        assert!(
+            account[0] + account[2] < remove[0],
+            "{account:?} {remove:?}"
+        );
+        let right = card[0] + card[2];
+        assert!(
+            remove[0] + remove[2] <= right,
+            "{size:?}: {remove:?} {card:?}"
+        );
+        assert!(right <= size.0, "{card:?}");
+    }
+}
+
+/// A long name takes more lines or is cut: it is not drawn over the buttons of its row, leaves the
+/// window nowhere, and is not squeezed to a letter.
+#[test]
+fn a_long_name_leaves_the_buttons_of_its_row_alone() {
+    for (scene, row, button) in [
+        (
+            "settings-secrets-long",
+            "secret-provider-work",
+            "secret-edit-work",
+        ),
+        (
+            "settings-secrets-long",
+            "secret-provider-personal",
+            "secret-edit-personal",
+        ),
+        (
+            "settings-devices-long",
+            "device-source-attic",
+            "device-edit-attic",
+        ),
+        (
+            "settings-devices-long",
+            "device-source-barn",
+            "device-edit-barn",
+        ),
+        (
+            "settings-tools-long",
+            "mcp-the-long-forgotten-lighthouse-keepers-documents",
+            "mcp-check",
+        ),
+    ] {
+        for size in [WIDE, NARROW] {
+            let runtime = sized(scene, size);
+            let (row_at, button) = (keyed(&runtime, row), keyed(&runtime, button));
+            let right = row_at[0] + row_at[2];
+            let words = words_in(&runtime, row);
+            let named = |words: &str| words.to_lowercase().starts_with("the");
+            let (_, name, _) = { words.iter() }
+                .find(|(words, ..)| named(words))
+                .unwrap_or_else(|| panic!("{row}: {words:?}"));
+            assert!(name[2] > 90.0, "{row} in {size:?}: {name:?}");
+            assert!(name[0] + name[2] <= right, "{row} in {size:?}: {name:?}");
+            assert!(
+                button[0] + button[2] <= right,
+                "{row} in {size:?}: {button:?}"
+            );
+            let beside = name[0] + name[2] <= button[0];
+            let over = name[1] + name[3] <= button[1];
+            assert!(beside || over, "{row} in {size:?}: {name:?} {button:?}");
+        }
+    }
+}
+
+/// What opens the other addresses stands in one line with the address and its button, or over them.
+#[test]
+fn the_button_for_more_addresses_is_in_line_with_the_address() {
+    let middle = |at: [f32; 4]| at[1] + at[3] / 2.0;
+    let of = |size| {
+        let runtime = sized("access-network", size);
+        ["more-addresses", "well", "copy-address"].map(|key| keyed(&runtime, key))
+    };
+    let [more, well, copy] = of((1200.0, 1500.0));
+    assert!(
+        (middle(more) - middle(copy)).abs() < 1.0,
+        "{more:?} {copy:?}"
+    );
+    assert!(
+        (middle(well) - middle(copy)).abs() < 1.0,
+        "{well:?} {copy:?}"
+    );
+    let [more, well, copy] = of((400.0, 1500.0));
+    assert!(more[1] + more[3] <= copy[1], "{more:?} {copy:?}");
+    assert!(
+        (middle(well) - middle(copy)).abs() < 1.0,
+        "{well:?} {copy:?}"
+    );
+    assert!(copy[0] + copy[2] <= 400.0, "{copy:?}");
 }
 
 fn may(state: &str, actions: Value) -> Value {

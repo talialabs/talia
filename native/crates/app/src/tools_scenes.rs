@@ -10,6 +10,7 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-tools", |app| page(app, false)),
     ("settings-tools-dark", |app| page(app, true)),
+    ("settings-tools-long", |app| long(app, false)),
     ("settings-tools-attention", |app| attention(app, false)),
     ("settings-tools-attention-dark", |app| attention(app, true)),
     ("settings-tools-approvals", |app| approvals(app, false)),
@@ -110,6 +111,21 @@ fn show(app: &mut App, dark: bool, gateway: bool) {
 /// The settings at Tools, with what the server has said.
 pub fn page(app: &mut App, dark: bool) {
     show(app, dark, true);
+}
+
+/// A server with a long name that does not answer: its state and its buttons take the most room.
+fn long(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let name = "the-long-forgotten-lighthouse-keepers-documents";
+        let url = "https://the-long-forgotten-lighthouse.example.com/mcp";
+        let mut config = config(true);
+        config["settings"]["mcpServers"] = json!({
+            name: {"enabled": true, "transport": {"type": "http", "url": url, "headers": []}}});
+        main.set_config(&config);
+        main.set_servers(&json!({"enabled": true, "servers": [
+            {"name": name, "summary": url, "signIn": "unreachable"}]}));
+    }
 }
 
 fn gateway_off(app: &mut App, dark: bool) {

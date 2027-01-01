@@ -14,8 +14,9 @@ use talia_native_client::connect::PortAtHome;
 use talia_native_client::first_run::{Left, Stands, Starts};
 use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_parts::badge::{Badge, Tone};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::dialog::{self, Dialog};
+use talia_native_parts::group::row_action;
 use talia_native_parts::switch::Switch;
 use talia_native_parts::values;
 
@@ -131,9 +132,7 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
         } else {
             format!("+{more} more")
         };
-        Button::new(&label)
-            .variant(Variant::Ghost)
-            .size(Size::Xs)
+        row_action(&label)
             .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -149,28 +148,31 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
         .gap(2.0)
         .child(text("Reachable at").font(TITLE).color(look.text))
         .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(
-                    text("The address other devices use.")
-                        .font(SMALL)
-                        .color(look.muted)
-                        .wrap()
-                        .min_w(0.0)
-                        .shrink(),
-                )
-                .children(toggle),
+            text("The address other devices use.")
+                .font(SMALL)
+                .color(look.muted)
+                .wrap(),
         );
-    // Where it leaves the words no room the address goes under them, as in the other rows.
+    // Where it leaves the words no room the address goes under them, as in the other rows, and the
+    // button for the others over it.
     let address = row()
-        .key("address")
         .min_w(0.0)
         .max_w_full()
         .shrink()
         .gap(8.0)
         .items_center()
-        .children(well(look, main, "address", &reachable.url));
+        .flex_wrap()
+        .children(toggle)
+        .child(
+            row()
+                .key("address")
+                .min_w(0.0)
+                .max_w_full()
+                .shrink()
+                .gap(8.0)
+                .items_center()
+                .children(well(look, main, "address", &reachable.url)),
+        );
     row()
         .role("group")
         .label("Reachable at")
@@ -191,9 +193,7 @@ fn endpoint_row(look: &Look, endpoint: &Endpoint, default: bool) -> El {
             .build(look.paint())
             .key("default")
     } else {
-        Button::new("Set as default")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        row_action("Set as default")
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -304,7 +304,6 @@ fn switched_row(
             look,
             "tailscale-why",
             label,
-            Variant::Secondary,
             asking,
             App::ask_why_not_on_tailnet,
         )
@@ -366,17 +365,8 @@ fn stands(left: Left, on: Option<u16>) -> String {
     }
 }
 
-fn button(
-    look: &Look,
-    key: &'static str,
-    label: &str,
-    variant: Variant,
-    off: bool,
-    press: fn(&mut App),
-) -> El {
-    Button::new(label)
-        .variant(variant)
-        .size(Size::Xs)
+fn button(look: &Look, key: &'static str, label: &str, off: bool, press: fn(&mut App)) -> El {
+    row_action(label)
         .disabled(off)
         .build(look.paint())
         .on_press(press)

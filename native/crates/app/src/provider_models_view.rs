@@ -2,7 +2,7 @@
 //! app's `ProviderModelsSection`.
 
 use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::provider_models::{self as rules, Group, Preferences, Row};
 use talia_native_client::settings::Provider;
 use talia_native_parts::button::{IconButton, Square};
@@ -14,8 +14,7 @@ use crate::look::{Look, SMALL, TINY};
 use crate::model_editor_view;
 use crate::opened::opened;
 use crate::providers_view::lens;
-use crate::settings_page::{group, switch};
-use crate::sign_in_view::button;
+use crate::settings_page::{group, row_button, switch};
 
 const ABOUT: &str = "Model preferences and custom models are saved on the selected environment and shared across connected devices.";
 
@@ -222,23 +221,14 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
     });
     let filtered = filter.is_some();
     let at_once = rules::all_at_once(&models, &chosen).filter(|_| main.may_choose_models());
-    let all = at_once.map(|(label, _)| {
-        button(
-            look,
-            "models-bulk",
-            label,
-            ButtonVariant::Ghost,
-            false,
-            Main::show_all_models,
-        )
-    });
+    let all = at_once
+        .map(|(label, _)| row_button(look, "models-bulk", label, false, Main::show_all_models));
     let own = rules::takes_own(driver) && !main.providers_read_only();
     let add = (own && editor.models.adding.is_none()).then(|| {
-        button(
+        row_button(
             look,
             "models-add",
             "Add custom model",
-            ButtonVariant::Ghost,
             false,
             Main::start_adding_model,
         )
@@ -362,19 +352,11 @@ fn form(look: &Look, main: &Main, driver: &str) -> Option<El> {
         .key("models-new")
         .invalid(adding.error.is_some());
     let field = opened(field, "models-new");
-    let add = button(
-        look,
-        "models-new-add",
-        "Add",
-        ButtonVariant::Neutral,
-        saving,
-        Main::add_model,
-    );
-    let cancel = button(
+    let add = row_button(look, "models-new-add", "Add", saving, Main::add_model);
+    let cancel = row_button(
         look,
         "models-new-cancel",
         "Cancel",
-        ButtonVariant::Ghost,
         false,
         Main::cancel_adding_model,
     );

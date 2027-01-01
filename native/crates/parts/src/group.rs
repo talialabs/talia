@@ -10,6 +10,7 @@ use rune::tok::TextStyle;
 use rune::{El, col, row, text};
 
 use crate::Paint;
+use crate::button::{Button, Size, Variant};
 use crate::values::{CARD, GROUP_GAP, GROUP_LINE, GROUP_TITLE, GROUP_UNDER, STRONG, TEXT_META};
 
 /// The line around the card and between two rows.
@@ -52,6 +53,16 @@ pub fn card(paint: Paint, rows: impl IntoIterator<Item = El>) -> El {
         .border(EDGE, paint.line)
         .fill(paint.raised)
         .children(rows)
+}
+
+/// What can be done with a row, or with the whole group beside its heading: grey, in one size. Every
+/// page of the settings takes this, so that they look the same. What takes something away at once says
+/// [`Variant::DestructiveOutline`] on it. A sign alone is only for editing and deleting beside a switch.
+#[must_use]
+pub fn row_action(words: impl Into<String>) -> Button {
+    Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Compact)
 }
 
 /// A group without its key. What is optional never moves what is not: the heading, what is at its

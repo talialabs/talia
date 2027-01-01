@@ -7,8 +7,8 @@ use talia_native_client::layout_template::{
     Axis, Divider, Frame, PaneKind, PaneSlot, Path, Span, Template, slots,
 };
 use talia_native_client::tabs::Direction;
-use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::layout_page::{CANVAS_HEIGHT, CANVAS_PADDING, Chip};
@@ -81,9 +81,7 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 
 fn header(look: &Look, main: &Main) -> El {
     let button = |words: &str, key: &'static str, on: bool, act: fn(&mut Main)| {
-        Button::new(words)
-            .variant(Variant::Ghost)
-            .size(Size::Compact)
+        row_action(words)
             .disabled(!on)
             .build(look.paint())
             .key(key)

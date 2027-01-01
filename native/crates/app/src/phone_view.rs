@@ -5,7 +5,7 @@
 use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::connect::SignIn;
 use talia_native_client::preferences::PHONE;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 
 use crate::access_view::qr_code;
 use crate::app::connect_switch::PhoneWay;
@@ -21,9 +21,7 @@ use crate::settings_page::{card, group};
 const BESIDE: f32 = 460.0;
 
 fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Compact)
+    row_action(words)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())

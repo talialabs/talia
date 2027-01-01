@@ -228,12 +228,19 @@ What `native/` does with a thread. The layout of the workspace is in
   as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
   through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`).
   Those keys do in the side chat what the buttons at its field do (`Main::run_in_side`): Escape is Stop, which the web app
-  has not there; the model, the effort, what the agent may do and the branch. Its queue is not shown, so no key acts on it,
-  unlike in the web app (`SIDE_CHAT_OWN_COMMANDS`). Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
-  that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
-  unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
-  that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
-  `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+  has not there; the model, the effort, what the agent may do and the branch; and its own queue, as in the web app
+  (`SIDE_CHAT_OWN_COMMANDS`). That queue stands over its field, drawn by the thread's view (`queue_view::beside`): what acts
+  on a queue or on the edit of a message in it takes `side`, the side chat or none for the open thread. The edit of a side
+  chat is kept with its field (`Chat::edit`), below a question that comes meanwhile; its own words are then in
+  `Chat::words_aside`. A thread has one edit, also where it can be read as a side chat and in the main view: it goes to the
+  view that is left, or to the one where "Edit" is pressed (`Main::take_edit_over`), but not while
+  a pasted key waits in its field. The side chat's "Send now" does not look
+  at a missing folder, as its field does not: the server says it. Without a field of its own (`Main::writes_beside`) a letter
+  goes nowhere. A thread beside a workflow's run counts only in the pane with that page (its queue's two keys work there, the
+  others that `run_in_side` knows do not), where plain digits and letters are the page's. A card that goes, whoever answered,
+  gives the keyboard to the chat's field, unless something else waits there. A side chat has the approvals of the thread it
+  came from among its entries: only one that waits in it is its own (`Main::side_asking`), and one that waits nowhere any
+  more is not decided at all. `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
   answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
   guard: one press does nothing on a button that answers an approval or a question when that button
@@ -3282,12 +3289,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   this for its lists (`pulls_view`, `saved_views_view`, the submenus of `issues_view`).
 - An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
   quit and a new pairing, and comes back once the thread's queue is here: into the
-  message while it waits, else into the field. It is still lost when its pane
+  message while it waits, else into the field. So it is with a side chat's, once it
+  is shown. It is still lost when its pane
   closes (the web app keeps it); the message itself stays in the queue. Each
   thread keeps its own edit.
 - Words that come back while an edit has the field wait beside it,
-  never in it (`put_back`, `append_to_draft`). A side chat's field does not do
-  that yet.
+  never in it (`put_back`, `append_to_draft`), in a side chat's field too.
 
 ## Arranging tabs and panes
 

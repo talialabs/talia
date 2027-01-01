@@ -12,10 +12,11 @@ use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES
 use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::badge::{self, Badge, Tone};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
@@ -24,7 +25,7 @@ use crate::broadcast_view::{self, Mask, or_hidden};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, heading, row_button, row_button_red};
 use crate::sign_in_view::{alert, asks, button, over_window, strong, takes_away, words};
 
 /// The side of the QR code, in points, at most.
@@ -71,19 +72,17 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                 .flex_wrap()
                 .max_w_full()
                 .gap(8.0)
-                .child(button(
+                .child(row_button(
                     look,
                     "use-in-another-app",
                     "Use in another app (MCP)",
-                    Variant::Secondary,
                     false,
                     Main::open_mcp_wizard,
                 ))
-                .child(button(
+                .child(row_button(
                     look,
                     "create-link",
                     "Create pairing link",
-                    Variant::Default,
                     away,
                     Main::new_pairing_link,
                 ))
@@ -97,11 +96,10 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             } else {
                 "Revoke others"
             };
-            button(
+            row_button_red(
                 look,
                 "revoke-others",
                 label,
-                Variant::DestructiveOutline,
                 away || none || main.revoking_others(),
                 Main::ask_revoke_others,
             )
@@ -304,9 +302,7 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
         }));
     let share = code.is_some().then(|| {
         let id = id.clone();
-        Button::new("Share")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
+        row_action("Share")
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -323,11 +319,10 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
     let revoke = (!hidden && main.may(access::WRITE) == Some(true)).then(|| {
         let id = id.clone();
         let label = if busy { "Revoking\u{2026}" } else { "Revoke" };
-        button(
+        row_button_red(
             look,
             &format!("revoke-link-{id}"),
             label,
-            Variant::DestructiveOutline,
             busy || main.connection_banner().is_some(),
             move |main| {
                 main.revoke_link(&id);
@@ -523,9 +518,7 @@ pub(crate) fn copy(
 ) -> El {
     let done = main.copied_access(what);
     let what = what.to_owned();
-    Button::new(if done { "Copied" } else { label })
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    row_action(if done { "Copied" } else { label })
         .build(look.paint())
         .on_press(move |_: &mut App, tx: &mut Tx| {
             let what = what.clone();
@@ -672,11 +665,10 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
         let busy = main.revoking(&device.session_id);
         let label = if busy { "Revoking\u{2026}" } else { "Revoke" };
         let id = id.clone();
-        button(
+        row_button_red(
             look,
             &format!("revoke-{id}"),
             label,
-            Variant::DestructiveOutline,
             busy || main.connection_banner().is_some(),
             move |main| {
                 main.ask_revoke(&id, now);
@@ -763,9 +755,8 @@ fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
         );
     let answer = |key: &str, label: &str, variant, yes: bool| {
         let (id, code) = (id.clone(), code.clone());
-        Button::new(label)
+        row_action(label)
             .variant(variant)
-            .size(Size::Xs)
             .disabled(off)
             .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -819,11 +810,10 @@ fn trusted_row(look: &Look, main: &Main, device: &Trusted, now: Millis) -> El {
         );
     let revoke = (!hidden).then(|| {
         let key = key.clone();
-        button(
+        row_button_red(
             look,
             &format!("revoke-trusted-{key}"),
             if busy { "Revoking\u{2026}" } else { "Revoke" },
-            Variant::DestructiveOutline,
             busy || connect_off(main),
             move |main| main.ask_revoke_trusted(&key, now),
         )

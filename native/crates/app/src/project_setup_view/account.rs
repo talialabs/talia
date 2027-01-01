@@ -2,14 +2,12 @@
 
 use rune::{El, row};
 use rune_kit::SelectOption;
-use talia_native_parts::button::Variant;
 
 use crate::app::Main;
 use crate::app::settings::Choice;
 use crate::app::trackers::project_account::ProjectAccount;
 use crate::look::Look;
-use crate::settings_page::{Pick, pick, setting};
-use crate::sign_in_view::button;
+use crate::settings_page::{Pick, pick, row_button, setting};
 
 /// The choice that follows the owner; a login holds no space.
 const DEFAULT: &str = "active cli account";
@@ -20,31 +18,28 @@ pub(super) fn account(look: &Look, main: &Main, layer: &mut Vec<El>, project: &s
     let one = main.project_account(project)?;
     let shown = main.project_accounts_shown();
     let off = !main.may_choose_project_account();
-    let mut control = vec![button(
+    let mut control = vec![row_button(
         look,
         "project-account-show",
         if shown { "Hide" } else { "Show" },
-        Variant::Ghost,
         false,
         move |main| main.show_project_accounts(!shown),
     )];
     if one.stale {
         let project = project.to_owned();
-        control.push(button(
+        control.push(row_button(
             look,
             "project-account-clear",
             "Clear override",
-            Variant::Secondary,
             off,
             move |main| main.choose_project_account(&project, None),
         ));
     }
     if main.settings_unreadable() {
-        control.push(button(
+        control.push(row_button(
             look,
             "project-account-read-again",
             "Read again",
-            Variant::Outline,
             false,
             Main::read_settings_again,
         ));

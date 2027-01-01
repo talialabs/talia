@@ -10,6 +10,7 @@ use talia_native_client::http::WITHOUT_CONNECT;
 use talia_native_client::routes::RISK;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::dialog::Question;
+use talia_native_parts::group::row_action;
 
 use crate::app::App;
 use crate::app::ways_list::{Direct, Listed, NotEncrypted, own_of};
@@ -116,9 +117,7 @@ fn taken_away(look: &Look, app: &App, machine: &Machine) -> Vec<El> {
 /// "Add route": the pairing page, for one more way to this machine.
 fn add(look: &Look, id: &str, label: &str) -> El {
     let to = id.to_owned();
-    Button::new("Add route")
-        .variant(Variant::GhostMuted)
-        .size(Size::Xs)
+    row_action("Add route")
         .icon(&icons::PLUS)
         .build(look.paint())
         .key(format!("add-route:{id}"))

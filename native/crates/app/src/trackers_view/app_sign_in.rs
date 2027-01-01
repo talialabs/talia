@@ -5,6 +5,7 @@ use rune::{El, Tx, WakeKey, col, el, icon, row, text};
 use talia_native_client::app_sign_in::{self, APP_NAME, Prompt};
 use talia_native_client::trackers::{self, Tool};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use super::link;
@@ -13,7 +14,8 @@ use crate::app::trackers::app_sign_in::Step;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::sign_in_view::{alert, button, words};
+use crate::settings_page::row_button;
+use crate::sign_in_view::{alert, words};
 
 /// Wakes the window when a "Copied" is over.
 const COPIED: WakeKey = WakeKey::new(173);
@@ -53,21 +55,13 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
     };
     let off = !main.may_write_tokens();
     let (about, action) = if signed {
-        let sign_out = button(
-            look,
-            "app-sign-out",
-            "Sign out",
-            Variant::Secondary,
-            off,
-            Main::app_sign_out,
-        );
+        let sign_out = row_button(look, "app-sign-out", "Sign out", off, Main::app_sign_out);
         (signed_in_as(look, main, github), sign_out)
     } else if waiting.is_some() {
-        let cancel = button(
+        let cancel = row_button(
             look,
             "app-cancel",
             "Cancel",
-            Variant::Ghost,
             false,
             Main::cancel_app_sign_in,
         );
@@ -80,11 +74,10 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
         } else {
             "Sign in with GitHub"
         };
-        let sign_in = button(
+        let sign_in = row_button(
             look,
             "app-sign-in",
             label,
-            Variant::Default,
             off || starting,
             Main::start_app_sign_in,
         );
@@ -158,11 +151,10 @@ fn signed_in_as(look: &Look, main: &Main, github: &Tool) -> El {
         .items_center()
         .child(words(look, "Signed in as"))
         .child(text(account.to_owned()).font(SMALL).color(look.text))
-        .child(button(
+        .child(row_button(
             look,
             "app-show-account",
             label,
-            Variant::Ghost,
             false,
             move |main| main.show_app_account(!shown),
         ))
@@ -200,16 +192,14 @@ fn approval(look: &Look, main: &Main, prompt: &Prompt) -> El {
         "Copy code"
     };
     let copied = prompt.code.clone();
-    let copy = Button::new(label)
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    let copy = row_action(label)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| copy_code(app, tx, &copied))
         .key("app-copy");
     let (copied, page) = (prompt.code.clone(), prompt.page.clone());
     let open = Button::new("Copy code & open GitHub")
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             copy_code(app, tx, &copied);

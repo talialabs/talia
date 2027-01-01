@@ -9,8 +9,8 @@ use rune_kit::SelectOption;
 use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
 use talia_native_client::preferences::LIVE_WORDS;
-use talia_native_parts::button::{Button, IconButton, Size, Variant};
-use talia_native_parts::group::Group;
+use talia_native_parts::button::IconButton;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::app::{App, Main};
@@ -357,9 +357,7 @@ fn summary(look: &Look, main: &Main) -> Option<El> {
     };
     let button = change.map(|(name, key, change)| {
         let id = model.id.clone();
-        let button = Button::new(name)
-            .variant(Variant::Outline)
-            .size(Size::Xs)
+        let button = row_action(name)
             .disabled(main.speech_controls_off())
             .build(look.paint())
             .key(key)
