@@ -557,12 +557,51 @@ fn a_row_that_goes_across_the_others_or_far_fades() {
     near(top(&runtime, "b"), first);
 }
 
+const NAMES: [&str; 20] = [
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+    "17", "18", "19",
+];
+
+/// Once it is sent to a row, a list is there at once: the way to it is none that its rows glide.
+#[test]
+fn a_list_that_is_sent_to_a_row_as_others_change_is_whole_in_every_frame() {
+    let mut runtime = window(&NAMES);
+    let first = top(&runtime, "0");
+    let sent = |runtime: &mut Runtime<Page>, rows: &[&'static str], foot: &[&'static str], to| {
+        runtime.update(|page, tx| {
+            page.rows = rows.to_vec();
+            page.foot = foot.to_vec();
+            page.news.ask((), tx, list::curve());
+            page.list.jumps();
+            tx.scroll_into_view_in("scroll", to);
+        });
+    };
+    // It goes 100 down to "8", and what is below the new row makes room for it.
+    let mut with = NAMES.to_vec();
+    with.insert(4, "x");
+    sent(&mut runtime, &with, &[], "8");
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "2"), first);
+        near(top(&runtime, "3"), first + 50.0);
+        near(top(&runtime, "5"), first + 200.0 - 50.0 * left(frame));
+        near(top(&runtime, "8"), first + 350.0 - 50.0 * left(frame));
+    }
+    rest(&mut runtime);
+    // To its end, where nothing was in sight before.
+    sent(&mut runtime, &NAMES, &["Working", "w"], "w");
+    for _ in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "14"), first);
+        near(top(&runtime, "19"), first + 250.0);
+        near(top(&runtime, "Working"), first + 300.0);
+    }
+    rest(&mut runtime);
+    near(top(&runtime, "w"), first + 350.0);
+}
+
 #[test]
 fn a_list_that_is_scrolled_down_stays_under_the_eyes() {
-    const NAMES: [&str; 20] = [
-        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-        "17", "18", "19",
-    ];
     let mut runtime = window(&NAMES);
     runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, 220.0));
     rest(&mut runtime);

@@ -15,7 +15,6 @@ use talia_native_client::connect::Heard;
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
-use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Opened, Session, Store};
@@ -101,9 +100,8 @@ pub struct State {
     for_an_hour: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
-    /// The open thread, with its server and where it lay, as the list last saw it, and whether it
-    /// is still to scroll to its row.
-    pub(super) opened_row: Option<(String, String, Option<Section>, bool)>,
+    /// The server and the thread that is open, and whether the list is still to scroll to its row.
+    pub(super) opened_row: Option<(String, String, bool)>,
 }
 
 struct Request {

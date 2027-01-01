@@ -40,7 +40,8 @@ each value stands the file and the line it is from. The colours are the app's (`
   thread is longer than the window its end does not move at all, and one who has scrolled up keeps
   what one reads, as far as the scroll can take up what went; the rest is this movement too.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
-  that are streamed; anything while the person drags.
+  that are streamed; anything while the person drags. Nor does a list glide to a row it is sent to
+  (`list::Rows::jumps`): it is there, and only what changed its place among the others glides.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
   gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
   or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or

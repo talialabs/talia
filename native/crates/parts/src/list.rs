@@ -151,6 +151,10 @@ struct Order {
     glides: HashMap<Rc<str>, Glide>,
     /// What was seen when the list changed, until it is known how far it is scrolled now.
     seen: Option<Vec<Seen>>,
+    /// How far the list was to go along with that change by itself ([`Order::held`]).
+    held: f32,
+    /// It is sent to a row besides.
+    jumps: bool,
     scrolled: f32,
     /// How far the list can be scrolled, and the room above its foot where it cannot.
     most: f32,
@@ -179,6 +183,8 @@ impl Default for Order {
             turns: HashMap::new(),
             glides: HashMap::new(),
             seen: None,
+            held: 0.0,
+            jumps: false,
             scrolled: 0.0,
             most: 0.0,
             room: Live::new([0.0; 4]),
@@ -329,6 +335,7 @@ impl Order {
             row.from = from;
         }
         self.seen = Some(seen);
+        self.held = held;
         !self.by_hand()
     }
 
@@ -399,12 +406,22 @@ impl Order {
         self.drawn = true;
         let was = std::mem::replace(&mut self.scrolled, to);
         self.settles(to);
+        // The way to a row that the list is sent to is none that the rows go: they would all come
+        // from so far outside, and leave the list empty until they are there.
+        let sent = std::mem::take(&mut self.jumps);
+        let own = if sent {
+            (was + self.held).clamp(0.0, most.max(0.0))
+        } else {
+            to
+        };
+        // Nothing of what was in sight is there any more.
+        let far = sent && (to - own).abs() >= self.viewport.get()[3];
         for row in self.seen.take().into_iter().flatten() {
             let Some(Glide { offset, .. }) = self.glides.get(&row.name) else {
                 continue;
             };
-            let by = (row.at - was) - (row.now - to);
-            if by.abs() < 0.01 {
+            let by = (row.at - was) - (row.now - own);
+            if far || by.abs() < 0.01 {
                 offset.snap([0.0; 2]);
             } else {
                 // There at once, and on its way in the same moment.
@@ -526,6 +543,12 @@ impl Rows {
         let glide = order.glides.get(&order.name(&of.into()))?;
         let [x, y, ..] = glide.row.get();
         Some([x, y])
+    }
+
+    /// The list is sent to one of its rows, which may be far away: it is there at once, and only
+    /// what changed its place among the others glides.
+    pub fn jumps(&self) {
+        self.order.borrow_mut().jumps = true;
     }
 
     /// The list is not on the window: what it shows next is new.
