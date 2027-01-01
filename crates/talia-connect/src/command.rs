@@ -789,10 +789,21 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         counted?;
     }
     files.forget_preferences()?;
-    drop(one);
     // Asked only now: a server that has started before the wish was gone may have
     // lent the tunnel already, and one that starts later finds no wish.
-    let running = around.running()?;
+    let running = around.running();
+    let none_follows = match &running {
+        Ok(running) => running.as_ref().is_none_or(|it| it.test_session),
+        Err(_) => false,
+    };
+    // Before the lock goes: a server that starts while the service is asked below
+    // may link this machine anew, and that link is not the one that ends here.
+    let link_ended = match none_follows {
+        true => files.forget_link(),
+        false => Ok(()),
+    };
+    drop(one);
+    let running = running?;
     // The server says how it is until all of a link has ended.
     let told = told.filter(|told| running.as_ref().is_some_and(|it| it.said(told)));
     let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
@@ -821,7 +832,12 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
                 None => open = true,
             }
         }
-        _ => files.forget_link()?,
+        _ => {
+            link_ended?;
+            if !matches!(files.wish(), Ok(None)) {
+                return linked_again(&files, sign_out);
+            }
+        }
     }
     if linked && !open {
         said += "✓ This machine can no longer be reached through Talia Connect.\n";

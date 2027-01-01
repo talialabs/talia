@@ -1148,6 +1148,62 @@ async fn a_machine_that_is_linked_again_meanwhile_is_not_called_closed() {
     assert_eq!(machine.service.count(), 0);
 }
 
+/// No server ran as `unlink` began. One starts while the service is told that the request is over, and an
+/// app links this machine with it: that is not the link that was to end.
+#[tokio::test]
+async fn a_link_that_comes_while_the_service_is_asked_stays() {
+    for command in [Command::Unlink, Command::Logout] {
+        for was_linked in [true, false] {
+            let machine = Machine::new().await;
+            let (link, wish) = (
+                machine.path("secrets/connect-link.bin"),
+                machine.path("connect/wanted.json"),
+            );
+            machine.linked(false);
+            if !was_linked {
+                std::fs::remove_file(&link).unwrap();
+                std::fs::remove_file(&wish).unwrap();
+            }
+            let request = json!({
+                "requestId": "hr_aaaaaaaaaaaaaaaa", "service": machine.service.address,
+                "hostKeyThumbprint": "a print", "maskedAddress": "t***@example.com",
+                "status": "pending", "expiresAt": "2099-01-09T03:04:05.678Z", "lastError": null,
+                "ends": 0,
+            });
+            let path = machine.path("secrets/connect-request.bin");
+            std::fs::write(path, request.to_string()).unwrap();
+            machine.service.answers([json!({ "held": true, "body": {
+                "requestId": "hr_aaaaaaaaaaaaaaaa", "status": "cancelled",
+                "expiresAt": "2099-01-09T03:04:05.678Z", "challenge": null,
+            } })]);
+
+            let runs = Mutex::new(None);
+            let brought = json!({
+                "service": machine.service.address, "issuer": machine.service.address,
+                "user": "user_2", "credential": "another", "serviceKey": "a key", "wish": "later",
+            });
+            let meanwhile = async {
+                machine.service.hears(1).await;
+                assert!(!link.exists(), "the one that was there has ended");
+                let state = StateDir::new(machine.path(""));
+                *runs.lock().unwrap() = Some(OwnerLock::acquire(&state).unwrap());
+                std::fs::write(&link, brought.to_string()).unwrap();
+                std::fs::write(&wish, json!({ "since": "later" }).to_string()).unwrap();
+                machine.service.let_go();
+                std::future::pending::<()>().await;
+            };
+            let said = tokio::select! {
+                said = machine.run(command.clone()) => said.unwrap_err(),
+                () = meanwhile => unreachable!(),
+            };
+            assert_eq!(machine.read("secrets/connect-link.bin"), brought);
+            assert!(said.contains("was linked again"), "{said}");
+            // The account has that link now.
+            assert_eq!(machine.service.count(), 0);
+        }
+    }
+}
+
 /// It starts after `unlink` has begun and before the wish is gone.
 #[tokio::test]
 async fn a_server_that_starts_meanwhile_is_waited_for() {
