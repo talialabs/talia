@@ -5,8 +5,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rune::{El, Icon, Tx, el, icon, row, text};
+use rune_kit::SelectOption;
 use rune_kit::markdown::{Case, Highlight, Markdown};
-use rune_kit::{Dialog, SelectOption};
 use talia_native_client::attached::bytes;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
@@ -24,9 +24,10 @@ use crate::floats::searched;
 use crate::look::{Look, SMALL};
 use crate::pane_view::own_machine;
 use crate::settings_page::{app_select, card, outlined, setting, setting_noted, switch};
+use crate::sign_in_view::{asks, asks_over_window, takes_away};
 use crate::voice_keys_view;
 use crate::voice_page_view::key_button;
-use crate::{icons, rows};
+use crate::{icons, keys, rows};
 
 /// Under an answer: reads it, stops it, or goes on with it. `state` is how far a reading of this
 /// answer is.
@@ -248,37 +249,13 @@ fn consent(look: &Look, main: &Main, provider: Provider, layers: &mut Vec<El>) {
          shared with dictation.",
         main.environment
     );
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_reader(None);
-            }
-        });
-    let yes = Button::new(format!("Use {name}"))
-        .variant(Variant::Default)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App| app.choose_reader(provider));
-    let footer = row()
-        .gap(8.0)
-        .justify_end()
-        .child(cancel.key("reader-cancel"))
-        .child(yes.key("reader-use"));
-    Dialog::new("reader-consent", format!("Read replies aloud with {name}?"))
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_reader(None);
-            }
-        })
-        .footer(footer)
-        .build(&look.kit, layers);
+    let no: (&str, fn(&mut Main)) = ("reader-cancel", |main| main.confirm_reader(None));
+    let yes = keys::act("reader-use", &format!("Use {name}"), move |app, _| {
+        app.choose_reader(provider);
+    });
+    let title = format!("Read replies aloud with {name}?");
+    let question = asks("reader-consent", &title, no).words(what).act(yes);
+    layers.push(question.build(look.paint()));
 }
 
 /// The company whose key a served voice needs (`CLOUD_SPEECH_PROVIDER_NAMES`).
@@ -556,7 +533,7 @@ fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let installed = install.state == "installed";
     let size = bytes(install.size);
     if installed && main.word_timing_asking() {
-        deletion(look, &size, &main.environment, layers);
+        layers.push(deletion(look, &size, &main.environment));
     }
     let held = installed && !main.word_timing_deletable();
     let about = match install.state.as_str() {
@@ -611,43 +588,20 @@ fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
 }
 
 /// Asks before the word timing model is deleted.
-fn deletion(look: &Look, size: &str, machine: &str, layers: &mut Vec<El>) {
-    let close = |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.ask_delete_word_timing(false);
-        }
-    };
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Outline)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(close);
-    let yes = Button::new("Delete")
-        .variant(Variant::Destructive)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.delete_word_timing();
-            }
-        });
-    let footer = row()
-        .gap(8.0)
-        .justify_end()
-        .child(cancel.key("reader-timing-keep"))
-        .child(yes.key("reader-timing-remove"));
+fn deletion(look: &Look, size: &str, machine: &str) -> El {
     let what = format!(
         "This frees {size} on {machine}. The highlight is then estimated. You can download the \
          model again."
     );
-    Dialog::new("reader-timing-question", "Delete the word timing model?")
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(close)
-        .footer(footer)
-        .build(&look.kit, layers);
+    asks_over_window(
+        look,
+        "reader-timing-question",
+        ["Delete the word timing model?", &what],
+        ("reader-timing-keep", |main| {
+            main.ask_delete_word_timing(false);
+        }),
+        takes_away("reader-timing-remove", "Delete", Main::delete_word_timing),
+    )
 }
 
 /// How it is read, and a try of it.

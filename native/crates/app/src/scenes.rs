@@ -394,6 +394,9 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("voice-consent-dark", |app| {
+        dictation_scenes::consent(app, true)
+    }),
     ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
     ("speech-model-test", |app| {
@@ -404,6 +407,19 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("voice-key", |app| dictation_scenes::key(app, false)),
+    ("voice-key-dark", |app| dictation_scenes::key(app, true)),
+    ("voice-key-remove", |app| {
+        dictation_scenes::key_goes(app, false)
+    }),
+    ("voice-key-remove-dark", |app| {
+        dictation_scenes::key_goes(app, true)
+    }),
+    ("speech-model-delete", |app| {
+        dictation_scenes::model_goes(app, false)
+    }),
+    ("speech-model-delete-dark", |app| {
+        dictation_scenes::model_goes(app, true)
+    }),
     ("voice-mic-test", |app| {
         dictation_scenes::mic_test(app, false)
     }),
@@ -415,6 +431,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("read-aloud-settings", |app| {
         read_aloud_scenes::settings(app, false)
+    }),
+    ("reader-consent", |app| {
+        read_aloud_scenes::consent(app, false)
+    }),
+    ("reader-consent-dark", |app| {
+        read_aloud_scenes::consent(app, true)
+    }),
+    ("reader-timing-delete", |app| {
+        read_aloud_scenes::timing_goes(app, false)
+    }),
+    ("reader-timing-delete-dark", |app| {
+        read_aloud_scenes::timing_goes(app, true)
     }),
     ("read-aloud-settings-dark", |app| {
         read_aloud_scenes::settings(app, true)

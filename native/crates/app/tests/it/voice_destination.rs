@@ -14,6 +14,7 @@ use talia_native_client::{Event, Store};
 
 use crate::dictation::{Mic, button, click, draft, label, pick, unfold, woken};
 use crate::settle;
+use crate::threads::say_to;
 use crate::window::{main_of, toasted};
 
 const NEAR: &str = "env-near";
@@ -218,7 +219,7 @@ fn a_provider_of_the_other_server_is_agreed_to_before_sound_goes_there() {
         .filter_map(|one| one.text)
         .any(|text| text.contains("Far sends your recording"));
     assert!(named);
-    click(&mut runtime, "voice-use");
+    say_to(&mut runtime, "voice-use");
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
     assert_eq!(main_of(&runtime).voice_choice(), openai);
     assert_eq!(main_of(&runtime).voice_at(), Some(FAR));
