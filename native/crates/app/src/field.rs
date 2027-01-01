@@ -328,11 +328,11 @@ impl Main {
 
     /// The thread the open list chooses for.
     pub(crate) fn menu_row(&self) -> Option<&ThreadRow> {
-        self.row_of(self.menu_of())
+        self.field_row(self.menu_of())
     }
 
     /// The side chat `side`, or else the open thread.
-    pub(crate) fn row_of(&self, side: Option<&str>) -> Option<&ThreadRow> {
+    pub(crate) fn field_row(&self, side: Option<&str>) -> Option<&ThreadRow> {
         match side {
             Some(side) => self.view.shell.thread(side).map(|row| &**row),
             None => self.thread_row(),
@@ -678,7 +678,7 @@ impl Main {
         id: &str,
         value: serde_json::Value,
     ) {
-        let Some(row) = self.row_of(side) else {
+        let Some(row) = self.field_row(side) else {
             return;
         };
         let thread = row.id.clone();

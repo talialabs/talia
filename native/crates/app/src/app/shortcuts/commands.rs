@@ -178,7 +178,7 @@ pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
 
 /// The same for the side chat `side`, or for the open thread.
 pub(super) fn step_effort_of(main: &mut Main, side: Option<&str>, down: bool) -> bool {
-    let step = main.row_of(side).and_then(|row| {
+    let step = main.field_row(side).and_then(|row| {
         let selection = main.selection_of(row);
         let model = main.catalog().shown(&selection).model?;
         let words = main.words_in(side);
