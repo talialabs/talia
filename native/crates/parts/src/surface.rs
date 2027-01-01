@@ -1,6 +1,6 @@
 //! One box, held at the middle of its bottom edge, that glides to the size of whatever is in it
 //! (refurnish's pill: `ComposerActivityPill.css`). It comes and goes with a fade, and what is new
-//! in it fades in.
+//! in it later fades in.
 //!
 //! It takes no room where it is put: it floats upward from there, over what is above. Nothing
 //! `rune-kit` has does this, and Rune has no width that follows its content, so the content is
@@ -42,16 +42,21 @@ struct Coming {
 }
 
 impl Comes {
-    /// `new` is called `name`: another name comes anew.
-    fn draw(&self, name: u64, new: El, lower: f32) -> El {
+    /// `new` is called `name`: another name comes anew. `stands`: what comes into nothing is there
+    /// from the first frame, as it comes with what it is in.
+    fn draw(&self, name: u64, new: El, lower: f32, stands: bool) -> El {
         let mut coming = self.0.borrow_mut();
         let coming = match &mut *coming {
             Some(coming) if coming.name == name => coming,
             other => {
                 let time = Duration::from_secs_f32(NEW);
+                let (seen, lower) = match other {
+                    None if stands => (1.0, 0.0),
+                    _ => (0.0, lower),
+                };
                 other.insert(Coming {
                     name,
-                    seen: Tween::linear(0.0, 1.0, time),
+                    seen: Tween::linear(seen, 1.0, time),
                     place: Tween::linear([0.0, lower], [0.0; 2], time),
                 })
             }
@@ -160,7 +165,7 @@ impl Surface {
         if part.is_none() {
             self.0.opens.gone();
         }
-        part.map(|part| self.0.opens.draw(0, part, 0.0))
+        part.map(|part| self.0.opens.draw(0, part, 0.0, false))
     }
 
     /// The surface where it is put, with `content` in `frame`, which is keyed `key` and has the
@@ -216,7 +221,7 @@ impl Surface {
             .child(if reduced {
                 content
             } else {
-                self.0.new.draw(face, content, NEW_LOWER)
+                self.0.new.draw(face, content, NEW_LOWER, true)
             });
         let mut frame = frame
             .key(key.to_owned())

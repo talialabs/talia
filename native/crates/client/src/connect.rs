@@ -15,6 +15,7 @@
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
 mod account;
+mod at_home;
 mod by_address;
 mod by_key;
 mod computer;
@@ -41,6 +42,7 @@ use std::sync::Arc;
 use crate::time::Millis;
 
 pub use account::{Account, SignIn};
+pub use at_home::{AtHome, Port as PortAtHome};
 pub use by_address::pair_by_address_blocking;
 #[cfg(feature = "testing")]
 pub use by_key::learned_by;

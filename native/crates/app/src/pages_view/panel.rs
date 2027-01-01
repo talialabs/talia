@@ -3,6 +3,7 @@
 
 use rune::{Drag, El, Icon, Phase, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::pages::Page;
 use crate::app::pages::panel::Item;
@@ -99,23 +100,18 @@ fn tab(
 ) -> El {
     let id = item.id();
     let [by_cross, by_button, by_menu] = std::array::from_fn(|_| id.clone());
-    let cross = el()
+    let cross = IconButton::new(&icons::CLOSE, cross_words)
+        .size(Square::Tiny)
+        .icon_size(12.0)
+        .build(look.paint())
         .key(cross_key)
-        .role("button")
-        .focusable(true)
-        .label(cross_words)
         .absolute(0.0, 0.0)
-        .size(16.0, 16.0)
-        .radius(4.0)
-        .center()
         .group_opacity(0.0, 1.0)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_panel_tab_of(page, &by_cross);
             }
-        })
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted));
+        });
     let ink = if shown { look.text } else { look.muted };
     let face = row()
         .h(36.0)

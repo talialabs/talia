@@ -106,6 +106,19 @@ that does not renew. Whoever calls it must have checked the service's signature;
 - The label of the code becomes the session's in the list of clients, so the
   caller gives it: upstream's is its product's name.
 
+### At the port for them at home
+
+A request marked `ViaHome` (`talia-server`, `home.rs`) is taken only with a session that the service vouched for and that
+is bound to a key (`Verified::is_of_account`): 403 `TaliaAccountOnlyError` for a pairing code (which is used up by it: it
+went over plain HTTP, and whoever read it could take it to another way in), a cookie, a bearer token, an agent's or a linked server's, and a renewal. The session itself stays good everywhere else. What
+goes on without the service gets in there too, under the rules below.
+A code is made there only for the key of the session that asks (`bindToSessionKey`); any other, also one for a link or an
+agent, is 403 `TaliaUnencryptedError`: nothing encrypts the way, so whoever reads it first could use it.
+Every ticket made there is bound to that key, not only the one for `/ws` as upstream's; one that is not bound does not
+count there (401). The session of a socket knows where it came from (`ClientSession::is_via_home`): `authorize` then refuses
+all of `scopes::lets_in`, as in an outage, and `talia-schedules` leaves the addresses of webhooks out of its tasks. What is
+left is what the server signed itself: the address of a file or an upload is good for whoever reads it, until it ends.
+
 ### While the account service is out (`outage.rs`)
 
 Not upstream's. A device that the service vouched for asks `POST /oauth/token` with its last
@@ -164,7 +177,8 @@ app that was changed to ignore that no is refused while this server hears the se
 the service goes out once more within the 24 hours. It can also make it look so, from the internet too: with
 its last session it can load so much that this machine's line is full, and the service's answers come late.
 Silence therefore counts only when a second question, over a new connection, was not answered either, seven
-seconds in all (`talia-connect.md`). That makes it harder and does not close it: a line that is full for so
+seconds in all (`talia-connect.md`). A refused or reset connection, a name that does not exist and a machine without
+a network are no silence: each counts as an outage at once, without a second question. That makes it harder and does not close it: a line that is full for so
 long cannot be told from an outage. It gains ten minutes each time, never beyond the 24 hours, and
 "Revoke" here ends it. (2) A clock that is set back while talia is off,
 or the machine asleep, to a time after the last one that was written down cannot be noticed. Whoever

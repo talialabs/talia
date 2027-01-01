@@ -274,6 +274,7 @@ mod setting_models;
 mod settings;
 mod settings_chat;
 mod settings_groups;
+mod shared_dialogs;
 mod sheets;
 mod shelves;
 mod short_drag;
@@ -385,6 +386,25 @@ thread_local! {
 /// The clock of a scene in which the time goes on with [`double_press::wait`] and [`later`].
 fn goes_on() -> i64 {
     scenes::NOW + LATER.get() as i64
+}
+
+/// Whether a poll says that there is nothing new to draw.
+///
+/// It also says so of each formula that is finished anywhere in this process, where another test
+/// may draw one: Rune counts them in one number. `formulas` hears of the same ones, and is
+/// asked just before the poll that comes before this. Where one was finished since, the next poll
+/// tells.
+fn rests(runtime: &mut Runtime<App>, formulas: &rune_kit::math::Client) -> bool {
+    loop {
+        let mut news = false;
+        runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
+        if !news {
+            return true;
+        }
+        if !formulas.changed() {
+            return false;
+        }
+    }
 }
 
 fn later(seconds: f64) {

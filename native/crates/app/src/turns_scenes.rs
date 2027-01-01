@@ -126,6 +126,7 @@ fn waiting(app: &mut App, dark: bool, texts: &[&str]) {
         text: (*text).into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
     });
     thread.queued = queued.collect::<Vec<_>>().into();
     show(app, dark, thread);
@@ -190,6 +191,7 @@ pub(crate) fn resumable(app: &mut App, dark: bool, held: bool) {
             text: (*text).into(),
             attachments: Vec::new(),
             editable: true,
+            held: true,
         });
         thread.queued = queued.collect::<Vec<_>>().into();
     }

@@ -108,6 +108,30 @@ async fn an_agent_search_answers_as_upstream() -> Result<()> {
     Ok(())
 }
 
+/// A client that knows what a retry sent again does not show it, so nothing leads there. This is
+/// what upstream's redesign does (`ThreadSearch.ts`); the pinned one does not store it.
+#[tokio::test]
+async fn what_a_retry_sent_again_is_not_found() -> Result<()> {
+    let recorded = recorded()?;
+    let server = server(&recorded).await?;
+    let found = async || -> Result<Value> {
+        let request = RpcRequest::local(METHOD, json!({ "query": "token refresh" }));
+        let found = server.app.rpc.call(request).await?;
+        let matches = found["matches"].as_array().cloned().unwrap_or_default();
+        Ok(matches.iter().map(|one| one["messageId"].clone()).collect())
+    };
+    assert_eq!(found().await?, json!(["message:3"]));
+    server
+        .write(
+            "UPDATE orchestration_v2_projection_messages
+             SET payload_json = json_set(payload_json, '$.retryOfRunId', 'run:before')
+             WHERE message_id = 'message:3';",
+        )
+        .await?;
+    assert_eq!(found().await?, json!([]));
+    Ok(())
+}
+
 #[tokio::test]
 async fn input_the_contract_refuses_dies() -> Result<()> {
     let recorded = recorded()?;

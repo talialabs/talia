@@ -207,6 +207,7 @@ VALUES = [
     ("MENU_KEYS_APART", "How far the keys at the end stand apart, as a part of their size.", "tailwind", "theme.css", r"--tracking-widest: ([\d.]+)em;", same),
     ("MENU_RULE_SIDE", "Beside the line between two groups.", "calm", UI + "menu.tsx", r"mx-(\d+) my-\d+ h-px bg-line", step),
     ("MENU_RULE_HIGH", "Over and under that line.", "calm", UI + "menu.tsx", r"mx-\d+ my-(\d+) h-px bg-line", step),
+    ("MENU_LEADS_PULL", "The arrow of a row that opens another list is this much nearer to the edge.", "calm", UI + "menu.tsx", r"<ChevronRightIcon className=\"-me-([\d.]+)", step),
     ("SELECT_PAD", "Left and right in the button of a select.", "calm", UI + "select.tsx", r"default: \"min-h-\(--control-height\) px-\[calc\(--spacing\(([\d.]+)\)", step),
     ("SELECT_GAP", "Between its words and its arrow.", "calm", UI + "select.tsx", r"justify-between gap-(\d+) border", step),
     ("SELECT_ARROW", "Its arrow.", "calm", UI + "select.tsx", r"-me-1 size-([\d.]+) opacity-", step),

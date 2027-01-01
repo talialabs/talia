@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream::{self, BoxStream, StreamExt as _};
+use serde::Deserialize as _;
 use serde_json::json;
 use talia_app::{RpcError, RpcRequest, RpcSink, SinkClosed, Streaming};
 use talia_contracts::{
@@ -474,12 +475,24 @@ impl Subscriber<'_> {
     async fn start(
         &mut self,
         input: &OrchestrationV2SubscribeShellInput,
+        run: Option<&str>,
     ) -> Result<Option<i64>, Ended> {
-        let marker = input.request_completion_marker == Some(true);
+        let service = self.service;
+        let reader = &service.reader;
+        let now = reader.run().filter(|now| run != Some(*now));
+        let now = now.map(str::to_owned);
+        let marker = |through| {
+            let is_wanted = input.request_completion_marker == Some(true);
+            is_wanted.then_some(Item::Synchronized { through, run: now })
+        };
         if let Some(after) = input.after_sequence {
             let after = i64::try_from(after).unwrap_or(i64::MAX);
-            let store = &self.service.reader.store;
-            let missed = store.read(move |conn| missed::since(conn, after)).await?;
+            let missed = if reader.holds(after, run) {
+                let store = &reader.store;
+                store.read(move |conn| missed::since(conn, after)).await?
+            } else {
+                None
+            };
             if let Some(missed) = missed {
                 let head = missed.through;
                 let (listed, resolved) = self.service.reader.projects().await?;
@@ -494,7 +507,7 @@ impl Subscriber<'_> {
                     });
                 }
                 items.extend(self.missed(missed).await?);
-                items.extend(marker.then_some(Item::Synchronized(Some(head))));
+                items.extend(marker(Some(head)));
                 self.send(items).await?;
                 return Ok(Some(head));
             }
@@ -513,17 +526,21 @@ impl Subscriber<'_> {
         });
         let mut items = vec![Item::Snapshot(snapshot.body)];
         items.extend(confirm);
-        items.extend(marker.then_some(Item::Synchronized(None)));
+        items.extend(marker(None));
         self.send(items).await?;
         Ok(Some(sequence))
     }
 
-    async fn run(&mut self, input: OrchestrationV2SubscribeShellInput) -> Result<(), RpcError> {
+    async fn run(
+        &mut self,
+        input: OrchestrationV2SubscribeShellInput,
+        run: Option<String>,
+    ) -> Result<(), RpcError> {
         let failed = |message: &str, error: ReadError| {
             tracing::warn!(%error, "{message}");
             snapshot_error(message)
         };
-        let after = match self.start(&input).await {
+        let after = match self.start(&input, run.as_deref()).await {
             Ok(Some(after)) => after,
             Ok(None) | Err(Ended::Gone) => return Ok(()),
             Err(Ended::Failed(error)) => {
@@ -548,8 +565,16 @@ type Feed = Result<Change, ReadError>;
 #[async_trait]
 impl Streaming for SubscribeShell {
     async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
-        let input: OrchestrationV2SubscribeShellInput = serde_json::from_value(request.payload)
-            .map_err(|error| RpcError::Die(error.to_string()))?;
+        let unreadable = |error: serde_json::Error| RpcError::Die(error.to_string());
+        // Newer than the pin, so the generated type does not have it.
+        let run = request
+            .payload
+            .get("eventLogId")
+            .filter(|run| !run.is_null());
+        let run = run.map(String::deserialize).transpose();
+        let run = run.map_err(unreadable)?;
+        let input: OrchestrationV2SubscribeShellInput =
+            serde_json::from_value(request.payload).map_err(unreadable)?;
         let trims = Trims {
             idle_subagents: input.omit_idle_subagents == Some(true),
             older_settled: input.omit_older_settled == Some(true),
@@ -573,7 +598,7 @@ impl Streaming for SubscribeShell {
         };
         tokio::select! {
             () = request.cancelled.cancelled() => Ok(()),
-            result = subscriber.run(input) => result,
+            result = subscriber.run(input, run) => result,
         }
     }
 }

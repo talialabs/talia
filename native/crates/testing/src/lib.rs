@@ -393,6 +393,8 @@ impl Server {
         std::fs::create_dir_all(&folder).expect("a folder");
         std::fs::write(folder.join("VERSION"), format!("release {release}\n")).expect("a version");
         let (built, server) = (program("talia"), folder.join("talia"));
+        // The one of an earlier start here is the built one itself: a copy over it would empty that.
+        let _ = std::fs::remove_file(&server);
         if std::fs::hard_link(&built, &server).is_err() {
             std::fs::copy(&built, &server).expect("the server");
         }

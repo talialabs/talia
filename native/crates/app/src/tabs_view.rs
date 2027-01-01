@@ -60,6 +60,7 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
+        .pl(main.under_rail())
         .pr(main.under_corner())
         .window_drag()
         .children(strip(app, main, dark))

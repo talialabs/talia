@@ -270,6 +270,7 @@ pub mod to_do;
 pub mod tools;
 pub mod trackers;
 mod trial;
+mod turn_ends;
 pub mod turns;
 mod unencrypted;
 pub mod unsent;
@@ -699,6 +700,8 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) corner_room: std::cell::Cell<f32>,
+    /// As last drawn: this server's first column begins under the button that shows the list.
+    pub(crate) rail_room: std::cell::Cell<f32>,
     /// As last drawn: the dialog in front of the window.
     pub(crate) front: std::cell::Cell<Front>,
     /// As last drawn: a menu or a list lies over the window.
@@ -800,6 +803,7 @@ pub struct Main {
     pub many: many::State,
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
+    ends: turn_ends::State,
     pub ways: ways::State,
     pub(crate) feedback: feedback::State,
     recall: recall::State,
@@ -2115,7 +2119,10 @@ impl Main {
             }
             changed |= main.release_pill(now);
             changed |= main.age_pill(now);
+            changed |= main.name_step(now);
+            let list = Arc::clone(&main.view.shell);
             wakes.at(VISIT, main.visit(now));
+            changed |= !Arc::ptr_eq(&list, &main.view.shell);
         });
         self.every_pane(|main| {
             main.forget_failed_visit();
@@ -2150,6 +2157,7 @@ impl Main {
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
         wakes.at(REWIND, self.rewind_clock(now));
         wakes.at(on_its_way::WAKE, self.sent_due());
+        wakes.at(turn_ends::WAKE, self.ends_due());
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.found_light_tick(now);
@@ -2326,6 +2334,7 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             corner_room: std::cell::Cell::new(0.0),
+            rail_room: std::cell::Cell::new(0.0),
             front: std::cell::Cell::default(),
             listed_over: std::cell::Cell::default(),
             actions_open: false,
@@ -2411,6 +2420,7 @@ impl Main {
             many: many::State::default(),
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
+            ends: turn_ends::State::default(),
             ways: ways::State::default(),
             feedback: feedback::State::default(),
             recall: recall::State::default(),
@@ -2540,6 +2550,9 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+        // What was answered was said after the news that are kept, and is not to come before them.
+        let told = { events.iter() }.any(|event| !matches!(event, Event::Streamed { .. }));
+        let news = self.whole_ends(news, self.time_noted(), told);
         let mut changed = false;
         if let Some(mut view) = news {
             events = self.hear_refused(&view, events);

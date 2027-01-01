@@ -222,6 +222,8 @@ struct Asked {
     window: String,
     /// When its dialog came up, on the window's clock.
     shown: Option<f64>,
+    /// It came once the page had its figures, not with a press.
+    alone: bool,
 }
 
 /// What came of a credit, or that it is on its way, for the bar it was asked from.
@@ -403,7 +405,7 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.credit.wished = Some(input);
         }
-        self.wish_settles();
+        self.wish_settles(false);
     }
 
     /// The page's offer of the login whose credit the shown machine redeems with `input`. A login
@@ -430,7 +432,8 @@ impl App {
         found.cloned()
     }
 
-    fn wish_settles(&mut self) {
+    /// `late`: the page had to wait for its figures, so what is asked now comes by itself.
+    fn wish_settles(&mut self, late: bool) {
         let waits = self.main().is_none_or(|main| {
             main.credit.wished.is_none() || main.may_answer_providers().is_none()
         });
@@ -453,6 +456,9 @@ impl App {
         };
         if self.credit_why_not(&offer).is_none() {
             self.ask_credit(offer, "");
+            if let Some(asked) = self.main_mut().and_then(|main| main.credit.asked.as_mut()) {
+                asked.alone = late;
+            }
             return;
         }
         // Why not is said in the pop-up of the login.
@@ -472,7 +478,7 @@ impl App {
 
     /// A question whose credit is no longer offered as it was goes, and says why.
     pub(super) fn credit_settles(&mut self) {
-        self.wish_settles();
+        self.wish_settles(true);
         let Some(asked) = self.main().and_then(|main| main.credit.asked.clone()) else {
             return;
         };
@@ -512,6 +518,7 @@ impl App {
                 offer,
                 window: window.to_owned(),
                 shown: None,
+                alone: false,
             });
         }
         for (_, main) in self.machines.parked_mut() {
@@ -547,6 +554,12 @@ impl Main {
     #[must_use]
     pub fn credit_asked(&self) -> Option<&Offer> {
         self.credit.asked.as_ref().map(|asked| &asked.offer)
+    }
+
+    /// Whether the question came by itself.
+    #[must_use]
+    pub fn credit_question_came(&self) -> bool {
+        self.credit.asked.as_ref().is_some_and(|asked| asked.alone)
     }
 
     #[must_use]
@@ -838,6 +851,7 @@ mod tests {
             offer: offer(),
             window: String::new(),
             shown: None,
+            alone: false,
         }
     }
 

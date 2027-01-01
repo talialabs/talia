@@ -210,6 +210,7 @@ fn panel(look: &Look, key: &'static str, label: String, width: f32) -> El {
         .role("dialog")
         .label(label)
         .w(width)
+        .max_w_full()
         .padding(20.0)
         .gap(12.0)
         .radius(14.0)
@@ -226,6 +227,8 @@ fn over(key: &'static str, panel: El, layer: Vec<El>) -> El {
         .h_full()
         .items_center()
         .justify_center()
+        // A narrow window shows the edges of the dialog.
+        .px(16.0)
         .fill(Color::BLACK.alpha(0.35))
         .hit()
         .child(panel)
@@ -554,10 +557,13 @@ fn task(
         .key(format!("generator-row-{key}"))
         .gap(8.0)
         .items_center()
+        // The model goes under the words where they would have no room beside it.
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .flex_basis(0.0)
+                .min_w(160.0)
                 .gap(2.0)
                 .child(text(label).font(SMALL).color(look.text).wrap())
                 .children(note),

@@ -39,6 +39,7 @@ mod provider_logs;
 mod pull_request;
 mod restarts;
 mod resumes;
+mod retries;
 mod scheduled;
 #[cfg(target_os = "linux")]
 mod scopes;

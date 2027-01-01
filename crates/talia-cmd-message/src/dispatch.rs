@@ -111,6 +111,12 @@ pub(crate) async fn run(
     }
     guards::within_turn_input_limit(cx, command, &message.text)?;
     let records = load(cx, &message, created_here).await?;
+    // A client hides a message that tries a run again, so only a run of this thread counts. The
+    // read has every run that did not complete.
+    let retried = value(&message.retry_of_run_id);
+    if !retried.is_some_and(|id| records.runs.iter().any(|run| run.id == *id)) {
+        message.retry_of_run_id = None;
+    }
     let send = Send {
         services,
         cx: &mut *cx,

@@ -34,6 +34,9 @@ struct Pending {
     repository: String,
 }
 
+/// What the remote is called unless another name is typed.
+const ORIGIN: &str = "origin";
+
 pub struct Dialog {
     /// The folder it was opened for.
     pub(crate) cwd: String,
@@ -202,7 +205,7 @@ impl Main {
             owner: TextEdit::new(String::new()),
             owner_typed: false,
             name: TextEdit::new(String::new()),
-            remote: TextEdit::new("origin".to_owned()),
+            remote: TextEdit::new(ORIGIN.to_owned()),
             private: true,
             ssh: true,
             advanced: false,
@@ -236,6 +239,18 @@ impl Main {
 
     pub fn close_publish_dialog(&mut self) {
         self.publish.dialog = None;
+    }
+
+    /// Whether the fields of the dialog say only what they were filled in with.
+    #[must_use]
+    pub fn publish_is_untouched(&self) -> bool {
+        let account = self.found_host(self.publish_host().kind);
+        let account = account.and_then(|one| one.account.as_deref());
+        self.publish.dialog.as_ref().is_some_and(|dialog| {
+            dialog.owner.text == account.unwrap_or_default()
+                && dialog.name.text.is_empty()
+                && dialog.remote.text == ORIGIN
+        })
     }
 
     /// The dialog, while the folder it was opened for is the one shown.

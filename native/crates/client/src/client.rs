@@ -454,6 +454,15 @@ pub struct View {
     pub brought: Brought,
 }
 
+impl View {
+    /// The thread `id`, where it is the open one or shown beside it.
+    #[must_use]
+    pub fn thread_shown(&self, id: &str) -> Option<&ThreadView> {
+        let open = self.thread.as_deref().filter(|thread| thread.id == id);
+        open.or_else(|| self.beside.get(id).map(|beside| &*beside.thread))
+    }
+}
+
 /// How it is with the addresses at home that the server told itself and that nothing encrypts
 /// ([`crate::routes::Found::asks`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1507,6 +1516,9 @@ impl Worker {
             .can_go_on(kept.is_some_and(|kept| kept.list_goes_on(wall())));
         if let Some(sequence) = self.shell.resume_after() {
             payload["afterSequence"] = sequence.into();
+            if let Some(log) = self.shell.log() {
+                payload["eventLogId"] = log.into();
+            }
         }
         link.shell = link
             .request("orchestration.subscribeShell", &payload)

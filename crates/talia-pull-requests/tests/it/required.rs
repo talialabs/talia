@@ -143,6 +143,14 @@ impl World {
         Ok((detail["missingRequiredChecks"].clone(), asked))
     }
 
+    /// Whether the watch's read says that the names could not be read.
+    async fn unread(&self) -> anyhow::Result<bool> {
+        let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
+        let detail = self.listing.fresh_detail(&input).await;
+        let detail = detail.map_err(|e| anyhow::anyhow!("{}", e.why()))?;
+        Ok(detail["requiredChecksUnread"] == true)
+    }
+
     async fn wait(&self, seconds: u64) {
         self.fake.clock.advance(Duration::from_secs(seconds)).await;
     }
@@ -177,7 +185,7 @@ async fn a_required_check_that_is_not_listed_is_said_to_the_watch_alone() -> any
 }
 
 #[tokio::test]
-async fn where_nothing_can_be_told_nothing_is_said() -> anyhow::Result<()> {
+async fn names_that_could_not_be_read_are_said_to_be_unread() -> anyhow::Result<()> {
     // No rule to require anything: nothing is even asked.
     let world = World::new(Branch {
         ruled: false,
@@ -185,6 +193,7 @@ async fn where_nothing_can_be_told_nothing_is_said() -> anyhow::Result<()> {
     })
     .await?;
     assert_eq!(world.read().await?, (Value::Null, 0));
+    assert!(!world.unread().await?);
 
     let world = World::new(Branch {
         ruled: true,
@@ -192,5 +201,15 @@ async fn where_nothing_can_be_told_nothing_is_said() -> anyhow::Result<()> {
     })
     .await?;
     assert_eq!(world.read().await?, (Value::Null, 1));
+    // Held for a minute, and still said.
+    assert!(world.unread().await?);
+    world.set(true, false);
+    world.wait(61).await;
+    assert_eq!(world.read().await?, (json!(["Check"]), 2));
+    assert!(!world.unread().await?);
+    // Names read once stand when a later read fails.
+    world.set(true, true);
+    world.wait(601).await;
+    assert!(!world.unread().await?);
     Ok(())
 }

@@ -213,6 +213,71 @@ fn the_kept_list_is_gone_on_from_with_the_server_that_sent_it() {
     assert_eq!(run(Some("1"), &[]).0, None);
 }
 
+/// By the name the server knows its log again, also after a backup of it was put back. The number and
+/// the name of the run that it is of are in the copy together.
+#[test]
+fn the_kept_list_names_the_run_of_the_server_that_its_place_is_of() {
+    let (_folder, store, session) = saved();
+    let run = |says: &[Value]| {
+        let (from, fold) = start(&store, &session, Some("1"), NOON, says);
+        (from, fold.log().map(str::to_owned))
+    };
+    let of = |name: &str| Some(name.to_owned());
+    let mut whole = list_items();
+    whole.insert(
+        0,
+        json!({"kind": "snapshot", "snapshot": {"snapshotSequence": 1,
+            "eventLogId": "first", "projects": [], "threads": []}}),
+    );
+    assert_eq!(run(&whole), (None, of("first")));
+    let news = |sequence: i64| {
+        json!({"kind": "thread.updated", "sequence": sequence, "location": "active",
+            "thread": thread("new", "New")})
+    };
+    // The link broke before the server had said that this is all: what came is of another run, but the
+    // server knows where the first one ended.
+    assert_eq!(run(&[news(11)]), (Some(9), of("first")));
+    // A marker without a name says that the one it was asked with is the one of now.
+    let done = json!({"kind": "synchronized"});
+    assert_eq!(run(&[done]), (Some(11), of("first")));
+    let done = json!({"kind": "synchronized", "eventLogId": "second"});
+    assert_eq!(run(&[news(12), done.clone()]), (Some(11), of("second")));
+    assert_eq!(run(&[]), (Some(12), of("second")));
+    // Also where nothing else was new.
+    let done = json!({"kind": "synchronized", "eventLogId": "third"});
+    assert_eq!(run(&[done]), (Some(12), of("third")));
+    assert_eq!(run(&[]), (Some(12), of("third")));
+}
+
+#[test]
+fn a_kept_thread_names_the_run_of_the_server_that_its_place_is_of() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    keep_of(&place, Some("one"), &long_stream());
+    let kept = record::read(&place, "t").unwrap();
+    assert_eq!(kept.fold.log(), None, "an older server");
+    assert!(kept.fold.sequence().is_some());
+
+    let (mut fold, mut record) = (kept.fold, kept.record);
+    apply(
+        &mut fold,
+        &json!({"kind": "synchronized", "eventLogId": "second"}),
+    );
+    record.is_of(fold.log().unwrap());
+    perform(&place, record.take().unwrap()).unwrap();
+    let kept = record::read(&place, "t").unwrap();
+    assert_eq!(kept.fold.log(), Some("second"));
+    assert_eq!(kept.fold.sequence(), fold.sequence());
+    // And in what is written after that.
+    let mut record = kept.record;
+    record.changed(true, Instant::now());
+    perform(&place, record.take().unwrap()).unwrap();
+    assert_eq!(
+        record::read(&place, "t").unwrap().fold.log(),
+        Some("second")
+    );
+}
+
 /// The Keychain did not give the token by which the copy is named.
 #[test]
 fn without_its_token_a_server_goes_on_with_the_copy_there_is() {
@@ -835,6 +900,7 @@ fn a_file_that_is_too_large_is_not_read() {
         id: "t".into(),
         of: Vec::new(),
         whole_by: None,
+        log: None,
         items,
     };
     perform(&place, job).unwrap();
@@ -847,6 +913,7 @@ fn a_file_that_is_too_large_is_not_read() {
         id: "t".into(),
         of: Vec::new(),
         whole_by: None,
+        log: None,
         items: vec![raw(snapshot).into()],
     };
     perform(&place, job).unwrap();
@@ -1196,6 +1263,7 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
             origin: format!("http://10.0.0.{at}:3773"),
             tailscale: false,
             held: false,
+            account_only: false,
         })
         .collect();
     keeper.keep_found(&told);

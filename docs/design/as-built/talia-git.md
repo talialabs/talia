@@ -63,6 +63,12 @@ for the whole process. It and git's `.lock` of it are removed also when the
 read is dropped. git is then sent SIGTERM and not waited for, so a system
 call it is in at that moment can still make one of the two again.
 
+Swapping a refreshed copy in takes git's lock for a moment, here and in the
+refresh of a new worktree. A reader that finds an `index.lock` waits for such a
+swap and looks again (`worktrees::is_locked`), with one mutex for the whole
+process, because features have drivers of their own. talia's commits and pull
+request checkouts hold the lock too: those are not waited for.
+
 ## A run given up
 
 A dropped run sends its group SIGTERM, so that git removes its lock files, and

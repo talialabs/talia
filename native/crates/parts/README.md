@@ -79,8 +79,8 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, and of the composer are done,
-  385 by hand are left in all.
+- They are moved area by area; the small ones of the settings, of the sidebar and its lists, of the thread and its cards, of the composer, of pull requests and of the side panels are done,
+  337 by hand are left in all.
   The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
   when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
@@ -108,7 +108,11 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   lines that fold work open; what stands on a picture; the grip and the marks beside a thread;
   the round button that sends, which each style draws its own way, and "Resume thread" in its place;
   "Compact first", which stays pressed; the line of the pill over the message field; the microphone, whose sign is a clock of
-  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected.
+  what goes on; "Cite" and "Ask in side chat", which float over the words that are selected; what lies
+  on a dark ground over a picture or a page; switches of words (`Aa`, `.*`, the drawing tools), which
+  are a choice; the reviewers' button of a pull request, whose words wrap.
+- A `help` that is set after `build` is read aloud too, but not where it begins with the name or is a
+  part of it. Give the button its own (`.help()` before `build`) where that must be said.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## Badges and keys
@@ -176,16 +180,26 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
   first row that is not off, and after Up at the last. A row that is off is reached by the arrows, so
   that its reason is heard, and does nothing.
 - In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
-  that closes its menu: after a choice by the keys the keyboard is back on the button. `Opener` says
-  where that stands: in a pane, on the thread's card, over the window.
+  that closes its menu: after a choice, by the keys or by the pointer, the keyboard is back on the button, and not
+  on what stands next to the row that went. `Opener` says where that stands: in a pane, on the thread's card, over the window.
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
+- A list that does not float but lies in a card, as the Git actions, is `inside`: the same rows and keys
+  without the panel. `note` is a line that only says something, as while the rows are on their way.
+  `leads` puts an arrow at the end of a row whose list takes this one's place. A row may stand in a
+  `row()` with something beside it, as a link: the keys go to both.
+- Rows may come, go and change while the menu is open, and the keyboard stays on its row. Rune holds it
+  by the path of what has it: never put a box round a row for what the row is just now. Where that row
+  goes, the keyboard rests in the menu on no row, so that a Return on its way presses nothing, and the
+  arrows begin anew. Give a row the same key for as long as it does the same.
+- A row that opens a dialog uses `and_back` too: the dialog takes the keyboard from the button and gives it
+  back there.
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
-  a list, and a row that opens a second menu, have no part yet.
+  a list, and a second menu beside the first, have no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
   `scripts/menus-by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.
@@ -203,10 +217,11 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. 15 files are moved, the rest follows by area.
+  lowers the numbers. 24 files are moved, the rest follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
-  cross, unless a field of the body says `autofocus`. A press of the pointer never gives an act the
+  cross, unless a field of the body says `autofocus`. A dialog that is only read says
+  `begins_at_cross`, where the first button of its foot does more than close it. A press of the pointer never gives an act the
   keyboard, heard or not: the next space somebody types would press it.
 - What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
 
@@ -223,17 +238,19 @@ these forms:
   mouse on the move is heard on the next press, and a mouse at rest or a finger that long after the
   early one. A place needs no clock of its own for that; one that has it all the same gives it to
   `keys::act_once`, so that a press it does not take is answered and counts for nothing.
+  `keys::act_after` asks that clock for a key too: for what lets a machine in or uses up a credit.
 - **A card that comes by itself** (a server answered, a time was over) says `by_itself(true)`: for
   700 ms neither what says no nor an act, no key and no Escape is heard, whatever the hand does, and as
   long as somebody writes on. Who pressed in that time, with a mouse on the move too, is heard again
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
-  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?"
+  has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?",
+  "Use a reset credit?" where the page had to wait for its figures,
   and a project's worktree commands.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
-  leave it going on behind, or do nothing until it is over. An error comes into sight where the window
+  leave it going on behind, or do nothing until it is over (then `Question::held`, which dims "Cancel"). An error comes into sight where the window
   is low. `Dialog::plain` is a body with its own room and scrolling,
   `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
   heading, in the middle of its first line.

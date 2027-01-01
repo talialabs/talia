@@ -343,6 +343,13 @@ for (const query of ["workspace review", "general review", "code review"]) {
     requests.push({ threadId, query, providerInstanceId: "other" });
   }
 }
+// Upstream answers a query it has counted in one frame, until eight others were.
+for (const more of [{}, {}, { theme: "dark" }, { offset: 1 }, { theme: "dark" }]) {
+  requests.push(ask(A, "the", more));
+}
+for (const query of ["a", "e", "i", "o", "u", "s", "t"]) requests.push(ask(A, query));
+requests.push(ask(A, "the", { theme: "dark" }));
+requests.push(ask(A, "the"));
 
 const TABLES = [
   "projection_projects",
@@ -384,24 +391,14 @@ const program = Effect.gen(function* () {
   const tables = yield* dump;
 
   const cases = [];
-  const seen = new Set();
   for (const request of requests) {
     const resolved = yield* Ws.resolveSearchThreadInput(request).pipe(Effect.provide(lookup));
-    // Upstream answers a query it has scanned in one frame.
-    const key = JSON.stringify([
-      resolved.threadId,
-      resolved.query,
-      resolved.noneSelectedLabel,
-      resolved.skills,
-    ]);
-    const fresh = !seen.has(key);
-    seen.add(key);
     const frames = yield* projections.searchThreadStream(resolved).pipe(
       Stream.runCollect,
       Effect.map((results) => ({ frames: Array.from(results) })),
       Effect.catch((error) => Effect.succeed({ error: error._tag })),
     );
-    cases.push({ request, fresh, ...frames });
+    cases.push({ request, ...frames });
   }
   return { tables, provider, cases };
 });

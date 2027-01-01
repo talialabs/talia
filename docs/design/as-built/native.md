@@ -443,6 +443,8 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - The send button keeps its look until Stop takes its place, in a side chat too: until the server
   tells of the message's turn, which can be later than its row (`Begins` in `app/on_its_way.rs`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
+- The room of the pill under the conversation is there with the message, not only with the turn
+  (`Main::pill_comes`): else a message at the end of a thread moved up by 40 points a second time.
 - The first message of a new thread: from the press on, the page, the tab and the details card are the
   thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
   the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
@@ -459,8 +461,26 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   (`Held::idle`).
 - Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
-- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs. A change to this
-  flow gets a case there.
+- The end of a turn is one frame. The conversation and the list are two streams, and the turn of a
+  message in the queue is a third piece of news: what the server said is kept back until all of it is
+  there (`doing::awaited`, `Main::whole_ends`), for 100 ms at most, and for 250 ms in all where the
+  queue goes on. After that the end is shown as far as it is known, and nothing is kept a second time:
+  an error after which the turn goes on is waited for once. An answer to a command ends the wait too,
+  as it was said after the news. Only threads on a pane count, not one that is loaded ahead.
+- While a message waits in the queue the list's row names that message's run as the newest, which has
+  not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
+  (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
+- What goes with a turn goes at once, also where a letter is typed in the same frame (`news::drawing`).
+- An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
+  and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
+  the server says instead when it refuses it, or once it tells of another visit. What ended while the
+  user was elsewhere stays "Done" until the server has heard that they are back.
+- "Mark unread" stays until the next answer while the thread is open (`Visits::mark_unread`): the web
+  app tells of a visit again as soon as the server writes the thread's title.
+- The pill keeps the name of a step for a second after it. Else it said "Working", and changed its
+  width, for the two frames between the last words and the end of the turn.
+- `tests/it/send_flow.rs` looks at every frame from the key to the turn that runs, and from the last
+  words to after the end. A change to this flow gets a case there.
 
 ## The terminal
 
@@ -3662,17 +3682,23 @@ thread and the width of the list stay.
   the file is from before the app went on from copies, an item of it is not new, a question waits whose row is not there,
   a subagent is at work (it can end without an event that would be sent again), or
   more than 4 MiB came. `Record` then keeps the newest about each thing.
+- A server whose data was put back from a backup gives the same numbers again, for other events. So each number is kept
+  with the name of the run of the server that gave it (`eventLogId`, `ShellFold::log`, `ThreadFold::log`), in memory and in
+  the copies, and sent beside `afterSequence`; the server sends all where its log does not have that place (`talia-log`).
+  A list says the name with each whole list, `synchronized` says it where the app sent another or none. Until that word the
+  old name stays beside new numbers, which costs one whole answer at most. Not noticed with a server that says no name.
 - What will probably be opened next on another machine gets its copy brought up to date before it is pressed (`app/src/app/likely_next.rs`):
-  those that ask, those that are over, the pinned and the newest, five of each machine. It is the loading ahead of a row under the
+  those that ask, those that are over, the pinned and the newest, five of each machine, or eight if so many ask or are over. It is the loading ahead of a row under the
   pointer (`load_ahead.rs`), once, one thread at a time, and it is let go when all of it is there, which writes the copy. No stream stays. The web app
-  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server, over a
-  metered line, or for a window that is not seen. On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
-  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden, and when the connection is lost.
-    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes.
+  warms no rows, because each would keep one (`Sidebar.logic.ts`). It waits until two seconds after the last input, and does nothing for this computer's own server or over a
+  metered line. For a window that is not seen or closed only those come that ask or are over, so that an answer that a notification told of
+  is there without a connection too (`idleThreadPages.ts`, which has no such limits). On Linux only a mobile network is known to be metered, not a phone's hotspot. It has no clock: it looks when a list has news.
+  - It ends without a mark against the machine when somebody presses a key or a button, sends a message or opens a thread, when the window is hidden and the thread neither asks nor is over, and when the connection is lost.
+    One that was refused, was too large or took over four seconds is asked for again only when its row has news. After one that was slow the machine is left alone for ten minutes. For a window that is not seen the slow one then comes again after the others, since one that is over rarely has news.
+    A window that goes out of sight or is closed lets go of what the pointer loaded ahead: Rune does not say that the pointer left the row, and a held row keeps everything else back.
   - The limits: 40 threads and 10 MB in an hour of each machine, and 1 MB a thread, over Talia Connect too. The client counts the bytes as they were on the line, packed (`View::brought`), and with them what the
     pointer loaded ahead. A server sends a thread in one go, so what is left of one that was too large still arrives. It is counted, and nothing more is asked for until there is room for a whole thread again.
-- Not noticed: a server whose data was put back from a backup and has gone on since past the number of the copy. The web
-  app does not notice it either, and neither does a connection that comes back.
+    They are only in memory: an app that starts again counts from nothing.
 - Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
   cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
   (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
@@ -5316,6 +5342,13 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   one would answer yes and hold nothing. The server takes both of its Connect preferences at once, so
   the state is read anew right before, and "publish agent activity" goes back as it was. One change
   at a time, of either switch.
+- "Local network access" (`connect/at_home.rs`) stands under that, with the tunnel on and a server that says
+  `accountDevicesAtHome`. It is shown to somebody who is not signed in too, so that they see an open port and can shut it. The
+  addresses are named there and not under "Reachable at", as no pairing link leads there (`access::is_account_only`). Where
+  the state cannot be read, the addresses that the machine told as `accountOnly` say that the port is open, and it can be shut.
+  "Network access" says that only this machine can connect when that is known (`PortAtHome`); else that it is not known.
+- Such an address is a way over the account alone (`Found::account_only`): "Pair directly" is not offered there, and what an
+  earlier pairing gave for it (`--lan`) is kept and not used, so that it does not stand before the account's own way.
 - Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing

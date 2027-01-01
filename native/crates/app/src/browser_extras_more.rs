@@ -1,9 +1,9 @@
 //! A browser tab's "more" menu, its device toolbar, and what stands there when the address turned
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
 use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Viewport};
@@ -38,15 +38,11 @@ fn sign(
     label: &'static str,
     then: impl Fn(&mut Main) + 'static,
 ) -> El {
-    el().key(key)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(glyph, 14.0).color(look.muted))
+    IconButton::new(glyph, label)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key)
         .on_press(does(then))
 }
 
@@ -197,15 +193,11 @@ fn presets(main: &Main, tab: &Tab) -> Menu {
 #[must_use]
 pub fn more(look: &Look, main: &Main, tab: &Tab) -> El {
     let id = tab.id.clone();
-    let trigger = el()
-        .role("button")
-        .label("Preview menu")
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::DOTS, 15.0).color(look.muted));
+    let trigger = IconButton::new(&icons::DOTS, "Preview menu")
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .on(main.browser_menu_open(&id))
+        .build(look.paint());
     menu(look, main, tab)
         .trigger(trigger)
         .on_toggle(does(move |main| {
@@ -280,23 +272,13 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     let off = devices.pending();
     let wide = main.page.area.is_some_and(|area| area.width >= NAMED);
     let named = wide.then(|| text("Dimensions").font(TINY).color(look.muted).pr(4.0));
-    let trigger = row()
-        .role("button")
-        .label("Browser device preset")
-        .focusable(true)
-        .h(26.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .hover_fill(look.hover)
-        .child(
-            text(now.preset().unwrap_or("Responsive"))
-                .font(SMALL)
-                .color(look.text)
-                .truncate(),
-        )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    let trigger = Button::new(now.preset().unwrap_or("Responsive"))
+        .size(Size::Xs)
+        .variant(Variant::Ghost)
+        .trailing(&icons::CHEVRON_DOWN)
+        .on(main.browser_presets_open(&tab.id))
+        .build(look.paint())
+        .label("Browser device preset");
     let id = tab.id.clone();
     let preset = presets(main, tab)
         .trigger(trigger)

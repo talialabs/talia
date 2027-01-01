@@ -18,7 +18,7 @@ use talia_store::MigrationProgress;
 use tokio::sync::watch;
 
 use crate::deadline::{self, Bodies};
-use crate::tunnel;
+use crate::{home, tunnel};
 
 #[derive(Clone)]
 pub enum Stage {
@@ -193,6 +193,7 @@ pub fn routes(
         router = router.fallback_service(fallback);
     }
     let router = router.layer(from_fn_with_state(Arc::clone(sessions), who_asks));
+    let router = home::guarded(router, sessions);
     any_service(tunnel::told_apart(router, public))
 }
 

@@ -10,6 +10,7 @@ use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
+use talia_native_client::http::HttpError;
 use talia_native_client::link_request;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
@@ -344,6 +345,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-webhook-out-dark", |app| {
         scheduled_scenes::webhook_out(app, true)
     }),
+    ("scheduled-webhook-at-home", |app| {
+        scheduled_scenes::webhook_at_home(app, false)
+    }),
+    ("scheduled-webhook-at-home-dark", |app| {
+        scheduled_scenes::webhook_at_home(app, true)
+    }),
     ("scheduled-webhook-live", |app| {
         scheduled_scenes::webhook_public(app, false, false)
     }),
@@ -500,6 +507,9 @@ const FIRST: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issues-view-name", |app| {
+        issues_scenes::view_name(app, false)
+    }),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
@@ -567,6 +577,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page-here", |app| html_scenes::drawn_here(app, false)),
     ("html-page-here-dark", |app| {
         html_scenes::drawn_here(app, true)
+    }),
+    ("html-page-against", |app| {
+        html_scenes::drawn_against(app, false);
+    }),
+    ("html-page-against-dark", |app| {
+        html_scenes::drawn_against(app, true);
     }),
     ("html-page-here-large", |app| {
         html_scenes::drawn_large(app, false);
@@ -1357,6 +1373,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("pairing", |app| pairing(app, false)),
     ("pairing-dark", |app| pairing(app, true)),
+    ("pairing-code-kept", |app| {
+        for_the_account(app, false, &HttpError::CodeKept);
+    }),
+    ("pairing-code-kept-dark", |app| {
+        for_the_account(app, true, &HttpError::CodeKept);
+    }),
+    ("pairing-code-spent", |app| {
+        for_the_account(app, false, &HttpError::CodeSpent);
+    }),
+    ("pairing-code-spent-dark", |app| {
+        for_the_account(app, true, &HttpError::CodeSpent);
+    }),
 ];
 
 /// The screen that asks for a server, with a link that was refused.
@@ -1366,6 +1394,13 @@ fn pairing(app: &mut App, dark: bool) {
         "http://127.0.0.1:4773/pair",
         "There is no code in this link. Paste the whole line after “Pairing URL:”.",
     )));
+}
+
+/// The same with a link to the port that a machine opens at home for the devices of its account.
+fn for_the_account(app: &mut App, dark: bool, why: &HttpError) {
+    app.dark = Some(dark);
+    let link = "http://192.168.1.20:3773/pair";
+    app.screen = Screen::Pairing(Box::new(Pairing::refused(link, &why.to_string())));
 }
 
 /// A real server, for the comparison with the web app (`native/looks`): the session of this home
@@ -2790,6 +2825,7 @@ fn field(app: &mut App, dark: bool) {
         text: "Then update the notes for the keeper.".into(),
         attachments: Vec::new(),
         editable: true,
+        held: false,
     }]
     .into();
     show(app, dark, thread);

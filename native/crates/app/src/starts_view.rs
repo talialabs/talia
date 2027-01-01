@@ -7,6 +7,7 @@ mod pull;
 mod repositories;
 
 pub(crate) use create::sources;
+pub(crate) use pull::foot;
 
 /// A switch of a form that adds a project, with its title and a line under it.
 fn switch_line(

@@ -328,6 +328,8 @@ fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
 pub(super) enum Job {
     List {
         sequence: i64,
+        /// The run of the server that `sequence` is of.
+        log: Option<String>,
         /// Who sent the whole list that it began with, and when.
         whole: Option<Whole>,
         projects: Vec<Arc<RawValue>>,
@@ -345,6 +347,8 @@ pub(super) enum Job {
         of: Vec<String>,
         /// The server that sent it, if nothing is left out of what came after the snapshot.
         whole_by: Option<Arc<str>>,
+        /// The run of the server that the last of them is of.
+        log: Option<Arc<str>>,
         /// The snapshot and the events after it, as the stream brought them.
         items: Vec<Arc<RawValue>>,
     },
@@ -377,6 +381,8 @@ struct ListFile<'a> {
 #[serde(rename_all = "camelCase")]
 struct ListBody<'a> {
     snapshot_sequence: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    event_log_id: Option<String>,
     projects: Vec<&'a RawValue>,
     threads: Vec<&'a RawValue>,
 }
@@ -388,6 +394,8 @@ struct ThreadFile<'a> {
     thread: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     whole_by: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    event_log_id: Option<&'a str>,
     items: Vec<&'a RawValue>,
 }
 
@@ -409,6 +417,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
     match job {
         Job::List {
             sequence,
+            log,
             whole,
             projects,
             threads,
@@ -419,6 +428,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
                 whole_by: whole.map(|whole| whole.by),
                 list: ListBody {
                     snapshot_sequence: sequence,
+                    event_log_id: log,
                     projects: projects.iter().map(|it| &**it).collect(),
                     threads: threads.iter().map(|it| &**it).collect(),
                 },
@@ -442,6 +452,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             id,
             of,
             whole_by,
+            log,
             items,
         } => {
             let file = place.new_thread(&id, &of);
@@ -453,6 +464,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
                 version: VERSION,
                 thread: &id,
                 whole_by: whole_by.as_deref(),
+                event_log_id: log.as_deref(),
                 items: items.iter().map(|it| &**it).collect(),
             };
             replace(&file, &serde_json::to_vec(&text)?)?;

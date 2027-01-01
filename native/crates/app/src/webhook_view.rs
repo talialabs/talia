@@ -21,14 +21,13 @@ const PLACEHOLDERS: &str = "Each request runs the prompt. Use {{body.path}}, {{h
                             {{query.name}}, {{body}} or {{request}} in the prompt; only what it \
                             names reaches the agent.";
 
-/// `is_out` when the machine lets this device in without Talia Connect: no address is made then, which
-/// the dialog says.
+/// `withheld`: the machine makes no address for this device now. The dialog says why.
 pub fn fields(
     look: &Look,
     main: &Main,
     editor: &Editor,
     layer: &mut Vec<El>,
-    (now, is_out): (Millis, bool),
+    (now, withheld): (Millis, bool),
 ) -> El {
     let field = |which: Hook, label: &str, placeholder: &str| {
         input(look, editor, Field::Hook(which), label, placeholder)
@@ -43,7 +42,7 @@ pub fn fields(
     let mut all = col()
         .key("webhook-fields")
         .gap(14.0)
-        .child(address(look, main, editor, (now, is_out)))
+        .child(address(look, main, editor, (now, withheld)))
         .child(hint(look, PLACEHOLDERS))
         .child(labelled(
             look,
@@ -132,9 +131,14 @@ pub fn fields(
 }
 
 /// The address, its copy button and "Rotate".
-fn address(look: &Look, main: &Main, editor: &Editor, (now, is_out): (Millis, bool)) -> El {
+fn address(look: &Look, main: &Main, editor: &Editor, (now, withheld): (Millis, bool)) -> El {
     let Some(address) = main.webhook_address() else {
-        return words(look, "The URL appears after you save.");
+        // A task comes without it there.
+        let said = match main.is_at_the_port_at_home() {
+            true => "The URL is not shown over the local network.",
+            false => "The URL appears after you save.",
+        };
+        return words(look, said);
     };
     // Drawn as it is, and left out of the accessibility tree: it holds the webhook's secret.
     let shown = text(address.shown.reveal().to_owned())
@@ -172,7 +176,7 @@ fn address(look: &Look, main: &Main, editor: &Editor, (now, is_out): (Millis, bo
             "webhook-rotate",
             "Rotate",
             Variant::Secondary,
-            editor.hook.rotating() || is_out || !main.may_operate(),
+            editor.hook.rotating() || withheld || !main.may_operate(),
             Main::ask_rotate_webhook,
         ));
     let shown = col()
