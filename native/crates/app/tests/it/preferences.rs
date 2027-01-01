@@ -961,6 +961,15 @@ fn the_snooze_choices_are_edited_a_row_at_a_time() {
     let mut runtime = scene("settings-threads");
     let after = |minutes: i64| json!({"kind": "after", "minutes": minutes});
     let at = |day: &str, time: &str| json!({"kind": "at", "day": day, "time": time});
+    // What the menu says now stands in one line, as in the web app.
+    let menu = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("snooze-menu"))
+        .and_then(|one| one.text)
+        .expect("the line about the menu");
+    assert!(
+        menu.starts_with("Menu now: ") && menu.contains(" · "),
+        "{menu}"
+    );
     // The list as the server has it says nothing, so there is nothing to take back.
     assert!(runtime.find("reset-snooze-options").is_none());
 

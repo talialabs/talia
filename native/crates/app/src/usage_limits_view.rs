@@ -149,7 +149,12 @@ fn wide(words: &str) -> f32 {
 /// What a name and what is said after it need of a part. The room after them is a child too, with a
 /// gap of its own before it.
 fn asked(name: &str, said: &str) -> f32 {
-    2.0 * EDGE + wide(name).min(NAME) + 2.0 * APART + wide(said)
+    let said = if said.is_empty() {
+        0.0
+    } else {
+        APART + wide(said)
+    };
+    2.0 * EDGE + wide(name).min(NAME) + APART + said
 }
 
 /// `reset` instead of a number that is from before it.
@@ -160,11 +165,20 @@ fn percent(one: &pools::Segment) -> String {
     format!("{}%", limits::share_shown(one.remaining))
 }
 
+/// What a part says behind its name. Nothing after a reset: that it was not read yet stands in the
+/// place of its time, and the name needs the room.
+fn behind_name(one: &pools::Segment) -> String {
+    if one.window.passed {
+        return String::new();
+    }
+    percent(one)
+}
+
 /// Whether every account of a bar has room for its name. Cut short, names that begin alike cannot be
 /// told apart, and a name on some parts only would say that the others have none.
 fn names_fit(columns: &[pools::Column], width: f32) -> bool {
     columns.iter().all(|column| match column {
-        pools::Column::Segment(one) => asked(&one.who(), &percent(one)) <= width,
+        pools::Column::Segment(one) => asked(&one.who(), &behind_name(one)) <= width,
         pools::Column::Cap(Some(name)) => asked(name, NO_CAP) <= width,
         pools::Column::Cap(None) | pools::Column::Empty => true,
     })
@@ -195,7 +209,14 @@ fn free(one: &pools::Segment, width: f32, several: bool, named: bool) -> f32 {
         free -= wide(&who).min(NAME);
     }
     if several {
-        free -= wide(&percent(one)) + if named { APART } else { 0.0 };
+        let said = if named {
+            behind_name(one)
+        } else {
+            percent(one)
+        };
+        if !said.is_empty() {
+            free -= wide(&said) + if named { APART } else { 0.0 };
+        }
     }
     free
 }
@@ -351,7 +372,14 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     } else {
         limits::driver_name(&one.driver).to_owned()
     };
-    let has = bar.several.then(|| percent(one));
+    let has = bar.several.then(|| {
+        if bar.named {
+            behind_name(one)
+        } else {
+            percent(one)
+        }
+    });
+    let has = has.filter(|has| !has.is_empty());
     // What is told beside the name and the share, as far as there is room.
     let mut free = free(one, bar.width, bar.several, bar.named);
     let mut fits = |words: &str, sign: f32| {
@@ -564,7 +592,13 @@ fn window_row(
     let figure = row()
         .gap(6.0)
         .items_center()
-        .child(text(share).font(PERCENT).color(look.title))
+        // A number is large, a word is not. The row keeps its height when the number comes.
+        .min_h(rune::text::measure("0", &[], PERCENT, None).1)
+        .child(if window.passed {
+            text(share).font(SMALL).color(look.title)
+        } else {
+            text(share).font(PERCENT).color(look.title)
+        })
         .child(text(word).font(SMALL).color(look.muted))
         .children(window.pace.map(|pace| pace_icon(look, pace)));
     let side = row().gap(8.0).items_center().child(name).child(figure);

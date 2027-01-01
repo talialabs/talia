@@ -57,7 +57,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         .child(col().key("projects-import").child(import))
 }
 
-/// Words in the middle of the page, over the list.
+/// Words in the middle of a page that has nothing to list.
 fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
     col()
         .w_full()
@@ -158,16 +158,15 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 .on_press(move |app: &mut App| app.open_project_page_on(&server, &project)),
         )
     });
-    col()
-        .key("projects-chooser")
-        .gap(values::GROUP_APART)
-        .child(intro(
-            look,
-            "Choose a project",
-            "Choose a project to manage its name and what new threads in it start with.",
-            vec![add(Variant::Secondary)],
-        ))
-        .child(group(look, "Your projects", rows.collect()).build(look.paint()))
+    col().key("projects-chooser").child(
+        group(look, "Your projects", rows.collect())
+            .words(
+                look.paint(),
+                "Choose a project to manage its name and what new threads in it start with.",
+            )
+            .actions([add(Variant::Secondary)])
+            .build(look.paint()),
+    )
 }
 
 fn detail(

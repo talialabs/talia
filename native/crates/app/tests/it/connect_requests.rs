@@ -603,3 +603,22 @@ fn return_does_not_add_another_machine_when_the_question_has_gone() {
     some_frames(&mut runtime);
     assert_eq!(answers(&stage), []);
 }
+
+/// On the card of the first screen the words need the width: the buttons stand under them.
+#[test]
+fn on_the_first_screen_the_buttons_stand_under_the_words() {
+    let of = |name: &str, size| {
+        let runtime = scene_in(name, size, || talia_native::scenes::NOW);
+        let add = key_of(&runtime, "join-add:");
+        let id = add.split(':').nth(1).expect("the machine's id");
+        let code = one(&runtime, &format!("join-code:{id}")).rect;
+        (code, one(&runtime, &add).rect)
+    };
+    for size in [SIZE, LEAST_SIZE] {
+        let (code, add) = of("join-first", size);
+        assert!(add[1] >= code[1] + code[3], "{code:?} {add:?}");
+    }
+    // The page of the account has the room in a wide window.
+    let (code, add) = of("join-account", SIZE);
+    assert!(add[1] < code[1] + code[3], "{code:?} {add:?}");
+}

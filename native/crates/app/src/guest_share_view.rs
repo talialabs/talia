@@ -16,7 +16,7 @@ use talia_native_parts::values;
 
 use crate::app::guest_share::{Dialog, Step};
 use crate::app::{App, Main};
-use crate::broadcast_view::Mask;
+use crate::broadcast_view::or_hidden;
 use crate::look::{BODY, Look, SMALL, TINY, TITLE};
 use crate::{composer, glance_view, icons, keys, media, recording_view, row_menu};
 
@@ -167,7 +167,8 @@ fn shown(look: &Look, open: &Dialog, server: &Arc<str>, link: &Secret) -> El {
         .fill(look.code)
         .items_center()
         .child(
-            col().data(Mask::Private).grow(1.0).min_w(0.0).child(
+            col().grow(1.0).min_w(0.0).child(or_hidden(
+                look,
                 // Secure and shown, as a pairing link.
                 text(link.reveal().to_owned())
                     .secure()
@@ -177,7 +178,8 @@ fn shown(look: &Look, open: &Dialog, server: &Arc<str>, link: &Secret) -> El {
                     .font(TINY.mono())
                     .color(look.text)
                     .wrap_anywhere(),
-            ),
+                TINY,
+            )),
         )
         .child(copy)
 }
