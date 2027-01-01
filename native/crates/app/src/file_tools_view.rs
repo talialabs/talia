@@ -732,6 +732,7 @@ fn rendered(
         text("The file is large. Only its beginning is shown.")
             .font(TINY)
             .color(look.muted)
+            .wrap()
     });
     col()
         .key("rendered")

@@ -1542,7 +1542,7 @@ fn card(
         None if lit => retitled(look, thread, font),
         None => {
             let title = text(thread.title.as_str()).font(font).color(ink);
-            let title = list::at_once(title.group_color(look.title));
+            let title = list::at_once(title.group_color(look.title)).key(title_light::TITLED);
             if layout.title_wraps() {
                 title.wrap().max_lines(2)
             } else {
@@ -1957,6 +1957,7 @@ fn slim(
             Some(field) => field,
             None if lit => retitled(look, thread, font).grow(1.0),
             None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
+                .key(title_light::TITLED)
                 .group_color(look.title)
                 .grow(1.0)
                 .truncate(),

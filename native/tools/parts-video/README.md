@@ -76,6 +76,10 @@ The same for the badge, with refurnish's key (`crates/parts/tests/badge.rs`):
 
     node web-badges.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The steps of a window are the web app's alone (`crates/parts/tests/steps.rs`):
+
+    node web-steps.mjs --repo <web app checkout>
+
 For the eye, the states of the switch and the checkbox beside the web app's own:
 
     node web-states.mjs --repo <web app checkout> --out <directory>

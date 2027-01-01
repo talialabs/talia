@@ -422,6 +422,20 @@ with rows and a line between two. The heading and the words begin where the card
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
 
+## The steps of a window
+
+`steps::steps` with a `steps::Step` each: the web app's `WizardSteps` (`ui/wizard.tsx`). A circle with the number or
+a tick, the name, and a line around the present one. In the app `Look::steps` gives it the colours.
+
+- Boxes and colours are measured: `tests/web/steps.json`, by `tools/parts-video/web-steps.mjs`.
+- On purpose other than there: in a narrow window the web app hides the names, and only circles are left. Here they
+  stay, and without room a step goes on to a next line. And it is read aloud as "Identity, step 2 of 3", where the
+  web app says "Identity, step 2".
+- What was chosen in a step that is done (`chosen`) is read aloud and not shown, as there.
+- `disabled` for one that cannot be gone to yet, which the keyboard passes over; `unavailable` while something is
+  saved, where the keyboard stays.
+- A step keeps its key when another becomes the present one, so that the keyboard stays on it.
+
 ## Where there is nothing
 
 `empty.rs`, in two forms. A `notice` is for a list that was narrowed to nothing or cannot be read: a sign, a

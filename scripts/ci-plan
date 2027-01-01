@@ -68,8 +68,14 @@ else:
     # new scene, or a part that stands in many, is what it finds faults in (#554 left `main` red). The kit draws what our parts do not.
     if any(re.match(r"native/(crates/app/src/(\w+_)?scenes\.rs$|crates/parts/src/(?!bin/)|vendor/rune-kit-core/src/)", p) for p in changed) and "names::" not in words:
         words.append("names::")
-# The pictures whose own file is changed: every control of them is pressed too, which for all of them is among the slowest tests.
+# The pictures whose own file is changed, and after them those of a changed view or its state: every control of them is pressed too, which for
+# all of them is among the slowest tests. A list that came to float over a button left `main` red, and only its view was changed (#581).
 scenes = [os.path.basename(p) for p in changed if re.match(r"native/crates/app/src/\w+_scenes\.rs$", p) and os.path.exists(p)]
+for path in changed:
+    m = re.match(r"native/crates/app/src/(?:app/)?([^/.]+)", path)
+    beside = m and re.sub(r"_view$", "", m[1]) + "_scenes.rs"
+    if beside and beside not in scenes and os.path.exists(f"native/crates/app/src/{beside}"):
+        scenes.append(beside)
 if everything:
     scenes = []
 crates = len(scope.split()) // 2
