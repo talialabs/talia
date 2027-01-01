@@ -18,11 +18,11 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | on or off, in a form or for many rows | `checkbox::Checkbox` | `ui/checkbox.tsx` |
 | one of two to five that are all seen | `choices::Segmented`; `.fill()` in a form, where they share the whole width. More than five, or no room for them: a select | `ui/toggle-group.tsx` |
 | several of a few, or one alone that stays pressed | `choices::Chips` | `ui/toggle-group.tsx`, `detached` |
-| one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
+| one of a few with a picture or a sentence each, as the one question of a dialog or a step | `choice_card::ChoiceCard` in `choice_card::one_of`, short names in `choice_card::two_across`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
 | a select on a page of the settings | `select::outlined`: always with a line | `ui/select.tsx`, `default` |
-| rows of settings under a heading | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
+| several settings, each a row with its own control, under a heading. Not pressed as a whole: that is a `ChoiceCard` | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
 | a list or a page with nothing in it | `empty::Empty`: `notice` where it was narrowed to nothing or cannot be read, `page` with tiles where nothing is there yet. While it loads: the ghost of its rows, `pull_list_rest_view::loading` for issues and pull requests | `ui/empty.tsx`, `PageEmptyState.tsx` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | a count, a state or a kind in one or two words, not pressed | `badge::Badge`. `Plain` for a count or a kind; `Outline` where the ground is grey or several stand together; `Of(colour)` for a state, with a colour of `Look`; `Label(colour)` for a label somebody made, with its colour or `None`, the only one that is cut. `.help(...)` where the words are short for more. 18 high; `Small` in a row of small words, `Large` beside a title | `ui/badge.tsx` |

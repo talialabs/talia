@@ -1,14 +1,17 @@
 //! "Publish repository" (`PublishRepositoryDialog.tsx`): where to host it, its name, who can see it,
 //! and the place said before the press.
 
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
-use rune_kit::{SegmentedControl, TextInput};
+use rune::{Color, El, Icon, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
+use rune_kit::TextInput;
 use talia_native_client::publish::Published;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog as Shared;
 
 use crate::app::publish::{Dialog, Field};
 use crate::app::{App, Main, Screen};
+use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::starts_view::foot;
 
@@ -72,11 +75,6 @@ fn labelled(look: &Look, key: &str, label: &str, under: El) -> El {
         .child(under)
 }
 
-/// One of two choices in a line, which is as wide as its two words at least.
-fn choice(part: El) -> El {
-    part.grow(1.0).flex_basis(0.0).min_w(232.0)
-}
-
 fn input(look: &Look, key: &str, label: &str, edit: &TextEdit, field: Field) -> El {
     let shown = TextInput::new(edit)
         .label(label.to_owned())
@@ -97,76 +95,86 @@ fn input(look: &Look, key: &str, label: &str, edit: &TextEdit, field: Field) -> 
     }
 }
 
-fn tiles(look: &Look, main: &Main) -> El {
+fn hosts(look: &Look, main: &Main) -> El {
     let chosen = main.publish_host();
     let running = main.publishing().is_some();
-    let tiles = main.publish_offered().into_iter().map(|host| {
+    let cards = main.publish_offered().into_iter().map(|host| {
         let why = main.publish_not_ready(host.kind);
-        let on = host == chosen && why.is_none();
         let kind = host.kind;
-        let tile = el()
-            .key(format!("publish-host:{kind}"))
-            .role("radio")
-            .label(host.label)
-            .checked(on)
-            .disabled(running)
-            .h(34.0)
-            .px(12.0)
-            .radius(8.0)
-            .center()
-            .border(1.0, if on { look.text } else { look.line })
-            .child(text(host.tile).font(TINY_MEDIUM).color(if why.is_some() {
-                look.faint
-            } else {
-                look.text
-            }));
+        let state = main.publish_host_state().filter(|_| why.is_some());
+        let said = [Some(host.label), state].into_iter().flatten();
+        let card = ChoiceCard::new(host.tile, host == chosen && why.is_none())
+            .label(said.collect::<Vec<_>>().join(", "))
+            .disabled(running);
+        let card = match state {
+            Some(state) => card.about(state),
+            None => card,
+        };
+        let card = if why.is_none() {
+            card.on_press(move |app: &mut App| act(app, |main| main.publish_choose(kind)))
+        } else {
+            card.unavailable(!running && !main.publish_sets_up())
+                .dimmed(true)
+                .on_press(|app: &mut App| act(app, Main::publish_set_up))
+        };
+        let card = card.build(look.paint()).key(format!("publish-host:{kind}"));
         match why {
-            Some(why) if main.publish_sets_up() => tile
-                .focusable(true)
-                .hover_fill(look.hover)
-                .help(why)
-                .on_press(|app: &mut App| act(app, Main::publish_set_up)),
-            Some(why) => tile.aria_disabled(true).help(why),
-            None => tile
-                .focusable(true)
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App| act(app, |main| main.publish_choose(kind))),
+            Some(why) => card.help(why),
+            None => card,
         }
     });
-    row()
-        .role("radiogroup")
-        .label("Provider")
-        .flex_wrap()
-        .gap(6.0)
-        .children(tiles)
+    // An arrow only goes: a press on a host that is not ready leaves for the settings.
+    one_of("Provider", two_across(cards)).no_focus_follows()
+}
+
+fn visibility(look: &Look, dialog: &Dialog, off: bool) -> El {
+    let choice = |private: bool, key: &str, words: &str, about: &str, sign: &'static Icon| {
+        ChoiceCard::new(words, dialog.private == private)
+            .about(about)
+            .before(icon(sign, 16.0).color(look.muted))
+            .disabled(off)
+            .on_press(move |app: &mut App| act(app, |main| main.publish_private(private)))
+            .build(look.paint())
+            .key(key.to_owned())
+    };
+    let cards = [
+        choice(
+            true,
+            "publish-private",
+            "Private",
+            "Only invited people",
+            &icons::LOCK,
+        ),
+        choice(
+            false,
+            "publish-public",
+            "Public",
+            "Anyone on the web",
+            &icons::GLOBE,
+        ),
+    ];
+    one_of("Visibility", two_across(cards).key("publish-visibility"))
+}
+
+fn protocol(look: &Look, dialog: &Dialog, off: bool) -> El {
+    let choices = [
+        (true, "publish-ssh", "SSH"),
+        (false, "publish-https", "HTTPS"),
+    ];
+    Segmented::new("publish-protocol", "Remote protocol")
+        .choices(choices.map(|(ssh, key, words)| {
+            Choice::new(key, words, dialog.ssh == ssh)
+                .on_press(move |app: &mut App| act(app, |main| main.publish_ssh(ssh)))
+        }))
+        .disabled(off)
+        .build(look.paint())
 }
 
 fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
     let host = main.publish_host();
     let pending = main.publishing();
     let why = main.publish_not_ready(host.kind);
-    let visibility =
-        SegmentedControl::new(&["Private", "Public"], Some(usize::from(!dialog.private)))
-            .label("Visibility")
-            .on_pick(|app: &mut App, picked, _: &mut Tx| {
-                act(app, |main| main.publish_private(picked == 0));
-            })
-            .build(&look.kit)
-            .key("publish-visibility")
-            .disabled(pending.is_some());
-    let protocol = SegmentedControl::new(&["SSH", "HTTPS"], Some(usize::from(!dialog.ssh)))
-        .label("Remote protocol")
-        .on_pick(|app: &mut App, picked, _: &mut Tx| {
-            act(app, |main| main.publish_ssh(picked == 0));
-        })
-        .build(&look.kit)
-        .key("publish-protocol")
-        .disabled(pending.is_some());
-    let who = if dialog.private {
-        "Only invited people can see it."
-    } else {
-        "Anyone on the web can see it."
-    };
+    let running = pending.is_some();
     let advanced = Button::new("Remote name")
         .variant(Variant::GhostMuted)
         .size(Size::Xs)
@@ -179,9 +187,9 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
         look,
         "publish-hosts",
         "Provider",
-        tiles(look, main),
+        hosts(look, main),
     )];
-    // Said under the tiles too: a tile's help is out of sight until it is pointed at.
+    // Said under the cards too: a card's help is out of sight until it is pointed at.
     parts.extend(why.map(|why| said(why, look.waiting).key("publish-not-ready")));
     parts.push(
         row()
@@ -224,26 +232,19 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
         main.publish_bad_place()
             .map(|why| said(why, look.failed).key("publish-bad-place")),
     );
+    parts.push(labelled(
+        look,
+        "publish-who",
+        "Visibility",
+        visibility(look, dialog, running),
+    ));
+    let how = row().child(protocol(look, dialog, running));
     parts.push(
         row()
             .key("publish-choices")
-            // Under each other where both have no room in one line.
-            .flex_wrap()
+            .items_end()
             .gap(12.0)
-            .child(choice(labelled(
-                look,
-                "publish-who",
-                "Visibility",
-                visibility,
-            )))
-            .child(choice(labelled(look, "publish-how", "Remote", protocol))),
-    );
-    parts.push(
-        row()
-            .key("publish-hint")
-            .items_center()
-            .gap(12.0)
-            .child(said(who, look.muted).grow(1.0))
+            .child(labelled(look, "publish-how", "Remote", how).grow(1.0))
             .child(advanced),
     );
     if dialog.advanced {

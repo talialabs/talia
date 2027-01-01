@@ -7,12 +7,13 @@
 //! The approval code is drawn as a secure text shown, so that it is in no element's name and no
 //! dump.
 
-use rune::{El, Tx, col, el, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::ButtonVariant;
 use talia_native_client::access::Secret;
 use talia_native_client::mcp_apps::{self, APPS, AgentApp, Handover, OTHER_STEPS};
 use talia_native_client::network;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
 use talia_native_parts::values;
 
 use crate::access_extras_view::connect_row;
@@ -23,9 +24,6 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::pane_view::Asked;
 use crate::sign_in_view::{alert, button, over_window, strong, words};
-
-/// How many apps stand beside each other.
-const COLUMNS: usize = 3;
 
 pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let wizard = main.mcp_wizard()?;
@@ -173,72 +171,34 @@ fn footer(look: &Look, main: &Main, wizard: &Wizard, open: bool) -> El {
     })
 }
 
-/// One choice of a list: a box that says whether it is the chosen one.
-fn choice_box(look: &Look, key: &str, label: &str, on: bool, off: bool) -> El {
-    let entry = row()
-        .key(key.to_owned())
-        .role("radio")
-        .checked(on)
-        .disabled(off)
-        .focusable(!off)
-        .label(label.to_owned())
-        .px(12.0)
-        .py(10.0)
-        .gap(10.0)
-        .radius(values::ROW_CARD)
-        .border(1.0, if on { look.link } else { look.line });
-    if on || off {
-        entry
-    } else {
-        entry.hover_fill(look.hover)
-    }
-}
-
 fn app_step(look: &Look, main: &Main, wizard: &Wizard, public: bool) -> El {
     let entry = |choice: Choice, key: String, name: &str| {
-        let on = wizard.choice == Some(choice);
-        choice_box(look, &key, name, on, false)
-            .justify_center()
-            .child(text(name.to_owned()).font(SMALL).color(look.text))
+        ChoiceCard::new(name, wizard.choice == Some(choice))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.choose_agent(choice);
                 }
             })
+            .build(look.paint())
+            .key(key)
     };
     // An app in a cloud cannot reach an address of a private network.
-    let offered: Vec<(usize, &AgentApp)> = APPS
-        .iter()
-        .enumerate()
+    let offered = { APPS.iter().enumerate() }
         .filter(|(_, app)| public || app.runs_commands())
-        .collect();
-    let rows = offered.chunks(COLUMNS).enumerate().map(|(number, chunk)| {
-        let cells = chunk.iter().map(|(index, app)| {
-            entry(Choice::App(*index), format!("app-{}", app.id), app.name)
-                .grow(1.0)
-                .flex_basis(0.0)
-        });
-        // Empty places keep the last row's boxes as wide as the others.
-        let empty = (chunk.len()..COLUMNS).map(|_| el().grow(1.0).flex_basis(0.0));
-        row()
-            .key(format!("apps-{number}"))
-            .gap(8.0)
-            .children(cells.collect::<Vec<_>>())
-            .children(empty.collect::<Vec<_>>())
-    });
+        .map(|(at, app)| entry(Choice::App(at), format!("app-{}", app.id), app.name));
+    let apps = two_across(offered).key("apps-offered");
     let other = entry(Choice::Other, "app-other".into(), "Something else\u{2026}");
     col()
         .gap(8.0)
         .child(text("Which app?").font(TITLE).color(look.text))
-        .child(
+        .child(one_of(
+            "Which app?",
             col()
                 .key("apps")
-                .role("radiogroup")
-                .label("Which app?")
-                .gap(8.0)
-                .children(rows.collect::<Vec<_>>())
+                .gap(values::CHOICE_APART)
+                .child(apps)
                 .child(other),
-        )
+        ))
         .children((!public).then(|| cloud_way(look, main)))
 }
 
@@ -296,45 +256,35 @@ fn access_step(look: &Look, main: &Main, wizard: &Wizard) -> El {
     };
     let chosen = main.mcp_level();
     let levels = mcp_apps::levels().map(|(level, said)| {
-        let on = chosen == Some(level);
         let refusal = main.level_refusal(level);
-        let off = refusal.is_some();
-        let detail = refusal.or_else(|| {
+        let card = ChoiceCard::new(said, chosen == Some(level)).unavailable(refusal.is_some());
+        let about = refusal.or_else(|| {
             (level == "full-access")
                 .then(|| "Runs commands and edits files without asking".to_owned())
         });
-        let about = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(2.0)
-            .child(
-                text(said)
-                    .font(SMALL)
-                    .color(if off { look.faint } else { look.text }),
-            )
-            .children(detail.map(|said| text(said).font(TINY).color(look.muted).wrap()));
-        let entry = choice_box(look, &format!("level-{level}"), said, on, off).child(about);
-        if off {
-            entry
-        } else {
-            entry.on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.choose_level(level);
-                }
-            })
-        }
+        let card = match about {
+            Some(about) => card.about(about),
+            None => card,
+        };
+        card.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.choose_level(level);
+            }
+        })
+        .build(look.paint())
+        .key(format!("level-{level}"))
     });
+    let levels: Vec<El> = levels.collect();
     col()
         .gap(8.0)
         .child(text(heading.clone()).font(TITLE).color(look.text))
-        .child(
+        .child(one_of(
+            heading,
             col()
                 .key("levels")
-                .role("radiogroup")
-                .label(heading)
-                .gap(6.0)
-                .children(levels.collect::<Vec<_>>()),
-        )
+                .gap(values::CHOICE_APART)
+                .children(levels),
+        ))
 }
 
 /// A value with its copy button.

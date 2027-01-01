@@ -24,3 +24,9 @@ pub const CHOICE_PAD_WIDE: f32 = 12.0;
 /// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
 pub const CHOICE_PAD_HIGH: f32 = 8.0;
 // 894d6fa9de49
+
+/// Between two cards.
+///
+/// `apps/web/src/components/mcp/UseInAnotherAppDialog.tsx:534`
+pub const CHOICE_APART: f32 = 8.0;
+// e260c7ba7847
