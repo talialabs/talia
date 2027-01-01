@@ -1236,6 +1236,7 @@ fn the_bar_that_finds_in_a_thread_stays_in_a_narrow_pane() {
     let main = runtime.state.main_mut().expect("the main screen");
     let left = main.pane_of("t1").expect("a pane");
     main.focus_pane(left);
+    main.set_config(&serde_json::json!({"threadFind": true, "settings": {}}));
     assert!(main.open_find(scenes::NOW));
     settle(&mut runtime);
     let all = runtime.elements();
