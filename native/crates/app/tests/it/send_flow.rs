@@ -847,7 +847,7 @@ fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
 
 /// The thread was read, and has the message alone, as this window drew it: with the server's
 /// name for a picture.
-fn thread_is_read(runtime: &mut Runtime<App>, message: &Outgoing) {
+pub(crate) fn thread_is_read(runtime: &mut Runtime<App>, message: &Outgoing) {
     let own = { main_of(runtime).rows.iter() }.find_map(|entry| match &entry.row {
         Row::Item(item) if item.message.as_deref() == Some(&*message.id) => Some(Arc::clone(item)),
         _ => None,
