@@ -208,6 +208,14 @@ fn shown(page: &Page) -> El {
         let dialog = dialog.cross("cross", &DOT).cross_does(crossed);
         return dialog.build(paint(&page.kit));
     }
+    if page.story == "dialog-in-page" {
+        let save = button(page, "save", "I understand", Variant::Default);
+        return dialog
+            .words("It is called this everywhere.")
+            .body([el().key("inside").h(40.0)])
+            .foot([save])
+            .in_page(paint(&page.kit));
+    }
     if page.story == "dialog-words" {
         return dialog
             .words(LONG.repeat(12))
@@ -709,6 +717,29 @@ fn what_is_in_a_dialog_keeps_its_place_when_words_and_an_error_come() {
         pass(&mut runtime, 1.0);
         assert_eq!(places(&runtime), before, "{story}");
     }
+}
+
+/// It is a part of its page: nothing lies over what is beside it, and the page has the keys.
+#[test]
+fn a_dialog_in_its_page_looks_the_same_and_holds_nothing() {
+    let mut runtime = window("dialog-in-page", [600.0, 400.0]);
+    open(&mut runtime);
+    assert!(element(&runtime, "over").is_none());
+    let card = element(&runtime, "card").expect("the card");
+    assert_eq!(card.role, "dialog");
+    assert_eq!(card.rect[2], values::DIALOG_WIDE);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.state.done.is_empty(), "Escape is the page's");
+    let mut reached = Vec::new();
+    for _ in 0..4 {
+        press(&mut runtime, Key::Tab);
+        reached.extend(focused(&runtime));
+    }
+    for stop in ["open", "save"] {
+        assert!(reached.iter().any(|one| one.ends_with(stop)), "{reached:?}");
+    }
+    runtime.click("save");
+    assert_eq!(runtime.state.done, ["save"]);
 }
 
 #[test]

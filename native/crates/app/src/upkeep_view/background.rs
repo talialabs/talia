@@ -5,6 +5,7 @@ use rune_kit::{SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Dialog;
 
 use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
@@ -12,7 +13,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::{differs, marked, switch_of};
-use crate::settings_page::{Pick, pick, setting, setting_noted, switch};
+use crate::settings_page::{Pick, card, pick, setting, setting_noted, switch};
 
 pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let settings = &*main.upkeep_settings();
@@ -276,7 +277,6 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
     }));
     let reset = Button::new("Reset all")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -286,7 +286,6 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
         .key("background-reset-all");
     let done = Button::new("Done")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -295,28 +294,24 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
         })
         .key("background-done")
         .autofocus();
-    let body = col()
-        .key("background-rows")
-        .max_h(460.0)
-        .scroll(rune::ScrollSpec {
-            stick_bottom: false,
-        })
-        .children(rows);
-    let parts = vec![
-        text("Tune the shared power policy and the background intervals that feed it.")
-            .font(SMALL.lh(18.0))
-            .color(look.muted)
-            .wrap(),
-        body,
-        row().gap(8.0).justify_end().child(reset).child(done),
-    ];
-    layer.push(super::asked(
-        look,
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_background_dialog();
+        }
+    };
+    let dialog = Dialog::new(
+        "background-backdrop",
         "background-dialog",
-        "Background Activity".to_owned(),
-        parts,
-        |_, _| {},
-        Main::close_background_dialog,
-    ));
+        "Background Activity",
+        close,
+    );
+    layer.push(
+        dialog
+            .wide(576.0)
+            .words("Tune the shared power policy and the background intervals that feed it.")
+            .body([card(look, rows)])
+            .foot([reset, done])
+            .build(look.paint()),
+    );
     layer.extend(above);
 }

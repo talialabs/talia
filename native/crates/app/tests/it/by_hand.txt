@@ -64,18 +64,13 @@ browser_float_view.rs
 browser_here_view.rs
   corner 1
 browser_import_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
 browser_mark_view.rs
   corner 4
   choice 1
 browser_record_paint.rs
   colour 1
 browser_settings_view.rs
-  corner 1
-  colour 1
-  dialog 1
 browser_style_view.rs
   corner 3
   choice 1
@@ -96,8 +91,7 @@ composer.rs
   choice 1
 connect_setup_view.rs
 connect_view.rs
-  corner 4
-  dialog 2
+  corner 2
 deliveries_view.rs
 details_card_view.rs
   corner 14
@@ -200,8 +194,6 @@ issues_view.rs
   corner 22
   choice 1
 labs_view.rs
-  corner 1
-  dialog 1
 layout_editor_view.rs
   corner 14
   choice 1
@@ -363,8 +355,7 @@ recent_view.rs
 recording_view.rs
   corner 4
 release_view.rs
-  corner 2
-  dialog 1
+  corner 1
 reply_view.rs
   corner 1
 report_box_view.rs
@@ -407,12 +398,7 @@ sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
 snapshot_linux_view.rs
-  corner 1
-  dialog 1
 snapshot_settings_view.rs
-  corner 1
-  colour 1
-  dialog 1
 snooze_dialog.rs
   corner 2
 spread_view.rs
@@ -493,9 +479,6 @@ updates_view.rs
 updates_view/install.rs
   corner 1
 upkeep_view.rs
-  corner 1
-  colour 1
-  dialog 1
 usage_chart.rs
   corner 1
   colour 6

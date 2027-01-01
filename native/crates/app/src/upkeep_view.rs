@@ -2,12 +2,13 @@
 //! for every machine or the one picked in the head, and for all projects or one. In a
 //! project, a setting that only all projects share says so instead of taking a change.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::{Act, Question};
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -15,10 +16,12 @@ use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::{Cleaner, Field, age_key};
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{differs, listed, marked, shared, source, switch_of, way_back};
 use crate::prose::Prose as _;
 use crate::settings_page::{Pick, card, group, pick, setting, setting_noted, switch};
+use crate::sign_in_view::asks;
 use crate::tools_view::managed;
 
 mod background;
@@ -1069,10 +1072,11 @@ fn result(look: &Look, machine: &str, entry: &Entry) -> El {
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
 fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
-    let changed = main.cleanup_question_changed();
-    let changed = changed.map(|words| note(look, "delete-now-changed", words));
+    let changed = { main.cleanup_question_changed() }
+        .map(|(words, since)| (since, note(look, "delete-now-changed", words)));
     let goes = || all.iter().filter(|one| one.allowed);
-    let saving = { goes().find_map(|one| one.why) }.map(|why| note(look, "delete-now-saving", why));
+    let saving =
+        { goes().find_map(|one| one.why) }.map(|why| (0.0, note(look, "delete-now-saving", why)));
     let title = format!("Delete now on {}?", names(goes()));
     let list = |key: &str, head: &str, lines: Vec<String>| {
         col()
@@ -1111,104 +1115,64 @@ fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
         let key = format!("delete-not-{}", one.id.as_deref().unwrap_or("here"));
         parts.push(note(look, &key, words.trim_end()));
     }
-    let parts = col()
-        .key("delete-now-what")
-        .max_h(420.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
+    let go = agrees(
+        "delete-now-confirm",
+        "Delete now",
+        Main::cleanup_question_read,
+        Main::confirm_delete_now,
+    );
+    let go = go.variant(Variant::DestructiveOutline);
+    // What comes while it is asked stands over what goes, and is seen wherever that was read to.
+    // One that comes again with the same words is a new one, and comes into sight again.
+    let notes = { changed.into_iter().chain(saving) }.map(|(since, note)| {
+        let key = note.key.as_deref().unwrap_or_default().to_owned();
+        let place = col().key(format!("{key}:{since}"));
+        place.child(note).on_mount_any(move |tx: &mut Tx| {
+            tx.scroll_into_view_in("delete-now-question", key.clone());
+            tx.live_only();
         })
-        .gap(12.0)
-        .children(parts);
-    let cancel = Button::new("Cancel")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_everything();
-            }
-        })
-        .key("delete-now-cancel")
-        .press_on_return()
-        // It has the keyboard when the question opens, so that Return says no.
-        .autofocus();
-    let go = Button::new("Delete now")
-        .variant(Variant::DestructiveOutline)
-        .size(Size::Xs)
-        .disabled(!main.may_delete_now())
-        .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_delete_now(tx.clock(), tx.double_click_interval());
-            }
-        })
-        .key("delete-now-confirm")
-        .press_on_return();
-    asked(
-        look,
+    });
+    let question = asks(
         "delete-now-question",
-        title,
-        changed
-            .into_iter()
-            .chain([parts])
-            .chain(saving)
-            .chain([
-                // A key: the note above it is only sometimes there.
-                row()
-                    .key("delete-now-buttons")
-                    .gap(8.0)
-                    .justify_end()
-                    .child(cancel)
-                    .child(go),
-            ])
-            .collect(),
-        Main::cleanup_question_shown,
-        Main::keep_everything,
+        &title,
+        ("delete-now-cancel", Main::keep_everything),
+    )
+    .wide(460.0)
+    .shows_bar()
+    .body(notes.chain(parts))
+    .act(go.disabled(!main.may_delete_now()));
+    reads(question, look, Main::cleanup_question_shown)
+}
+
+/// The button that agrees to a question of these pages. The server's screen itself waits until the
+/// question has been read: `read` says so, for a key too.
+fn agrees(
+    key: &str,
+    words: &str,
+    read: fn(&Main, f64, f64) -> bool,
+    press: fn(&mut Main, f64, f64),
+) -> Act {
+    keys::act_after(
+        key,
+        words,
+        move |app, tx| {
+            let now = (tx.clock(), tx.double_click_interval());
+            app.main().is_some_and(|main| read(main, now.0, now.1))
+        },
+        move |app, tx| {
+            if let Some(main) = app.main_mut() {
+                press(main, tx.clock(), tx.double_click_interval());
+            }
+        },
     )
 }
 
-/// A dialog over the page. `shown` hears the time it came up at, `leave` that it was put away.
-fn asked(
-    look: &Look,
-    key: &str,
-    title: String,
-    parts: Vec<El>,
-    shown: fn(&mut Main, f64),
-    leave: fn(&mut Main),
-) -> El {
-    let card = col()
-        .key(key.to_owned())
-        .role("alertdialog")
-        .label(title.clone())
-        .w(460.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .on_mount(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                shown(main, tx.clock());
-            }
-        })
-        .modal(false, move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                leave(main);
-            }
-        })
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .children(parts);
-    col()
-        .key(format!("{key}-shade"))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .px(16.0)
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(card)
+/// The question over the page. `shown` hears the time it came up at.
+fn reads(question: Question, look: &Look, shown: fn(&mut Main, f64)) -> El {
+    let question = question.build(look.paint());
+    question.on_mount(move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            shown(main, tx.clock());
+        }
+    })
 }
