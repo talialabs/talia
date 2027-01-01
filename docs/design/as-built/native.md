@@ -4058,6 +4058,11 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
   of this computer, on the pairing screen too. A request the command stopped waiting for is
   not begun.
+- On Linux a read of a socket that has a time limit can end with `Interrupted` when one of the app's processes ends,
+  and the system does not begin it again by itself. That is so without a handler for `SIGCHLD` too (seen, about one
+  run of the tests in twelve beside many processes). It goes on reading then. A Mac begins it again by itself (by
+  Apple's source, not tried). And a process that is being started holds a copy of every open file and socket until it
+  has begun: unlock a lock by hand, closing it is not enough.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
