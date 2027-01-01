@@ -175,6 +175,7 @@ mod navigate;
 mod navigation_entries;
 mod nested_answer;
 mod new_in_list;
+mod new_thread_changes;
 mod no_second_approve;
 mod no_skip;
 mod notes_kept;

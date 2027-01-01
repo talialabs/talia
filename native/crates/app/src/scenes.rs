@@ -1616,6 +1616,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
             revision: String::new(),
         }),
         no_repository: false,
+        folders: Default::default(),
         details: Arc::default(),
         brought: Default::default(),
     });

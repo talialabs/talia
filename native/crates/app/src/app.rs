@@ -651,6 +651,8 @@ pub struct Main {
     pub(crate) aside: bool,
     /// The threads it was told to load ahead.
     ahead: Vec<String>,
+    /// The folders it was told to follow for the pages of new threads.
+    new_folders: Vec<String>,
     /// How many messages were sent there.
     sent: u64,
     /// Whether other servers are on the window beside it.
@@ -1973,6 +1975,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(PRESSURE, due);
     }
     app.follow_ahead(now, tx);
+    app.follow_new_folders();
     let focused = app.main().is_some_and(Main::viewing);
     let look = (app.in_use).look(rune::last_input(), tx.window_visible(), focused, now);
     let mut due = app.glance_tick(now, look.used);
@@ -2320,6 +2323,7 @@ impl Main {
                 run: None,
                 changes: None,
                 no_repository: false,
+                folders: Arc::default(),
                 details: Arc::default(),
                 catalog: Arc::default(),
                 branches: Arc::default(),
@@ -2330,6 +2334,7 @@ impl Main {
             list_gave_way: None,
             aside: false,
             ahead: Vec::new(),
+            new_folders: Vec::new(),
             sent: 0,
             beside: beside::Beside::default(),
             left_by_link: false,
@@ -2514,6 +2519,9 @@ impl Main {
 
     pub fn act(&mut self, action: Action) {
         self.sent += u64::from(matches!(action, Action::Send { .. }));
+        if matches!(action, Action::Open(_) | Action::OnScreen(_)) {
+            self.add_new_folders();
+        }
         match &mut self.server {
             Server::Live(client) => client.act(action),
             Server::Scripted(actions) => {
@@ -2643,6 +2651,7 @@ impl Main {
             beside,
             changes,
             no_repository,
+            folders,
             run,
             details,
             catalog,
@@ -2666,6 +2675,7 @@ impl Main {
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes
             && *no_repository == before.no_repository
+            && *folders == before.folders
             && *run == before.run
             && Arc::ptr_eq(details, &before.details)
             && Arc::ptr_eq(catalog, &before.catalog)

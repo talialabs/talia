@@ -386,7 +386,10 @@ fn a_thread_starts_from_a_pull_request_on_the_real_server() {
     ask_for_request(&mut runtime, "#42");
     press(&mut runtime, "pull-local");
     says(&mut runtime, "branch", "Branch: wick-trim");
-    assert!(runtime.find("pull-dialog").is_none());
+    // The folder's own status can name the branch before the checkout has answered.
+    until(&mut runtime, "the dialog to close", |runtime| {
+        runtime.find("pull-dialog").is_none()
+    });
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), tip);
     let (cwd, branch) = send(&mut runtime, &thread);
     assert_eq!(cwd, project.display().to_string());

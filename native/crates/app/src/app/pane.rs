@@ -1011,6 +1011,17 @@ impl Main {
 
     /// The changes in its folder.
     pub(crate) fn own_changes(&self) -> Option<&Changes> {
+        let followed = self.followed_changes();
+        // A new thread's folder is followed by itself, also while the thread takes it over.
+        match self.written_row() {
+            Some(row) => { followed.filter(|one| one.cwd == row.cwd) }
+                .or_else(|| self.view.folders.get(&row.cwd)),
+            None => followed,
+        }
+    }
+
+    /// Those that came with the pane's thread.
+    fn followed_changes(&self) -> Option<&Changes> {
         if self.is_in_view() {
             return self.view.changes.as_ref();
         }
@@ -1034,7 +1045,8 @@ impl Main {
     pub(super) fn keep_counts(&mut self) {
         let beside = self.view.beside.values();
         let told = beside.filter_map(|one| one.changes.as_ref());
-        for changes in told.chain(&self.view.changes) {
+        let told = told.chain(&self.view.changes);
+        for changes in told.chain(self.view.folders.values()) {
             if self.counted.get(&changes.cwd) != Some(changes) {
                 self.counted.insert(changes.cwd.clone(), changes.clone());
             }

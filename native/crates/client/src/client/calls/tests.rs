@@ -42,6 +42,7 @@ pub(in crate::client) fn worker() -> (
         beside: Arc::default(),
         changes: None,
         no_repository: false,
+        folders: Arc::default(),
         run: None,
         details: Arc::default(),
         catalog: Arc::default(),
@@ -51,6 +52,7 @@ pub(in crate::client) fn worker() -> (
     let (events, said) = mpsc::unbounded_channel();
     let worker = Worker {
         relay: Arc::default(),
+        folders: Vec::new(),
         gate: Gate::new(
             Session {
                 origin: "http://127.0.0.1:1".to_owned(),
