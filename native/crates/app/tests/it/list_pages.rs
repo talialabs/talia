@@ -217,3 +217,50 @@ fn the_name_of_a_group_stands_over_the_titles_of_its_rows() {
         assert!((words[0] - title[0]).abs() < 1.0, "{words:?} {title:?}");
     }
 }
+
+#[test]
+fn the_rows_are_as_high_on_both_pages_and_as_far_from_each_other() {
+    let high = |runtime: &Runtime<App>, start: &str| {
+        let rows = runtime.elements().into_iter().filter(|one| {
+            let key = one.key.as_deref();
+            !one.exiting && one.role == "link" && key.is_some_and(|key| key.starts_with(start))
+        });
+        rows.map(|one| one.rect).collect::<Vec<_>>()
+    };
+    for (wide, pull) in [(SIZE.0, 61.0), (400.0, 82.0)] {
+        for (name, start, tall) in [
+            ("issues", "issue:", 61.0),
+            ("pulls", "pull:", pull),
+            ("pulls-stack-open", "pull:", pull),
+        ] {
+            let rows = high(&at(name, wide), start);
+            assert!(rows.len() > 1, "{name}, {wide}: {rows:?}");
+            assert!(
+                rows.iter().all(|row| (row[3] - tall).abs() < 0.1),
+                "{rows:?}"
+            );
+            // Under one heading, and in an unfolded stack.
+            let near = rows.windows(2).any(|two| {
+                let apart = two[1][1] - two[0][1];
+                (apart - tall - 1.0).abs() < 0.1
+            });
+            assert!(near, "{name}, {wide}: {rows:?}");
+        }
+    }
+}
+
+#[test]
+fn a_label_without_room_is_counted_on_both_pages() {
+    for (name, wide, words) in [
+        ("issues", 400.0, "1 more label: lamp"),
+        (
+            "pulls-labels-folded",
+            400.0,
+            "4 more labels: lamp, harbour, docs, stale",
+        ),
+        ("pulls-labels-folded", SIZE.0, "2 more labels: docs, stale"),
+    ] {
+        assert!(crate::pulls::says(&at(name, wide), words), "{name}, {wide}");
+    }
+    assert!(!crate::pulls::says(&at("issues", SIZE.0), "more label"));
+}

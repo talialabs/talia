@@ -9,8 +9,9 @@ use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::entry;
+use crate::list_row_view::{step, tall};
 use crate::look::{Look, SMALL};
-use crate::pulls_view::{dropdown, dropper, tall};
+use crate::pulls_view::{dropdown, dropper};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -109,9 +110,9 @@ const BUTTON: f32 = 24.0;
 
 /// "Close", which also closes every row it is dragged over.
 fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry, across: f32) -> El {
-    let height = tall(across);
+    let height = step(tall(across));
     // From a row's top to the top of its buttons.
-    let above = (height - BUTTON) / 2.0;
+    let above = (tall(across) - BUTTON) / 2.0;
     let leftmost = (across - BUTTONS).max(BUTTONS);
     let button = if swept {
         button.border(1.0, look.failed).a11y_selected(true)

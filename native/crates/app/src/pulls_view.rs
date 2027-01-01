@@ -4,10 +4,10 @@
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::issues::ago;
-use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, Label, ListState, Sort};
+use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, ListState, Sort};
 use talia_native_client::pull_list_stack::Item;
 use talia_native_client::pull_query::Filters;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
 
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
@@ -15,8 +15,9 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls};
 use crate::left::Left as _;
-use crate::list_page_view::{self, Again, Find, LIST, Lists};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::list_page_view::{self, Again, Find, LIST, Lists, SIDE};
+use crate::list_row_view::{self, Lines, tall};
+use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
@@ -26,16 +27,8 @@ use crate::small_menu_view::pull_number;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
-/// Rows narrower than this have a line of their own for where it stands (`@max-2xl/pr-list`).
-const THREE_LINES: f32 = 632.0;
 /// In a narrower row the age gives way to the quick actions.
 const AGED: f32 = 340.0;
-
-/// How tall each row is in a list whose rows are `across` points: a drag from one row's "Close"
-/// counts the rows it passes by this.
-pub(crate) fn tall(across: f32) -> f32 {
-    if across < THREE_LINES { 74.0 } else { 56.0 }
-}
 
 pub(crate) fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -546,7 +539,6 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
 fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, press))
         .key(key.to_owned())
@@ -561,7 +553,7 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     let groups = state.groups();
     // How wide the list's rows are, with what may stand beside the list.
     let beside = (main.pulls.chosen()).map(|_| pages_view::beside_width(window, wide));
-    let across = (wide - beside.unwrap_or_default()).min(LIST) - 40.0;
+    let across = (wide - beside.unwrap_or_default()).min(LIST) - 2.0 * SIDE;
     let mut rows = Vec::new();
     if let Some(error) = state.error()
         && groups.is_empty()
@@ -615,7 +607,13 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     }
     for (at, group) in groups.iter().enumerate() {
         rows.extend(head(look, group, at == 0));
+        // An unfolded stack has a line around it.
+        let mut framed = None;
         for item in group.items() {
+            let frames = matches!(&item, Item::Stack { key, .. } if state.stacks.is_open(key));
+            if let Some(before) = framed.replace(frames) {
+                rows.push(list_row_view::between(look, !before && !frames));
+            }
             match item {
                 Item::Row(one) => rows.push(whole(look, main, one, now, None, across)),
                 Item::Stack { key, layers } => {
@@ -629,9 +627,14 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
                         across,
                         || {
                             { layers.iter().enumerate() }
-                                .map(|(index, one)| {
-                                    let rail = pulls_stack_view::rail(look, one, index == last);
-                                    whole(look, main, one, now, Some(rail), across)
+                                .flat_map(|(index, one)| {
+                                    let high = list_row_view::step(tall(across));
+                                    let rail =
+                                        pulls_stack_view::rail(look, one, high, index == last);
+                                    let apart =
+                                        (index > 0).then(|| list_row_view::between(look, false));
+                                    let layer = whole(look, main, one, now, Some(rail), across);
+                                    apart.into_iter().chain([layer])
                                 })
                                 .collect()
                         },
@@ -687,7 +690,7 @@ fn head_sign(key: GroupKey) -> &'static Icon {
 fn sign(look: &Look, one: &Entry) -> (&'static Icon, Color, &'static str) {
     match one.state.as_str() {
         "merged" => (&icons::MERGE, look.project(13), "Merged"),
-        "closed" => (&icons::PULL_REQUEST, look.failed, "Closed"),
+        "closed" => (&icons::PULL_REQUEST_CLOSED, look.failed, "Closed"),
         _ if one.is_draft => (&icons::PULL_REQUEST, look.muted, "Draft"),
         _ => (&icons::PULL_REQUEST, look.done, "Open"),
     }
@@ -711,79 +714,6 @@ fn number(look: &Look, one: &Entry) -> El {
         .font(TINY)
         .color(look.muted);
     pull_number(words, one.number, &one.url, &one.provider)
-}
-
-/// What the lines of a row say.
-pub(crate) struct Lines<'a> {
-    /// Whose title and author.
-    pub of: &'a Entry,
-    pub number: El,
-    /// At the end of the first line.
-    pub marks: Vec<El>,
-    pub labels: Vec<&'a Label>,
-    /// Which row it is.
-    pub key: String,
-    /// How wide the row is.
-    pub across: f32,
-    /// Where it stands, before the time.
-    pub state: Option<El>,
-    /// When it was changed, or what is there instead.
-    pub time: El,
-}
-
-/// The words for a row's time.
-pub(crate) fn when(look: &Look, words: String) -> El {
-    text(words).font(TINY).color(look.muted).nowrap()
-}
-
-pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
-    let one = said.of;
-    let author = one.author.as_ref().map_or("ghost", |author| &author.login);
-    let whole = |words: String| text(words).font(TINY).color(look.muted).nowrap();
-    let small = |words: String| whole(words).truncate();
-    // Where there is little room the repository gives way first.
-    let author = if author.chars().count() > 16 {
-        small(author.to_owned())
-    } else {
-        whole(author.to_owned())
-    };
-    let labels = crate::pull_list_rest_view::labels(look, &said.key, &said.labels, said.across);
-    let first = row()
-        .key("pull-line-title")
-        .gap(8.0)
-        .items_center()
-        .child(
-            text(one.title.clone())
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .truncate()
-                .min_w(0.0),
-        )
-        .child(said.number)
-        .child(col().grow(1.0))
-        .children(said.marks);
-    let second = row()
-        .key("pull-line-who")
-        .gap(8.0)
-        .items_center()
-        .child(author)
-        .child(small(one.repository.clone()).min_w(0.0))
-        .children(labels)
-        .child(col().grow(1.0));
-    let drawn = col().grow(1.0).min_w(0.0).gap(3.0).child(first);
-    if said.across < THREE_LINES {
-        let third = row()
-            .key("pull-line-state")
-            .h(16.0)
-            .gap(8.0)
-            .items_center()
-            .children(said.state.map(El::shrink))
-            .child(col().grow(1.0))
-            .child(said.time);
-        drawn.child(second).child(third)
-    } else {
-        drawn.child(second.children(said.state).child(said.time))
-    }
 }
 
 /// A row `across` points wide with its menu and its quick actions, marked while its page is beside
@@ -827,56 +757,52 @@ fn line(
     let time = if quick && across < AGED {
         el()
     } else {
-        when(look, ago(&one.updated_at, now))
+        list_row_view::quiet(look, ago(&one.updated_at, now))
     };
     let time = match need {
         Some(need) => crate::pull_need_view::instead_of(look, main, one, need, time),
         None => time,
     };
-    let shown = lines(
+    let shown = list_row_view::lines(
         look,
         Lines {
-            of: one,
+            title: &one.title,
             number: number(look, one),
             marks,
-            labels: one.labels.iter().collect(),
+            author: one.author.as_ref().map(|author| author.login.as_str()),
+            place: Some(&one.repository),
+            before: None,
+            labels: { one.labels.iter() }
+                .map(|label| (label.name.as_str(), label.color.as_deref()))
+                .collect(),
             key: one.key(),
             across,
             state: pulls_stack_view::standing(look, main, one, need, "", ""),
             time,
+            folds: true,
         },
     );
     let conflicts = one.state == "open" && !one.is_draft && one.mergeability == "conflicting";
     // In a stack the node of the rail stands there, and the line goes on past the row's edges.
     let sign = if rail.is_some() {
-        el().w(16.0)
+        el()
     } else {
-        el().pt(2.0)
-            .child(icon(glyph, 16.0).color(color))
+        el().child(icon(glyph, 16.0).color(color))
             .children(conflicts.then(|| {
                 icon(&icons::WARNING, 11.0)
                     .color(look.failed)
-                    .absolute(8.0, 9.0)
+                    .absolute(8.0, 7.0)
             }))
     };
-    row()
+    list_row_view::frame(tall(across), sign, shown)
         .key(format!("pull:{}", one.key()))
         .role("link")
-        .focusable(true)
         .label(format!(
             "Pull request #{}: {}, {words}",
             one.number, one.title
         ))
-        .h(tall(across))
-        // As the heading over it (`list_page_view::heading`).
-        .px(12.0)
-        .py(8.0)
-        .gap(12.0)
-        .radius(8.0)
         .hover_fill(look.hover)
         .hover_group()
         .on_press(move |app: &mut App| act(app, |main| main.select_pull(&pressed)))
         .children(rail)
-        .child(sign)
-        .child(shown)
 }

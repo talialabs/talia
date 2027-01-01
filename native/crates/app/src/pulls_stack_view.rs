@@ -26,9 +26,10 @@ use crate::git_actions::pull::web;
 use crate::icons;
 use crate::issues_view::{chevron, entry, scrolls};
 use crate::left::Left as _;
+use crate::list_row_view::{self, Lines, tall};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
-use crate::pulls_view::{Lines, act, floating, lines, sized, when};
+use crate::pulls_view::{act, floating, sized};
 
 const LAYERS_WIDE: f32 = 340.0;
 const CHECKS_WIDE: f32 = 360.0;
@@ -346,7 +347,8 @@ fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
 }
 
 /// The line up the stack with this layer's node on it; it ends at the top layer's node.
-pub(crate) fn rail(look: &Look, one: &Entry, last: bool) -> El {
+/// `high`: to the top of the next one.
+pub(crate) fn rail(look: &Look, one: &Entry, high: f32, last: bool) -> El {
     let line = |shown: bool| {
         let line = el().w(1.0).grow(1.0);
         if shown { line.fill(look.line) } else { line }
@@ -355,7 +357,7 @@ pub(crate) fn rail(look: &Look, one: &Entry, last: bool) -> El {
         .a11y_hidden()
         .absolute(12.0, 0.0)
         .w(16.0)
-        .h_full()
+        .h(high)
         .items_center()
         .child(line(true))
         .child(node(look, one, 8.0))
@@ -437,39 +439,39 @@ pub(crate) fn stack(
         }
     }
     let updated = layers.iter().map(|one| one.updated_at.as_str()).max();
-    let shown = lines(
+    let shown = list_row_view::lines(
         look,
         Lines {
-            of: bottom,
+            title: &bottom.title,
             number: row()
                 .gap(6.0)
                 .items_center()
                 .child(chain(look, layers))
                 .child(chevron(look)),
             marks: size(look, main, layers, Some(key)).into_iter().collect(),
-            labels,
+            author: { bottom.author.as_ref() }.map(|author| author.login.as_str()),
+            place: Some(&bottom.repository),
+            before: None,
+            labels: { labels.iter() }
+                .map(|label| (label.name.as_str(), label.color.as_deref()))
+                .collect(),
             key: key.to_owned(),
             across,
             state,
-            time: when(look, ago(updated.unwrap_or_default(), now)),
+            time: list_row_view::quiet(look, ago(updated.unwrap_or_default(), now)),
+            folds: true,
         },
     );
     let pressed = key.to_owned();
     let term = pull_review::term(&bottom.provider);
-    let summary = row()
+    let sign = icon(&icons::LAYERS, 16.0).color(color);
+    let summary = list_row_view::frame(tall(across), sign, shown)
         .key(format!("pull-fold:{key}"))
         .role("button")
-        .focusable(true)
         .expanded(open)
         .label(format!("Stack of {count} {term}s from #{}", bottom.number))
-        .px(12.0)
-        .py(8.0)
-        .gap(12.0)
-        .radius(8.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_stack(&pressed)))
-        .child(el().pt(2.0).child(icon(&icons::LAYERS, 16.0).color(color)))
-        .child(shown);
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_stack(&pressed)));
     let whole = col().key(format!("pull-stacked:{key}")).child(summary);
     if !open {
         return Some(whole);
@@ -590,7 +592,7 @@ fn layer_row(look: &Look, from: &Entry, layer: &Layer) -> El {
     let state = layer.state_words();
     let (sign, color) = match state {
         "Merged" => (&icons::MERGE, look.project(13)),
-        "Closed" => (&icons::PULL_REQUEST, look.failed),
+        "Closed" => (&icons::PULL_REQUEST_CLOSED, look.failed),
         "Draft" => (&icons::PULL_REQUEST, look.muted),
         _ => (&icons::PULL_REQUEST, look.done),
     };

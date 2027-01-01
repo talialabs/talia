@@ -205,7 +205,7 @@ issue_links_view.rs
   colour 1
   dialog 1
 issues_view.rs
-  corner 22
+  corner 21
   choice 1
 labs_view.rs
   corner 1
@@ -232,6 +232,8 @@ links_view.rs
   corner 2
 list_page_view.rs
   corner 2
+list_row_view.rs
+  corner 1
 look.rs
   words 1
 low_limits_view.rs
@@ -354,10 +356,10 @@ pull_stack_view.rs
 pull_talk_list_view.rs
   corner 3
 pulls_stack_view.rs
-  corner 5
+  corner 4
   dialog 1
 pulls_view.rs
-  corner 2
+  corner 1
 pullwork_view.rs
   corner 1
 quotes_view.rs
