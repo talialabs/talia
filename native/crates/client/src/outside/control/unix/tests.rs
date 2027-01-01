@@ -331,21 +331,27 @@ fn many_silent_callers_are_bounded_and_let_go() {
     let folder = folder();
     let address = in_folder(&folder);
     let asked = serving(listen(address.clone()).expect("a socket"));
+    let start = Instant::now();
     let silent: Vec<_> = (0..60)
         .map(|n| send(&address, if n % 2 == 0 { "" } else { "{\"version\":1," }))
         .collect();
     std::thread::sleep(Duration::from_millis(500));
-    let hung_up = { silent.iter() }
-        .filter(|stream| {
+    let hung_up = || {
+        let hung_up = silent.iter().filter(|stream| {
             stream.set_nonblocking(true).expect("set");
             // A caller whose half line was never read is told so by a reset.
             match (&mut &**stream).read(&mut [0; 8]) {
                 Ok(read) => read == 0,
                 Err(error) => error.kind() == std::io::ErrorKind::ConnectionReset,
             }
-        })
-        .count();
-    assert_eq!(hung_up, 60 - CALLERS);
+        });
+        hung_up.count()
+    };
+    // On a busy machine one is hung up on a little later, but before the eight are let go of.
+    while hung_up() < 60 - CALLERS && start.elapsed() < REQUEST.mul_f32(0.9) {
+        std::thread::yield_now();
+    }
+    assert_eq!(hung_up(), 60 - CALLERS);
     std::thread::sleep(REQUEST);
     // On a busy machine a place is free a little later, and until then a caller is hung up on.
     let mut tries = 0;

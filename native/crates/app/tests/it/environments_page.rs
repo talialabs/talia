@@ -105,7 +105,10 @@ fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_u
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
     assert!(runtime.state.machines.parked(&id_b).is_some());
-    assert_eq!(store.load().expect("a session").environment_id, id_a);
+    // The new one is saved first, and then the shown one is the current one again.
+    until(&mut runtime, "the first is the current one", |_| {
+        store.load().is_some_and(|now| now.environment_id == id_a)
+    });
     until(
         &mut runtime,
         "its row saying that it is reached",
