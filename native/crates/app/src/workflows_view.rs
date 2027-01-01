@@ -1019,7 +1019,8 @@ fn linked(
         .filter(|one| !shown.is_some_and(|shown| shown.same(one)))
         .map(|one| chip(look, one, false))
         .collect::<Vec<_>>();
-    let external = run::links(look, &links.external);
+    // Its own key: what the app shows beside the page comes and goes before it.
+    let external = run::links(look, &links.external).map(|row| row.key("workflow-linked-web"));
     if in_app.is_empty() && external.is_none() {
         return None;
     }

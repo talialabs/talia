@@ -425,7 +425,8 @@ pub(super) fn view(
         .and_then(|id| snapshot.run(id))
         .map(|parent| {
             let id = parent.id.clone();
-            row().child(
+            // Its own key: the way back comes and goes over it.
+            row().key("workflow-part-of").child(
                 row()
                     .key("workflow-parent")
                     .role("button")
