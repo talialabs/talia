@@ -362,7 +362,7 @@ impl Chips {
             let dress = Dress {
                 rest: if one.on { on } else { Color::TRANSPARENT },
                 over: if one.on { on } else { over },
-                line: Some(paint.line),
+                line: Some(paint.edge),
                 shadow: None,
                 high: CONTROL_HIGH,
                 pad: CHIP_PAD,

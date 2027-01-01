@@ -24,7 +24,7 @@ fn button(
     Button::new(words)
         .variant(Variant::Secondary)
         .size(Size::Xs)
-        .disabled(busy)
+        .busy(busy)
         .help(help.to_owned())
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -131,7 +131,7 @@ pub fn page_ready(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     })
     .variant(Variant::Secondary)
     .size(Size::Xs)
-    .disabled(busy)
+    .busy(busy)
     .help(READY)
     .build(look.paint())
     // It comes by itself to where "Resolve conflicts" was: a press for that one is not for it.

@@ -175,7 +175,7 @@ pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: Pan
     let button = Button::new("Retry")
         .variant(Variant::Secondary)
         .size(Size::Micro)
-        .disabled(*asked)
+        .busy(*asked)
         .build(look.paint())
         .key("prepare-again")
         .label("Retry");

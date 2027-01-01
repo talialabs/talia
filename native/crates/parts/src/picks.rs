@@ -275,7 +275,7 @@ fn draw(one: Pick, paint: Paint, look: Look, small: TextStyle) -> El {
             .padding(INNER)
             .gap(INNER)
             .radius(ITEM)
-            .border(EDGE, paint.line),
+            .border(EDGE, paint.edge),
     };
     let cell = match (one.on, look) {
         (true, Look::Colors) => cell.border(AROUND, paint.words),

@@ -257,6 +257,12 @@ impl Main {
             return;
         };
         let surface = Surface::File(path.to_owned());
+        // Also the one the tree stands in the place of: its row leads back to it.
+        self.every_pane(|main| {
+            if main.browsing.as_deref() == Some(path) {
+                main.browsing = None;
+            }
+        });
         let old = self.preview_of(&thread).cloned().filter(|_| preview);
         // One that is open is gone to, and the file that is only looked at stays.
         let known = self.surfaces_of(&thread).contains(&surface);

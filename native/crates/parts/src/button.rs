@@ -141,6 +141,7 @@ struct Look {
     on: bool,
     disabled: bool,
     unavailable: bool,
+    busy: bool,
     loading: bool,
     turning: bool,
     /// Another size of its icon than the usual one.
@@ -165,6 +166,7 @@ impl Look {
             on: false,
             disabled: false,
             unavailable: false,
+            busy: false,
             loading: false,
             turning: false,
             drawn: None,
@@ -173,7 +175,18 @@ impl Look {
     }
 
     const fn takes_presses(self) -> bool {
-        !(self.disabled || self.unavailable || self.loading)
+        !(self.disabled || self.unavailable || self.at_work())
+    }
+
+    /// What a press of it began goes on.
+    const fn at_work(self) -> bool {
+        self.busy || self.loading
+    }
+
+    /// Neither pressed nor reached by the keyboard. Never one at work: whoever pressed it has the
+    /// keyboard there, and would lose it.
+    const fn passed_over(self) -> bool {
+        self.disabled && !self.at_work()
     }
 
     /// Something turns in it.
@@ -261,7 +274,7 @@ impl Look {
         (skin.hover, skin.pressed) = (plain, plain);
         (skin.ink, skin.icon, skin.sheen) = (ink, sign, None);
         skin.shadows.clear();
-        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.line));
+        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.edge));
         Dress {
             skin,
             grounds: Some([if self.on { held } else { over }, held]),
@@ -304,7 +317,7 @@ impl Look {
             .focus_ring(values::RING, -values::RING, paint.ring())
             .hover_motion(ease, ease)
             .press_motion(ease, ease)
-            .busy(self.works());
+            .busy(self.works() || self.busy);
         if !self.takes_presses() {
             return built;
         }
@@ -360,7 +373,8 @@ macro_rules! shared {
             self
         }
 
-        /// Seen dimmed, and neither pressed nor reached by the keyboard.
+        /// Seen dimmed, and neither pressed nor reached by the keyboard. Not for what its own press
+        /// began, which is [`Self::busy`].
         #[must_use]
         pub fn disabled(mut self, disabled: bool) -> Self {
             self.look.disabled = disabled;
@@ -375,8 +389,17 @@ macro_rules! shared {
             self
         }
 
-        /// Its work goes on: something turns in it, and it is seen dimmed and not pressed again. It
-        /// keeps its size and the keyboard.
+        /// What its own press began goes on, and its words say so: it is seen dimmed, read aloud as
+        /// busy and not pressed again, and keeps the keyboard, whatever else switches it off. To be
+        /// set after [`Self::disabled`], where a test of the sources looks for it.
+        #[must_use]
+        pub fn busy(mut self, busy: bool) -> Self {
+            self.look.busy = busy;
+            self
+        }
+
+        /// The same where no words say it: something turns in it, in the place of its icon or its
+        /// words. It keeps its size.
         #[must_use]
         pub fn loading(mut self, loading: bool) -> Self {
             self.look.loading = loading;
@@ -507,8 +530,8 @@ impl Button {
         let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.words);
         let keyed = self.keys.is_some();
         let mut button = rune_kit::Button::new(self.words)
-            .disabled(look.disabled)
-            .aria_disabled(look.unavailable || look.loading)
+            .disabled(look.passed_over())
+            .aria_disabled(look.unavailable || look.at_work())
             .skin(dress.skin.clone())
             .label_with(move |_, _| words);
         if let Some(glyph) = self.after {
@@ -607,8 +630,8 @@ impl IconButton {
         let built = rune_kit::IconButton::from_el(sign)
             .label(self.name)
             .help(help)
-            .disabled(look.disabled)
-            .aria_disabled(look.unavailable || look.loading)
+            .disabled(look.passed_over())
+            .aria_disabled(look.unavailable || look.at_work())
             .skin(dress.skin.clone())
             .side(bounds.high)
             .build(paint.kit)

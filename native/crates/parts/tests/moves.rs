@@ -35,6 +35,7 @@ fn paint(kit: &Kit) -> Paint<'_> {
         words: Color::BLACK,
         muted: color("#636363"),
         line: color("#e2e2e2"),
+        edge: color("#e2e2e2"),
         hover: Color::BLACK.alpha(0.06),
         input: color("#d4d4d8"),
         red: color("#fb2c36"),

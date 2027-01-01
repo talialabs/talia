@@ -897,7 +897,7 @@ impl Drawn<'_> {
                 .items_center()
                 .radius(pt(badge.rect.height) / 2.0)
                 .fill(look.raised)
-                .border(1.0, if chosen { look.link } else { look.line })
+                .border(1.0, if chosen { look.link } else { look.control })
                 .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
                     app.point_on_map(&over, on);
                 })
@@ -2147,7 +2147,7 @@ fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
             .size(Size::Micro)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
             .key(format!("map-link-forget:{}", edge.id))

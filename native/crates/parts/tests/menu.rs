@@ -97,6 +97,7 @@ fn paint(page: &Page) -> Paint<'_> {
         words: page.words,
         muted: page.muted,
         line: page.line,
+        edge: page.line,
         hover: page.words.alpha(0.06),
         input: page.muted,
         red: page.muted,
@@ -166,6 +167,8 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             press(Row::new("Bug").icon_in(&DOT, bug()), "coloured"),
             press(Row::new("Harbour").before(el().size(20.0, 20.0)), "own"),
             press(Row::new(LONG), "long"),
+            press(Row::new("New").detail(LONG).cut(), "end.cut"),
+            press(Row::new(LONG).detail("18:00"), "end.whole"),
             off(LONG, "long.off"),
         ];
     }
@@ -553,6 +556,36 @@ fn words_that_are_cut_stand_whole_under_the_pointer() {
     // With why it is off.
     let both = found(&runtime, "long.off").help.unwrap_or_default();
     assert!(both.contains(LONG) && both.contains(WHY), "{both}");
+}
+
+/// Either the words make room for what is at the end, or that for them.
+#[test]
+fn what_stands_at_the_end_is_cut_where_the_row_says_so() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.rare = true);
+    let end = |one: &ElementInfo| one.rect[0] + one.rect[2];
+    let of = |key: &str| {
+        let row = found(&runtime, key);
+        let (mut words, _) = inside(&runtime, key);
+        words.sort_by(|one, other| one.rect[0].total_cmp(&other.rect[0]));
+        let [words, detail] = &words[..] else {
+            panic!("{key}: {words:?}");
+        };
+        assert!(
+            end(words) <= detail.rect[0] + 0.5,
+            "{key}: one is over the other"
+        );
+        assert!(end(detail) <= end(&row), "{key}: it hangs out of the row");
+        [words.rect[2], detail.rect[2], row.rect[2]]
+    };
+    let [words, detail, row] = of("end.cut");
+    assert!(words > 20.0 && words < 60.0, "\"New\" is {words} wide");
+    assert!(detail > row / 2.0, "the rest is {detail} of {row}");
+    let [words, detail, row] = of("end.whole");
+    assert!(
+        words > row / 2.0 && detail > 30.0,
+        "{words} and {detail} of {row}"
+    );
 }
 
 #[test]
