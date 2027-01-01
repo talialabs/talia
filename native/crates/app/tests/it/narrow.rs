@@ -1129,6 +1129,52 @@ fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
     }
 }
 
+/// In a panel of 283 points the buttons at the end of the device toolbar are in it, too.
+#[test]
+fn the_device_toolbar_ends_in_a_narrow_panel() {
+    let scene = "browser-devices";
+    for size in [(900.0, 860.0), SMALLEST, LARGE_TEXT] {
+        let runtime = sized(scene, size);
+        let bar = place_of(&runtime, scene, scene);
+        for key in ["browser-width", "browser-height", "browser-devices:close"] {
+            let one = place_of(&runtime, scene, key);
+            assert!(holds(bar, one), "{size:?}: {key} {one:?} leaves {bar:?}");
+        }
+        nothing_over(scene, &runtime, scene);
+    }
+}
+
+/// The path of a review thread has the width of the card, and the button goes under it.
+#[test]
+fn the_path_of_a_review_thread_is_read_with_the_largest_text() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("pull-talk", size);
+        let all = runtime.elements();
+        let path = { all.iter() }.find(|one| one.text.as_deref() == Some("src/lamp.rs:18"));
+        let path = path.expect("where the thread is");
+        assert!(!path.text_cut, "{size:?}: {:?}", path.rect);
+    }
+}
+
+/// The sign of the default profile stands beside its name.
+#[test]
+fn the_default_profile_of_the_browser_is_marked_at_its_name() {
+    for size in [SMALLEST, (1360.0, 860.0)] {
+        let scene = "settings-browser-changed";
+        let runtime = sized(scene, size);
+        let all = runtime.elements();
+        let row = { all.iter() }.find(|one| one.key.as_deref() == Some("browser-profile:default"));
+        let row = row.expect("the profile");
+        let name = within(&all, &row.path)
+            .into_iter()
+            .find(|one| one.role == "text");
+        let [x, _, width, _] = name.expect("its name").rect;
+        let badge = place_of(&runtime, scene, "browser-profile-default:default");
+        let between = badge[0] - (x + width);
+        assert!((0.0..=12.0).contains(&between), "{size:?}: {between}");
+    }
+}
+
 /// While Shift is held a row has its buttons, and its title too.
 #[test]
 fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {

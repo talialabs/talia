@@ -22,6 +22,9 @@ const MENU: &str = "browser-more";
 const DEVICES: &str = "browser-device";
 /// From this width the toolbar says what its fields are.
 const NAMED: f32 = 560.0;
+/// Below this width its fields are as narrow as four digits allow, and the name of the preset gives
+/// way: the buttons after them stay in the panel.
+const LITTLE: f32 = 360.0;
 
 fn with(app: &mut App, then: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -239,6 +242,7 @@ pub fn badge(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
 
 /// One of the two fields of the size.
 fn side(look: &Look, main: &Main, width: bool, tab: &str, off: bool) -> El {
+    let little = main.page.area.is_some_and(|area| area.width < LITTLE);
     let devices = main.browser_devices();
     let edit = if width {
         &devices.width
@@ -254,7 +258,7 @@ fn side(look: &Look, main: &Main, width: bool, tab: &str, off: bool) -> El {
     let tab = tab.to_owned();
     TextInput::new(edit)
         .label(label)
-        .width(Some(58.0))
+        .width(Some(if little { 46.0 } else { 58.0 }))
         .height(26.0)
         .text_style(SMALL)
         .invalid(!valid)
@@ -292,7 +296,9 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
             let open = main.browser_presets_open(&id);
             main.show_browser_presets((!open).then_some(&id));
         }))
-        .build_trigger(&look.kit);
+        .build_trigger(&look.kit)
+        .min_w(0.0)
+        .shrink();
     let (lock_sign, lock_words) = if devices.locked() {
         (&icons::LINK, "Unlock viewport aspect ratio")
     } else {

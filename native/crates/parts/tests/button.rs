@@ -630,6 +630,28 @@ fn its_help_is_read_aloud_unless_it_is_its_name() {
     assert_eq!(described(&runtime), [Some("Send it now".to_owned()), None]);
 }
 
+/// A sign alone says its name to the pointer, and what its place knows better instead of it. Words
+/// explain themselves.
+#[test]
+fn a_sign_alone_says_its_name_to_the_pointer() {
+    let mut runtime = window("dark");
+    let shown = |runtime: &Runtime<Page>| {
+        ["Send it", "Send it now"].map(|name| {
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.role == "button" && one.label.as_deref() == Some(name));
+            found.unwrap_or_else(|| panic!("no {name}")).help
+        })
+    };
+    assert_eq!(shown(&runtime), [None, Some("Send it now".to_owned())]);
+    change(&mut runtime, |page| page.help = Some("It cannot be undone"));
+    let more = || Some("It cannot be undone".to_owned());
+    assert_eq!(shown(&runtime), [more(), more()]);
+    change(&mut runtime, |page| page.help = None);
+    change(&mut runtime, |page| page.help_later = Some("It is off"));
+    let off = || Some("It is off".to_owned());
+    assert_eq!(shown(&runtime), [off(), off()]);
+}
+
 /// The place that asks for the button often knows only afterwards why it is off, or its keys.
 #[test]
 fn a_help_that_is_set_on_the_built_button_is_read_aloud_too() {

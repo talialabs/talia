@@ -120,7 +120,8 @@ fn sign_of(item: Item) -> Option<&'static Icon> {
         Item::CopyOther => &icons::COPY,
         Item::Archive => &icons::ARCHIVE,
         Item::Delete => &icons::TRASH,
-        Item::MarkUnread | Item::ProjectSettings => return None,
+        Item::ProjectSettings => &icons::SETTINGS,
+        Item::MarkUnread => return None,
     })
 }
 

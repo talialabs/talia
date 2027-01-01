@@ -440,7 +440,9 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
     } else {
         format!("{} comments", one.count)
     };
+    // Where the file's path has no room beside the rest, the rest goes under it.
     let mut head = row()
+        .flex_wrap()
         .gap(8.0)
         .items_center()
         .child(

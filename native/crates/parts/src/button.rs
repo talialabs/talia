@@ -574,7 +574,8 @@ pub struct IconButton {
 }
 
 impl IconButton {
-    /// `name` is what it does, for what reads the screen aloud.
+    /// `name` is what it does, for what reads the screen aloud, and where no `help` says more, for
+    /// the pointer that rests on it: a sign alone is never left unexplained.
     #[must_use]
     pub fn new(glyph: &'static Icon, name: impl Into<String>) -> Self {
         Self {
@@ -599,12 +600,10 @@ impl IconButton {
         let dress = look.dress(paint);
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
         let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.name);
-        let button = rune_kit::IconButton::from_el(sign).label(self.name);
-        let button = match self.help {
-            Some(help) => button.help(help),
-            None => button,
-        };
-        let built = button
+        let help = self.help.unwrap_or_else(|| self.name.clone());
+        let built = rune_kit::IconButton::from_el(sign)
+            .label(self.name)
+            .help(help)
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
             .skin(dress.skin.clone())

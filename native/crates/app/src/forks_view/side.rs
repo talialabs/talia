@@ -160,10 +160,10 @@ pub fn pane(app: &App, main: &Main, dark: bool, thread: &str, wide: f32) -> El {
     read(app, main, dark, thread, words, wide < NARROW)
 }
 
-/// Any thread beside something else, read and written to as a side chat is
+/// Any thread beside something else, `wide` points across, read and written to as a side chat is
 /// (`WorkflowThreadPane`). One its provider runs takes no messages.
-pub fn beside(app: &App, main: &Main, dark: bool, thread: &str) -> El {
-    read(app, main, dark, thread, &THREAD, false)
+pub fn beside(app: &App, main: &Main, dark: bool, thread: &str, wide: f32) -> El {
+    read(app, main, dark, thread, &THREAD, wide < NARROW)
 }
 
 fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow: bool) -> El {

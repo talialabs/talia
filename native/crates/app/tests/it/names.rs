@@ -58,6 +58,30 @@ fn typed_into(role: Role) -> bool {
     )
 }
 
+/// Signs that say nothing to the pointer, by how their key begins, each with why.
+const SILENT: &[(&str, &str)] = &[];
+
+/// Whether it is a button of a sign alone that says nothing to the pointer resting on it.
+fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
+    let [_, _, width, height] = element.rect;
+    let button = matches!(element.role, "button" | "link");
+    if !button || width > 40.0 || height > 40.0 || width * height <= 0.0 {
+        return false;
+    }
+    let key = element.key.as_deref().unwrap_or_default();
+    if SILENT.iter().any(|(begins, _)| key.starts_with(begins)) {
+        return false;
+    }
+    let holds = |outer: &str, inner: &str| {
+        { inner.strip_prefix(outer) }.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    let says = |words: &Option<String>| words.as_deref().is_some_and(|one| !one.trim().is_empty());
+    !all.iter().any(|one| {
+        holds(&element.path, &one.path) && (says(&one.text) || says(&one.help))
+            || says(&one.help) && holds(&one.path, &element.path)
+    })
+}
+
 #[test]
 fn every_control_and_dialog_of_every_scene_has_a_name() {
     let mut faults = BTreeMap::new();
@@ -98,6 +122,9 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             });
             if !element.focusable && (backdrop || part) {
                 continue;
+            }
+            if silent(element, &elements) {
+                found(&mut faults, "says nothing to the pointer", name, element);
             }
             let control = CONTROLS.contains(&element.role);
             if (element.focusable || control || dialog(element)) && !named(element) {
