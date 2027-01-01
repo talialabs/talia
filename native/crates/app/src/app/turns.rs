@@ -79,6 +79,9 @@ pub(super) fn is_edit_key(key: &str) -> bool {
     key.ends_with(MARK)
 }
 
+/// The keys wait in the field of the thread's other view, and the edit with them.
+const KEYS_ELSEWHERE: &str = "Secure or remove the pending keys where a queued message is edited";
+
 /// The web app's reason (`queuedRunEditBlockedReason`).
 const ANSWER_FIRST: &str = "Answer the question to edit queued messages";
 
@@ -363,7 +366,7 @@ impl Main {
     /// A thread has one edit, also where it can be read in two places: as a side chat, and in the
     /// main view. The edit that the other place has comes here with its words and what was taken
     /// off; what it added is kept by thread. The other field gets its own words back. False when
-    /// that edit is being saved, and has to stay.
+    /// that edit has to stay: it is being saved, or keys wait in its field, which are the field's.
     fn take_edit_over(&mut self, side: Option<&str>) -> bool {
         let Some(thread) = self.id_of(side) else {
             return true;
@@ -371,6 +374,9 @@ impl Main {
         // A side chat that is not read yet has no field for it.
         if side.is_some_and(|side| self.side_chat(side).is_none()) {
             return true;
+        }
+        if self.keys_hold_edit(side) {
+            return false;
         }
         let (own, mut found, mut saving) = (self.pane(), None, false);
         if side.is_none()
@@ -413,6 +419,23 @@ impl Main {
         !saving
     }
 
+    /// Whether the edit that the thread's other view has must stay there: keys wait in that field
+    /// or are being saved, and what is saved is written into it.
+    fn keys_hold_edit(&self, side: Option<&str>) -> bool {
+        let Some(thread) = self.id_of(side) else {
+            return false;
+        };
+        let (edited, place) = if side.is_some() {
+            let here = |main: &Self| main.turns.edits.contains_key(&thread);
+            let edited = self.of_all_panes(here).contains(&true);
+            (edited, Place::message(&thread))
+        } else {
+            let edit = self.side_chat(&thread).and_then(|chat| chat.edit.as_ref());
+            (edit.is_some(), Place::side(&thread))
+        };
+        edited && (!self.keys_at(&place).is_empty() || self.is_saving_at(&place))
+    }
+
     /// The edit goes with the person: into this view of the thread once the other one is gone from
     /// the screen.
     pub(super) fn follow_queued_edit(&mut self, side: Option<&str>) {
@@ -424,7 +447,8 @@ impl Main {
             Some(side) => self.pane_of(side).is_some() || self.side_asked(side).is_some(),
             None => self.shows_side(&thread),
         };
-        if !elsewhere && self.queued_edit(side).is_none() {
+        // What is saved here is written into the words that are here.
+        if !elsewhere && self.queued_edit(side).is_none() && !self.saves_keys(side) {
             self.take_edit_over(side);
         }
     }
@@ -463,6 +487,9 @@ impl Main {
     /// Why queued messages cannot be edited now, in the web app's words.
     #[must_use]
     pub fn edit_blocked(&self, side: Option<&str>) -> Option<&'static str> {
+        if self.keys_hold_edit(side) {
+            return Some(KEYS_ELSEWHERE);
+        }
         let Some(side) = side else {
             // The field stays while a key in it is saved.
             return self.keys_block().filter(|_| self.is_saving_keys());

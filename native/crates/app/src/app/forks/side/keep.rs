@@ -80,6 +80,7 @@ mod tests {
     use crate::app::Server;
     use crate::app::came_back::Part;
     use crate::app::forks::side::Chat;
+    use crate::app::pasted::Place;
 
     /// A message of `thread` that was on its way when the app ended.
     fn on_its_way(thread: &str) -> Unsent {
@@ -311,6 +312,72 @@ mod tests {
         main.watch_queued_edit(SIDE_CHAT);
         assert_eq!(main.words_in(SIDE_CHAT), "Read it three times.");
         assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
+    }
+
+    fn key_at(main: &Main, place: &Place) -> u64 {
+        main.keys_at(place).first().expect("a key").0.id
+    }
+
+    /// Made up as the test runs, so that nothing here looks like a real one.
+    fn invented() -> String {
+        format!("ghp_{}", "aQZ7".repeat(9))
+    }
+
+    /// A pasted key is its field's, and what is saved of it is written there: until it is done with
+    /// the edit stays in that field.
+    #[test]
+    fn an_edit_in_a_side_chat_stays_while_a_key_waits_with_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = started(folder.path());
+        main.set_config(&serde_json::json!({"pastedSecretFiles": true}));
+        main.switch("one");
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        main.edit_queued_of(SIDE_CHAT, "run");
+        main.set_side_words("side", "Read it twice.");
+        assert!(main.paste_side_keys("side", &invented()));
+        in_main_view(&mut main);
+        main.edit_queued("run");
+        assert!(main.edit_blocked(None).is_some());
+        assert_eq!(main.editing_queued(), None);
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
+        assert_eq!(main.words_in(SIDE_CHAT), "Read it twice.");
+
+        // Nor while one is being saved.
+        let place = Place::side("side");
+        let key = key_at(&main, &place);
+        main.secure_keys_at(&place);
+        main.remove_key(key);
+        assert!(main.is_saving_at(&place));
+        main.watch_queued_edit(None);
+        assert_eq!(main.editing_queued(), None);
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
+    }
+
+    #[test]
+    fn an_edit_in_the_main_view_stays_while_a_key_waits_with_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = started(folder.path());
+        in_main_view(&mut main);
+        main.edit_queued("run");
+        main.set_draft_words("Read it twice.");
+        assert!(main.paste_keys(&invented()));
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        main.edit_queued_of(SIDE_CHAT, "run");
+        assert!(main.edit_blocked(SIDE_CHAT).is_some());
+        assert_eq!(main.editing_queued(), Some("run"));
+        // Also once another thread is open there.
+        main.switch("one");
+        main.watch_queued_edit(SIDE_CHAT);
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), None);
+
+        // Without the key it goes.
+        let key = key_at(&main, &Place::message("side"));
+        main.remove_key(key);
+        main.watch_queued_edit(SIDE_CHAT);
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
+        assert_eq!(main.words_in(SIDE_CHAT), "Read it twice.");
     }
 
     /// What is added while a message is edited is the edit's, and goes with it.

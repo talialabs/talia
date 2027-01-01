@@ -538,6 +538,22 @@ fn each_queue_is_opened_by_itself() {
     assert!(runtime.find("s4").is_some() && runtime.find("r4").is_none());
 }
 
+/// The last message of a long queue is folded away, until the key edits it.
+#[test]
+fn the_key_shows_the_message_that_it_edits() {
+    let mut runtime = both();
+    let four = [("s2", "a"), ("s3", "b"), ("s4", "c"), ("s5", "d")];
+    hears(&mut runtime, &four);
+    assert!(runtime.find("s5").is_none());
+    focus(&mut runtime, FIELD);
+    let (key, mods) = edit_last();
+    stroke(&mut runtime, key, mods);
+    assert_eq!(editing(&runtime), [Some("s5".to_owned()), None]);
+    assert!(runtime.find("s5").is_some() && runtime.find("r5").is_none());
+    press(&mut runtime, "cancel-edit");
+    assert_eq!(editing(&runtime), [None, None]);
+}
+
 /// At 400 points the buttons stand under the words, and all of them are in the window.
 #[test]
 fn every_button_is_in_a_narrow_window() {

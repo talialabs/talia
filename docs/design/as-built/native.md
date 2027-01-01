@@ -233,7 +233,8 @@ What `native/` does with a thread. The layout of the workspace is in
   on a queue or on the edit of a message in it takes `side`, the side chat or none for the open thread. The edit of a side
   chat is kept with its field (`Chat::edit`), below a question that comes meanwhile; its own words are then in
   `Chat::words_aside`. A thread has one edit, also where it can be read as a side chat and in the main view: it goes to the
-  view that is left, or to the one where "Edit" is pressed (`Main::take_edit_over`). The side chat's "Send now" does not look
+  view that is left, or to the one where "Edit" is pressed (`Main::take_edit_over`), but not while
+  a pasted key waits in its field. The side chat's "Send now" does not look
   at a missing folder, as its field does not: the server says it. Without a field of its own (`Main::writes_beside`) a letter
   goes nowhere. A thread beside a workflow's run counts only in the pane with that page (its queue's two keys work there, the
   others that `run_in_side` knows do not), where plain digits and letters are the page's. A card that goes, whoever answered,
