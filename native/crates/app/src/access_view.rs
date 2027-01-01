@@ -20,7 +20,7 @@ use talia_native_parts::values;
 
 use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
 use crate::app::{App, Main, Screen};
-use crate::broadcast_view::{self, Mask};
+use crate::broadcast_view::{self, Mask, or_hidden};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
@@ -283,13 +283,11 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
                 .items_center()
                 .child(dot(look.waiting))
                 // Who a link is for is not shown to others (`data-broadcast-private`).
-                .child(
-                    text(name.clone())
-                        .font(TITLE)
-                        .color(look.text)
-                        .truncate()
-                        .data(Mask::Private),
-                ),
+                .child(or_hidden(
+                    look,
+                    text(name.clone()).font(TITLE).color(look.text).truncate(),
+                    TITLE,
+                )),
         )
         .child(
             text(main.link_expires_in(&link.id))
@@ -443,7 +441,8 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         .fill(look.code)
         .items_center()
         .child(
-            col().data(Mask::Private).grow(1.0).min_w(0.0).child(
+            col().grow(1.0).min_w(0.0).child(or_hidden(
+                look,
                 // Secure and shown: drawn as it is, and left out of the accessibility tree.
                 text(url.reveal().to_owned())
                     .secure()
@@ -453,7 +452,8 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
                     .font(TINY.mono())
                     .color(look.muted)
                     .wrap_anywhere(),
-            ),
+                TINY,
+            )),
         )
         .child(copy(
             look,
@@ -617,10 +617,6 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
     let facts = device.details.iter().cloned();
     let facts = facts.chain([paired(device, now)]).collect::<Vec<_>>();
     let about = col()
-        // The whole of who a session is, as in the web app (`data-broadcast-private`).
-        .data(Mask::Private)
-        .grow(1.0)
-        .min_w(0.0)
         .gap(4.0)
         .child(
             row()
@@ -665,6 +661,11 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             format!("client-scopes-{id}"),
             &device.scopes,
         ));
+    // The whole of who a session is, as in the web app (`data-broadcast-private`).
+    let about = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(or_hidden(look, about, TITLE));
     // This app cannot take its own access away: the server refuses that.
     let hidden = main.device().on(broadcast_view::ON);
     let revoke = (!hidden && !device.current && main.may(access::WRITE) == Some(true)).then(|| {
@@ -745,14 +746,15 @@ fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
                 ),
         )
         // What the device says of itself, which can be anything: the code is what counts.
-        .child(
+        .child(or_hidden(
+            look,
             text(request.client.line())
                 .key(format!("waiting-line-{id}"))
-                .data(Mask::Private)
                 .font(TINY)
                 .color(look.muted)
                 .wrap_anywhere(),
-        )
+            TINY,
+        ))
         .child(
             text("Approve only if the device in front of you shows this code.")
                 .font(TINY)
@@ -800,13 +802,14 @@ fn trusted_row(look: &Look, main: &Main, device: &Trusted, now: Millis) -> El {
         .grow(1.0)
         .min_w(0.0)
         .gap(4.0)
-        .child(
+        .child(or_hidden(
+            look,
             text(line.clone())
-                .data(Mask::Private)
                 .font(TITLE)
                 .color(look.text)
                 .wrap_anywhere(),
-        )
+            TITLE,
+        ))
         .child(
             text(trusted_since(device, now))
                 .key(format!("trusted-since-{key}"))

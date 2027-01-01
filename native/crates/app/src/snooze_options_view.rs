@@ -51,16 +51,18 @@ pub(crate) fn section(
             line(look, main, layer, one, (at + 1, stacked), preview)
         })
         .collect::<Vec<_>>();
+    // In one line, as the web app has it: the rows above say the same one by one.
     let lines = options::menu(&list, app.now);
-    let menu = col()
+    let menu = if lines.is_empty() {
+        "Menus offer only Custom…".to_owned()
+    } else {
+        format!("Menu now: {}", lines.join(" · "))
+    };
+    let menu = text(menu)
         .key("snooze-menu")
-        .gap(3.0)
-        .child(text("Menu now").font(SMALL).color(look.muted))
-        .children(
-            lines
-                .into_iter()
-                .map(|line| text(line).font(SMALL).color(look.text)),
-        );
+        .font(TINY)
+        .color(look.muted)
+        .wrap();
     let full = list.len() >= MOST;
     let add = Button::new("Add option")
         .icon(&icons::PLUS)
