@@ -41,7 +41,7 @@ fn button(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(press)
         .key(key)
@@ -583,7 +583,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         "Refresh"
     })
     .variant(Variant::Secondary)
-    .size(Size::Micro)
+    .size(Size::Compact)
     .busy(roster.asking)
     .build(look.paint())
     .on_press(|app: &mut App, _: &mut Tx| {

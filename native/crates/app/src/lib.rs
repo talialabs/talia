@@ -184,6 +184,7 @@ mod layout_page_view;
 mod left;
 pub mod limits;
 mod limits_panel_view;
+mod line_stays;
 mod link_card;
 mod link_level_view;
 mod link_menu_view;

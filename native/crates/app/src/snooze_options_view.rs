@@ -67,7 +67,7 @@ pub(crate) fn section(
     let full = list.len() >= MOST;
     let add = Button::new("Add option")
         .icon(&icons::PLUS)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .variant(Variant::Secondary)
         .disabled(full)
         .build(look.paint())

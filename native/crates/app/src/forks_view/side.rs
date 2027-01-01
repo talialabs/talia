@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el,
-    icon, memo, row, text,
+    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollPos, ScrollSpec,
+    Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -15,12 +15,14 @@ use talia_native_parts::button::{Button, IconButton, Variant};
 use talia_native_parts::wait::after_a_moment;
 
 use crate::app::forks::{Chat, SideLine};
+use crate::app::navigate::near_end;
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
 use crate::browse_view::TreeDrag;
 use crate::details_card_view;
 use crate::group_box::{self, Lines, Places};
+use crate::line_stays::{self, Spot};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
@@ -511,12 +513,31 @@ fn conversation(
                 row => thread::estimate(row),
             })
         });
+    let spot = Spot {
+        pane,
+        timeline: format!("side-pane-{thread}/side-timeline"),
+        thread: thread.to_owned(),
+    };
+    let (laid, seen) = (spot.clone(), spot.clone());
     col()
         .key("side-timeline")
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.lines.stands(tx, &laid, rect);
+            }
+            tx.live_only();
+        })
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.lines.moved(tx, &seen, &at, !near_end(&at));
+            }
+            tx.live_only();
+        })
         .child(rows)
+        .children(line_stays::mark(spot))
 }
 
 fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, dark: bool) -> El {

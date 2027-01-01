@@ -142,7 +142,7 @@ pub(crate) fn section(look: &Look, app: &App, narrow: bool) -> Option<El> {
             .child(
                 Button::new("Retry")
                     .variant(Variant::Secondary)
-                    .size(Size::Micro)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App, _: &mut Tx| app.ask_host_requests())
                     .key("join-retry")
@@ -205,7 +205,7 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64, narrow: bool
         let key = format!("{key}:{id}:{}", request.code.as_deref().unwrap_or_default());
         let button = Button::new(words)
             .variant(variant)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .busy(busy)
             .build(look.paint())
             .on_press(meant_here(move |app: &mut App, tx: &mut Tx| {

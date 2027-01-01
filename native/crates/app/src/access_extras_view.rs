@@ -159,7 +159,7 @@ pub(crate) fn connect_row(look: &Look, main: &Main, tunnels: Option<(usize, usiz
     let button = |key: &'static str, words: &str, press: fn(&mut App)| {
         Button::new(words)
             .variant(Variant::Secondary)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(press)
             .key(key)
@@ -353,7 +353,7 @@ fn approval_row(look: &Look, main: &Main) -> Option<El> {
 pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
     let rename = Button::new("Rename…")
         .variant(Variant::Ghost)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(App::ask_to_rename_shown)
         .key("rename-this-machine");

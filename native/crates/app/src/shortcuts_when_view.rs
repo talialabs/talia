@@ -31,14 +31,14 @@ fn press(app: &mut App, path: &[usize], change: &Change) {
 fn button(look: &Look, words: &str, variant: Variant) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
 }
 
 fn adds(look: &Look, words: &str) -> El {
     Button::new(words)
         .variant(Variant::Outline)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .icon(&icons::PLUS)
         .build(look.paint())
 }
