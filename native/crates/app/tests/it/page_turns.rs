@@ -6,9 +6,11 @@ use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::scenes;
 
+use crate::beside::panel_to_tabs;
 use crate::keyboard::primary;
 use crate::palette::chord;
-use crate::panes::main_mut;
+use crate::panes::{both, main_mut};
+use crate::two_servers::keyboard_to;
 use crate::window::main_of;
 use crate::{FRAME, enter_text, scene, settle, take_the_current};
 
@@ -126,12 +128,18 @@ fn a_thread_stands_at_once_beside_a_panel_that_changes_too() {
 #[test]
 fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     let mut runtime = scene("tabs");
-    let (talk, file) = (tab(&runtime, 0), tab(&runtime, 2));
-    runtime.click(&file);
+    let main = main_mut(&mut runtime);
+    main.open_surface(Surface::Subagents);
+    panel_to_tabs(main);
+    main.open_row("t1");
+    settle(&mut runtime);
+    let last = main_of(&runtime).tab_pane().expect("a pane").tabs.len() - 1;
+    let (talk, agents) = (tab(&runtime, 0), tab(&runtime, last));
+    runtime.click(&agents);
     fades(&mut runtime, "composer", "the first time");
     runtime.click(&talk);
     stands(&mut runtime, "/rows", "the conversation");
-    runtime.click(&file);
+    runtime.click(&agents);
     runtime.frame(FRAME);
     assert_eq!(half(&runtime), Vec::<String>::new(), "again");
     settle(&mut runtime);
@@ -149,11 +157,24 @@ fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     assert!(main_of(&runtime).held().is_some(), "it is back");
 }
 
-/// Where everything in the panes and beside them stands, and how much of it is seen.
+/// It says "Loading..." itself until its server has answered.
+#[test]
+fn a_file_stands_at_once_the_first_time_too() {
+    let mut runtime = scene("tabs");
+    let file = tab(&runtime, 2);
+    runtime.click(&file);
+    runtime.frame(FRAME);
+    assert!(main_of(&runtime).held().is_some());
+    assert_eq!(half(&runtime), Vec::<String>::new());
+}
+
+/// Where everything in the panes and beside them stands, and how much of it is seen. The marks beside
+/// a long conversation are as high as it was laid out, and so stand one picture later.
 fn places(runtime: &Runtime<App>) -> Vec<(String, [f32; 4], f32)> {
     let parts = ["main-column", "details-column"];
     { runtime.elements().into_iter() }
         .filter(|one| !one.exiting && one.path.split('/').any(|part| parts.contains(&part)))
+        .filter(|one| !one.path.contains("/overview"))
         .map(|one| (one.path, one.rect, one.opacity))
         .collect()
 }
@@ -183,6 +204,12 @@ fn a_side_panel_opens_and_closes_at_once() {
         let (key, mods) = (Key::Command(letter), primary());
         runtime.key(KeyEvent { key, mods });
     };
+    // In the narrow window it takes the place of the conversation.
+    let beside = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let holds = |pane| main.with_pane(pane, |main| main.held().is_some()) == Some(true);
+        main.panes().into_iter().filter(|pane| holds(*pane)).count()
+    };
     for (shown, size) in [
         ("light", (1440.0, 900.0)),
         ("dark", (1100.0, 800.0)),
@@ -191,12 +218,11 @@ fn a_side_panel_opens_and_closes_at_once() {
         let mut runtime = crate::scene_in(shown, size, || scenes::NOW);
         let before = places(&runtime);
         for letter in ['d', 'j'] {
-            let panes = main_of(&runtime).panes().len();
             press(&mut runtime, letter);
-            assert_eq!(main_of(&runtime).panes().len(), panes + 1, "{letter}");
+            assert_eq!(beside(&runtime), 1, "{letter} in {size:?}");
             lands(&mut runtime, &format!("{letter} opens in {size:?}"));
             press(&mut runtime, letter);
-            assert_eq!(main_of(&runtime).panes().len(), panes, "{letter}");
+            assert_eq!(beside(&runtime), 0, "{letter} in {size:?}");
             lands(&mut runtime, &format!("{letter} closes in {size:?}"));
         }
         let after = places(&runtime);
@@ -215,6 +241,96 @@ fn a_side_panel_opens_and_closes_at_once() {
         main.open_surface(Surface::File("src/signal.rs".into()));
     });
     lands(&mut runtime, "a file");
+}
+
+/// The keys of `layout.moveRight` and of what else is under the same ones.
+fn lays_out(runtime: &mut Runtime<App>, key: Key, arrow: bool) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        alt: true,
+        ctrl: arrow || !mac,
+        shift: arrow && !mac,
+        ..primary()
+    };
+    runtime.key(KeyEvent { key, mods });
+}
+
+/// The same panes in another order, or as wide as another key makes them.
+#[test]
+fn panes_change_their_places_and_sizes_at_once() {
+    let mut runtime = scene("beside-streaming");
+    let order = |runtime: &Runtime<App>| {
+        let columns = main_of(runtime).pane_columns();
+        columns
+            .iter()
+            .map(|column| (column.panes[0].0, column.width))
+            .collect::<Vec<_>>()
+    };
+    let (left, right) = both(&runtime);
+    let before = order(&runtime);
+    assert_eq!((before[0].0, before[1].0), (left, right));
+    lays_out(&mut runtime, Key::Right, true);
+    let moved = order(&runtime);
+    assert_eq!((moved[0].0, moved[1].0), (right, left));
+    lands(&mut runtime, "moved right");
+    lays_out(&mut runtime, Key::Left, true);
+    assert_eq!(order(&runtime)[0].0, left);
+    lands(&mut runtime, "moved left");
+    for _ in 0..3 {
+        let was = order(&runtime)[0].1;
+        lays_out(&mut runtime, Key::Command('r'), false);
+        let is = order(&runtime)[0].1;
+        assert!((was - is).abs() > 0.01, "{was} {is}");
+        lands(&mut runtime, "another width");
+    }
+}
+
+/// A second conversation beside the first, and a side panel beside the thread of a linked machine.
+#[test]
+fn a_pane_comes_and_goes_at_once_beside_another_conversation() {
+    let mut runtime = scene("beside-streaming");
+    let close = KeyEvent {
+        key: Key::Command('w'),
+        mods: primary(),
+    };
+    runtime.key(close);
+    assert_eq!(main_of(&runtime).panes().len(), 1);
+    lands(&mut runtime, "a conversation closes");
+
+    for server in ["env-desk", "env-tower"] {
+        let mut runtime = scene("two-servers-turns");
+        if runtime.state.machines.current.as_deref() != Some(server) {
+            keyboard_to(&mut runtime, server);
+        }
+        for way in ["opens", "closes"] {
+            runtime.click("panel-toggle");
+            lands(&mut runtime, &format!("{server}: {way}"));
+        }
+    }
+}
+
+/// The sidebar and the column with a thread's details, which have no pane, in a window with room for
+/// both.
+#[test]
+fn the_sidebar_and_the_details_come_and_go_at_once() {
+    let mut runtime = crate::scene_in("light", (1440.0, 900.0), || scenes::NOW);
+    let there = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| !one.exiting && one.key.as_deref() == Some(key))
+    };
+    assert!(there(&runtime, "details-column"));
+    for there_after in [false, true] {
+        runtime.click("details-toggle");
+        lands(&mut runtime, &format!("details {there_after}"));
+        assert_eq!(there(&runtime, "details-column"), there_after);
+    }
+    // By its key: under the pointer that pressed the button a tab would show its cross.
+    for hidden in [true, false] {
+        let (key, mods) = (Key::Command('b'), primary());
+        runtime.key(KeyEvent { key, mods });
+        lands(&mut runtime, &format!("sidebar hidden {hidden}"));
+        assert_eq!(main_of(&runtime).sidebar_hidden, hidden);
+    }
 }
 
 /// Under the palette, which goes in its own way.
@@ -236,6 +352,23 @@ fn a_thread_that_still_loads_has_the_old_page_going_under_it() {
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert!(main_of(&runtime).thread().is_none());
     fades(&mut runtime, "rows", "t4");
+}
+
+/// The changes fill the window, and nothing of them stays with the thread that comes.
+#[test]
+fn a_thread_that_still_loads_has_what_filled_the_window_going_under_it() {
+    let mut runtime = crate::scene_in("light", (400.0, 800.0), || scenes::NOW);
+    let key = Key::Command('d');
+    let mods = primary();
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).held().is_some());
+    runtime.click("show-sidebar");
+    settle(&mut runtime);
+    runtime.click("t4/card");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert!(main_of(&runtime).thread().is_none());
+    fades(&mut runtime, "main-column", "t4");
 }
 
 #[test]

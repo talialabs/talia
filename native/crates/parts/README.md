@@ -32,7 +32,8 @@ each value stands the file and the line it is from. The colours are the app's (`
   to read or type in it, and a slide with a fade kept that from them for a third of a second. T3 Code
   has none either. Settings → Appearance → "Panel animations" gives it a time, for who wants to see it
   (`Main::move_panels`, `PageTurns`). The conversation beside it is narrower in the same picture, and
-  the line that is read stays.
+  the message at its top edge stays where it is. A pane that gets another place or size is
+  there at once too.
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.

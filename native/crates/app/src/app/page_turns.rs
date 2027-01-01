@@ -7,7 +7,8 @@
 //! field, or a size that was read is another one). [`PageTurns::applied`] hears which one it was.
 //!
 //! One that still loads has nothing to show: the page before it goes on fading, and what comes
-//! then lands at once (`Main::show`). Without that the pane would be blank in between.
+//! then lands at once (`Main::show`). Without that the pane would be blank in between. A tab that
+//! says itself that it loads is not blank.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -19,6 +20,7 @@ use talia_native_client::tabs::{Layout, Pane, Tab};
 
 use super::beside::Shown;
 use super::pages::Page as Kind;
+use super::right::Surface;
 use super::tabs::PaneColumn;
 use super::{App, Main};
 
@@ -30,10 +32,21 @@ type Page = u64;
 struct Drawn {
     /// The pages by their panes.
     panes: BTreeMap<String, Page>,
+    /// Where they stand, from the left.
+    stand: Vec<Column>,
     /// The open tabs beside conversations that were shown once: what they show is there.
     seen: BTreeSet<Page>,
     /// The page of the settings, or the usage, that stands in the place of the panes.
     cover: Option<Page>,
+}
+
+/// A column of panes. The shares are kept as their bits, which can be compared and hashed.
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+struct Column {
+    key: String,
+    width: u32,
+    /// From above, each with its share of the height.
+    panes: Vec<(String, u32)>,
 }
 
 #[derive(Default)]
@@ -71,41 +84,57 @@ impl PageTurns {
             .extend(open.map(of_tab).filter(|tab| last.seen.contains(tab)));
         // Nobody sees the page before under the settings: it is not to come through them as they go.
         let covered = last.cover.is_some() || now.cover.is_some();
-        let (mut waits, mut kept_waits) = (false, false);
+        let (mut waits, mut kept_waits, mut talk_waits) = (false, false, false);
         let mut turned = HashSet::new();
-        for (shown, _) in columns.iter().flat_map(|column| &column.panes) {
-            let (place, page, stands) = match shown {
-                Shown::Open(server, main, id) => {
-                    let look = |main: &Main| {
-                        let (page, stands) = page_of(server, main, &last.seen, &mut now.seen);
-                        (main.place().to_owned(), page, stands)
-                    };
-                    let Some(found) = main.with_pane(*id, look) else {
-                        continue;
-                    };
-                    found
-                }
-                Shown::Closed(server, place, tab) => {
-                    (place.clone(), page(("closed", server, tab)), true)
-                }
+        for column in columns {
+            let mut stand = Column {
+                key: column.key.clone(),
+                width: column.width.to_bits(),
+                panes: Vec::new(),
             };
-            if last.panes.get(&place) != Some(&page) {
-                waits |= !stands;
-                kept_waits |= !stands && last.panes.contains_key(&place);
-                if stands || covered {
-                    turned.insert(place.clone());
+            for (shown, height) in &column.panes {
+                let (place, page, has) = match shown {
+                    Shown::Open(server, main, id) => {
+                        let look = |main: &Main| {
+                            let (page, has) = page_of(server, main, &last.seen, &mut now.seen);
+                            (main.place().to_owned(), page, has)
+                        };
+                        let Some(found) = main.with_pane(*id, look) else {
+                            continue;
+                        };
+                        found
+                    }
+                    Shown::Closed(server, place, tab) => {
+                        let page = page(("closed", server, tab));
+                        (place.clone(), page, Has::Something)
+                    }
+                };
+                if last.panes.get(&place) != Some(&page) {
+                    let stands = has == Has::Something;
+                    waits |= !stands;
+                    kept_waits |= !stands && last.panes.contains_key(&place);
+                    talk_waits |= has == Has::NoConversation;
+                    if stands || covered {
+                        turned.insert(place.clone());
+                    }
                 }
+                stand.panes.push((place.clone(), height.to_bits()));
+                now.panes.insert(place, page);
             }
-            now.panes.insert(place, page);
+            now.stand.push(stand);
         }
         let (was, is) = (&last.panes, &now.panes);
         let same = was.keys().eq(is.keys());
         let others = !was.is_empty() && !was.keys().any(|place| is.contains_key(place));
         let whole = covered || (same || others) && !waits;
-        // One that opens or closes: nothing stood in its place, and what it shows before its server
-        // has answered is its own. The one beside it is narrower in the same picture.
-        let opens = !same && front.panels_stand() && !kept_waits;
-        self.whole.set(whole && !turned.is_empty() || opens);
+        // A conversation that loads in a new pane leaves nothing blank that was there, unless another
+        // pane went for it: one that fills the window, or the only one in a narrow window.
+        let went = was.keys().any(|place| !is.contains_key(place));
+        let blank = kept_waits || talk_waits && went;
+        // One that opens, closes, moves or gets another size: all of them stand in the next picture
+        // as they are to stand.
+        let stands = front.panels_stand() && last.stand != now.stand && !blank;
+        self.whole.set(whole && !turned.is_empty() || stands);
         // Over a thread that still loads they fade, as a page before it would.
         let leaves_blank = now.cover.is_none() && waits;
         self.cover.set(last.cover != now.cover && !leaves_blank);
@@ -133,8 +162,8 @@ impl PageTurns {
         at_once(self.turned.borrow().contains(place), inside)
     }
 
-    /// The same for what belongs to all panes. One that comes beside another, or goes, slides only
-    /// where "Panel animations" says so.
+    /// The same for what belongs to all panes. One that comes, goes, moves or gets another size
+    /// slides only where "Panel animations" says so.
     pub(crate) fn panes(&self, part: El) -> El {
         at_once(self.whole.get(), part)
     }
@@ -167,27 +196,69 @@ fn at_once(is: bool, part: El) -> El {
     if is { part.instant_changes() } else { part }
 }
 
-/// What the pane shows, and whether that is there already.
+/// What a page has to show in its first picture.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Has {
+    /// All of it, or its own words that it loads.
+    Something,
+    /// Maybe nothing yet.
+    Unknown,
+    /// Nothing, and it is a conversation.
+    NoConversation,
+}
+
+/// What the pane shows, and what is there of it already.
 fn page_of(
     server: &str,
     main: &Main,
     before: &BTreeSet<Page>,
     seen: &mut BTreeSet<Page>,
-) -> (Page, bool) {
-    if main.held().is_some() || main.tab_page().is_some() {
+) -> (Page, Has) {
+    let held = main.held();
+    if held.is_some() || main.tab_page().is_some() {
         let Some(tab) = main.tab_pane().and_then(Pane::shown).map(of_tab) else {
-            return (page((server, "tab")), false);
+            return (page((server, "tab")), Has::Unknown);
         };
         seen.insert(tab);
-        return (page((server, tab)), before.contains(&tab));
+        let has = match held.map(|held| &held.surface) {
+            _ if before.contains(&tab) => Has::Something,
+            Some(surface) if says_that_it_loads(surface) => Has::Something,
+            Some(Surface::Side(_)) => Has::NoConversation,
+            _ => Has::Unknown,
+        };
+        return (page((server, tab)), has);
     }
     if main.on_new_tab() {
-        return (page((server, "new tab")), true);
+        return (page((server, "new tab")), Has::Something);
     }
     let stands = main.thread_id().is_none()
         || main.new_draft().is_some()
         || (main.thread().is_some() || !main.rows.is_empty()) && !main.is_veiled();
-    (page((server, "thread", main.thread_id())), stands)
+    let has = if stands {
+        Has::Something
+    } else {
+        Has::NoConversation
+    };
+    (page((server, "thread", main.thread_id())), has)
+}
+
+/// "Loading changes..." and the like, in the place of what is still to come.
+fn says_that_it_loads(surface: &Surface) -> bool {
+    match surface {
+        Surface::Diff
+        | Surface::File(_)
+        | Surface::Files
+        | Surface::Attachment { .. }
+        | Surface::PullRequest { .. }
+        | Surface::Browser(_)
+        | Surface::Device(_)
+        | Surface::Linked { .. } => true,
+        Surface::Side(_)
+        | Surface::Terminal(_)
+        | Surface::Issue { .. }
+        | Surface::PullRequests
+        | Surface::Subagents => false,
+    }
 }
 
 fn cover(app: &App, main: &Main) -> Option<Page> {
