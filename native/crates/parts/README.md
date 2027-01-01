@@ -269,6 +269,8 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
 - Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
   typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
+- `back_to` is for a list about a text, which gets the keyboard back in place of the button.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
   not known beforehand, and a field without any width cannot have the keyboard.
 - A path under a row's words is `cut`: one line, and all of it under the pointer.

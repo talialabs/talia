@@ -180,6 +180,7 @@ type Reach<A> = Rc<dyn for<'a> Fn(&'a mut A) -> &'a mut Search>;
 type Act<A> = Rc<dyn Fn(&mut A, &mut Tx)>;
 type Take<A> = Rc<dyn Fn(&mut A, &str, &mut Tx)>;
 type Owned = Rc<dyn Fn(El) -> El>;
+type Means = fn(&str) -> Option<&'static str>;
 
 /// The list, while it is open.
 pub struct Searched<A> {
@@ -190,6 +191,7 @@ pub struct Searched<A> {
     said: Option<String>,
     choices: Vec<Choice>,
     fits: Fits,
+    means: Means,
     owned: Owned,
     wide: Option<f32>,
     off: bool,
@@ -199,6 +201,7 @@ pub struct Searched<A> {
     reach: Reach<A>,
     take: Take<A>,
     close: Act<A>,
+    back: Option<Act<A>>,
 }
 
 /// The rows as the handlers know them. What fits is asked anew with each key, since two can come
@@ -207,6 +210,7 @@ struct Rows {
     key: String,
     rows: Vec<Known>,
     fits: Fits,
+    means: Means,
 }
 
 struct Known {
@@ -223,7 +227,7 @@ impl Rows {
         option_key(&self.key, &self.rows[at].id)
     }
 
-    /// Those that fit what is typed.
+    /// Those that fit what is typed, the one that it means before the others.
     fn fitting(&self, search: &Search) -> Vec<usize> {
         if search.query().is_empty() {
             return (0..self.rows.len()).collect();
@@ -240,7 +244,10 @@ impl Rows {
             let mut words = row.words.get_or_init(alike).iter();
             words.any(|words| typed.iter().all(|typed| words.contains(typed)))
         };
-        (0..self.rows.len()).filter(fits).collect()
+        let meant = (self.means)(search.query());
+        let meant = meant.and_then(|id| self.rows.iter().position(|row| row.id == id));
+        let others = (0..self.rows.len()).filter(|at| Some(*at) != meant);
+        meant.into_iter().chain(others.filter(fits)).collect()
     }
 
     /// Those that can be marked, and where among them the mark is.
@@ -287,6 +294,7 @@ impl<A: Hears> Searched<A> {
             said: None,
             choices,
             fits: Fits::default(),
+            means: |_| None,
             owned: Rc::new(|row| row),
             wide: None,
             off: false,
@@ -296,6 +304,7 @@ impl<A: Hears> Searched<A> {
             reach: Rc::new(reach),
             take: Rc::new(|_, _, _| {}),
             close: Rc::new(|_, _| {}),
+            back: None,
         }
     }
 
@@ -324,6 +333,14 @@ impl<A: Hears> Searched<A> {
     #[must_use]
     pub fn fits(mut self, fits: Fits) -> Self {
         self.fits = fits;
+        self
+    }
+
+    /// The id of the row that what is typed is another name for, as "ts" is for TypeScript: it is the
+    /// first then, also where its words do not fit.
+    #[must_use]
+    pub fn means(mut self, means: fn(&str) -> Option<&'static str>) -> Self {
+        self.means = means;
         self
     }
 
@@ -380,6 +397,14 @@ impl<A: Hears> Searched<A> {
         self
     }
 
+    /// Who gets the keyboard from [`under`](Self::under) once it is closed, where that is not the button,
+    /// as the text that the list is about.
+    #[must_use]
+    pub fn back_to(mut self, back: impl Fn(&mut A, &mut Tx) + 'static) -> Self {
+        self.back = Some(Rc::new(back));
+        self
+    }
+
     /// Closes it and leaves the keyboard where it is, for a place whose [`Search`] says whether the list
     /// is open.
     pub fn closes(&self) -> impl Fn(&mut A) + Clone + 'static + use<A> {
@@ -425,10 +450,13 @@ impl<A: Hears> Searched<A> {
         if !open {
             return (button, None);
         }
-        let (close, back) = (self.closes(), key.clone());
+        let (close, button_key) = (self.closes(), key.clone());
+        let back = self.back.take().unwrap_or_else(|| {
+            Rc::new(move |_: &mut A, tx: &mut Tx| tx.focus(button_key.clone(), tx.by_keys()))
+        });
         self.close = Rc::new(move |app, tx| {
             close(app);
-            tx.focus(back.clone(), tx.by_keys());
+            back(app, tx);
         });
         (button, Some(self.build(paint, search, &key)))
     }
@@ -613,6 +641,7 @@ impl<A: Hears> Searched<A> {
             key: self.key.clone(),
             rows: self.choices.iter().map(known).collect(),
             fits: self.fits,
+            means: self.means,
         })
     }
 

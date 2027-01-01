@@ -59,6 +59,8 @@ struct Page {
     apart: bool,
     /// Several rows can be on, and the list stays.
     several: bool,
+    /// The keyboard goes to another place than the button.
+    elsewhere: bool,
 }
 
 impl Hears for Page {
@@ -142,18 +144,29 @@ fn list(page: &Page) -> [El; 2] {
     list.build(paint(page), &page.search, "opener")
 }
 
+/// A name that is in no words of its row.
+fn meant(typed: &str) -> Option<&'static str> {
+    (typed == "ha").then_some("Lamp")
+}
+
 /// Wider than the rows under it.
 const BUTTON: f32 = 220.0;
 
 fn under(page: &Page) -> El {
     let choices = ["Harbour", "Lamp"].map(|name| Choice::new(name, Row::choice(name, false)));
     let button = select::button(paint(page), "Harbour", page.search.is_open(), page.off);
-    let (button, list) = Searched::new("own", "Where", choices.into(), |page: &mut Page| {
+    let list = Searched::new("own", "Where", choices.into(), |page: &mut Page| {
         &mut page.search
     })
     .off(page.off)
-    .on_take(|page, id, _| page.taken.push(id.to_owned()))
-    .under(paint(page), &page.search, button.label("Where").w(BUTTON));
+    .means(meant)
+    .on_take(|page, id, _| page.taken.push(id.to_owned()));
+    let list = if page.elsewhere {
+        list.back_to(|_, tx| tx.focus("below", false))
+    } else {
+        list
+    };
+    let (button, list) = list.under(paint(page), &page.search, button.label("Where").w(BUTTON));
     let list = list.map(|list| popover::float("floated", list));
     col()
         .w_full()
@@ -221,6 +234,7 @@ fn window(theme: &str) -> Runtime<Page> {
             by_word: false,
             apart: false,
             several: false,
+            elsewhere: false,
         }
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
@@ -708,6 +722,38 @@ fn a_list_of_which_several_can_be_on_stays_open_with_what_is_typed() {
     assert_eq!(runtime.state.search.query(), "signals");
     stroke(&mut runtime, Key::Escape);
     assert!(!runtime.state.open);
+}
+
+#[test]
+fn what_is_typed_can_be_another_name_for_a_row_which_is_the_first_then() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| page.under = true);
+    runtime.click("own-trigger");
+    rest(&mut runtime);
+    types(&mut runtime, "ha");
+    rest(&mut runtime);
+    let top = |key: &str| found(&runtime, key).rect[1];
+    assert!(top("own-option-Lamp") < top("own-option-Harbour"));
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["Lamp"]);
+}
+
+#[test]
+fn the_place_says_who_has_the_keyboard_after_it() {
+    for (elsewhere, then) in [(false, "own-trigger"), (true, "below")] {
+        for key in [Key::Enter, Key::Escape] {
+            let mut runtime = window("light");
+            change(&mut runtime, |page| {
+                (page.under, page.elsewhere) = (true, elsewhere);
+            });
+            runtime.click("own-trigger");
+            rest(&mut runtime);
+            types(&mut runtime, "l");
+            stroke(&mut runtime, key);
+            assert!(!there(&runtime, "own-content"));
+            assert!(found(&runtime, then).focused, "{then}");
+        }
+    }
 }
 
 #[test]
