@@ -96,7 +96,7 @@ fn colours(paint: Paint, on: bool, raised: bool) -> [Color; 3] {
     let (line, ground, over) = if on {
         (paint.ring(), chosen, chosen)
     } else {
-        (paint.line, Color::TRANSPARENT, over)
+        (paint.edge, Color::TRANSPARENT, over)
     };
     let under = |one| {
         if raised {

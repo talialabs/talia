@@ -99,6 +99,7 @@ fn paint(page: &Page) -> Paint<'_> {
         words: page.inks.words,
         muted: page.inks.muted,
         line: page.inks.muted,
+        edge: page.inks.muted,
         hover: page.inks.words.alpha(0.06),
         input: page.inks.muted,
         red: page.inks.red,

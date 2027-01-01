@@ -176,7 +176,7 @@ fn fan(look: &Look, main: &Main, id: &str, mode: Mode, all: &[Variant<'_>], x: f
             .fill(look.raised)
             .border(
                 if held { 2.0 } else { 1.0 },
-                if held { look.muted } else { look.line },
+                if held { look.muted } else { look.control },
             )
             .hover_scale(1.1)
             .child(theme_previews::spots(&one.colors, mode, 22.0))
@@ -345,7 +345,7 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
             .gap(10.0)
             .items_center()
             .radius(values::ROW_CARD)
-            .border(1.0, if on { look.muted } else { look.line })
+            .border(1.0, if on { look.muted } else { look.control })
             .hover_fill(look.hover)
             .child(talia_native_parts::checkbox::mark(look.paint(), on).key("tick"))
             .child(row().gap(4.0).children(spots))

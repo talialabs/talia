@@ -35,6 +35,7 @@ fn view(shown: &Shown, _: &mut Cx<Shown>) -> El {
         words: ink,
         muted: ink.alpha(0.6),
         line: ink.alpha(0.1),
+        edge: ink.alpha(0.1),
         hover: ink.alpha(0.06),
         input: ink.alpha(0.2),
         red: ink,
