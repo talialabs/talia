@@ -335,6 +335,13 @@ impl Main {
         answered && self.publishing().is_none()
     }
 
+    /// The server was asked which hosts are ready, and did not say.
+    #[must_use]
+    pub fn publish_unchecked(&self) -> bool {
+        let hosts = { self.publish.dialog.as_ref() }.and_then(|one| one.hosts.as_ref());
+        matches!(hosts, Some(Err(_)))
+    }
+
     /// On the card of a host that cannot be chosen.
     #[must_use]
     pub fn publish_host_state(&self) -> Option<&'static str> {

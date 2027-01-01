@@ -312,8 +312,8 @@ project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
 project_setup_view/picker.rs
-  corner 6
-  choice 4
+  corner 4
+  choice 3
 project_setup_view/places.rs
   corner 2
 providers_view.rs
@@ -400,7 +400,6 @@ settings_list_view.rs
   corner 3
 settings_page.rs
   corner 4
-  choice 2
 settings_scope_view.rs
   corner 4
 setup_card.rs
@@ -446,7 +445,6 @@ starts_view/repositories.rs
 strip_view.rs
   corner 1
 style_view.rs
-  choice 2
 subagent.rs
   corner 2
 surfaces.rs
@@ -458,10 +456,10 @@ task_line_view.rs
 terminal_view.rs
   corner 2
 text_generators_view.rs
-  corner 3
+  corner 2
   colour 1
   dialog 2
-  choice 2
+  choice 1
 theme_collections.rs
   corner 5
   colour 1
@@ -483,8 +481,7 @@ thread.rs
 thread_groups_view.rs
   corner 2
 thread_menu_view.rs
-  corner 2
-  choice 2
+  corner 1
 thread_pulls_view.rs
   corner 6
 tidy_view.rs

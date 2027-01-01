@@ -899,6 +899,13 @@ fn the_dialogs_of_text_generators_stay_in_the_smallest_window() {
             "generator-connect",
         ],
     );
+    // No name of a service is broken: each card is as high as one line makes it.
+    let runtime = smallest("generators-add");
+    for service in ["openai", "openrouter", "anthropic", "custom"] {
+        let key = format!("generator-service-{service}");
+        let high = place_of(&runtime, "generators-add", &key)[3];
+        assert!((high - 44.0).abs() < 0.5, "{key}: {high}");
+    }
     all_inside(
         "generators-key-source",
         "generator-dialog",

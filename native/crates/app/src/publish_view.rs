@@ -114,7 +114,8 @@ fn hosts(look: &Look, main: &Main) -> El {
             card.on_press(move |app: &mut App| act(app, |main| main.publish_choose(kind)))
         } else {
             card.unavailable(!running && !main.publish_sets_up())
-                .dimmed(true)
+                // One that could not be asked about is pressed to ask again, and looks like it.
+                .dimmed(!main.publish_unchecked())
                 .on_press(|app: &mut App| act(app, Main::publish_set_up))
         };
         let card = card.build(look.paint()).key(format!("publish-host:{kind}"));
@@ -177,7 +178,7 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
     let running = pending.is_some();
     let advanced = Button::new("Remote name")
         .variant(Variant::GhostMuted)
-        .size(Size::Xs)
+        .size(Size::Sm)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::publish_advanced))
         .key("publish-advanced")

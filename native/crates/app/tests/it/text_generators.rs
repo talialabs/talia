@@ -95,6 +95,14 @@ fn a_new_generator_is_checked_saved_and_put_to_use() {
     // "custom" is taken by the one switched off.
     assert_eq!(payload, json!({"id": "custom-2", "config": entry}));
     assert!(said(&runtime, "Connecting"));
+    // The form is dimmed as a whole, and a card in it not once more.
+    let seen = |key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).opacity
+    };
+    assert!(seen("generator-body-0") < 1.0);
+    assert!((seen("generator-service-custom") - seen("generator-body-0")).abs() < 0.001);
     answer(&mut runtime, number, Ok(models_answer()));
     let (number, payload) = called(&runtime, UPDATE);
     assert_eq!(

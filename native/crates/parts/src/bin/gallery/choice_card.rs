@@ -1,7 +1,10 @@
 //! A choice that is a card, alone and two beside each other.
 
-use rune::{El, col, icon};
-use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
+use rune::{El, col, el, icon};
+use talia_native_parts::choice_card::{
+    ChoiceCard, one_of, picture_card, picture_inside, pictures, two_across,
+};
+use talia_native_parts::values;
 
 use super::{LOOKS, Look, PIECE, Part, Story, Then, piece, story};
 use crate::{CHEVRON, Gallery};
@@ -50,6 +53,28 @@ impl Part for Across {
     }
 }
 
+/// Three with a large picture, in a line of this room.
+#[derive(Clone, Copy)]
+struct Pictured {
+    room: f32,
+}
+
+impl Part for Pictured {
+    fn draw(self, page: &Gallery) -> El {
+        let paint = page.paint();
+        let wide = picture_inside(picture_card(3, self.room));
+        let cards = [("System", true), (PIECE, false), ("Dark", false)];
+        let cards = cards.map(|(words, on)| {
+            let picture = el().size(wide, wide * 0.6).radius(values::CONTROL);
+            let card = ChoiceCard::new(words, on).above(picture.fill(paint.line));
+            let card = if on { card.about("Default") } else { card };
+            card.build(paint).key(words)
+        });
+        let around = one_of("Appearance", pictures(3, self.room, cards));
+        col().padding(8.0).w_full().child(around)
+    }
+}
+
 pub(super) fn stories(stories: &mut Vec<Story>) {
     const CARD: (f32, f32) = (220.0, 72.0);
     let card = |on, off, long| piece(Card { on, off, long });
@@ -67,5 +92,17 @@ pub(super) fn stories(stories: &mut Vec<Story>) {
     for (name, wide) in [("", 440.0), ("-narrow", 320.0)] {
         let name = format!("choice-card-two{name}-rest");
         stories.push(story(name, (wide, 120.0), piece(Across), rest()));
+    }
+    for (name, room, high) in [("", 560.0, 170.0), ("-narrow", 340.0, 130.0)] {
+        for (look_name, look) in LOOKS {
+            let name = format!("choice-card-pictures{name}-{look_name}");
+            let size = (room + 16.0, high);
+            stories.push(story(
+                name,
+                size,
+                piece(Pictured { room }),
+                Then::Still(look),
+            ));
+        }
     }
 }
