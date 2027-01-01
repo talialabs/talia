@@ -218,6 +218,16 @@ def run(*command, given=None):
     return subprocess.run(command, input=given, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
+def send(pause, *command, given):
+    """What may be sent again: GitHub sometimes answers with nothing (Jan 1, 2027: version 88 kept its first page)."""
+    for wait in (5, 20):
+        try:
+            return run(*command, given=given)
+        except subprocess.CalledProcessError:
+            time.sleep(wait * pause)
+    return run(*command, given=given)
+
+
 def api(repo, path):
     return json.loads(run("gh", "api", f"repos/{repo}/{path}"))
 
@@ -281,7 +291,7 @@ def main():
                 print(f"{version}: as it was")
             else:
                 given = json.dumps({"body": text})
-                run("gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{release['id']}", "--input", "-", "--silent", given=given)
+                send(pause, "gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{release['id']}", "--input", "-", "--silent", given=given)
                 print(f"{version}: written")
                 time.sleep(pause)
         except (subprocess.CalledProcessError, ValueError) as error:
