@@ -33,6 +33,7 @@ talia-pull-requests = { path = "../talia-pull-requests" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-yaml = { path = "../talia-yaml" }
 thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true

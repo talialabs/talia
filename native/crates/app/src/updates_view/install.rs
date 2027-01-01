@@ -149,8 +149,9 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 .child(
                     col()
                         .grow(1.0)
-                        .flex_basis(0.0)
-                        .min_w(180.0)
+                        .shrink()
+                        .flex_basis(180.0)
+                        .min_w(0.0)
                         .gap(2.0)
                         .child(text("Runtime").font(TITLE).color(look.text))
                         .child(

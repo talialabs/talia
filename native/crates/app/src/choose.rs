@@ -242,14 +242,20 @@ fn said(
 /// `of`: the side chat under whose field the line stands, else the thread's own.
 pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: bool) -> El {
     let opens = |menu, name: &str, signs: Vec<El>, words: &str| {
-        let shown = if narrow && menu != Menu::Model {
-            ""
-        } else {
-            words
-        };
+        // What an agent may do is not to be overlooked: in a side chat it keeps its words, and the
+        // model's name gives way to them.
+        let keeps = menu == Menu::Model || of.is_some() && menu == Menu::Access;
+        let shown = if narrow && !keeps { "" } else { words };
         opens(look, main, (of, menu), name, signs, (words, shown))
     };
-    let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
+    // Closer together in a narrow side chat, which says more than signs.
+    let (aside, gap) = if narrow && of.is_some() {
+        (4.0, 4.0)
+    } else {
+        (12.0, 8.0)
+    };
+    let line = row().h(30.0).px(aside).gap(gap);
+    let line = line.items_center().justify_end();
     let row_of = match of {
         Some(side) => main.view.shell.thread(side).map(|row| &**row),
         None => main.thread_row(),

@@ -13,6 +13,7 @@ use crate::{scene, settle};
 
 /// The scene with two panes, in a small window, the lower one moved to the right of the others.
 fn three_side_by_side() -> Runtime<App> {
+    crate::still::forget();
     let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 640.0), Env::new(false, 1.0));
@@ -782,10 +783,19 @@ fn the_list_gives_way_in_the_smallest_window() {
 /// The smallest window, as high as a usual one.
 const SMALLEST: (f32, f32) = (400.0, 860.0);
 
-fn smallest(scene: &str) -> Runtime<App> {
-    let mut runtime = crate::scene_in(scene, SMALLEST, || scenes::NOW);
+/// The room that is left of it with the largest text, which the whole layout grows with.
+const LARGE_TEXT: (f32, f32) = (320.0, 688.0);
+
+fn sized(scene: &str, size: (f32, f32)) -> Runtime<App> {
+    // Another screen than the one before.
+    crate::still::forget();
+    let mut runtime = crate::scene_in(scene, size, || scenes::NOW);
     settle(&mut runtime);
     runtime
+}
+
+fn smallest(scene: &str) -> Runtime<App> {
+    sized(scene, SMALLEST)
 }
 
 fn place_of(runtime: &Runtime<App>, scene: &str, key: &str) -> [f32; 4] {
@@ -1122,22 +1132,24 @@ fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
 /// While Shift is held a row has its buttons, and its title too.
 #[test]
 fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
-    let runtime = smallest("pulls-quick");
-    let all = runtime.elements();
-    let lines = all
-        .iter()
-        .filter(|one| !one.exiting && one.key.as_deref() == Some("pull-line-title"));
-    let mut seen = 0;
-    for line in lines {
-        let title = within(&all, &line.path);
-        let title = title
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("pulls-quick", size);
+        let all = runtime.elements();
+        let lines = all
             .iter()
-            .find(|one| one.role == "text")
-            .expect("a title");
-        assert!(title.rect[2] >= 60.0, "{:?} {:?}", title.text, title.rect);
-        seen += 1;
+            .filter(|one| !one.exiting && one.key.as_deref() == Some("pull-line-title"));
+        let mut seen = 0;
+        for line in lines {
+            let title = within(&all, &line.path);
+            let title = title
+                .iter()
+                .find(|one| one.role == "text")
+                .expect("a title");
+            assert!(title.rect[2] >= 60.0, "{:?} {:?}", title.text, title.rect);
+            seen += 1;
+        }
+        assert!(seen > 2, "{seen} rows");
     }
-    assert!(seen > 2, "{seen} rows");
 }
 
 /// The form is higher than the window: it is scrolled, and its buttons stay in the dialog.
@@ -1181,4 +1193,239 @@ fn an_address_has_the_room_of_its_button_while_that_is_not_seen() {
     runtime.pointer_leave();
     settle(&mut runtime);
     assert_eq!(look(&runtime).0, rest);
+}
+
+/// What a row is about keeps its room before the numbers, which go under it, and so do the names of
+/// the columns. Every tile says its name whole.
+#[test]
+fn the_tables_of_diagnostics_are_read_in_the_smallest_window() {
+    let scene = "settings-diagnostics";
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized(scene, size);
+        for table in ["processes", "process-tree", "timeline-processes"] {
+            nothing_over(scene, &runtime, table);
+        }
+        let all = runtime.elements();
+        for table in ["processes", "process-tree", "timeline-processes"] {
+            let held = { all.iter() }.find(|one| one.key.as_deref() == Some(table));
+            let held = held.expect("a table");
+            let names: Vec<_> = { within(&all, &held.path).into_iter() }
+                .filter(|one| one.key.as_deref() == Some("Process"))
+                .collect();
+            assert!(names.len() > 1, "{table}");
+            for name in names {
+                assert!(name.rect[2] >= 170.0, "{table} {size:?}: {:?}", name.rect);
+            }
+        }
+        for tile in ["total-memory", "child-processes", "read-rate"] {
+            let wide = place_of(&runtime, scene, tile)[2];
+            assert!(wide >= 130.0, "{tile} {size:?}: {wide}");
+        }
+    }
+}
+
+/// The bar that finds words in a thread keeps to its own pane, with a field to type in.
+#[test]
+fn the_bar_that_finds_in_a_thread_stays_in_a_narrow_pane() {
+    for size in [(900.0, 640.0), SMALLEST, LARGE_TEXT] {
+        let runtime = sized("thread-find", size);
+        let pane = place_of(&runtime, "thread-find", "panel");
+        let bar = place_of(&runtime, "thread-find", "thread-find");
+        assert!(holds(pane, bar), "{size:?}: {bar:?} leaves {pane:?}");
+        let field = place_of(&runtime, "thread-find", "thread-find-field");
+        assert!(field[2] >= 80.0 && holds(bar, field), "{size:?}: {field:?}");
+    }
+    let mut runtime = three_side_by_side();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let left = main.pane_of("t1").expect("a pane");
+    main.focus_pane(left);
+    main.set_config(&serde_json::json!({"threadFind": true, "settings": {}}));
+    assert!(main.open_find(scenes::NOW));
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let bar = { all.iter() }.find(|one| one.key.as_deref() == Some("thread-find"));
+    let bar = bar.expect("the bar").rect;
+    let mut panes = { all.iter() }.filter(|one| one.key.as_deref() == Some("panel"));
+    assert!(
+        panes.any(|one| holds(one.rect, bar)),
+        "{bar:?} is in no pane"
+    );
+}
+
+/// The branch goes under the machine and the kind of checkout before it is cut to its sign.
+#[test]
+fn a_new_thread_says_its_branch_in_the_smallest_window() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("spread", size);
+        nothing_over("spread", &runtime, "strip-line");
+        let branch = place_of(&runtime, "spread", "base-branch");
+        assert!(branch[2] >= 60.0, "{size:?}: {branch:?}");
+    }
+}
+
+/// With its files shown the diff keeps the width of a narrow tab: they stand over it. In a wide one
+/// they are beside it.
+#[test]
+fn the_files_of_a_narrow_diff_stand_over_it() {
+    let places = |size| {
+        let runtime = sized("diff-tree", size);
+        let body = place_of(&runtime, "diff-tree", "diff-body");
+        let files = place_of(&runtime, "diff-tree", "diff-tree");
+        let diff = place_of(&runtime, "diff-tree", "diff-files");
+        assert!(holds(body, files) && holds(body, diff), "{size:?}");
+        assert!(!over(files, diff), "{files:?} {diff:?}");
+        (body, files, diff)
+    };
+    let (body, files, diff) = places(SMALLEST);
+    assert!((diff[2] - body[2]).abs() < 0.5, "{diff:?} in {body:?}");
+    assert!(
+        files[3] <= 200.5 && diff[3] >= files[3],
+        "{files:?} {diff:?}"
+    );
+    let (_, files, diff) = places((1360.0, 860.0));
+    assert!(files[0] >= diff[0] + diff[2] - 0.5, "{files:?} {diff:?}");
+}
+
+/// What a search found is read whole at the foot; keys that have no room beside it are left out.
+#[test]
+fn the_foot_of_a_search_says_what_was_found_in_the_smallest_window() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("content-search", size);
+        let all = runtime.elements();
+        let foot = { all.iter() }.find(|one| one.key.as_deref() == Some("foot"));
+        let foot = foot.expect("the foot");
+        let said = { within(&all, &foot.path).into_iter() }.find(|one| {
+            let words = one.text.as_deref();
+            one.role == "text" && words.is_some_and(|words| words.starts_with("3 results"))
+        });
+        let said = said.expect("what was found").rect;
+        let keys = place_of(&runtime, "content-search", "hints");
+        assert!(holds(foot.rect, said) && said[3] < 20.0, "{said:?}");
+        assert!(holds(foot.rect, keys) && !over(said, keys), "{keys:?}");
+    }
+}
+
+/// With the largest text the address has a line of its own, and is read.
+#[test]
+fn an_address_is_read_with_the_largest_text() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        let runtime = sized("browser", size);
+        let row = place_of(&runtime, "browser", "browser-row");
+        let address = place_of(&runtime, "browser", "browser-address-room");
+        assert!(address[2] >= 120.0, "{size:?}: {address:?}");
+        for other in ["browser-moves", "browser-float-button"] {
+            let other = place_of(&runtime, "browser", other);
+            assert!(holds(row, other) && !over(address, other), "{other:?}");
+        }
+        assert!(holds(row, address), "{address:?} leaves {row:?}");
+    }
+}
+
+/// A tab that names its profile has the address on a line of its own sooner, with the name before it.
+#[test]
+fn an_address_beside_a_long_profile_is_read_too() {
+    for size in [LARGE_TEXT, SMALLEST, (900.0, 860.0), (1100.0, 860.0)] {
+        let runtime = sized("browser-profile", size);
+        let place = |key: &str| place_of(&runtime, "browser-profile", key);
+        let (row, field) = (place("browser-row"), place("browser-field"));
+        let profile = place("browser-profile");
+        assert!(field[2] >= 100.0, "{size:?}: {field:?}");
+        for other in ["browser-moves", "browser-float-button"] {
+            let other = place(other);
+            assert!(holds(row, other), "{size:?}: {other:?} leaves {row:?}");
+            assert!(!over(field, other) && !over(profile, other), "{other:?}");
+        }
+        assert!(
+            holds(row, field) && holds(row, profile),
+            "{size:?}: {row:?}"
+        );
+        assert!(!over(field, profile), "{field:?} and {profile:?}");
+    }
+}
+
+#[test]
+fn small_pages_keep_their_words_in_the_smallest_window() {
+    for size in [SMALLEST, LARGE_TEXT] {
+        nothing_over(
+            "archive-empty",
+            &sized("archive-empty", size),
+            "archive-ways",
+        );
+        let runtime = sized("start-lookup", size);
+        let all = runtime.elements();
+        let hint = { all.iter() }.find(|one| one.key.as_deref() == Some("lookup-said"));
+        let hint = hint.expect("the hint");
+        for words in within(&all, &hint.path) {
+            assert!(holds(hint.rect, words.rect), "{:?}", words.rect);
+        }
+        let held = [0.0, 0.0, size.0, size.1];
+        assert!(holds(held, hint.rect), "{:?}", hint.rect);
+        fits(&sized("access-new-link", size), size.0, "access-new-link");
+    }
+}
+
+/// In the dialog's usual width the presets of an access link stand beside the words.
+#[test]
+fn the_presets_of_an_access_link_go_under_the_words_only_without_room() {
+    let scene = "access-new-link";
+    let runtime = sized(scene, (1360.0, 860.0));
+    let all = runtime.elements();
+    let dialog = { all.iter() }.find(|one| one.key.as_deref() == Some("create-pairing-link"));
+    let inside = within(&all, &dialog.expect("the dialog").path);
+    let words = { inside.iter() }
+        .find(|one| one.role == "text" && one.text.as_deref() == Some("Permissions"));
+    let words = words.expect("the words").rect;
+    let preset = place_of(&runtime, scene, "preset");
+    // In the middle of the words' two paragraphs, so only the sides tell.
+    assert!(
+        preset[0] >= words[0] + words[2],
+        "{preset:?} is under {words:?}"
+    );
+}
+
+/// What an agent may do is read under the field of a side chat, in the panel of a usual window and
+/// in the smallest one.
+#[test]
+fn a_side_chat_says_its_access_in_a_narrow_panel() {
+    for size in [(1000.0, 700.0), SMALLEST, LARGE_TEXT] {
+        crate::still::forget();
+        let mut runtime = crate::scene_in("turns", size, || scenes::NOW);
+        crate::forks::side_faults::open_aside(&mut runtime);
+        settle(&mut runtime);
+        nothing_over("turns", &runtime, "side-line");
+        let all = runtime.elements();
+        let access = { all.iter() }.find(|one| one.key.as_deref() == Some("side-access"));
+        let access = access.expect("the access");
+        let words = { within(&all, &access.path).into_iter() }
+            .find(|one| one.role == "text")
+            .expect("its words");
+        assert!(words.rect[2] >= 50.0, "{size:?}: {:?}", words.rect);
+        assert!(holds(access.rect, words.rect), "{size:?}: {:?}", words.rect);
+    }
+}
+
+/// The row with the keyboard is in view, and keeps it, when the window is dragged across the width
+/// where the files go over the diff. In a low tab they take no more than half.
+#[test]
+fn the_files_of_a_diff_keep_the_keyboard_at_every_width() {
+    // So low that the last file is out of view once the files are over the diff.
+    let low = 300.0;
+    let last = "src/signal.rs";
+    let mut runtime = sized("diff-tree", (1360.0, low));
+    runtime.update(|_, tx| tx.focus_in("diff-tree", last, true));
+    settle(&mut runtime);
+    for width in [1360.0, 400.0, 1360.0, 400.0] {
+        runtime.set_viewport((width, low), 1.0);
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let focused = all.iter().find(|one| one.focused);
+        let focused = focused.unwrap_or_else(|| panic!("nothing has the keyboard at {width}"));
+        assert_eq!(focused.label.as_deref(), Some(last), "{width}");
+        let files = place_of(&runtime, "diff-tree", "diff-tree");
+        assert!(holds(files, focused.rect), "{width}: {:?}", focused.rect);
+        let body = place_of(&runtime, "diff-tree", "diff-body");
+        if width < 500.0 {
+            assert!(files[3] <= body[3] / 2.0 + 0.5, "{files:?} of {body:?}");
+        }
+    }
 }

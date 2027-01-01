@@ -1,7 +1,7 @@
 // talia's icons in the Dock, for scripts/mac-update-trial, through what macOS offers to screen readers:
 //   dock tiles                 "<place> dot" or "<place> -" for each one
 //   dock keep                  "Keep in Dock" of its own menu
-//   dock press <pid> <seconds> a press on it so long after that process has ended
+//   dock press <pid> <seconds> a press on it so long after that process has ended; "pressed <when>", in seconds since 1970
 import AppKit
 import ApplicationServices
 
@@ -42,6 +42,8 @@ case "press":
   guard words.count == 4, let app = pid_t(words[2]), let after = Double(words[3]) else { fail("press <pid> <seconds>") }
   while kill(app, 0) == 0 { usleep(10_000) }
   usleep(UInt32(after * 1_000_000))
+  let at = Date().timeIntervalSince1970
   if AXUIElementPerformAction(first, "AXPress" as CFString) != .success { fail("it was not pressed") }
+  print(String(format: "pressed %.6f", at))
 default: fail("tiles, keep or press")
 }
