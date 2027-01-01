@@ -10,7 +10,7 @@ use rune::{Curve, Easing};
 pub fn out(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.0, 0.0, 0.58, 1.0))
 }
-// 153e026d76a9
+// e128b75b9020
 
 /// The browser's `ease`, which a transition written by hand without a curve has.
 ///
@@ -19,7 +19,7 @@ pub fn out(time: f32) -> Curve {
 pub fn ease(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.25, 0.1, 0.25, 1.0))
 }
-// c286fbf932ca
+// 5d8457bec937
 
 /// The class `ease-out`, which is another curve than the browser's.
 ///
@@ -28,7 +28,7 @@ pub fn ease(time: f32) -> Curve {
 pub fn quick(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.0, 0.0, 0.2, 1.0))
 }
-// 4e4baf2d97d7
+// 226edce264e8
 
 /// The class `ease-in-out`, and a transition that names no curve.
 ///
@@ -37,7 +37,7 @@ pub fn quick(time: f32) -> Curve {
 pub fn even(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.4, 0.0, 0.2, 1.0))
 }
-// fa8008df6abc
+// ef5d497ecb04
 
 /// What is drawn in from an edge.
 ///
@@ -46,4 +46,4 @@ pub fn even(time: f32) -> Curve {
 pub fn drawer(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.32, 0.72, 0.0, 1.0))
 }
-// 7f84469370a0
+// c2c3d65b8cd5

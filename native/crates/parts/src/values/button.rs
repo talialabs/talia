@@ -5,61 +5,61 @@
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:52`
 pub const FILLED_HOVER: f32 = 0.88;
-// fb55fa3d0c3c
+// 3e20e0fb6bef
 
 /// The red behind what destroys, under the pointer.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:56`
 pub const RED_HOVER: f32 = 0.1;
-// bc9ec819ef6e
+// b1f6b8d1388c
 
 /// The same, held down.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:56`
 pub const RED_ACTIVE: f32 = 0.16;
-// 2140807ea57f
+// 76aaf0042203
 
 /// The amber behind a warning's button.
 ///
 /// `refurnish, apps/web/src/index.css:1393`
 pub const WARNING_REST: f32 = 0.08;
-// 64146963f3e4
+// 6ef13dfc7060
 
 /// The same, in a dark window.
 ///
 /// `refurnish, apps/web/src/index.css:1447`
 pub const WARNING_REST_DARK: f32 = 0.16;
-// 4d3635b2e282
+// c9535b1f5534
 
 /// The same amber, under the pointer and held down.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:78`
 pub const WARNING_HOVER: f32 = 0.16;
-// b4d292442dc1
+// 07f2edd5b081
 
 /// The same, in a dark window.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:78`
 pub const WARNING_HOVER_DARK: f32 = 0.24;
-// 89ad5376b747
+// 28c3e0c61755
 
 /// An icon in a button is drawn this much nearer to what is on its two sides.
 ///
 /// `refurnish, apps/web/src/components/ui/button.tsx:9`
 pub const ICON_PULL: f32 = 2.0;
-// 63485413d6c0
+// 15a91cacfd3f
 
 /// The ground of a button that destroys, in a light window.
 ///
 /// `refurnish, apps/web/src/index.css:1371` (red-500)
 pub const RED: &str = "#fb2c36";
-// 4dd134061077
+// 93a2bce6cda6
 
 /// The ground of a button that destroys, in a dark window.
 ///
 /// `refurnish, apps/web/src/index.css:1435` (red-500)
 pub const RED_DARK: &str = "#fb414a";
-// 00d42495bbd4
+// 565e3b662710
 
 /// The box of a button of one size, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,7 +72,7 @@ pub struct ButtonBox {
     pub icon: f32,
     pub words: f32,
 }
-// 2ed032d4f0d6
+// a87d7de58c22
 
 /// The box of an icon alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,7 +81,7 @@ pub struct ButtonSquare {
     pub corner: f32,
     pub icon: f32,
 }
-// ddb69dbd1c29
+// 8616fe36e869
 
 /// A few words in a row of text.
 ///
@@ -94,7 +94,7 @@ pub const BUTTON_MICRO: ButtonBox = ButtonBox {
     icon: 12.0,
     words: 11.0,
 };
-// 2380aab2e69c
+// f661eea18da2
 
 /// A small button.
 ///
@@ -107,7 +107,7 @@ pub const BUTTON_XS: ButtonBox = ButtonBox {
     icon: 14.0,
     words: 13.0,
 };
-// af2fa89ac4b1
+// 27dc34c5bcbe
 
 /// In a narrow place.
 ///
@@ -120,7 +120,7 @@ pub const BUTTON_COMPACT: ButtonBox = ButtonBox {
     icon: 16.0,
     words: 13.0,
 };
-// e0fb32a25d18
+// f4d4fba344c4
 
 /// The usual height, with the icon nearer to its words.
 ///
@@ -133,7 +133,7 @@ pub const BUTTON_SM: ButtonBox = ButtonBox {
     icon: 16.0,
     words: 13.0,
 };
-// b1baf16a07a0
+// 5879a0888eaa
 
 /// The usual button.
 ///
@@ -146,7 +146,7 @@ pub const BUTTON_DEFAULT: ButtonBox = ButtonBox {
     icon: 16.0,
     words: 13.0,
 };
-// c5d27a3b371c
+// 406e703c7e8f
 
 /// A large one.
 ///
@@ -159,7 +159,7 @@ pub const BUTTON_LG: ButtonBox = ButtonBox {
     icon: 16.0,
     words: 13.0,
 };
-// 115fe9782c2a
+// e28ff4bcb7a1
 
 /// The largest.
 ///
@@ -172,7 +172,7 @@ pub const BUTTON_XL: ButtonBox = ButtonBox {
     icon: 16.0,
     words: 15.0,
 };
-// ceb1b45161ab
+// 811b2cf09933
 
 /// An icon alone, the smallest.
 ///
@@ -182,7 +182,7 @@ pub const BUTTON_ICON_TINY: ButtonSquare = ButtonSquare {
     corner: 8.0,
     icon: 16.0,
 };
-// 73853afcd1be
+// 1d190b8085f3
 
 /// An icon alone in a row of text.
 ///
@@ -192,7 +192,7 @@ pub const BUTTON_ICON_MICRO: ButtonSquare = ButtonSquare {
     corner: 4.0,
     icon: 16.0,
 };
-// 0d72576a02f9
+// d0840bac8780
 
 /// An icon alone, small.
 ///
@@ -202,7 +202,7 @@ pub const BUTTON_ICON_XS: ButtonSquare = ButtonSquare {
     corner: 8.0,
     icon: 14.0,
 };
-// aaf97ad3a854
+// 0e81be917bd1
 
 /// An icon alone, as high as the usual button.
 ///
@@ -212,7 +212,7 @@ pub const BUTTON_ICON_SM: ButtonSquare = ButtonSquare {
     corner: 8.0,
     icon: 16.0,
 };
-// dc5dc0f494b3
+// a03beb367f5d
 
 /// An icon alone, as high as a large button.
 ///
@@ -222,7 +222,7 @@ pub const BUTTON_ICON: ButtonSquare = ButtonSquare {
     corner: 8.0,
     icon: 16.0,
 };
-// fd3bffb2fe15
+// c8cfbbdac466
 
 /// The largest icon alone.
 ///
@@ -232,4 +232,4 @@ pub const BUTTON_ICON_LG: ButtonSquare = ButtonSquare {
     corner: 8.0,
     icon: 16.0,
 };
-// 43df0500a5d5
+// ddd0560043d5

@@ -18,6 +18,7 @@ PIECES = [
 ]
 
 OWN = ("leaving", "UNSEEN", "coming")
+FROM = ("SHIFT",)
 
 
 def piece(points, low, high):
@@ -51,7 +52,7 @@ def piece(points, low, high):
 
 def own():
     file = SIDE + "Sidebar.motion.ts"
-    long = float(wanted("SHIFT", "web", file, r'duration: (\d+), easing: "ease-out"')[0][0][1]) / 1000
+    long = value("SHIFT")
     points = [float(one) for one in NAMED["ease-out"].split(",")]
     out = []
     for name, what, begins, ends in PIECES:

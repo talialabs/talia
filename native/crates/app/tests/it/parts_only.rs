@@ -147,7 +147,7 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
 /// How many buttons each file may still make by hand. Fewer is never red, so that changes which
 /// never met do not break each other; `scripts/by-hand` lowers the numbers.
 /// A role out of an `if` counts too; one that comes from further away is not seen.
-const BUTTONS: &str = include_str!("buttons_by_hand.txt");
+pub const BUTTONS: &str = include_str!("buttons_by_hand.txt");
 
 #[test]
 fn no_file_makes_more_buttons_by_hand_than_before() {
@@ -264,7 +264,7 @@ fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
 
 /// How many menus, lists of choices and rows of them each file may still make by hand, as with
 /// [`BUTTONS`]; `scripts/by-hand` lowers the numbers.
-const MENUS: &str = include_str!("menus_by_hand.txt");
+pub const MENUS: &str = include_str!("menus_by_hand.txt");
 
 /// What `scripts/by-hand` counts too: the roles, and how a source gives one.
 fn menus_by_hand(text: &str) -> usize {

@@ -7,13 +7,13 @@ use rune::{Curve, Easing};
 ///
 /// `apps/web/src/components/ui/toast.tsx:721`
 pub const SLIDE: f32 = 0.5;
-// fd03b4ca257b
+// 523bbc9cbb47
 
 /// The offer to undo fades in and out.
 ///
 /// `apps/web/src/components/sidebar/SidebarThreadUndoNotice.tsx:87`
 pub const OFFER: f32 = 0.2;
-// f5d04036f1da
+// bea8625c25e3
 
 /// A message over the window.
 ///
@@ -22,4 +22,4 @@ pub const OFFER: f32 = 0.2;
 pub fn slide(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.22, 1.0, 0.36, 1.0))
 }
-// 559339e5d9fd
+// 3e31996855c2

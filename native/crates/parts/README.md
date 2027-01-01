@@ -14,11 +14,11 @@ value out of the web app's own code at the commit the app follows; refurnish lie
 adds (the heights 28 and 32, 100 ms under the pointer, 160 ms to open, the soft shadow). Behind
 each value stands the file and the line it is from. The colours are the app's (`Paint`).
 
-- A new value: a line in the list of its part, `native/scripts/part_values/<part>.py`, then run the script.
-  A new part is a new file there. A size or a time that is written out in
+- A new value: "Changing something here", below. A size or a time that is written out in
   a part is a mistake, unless the comment beside it says why the web app has none.
 - `ease-out` is two curves: the browser's (`out`) and the class of that name (`quick`).
-- `part-values --check` runs in CI. It is red when a value was changed, added or taken away by hand, and when a
+- `part-values --check` runs in CI. It is red when a value was changed, added or taken away by hand, when what it is
+  made from or read at changed after it was written, and when a
   comparison with the web app is at another commit than the values.
 
 ## What moves, and when
@@ -273,18 +273,49 @@ these forms:
   the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
   dark window and under black chrome.
 
-## A new part
+## Changing something here
+
+**A new value.** A line in the list of its part, `native/scripts/part_values/<part>.py`, then run
+`native/scripts/part-values`. One that is made from another says so: `less("CARD")`, or
+`on("CARD", lambda one, card: ...)`. What a value and a list are: the head of that script.
+
+**A new part.**
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
    the caller sets its key, its name and what a press does.
 2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end; and
    that no frame is asked for after it, nor in a covered window.
-3. Its file in the gallery, `src/bin/gallery/<part>.rs`, and its name in the two lists of `states.rs` (two,
-   since `cargo fmt` passes over a file whose `mod` a macro writes), with every state: at rest, under the
-   pointer, pressed, with the keyboard, chosen, switched off, loading, open; light and dark; long words; narrow.
-4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
+3. Its values, if it has its own: a new file `part_values/<part>.py`, and run the script.
+4. Its file in the gallery: see below.
+5. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
    point, or a tenth of opacity.
-5. Somebody other than its builder looks at the frames and writes down what they saw.
+6. Somebody other than its builder looks at the frames and writes down what they saw.
+
+**A new picture.** In the part's file of the gallery, `src/bin/gallery/<part>.rs`. A new file there has two lines in
+`states.rs`, `mod` and `PARTS` (two, since `cargo fmt` passes over a file whose `mod` a macro writes). Every state
+has one: at rest, under the pointer, pressed, with the keyboard, chosen, switched off, loading, open; light and
+dark; long words; narrow. CI does not compile the gallery; this does, in `native/`:
+
+    ../scripts/heavy cargo clippy --locked -p talia-native-parts --features tooling --all-targets -- -D warnings
+
+**A list is red** (`crates/app/tests/it/*by_hand.txt`): a file has more by hand than before. Take the part or the value
+that the test names. Only where there is none, the number is raised by hand, with the reason in the pull request.
+What became less is lowered by `native/scripts/by-hand <the files you changed>`.
+
+**A file gets another name, or is split.** Its line with the name in those lists gets the new name, and a part that
+was split off a name of its own, with its share of the numbers.
+
+**Two changes meet.** Git puts two changes together where neither touches the other's lines, or a line beside them.
+So what each change would have to write anew is written nowhere: no totals in a document (`by-hand --sum` prints
+them), no checksum over a file, and in the lists a name between the numbers of two files. Where they meet:
+
+- In a list of values (`part_values/*.py`), as when both add one at its end: **keep both sides**, unless it is the same
+  value. Taking one side loses the other's value, and nothing is red.
+- In what is written (`src/values.rs`, `src/values/`): take either side, then run `native/scripts/part-values`. Do that too
+  when the check is red although git found no conflict: one changed what the other's value is made from.
+- In the two lists of `states.rs`, as with two new parts beside each other in the alphabet: keep both, in order.
+- In a list of what is by hand: take either side, or both, then run `native/scripts/by-hand <those files>`. Is the test
+  red then, the higher number was right.
 
 ## Approved pictures
 

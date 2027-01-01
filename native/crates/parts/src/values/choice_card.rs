@@ -5,22 +5,22 @@
 ///
 /// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
 pub const CHOICE_HIGH: f32 = 44.0;
-// 128fb51cb5ed
+// 5ed3659e0541
 
 /// Between its sign, its words and its tick.
 ///
 /// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
 pub const CHOICE_GAP: f32 = 10.0;
-// 39b1242a9955
+// 1d4ef9d7a551
 
 /// Beside what is in it.
 ///
 /// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
 pub const CHOICE_PAD_WIDE: f32 = 12.0;
-// 62121d48d860
+// 51387056025c
 
 /// Over and under it.
 ///
 /// `apps/web/src/components/settings/AddProviderInstanceDialog.tsx:124`
 pub const CHOICE_PAD_HIGH: f32 = 8.0;
-// 8531c8a807aa
+// 894d6fa9de49

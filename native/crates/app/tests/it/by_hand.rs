@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use crate::parts_only::{BUTTONS, MENUS};
 use crate::wake_keys::sources;
 
 /// Fewer is never red, so that changes which never met do not break each other; `scripts/by-hand`
@@ -164,6 +165,21 @@ fn what_is_counted() {
     assert_eq!(of("choice", ".role(\"button\").label(x).checked(on)"), 1);
     assert_eq!(of("choice", ".role(\"button\").child(a.checked(on))"), 0);
     assert_eq!(of("choice", ".role(\"button\");b.checked(on)"), 0);
+}
+
+#[test]
+fn every_file_in_a_list_is_there_once() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for list in [LIST, BUTTONS, MENUS] {
+        let mut names: Vec<_> = { list.lines() }
+            .filter(|line| !line.starts_with(' '))
+            .collect();
+        names.sort_unstable();
+        let twice = names.windows(2).find(|two| two[0] == two[1]);
+        assert_eq!(twice, None, "run scripts/by-hand");
+        let gone = names.iter().find(|name| !folder.join(name).is_file());
+        assert_eq!(gone, None, "a renamed file takes its name there with it");
+    }
 }
 
 #[test]

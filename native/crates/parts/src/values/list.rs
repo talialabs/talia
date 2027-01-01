@@ -7,43 +7,43 @@ use rune::{Curve, Easing};
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:1`
 pub const SHIFT: f32 = 0.15;
-// fa7cfa0a5a8f
+// e32c63985633
 
 /// The rows of a list give way to the one on the pointer.
 ///
 /// `dnd-kit sortable 10.0.0, sortable.esm.js:378`
 pub const WAY: f32 = 0.2;
-// c7cbd4d03d10
+// 04d83a042a58
 
 /// The part of the time in which a row that leaves is still seen.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:3`
 pub const GONE: f32 = 0.4;
-// 348a361ef662
+// a77e5ea68b46
 
 /// The part of the time after which a row that comes is seen.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:4`
 pub const HERE: f32 = 0.6;
-// e93b073bb393
+// b08724c14187
 
 /// How far, at most, a row comes down or goes down that has none above it to go with.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:2`
 pub const DROP: f32 = 40.0;
-// 3ee69a54564b
+// cb6467bef221
 
 /// A row that would slide further than this many rows fades out and in instead.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:5`
 pub const FAR: f32 = 1.5;
-// ed08fd1fe9ee
+// 5cb20f0b8e3d
 
 /// So many rows come and go with a movement at once.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:7`
 pub const MOST: usize = 40;
-// a241181ea0b7
+// e6e00d4c294f
 
 /// What is seen of a row that leaves: the first part of the list's movement.
 ///
@@ -52,13 +52,13 @@ pub const MOST: usize = 40;
 pub fn leaving() -> Curve {
     Curve::tween(0.0399, Easing::cubic(0.0, 0.0, 0.4086, 0.4686))
 }
-// 0a0dfd67d8db
+// 3e42d42620bc
 
 /// How long a row that comes is not seen yet, in seconds.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:4`
 pub const UNSEEN: f32 = 0.0637;
-// 1077a6edd0bf
+// 36885af3f08c
 
 /// What is seen of a row that comes: the last part of the list's movement.
 ///
@@ -67,4 +67,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// e9ed8fde1aec
+// e0fb1df62432

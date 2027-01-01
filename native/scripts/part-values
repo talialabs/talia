@@ -7,13 +7,17 @@ there. A new part is a new file: its docstring, which says what it is of, and
 
   VALUES   the name, what it is, the layer and file it is in, what to look for there, what it means
   CURVES   the same without the last, for the four numbers of a curve
-  own()    lines of Rust, for what is written another way, and OWN, the names in them
+  own()    lines of Rust, for what is written another way, with OWN, the names in them, and FROM, the
+           other values they are made from
 
-It sees everything that is here (`ms`, `UI`, `find` ...). A name is there once in all of them.
+It sees everything that is here (`ms`, `UI`, `find` ...). A name is there once in all of them. What is
+made from another value says so: `less("CARD")`, or `on("CARD", lambda one, card: ...)`.
 
-Under each value that is written stands a sign, made of its lines: `--check` sees by it what was changed
-by hand, also where the checkouts are not. There is none over a whole file, so that two changes of
-different values do not meet. Where they do, take either side and run this.
+Under each value that is written stands a sign. It is made of its lines, of the two commits they were
+read at, and of the signs of the values it is made from: `--check` sees by it what was changed by hand,
+and what two changes made of each other, also where the checkouts are not. There is none over a whole
+file, so that changes of different values do not meet. Where they do: parts/README.md, "Changing
+something here".
 
   native/scripts/part-values           reads both checkouts and writes the files
   native/scripts/part-values --check   red when a file was changed by hand, or when a comparison
@@ -60,21 +64,34 @@ hex2 = lambda one: int(one, 16) / 255
 def value(name):
     """What the value of that name in the list is."""
     _, _, layer, file, pattern, means = next(one for one in every() if one[0] == name)
-    return means(wanted(name, layer, file, pattern)[0][0][1])
+    asked = len(ASKED)
+    is_ = means(wanted(name, layer, file, pattern)[0][0][1])
+    # Not what that one is made from in its turn.
+    ASKED[asked:] = [name]
+    return is_
+
+
+def on(name, how):
+    """Of what is said by another value: `how` gets what was found, and that value."""
+    means = lambda one: how(one, value(name))
+    means.of = name
+    return means
 
 
 def less(name):
     """Of a corner that is written as another one less so many points (`calc`)."""
-    return lambda one: value(name) - float(one)
+    return on(name, lambda one, other: other - float(one))
 
 
 def more(name):
-    return lambda one: value(name) + float(one)
+    return on(name, lambda one, other: other + float(one))
 
 
 BY = "Written by native/scripts/part-values. Not to be changed by hand."
 NAME = re.compile(r"^pub (?:const|fn|struct) (\w+)", re.M)
 PARTS = {}
+# The values that were asked for while one is made.
+ASKED = []
 # The curves CSS itself names (css-easing-1).
 NAMED = {"ease-out": "0, 0, 0.58, 1", "translate": "0.25, 0.1, 0.25, 1"}
 
@@ -152,12 +169,25 @@ def names(has):
     return [one[0] for kind in ("VALUES", "CURVES") for one in has.get(kind, [])] + list(has.get("OWN", []))
 
 
+def made_from():
+    """The values that each one is made from, by its name."""
+    of = {one[0]: [one[5].of] for one in every() if hasattr(one[5], "of")}
+    return of | {name: has["FROM"] for has in lists().values() if "FROM" in has for name in has["OWN"]}
+
+
 def items(part, has):
-    """Each value of a part as it is written, read out of the checkouts."""
+    """Each value of a part as it is written but for its sign, read out of the checkouts."""
     out = []
+
+    def asked(name, said):
+        if set(ASKED) != set(said):
+            sys.exit(f"{LISTS.name}/{part}.py: {name} is made from {ASKED}, and its list says {said}: see on() and FROM")
+        ASKED.clear()
+
     for name, what, layer, file, pattern, means in has.get("VALUES", []):
         found, place = wanted(name, layer, file, pattern)
         kind, value = number(means(found[0][1]))
+        asked(name, made_from().get(name, []))
         out += ["", f"/// {what}", "///", f"/// `{place}`", f"pub const {name}: {kind} = {value};"]
     for name, what, layer, file, pattern in has.get("CURVES", []):
         found, place = wanted(name, layer, file, pattern)
@@ -167,14 +197,26 @@ def items(part, has):
                 f"    Curve::tween(time, Easing::cubic({points}))", "}"]
     if "own" in has:
         out += has["own"]()
+        asked("own()", has.get("FROM", []))
     out = "\n".join(out[1:]).split("\n\n")
     if sorted(NAME.search(one)[1] for one in out) != sorted(names(has)):
         sys.exit(f"{LISTS.name}/{part}.py: OWN is not what own() writes")
-    return [f"{one}\n{sign(one)}" for one in out]
+    return out
 
 
-def sign(item):
-    return f"// {hashlib.sha256(item.encode()).hexdigest()[:12]}"
+def signs(all_items):
+    """The sign of each value by its name, from the lines of all."""
+    text, of, done = {NAME.search(one)[1]: one for one in all_items}, made_from(), {}
+
+    def sign(name):
+        if name not in done:
+            if name not in text:
+                sys.exit(f"{name} is not there, and another value is made from it: run native/scripts/part-values")
+            made_of = "\n".join([WEB, CALM, text[name], *(sign(one) for one in of.get(name, []))])
+            done[name] = f"// {hashlib.sha256(made_of.encode()).hexdigest()[:12]}"
+        return done[name]
+
+    return {name: sign(name) for name in text}
 
 
 def whole(part, has, items):
@@ -203,7 +245,12 @@ def root():
 
 def written():
     """Every file that is written, and what is in it."""
-    return {ROOT: root()} | {FOLDER / f"{part}.rs": whole(part, has, items(part, has)) for part, has in lists().items()}
+    parts = {part: items(part, has) for part, has in lists().items()}
+    sign = signs(one for all_of in parts.values() for one in all_of)
+    return {ROOT: root()} | {
+        FOLDER / f"{part}.rs": whole(part, lists()[part], [f"{one}\n{sign[NAME.search(one)[1]]}" for one in all_of])
+        for part, all_of in parts.items()
+    }
 
 
 def srgb(light, chroma, hue):
@@ -229,16 +276,21 @@ def check():
         sys.exit("a part's list or its values are missing: run native/scripts/part-values")
     if there[ROOT] != root():
         sys.exit(by_hand.format("parts/src/values.rs"))
+    found = {
+        part: [one for one in there[FOLDER / f"{part}.rs"].removesuffix("\n").split("\n\n") if NAME.search(one)]
+        for part in lists()
+    }
     for part, has in lists().items():
-        text = there[FOLDER / f"{part}.rs"]
-        found = [one for one in text.removesuffix("\n").split("\n\n") if NAME.search(one)]
-        for one in found:
-            item, _, last = one.rpartition("\n")
-            if last != sign(item):
-                sys.exit(by_hand.format(f"{NAME.search(one)[1]} in parts/src/values/{part}.rs"))
-        if sorted(name for one in found for name in NAME.findall(one)) != sorted(names(has)):
+        if sorted(name for one in found[part] for name in NAME.findall(one)) != sorted(names(has)):
             sys.exit(f"parts/src/values/{part}.rs has not the values of its list: run native/scripts/part-values")
-        if text != whole(part, has, found):
+    sign = signs(one.rpartition("\n")[0] for all_of in found.values() for one in all_of)
+    for part, has in lists().items():
+        for one in found[part]:
+            name = NAME.search(one)[1]
+            if one.rpartition("\n")[2] != sign[name]:
+                sys.exit(f"{name} in parts/src/values/{part}.rs was changed by hand, or what it is made from or the commit "
+                         "it is read at changed after it was written: run native/scripts/part-values")
+        if there[FOLDER / f"{part}.rs"] != whole(part, has, found[part]):
             sys.exit(by_hand.format(f"parts/src/values/{part}.rs"))
     for file in sorted(NATIVE.glob("crates/*/tests/upstream/*.mjs")):
         at = re.search(r'const WEB = "(\w+)"', file.read_text())

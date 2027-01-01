@@ -163,14 +163,5 @@ Not counted: a number that comes out of a `const` or an
 `.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
 with the parts.
 
-**When two changes meet.** Git puts two changes together where neither touches the other's lines, so nothing here
-is written that every change has to write anew:
-
-- Each part has a file for its values (`native/scripts/part_values/`, from which `native/scripts/part-values` writes
-  `native/crates/parts/src/values/`) and one for its pictures (`native/crates/parts/src/bin/gallery/`). A new part is
-  one more line in short lists of names: there take both sides, in order.
-- Under each written value stands a sign, by which the check sees a change by hand. Two changes meet only at the
-  same value: take either side and run `native/scripts/part-values`.
-- In a list of what is still by hand the name of a file stands between its numbers and those of the file before.
-  Two changes meet only at the same file: take either side and run `native/scripts/by-hand <that file>`; if the
-  test is then red, the higher number was right.
+How a value, a part or a picture is added, what to do when a list is red or a file gets another name, and what
+when two changes meet: `native/crates/parts/README.md`, "Changing something here".
