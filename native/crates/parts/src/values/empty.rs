@@ -61,6 +61,12 @@ pub const EMPTY_PAGE_GAP: f32 = 28.0;
 pub const EMPTY_PAGE_UNDER: f32 = 6.0;
 // 2c3afa5a8d73
 
+/// The widest its words grow.
+///
+/// `apps/web/src/components/PageEmptyState.tsx:71`
+pub const EMPTY_PAGE_WORDS: f32 = 480.0;
+// a28555b1ed84
+
 /// How much nearer to the words its buttons are than what else follows.
 ///
 /// `apps/web/src/components/pullRequest/PullRequestListEmptyState.tsx:78`

@@ -115,7 +115,9 @@ fn a_notice_stands_in_the_middle_with_room_around_it() {
         near(middle(one), 450.0);
     }
     near(words.rect[1] - foot(title.rect), values::EMPTY_UNDER);
-    assert!(words.rect[2] <= values::EMPTY_WIDE + 0.51);
+    for one in [title.rect, words.rect] {
+        assert!(one[2] <= values::EMPTY_WIDE + 0.51, "{} wide", one[2]);
+    }
     let buttons = found(&runtime, "light").rect;
     near(buttons[1] - foot(words.rect), values::EMPTY_GAP);
     let style = title.text_style.expect("its style");

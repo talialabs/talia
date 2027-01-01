@@ -15,8 +15,9 @@ use crate::Paint;
 use crate::values::{
     CARD, EMPTY_APART, EMPTY_GAP, EMPTY_GHOST_1, EMPTY_GHOST_2, EMPTY_GHOST_3, EMPTY_HIGH,
     EMPTY_PAD, EMPTY_PAGE_GAP, EMPTY_PAGE_OVER, EMPTY_PAGE_PULL, EMPTY_PAGE_UNDER, EMPTY_PAGE_WIDE,
-    EMPTY_SIGN, EMPTY_TILE_APART, EMPTY_TILE_BESIDE, EMPTY_TILE_GAP, EMPTY_TILE_PAD,
-    EMPTY_TILE_SIGN, EMPTY_UNDER, EMPTY_WIDE, MEDIUM, NORMAL, TEXT_BODY, TEXT_LABEL, TEXT_META,
+    EMPTY_PAGE_WORDS, EMPTY_SIGN, EMPTY_TILE_APART, EMPTY_TILE_BESIDE, EMPTY_TILE_GAP,
+    EMPTY_TILE_PAD, EMPTY_TILE_SIGN, EMPTY_UNDER, EMPTY_WIDE, MEDIUM, NORMAL, TEXT_BODY,
+    TEXT_LABEL, TEXT_META,
 };
 
 /// Narrower than this a tile goes to a line of its own. The web app goes by the window here
@@ -83,7 +84,8 @@ impl Tile {
             .grow(1.0)
             .flex_basis(TILE_LEAST)
             .min_w(0.0)
-            .padding(EMPTY_TILE_PAD)
+            // The web app has an edge there too, which takes room and is not seen.
+            .padding(EMPTY_TILE_PAD + EDGE)
             .gap(EMPTY_TILE_GAP)
             .radius(CARD)
             .border(EDGE, paint.line)
@@ -181,13 +183,15 @@ impl Empty {
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
-        let title = words(paint, self.title, TEXT_LABEL, MEDIUM, paint.words).align(Align::Center);
+        let page = matches!(self.kind, Kind::Page(_));
+        let wide = if page { EMPTY_PAGE_WORDS } else { EMPTY_WIDE };
+        let title = words(paint, self.title, TEXT_LABEL, MEDIUM, paint.words);
+        let title = title.align(Align::Center).max_w(wide);
         let about = self.words.map(|said| {
             words(paint, said, TEXT_BODY, NORMAL, paint.muted)
                 .align(Align::Center)
-                .max_w(EMPTY_WIDE)
+                .max_w(wide)
         });
-        let page = matches!(self.kind, Kind::Page(_));
         let said = col()
             .max_w_full()
             .items_center()

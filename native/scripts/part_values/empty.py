@@ -14,6 +14,7 @@ VALUES = [
     ("EMPTY_PAGE_OVER", "Over an empty page.", "web", PAGE, r"items-center gap-[\d.]+ pt-([\d.]+)", step),
     ("EMPTY_PAGE_GAP", "Between its ghost, its words and its tiles.", "web", PAGE, r"items-center gap-([\d.]+) pt-", step),
     ("EMPTY_PAGE_UNDER", "Between its title and its words.", "web", PAGE, r"max-w-120 flex-col gap-([\d.]+)", step),
+    ("EMPTY_PAGE_WORDS", "The widest its words grow.", "web", PAGE, r"flex max-w-([\d.]+) flex-col", step),
     ("EMPTY_PAGE_PULL", "How much nearer to the words its buttons are than what else follows.", "web", NOTICE, r"\"-mt-([\d.]+) flex", step),
     ("EMPTY_PAGE_WIDE", "The widest its ghost and its tiles grow.", "web", PAGE, r"narrow && \"max-w-([\d.]+)", step),
     ("EMPTY_TILE_APART", "Between two tiles.", "web", PAGE, r"grid gap-([\d.]+)", step),
