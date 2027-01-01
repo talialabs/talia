@@ -381,13 +381,15 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
     let count = narrowed.into_iter().filter(|on| *on).count() + filter.labels.len();
     let filters = button(look, "issue-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
+    let arrows = list_page_view::arrows(column);
+    let arrow = || arrows.then(|| chevron(look));
     // "All" is a choice beside each host, so one host is enough for the menu. With a host chosen
     // the button is only its sign.
     let tracker = (!hosts(main).is_empty() || filter.host.is_some()).then(|| {
         let words = filter.host.clone().unwrap_or_else(|| "All".to_owned());
         let element = match filter.host {
             Some(_) => tool(look, "issue-tracker", &icons::PLUG, "Filter by tracker"),
-            None => button(look, "issue-tracker", &icons::PLUG, &words).child(chevron(look)),
+            None => button(look, "issue-tracker", &icons::PLUG, &words).children(arrow()),
         };
         dropper(main, "issue-tracker", element, Dropdown::Tracker)
             .label(format!("Filter by tracker: {words}"))
@@ -401,11 +403,11 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
         wake: TYPING,
         send: Main::send_issue_search,
     };
-    let sort = button(look, "issue-sort", &icons::SORT, "Sort").child(chevron(look));
+    let sort = button(look, "issue-sort", &icons::SORT, "Sort").children(arrow());
     let tools = [
         dropper(main, "issue-sort", sort, Dropdown::Sort),
         dropper(main, "issue-filters", filters, Dropdown::Filters),
-        saved_views_view::button::<IssueViews>(look, main),
+        saved_views_view::button::<IssueViews>(look, main, arrows),
     ];
     let again: Again = ("issue-refresh", "Refresh issues", |main| {
         main.load_issues(true);

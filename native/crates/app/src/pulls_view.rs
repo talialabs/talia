@@ -164,17 +164,18 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
         wake: WAKE,
         send: Main::submit_pull_search,
     };
+    let arrows = list_page_view::arrows(column);
     // In the web app's order.
     let tools = [
         dropper(
-            button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
+            button(look, "pull-sort", &icons::SORT, "Sort").children(arrows.then(|| chevron(look))),
             Dropdown::Sort,
             "pull-sort",
             main,
         ),
         dropper(filters, Dropdown::Filters, "pull-filters", main),
-        saved_views_view::button::<PullViews>(look, main),
-        crate::pull_review_view::host_button(look, main),
+        saved_views_view::button::<PullViews>(look, main, arrows),
+        crate::pull_review_view::host_button(look, main, arrows),
     ];
     let again: Again = (
         "pulls-refresh",

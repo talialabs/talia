@@ -124,8 +124,9 @@ fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
         };
         let panel = found("/pulls-column/panel");
         let search = found("/pull-search");
+        // In the narrowest list "Refresh" is beside it, which is 28 wide and 8 away.
         assert!(
-            search[2] >= (panel[2] - 40.0).min(224.0) - 0.5,
+            search[2] >= (panel[2] - 40.0 - 36.0).min(224.0) - 0.5,
             "search {search:?} in {panel:?} at {width}"
         );
         for end in [

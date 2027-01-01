@@ -162,8 +162,8 @@ fn chosen_label(main: &Main) -> Option<String> {
     ))
 }
 
-/// "All", or the forge the list is narrowed to.
-pub(crate) fn host_button(look: &Look, main: &Main) -> El {
+/// "All", or the forge the list is narrowed to. `arrow`: with the sign that it opens a list.
+pub(crate) fn host_button(look: &Look, main: &Main, arrow: bool) -> El {
     let chosen = chosen_label(main);
     let words = chosen.clone().unwrap_or_else(|| "All".to_owned());
     let label = format!(
@@ -174,16 +174,25 @@ pub(crate) fn host_button(look: &Look, main: &Main) -> El {
         .size(Size::Lg)
         .variant(Variant::Outline)
         .icon(&icons::PLUG)
-        .trailing(&icons::CHEVRON_DOWN)
-        .icon_size(14.0)
+        .icon_size(14.0);
+    let button = if arrow {
+        button.trailing(&icons::CHEVRON_DOWN)
+    } else {
+        button
+    };
+    let button = button
         .build(look.paint())
         .key("pull-host")
         // As "Sort", "Filters" and "Views" beside it.
         .fill(look.raised)
-        .max_w(220.0)
-        .min_w(crate::list_page_view::CUT)
-        .shrink()
         .label(label);
+    // The name of a host gives way, "All" does not.
+    let button = if main.pulls.filter().host.is_some() {
+        let cut = crate::list_page_view::CUT;
+        button.max_w(220.0).min_w(cut).shrink()
+    } else {
+        button
+    };
     dropper(button, Dropdown::Host, "pull-host", main)
 }
 

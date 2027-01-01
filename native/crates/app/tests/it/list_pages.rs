@@ -85,8 +85,10 @@ fn the_bar_goes_from_two_lines_to_one_and_never_between_them() {
         // What else is in the window; the list has the rest.
         let beside = SIZE.0 - list;
         let mut lines = [0, 0];
-        for step in 0..30_u8 {
-            let wide = beside + 680.0 + 2.0 * f32::from(step);
+        let near = (0..30_u8).map(|step| 680.0 + 2.0 * f32::from(step));
+        let narrower = (0..15_u8).map(|step| 384.0 + 20.0 * f32::from(step));
+        for list in near.chain(narrower) {
+            let wide = beside + list;
             let runtime = at(name, wide);
             let all = [search, "list-tools", view, host, again, "list-bar"];
             let [search, tools, view, host, again, bar] = all.map(|key| of(&runtime, key));
@@ -117,6 +119,8 @@ fn a_long_view_and_a_chosen_host_stay_in_the_smallest_window() {
         let bar = of(&runtime, "list-bar");
         let [search, .., again] = keys.map(|key| of(&runtime, key));
         assert!(again[1] < search[1] + search[3], "{name}: {again:?}");
+        let tools = of(&runtime, "list-tools");
+        assert!(tools[3] < 33.0, "{name}: {tools:?}");
         for key in keys {
             let it = of(&runtime, key);
             let inside = it[0] >= bar[0] + 19.5 && it[0] + it[2] <= bar[0] + bar[2] - 19.5;

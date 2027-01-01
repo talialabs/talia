@@ -20,9 +20,14 @@ use crate::pane_view;
 pub(crate) const LIST: f32 = 1000.0;
 pub(crate) const SIDE: f32 = 20.0;
 /// Under this width of the list the search has a line of its own, with "Refresh" at its end. From here
-/// on all stands in one: the names of a view and of a host are cut there before anything wraps. (On the web "Refresh" wraps with the other buttons, and can be alone in a
-/// third line.)
+/// on all stands in one: the names of a view and of a host are cut there before anything wraps. (On
+/// the web "Refresh" wraps with the other buttons, and can be alone in a third line.)
 const ONE_LINE: f32 = 700.0;
+/// From here on the buttons under the search are in one line too. In a narrower list they wrap.
+const TOOLS: f32 = 380.0;
+/// In one narrower than this there is room for that only without the arrows, which say that they open
+/// a list.
+const ARROWS: f32 = 440.0;
 /// Beside the buttons the search is never narrower (`min-w-56`).
 const SEARCH_MIN: f32 = 224.0;
 /// Between two things of the bar.
@@ -37,6 +42,11 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
     }
+}
+
+/// Whether the buttons over a list whose column is `column` points wide have an arrow.
+pub(crate) fn arrows(column: f32) -> bool {
+    !(TOOLS..ARROWS).contains(&column)
 }
 
 /// The search of a page.
@@ -110,7 +120,7 @@ pub(crate) fn bar(
         .gap(APART)
         .items_center()
         .children(tools);
-    let tools = if narrow {
+    let tools = if column < TOOLS {
         tools.flex_wrap()
     } else {
         tools.shrink()
