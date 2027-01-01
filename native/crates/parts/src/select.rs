@@ -1,7 +1,7 @@
 //! A select (`components/ui/select.tsx`): a button that shows what is chosen, and a list under it.
 //! The list is a [`menu`](crate::menu) of choices, whose rows and panel look the same in the web app.
 
-use rune::{El, Icon, icon, row, text};
+use rune::{Color, El, Icon, icon, row, text};
 
 use crate::Paint;
 use crate::menu::font;
@@ -42,6 +42,33 @@ pub fn button(paint: Paint, words: impl Into<String>, open: bool, disabled: bool
         .hover_fill(held)
         .hover_motion(ease, ease)
         .focus_ring(RING, -RING, paint.ring())
+}
+
+/// The same with a line around it and no ground: the one of the settings, as on the web, where every
+/// select of a page has a line.
+#[must_use]
+pub fn outlined(paint: Paint, words: impl Into<String>, open: bool, disabled: bool) -> El {
+    let [over, held] = paint.grounds();
+    let button = button(paint, words, open, disabled);
+    let button = button.fill(if open { held } else { Color::TRANSPARENT });
+    let button = if disabled {
+        button
+    } else {
+        button.hover_fill(if open { held } else { over })
+    };
+    line(paint, button)
+}
+
+/// That line, its corner and its height, for the button of a select that rune-kit made. Those of the
+/// settings are its own until their lists are a [`menu`](crate::menu).
+#[must_use]
+pub fn line(paint: Paint, button: El) -> El {
+    button
+        .h(paint.kit.text_size(CONTROL_HIGH))
+        // Wider than its words, the arrow stands at the end.
+        .justify_between()
+        .radius(CONTROL)
+        .border(1.0, paint.line)
 }
 
 /// Points down.

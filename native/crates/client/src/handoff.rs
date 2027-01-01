@@ -33,6 +33,7 @@ pub struct Handoff {
     pub label: String,
     /// The thread's id there, once it has arrived.
     pub thread_id: Option<String>,
+    #[serde(deserialize_with = "crate::own_words::read")]
     pub last_error: Option<String>,
 }
 
@@ -266,6 +267,7 @@ pub struct Link {
     pub urls: Vec<String>,
     pub access: String,
     pub expires_at: String,
+    #[serde(deserialize_with = "crate::own_words::read")]
     pub last_error: Option<String>,
     /// `reachable`, `unreachable` or `expired`.
     pub status: String,

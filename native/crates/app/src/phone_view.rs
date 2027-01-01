@@ -15,7 +15,7 @@ use crate::connect_view::{SIGN_IN, under};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, group};
 
 /// Beside the steps the code needs this much. In a narrower page it stands over them.
 const BESIDE: f32 = 460.0;
@@ -59,11 +59,9 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
             card(look, vec![way(look, app, column)]),
         ))
         .child(
-            col()
-                .key("phone-computer")
-                .gap(8.0)
-                .child(heading(look, title))
-                .child(card(look, vec![reach(look, app, subject, &name)])),
+            group(look, title, vec![reach(look, app, subject, &name)])
+                .build(look.paint())
+                .key("phone-computer"),
         )
 }
 

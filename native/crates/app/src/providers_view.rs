@@ -18,7 +18,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, group, outlined};
 use crate::sign_in_view::button;
 
 /// A provider's card: three to a line, with the room between them, in the 520 of the dialog.
@@ -209,7 +209,7 @@ fn choice(
         .iter()
         .map(|(value, label)| SelectOption::new(*value, *label))
         .collect();
-    Select::options(id, entries)
+    let select = Select::options(id, entries)
         .label(field.label)
         .current(Some(current))
         .open(main.open_select() == Some((scope, key)))
@@ -230,7 +230,8 @@ fn choice(
                 main.choose_config(scope, key, value);
             }
         })
-        .build(&look.kit, layer)
+        .build(&look.kit, layer);
+    outlined(look, select)
 }
 
 /// The press that takes a saved secret away: its key, its name and what it does.
@@ -907,11 +908,9 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     let driver = rules::driver(&one.driver);
     let entry = main.provider_entry(&one.instance, &one.driver);
     let section = |key: &str, title: &str, rows: Vec<El>| {
-        col()
+        group(look, title, rows)
+            .build(look.paint())
             .key(key.to_owned())
-            .gap(6.0)
-            .child(heading(look, title))
-            .child(card(look, rows))
     };
     let mut sections = Vec::new();
     let env = driver.map_or(&[] as &[rules::EnvField], |one| one.env);
@@ -1494,6 +1493,8 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .child(
             col()
                 .key(format!("add-body-{}", adding.step))
+                // What is too high for the window is scrolled, and the buttons stay under it.
+                .shrink()
                 .min_h(0.0)
                 .gap(10.0)
                 .scroll(ScrollSpec {

@@ -112,6 +112,30 @@ impl App {
 }
 
 #[cfg(test)]
+impl App {
+    /// Waits until all that was asked of the store is through, and hears it. A test that then reads
+    /// the store needs this: a process that another test starts has a copy of the lock's file for a
+    /// moment, and a call that finds the lock taken goes to the thread.
+    pub(super) fn hear_all_kept(&mut self) {
+        while let Some(keeper) = { self.keeper.as_mut() }.filter(|keeper| keeper.waiting > 0) {
+            let done = keeper.done.recv_timeout(Duration::from_secs(60));
+            keeper.waiting -= 1;
+            done.expect("the store answers")(self, Some(&mut Tx::default()));
+        }
+    }
+}
+
+/// Another running app holds the lock.
+#[cfg(test)]
+pub(super) fn hold(store: &Store) -> Store {
+    let mut tries = (0..1_000_000).map(|_| {
+        std::thread::yield_now();
+        store.try_hold()
+    });
+    tries.find_map(|held| held).expect("the lock")
+}
+
+#[cfg(test)]
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,5 +163,24 @@ mod tests {
         drop(answers);
         assert!(over.recv().is_err());
         assert!(is_kept.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_sign_in_that_finds_the_lock_taken_is_kept_once_it_is_free() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let mut app = App::new(store.clone(), || 0);
+        let held = hold(&store);
+        app.save(talia_native_client::Session {
+            origin: "http://127.0.0.1:1".to_owned(),
+            environment_id: "one".to_owned(),
+            label: "Studio".to_owned(),
+            token: "made-up".into(),
+        });
+        assert!(store.open("one").is_none());
+        drop(held);
+        app.hear_all_kept();
+        assert!(store.open("one").is_some_and(|opened| opened.is_ok()));
+        assert!(!app.machines.unsaved());
     }
 }

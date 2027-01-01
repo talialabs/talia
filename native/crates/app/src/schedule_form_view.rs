@@ -15,6 +15,7 @@ use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{UNENCRYPTED, WITHOUT_CONNECT};
 use talia_native_parts::choices::{Chips, Choice, Segmented};
+use talia_native_parts::select;
 
 use crate::app::model_picker::{Offer, Place as ModelPlace};
 use crate::app::schedule_form::{Editor, Field, List};
@@ -25,7 +26,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::opened::opened;
 use crate::prose::Prose as _;
-use crate::settings_page::switch;
+use crate::settings_page::{outlined, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
@@ -328,7 +329,7 @@ fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         }
         app.move_new_task(id);
     });
-    row().child(picker.build(&look.kit, layer))
+    row().child(outlined(look, picker.build(&look.kit, layer)))
 }
 
 fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
@@ -353,11 +354,10 @@ fn project(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         Some(editor.form.project.clone()),
         Main::choose_task_project,
     );
-    row().child(
-        picker
-            .placeholder("Select a project")
-            .build(&look.kit, layer),
-    )
+    let picker = picker
+        .placeholder("Select a project")
+        .build(&look.kit, layer);
+    row().child(outlined(look, picker))
 }
 
 /// The accounts that the form's project has on.
@@ -414,7 +414,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         );
         row()
             .key("task-form-mode")
-            .child(picker.build(&look.kit, layer))
+            .child(outlined(look, picker.build(&look.kit, layer)))
     });
     let shell = &main.view.shell;
     let thread = (form.runs != Runs::NewThread).then(|| {
@@ -436,6 +436,14 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             (others.into_iter()).map(|row| ComboboxOption::new(row.id.clone(), title(&row.title)));
         let options: Vec<ComboboxOption> = current.into_iter().chain(others).collect();
         let server: Arc<str> = app.shown_server().into();
+        // Its first option is the thread that is chosen.
+        let chosen = form.thread.is_some().then(|| options[0].label.as_str());
+        let chosen = chosen.unwrap_or("Started by the first run");
+        let off = !form.offers_runs || editor.saving();
+        // rune-kit's own has a ground and no line.
+        let button = select::outlined(look.paint(), chosen, editor.thread_search.is_open(), off)
+            .w_full()
+            .label(format!("Destination thread: {chosen}"));
         let list = Combobox::new(
             "task-form-thread",
             &editor.thread_search,
@@ -443,6 +451,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
             thread_search(Arc::clone(&server)),
         )
         .label("Destination thread")
+        .trigger(button)
         .current(form.thread.as_deref())
         .placeholder("Started by the first run")
         .search_placeholder("Search all threads...")
@@ -451,7 +460,7 @@ fn destination(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut
         .fill()
         .match_trigger_width()
         .max_height(288.0)
-        .disabled(!form.offers_runs || editor.saving())
+        .disabled(off)
         .on_choose(move |app: &mut App, id, _| {
             if let Some(main) = app.server_mut(&server) {
                 main.choose_task_thread(id);
@@ -514,7 +523,7 @@ fn delivery(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> O
         };
         let all = col()
             .gap(6.0)
-            .child(row().child(picker.build(&look.kit, layer)))
+            .child(row().child(outlined(look, picker.build(&look.kit, layer))))
             .child(hint(look, says));
         labelled(look, "Delivery", all)
     })

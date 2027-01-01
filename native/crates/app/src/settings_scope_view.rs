@@ -589,7 +589,6 @@ pub(crate) fn sentence(
             .role("group")
             .label("Who the settings are for")
             .w_full()
-            .px(16.0)
             .gap(6.0)
             .items_center()
             .flex_wrap()
@@ -626,7 +625,6 @@ pub(crate) fn away(look: &Look, app: &App, main: &Main, page: Page) -> Option<El
         .role("status")
         .font(SMALL)
         .color(look.muted)
-        .px(16.0)
         .wrap(),
     )
 }

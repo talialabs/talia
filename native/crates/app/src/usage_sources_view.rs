@@ -13,7 +13,7 @@ use crate::app::usage_sources::{Field, Form};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading, setting};
+use crate::settings_page::{group, setting};
 use crate::sign_in_view::button;
 
 fn add_button(look: &Look, key: &str, label: &str, kind: Kind) -> El {
@@ -67,10 +67,6 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
                 Kind::Http,
             ))
     });
-    let title = row()
-        .items_center()
-        .child(heading(look, "Usage providers").grow(1.0))
-        .children(adds);
     let all = main.usage_sources();
     let rows = if all.is_empty() {
         vec![
@@ -98,11 +94,10 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     } else {
         all.into_iter().map(|one| saved(look, main, one)).collect()
     };
-    col()
+    group(look, "Usage providers", rows)
+        .actions(adds)
+        .build(look.paint())
         .key("usage-sources")
-        .gap(8.0)
-        .child(title)
-        .child(card(look, rows))
 }
 
 fn input(look: &Look, form: &Form, which: Field, key: &str, label: &str, hint: &str) -> El {

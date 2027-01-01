@@ -3,3 +3,4 @@
 /signed
 *.snap.new
 .DS_Store
+__pycache__/

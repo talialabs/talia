@@ -13,6 +13,7 @@ use crate::app::{App, Main};
 use crate::device_settings_view::{Source, editable_of, seen, source};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
+use crate::settings_page::outlined;
 use crate::sign_in_view::{alert, button, over_window, words};
 use crate::tools_view::managed;
 
@@ -326,6 +327,7 @@ fn project(look: &Look, layer: &mut Vec<El>, editor: &CloudEditor) -> El {
             }
         })
         .build(&look.kit, layer);
+    let select = outlined(look, select);
     labelled(look, "Expo project", "device-project", col().child(select))
 }
 

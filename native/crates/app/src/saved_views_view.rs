@@ -6,17 +6,17 @@ use rune::{Align, El, Side, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::saved_views::view_name_error;
 use talia_native_parts::button::Variant;
-use talia_native_parts::dialog::Dialog;
+use talia_native_parts::dialog::{Dialog, Question};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
 
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::pane_view;
 use crate::starts_view::foot;
+use crate::{icons, keys};
 
 /// The key of the button, under which the menu hangs.
 const BUTTON: &str = "saved-views";
@@ -124,8 +124,10 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
                 tx.focus_when_shown(VIEW_NAME, true);
             },
         ));
-        let row = line(Row::new("Delete view").destroys(), "view-delete");
-        rows.push(row.on_press(and_back(opener(), |app| act(app, Main::delete_view::<V>))));
+        let row = line(Row::new("Delete view…").destroys(), "view-delete");
+        rows.push(row.on_press(and_back(opener(), |app| {
+            act(app, Main::ask_delete_view::<V>)
+        })));
     }
     let scrim = crate::floats::scrim(
         "views-scrim",
@@ -155,6 +157,24 @@ fn name_field<V: ViewsPage>(app: &mut App) -> &mut TextEdit {
 fn save<V: ViewsPage>(app: &mut App) {
     let now = app.time();
     act(app, |main| main.save_view::<V>(now));
+}
+
+/// Asks before the chosen view goes: what it narrows the list to is written down nowhere else.
+pub fn question<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
+    let view = main.view_deleting::<V>()?;
+    let id = view.id.clone();
+    let delete = keys::act("view-delete-yes", "Delete view", move |app, _| {
+        act(app, |main| main.delete_view::<V>(&id));
+    });
+    let title = format!("Delete view “{}”?", view.name);
+    let keep = |app: &mut App| act(app, Main::keep_view::<V>);
+    let no = ("view-delete-no", "Cancel");
+    Some(
+        Question::new("view-delete-over", "view-delete-question", title, keep, no)
+            .words("Its search, filters, and sort order are lost. You can't undo this.")
+            .act(delete.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
 }
 
 /// The dialog that names a view, over the window.

@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::trackers::{Removal, Target};
 use talia_native::app::{App, Screen};
@@ -16,6 +16,7 @@ use talia_native_testing::{Home, Server, ask};
 
 use crate::secrets_page::{VALUE, stand_in_vault};
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -39,6 +40,9 @@ fn answer(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal
 
 /// Presses `key`, turning the wheel until it is in the window.
 fn press(runtime: &mut Runtime<App>, key: &str) {
+    if key.starts_with("remove-yes:") {
+        wait_out_a_double_click(runtime);
+    }
     for _ in 0..30 {
         let Some((_, y)) = runtime.find(key) else {
             panic!("no {key}");
@@ -436,6 +440,11 @@ fn a_removal_is_asked_first_and_names_what_it_was_asked_for() {
     press(&mut runtime, "host:github");
     press(&mut runtime, "remove:token:github:github.com");
     assert!(sent(&runtime, "server.updateSettings").is_empty());
+    let titled = |one: &ElementInfo| {
+        let name = one.accessible_name.as_deref();
+        one.role == "alertdialog" && name == Some("Remove the GitHub token for github.com?")
+    };
+    assert!(runtime.elements().iter().any(titled));
     press(&mut runtime, "remove-no:token:github:github.com");
     assert!(runtime.find("remove-question").is_none());
     press(&mut runtime, "remove:token:github:github.com");
@@ -808,6 +817,7 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     runtime.click(saved);
     let yes = "remove-yes:token:github:github.invalid";
     until(&mut runtime, "the question", shows(yes));
+    wait_out_a_double_click(&mut runtime);
     runtime.click(yes);
     until(&mut runtime, "the token gone", |runtime| {
         runtime.find(saved).is_none()

@@ -10,9 +10,10 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading};
+use crate::settings_page::card;
 use crate::sign_in_view::{alert, button, over_window, words};
 use crate::tools_view::{about, saying};
+use talia_native_parts::group::Group;
 
 pub(crate) fn page(look: &Look, main: &Main) -> El {
     let section = col().key("secrets-page").gap(10.0);
@@ -61,15 +62,11 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
             .key("no-secret-providers"),
         );
     }
-    let head = row()
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .child(heading(look, "Secret providers").grow(1.0))
-        .children(add);
-    section
-        .child(marked(look, main, "secret-providers-add", head))
-        .child(marked(look, main, "secret-providers", card(look, rows)))
+    let list = marked(look, main, "secret-providers", card(look, rows));
+    let list = Group::new("Secret providers", list).actions(add);
+    // The whole group: who may not change secrets has no button that a search could lead to.
+    let list = list.build(look.paint());
+    section.child(marked(look, main, "secret-providers-add", list))
 }
 
 fn environment(main: &Main) -> String {

@@ -128,8 +128,12 @@ fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
     }
 }
 
-/// The address in the computer's own browser, on the pointer's arrival at the field.
-fn outside(look: &Look, url: &str) -> El {
+/// In a narrower panel the address needs the room of that button while the button is not seen.
+const NARROW: f32 = 440.0;
+
+/// The address in the computer's own browser, on the pointer's arrival at the field. `at_once`: it
+/// does not fade, as the words take its place when it goes.
+fn outside(look: &Look, url: &str, at_once: bool) -> El {
     let url = url.to_owned();
     let button = IconButton::new(&icons::EXTERNAL, "Open in system browser")
         .size(Square::Xs)
@@ -138,6 +142,11 @@ fn outside(look: &Look, url: &str) -> El {
         .key("browser-outside")
         .group_opacity(0.0, 1.0)
         .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url));
+    let button = if at_once {
+        talia_native_parts::list::at_once(button)
+    } else {
+        button
+    };
     row()
         .key("browser-outside-place")
         .absolute(0.0, 0.0)
@@ -202,8 +211,11 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
             }
         });
     let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
-    // A long address ends before the button that comes with the pointer.
-    let address = if web && !main.page.typing {
+    // A long address ends before the button that comes with the pointer: always, or in a narrow panel
+    // while it is there. The words begin at the left and stay where they are.
+    let narrow = main.page.area.is_some_and(|area| area.width < NARROW);
+    let is_there = main.page.address_pointed || main.page.address_reached;
+    let address = if web && !main.page.typing && (is_there || !narrow) {
         address.pr(30.0)
     } else {
         address
@@ -226,7 +238,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
             .cursor(Cursor::Text)
             .on_press(|app: &mut App, tx: &mut Tx| to_address(app, tx, false))
     });
-    let outside = (web && !main.page.typing).then(|| outside(look, &tab.url));
+    let outside = (web && !main.page.typing).then(|| outside(look, &tab.url, narrow));
     let moves = row()
         .key("browser-moves")
         .gap(2.0)
@@ -249,6 +261,18 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .key("browser-field")
         .w_full()
         .hover_group()
+        .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.page.address_pointed = on);
+            }
+        })
+        // A press leaves the keyboard on the button too, which is not seen for that.
+        .on_focus_within_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+            let reached = on && tx.focus_visible();
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.page.address_reached = reached);
+            }
+        })
         .child(address)
         .children(first)
         .children(outside);

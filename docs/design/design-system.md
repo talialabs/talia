@@ -21,6 +21,8 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
+| a select on a page of the settings | `select::outlined`: always with a line | `ui/select.tsx`, `default` |
+| rows of settings under a heading | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | a count, a state or a kind in one or two words, not pressed | `badge::Badge`. `Plain` for a count or a kind; `Outline` where the ground is grey or several stand together; `Of(colour)` for a state, with a colour of `Look`; `Label(colour)` for a label somebody made, with its colour or `None`, the only one that is cut. `.help(...)` where the words are short for more. 18 high; `Small` in a row of small words, `Large` beside a title | `ui/badge.tsx` |
 | the keys that do the same, in a line that says what they do | `keys::Keys`, `.alone()` for a list of keys on a page. Behind a button's words the button's `shortcut`, in a tooltip `help_keys` | `ui/kbd.tsx` |
@@ -45,14 +47,13 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 
 | Part | What it is for | Copy | In the web app |
 | --- | --- | --- | --- |
-| settings group | a heading, a note, and a card with rows | `settings_page.rs` | `settings/settingsLayout.tsx` |
 | field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
 | empty page | nothing there yet, and what to do | `pulls_empty_view.rs` | `ui/empty.tsx` |
 | pressed row | a whole row or card that is pressed | | |
 
 ## The scales
 
-All in `values.rs`, which `native/scripts/part-values` reads out of the web app's code. Lines are of
+All in `talia_native_parts::values`, which `native/scripts/part-values` reads out of the web app's code. Lines are of
 `apps/web/src/index.css` where no file is named.
 
 ### Corners, by what has them
@@ -83,6 +84,7 @@ Views take the styles of `look.rs`, which are made from these.
 
 | Style | Size, weight | For | Value | From |
 | --- | --- | --- | --- | --- |
+| `group::heading` | 16, 600 | the heading of a group of settings | `GROUP_TITLE` | `settings/settingsShell.css:10` |
 | `HEADING` | 18, 600 | the title of a page | `TEXT_HEADING` | `ui/standalone-page.tsx:82` |
 | `TITLE` | 14, 500 | the name of a setting, a card, a row | `TEXT_LABEL` | :205 |
 | `BODY` | 14, 400 | what is read | `TEXT_BODY` | :206 |
@@ -97,7 +99,7 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
 ### Room, icons, heights
 
 - **Room:** steps of 4 (`STEP`). Between an icon and its words 6 or 8, between rows 4, in a card 16 at
-  the sides and 12 over and under, in a dialog 16, between groups 24. A dialog keeps 16 from the
+  the sides and 12 over and under, in a dialog 16, between groups of settings 28 (`GROUP_APART`). A dialog keeps 16 from the
   window's edge.
 - **Icons:** 12 in a badge and beside 12 point words (`SIGN_SMALL`, `ui/badge.tsx:8`), 14 usually
   (`SIGN`, `ui/select.tsx:91`), 16 alone or beside 14 point words (`SIGN_LARGE`, `ui/menu.tsx:142`).
@@ -142,18 +144,20 @@ Seen, not changed yet: each of these changes a picture.
 A test is red when a file has more of these than its list says; fewer is never red.
 `native/scripts/by-hand <files>` lowers them to what is there: run it after moving something over, with the
 files you changed, so that two pull requests do not meet in lines neither is about. Without files it does all.
+How many are left of each says `native/scripts/by-hand --sum`: no number stands here, as each change would
+have to write it anew.
 
-| What | On 31 December 2026 | List in `native/crates/app/tests/it/` |
-| --- | --- | --- |
-| corners that are typed | 713 in 224 files | `by_hand.txt`, `corner` |
-| a badge's corner outside of `Badge` | 7 in 7 | `badge` |
-| a key's corner outside of `Keys` | none | `keys` |
-| sizes of words that are typed | 15 in 10 | `words` |
-| colours that are typed, also black and white seen through | 136 in 55 | `colour` |
-| dialogs | 56 in 50 | `dialog` |
-| radios and their groups, and buttons by hand that stay pressed | 62 in 39 | `choice` |
-| buttons | 337 in 164 | `buttons_by_hand.txt` |
-| menus, lists to choose from and their rows | 68 in 29 | `menus_by_hand.txt` |
+| What | List in `native/crates/app/tests/it/` |
+| --- | --- |
+| corners that are typed | `by_hand.txt`, `corner` |
+| a badge's corner outside of `Badge` | `badge` |
+| a key's corner outside of `Keys` | `keys` |
+| sizes of words that are typed | `words` |
+| colours that are typed, also black and white seen through | `colour` |
+| dialogs | `dialog` |
+| radios and their groups, and buttons by hand that stay pressed | `choice` |
+| buttons | `buttons_by_hand.txt` |
+| menus, lists to choose from and their rows | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an
 `if` or is reckoned with (`6.0 / 2.0`), scenes, the colours of `look.rs`, a role that is passed to a helper
@@ -161,6 +165,10 @@ Not counted: a number that comes out of a `const` or an
 `.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
 with the parts.
 
-**When two changes meet** in `values.rs`, its last line (a checksum) is always in conflict: take both
-sides of `part-values` and run `native/scripts/part-values`. In a list, take either side and run
-`native/scripts/by-hand`; if the test is then red, the higher number was right.
+**What is lost asks first.** Where a press takes away something that cannot be had back, a
+`dialog::Question` over the window names the thing in its title, says under it what goes with it, and
+has "Cancel" and a red button that repeats the verb. Never a question inside the row, and never the press
+alone.
+
+How a value, a part or a picture is added, what to do when a list is red or a file gets another name, and what
+when two changes meet: `native/crates/parts/README.md`, "Changing something here".

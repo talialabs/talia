@@ -150,6 +150,40 @@ fn errors_read_as_upstreams() {
     }
 }
 
+/// The app shows these with its own name, and its test has them from this file
+/// (`native/crates/client/src/own_words.rs`).
+#[test]
+fn what_github_does_not_find_is_what_the_app_knows() {
+    let sources = [
+        Some(Source::Gh),
+        Some(Source::Settings),
+        Some(Source::Env),
+        Some(Source::App),
+        None,
+    ];
+    let mut ours = Vec::new();
+    for errors in [vec![], vec!["a".to_owned(), "b".to_owned()]] {
+        for credential in sources {
+            for account in [None, Some("octo".to_owned())] {
+                let error = GitHubError::NotFound {
+                    host: "github.com".to_owned(),
+                    operation: "read".to_owned(),
+                    errors: errors.clone(),
+                    credential,
+                    account,
+                    repository_visible: false,
+                };
+                ours.push(error.to_string());
+            }
+        }
+    }
+    let known: Vec<String> = serde_json::from_str(include_str!(
+        "../../../../native/crates/client/src/own_words/not_found.json"
+    ))
+    .unwrap();
+    assert_eq!(ours, known);
+}
+
 #[tokio::test]
 async fn a_run_of_requests_is_refused_and_paused_as_upstream_does() -> anyhow::Result<()> {
     let expected = expected();

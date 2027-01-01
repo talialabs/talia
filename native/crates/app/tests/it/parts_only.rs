@@ -1,9 +1,9 @@
 //! What a part of `crates/parts` draws is not made by hand a second time. The sources are read.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::by_hand::listed;
 use crate::wake_keys::sources;
 
 /// The files that still make one by hand. A line goes when its file is moved over, and none comes.
@@ -16,7 +16,7 @@ const STILL: &[(&str, &str)] = &[
 
 #[test]
 fn switches_and_checkboxes_are_the_shared_parts() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
@@ -121,7 +121,7 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
     assert!(!helps_too_late(
         "x.help(name).build(look.paint()).key(key);y.help(name)"
     ));
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
@@ -144,23 +144,17 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// How many buttons each file may still make by hand: `file count`. Fewer is never red, so that
-/// changes which never met do not break each other; `scripts/buttons-by-hand` lowers the numbers.
+/// How many buttons each file may still make by hand. Fewer is never red, so that changes which
+/// never met do not break each other; `scripts/by-hand` lowers the numbers.
 /// A role out of an `if` counts too; one that comes from further away is not seen.
-const BUTTONS: &str = include_str!("buttons_by_hand.txt");
+pub const BUTTONS: &str = include_str!("buttons_by_hand.txt");
 
 #[test]
 fn no_file_makes_more_buttons_by_hand_than_before() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
-    let listed: BTreeMap<String, usize> = BUTTONS
-        .lines()
-        .map(|line| {
-            let (name, count) = line.split_once(' ').expect("a file and its number");
-            (name.to_owned(), count.parse().expect("a number"))
-        })
-        .collect();
+    let listed = listed(BUTTONS);
     let mut wrong = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file).expect("a source file");
@@ -169,7 +163,7 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
         let name = name.to_string_lossy().replace('\\', "/");
         let (now, before) = (
             text.matches(".role(\"button\")").count() + text.matches("{\"button\"}").count(),
-            listed.get(&name).copied().unwrap_or(0),
+            listed.get(&(name.as_str(), "button")).copied().unwrap_or(0),
         );
         if now > before {
             wrong.push(format!(
@@ -238,7 +232,7 @@ fn a_title_that_is_compared_is_found() {
 
 #[test]
 fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
     let mut wrong = Vec::new();
@@ -269,10 +263,10 @@ fn a_projects_icon_is_drawn_by_its_server_and_its_id() {
 }
 
 /// How many menus, lists of choices and rows of them each file may still make by hand, as with
-/// [`BUTTONS`]; `scripts/menus-by-hand` lowers the numbers.
-const MENUS: &str = include_str!("menus_by_hand.txt");
+/// [`BUTTONS`]; `scripts/by-hand` lowers the numbers.
+pub const MENUS: &str = include_str!("menus_by_hand.txt");
 
-/// What `scripts/menus-by-hand` counts too: the roles, and how a source gives one.
+/// What `scripts/by-hand` counts too: the roles, and how a source gives one.
 fn menus_by_hand(text: &str) -> usize {
     let roles = [
         "menu",
@@ -299,16 +293,10 @@ fn menus_by_hand(text: &str) -> usize {
 
 #[test]
 fn no_file_makes_more_menus_by_hand_than_before() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
-    let listed: BTreeMap<&str, usize> = MENUS
-        .lines()
-        .map(|line| {
-            let (name, count) = line.split_once(' ').expect("a file and its number");
-            (name, count.parse().expect("a number"))
-        })
-        .collect();
+    let listed = listed(MENUS);
     let mut wrong = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file).expect("a source file");
@@ -316,7 +304,7 @@ fn no_file_makes_more_menus_by_hand_than_before() {
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.to_string_lossy().replace('\\', "/");
         let now = menus_by_hand(&text);
-        let before = listed.get(name.as_str()).copied().unwrap_or(0);
+        let before = listed.get(&(name.as_str(), "menu")).copied().unwrap_or(0);
         if now > before {
             wrong.push(format!(
                 "{name}: {now} menus, lists and rows by hand, {before} before: take \

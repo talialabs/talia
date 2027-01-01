@@ -14,6 +14,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::work::seen_from;
 
 use crate::app::pill::{About, Face};
+use crate::app::pill_notices::Over;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM, mixed};
@@ -31,8 +32,10 @@ const HIGH: f32 = 32.0;
 const OVER: f32 = 8.0;
 /// What is over the field's card in its own part, where nothing stands over it.
 const LANE: f32 = 6.0;
-/// What the conversation leaves free at its end while a pill stands there.
-pub(crate) const ROOM: f32 = HIGH + OVER;
+/// What the conversation leaves free at its end while a pill stands there. It is as high as the line
+/// under an answer (`rows::meta` with its room), which takes its place when the turn ends: the end
+/// of a long conversation stays where it is.
+pub(crate) const ROOM: f32 = 36.0;
 
 /// How wide it opens: with a command or something in the background, and without.
 const WIDE: f32 = 352.0;
@@ -79,6 +82,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             _ => None,
         };
         let named = match (face.about, &front) {
+            // Its words take the place of what was done, and do not come into an empty pill.
+            (About::Notice(Over::Stop), Some(said)) if !said.alert => name(main, About::Work),
             // The same notice of another thread, or one that goes on, has other buttons.
             (About::Notice(over), Some(said)) => format!(
                 "notice:{over:?}:{}:{}",

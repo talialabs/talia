@@ -11,6 +11,7 @@ use talia_native_testing::{Home, Server};
 use crate::machines::{draft, edit_file, hit, open, serve_two, show, tab_to, type_letter, write};
 use crate::one_list::serve;
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::{FRAME, enter, scene, settle};
 
 fn started(store: &Store) -> Runtime<App> {
@@ -29,6 +30,9 @@ fn on_page(runtime: &Runtime<App>) -> bool {
 }
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
+    if key == "remove-confirm" {
+        wait_out_a_double_click(runtime);
+    }
     runtime.click(key);
     settle(runtime);
 }
@@ -101,7 +105,10 @@ fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_u
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
     assert!(runtime.state.machines.parked(&id_b).is_some());
-    assert_eq!(store.load().expect("a session").environment_id, id_a);
+    // The new one is saved first, and then the shown one is the current one again.
+    until(&mut runtime, "the first is the current one", |_| {
+        store.load().is_some_and(|now| now.environment_id == id_a)
+    });
     until(
         &mut runtime,
         "its row saying that it is reached",
@@ -331,13 +338,7 @@ impl Two {
 fn a_double_press_does_not_answer_the_question_about_removal() {
     let mut two = two();
     let runtime = &mut two.runtime;
-    // The last row's question has nothing under it once it is closed.
-    let below = |id: &str| place(runtime, &format!("machine:{id}"))[1];
-    let last = if below(&two.id_a) > below(&two.id_b) {
-        two.id_a.clone()
-    } else {
-        two.id_b.clone()
-    };
+    let last = two.id_a.clone();
     press(runtime, &format!("machine-remove:{last}"));
     let [x, y, width, height] = place(runtime, "remove-confirm");
     let point = [x + width / 2.0, y + height / 2.0];

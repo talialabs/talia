@@ -470,6 +470,13 @@ message are told apart by their folders (`file_link::parent_suffixes`).
 - While a message waits in the queue the list's row names that message's run as the newest, which has
   not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
   (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
+- The answer goes up when its work closes (`app/fold_closes.rs`). A growth stack fades what leaves
+  first and closes after, so the answer would go down and then up; an offset over rows that are
+  already at their places goes one way. How far is read, not counted: Rune calls the view again
+  in the frame in which a place it read has changed, so the first call has the old place and the
+  next the new one. The place in the window is read in these two only, as each step of a scroll would
+  call the view for it: the scroll has then held the first row in sight, but is not yet pulled along
+  by an end that is over it (`Spot::most`).
 - What goes with a turn goes at once, also where a letter is typed in the same frame (`news::drawing`).
 - An answer that ends while one looks at it is not "Done" for the time the visit takes to the server
   and back, as it is in the web app: the list shows the visit at once (`Main::show_seen`), and what
@@ -7964,3 +7971,21 @@ The list is for all checkouts of the chosen project until one is picked after "i
 beside the chosen project (`Remembered::checkout`) and holds only while it is that project, so a
 checkout picked on another page narrows the list too, as the web app's `checkout` parameter does.
 The folders offered are those of the shown machine; picking another machine drops the pick.
+
+## The server's "T3 Code" is shown as talia
+
+On the wire the server's sentences say "T3 Code", for the unmodified web app. `client/src/own_words.txt`
+lists each one that speaks of the running program, as it stands in the source, and `own_words.rs` changes
+a text only if the whole of it is one of them; what the server filled in stays. It is applied where the
+server's own words are read (items of a thread that the server words, refusals, the states of providers,
+limits, devices, trackers, sign-ins and workflows, a thread's last error), never to a message, a title or
+a tool's output. So copying, finding in the thread, reading aloud and notices have the words that are
+shown. `thread/limit.rs` compares an item's error with its session's and gets both as they came. The file of
+a thread that an agent reads has the wire's words.
+
+A text that holds more than one sentence is changed whole or not at all: longer forms stand first in the
+table, and what is open at an end of a sentence may not say "T3 Code". The Mac's "Files and Folders" lists the
+app that started the server, which the words do not say, so that sentence names both.
+
+A new sentence with "T3 Code" in a crate fails the source rule `own_words` until it is in the table or
+among those that stay, with a reason.

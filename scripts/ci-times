@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""ci-times [runs]   measures the long tests of the native app in the logs of the last runs (20) and writes scripts/ci-slow-tests anew.
+
+Never needed for a green run: an old list only cuts the tests less evenly. What is marked `complete` there stays so, and nothing is
+marked by this: whether pull requests go without a test is for people to say.
+
+A log has only the time at which a test ended. Its start is known too: a test program starts them in the order of their names, the next
+one whenever one ends."""
+import datetime, json, re, statistics, subprocess, sys
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+AT_ONCE, LONG = 4, 20
+LIST = Path(__file__).parent / "ci-slow-tests"
+
+
+def gh(path, *more):
+    return subprocess.run(["gh", "api", *more, f"repos/talialabs/talia/actions/{path}"], check=True, stdout=subprocess.PIPE, text=True,
+                          errors="replace").stdout
+
+
+def durations(log):
+    when = lambda line: datetime.datetime.fromisoformat(line.lstrip("\ufeff")[:26]).timestamp()
+    start, ends = 0, {}
+    for line in log.splitlines():
+        if re.search(r"Z running \d+ tests?$", line):
+            start, ends = when(line), {}
+        elif found := re.search(r"Z test (\S+) \.\.\. (?:ok|FAILED)", line):
+            ends[found[1]] = when(line)
+    begins = [start] * AT_ONCE + sorted(ends.values())
+    return {name: max(0, ends[name] - begin) for name, begin in zip(sorted(ends), begins)}
+
+
+def main():
+    wanted = int(sys.argv[1]) if sys.argv[1:] else 20
+    runs = json.loads(gh("workflows/ci.yml/runs?status=completed&per_page=100"))["workflow_runs"]
+    runs = [run["id"] for run in runs if run["conclusion"] in ("success", "failure")]
+    jobs = []
+    for run in runs:
+        parts = [job["id"] for job in json.loads(gh(f"runs/{run}/jobs?per_page=100"))["jobs"]
+                 if re.fullmatch(r"App tests \d+/\d+", job["name"]) and job["conclusion"] in ("success", "failure")]
+        # Few parts: only some modules, where a test has the machine for itself.
+        if len(parts) >= 5:
+            jobs.append(parts)
+        if len(jobs) == wanted:
+            break
+    if not jobs:
+        sys.exit("error: no run with tests of the app")
+    with ThreadPoolExecutor(8) as pool:
+        logs = pool.map(lambda job: gh(f"jobs/{job}/logs", "--allow-escape-sequences"), [job for parts in jobs for job in parts])
+    every = defaultdict(list)
+    for log in logs:
+        for name, seconds in durations(log).items():
+            every[name].append(seconds)
+    newest = {name for name, all_of in every.items() if len(all_of) > 1 or len(jobs) == 1}
+    lines = LIST.read_text().splitlines()
+    head = [line for line in lines if line.startswith("#")]
+    before = {line.split()[1]: line.split() for line in lines if line[:1].isdigit()}
+    now = {name: round(statistics.median(every[name])) for name in newest}
+    for name, line in before.items():
+        # A complete run may not be among these.
+        if "complete" in line and name not in now:
+            now[name] = int(line[0])
+    rows = sorted(((seconds, name) for name, seconds in now.items() if seconds >= LONG or "complete" in before.get(name, [])),
+                  key=lambda row: (-row[0], row[1]))
+    LIST.write_text("\n".join(head + [f"{seconds} {name}{' complete' if 'complete' in before.get(name, []) else ''}" for seconds, name in rows]) + "\n")
+    rest = [seconds for name, seconds in now.items() if seconds < LONG]
+    print(f"{len(jobs)} runs, {len(rows)} long tests; the others take {sum(rest) / max(1, len(rest)):.1f} seconds on average (DEFAULT in scripts/ci-cut)")
+
+
+if __name__ == "__main__":
+    main()

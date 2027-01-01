@@ -7,6 +7,7 @@ use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
 use crate::app::model_picker::{Job, Offer, Place};
@@ -16,7 +17,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{card, switch};
 use crate::sign_in_view::button;
 use crate::{agent_sign, icons};
 
@@ -71,10 +72,6 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             |main| main.open_generator_form(None),
         )
     });
-    let title = row()
-        .items_center()
-        .child(heading(look, "Text generators").grow(1.0))
-        .children(add);
     let rows: Vec<El> = main
         .generators()
         .into_iter()
@@ -98,11 +95,10 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         card(look, rows).key("generators")
     };
     Some(
-        col()
-            .key("text-generators")
-            .gap(10.0)
-            .child(title)
-            .child(list),
+        Group::new("Text generators", list)
+            .actions(add)
+            .build(look.paint())
+            .key("text-generators"),
     )
 }
 
@@ -681,6 +677,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     };
     let fields = col()
         .key(format!("generator-body-{}", wizard.step))
+        .shrink()
         .min_h(0.0)
         .gap(10.0)
         .scroll(ScrollSpec {

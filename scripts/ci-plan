@@ -4,9 +4,11 @@
 For a pull request, which GitHub checks out as its merge into `main`: the crates it changes and those that depend on them, and of the
 native app the quick tests and those that belong to the changed files. For everything else, and for a change of the checks themselves: all of it."""
 import json, os, re, subprocess, sys
+from pathlib import Path
 
 TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
-# Of a pull request: without the slow tests more machines still help.
+# Of a pull request, without the longest tests. Somebody waits for it, and GitHub's machines differ by more than three times in speed: with
+# more of them a slow one has less to do. With 8 the last would end two minutes later.
 QUICK_PARTS = 12
 # More crates than this are built once and tested on several machines.
 FEW = 6
@@ -14,6 +16,16 @@ FEW = 6
 
 def git(*a):
     return subprocess.run(["git", *a], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def read_by_the_app():
+    """The files of the server's crates that the app's sources name by their path, and which files those are."""
+    named = {}
+    for source in Path("native/crates").rglob("*.rs"):
+        # Of the app's own folders `target` has none, and a folder that is named stands for all in it.
+        for before, path in re.findall(r'(#\[path = )?"[./]*/(crates/talia-[^"]+)"', source.read_text()):
+            named.setdefault(path, []).append((str(source), bool(before)))
+    return named
 
 
 changed = git("diff", "--no-renames", "--name-only", "HEAD^1", "HEAD").splitlines() if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" else []
@@ -31,16 +43,20 @@ else:
     scope = "--workspace" if "whole workspace" in listed else " ".join(f"-p {n}" for n in names[1].split()) if names else ""
     # The app is made of these crates of the server's workspace too, and reads its contract.
     app = [p for p in changed if re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc|managed-policy)/|crates/talia-thread-stream/src/command_output/", p)]
-    # A test of the app's client reads how long the server looks for a service that is out.
-    native = bool(app) or "crates/talia-connect/src/outage.rs" in changed
+    # And some single files of other crates: compiled into the app (`#[path]`), or read, most of them by a test that holds the two together.
+    readers = [one for path, all_of in read_by_the_app().items() for one in all_of if any(p == path or p.startswith(f"{path}/") for p in changed)]
+    app += [source for source, compiled in readers if compiled]
+    native = bool(app or readers)
     # What both workspaces are compiled with and from. talia-service holds the text of scripts/install.
     both = [p for p in changed if re.match(r"(Cargo\.(toml|lock)|rust-toolchain\.toml)$|\.cargo/", p)]
     if both:
         scope, native = "--workspace", True
     if "scripts/install" in changed and "talia-service" not in scope and scope != "--workspace":
         scope = f"{scope} -p talia-service".strip()
-    modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")} - {"main"}
-    for path in changed:
+    modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")}
+    # The last two are built by the source rules, which always run.
+    modules -= {"main", "by_hand", "parts_only"}
+    for path in changed + [source for source, compiled in readers if "/tests/it/" in source]:
         m = re.match(r"native/crates/app/(?:tests/it|src/app|src)/([^/.]+)", path)
         name = m and re.sub(r"_(view|scenes)$", "", m[1])
         if name in modules and f"{name}::" not in words:
@@ -75,17 +91,19 @@ out["parity"] = "\n".join(parity)
 out["native"] = native
 if everything:
     words = ["all"]
-# All in eight parts; for a pull request the tests of what it changed on as many machines as their time asks for.
+# For a pull request the tests of what it changed on as many machines as their time asks for.
 if words[:1] == ["all"]:
     parts = NATIVE_PARTS
-elif words[:1] == ["quick"]:
-    parts = QUICK_PARTS
 elif not words:
     parts = 0
 else:
     slow = [line.split() for line in open("scripts/ci-slow-tests") if line[0].isdigit()]
-    seconds = 30 * len(words) + sum(int(s) for s, name in slow if any(name.startswith(w) if w.endswith("::") else w in name for w in words))
-    parts = min(NATIVE_PARTS, 1 + seconds // 400)
+    quick = words[0] == "quick"
+    # `quick` has all the others already.
+    slow = [line for line in slow if not quick or "complete" in line]
+    seconds = 30 * len(words) + sum(int(line[0]) for line in slow if any(line[1].startswith(w) if w.endswith("::") else w in line[1] for w in words))
+    # A machine runs four tests at once: five minutes.
+    parts = seconds // 1200 + (QUICK_PARTS if quick else 1)
 out["native_parts"] = ["rest"] + [f"{i}/{parts}" for i in range(1, parts + 1)] + ["screens"] * bool(scenes)
 out["scenes"] = " ".join(scenes)
 out["native_tests"] = " ".join(words)

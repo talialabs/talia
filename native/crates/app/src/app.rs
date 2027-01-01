@@ -79,6 +79,7 @@ pub mod file_tools;
 pub mod find;
 pub mod first_run;
 pub(crate) mod fold;
+pub(crate) mod fold_closes;
 pub(crate) mod folders;
 pub mod forges;
 pub mod forks;
@@ -1834,6 +1835,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         return false;
     }
     app.news.places.over();
+    app.news.heard += 1;
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }
@@ -2041,6 +2043,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
     changed |= app.drop_unseen_switch();
+    changed |=
+        app.each_on_window(|app| { app.main_mut() }.is_some_and(Main::drop_unseen_questions));
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
     changed |= low_limits::tick(app, now, tx);

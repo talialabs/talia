@@ -9,6 +9,7 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::limits::driver_name;
+use crate::own_words;
 use crate::settings::Config;
 
 /// The stream of one provider's sign-in states.
@@ -318,7 +319,7 @@ impl Auth {
             phase,
             flow: string(&state["flowId"]),
             link,
-            message: string(&state["message"]),
+            message: string(&state["message"]).map(|text| own_words::said(&text).into_owned()),
             methods: state["methods"].as_array().map(|methods| {
                 methods
                     .iter()

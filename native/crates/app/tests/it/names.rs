@@ -1,11 +1,12 @@
 //! What a screen reader is given on every screen there is a scene of: nothing that can be pressed
 //! or typed into goes without a name or a role, every dialog is named and holds the keyboard.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rune::a11y::Role;
 use rune::{ElementInfo, Key, KeyEvent};
 use talia_native::scenes;
+use talia_native_parts::menu;
 
 use crate::{scene, settle, still};
 
@@ -64,8 +65,21 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
         still::forget();
         let runtime = scene(name);
         let elements = runtime.elements();
+        let tree = runtime.accessibility_tree();
+        let met: HashSet<&str> = { tree.nodes.iter() }
+            .filter_map(|(_, node)| node.author_id())
+            .collect();
         for element in &elements {
             if element.exiting || element.inert {
+                continue;
+            }
+            // These only hand the keyboard on to a row. They need no name, as no reader meets them.
+            let hands_on =
+                { element.key.as_deref() }.filter(|key| [menu::UP, menu::DOWN].contains(key));
+            if let Some(key) = hands_on {
+                if met.contains(key) {
+                    found(&mut faults, "met by a reader", name, element);
+                }
                 continue;
             }
             // A field's words are asked of the tree: a secret one has no name among the elements.
@@ -94,8 +108,7 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             }
         }
         // A screen reader says a field's name, or without one what stands in it while it is empty.
-        let fields = { runtime.accessibility_tree().nodes.into_iter() }
-            .filter(|(_, node)| typed_into(node.role()));
+        let fields = { tree.nodes.iter() }.filter(|(_, node)| typed_into(node.role()));
         for (at, (_, node)) in fields.enumerate() {
             let words = [node.label(), node.placeholder()];
             if words.iter().flatten().all(|words| words.trim().is_empty()) {
