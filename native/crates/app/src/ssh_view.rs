@@ -46,6 +46,7 @@ pub fn form(app: &App, look: &Look) -> El {
                  hint: &str,
                  edit: &rune::TextEdit,
                  of: fn(&mut Form) -> &mut rune::TextEdit| {
+        let from = key.to_owned();
         let input = TextInput::new(edit)
             .label(label.to_owned())
             .placeholder(hint.to_owned())
@@ -55,7 +56,9 @@ pub fn form(app: &App, look: &Look) -> El {
                 Some(form) => of(form),
                 None => &mut app.nowhere,
             })
-            .on_submit(|app: &mut App, _: &mut Tx| app.ssh_add())
+            .on_submit(move |app: &mut App, tx: &mut Tx| {
+                app.ssh_adds_from(&from, tx, App::ssh_add);
+            })
             .build(&look.kit)
             .key(key.to_owned());
         // Its name over it: "Optional" and "22" alone do not say what goes there.
@@ -101,7 +104,9 @@ pub fn form(app: &App, look: &Look) -> El {
                             .truncate(),
                     )
                     .child(text(from).font(TINY).color(look.faint))
-                    .on_press(move |app: &mut App| app.ssh_choose(&chosen));
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        app.ssh_adds_from(HOST, tx, |app| app.ssh_choose(&chosen));
+                    });
                 col()
                     .key(format!("item:{name}"))
                     .role("listitem")
@@ -153,7 +158,9 @@ pub fn form(app: &App, look: &Look) -> El {
                 .size(Size::Xs)
                 .disabled(waits)
                 .build(look.paint())
-                .on_press(|app: &mut App| app.ssh_add())
+                .on_press(|app: &mut App, tx: &mut Tx| {
+                    app.ssh_adds_from("ssh-add", tx, App::ssh_add);
+                })
                 .key("ssh-add"),
         )
         .child(
@@ -249,7 +256,7 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
     Some(dialog.build(look.paint()))
 }
 
-/// What has the keyboard after a question with a field ended by itself. The keys themselves go
+/// What has the keyboard after a half answered question ended by itself. The keys themselves go
 /// nowhere ([`App::ssh_keeps_key`]).
 pub fn strays(app: &App) -> Option<El> {
     app.ssh.has_strays().then(|| {
@@ -299,13 +306,15 @@ fn aside(
                         .size(Size::Micro)
                         .build(look.paint())
                         .on_press(move |app: &mut App, tx: &mut Tx| app.ssh_cancel(id, tx))
-                        .key("ssh-cancel"),
+                        .key("ssh-cancel")
+                        .preserve_focus_on_press(true),
                 )
-                .children(
-                    yes.map(|yes| yes.disabled(nothing_typed).aside(look.paint(), Size::Micro)),
-                ),
+                .children(yes.map(|yes| {
+                    let yes = yes.disabled(nothing_typed).aside(look.paint(), Size::Micro);
+                    yes.preserve_focus_on_press(true)
+                })),
         )
-        // A press on the card ends there, and takes no keys from what is typed into.
+        // A press on the card or its buttons ends there, and takes no keys from what is typed into.
         .preserve_focus_on_press(true)
         .on_press(|_: &mut App| {});
     let over = col().key("ssh-asks").absolute(0.0, 0.0).w_full();

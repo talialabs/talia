@@ -43,13 +43,13 @@ pub(crate) fn has_field(kind: Kind) -> bool {
 }
 
 pub(crate) const HOST: &str = "ssh-host";
-/// What has the keyboard after a question with a field ended by itself: see [`State::strays`].
+/// What has the keyboard after a half answered question ended by itself: see [`State::strays`].
 pub(crate) const STRAYS: &str = "ssh-strays";
 
 /// The most suggestions shown.
 const SUGGESTED: usize = 6;
 /// How long after a question ended by itself the next one takes no keys: what was being typed
-/// for the one is not finished in the other.
+/// for the one is not finished in the other. Nor anywhere else, until no key has come for so long.
 const HUSH: Millis = 5000;
 /// A "Trust" that comes sooner is the second press of a double click, which has not read the
 /// question.
@@ -65,6 +65,8 @@ const PATIENCE_FOR_MORE: Millis = 10_000;
 const SLEPT: Millis = 5_000;
 /// Looks again at who is away.
 const WAITS: WakeKey = WakeKey::new(161);
+/// Gives the keyboard free again: see [`App::ssh_lets_strays_go`].
+const STRAYS_END: WakeKey = WakeKey::new(304);
 const STILL_ADDED: &str = "This machine is still being added over SSH. Try again in a moment.";
 
 /// "Add environment" over SSH.
@@ -197,6 +199,15 @@ impl Default for Chance {
     }
 }
 
+/// What is left of a half typed answer: see [`State::strays`].
+#[derive(Clone, Copy)]
+struct Strays {
+    /// When the question ended, or the last key since.
+    last: Millis,
+    /// A key came that may take the person somewhere, as Tab does.
+    may_go: bool,
+}
+
 #[derive(Default)]
 pub struct State {
     /// Which `ssh`. A test's.
@@ -222,17 +233,21 @@ pub struct State {
     /// How many keys have written somewhere, but for those that answered a question of `ssh`. Not
     /// what they wrote, nor where.
     pub(super) keys: u64,
-    /// The question that had the keyboard when that was last looked at, and whether something is
-    /// typed into it.
+    /// The question that had the keyboard when that was last looked at, and whether something was
+    /// typed into it by then.
     holds: Option<(u32, bool)>,
-    /// A question with a field ended by itself under the person's hands: until they press or go
-    /// somewhere, the keyboard is at [`STRAYS`], and the rest of a password goes nowhere.
-    strays: bool,
+    /// A question ended by itself while its answer was being typed: until the person presses or goes
+    /// somewhere, or writes nothing for [`HUSH`], the keyboard is at [`STRAYS`], and the rest of a
+    /// password goes nowhere.
+    strays: Option<Strays>,
     /// Whether [`Self::strays`] stood when the window was last drawn.
     strays_drawn: Cell<bool>,
     /// When a question last gave the keyboard back, by the window's clock. None once a key or a press
     /// has come since.
     gave_back: Option<f64>,
+    /// What began the connection of the form, which is switched off until that has ended, and has the
+    /// keyboard again then.
+    from: Option<String>,
     /// What a thread of its own has to tell the person.
     notes: Arc<Mutex<Vec<String>>>,
     held: HashMap<String, Held>,
@@ -312,13 +327,13 @@ impl State {
     /// Whether what a question left behind has the keyboard.
     #[must_use]
     pub(crate) fn has_strays(&self) -> bool {
-        self.strays
+        self.strays.is_some()
     }
 
     /// Whether no other control may take the keyboard by itself while the window is drawn: there are
     /// strays, or there were a moment ago.
     pub(crate) fn keeps_strays(&self) -> bool {
-        self.strays_drawn.replace(self.strays) || self.strays
+        self.strays_drawn.replace(self.has_strays()) || self.has_strays()
     }
 
     fn mark_hidden(&self) {
@@ -703,6 +718,35 @@ impl App {
         self.ssh_add();
     }
 
+    /// [`Self::ssh_add`], or what does it too, by something of the form with the key `from`. That is
+    /// switched off now, and the keyboard would go on to "Close": the next Return, typed after an
+    /// answer, would give up what was just answered.
+    pub(crate) fn ssh_adds_from(&mut self, from: &str, tx: &mut Tx, adds: impl FnOnce(&mut Self)) {
+        let before = self.ssh.adding();
+        adds(self);
+        if !before && self.ssh.adding() {
+            self.ssh.from = Some(from.to_owned());
+            tx.blur();
+        }
+    }
+
+    /// The connection of the form has ended, and the form is there still: it is gone on with.
+    fn ssh_goes_on_with_form(&mut self, tx: &mut Tx) {
+        if self.ssh.adding() {
+            return;
+        }
+        let Some(from) = self.ssh.from.take() else {
+            return;
+        };
+        // What has the keyboard may be of a question that is gone.
+        let of_gone = self.ssh.shown.is_none() && tx.focus_within("ssh-question");
+        let is_free = tx.focused().is_none() || of_gone;
+        let is_there = self.ssh.form.is_some() && self.ssh.pending.is_none();
+        if is_there && is_free && !self.ssh.has_strays() {
+            tx.focus(from, false);
+        }
+    }
+
     /// Connects to what the form names.
     pub fn ssh_add(&mut self) {
         let asking = matches!(&self.screen, Screen::Pairing(page) if page.phase == Phase::Asking);
@@ -880,24 +924,53 @@ impl App {
             return;
         }
         let holds = { ssh.asked() }.filter(|_| tx.focus_within("ssh-question"));
-        ssh.holds = holds.map(|(asked, _)| (asked.question.id, has_field(asked.question.kind)));
+        ssh.holds = holds.map(|(asked, _)| {
+            let id = asked.question.id;
+            // Also what is taken back by now: the next try is on its way.
+            let is_begun = ssh.holds == Some((id, true)) || !asked.answer.text.is_empty();
+            (id, is_begun)
+        });
     }
 
-    /// A question that had the keyboard has ended by itself. One with a field may have been half
-    /// answered: its rest must not be read in what had the keyboard before, nor sent from there. From
-    /// another the keyboard goes back, and a press that was on its way does nothing.
+    /// A question that had the keyboard has ended by itself. Was it half answered, the rest must not
+    /// be read in what had the keyboard before, nor sent from there. Else the keyboard goes back, and
+    /// a press that was on its way does nothing.
     fn ssh_takes_strays(&mut self, tx: &mut Tx) {
         let gone = { self.ssh.holds }.filter(|(id, _)| self.ssh.asking(*id).is_none());
-        let Some((_, has_field)) = gone else {
+        let Some((_, is_begun)) = gone else {
             return;
         };
         self.ssh.holds = None;
-        if has_field {
-            self.ssh.strays = true;
+        if is_begun {
+            self.ssh.strays = Some(Strays {
+                last: self.time(),
+                may_go: false,
+            });
             tx.focus(STRAYS, false);
         } else {
             self.ssh.gave_back = Some(tx.clock());
         }
+    }
+
+    /// Nobody has written anything for a while: what is typed from now on is not the rest of an
+    /// answer. True when that is so since now.
+    fn ssh_lets_strays_go(&mut self, tx: &mut Tx) -> bool {
+        let Some(Strays { last, .. }) = self.ssh.strays else {
+            return false;
+        };
+        let quiet = self.time() - last;
+        if (0..HUSH).contains(&quiet) {
+            tx.wake_after_key(
+                STRAYS_END,
+                Duration::from_millis((HUSH - quiet).unsigned_abs()),
+            );
+            return false;
+        }
+        self.ssh.strays = None;
+        if tx.focused() == Some(STRAYS) {
+            tx.blur();
+        }
+        true
     }
 
     /// Whether the question `id` has been on the screen for long enough to be read.
@@ -934,10 +1007,15 @@ impl App {
         if matches!(event.key, Key::Modifier { .. }) {
             return false;
         }
-        if self.ssh.strays {
+        // Before the key counts: the computer may have slept.
+        if self.ssh_lets_strays_go(tx) {
+            return false;
+        }
+        if let Some(Strays { may_go, .. }) = self.ssh.strays {
+            let elsewhere = tx.focused().is_some_and(|key| key != STRAYS);
             // The person has gone somewhere, as with Tab.
-            if tx.focused().is_some_and(|key| key != STRAYS) {
-                self.ssh.strays = false;
+            if elsewhere && may_go {
+                self.ssh.strays = None;
                 return false;
             }
             let mods = event.mods;
@@ -951,10 +1029,18 @@ impl App {
             if was_for_it {
                 self.ssh.keys += 1;
             }
-            // Who gives it up is done with it.
+            self.ssh.strays = Some(Strays {
+                last: self.time(),
+                may_go: may_go || !was_for_it,
+            });
             if event.key == Key::Escape {
-                self.ssh.strays = false;
+                // Who gives it up is done with it.
+                self.ssh.strays = None;
                 tx.blur();
+            } else if elsewhere && was_for_it {
+                // Nobody has gone there: this key came before the window was drawn without the
+                // question, or a field that was switched off for it has the keyboard again.
+                tx.focus(STRAYS, false);
             }
             return was_for_it;
         }
@@ -977,7 +1063,7 @@ impl App {
 
     /// A press somewhere: the person is done with what a question left behind.
     pub(crate) fn ssh_is_left_behind(&mut self) {
-        self.ssh.strays = false;
+        self.ssh.strays = None;
         self.ssh.gave_back = None;
     }
 
@@ -1539,6 +1625,8 @@ impl App {
             }
         }
         self.ssh_takes_strays(tx);
+        changed |= self.ssh_lets_strays_go(tx);
+        self.ssh_goes_on_with_form(tx);
         changed |= self.ssh_tells();
         // One that was left and failed says nothing, and the list may wait for it.
         if changed {

@@ -8,7 +8,7 @@ use crate::app::{App, shortcuts};
 use crate::pairing;
 use crate::{
     ask, composer, devices_view, find_view, left, live_html_view, own_page_view, pane_view,
-    sign_in_terminal_view, terminal_view,
+    sign_in_terminal_view, terminal_view, web_engine,
 };
 
 /// Whether a key changes what stands in the field that has the keyboard.
@@ -32,7 +32,13 @@ pub(crate) fn is_in_words(app: &App, tx: &Tx) -> bool {
         ]
         .iter()
         .any(|keys| key.starts_with(keys))
-            || [sign_in_terminal_view::KEY, devices_view::SCREEN, STRAYS].contains(&key)
+            || [
+                sign_in_terminal_view::KEY,
+                devices_view::SCREEN,
+                web_engine::KEY,
+                STRAYS,
+            ]
+            .contains(&key)
     };
     tx.text_focused()
         || tx.focused().is_some_and(own)

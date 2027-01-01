@@ -737,6 +737,38 @@ mod tests {
         assert_eq!(engine.0.borrow().len(), 1);
     }
 
+    /// A question of `ssh` takes the keyboard from nobody who types there.
+    #[test]
+    fn a_page_that_runs_is_a_place_where_one_types() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let host = crate::host_with(Store::new(folder.path().join("talia")), || 0);
+        let mut runtime = host.headless_runtime(crate::SIZE, rune::Env::new(false, 1.0));
+        let (_, draw) = { crate::file_tools_scenes::ALL.iter() }
+            .find(|(name, _)| *name == "file-page")
+            .expect("the scene");
+        draw(&mut runtime.state);
+        let main = runtime.state.main_mut().expect("the main screen");
+        let engine = Scripted::default();
+        engine.5.borrow_mut().0 = Some(Tabs::Run);
+        main.close_file_page();
+        main.set_web_engine(Some(Rc::new(engine)), None);
+        main.sync_file_page();
+        run(main, "http://127.0.0.1:1/a/index.html", None);
+        runtime.update(|_, _| ());
+        runtime.frame(0.016);
+        let is_in_words = |runtime: &mut rune::Runtime<App>| {
+            let mut is = false;
+            runtime.update(|app, tx| is = crate::keyboard_view::is_in_words(app, tx));
+            is
+        };
+        runtime.update(|_, tx| tx.blur());
+        runtime.frame(0.016);
+        assert!(!is_in_words(&mut runtime));
+        runtime.update(|_, tx| tx.focus(crate::web_engine::KEY, false));
+        runtime.frame(0.016);
+        assert!(is_in_words(&mut runtime));
+    }
+
     #[test]
     fn a_page_that_is_drawn_goes_into_the_engine_and_back_when_its_sandbox_fails() {
         const PATH: &str = "site/index.html";
