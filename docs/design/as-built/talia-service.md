@@ -93,7 +93,7 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 1. **Which release.** `api.github.com/repos/talialabs/talia/releases`, the pages that upstream asks for, and
    of them the first with a version of the channel. The channel is in the version's name
    (`-nightly.<day>.<n>`), as in upstream, and **that GitHub marks a release as a pre-release does not
-   count**: `release.yml` makes only those, so refusing them would leave nothing. It is said. Drafts
+   count**: a version with a word in its name is one (0.1.0-rehearsal.89), and 0.2.0 is none. It is said. Drafts
    only for `preview` with a token.
 2. **Whether.** Already there; older than what is installed or than the program that runs, or that is no
    release (then nobody can tell): only with `--allow-downgrade`. A preview is asked about even with `--yes`.
@@ -445,6 +445,7 @@ In the order in which a person would miss it:
 - `tests/it/press.rs`: an update by a press, with the feature in a small server and the program outside in the test.
 - `tests/trial/run-press`: the same over the wire with real servers, a GitHub on this machine behind a proxy, and a
   stand-in for systemd. Whether a client offers it, and what it makes of the end, is upstream's own web code there.
+  With `--old` the first server is a released program; `linux-update-trial.yml` does that with rehearsal.65 and .88, which go to 0.2.0.
 - `crates/talia-server/tests/it/service.rs`: the real server with `--service`.
 - `tests/it/mac.rs`: the same against a scripted `launchctl` that answers what was measured. It runs on Linux too.
 - `tests/trial/run-mac`: the real launchd, on GitHub's Mac. It refuses to run where talia is installed.

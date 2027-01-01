@@ -1,5 +1,5 @@
 # The Mac app replaces itself out of ~/talia-signed, on a Mac of GitHub's (native/scripts/mac-update-trial).
-# By a push to ci-update/<name>, and by version.yml when it is due: a build for the trial, one for a person, and the server (the version's own, when it is beside one).
+# By a push to ci-update/<name>, and by version.yml when it is due: two builds for the trial, a rehearsal and 0.2.0, one for a person, and the server (the version's own, when it is beside one).
 name: Update trial
 
 on:
@@ -53,6 +53,13 @@ jobs:
           TALIA_TRIAL_SIGNATURES: "yes"
           TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
         run: cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native ../programs/trial
+      # The names of the versions changed from 0.1.0-rehearsal.N to 0.2.N: an app of the first kind has to come to the second.
+      - name: The app for the trial, as 0.2.0
+        working-directory: native
+        env:
+          TALIA_TRIAL_SIGNATURES: "yes"
+          TALIA_RELEASE_VERSION: 0.2.0
+        run: cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native ../programs/whole
       - name: The server
         if: ${{ !inputs.server }}
         run: cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
@@ -73,7 +80,7 @@ jobs:
           node-version: 24
       - name: The trial
         timeout-minutes: 25
-        run: native/scripts/mac-update-trial programs/trial programs/usual programs/server out
+        run: native/scripts/mac-update-trial programs/trial programs/whole programs/usual programs/server out
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

@@ -2,11 +2,12 @@
 """The Linux app replaces itself and the server beside it out of a folder of versions, on a screen that is none
 (.github/workflows/linux-update-trial.yml; the Mac's is mac-update-trial).
 
-  native/scripts/linux-update-trial <app program made for the trial> <server program> <upstream's licence> <folder>
+  native/scripts/linux-update-trial <app program made for the trial> <the same as 0.2.0> <server program> <upstream's licence> <folder>
 
 The app was compiled with TALIA_TRIAL_SIGNATURES, which makes it press the arrow itself. The versions are the archive of
 scripts/release/assemble with another number in the program, which is as long, and a few bytes behind the server's, so
-that each version's server is another file. Steps are made to fail with strace, in the program as it is.
+that each version's server is another file. Each trial begins with a rehearsal, which every person's app was before
+0.2.0, and goes on with whole versions. Steps are made to fail with strace, in the program as it is.
 
 Everything lies below one temporary folder, with a home for each trial, and only what was started from there is ended.
 Needs Xvfb, xwininfo, ImageMagick, strace and a Vulkan driver (Mesa's own will do).
@@ -16,16 +17,14 @@ import hashlib, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, ti
 HERE = pathlib.Path(__file__).resolve().parent
 NAME = "talia-desktop-linux-x64"
 BASE = "0.1.0-rehearsal.91"
+# The first of those without a word in the name.
+WHOLE = "0.2.0"
 # In the process of the watcher the first swap of two files is the server's, the second the app's; going back the third
 # is the app's and the fourth the server's. A signal is not delivered with --seccomp-bpf.
 STRACE = ["strace", "-f", "-qq", "-o", "/dev/null", "-e", "trace=renameat2", "-e"]
 FAILS = [*STRACE, "inject=renameat2:error=EIO:when=2"]
 KILLED = [*STRACE, "inject=renameat2:error=EIO:signal=SIGKILL:when=2"]
 KILLED_GOING_BACK = [*STRACE, "inject=renameat2:error=EIO:signal=SIGKILL:when=4"]
-
-
-def version(number):
-    return f"0.1.0-rehearsal.{number}"
 
 
 digests = {}
@@ -43,25 +42,28 @@ def digest(path):
 class Versions:
     """The folder of every version, as its archive holds it."""
 
-    def __init__(self, work, trial, server, licence):
+    def __init__(self, work, trial, whole, server, licence):
         self.work = work / "versions"
         self.work.mkdir()
         assemble = [HERE.parent.parent / "scripts/release/assemble", "linux-app", "desktop-linux-x64", BASE, HERE.parent.parent]
         subprocess.run([*assemble, trial, licence, work / "assembled", server], check=True)
         self.first = work / "assembled/staging" / NAME
-        said = subprocess.run([trial, "--release-version"], capture_output=True, text=True)
-        assert said.stdout.strip() == f"talia {BASE}", said
-        self.needs = said.stderr.strip()
+        self.programs = {}
+        for base, program in ((BASE, trial), (WHOLE, whole)):
+            said = subprocess.run([program, "--release-version"], capture_output=True, text=True)
+            assert said.stdout.strip() == f"talia {base}", said
+            self.programs[base] = program.read_bytes()
+            self.needs = said.stderr.strip()
 
-    def folder(self, number, starts=True):
-        top = self.work / str(number) / NAME
+    def folder(self, this, starts=True):
+        top = self.work / this / NAME
         if top.exists():
             return top
         shutil.copytree(self.first, top)
-        this = version(number)
-        assert len(this) == len(BASE)
+        base = BASE if "-" in this else WHOLE
+        assert len(this) == len(base)
         app = top / "talia-desktop"
-        app.write_bytes(app.read_bytes().replace(BASE.encode(), this.encode()))
+        app.write_bytes(self.programs[base].replace(base.encode(), this.encode()))
         if not starts:
             app.write_text(f'#!/bin/sh\n[ "$1" = --release-version ] && echo "talia {this}" && echo "{self.needs}" >&2 && exit\nexit 1\n')
         with open(top / "talia", "ab") as server:
@@ -101,7 +103,7 @@ class Trial:
         subprocess.run(["tar", "--owner=0", "--group=0", "-czf", made / f"{NAME}.tar.gz", "-C", top.parent, NAME], check=True)
         (made / "SHA256SUMS").write_text(f"{digest(made / f'{NAME}.tar.gz')}  {NAME}.tar.gz\n")
         (made / "new.txt").write_text(f"What is new in {number}\n")
-        made.rename(self.versions / version(number))
+        made.rename(self.versions / number)
 
     def until(self, what, is_so, patience=150):
         end = time.monotonic() + patience
@@ -125,13 +127,13 @@ class Trial:
         return self.app.with_name(".talia-desktop.update")
 
     def lies(self, path):
-        """The number of the version whose file this is."""
+        """The version whose file this is."""
         if not path.exists():
             return None
         sum = digest(path)
         for folder in sorted(self.all.work.iterdir()):
             if digest(folder / NAME / path.name) == sum:
-                return int(folder.name)
+                return folder.name
         return "unknown"
 
     def processes(self):
@@ -178,10 +180,10 @@ class Trial:
                    lambda: self.lies(self.server) == number and self.runs(number))
         self.until("nothing of an update is left", lambda: not (self.notes() / "trying.json").exists() and not (self.notes() / "next").exists())
         papers = (self.top / "VERSION").read_text()
-        if f"release {version(number)}\n" not in papers:
+        if f"release {number}\n" not in papers:
             self.fail(f"the VERSION beside it is another one: {papers}")
         said = subprocess.run([self.server, "--version"], env=self.env, capture_output=True, text=True).stdout
-        if version(number) not in said:
+        if number not in said:
             self.fail(f"the server says {said}")
         self.picture()
 
@@ -199,100 +201,113 @@ class Trial:
         shutil.rmtree(self.work)
 
 
+def stays(trial, what, is_so):
+    """For longer than the app takes to look for a version and to fetch it."""
+    end = time.monotonic() + 40
+    while time.monotonic() < end:
+        if not is_so():
+            trial.fail(f"not so: {what}")
+        time.sleep(1)
+    print(f"ok      {what}", flush=True)
+
+
 def together(trial):
-    trial.lay_down(91)
+    trial.lay_down(BASE)
     (trial.top / "notes of the person.txt").write_text("mine")
     trial.start()
-    trial.is_pair(91)
-    trial.offer(92)
-    trial.is_pair(92)
-    trial.offer(93, starts=False)
-    trial.until("93, which does not start, was tried", lambda: (trial.notes() / "failed.json").exists())
-    trial.is_pair(92)
-    trial.offer(94)
-    trial.is_pair(94)
+    trial.is_pair(BASE)
+    trial.offer(WHOLE)
+    trial.is_pair(WHOLE)
+    app, server = trial.app_runs(), trial.served_by()
+    # Nothing is wrong with this one: an app that could go back to it would take it.
+    trial.offer("0.1.0-rehearsal.99")
+    stays(trial, "0.2.0 leaves a rehearsal with a higher number alone", lambda: (trial.app_runs(), trial.served_by()) == (app, server)
+          and trial.lies(trial.app) == WHOLE and not (trial.notes() / "next").exists())
+    trial.offer("0.2.1")
+    trial.is_pair("0.2.1")
+    trial.offer("0.2.2", starts=False)
+    trial.until("0.2.2, which does not start, was tried", lambda: (trial.notes() / "failed.json").exists())
+    trial.is_pair("0.2.1")
+    trial.offer("0.2.3")
+    trial.is_pair("0.2.3")
     assert (trial.top / "notes of the person.txt").read_text() == "mine"
 
 
 def the_second_swap_fails(trial):
-    trial.lay_down(91)
+    trial.lay_down(BASE)
     trial.start(*FAILS)
-    trial.is_pair(91)
+    trial.is_pair(BASE)
     before = trial.app_runs()
-    trial.offer(92)
+    trial.offer(WHOLE)
     trial.until("the swap of the app failed", lambda: (trial.notes() / "failed.json").exists())
     trial.until("the app came back", lambda: len(trial.app_runs()) == 1 and trial.app_runs() != before)
-    trial.is_pair(91)
+    trial.is_pair(BASE)
 
 
 def killed(trial, how, number, starts):
-    trial.lay_down(91)
+    trial.lay_down(BASE)
     trial.start(*how)
-    trial.is_pair(91)
+    trial.is_pair(BASE)
     trial.offer(number, starts)
     trial.until("the watcher was killed with the new server there and the app before",
-                lambda: (trial.lies(trial.app), trial.lies(trial.server)) == (91, number) and not trial.processes())
+                lambda: (trial.lies(trial.app), trial.lies(trial.server)) == (BASE, number) and not trial.processes())
     trial.start()
-    trial.is_pair(91)
+    trial.is_pair(BASE)
 
 
 def killed_between_the_swaps(trial):
-    killed(trial, KILLED, 92, starts=True)
+    killed(trial, KILLED, WHOLE, starts=True)
 
 
 def killed_while_going_back(trial):
-    killed(trial, KILLED_GOING_BACK, 93, starts=False)
+    killed(trial, KILLED_GOING_BACK, "0.2.2", starts=False)
 
 
 def a_server_of_somebody_else(trial):
-    trial.lay_down(91)
+    trial.lay_down(BASE)
     base = trial.work / "theirs"
     # As a person starts it in a folder: only the folder's name says that it is a server.
     theirs = subprocess.Popen([trial.server, trial.home, "--no-browser", "--base-dir", base], env=trial.env, cwd=trial.home, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     trial.until("somebody's server runs from the same file", lambda: trial.served_by(base) == theirs.pid)
     trial.start()
-    trial.is_pair(91)
+    trial.is_pair(BASE)
     app, own = trial.app_runs(), trial.served_by()
-    trial.offer(92)
-    trial.until("92 was fetched", lambda: (trial.notes() / "next").exists())
-    end = time.monotonic() + 40
-    while time.monotonic() < end:
-        if (trial.app_runs(), trial.served_by(), trial.served_by(base)) != (app, own, theirs.pid) or trial.lies(trial.app) != 91:
-            trial.fail("something was changed under somebody's server")
-        time.sleep(1)
-    print("ok      the app and both servers went on, and nothing was swapped")
+    trial.offer(WHOLE)
+    trial.until("0.2.0 was fetched", lambda: (trial.notes() / "next").exists())
+    stays(trial, "the app and both servers went on, and nothing was swapped",
+          lambda: (trial.app_runs(), trial.served_by(), trial.served_by(base)) == (app, own, theirs.pid) and trial.lies(trial.app) == BASE)
     trial.picture()
     theirs.terminate()
     theirs.wait()
-    trial.offer(94)
-    trial.is_pair(94)
+    trial.offer("0.2.1")
+    trial.is_pair("0.2.1")
 
 
 def an_app_alone(trial):
     trial.top.mkdir()
-    shutil.copy2(trial.all.folder(91) / "talia-desktop", trial.app)
+    shutil.copy2(trial.all.folder(BASE) / "talia-desktop", trial.app)
     installed = trial.home / ".local/share/talia-app/talia"
     installed.parent.mkdir(parents=True)
-    shutil.copy2(trial.all.folder(91) / "talia", installed)
+    shutil.copy2(trial.all.folder(BASE) / "talia", installed)
     trial.start()
-    trial.until("91 runs with the server that is installed elsewhere", lambda: trial.runs(91, installed))
-    trial.offer(92)
-    trial.until("92 runs with that server", lambda: trial.runs(92, installed))
+    trial.until(f"{BASE} runs with the server that is installed elsewhere", lambda: trial.runs(BASE, installed))
+    trial.offer(WHOLE)
+    trial.until("0.2.0 runs with that server", lambda: trial.runs(WHOLE, installed))
     trial.until("the update is over", lambda: not (trial.notes() / "trying.json").exists())
     there = sorted(one.name for one in trial.top.iterdir())
-    if there != [".talia-desktop.update", "talia-desktop"] or trial.lies(installed) != 91:
+    if there != [".talia-desktop.update", "talia-desktop"] or trial.lies(installed) != BASE:
         trial.fail(f"the app was given something: {there}, the server is {trial.lies(installed)}")
     print("ok      the app alone was replaced, and got no server")
 
 
 def main():
-    trial, server, licence = (pathlib.Path(one).resolve() for one in sys.argv[1:4])
-    out = pathlib.Path(sys.argv[4]).resolve()
+    trial, whole, server, licence = (pathlib.Path(one).resolve() for one in sys.argv[1:5])
+    out = pathlib.Path(sys.argv[5]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.umask(0o022)
     work = pathlib.Path(tempfile.mkdtemp(prefix="talia-pair-"))
-    versions = Versions(work, trial, server, licence)
+    versions = Versions(work, trial, whole, server, licence)
     screen = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x900x24", "-nolisten", "tcp"],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     display = f":{screen.stdout.readline().strip()}"

@@ -5094,7 +5094,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   change the release, or the account it is made with, changes both. There is no signature that would tell; on a Mac there is.
 - `scripts/linux-update-trial` (`linux-update-trial.yml`, by a push to `ci-linux-update/<name>`) updates the archive as a release has
   it, out of a folder of versions under Xvfb: forward, back, with the app's swap failing, with the watcher killed between the two (both
-  by `strace`), under somebody else's server, and the app alone.
+  by `strace`), under somebody else's server, and the app alone. Like the Mac's it begins with a rehearsal, goes on with 0.2.0 and 0.2.1, and
+  offers 0.2.0 a whole rehearsal with a higher number, which has to stay where it is.
 - `scripts/update-end-to-end` runs it with two real builds, a release server on this machine and Xvfb, while a person who
   cannot wait starts the app again and again.
 - Every later version has to keep `--release-version`, with which an update is asked before it is installed, and
