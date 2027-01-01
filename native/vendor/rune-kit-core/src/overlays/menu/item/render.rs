@@ -17,7 +17,7 @@ use super::super::wiring::{
     Closers, MenuStyle, RowHover, SUBMENU_HOVER_DELAY, SUBMENU_SWITCH_DELAY, close_other_submenus,
     plain, submenu_arrows,
 };
-use super::super::super::popover::anchored;
+use super::super::super::popover::{anchored, beside_or_below};
 use crate::{Keybind, Kit, State, headless};
 
 /// Width and height of each trailing accessory column (check/radio indicator or submenu chevron).
@@ -338,7 +338,12 @@ impl MenuItem {
                         true
                     }));
                 }
-                layer.push(anchored(k, surface, &key, self.sub_placement, self.sub_gutter));
+                // Rounded up, and a point more: a hair too little would cut a word.
+                let wide = rune::el::layout::intrinsic_width_with(&surface, &mut |words, spans, font| {
+                    rune::text::measure(words, spans, font, None).0
+                }).ceil() + 1.0;
+                let placement = beside_or_below(&key, wide, self.sub_placement, self.sub_gutter);
+                layer.push(anchored(k, surface, &key, placement, self.sub_gutter));
                 layer.extend(deeper);
             }
         } else if trailing_slots >= 2 {

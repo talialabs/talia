@@ -393,7 +393,7 @@ settings_list_view.rs
 settings_page.rs
   corner 4
 settings_scope_view.rs
-  corner 4
+  corner 1
 setup_card.rs
   corner 2
   words 1

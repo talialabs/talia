@@ -378,7 +378,7 @@ pub struct App {
     /// And what a calendar or a time field writes once it has gone.
     pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     /// And what a list with a search writes once it has gone.
-    pub(crate) no_search: rune_kit::ComboboxState,
+    pub(crate) no_list: talia_native_parts::searched::Search,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -513,9 +513,10 @@ pub struct App {
     pictures_held: bool,
     /// Whether the last key pressed was Tab.
     pub(crate) tabbed: bool,
-    /// How many lists that hang in a row of a conversation are on the screen. Rows are drawn after
-    /// the window around them, so [`crate::front::seen`] does not find these.
-    pub(crate) lists_in_rows: usize,
+    /// How many lists say themselves that they are on the screen: those with a search field, and those
+    /// that hang in a row of a conversation. Rows are drawn after the window around them, so
+    /// [`crate::front::seen`] does not find these.
+    pub(crate) open_lists: usize,
     /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
     /// the web app. Off until the user has said that they want it.
     pub bare_keys_approve: bool,
@@ -1076,7 +1077,7 @@ impl App {
             voice_wish: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
-            no_search: rune_kit::ComboboxState::default(),
+            no_list: talia_native_parts::searched::Search::default(),
             now: clock(),
             clock,
             steady: clock,
@@ -1124,7 +1125,7 @@ impl App {
             unseen: false,
             pictures_held: false,
             tabbed: false,
-            lists_in_rows: 0,
+            open_lists: 0,
             bare_keys_approve: false,
             pressed_at: [None, None],
             answering: None,

@@ -323,7 +323,7 @@ pub(crate) fn is_exact_query(query: &str) -> bool {
         && trimmed.chars().next_back().is_some_and(quote)
 }
 
-fn fold_words(text: &str) -> String {
+pub(crate) fn fold_words(text: &str) -> String {
     let folded = js::string(&fold_str(&js::nfc(text)));
     js::words(&folded).collect::<Vec<_>>().join(" ")
 }
