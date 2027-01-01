@@ -617,22 +617,14 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
     let look = app.look(dark);
     let stacked = wide < SIDE;
     main.one_at_a_time.set(stacked);
+    let head = file_view::head(look, app, main, path, dark, stacked);
     if stacked && main.browsing.as_deref() == Some(path) {
-        let head = row()
-            .key("file-head")
-            .h(36.0)
-            .px(12.0)
-            .gap(4.0)
-            .items_center()
-            .child(steps(look, main, path, true))
-            .children(file_buttons(app, main, path, dark, true));
         return col()
             .grow(1.0)
             .min_h(0.0)
             .child(head)
             .child(tree(app, main, dark));
     }
-    let head = file_view::head(look, app, main, path, dark, stacked);
     let file = file_view::view(look, app, main, path, dark);
     // Named alike wherever it stands: what scrolls to a line in it goes by the names.
     let file = col()
