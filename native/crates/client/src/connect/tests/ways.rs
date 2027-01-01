@@ -321,6 +321,69 @@ async fn it_goes_over_to_what_is_put_first_and_stays_when_another_is_removed() {
     both.over(ACCOUNT).await;
 }
 
+impl Both {
+    /// The app starts anew and remembers that its own address worked last. The account is before it.
+    async fn starts_with_the_account_first(&mut self) {
+        let own = self.door.origin.clone();
+        self.over(&own).await;
+        let store = self.stage.store();
+        let session = Session {
+            origin: self.door.origin.clone(),
+            environment_id: MACHINE.to_owned(),
+            label: "A machine".to_owned(),
+            token: PAIRED.into(),
+        };
+        store.save(&session).expect("saved");
+        let own = self.door.paired(PAIRED);
+        let kept = Some((&session, store.clone()));
+        let client = Client::start_over(own.clone(), Vec::new(), kept, || {});
+        self.client = client.expect("a thread");
+        self.over(&session.origin).await;
+        let written = self.client.keep_now();
+        // The sender goes once it is on the disk.
+        let on_disk = tokio::task::spawn_blocking(move || written.recv());
+        let _ = on_disk.await.expect("no panic");
+
+        let machine = self.stage.machine(&self.account).await;
+        let account = Route::over_connect(ACCOUNT, machine);
+        let client = Client::start_over(account, vec![own], Some((&session, store)), || {});
+        self.client = client.expect("a thread");
+    }
+}
+
+/// What worked last opens first, and then the order of the person counts.
+#[tokio::test]
+async fn the_way_that_worked_last_gives_way_to_the_account_that_was_put_first() {
+    let mut both = Both::new(true).await;
+    both.starts_with_the_account_first().await;
+    both.over(ACCOUNT).await;
+    // Each of the three starts opened its own address, and only the last one the account too.
+    assert_eq!(both.stage.times("machine/ws"), 4);
+    both.nothing_was_mixed();
+}
+
+/// The account's service is away when the app starts, and there again later.
+#[tokio::test]
+async fn retry_now_goes_back_to_the_account_that_was_put_first() {
+    let mut both = Both::new(true).await;
+    let there = Arc::clone(&both.stage.there);
+    { there.instead.lock().expect("instead") }.insert(asked_for(), (503, json!({})));
+    both.starts_with_the_account_first().await;
+    let own = both.door.origin.clone();
+    both.over(&own).await;
+    let asked = async {
+        while there.count(&asked_for()) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let asked = tokio::time::timeout(PATIENCE, asked).await;
+    asked.expect("the account is looked at");
+    both.over(&own).await;
+    { there.instead.lock().expect("instead") }.remove(&asked_for());
+    both.client.act(Action::RetryNow);
+    both.over(ACCOUNT).await;
+}
+
 /// "Add route" while the machine is not reached at its own address.
 #[tokio::test]
 async fn a_way_that_is_added_is_tried_at_once() {

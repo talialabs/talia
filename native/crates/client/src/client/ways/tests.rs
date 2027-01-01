@@ -155,7 +155,7 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
         assert_eq!(in_use, LONGEST_IN_USE.as_secs());
     }
     assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_none());
     // On another network it may be there at once.
     worker.look_anew();
@@ -207,6 +207,60 @@ async fn a_better_way_is_looked_at_every_two_minutes_in_use_and_twice_an_hour_hi
     assert_eq!(looks(&mut worker, &link, 60).await, 5);
 }
 
+/// The account's service is asked each time, so it is not asked more often than the others are.
+#[tokio::test]
+async fn the_way_over_the_account_is_looked_at_as_often_as_another_one() {
+    let (_there, machine) = crate::connect::tests::machine().await;
+    tokio::time::pause();
+    for (hidden, often) in [(false, 30), (true, 5)] {
+        let (mut worker, _said) = behind(TAILNET);
+        let account = Route::over_connect(ACCOUNT, machine.clone());
+        let ways = vec![account, route(FARTHER)];
+        worker.gate = Gate::by(ways[0].clone(), ways[1..].to_vec(), Trust::default());
+        worker.gate.open(ways[1].clone());
+        worker.went_over(Some(&Tried::default()), false);
+        worker.ways.hide(hidden);
+        let (link, _server) = link().await;
+        assert_eq!(looks(&mut worker, &link, 60).await, often, "{hidden}");
+    }
+}
+
+/// One that is there spares the account's service the question.
+#[tokio::test]
+async fn the_last_is_tried_only_when_none_before_it_is_there() {
+    let none = || None::<Result<(), ()>>;
+    for (before, behind, is_tried) in [
+        (Some(Ok(())), none(), false),
+        (none(), Some(Ok(())), true),
+        (Some(Err(())), none(), true),
+    ] {
+        let tried = std::cell::Cell::new(false);
+        let one = |saved: &str, is_last: bool, came: Option<Result<(), ()>>| {
+            let tried = &tried;
+            Trying {
+                saved: saved.to_owned(),
+                is_last,
+                opens: async move {
+                    tried.set(tried.get() || is_last);
+                    came
+                },
+            }
+        };
+        let all = vec![
+            one("before", false, before),
+            one("last", true, Some(Ok(()))),
+            one("behind", false, behind),
+        ];
+        let came = in_their_order(all).await;
+        let saved: Vec<&str> = came.iter().map(|(saved, _)| saved.as_str()).collect();
+        assert_eq!(tried.get(), is_tried);
+        match is_tried {
+            true => assert_eq!(saved, ["before", "last", "behind"]),
+            false => assert_eq!(saved, ["before", "behind"]),
+        }
+    }
+}
+
 /// The machine was away for long and is just starting.
 #[tokio::test(start_paused = true)]
 async fn one_failure_after_a_long_silence_is_no_reason_to_wait_for_long() {
@@ -228,7 +282,7 @@ async fn one_failure_after_a_long_silence_is_no_reason_to_wait_for_long() {
         comes(&mut worker, Some(Err(Unopened::Failed("starting".into()))));
     }
     tokio::time::sleep(Duration::from_secs(120)).await;
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.take().is_some());
 }
 
@@ -257,11 +311,11 @@ async fn an_address_that_waits_for_a_yes_keeps_its_long_waits() {
         worker.take_there(vec![(NAMED.to_owned(), false)]);
     }
     tokio::time::sleep(Duration::from_secs(10 * 60)).await;
-    worker.look(false);
+    worker.look();
     worker.look_if_seen();
     assert!(worker.ways.looking.is_none());
     tokio::time::sleep(LONGEST_SILENCE).await;
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_some());
 }
 
@@ -300,7 +354,7 @@ async fn a_way_that_takes_no_sign_in_is_not_asked_more_often() {
         worker.take_looked(vec![(TAILNET.to_owned(), Some(Err(no)))]);
     }
     tokio::time::sleep(LONGEST_IN_USE).await;
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_none());
     worker.look_if_seen();
     assert!(worker.ways.looking.is_none());
@@ -443,8 +497,7 @@ async fn a_new_order_forgets_the_way_that_worked_last() {
 }
 
 /// Upstream's `reorderRoutes` forgets it whether there is a connection or not. Until the app has gone
-/// over, or where it does not get to it, the next start would begin with the way of before, and a
-/// way over the account that comes first is not looked at from there.
+/// over, or where it does not get to it, the next start would begin with the way of before.
 #[tokio::test]
 async fn a_new_order_while_connected_counts_at_the_next_start() {
     const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";
@@ -550,12 +603,12 @@ async fn what_was_held_against_a_way_goes_with_it() {
 #[tokio::test(start_paused = true)]
 async fn a_look_that_is_under_way_says_nothing_of_a_way_that_came_back() {
     let (mut worker, _said) = over_the_second();
-    worker.look(false);
+    worker.look();
     assert!(worker.ways.looking.is_some());
     let gone = Gate::by(route(FARTHER), Vec::new(), Trust::default());
     worker.ways.forget_gone(&gone);
     assert!(worker.ways.looking.is_none(), "it is given up");
-    worker.look(false);
+    worker.look();
     let looking = worker.ways.looking.as_ref().expect("a look");
     assert_eq!(looking.at, [OWN]);
     // One that is there all the while goes on.
@@ -568,10 +621,10 @@ async fn a_look_that_is_under_way_says_nothing_of_a_way_that_came_back() {
 async fn what_comes_during_a_look_is_looked_at_after_it() {
     const NEXT: &str = "http://192.168.1.11:3773";
     let (mut worker, _said) = over_the_second();
-    worker.look(false);
+    worker.look();
     let ways = vec![route(OWN), route(NEXT), route(FARTHER)];
     worker.gate.change(ways);
-    worker.look(false);
+    worker.look();
     let at = |worker: &Worker| worker.ways.looking.as_ref().map(|one| one.at.clone());
     assert_eq!(at(&worker), Some(vec![OWN.to_owned()]));
     worker.ways.looking = None;
@@ -649,7 +702,7 @@ async fn a_machine_that_tells_no_list_is_waited_for_a_minute_and_no_longer() {
     worker.went_over(Some(&Tried::default()), false);
     let (link, _server) = link().await;
     assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));
-    worker.look(true);
+    worker.look();
     assert!(worker.ways.looking.is_none(), "the list may come");
 
     tokio::time::sleep(LOOK_AFTER).await;

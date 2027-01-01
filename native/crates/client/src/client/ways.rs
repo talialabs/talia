@@ -187,6 +187,36 @@ pub(super) struct Ways {
     pub(super) learning: Learning,
 }
 
+/// A way that is looked at.
+struct Trying<F> {
+    saved: String,
+    /// Only when none of those before it is there.
+    is_last: bool,
+    opens: F,
+}
+
+/// What came of each, in the order they are given in. One that was not tried is not among them.
+async fn in_their_order<T, E>(
+    all: Vec<Trying<impl Future<Output = Option<Result<T, E>>>>>,
+) -> Vec<(String, Option<Result<T, E>>)> {
+    let (last, first): (Vec<_>, Vec<_>) =
+        { all.into_iter().enumerate() }.partition(|(_, one)| one.is_last);
+    let first =
+        { first.into_iter() }.map(|(at, one)| async move { (at, one.saved, one.opens.await) });
+    let mut came = join_all(first).await;
+    for (at, one) in last {
+        let is_before =
+            |(before, _, came): &(usize, _, _)| *before < at && matches!(came, Some(Ok(_)));
+        if !came.iter().any(is_before) {
+            came.push((at, one.saved, one.opens.await));
+        }
+    }
+    came.sort_by_key(|(at, ..)| *at);
+    { came.into_iter() }
+        .map(|(_, saved, came)| (saved, came))
+        .collect()
+}
+
 /// Given up when dropped.
 struct Looking {
     /// The addresses that are tried.
@@ -463,7 +493,7 @@ impl Worker {
         // It came before better ones, which may be there again.
         let again = std::mem::take(&mut self.ways.look_again);
         if self.ways.hint.take().is_some() || again {
-            self.look(false);
+            self.look();
         }
         self.begin_to_learn();
     }
@@ -514,7 +544,7 @@ impl Worker {
             .retain(|_, silence| silence.why == Why::Refused);
         self.ways.learning.hurry();
         if self.ways.ready.is_none() {
-            self.look(false);
+            self.look();
         }
     }
 
@@ -554,7 +584,7 @@ impl Worker {
     pub(super) fn look_anew(&mut self) {
         self.doubt_name();
         self.ways.forget_silence();
-        self.look(false);
+        self.look();
     }
 
     /// Somebody sees the window again. What was silent may be back, but not so soon after the last look.
@@ -563,27 +593,31 @@ impl Worker {
         let is_due = { ways.looked }.is_none_or(|at| at.elapsed() >= LOOK_AFTER);
         let is_under_way = ways.looking.is_some() || ways.ready.is_some();
         if ways.look_at.is_some() && is_due && !is_under_way && !self.waits_for_list() {
-            self.look_at_silent(false, Duration::ZERO);
+            self.look_at_silent(Duration::ZERO);
         }
     }
 
     /// The ways are others now. Upstream begins anew over the first that opens; here that is tried
-    /// beside the connection, the way over the account too, which is looked at only then.
+    /// beside the connection.
     pub(super) fn look_at_new_ways(&mut self) {
         self.ways.forget_silence();
-        self.look(true);
+        self.look();
     }
 
-    /// Tries the ways before the one in use, beside the connection. Those that cannot be checked
-    /// before they are tried are left out but for `all`. While addresses are in doubt the account's is
-    /// tried wherever it stands: over it the machine tells which are its own.
-    pub(super) fn look(&mut self, all: bool) {
-        self.look_at_silent(all, self.ways.longest());
+    /// Tries the ways before the one in use, beside the connection. The account's cannot be checked
+    /// before it is tried, which asks the account service, so it is tried only when none before it is
+    /// there. While addresses are in doubt it is tried wherever it stands: over it the machine tells
+    /// which are its own.
+    ///
+    /// Upstream leaves the account's out (`unchecked`), and then stays on a way behind it until that
+    /// one breaks.
+    pub(super) fn look(&mut self) {
+        self.look_at_silent(self.ways.longest());
     }
 
     /// The same, with those too that nobody has answered at for so long. An address at home has the
     /// long waits, and so has one that waits for the person's yes.
-    fn look_at_silent(&mut self, all: bool, at_most: Duration) {
+    fn look_at_silent(&mut self, at_most: Duration) {
         self.look_later();
         if self.waits_for_list() {
             return;
@@ -611,9 +645,10 @@ impl Worker {
                 let silent = silent.map(|silence| silence.until(at_most));
                 { cooled.copied().into_iter().chain(silent) }.all(|until| until <= now)
             })
-            .map(|(at, route)| {
-                let all = all || asks_account(at, route);
-                (route.saved().to_owned(), self.gate.preflight(at, all))
+            .map(|(at, route)| Trying {
+                saved: route.saved().to_owned(),
+                is_last: route.account().is_some() && !asks_account(at, route),
+                opens: self.gate.preflight(at),
             })
             .collect();
         let ask = |route: Route| (route.saved().to_owned(), self.gate.is_there(&route));
@@ -624,19 +659,16 @@ impl Worker {
             })
             .map(ask)
             .collect();
-        let at: Vec<String> = { tries.iter().map(|(saved, _)| saved) }
+        let at: Vec<String> = { tries.iter().map(|one| &one.saved) }
             .chain(asked.iter().map(|(saved, _)| saved))
             .cloned()
             .collect();
         if !at.is_empty() {
             self.ways.looked = Some(now);
-            let tries = tries
-                .into_iter()
-                .map(|(saved, trying)| async move { (saved, trying.await) });
             let asked = asked
                 .into_iter()
                 .map(|(saved, there)| async move { (saved, there.await) });
-            let (tries, asked) = (join_all(tries), join_all(asked));
+            let (tries, asked) = (in_their_order(tries), join_all(asked));
             let task = tokio::spawn(async move { tokio::join!(tries, asked) });
             self.ways.looking = Some(Looking { at, task });
         }
@@ -682,7 +714,7 @@ impl Worker {
         self.take_looked(looked);
         self.take_there(there);
         if self.ways.look_again && self.ways.ready.is_none() {
-            self.look(false);
+            self.look();
         }
     }
 
@@ -727,7 +759,7 @@ impl Worker {
             // While the app is hidden this is all that notices it.
             match self.ways.has_tailscale_back() {
                 true => self.look_past_silence(),
-                false => self.look(false),
+                false => self.look(),
             }
             return Ok(());
         };
@@ -735,7 +767,7 @@ impl Worker {
         let fresh = now.duration_since(since) < KEPT_READY;
         match (self.is_asking(link), fresh) {
             (false, true) => return Err(Ended::Switch(Box::new(landed))),
-            (false, false) => self.look(false),
+            (false, false) => self.look(),
             (true, true) => {
                 self.ways.ready = Some((landed, since));
                 self.ways.look_at = Some(now + STILL_BUSY);

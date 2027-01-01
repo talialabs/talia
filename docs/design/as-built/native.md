@@ -6422,7 +6422,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   (`Route::is_at_home`: away from there nobody answers for days, and coming home is a change of network, which looks at
   once), for one that waits for the person's yes, and for one that refused (`Why::Refused`), as each try may send
   the sign-in. A look is one request for the machine's description, without anything of the
-  session: 30 an hour in use for each better way that is not at home, two an hour (five in the first) for one at home
+  session (over Talia Connect it is a whole try): 30 an hour in use for each better way that is not at home, two an hour (five in the first) for one at home
   or hidden.
 - The system does not say that Tailscale went off and came back: on Linux rune tells of a change of the default route's
   interface, gateway or numbers alone (`rune-host`, `platform/network/linux.rs`), and Tailscale is none of these unless
@@ -6539,11 +6539,12 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   upstream begins SSH at once at the start when it was the last to work, here it waits until it is needed, as it may
   ask for a password.
 - Another order forgets the way that worked last, also while the app is connected (`reorderRoutes`): it is what the
-  person wants from then on. Without that a start could stay on a way behind the account's, because the look at the
-  better ways leaves out what cannot be asked before it is tried: Talia Connect and SSH (`unchecked`). Without a new
-  order this is so in upstream too, and here: where Talia Connect comes first and was away for a moment at the end of
-  the last run, the app begins with the address behind it and stays there until that one breaks, the order is changed
-  or a way is added.
+  person wants from then on.
+- Upstream's look at the better ways leaves out Talia Connect, which cannot be asked before it is tried (`unchecked`).
+  Where it comes first and was away for a moment, upstream begins with the address behind it, remembers that one, and
+  stays there over every start until it breaks or the order is changed. Here a look tries Talia Connect too
+  (`Worker::look`), at the pace of the others: every second minute in use, up to half an hour when hidden or refused,
+  at once with "Retry now". Each try asks the account service, so it is made only when no way before it is there.
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
