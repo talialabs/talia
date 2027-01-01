@@ -332,6 +332,8 @@ impl Main {
 
     /// Opens or closes a fold or a tool call.
     pub fn toggle(&mut self, key: &str) {
+        // What the press opens or closes moves the rows by itself.
+        self.work_closes = None;
         let open = !self.open.remove(key);
         if open {
             self.open.insert(key.to_owned());

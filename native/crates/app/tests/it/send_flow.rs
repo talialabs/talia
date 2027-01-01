@@ -1871,6 +1871,24 @@ fn a_visit_that_is_refused_leaves_it_done() {
     }
 }
 
+/// A turn with steps that ends.
+#[derive(Clone, Copy, Default)]
+struct Ending {
+    /// Entries before it in the thread.
+    entries: usize,
+    /// Lines of its answer after the first.
+    lines: usize,
+    /// How far the view is scrolled up from the end.
+    up: f32,
+    /// Or from the top down.
+    down: Option<f32>,
+    reduced: bool,
+    /// Another window has the keyboard.
+    beside: bool,
+    /// The line is pressed in this frame.
+    press: Option<usize>,
+}
+
 /// Where the answer stands while its turn ends, and the line that its work leaves.
 struct Closes {
     /// The upper edge of its words in each frame, from the last one of the turn on.
@@ -1879,6 +1897,8 @@ struct Closes {
     line: Vec<f32>,
     /// The upper edge of what is read further up.
     read: Vec<f32>,
+    /// The upper edge of the line of the answer that one reads, in the middle of the window.
+    words: Vec<f32>,
 }
 
 /// The answer's words, as [`writes`] has them.
@@ -1889,9 +1909,33 @@ fn earlier(number: usize) -> String {
     format!("Entry {number} of the log")
 }
 
-/// A turn with steps ends, in a thread with so many entries before it. The view is scrolled up by
-/// `up`.
-fn closes(entries: usize, up: f32, reduced: bool) -> Closes {
+fn line_of_it(number: usize) -> String {
+    format!("Line {number} of the answer")
+}
+
+/// [`writes`], with so many lines more.
+fn writes_lines(thread: &mut ThreadView, is_streaming: bool, status: RunStatus, lines: usize) {
+    writes(thread, is_streaming, status);
+    let mut items = thread.items.to_vec();
+    let last = Arc::make_mut(items.last_mut().expect("the answer"));
+    let Kind::Assistant { text, .. } = &mut last.kind else {
+        panic!("no answer");
+    };
+    for number in 0..lines {
+        text.push_str("\n\n");
+        text.push_str(&line_of_it(number));
+    }
+    thread.items = items.into();
+}
+
+fn closes(ending: Ending) -> Closes {
+    let Ending {
+        entries,
+        lines,
+        up,
+        reduced,
+        ..
+    } = ending;
     let (mut runtime, _) = runs_on(SIZE, true);
     runtime.set_system_reduced_motion(reduced);
     server_says(&mut runtime, |thread, _| {
@@ -1930,11 +1974,21 @@ fn closes(entries: usize, up: f32, reduced: bool) -> Closes {
         items.push(says("on-the-way".into(), "run", words.into()));
         items.push(step("second-step"));
         thread.items = items.into();
-        writes(thread, true, RunStatus::Running);
+        writes_lines(thread, true, RunStatus::Running, lines);
     });
     settle(&mut runtime);
     if up > 0.0 {
         runtime.wheel(700.0, 300.0, up);
+        settle(&mut runtime);
+    }
+    if let Some(down) = ending.down {
+        runtime.wheel(700.0, 300.0, 20_000.0);
+        settle(&mut runtime);
+        runtime.wheel(700.0, 300.0, -down);
+        settle(&mut runtime);
+    }
+    if ending.beside {
+        runtime.window_focus(false);
         settle(&mut runtime);
     }
     let read = earlier(entries.saturating_sub(12));
@@ -1948,17 +2002,32 @@ fn closes(entries: usize, up: f32, reduced: bool) -> Closes {
         answer: Vec::new(),
         line: Vec::new(),
         read: Vec::new(),
+        words: Vec::new(),
+    };
+    // That of the lines in sight which is next to the middle.
+    let middle = {
+        let all = runtime.elements();
+        let far = |number: &usize| {
+            let place = top(&all, &line_of_it(*number));
+            place.map(|top| (top - 430.0).abs())
+        };
+        let near = (0..lines).filter_map(|number| Some((number, far(&number)?)));
+        near.min_by(|one, other| one.1.total_cmp(&other.1))
+            .map(|(number, _)| line_of_it(number))
     };
     let mut line = Line::new(&runtime);
     for frame in 0..40 {
         if frame == 0 {
-            line.says(|thread, _| writes(thread, false, RunStatus::Running));
+            line.says(|thread, _| writes_lines(thread, false, RunStatus::Running, lines));
         }
         if frame == 3 {
             line.says(|thread, row| {
-                writes(thread, false, RunStatus::Completed);
+                writes_lines(thread, false, RunStatus::Completed, lines);
                 listed(row, "ended and seen");
             });
+        }
+        if ending.press == Some(frame) {
+            runtime.click("turn-fold:run/fold");
         }
         line.frame(&mut runtime);
         let all = runtime.elements();
@@ -1967,9 +2036,15 @@ fn closes(entries: usize, up: f32, reduced: bool) -> Closes {
         let steps = |id: &str| keyed(&all, id).into_iter().any(is_seen);
         if frame >= 2 {
             seen.answer.extend(top(&all, ANSWER));
+            let words = middle.as_ref().and_then(|words| top(&all, words));
+            seen.words.extend(words);
         }
         if frame >= 3 {
-            assert!(!steps("on-the-way"), "frame {frame}: the work is there");
+            let opened = ending.press.is_some_and(|press| frame >= press);
+            assert!(
+                opened || !steps("on-the-way"),
+                "frame {frame}: the work is there"
+            );
             seen.line.extend(own.map(|one| one.rect[1]));
         }
         seen.read.extend(top(&all, &read));
@@ -1983,28 +2058,36 @@ fn stands(places: &[f32]) -> bool {
         .all(|two| (two[1] - two[0]).abs() < STANDS)
 }
 
+/// It goes up at one pace, or stands. Returns how far.
+fn goes_up_once(places: &[f32]) -> f32 {
+    let far = places[0] - places[places.len() - 1];
+    // Two tenths of a second are twelve frames.
+    let most = (far / 9.0).max(STANDS);
+    for (at, two) in places.windows(2).enumerate() {
+        let by = two[0] - two[1];
+        assert!((-0.1..most).contains(&by), "step {at}: {places:?}");
+    }
+    far
+}
+
 /// The steps make room for the line that says how long they took, and the answer, which one reads,
 /// goes up once and at one pace: it does not jump.
 #[test]
 fn the_work_closes_in_one_movement() {
-    let Closes { answer, line, .. } = closes(0, 0.0, false);
+    let Closes { answer, line, .. } = closes(Ending::default());
     assert_eq!((answer.len(), line.len()), (38, 37), "{answer:?} {line:?}");
     assert!(stands(&line), "{line:?}");
-    let far = answer[0] - answer[answer.len() - 1];
-    assert!(far > 30.0, "{answer:?}");
-    // Two tenths of a second are twelve frames.
-    let most = far / 9.0;
-    for (at, two) in answer.windows(2).enumerate() {
-        let by = two[0] - two[1];
-        assert!((-0.1..most).contains(&by), "step {at}: {answer:?}");
-    }
+    assert!(goes_up_once(&answer) > 30.0, "{answer:?}");
     assert!(stands(&answer[16..]), "{answer:?}");
     assert!(answer[8] > answer[16] + STANDS, "{answer:?}");
 }
 
 #[test]
 fn the_work_closes_at_once_where_motion_is_reduced() {
-    let Closes { answer, line, .. } = closes(0, 0.0, true);
+    let Closes { answer, line, .. } = closes(Ending {
+        reduced: true,
+        ..Ending::default()
+    });
     assert_eq!((answer.len(), line.len()), (38, 37), "{answer:?} {line:?}");
     assert!(answer[0] - answer[1] > 30.0, "{answer:?}");
     assert!(stands(&answer[1..]) && stands(&line), "{answer:?} {line:?}");
@@ -2014,7 +2097,10 @@ fn the_work_closes_at_once_where_motion_is_reduced() {
 /// under the answer takes.
 #[test]
 fn the_end_of_a_long_thread_stays_when_the_work_closes() {
-    let Closes { answer, .. } = closes(60, 0.0, false);
+    let Closes { answer, .. } = closes(Ending {
+        entries: 60,
+        ..Ending::default()
+    });
     assert_eq!(answer.len(), 38);
     assert!(stands(&answer), "{answer:?}");
     assert!((answer[0] - answer[37]).abs() < STANDS, "{answer:?}");
@@ -2022,10 +2108,73 @@ fn the_end_of_a_long_thread_stays_when_the_work_closes() {
 
 #[test]
 fn what_is_read_further_up_stays_when_the_work_closes() {
-    let Closes { read, .. } = closes(60, 400.0, false);
+    let Closes { read, .. } = closes(Ending {
+        entries: 60,
+        up: 400.0,
+        ..Ending::default()
+    });
     assert_eq!(read.len(), 40, "{read:?}");
     assert!(stands(&read), "{read:?}");
     assert!((read[0] - read[39]).abs() < STANDS, "{read:?}");
+}
+
+/// One reads the answer while the turn ends, scrolled by less than its work was high, or by more: a
+/// scroll that is shorter than the work cannot make up for all of it.
+#[test]
+fn what_is_read_of_a_long_answer_does_not_jump_when_the_work_closes() {
+    let far = |ending: Ending| {
+        let ending = Ending {
+            lines: 60,
+            ..ending
+        };
+        let Closes { words, .. } = closes(ending);
+        assert_eq!(words.len(), 38, "{words:?}");
+        goes_up_once(&words)
+    };
+    let down = |down: f32| {
+        far(Ending {
+            down: Some(down),
+            ..Ending::default()
+        })
+    };
+    for (by, moves) in [(20.0, true), (60.0, true), (800.0, false)] {
+        let far = down(by);
+        assert_eq!(far > 30.0, moves, "{by} from the top: {far}");
+        assert!(moves || far < STANDS, "{by} from the top: {far}");
+    }
+    // On the way between them it is the one or the other.
+    for by in [100.0, 140.0, 180.0, 240.0] {
+        down(by);
+    }
+    // The end is over what was in sight.
+    far(Ending {
+        up: 30.0,
+        ..Ending::default()
+    });
+}
+
+/// Who reads beside an editor sees it as well.
+#[test]
+fn the_work_closes_in_one_movement_in_a_window_without_the_keyboard() {
+    let Closes { answer, .. } = closes(Ending {
+        beside: true,
+        ..Ending::default()
+    });
+    assert_eq!(answer.len(), 38, "{answer:?}");
+    assert!(goes_up_once(&answer) > 30.0, "{answer:?}");
+}
+
+/// The work is opened again before the answer has arrived: it goes back under it, and no further.
+#[test]
+fn a_press_on_the_line_while_the_work_closes_overshoots_nothing() {
+    let Closes { answer, .. } = closes(Ending {
+        press: Some(8),
+        ..Ending::default()
+    });
+    let last = answer[answer.len() - 1];
+    let most = answer.iter().copied().fold(f32::MIN, f32::max);
+    assert!(most < last.max(answer[0]) + STANDS, "{answer:?}");
+    assert!(last > answer[5] + 10.0, "{answer:?}");
 }
 
 /// Stop is pressed, and the server says that it stops: the pill has its words from the first frame
