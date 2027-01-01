@@ -368,8 +368,13 @@ fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Ve
             drawn.extend(limits::section(look, app, main, now));
         }
         "context" if main.card_shows("context") => {
-            let context = main.thread().map(|thread| thread.context);
-            drawn.extend(context.map(|one| crate::details_card_view::context(look, main, one)));
+            // It stands from the moment a thread is opened or started, and not only once that is
+            // read: what is below it would make room for it then.
+            let started = main.thread_id().is_some() && main.draft_page().is_none();
+            drawn.extend(started.then(|| {
+                let said = main.thread().map(|thread| thread.context);
+                crate::details_card_view::context(look, main, said)
+            }));
         }
         "servers" if main.card_shows("servers") => {
             drawn.extend(crate::details_card_view::servers(look, main));
