@@ -11,6 +11,7 @@ use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::notices::Notice;
@@ -548,10 +549,11 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 Scope::Commit => "Loading commit...",
                 Scope::Call => "Loading tool call diff...",
             };
+            let words = text(words).font(TINY).color(look.muted);
             col()
                 .grow(1.0)
                 .center()
-                .child(text(words).font(TINY).color(look.muted))
+                .child(after_a_moment("diff-loading", words))
         }
         Phase::Failed(reason) => {
             let again = Button::new("Try again")

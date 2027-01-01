@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{El, col, row, text};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::conversation::Opened;
 use crate::app::file_tools::whole::Whole;
@@ -93,7 +94,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
         }
         Some(Opened::Binary) => no_preview_view::of_file(look, app, main, path),
         Some(Opened::Failed(reason)) => said(look, reason),
-        _ => said(look, "Loading..."),
+        _ => after_a_moment("file-loading", said(look, "Loading...")),
     };
     col().grow(1.0).min_h(0.0).children(found).child(body)
 }

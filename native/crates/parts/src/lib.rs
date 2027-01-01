@@ -33,5 +33,6 @@ pub mod surface;
 pub mod switch;
 pub mod tooltip;
 pub mod values;
+pub mod wait;
 
 pub use paint::Paint;

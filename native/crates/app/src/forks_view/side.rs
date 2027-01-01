@@ -12,6 +12,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{GONE, Kind, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_parts::button::{Button, IconButton, Variant};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
@@ -196,7 +197,9 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, narrow:
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
-        return frame.children(words.loading.map(|loading| hint(look, loading)));
+        return frame.children(
+            { words.loading }.map(|words| after_a_moment("side-loading", hint(look, words))),
+        );
     };
     let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
