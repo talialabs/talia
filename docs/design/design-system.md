@@ -148,6 +148,8 @@ A test is red when a file has more of these than its list says; fewer is never r
 files you changed, so that two pull requests do not meet in lines neither is about. Without files it does all.
 How many are left of each says `native/scripts/by-hand --sum`: no number stands here, as each change would
 have to write it anew.
+What stays by hand on purpose says so behind its number, as a dialog that fills the window: the script keeps
+these words.
 
 | What | List in `native/crates/app/tests/it/` |
 | --- | --- |

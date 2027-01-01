@@ -2025,7 +2025,8 @@ web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
 
 - The layers, the top one first, and "Merge stack": asks, naming every layer it
   lands with the commit sent for it, the base, the method and what stays open
-  above. No button of the question answers within a double click; Return says no.
+  above. "Merge" does not answer within a double click; Return says no. Where the
+  question came by itself (the stack changed), nothing of it answers that long.
 - After the yes the pull request and the stack are read once more. Where either
   differs from what was asked about, nothing is sent; where only the stack
   changed, the question comes again. Upstream sends at once and leaves this to
@@ -4372,9 +4373,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   supervisor ends the server and starts it with `--tailscale-serve`; a service is
   installed again with that alone changed; one started by hand has the switch
   greyed. "Yes" acts only on a port that was looked at: before that the button
-  says "Check". The row reads the server's note of its route
-  (`userdata/tailscale-serve.json`) every two seconds and says when one from
-  before is not down yet, and why. "Off" of a service waits until its file was
+  says "Check". Return in the field of the port only looks at it, whatever was
+  found; the server is opened by the button alone. The row reads the server's
+  note of its route (`userdata/tailscale-serve.json`) every two seconds and says
+  when one from before is not down yet, and why. "Off" of a service waits until its file was
   read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the

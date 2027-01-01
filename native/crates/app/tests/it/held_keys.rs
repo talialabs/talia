@@ -11,13 +11,19 @@ use talia_native_client::thread::Kind;
 
 use crate::appearance::click;
 use crate::window::{actions, main_of};
-use crate::{SIZE, scene, scene_with, settle};
+use crate::{FRAME, SIZE, scene, scene_with, settle};
 
 pub(crate) const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
-const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
+pub(crate) const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
 
 /// One press as the machine sends it; `repeat` for the ones that come while the key is down.
 pub(crate) fn stroke(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: bool) {
+    hit(runtime, code, repeat);
+    settle(runtime);
+}
+
+/// [`stroke`], with nothing waited for.
+pub(crate) fn hit(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: bool) {
     let key = match code {
         SPACE => Key::Text(" ".into()),
         ENTER => Key::Enter,
@@ -32,7 +38,7 @@ pub(crate) fn stroke(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: 
         consumed_mods: Mods::default(),
     };
     runtime.physical_key_input(input, KeyEvent::from(key), None);
-    settle(runtime);
+    runtime.frame(FRAME);
 }
 
 pub(crate) fn has_the_keyboard(runtime: &Runtime<App>, key: &str) -> bool {
