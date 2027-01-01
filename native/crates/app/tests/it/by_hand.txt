@@ -6,8 +6,7 @@ access_view.rs
 action_view.rs
   corner 2
 actions.rs
-  corner 5
-  choice 1
+  corner 4
 add_project.rs
   corner 3
   colour 1
@@ -430,7 +429,7 @@ text_generators_view.rs
   dialog 2
   choice 1
 theme_collections.rs
-  corner 5
+  corner 4
   colour 1
   dialog 1
   choice 2
@@ -441,10 +440,9 @@ theme_previews.rs
 theme_search_view.rs
   corner 1
 themes_view.rs
-  corner 4
+  corner 3
   colour 1
   dialog 2
-  choice 1
 thread.rs
   corner 4
 thread_groups_view.rs

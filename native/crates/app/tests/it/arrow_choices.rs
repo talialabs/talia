@@ -380,6 +380,11 @@ fn the_text_of_an_issue_is_previewed_with_space() {
 /// How a diff and a file are shown: both are kept for the next start, so an arrow changes nothing.
 #[test]
 fn how_a_diff_and_a_file_are_seen_is_chosen_with_space() {
+    goes_then_chooses(
+        "snapshot-settings",
+        &["snap-shot-whoosh", "snap-shot-click", "snap-shot-silent"],
+    );
+    goes_then_chooses("add-elsewhere", &["add-protocol:SSH", "add-protocol:HTTPS"]);
     goes_then_chooses("diff", &["diff-stacked", "diff-side-by-side"]);
     goes_then_chooses("diff-split", &["diff-stacked", "diff-side-by-side"]);
     goes_then_chooses("file-markdown", &["view-rendered", "view-source"]);

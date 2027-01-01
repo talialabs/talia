@@ -3,12 +3,12 @@
 
 use rune::{El, col, row};
 use rune_kit::{Select, SelectOption};
-use talia_native_client::linking::{ACCESS, ACCESS_LIMIT};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::handoff_request::{Form, List};
-use crate::handoff_card::list;
+use crate::handoff_card::opens;
+use crate::link_level_view;
 use crate::look::Look;
 use crate::sign_in_view::words;
 
@@ -26,8 +26,6 @@ pub(crate) fn about(item: &str, form: &Form, off: bool, look: &Look) -> Option<E
          this device creates there. Choose what agents here may do there.",
         chosen.label
     );
-    let meaning = ACCESS.iter().find(|(id, ..)| *id == form.access());
-    let meaning = meaning.map_or("", |(.., meaning)| meaning);
     Some(
         col()
             .key("link-first")
@@ -35,16 +33,17 @@ pub(crate) fn about(item: &str, form: &Form, off: bool, look: &Look) -> Option<E
             .child(words(look, said))
             .child(row().key("access-label").child(words(look, ACCESS_NAME)))
             .child(
-                row().key("access").child(
-                    access_list(item, form)
+                row().key("access").child(link_level_view::button(
+                    look,
+                    access_list(item, form, look)
                         .disabled(off)
                         .build_trigger(&look.kit),
-                ),
+                )),
             )
             .child(
                 row()
                     .key("access-meaning")
-                    .child(words(look, format!("{meaning} {ACCESS_LIMIT}"))),
+                    .child(words(look, link_level_view::meaning(form.access()))),
             ),
     )
 }
@@ -52,12 +51,9 @@ pub(crate) fn about(item: &str, form: &Form, off: bool, look: &Look) -> Option<E
 const ACCESS_NAME: &str = "What agents here may do there";
 
 /// The list of levels, without the one that cannot take work.
-pub(crate) fn access_list(item: &str, form: &Form) -> Select {
-    let options = (ACCESS.iter())
-        .filter(|(id, ..)| *id != "read-only")
-        .map(|(id, label, meaning)| SelectOption::new(*id, *label).detail(*meaning))
-        .collect();
-    list(item, form, List::Access, ACCESS_NAME, options).current(Some(form.access()))
+pub(crate) fn access_list(item: &str, form: &Form, look: &Look) -> Select {
+    let list = link_level_view::list(format!("handoff-access-{item}"), form.access(), true, look);
+    opens(list.label(ACCESS_NAME), item, form, List::Access)
 }
 
 /// "Link and move", where the card is on a machine that is not linked.

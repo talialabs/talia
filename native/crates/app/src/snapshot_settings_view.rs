@@ -5,6 +5,7 @@ use rune::privacy::{self, Permission};
 use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{ShortcutRecorder, shortcut_error_message};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
@@ -304,20 +305,9 @@ fn shortcut(look: &Look, app: &App) -> El {
 }
 
 pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
-    let one = |key: &'static str, label: &'static str, sound: Option<Sound>| {
-        let chosen = choices.sound == sound;
-        let variant = if chosen {
-            Variant::Default
-        } else {
-            Variant::Secondary
-        };
-        Button::new(label)
-            .variant(variant)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(move |app: &mut App| app.set_snapshot_sound(sound))
-            .key(key)
-            .checked(chosen)
+    let one = |key: &str, label: &str, sound: Option<Sound>| {
+        let one = Choice::new(key, label, choices.sound == sound);
+        one.on_press(move |app: &mut App| app.set_snapshot_sound(sound))
     };
     let hear = |key: &'static str, label: &'static str, sound: Sound| {
         IconButton::new(&icons::PLAY, label)
@@ -327,14 +317,18 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
             .key(key)
             .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
     };
+    let all = Segmented::new("snap-shot-sound", "Sound").choices([
+        one("snap-shot-whoosh", "Whoosh", Some(Sound::Whoosh)),
+        one("snap-shot-click", "Click", Some(Sound::Click)),
+        one("snap-shot-silent", "None", None),
+    ]);
+    // Each can be heard before it is chosen.
     let choices = row()
         .gap(4.0)
         .items_center()
-        .child(one("snap-shot-whoosh", "Whoosh", Some(Sound::Whoosh)))
+        .child(all.build(look.paint()))
         .child(hear("snap-shot-play-whoosh", "Play Whoosh", Sound::Whoosh))
-        .child(one("snap-shot-click", "Click", Some(Sound::Click)))
-        .child(hear("snap-shot-play-click", "Play Click", Sound::Click))
-        .child(one("snap-shot-silent", "None", None));
+        .child(hear("snap-shot-play-click", "Play Click", Sound::Click));
     setting(
         look,
         "Sound",

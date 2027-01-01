@@ -5,13 +5,14 @@ use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::theme_preview::{Colors, variant_labels};
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{self, Button, Size};
+use talia_native_parts::choice_card::framed;
 use talia_native_parts::values;
 
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::theme_previews::{self, CIRCLE};
-use crate::themes_view::{act, save_file};
+use crate::themes_view::{act, in_use, save_file};
 
 /// The installed themes by their package, in the order the packages first appear. A theme of no
 /// package is alone.
@@ -253,16 +254,13 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
         })
         .children(circles);
     let whole = id.clone();
+    let in_use = in_use(Mode::BOTH.map(|mode| group.iter().any(|one| worn(main, one, mode))));
     let face = col()
         .key(format!("theme-card-collection-{id}"))
-        .role("button")
-        .focusable(true)
         .label(label.clone())
         .help("Use the first variants for light and dark")
         .gap(6.0)
         .padding(10.0)
-        .radius(8.0)
-        .hover_fill(look.hover)
         .child(area)
         .child(
             text(label.clone())
@@ -270,7 +268,7 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
                 .color(look.text)
                 .truncate(),
         )
-        .child(text(" ").font(TINY))
+        .child(text(in_use.unwrap_or(" ")).font(TINY).color(look.muted))
         .on_press(move |app: &mut App| app.use_theme_collection(&whole));
     let key = format!("collection-{id}");
     let edited = shown.id.clone();
@@ -310,13 +308,9 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
             })
             .label(format!("Remove themes from {label}")),
         );
-    col()
+    framed(look.paint(), in_use.is_some(), face, [actions])
         .key(format!("theme-entry-{key}"))
         .w(width)
-        .radius(values::ROW_CARD)
-        .border(1.0, look.line)
-        .child(face)
-        .child(actions)
 }
 
 /// "Remove themes from “…”?": which of a package's themes go.

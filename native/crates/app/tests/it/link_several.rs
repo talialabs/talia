@@ -113,7 +113,8 @@ fn every_machine_direction_and_access_is_read_before_anything_is_asked() {
     // The one it is linked to already is not made anew.
     assert!(says(&runtime, "Already linked"));
     assert!(off(&runtime, "several-pick:env-desk"));
-    press(&mut runtime, "several-access:read-only");
+    press(&mut runtime, "several-access-trigger");
+    press(&mut runtime, "several-access-option-read-only");
     assert!(says(&runtime, "Tower to Attic · Read only"));
     press(&mut runtime, "several-back");
     assert!(says(&runtime, "Tower to Attic, and Attic to Tower"));
@@ -124,9 +125,51 @@ fn every_machine_direction_and_access_is_read_before_anything_is_asked() {
 }
 
 #[test]
+fn what_agents_may_do_there_is_one_list_in_every_place() {
+    const LEVELS: [&str; 5] = [
+        "read-only",
+        "approval-required",
+        "auto-accept-edits",
+        "auto",
+        "full-access",
+    ];
+    for (place, list) in [
+        ("machines-map-several", "several-access"),
+        ("link-one", "link-access"),
+        ("link-asked", "link-access"),
+    ] {
+        let mut runtime = scene(place);
+        let level = |runtime: &Runtime<App>, level: &str| {
+            !named(runtime, &format!("{list}-option-{level}")).is_empty()
+        };
+        assert!(!level(&runtime, "auto"), "{place} starts closed");
+        press(&mut runtime, &format!("{list}-trigger"));
+        for id in LEVELS {
+            assert!(level(&runtime, id), "{place}: {id}");
+        }
+        // Escape closes the list and not the dialog under it.
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(!level(&runtime, "auto"), "{place} closes");
+        assert_eq!(named(&runtime, &format!("{list}-trigger")).len(), 1);
+    }
+}
+
+#[test]
+fn the_list_of_levels_is_closed_and_off_while_links_are_made() {
+    let mut runtime = scene("machines-map-several");
+    press(&mut runtime, "several-access-trigger");
+    press(&mut runtime, "several-access-option-auto");
+    assert!(named(&runtime, "several-access-option-auto").is_empty());
+    press(&mut runtime, "several-link");
+    assert!(off(&runtime, "several-access-trigger"));
+}
+
+#[test]
 fn each_machine_gets_a_code_of_its_own_and_says_what_came_of_it() {
     let mut runtime = scene("machines-map-several");
-    press(&mut runtime, "several-access:auto");
+    press(&mut runtime, "several-access-trigger");
+    press(&mut runtime, "several-access-option-auto");
     press(&mut runtime, "several-link");
     for environment in ["env-attic", "env-porch"] {
         let all = access(&mut runtime, environment);

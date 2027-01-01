@@ -14,6 +14,7 @@ use talia_native_client::{
 };
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
 use talia_native_parts::dialog::Question;
 
 use crate::app::action_copies::{ActionChange, There};
@@ -1214,53 +1215,28 @@ fn icon_button(look: &Look, typed: &Form) -> El {
         })
 }
 
-/// The icons there are, in rows of three.
+/// The icons there are. An arrow goes from one to the next and chooses none: choosing closes them.
 fn icon_choices(look: &Look, typed: &Form) -> El {
     let chosen = if typed.icon.is_empty() {
         ICONS[0].0
     } else {
         &typed.icon
     };
-    let choice = |(name, label): &(&'static str, &'static str)| {
-        let (name, on) = (*name, *name == chosen);
-        let cell = col()
+    let cards = ICONS.iter().map(|(name, label)| {
+        ChoiceCard::new(*label, *name == chosen)
+            .before(icon(icon_of(name), 16.0).color(look.title))
+            .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+                let Some(main) = app.main_mut() else { return };
+                if let Some(form) = main.form() {
+                    (*name).clone_into(&mut form.icon);
+                    form.picking = false;
+                    pane_view::focus_card_now(main, tx, "action-icon", true);
+                }
+            })
+            .build(look.paint())
             .key(format!("action-icon-{name}"))
-            .role("button")
-            .focusable(true)
-            .label(*label)
-            .checked(on)
-            // Alike wide, whatever their words.
-            .w(0.0)
-            .grow(1.0)
-            .py(6.0)
-            .gap(4.0)
-            .items_center()
-            .radius(7.0)
-            .border(1.0, if on { look.title } else { look.line })
-            .hover_fill(look.hover)
-            .child(icon(icon_of(name), 16.0).color(look.title))
-            .child(text(*label).font(TINY).color(look.muted));
-        cell.on_press(move |app: &mut App, tx: &mut Tx| {
-            let Some(main) = app.main_mut() else { return };
-            if let Some(form) = main.form() {
-                name.clone_into(&mut form.icon);
-                form.picking = false;
-                pane_view::focus_card_now(main, tx, "action-icon", true);
-            }
-        })
-    };
-    let rows = ICONS.chunks(3).enumerate().map(|(index, three)| {
-        row()
-            .key(format!("action-icons-{index}"))
-            .gap(6.0)
-            .children(three.iter().map(choice))
     });
-    col()
-        .key("action-icons")
-        .role("group")
-        .label("Icons")
-        .gap(6.0)
-        .children(rows)
+    one_of("Icons", two_across(cards).key("action-icons")).no_focus_follows()
 }
 
 /// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it

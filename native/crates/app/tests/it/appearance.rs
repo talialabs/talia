@@ -292,6 +292,36 @@ fn a_chosen_theme_colours_the_app_until_the_own_look_is_chosen_again() {
     assert_eq!(runtime.state.look(false).panel, own);
 }
 
+/// Whether the card of a theme is seen to be a chosen one: not like one that is not.
+fn is_chosen(runtime: &Runtime<App>, key: &str) -> bool {
+    let elements = runtime.elements();
+    let ground = |key: &str| {
+        let key = format!("theme-entry-{key}");
+        let card = elements.iter().find(|one| one.key.as_ref() == Some(&key));
+        card.expect("a card").effective_fill
+    };
+    ground(key) != ground("ocean")
+}
+
+#[test]
+fn the_cards_of_the_themes_in_use_are_marked_a_packages_too() {
+    let mut runtime = scene("appearance");
+    reef(&mut runtime.state, "Reef Day", "light", "#f0f8ff");
+    reef(&mut runtime.state, "Reef Night", "dark", "#001020");
+    settle(&mut runtime);
+    let all = ["t3-code", "grove", "collection-reef"];
+    let chosen = |runtime: &Runtime<App>| all.map(|key| is_chosen(runtime, key));
+    click(&mut runtime, "theme-card-grove");
+    assert_eq!(chosen(&runtime), [false, true, false]);
+    // A theme for one mode leaves the other mode to the one before, so two are in use.
+    let id = "reef-night".to_owned();
+    runtime.update(move |app, _| app.choose_variant("reef", &id, Mode::Dark));
+    settle(&mut runtime);
+    assert_eq!(chosen(&runtime), [false, true, true]);
+    click(&mut runtime, "theme-card-t3-code");
+    assert_eq!(chosen(&runtime), [true, false, false]);
+}
+
 #[test]
 fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     let mut runtime = scene("appearance");

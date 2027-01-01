@@ -130,6 +130,17 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
         "This machine is not linked to Far yet."
     ));
     assert_eq!(asked_code(&mut runtime), None, "nothing before the press");
+    // The list of what may be done there, without the level that could not take the work.
+    runtime.click("handoff-access-waits-trigger");
+    settle(&mut runtime);
+    assert!(runtime.find("handoff-access-waits-option-auto").is_some());
+    assert!(
+        runtime
+            .find("handoff-access-waits-option-read-only")
+            .is_none()
+    );
+    runtime.click("handoff-access-waits-option-approval-required");
+    settle(&mut runtime);
 
     press(&mut runtime, "Link and move");
     let (_, ask) = asked_code(&mut runtime).expect("a code asked for");

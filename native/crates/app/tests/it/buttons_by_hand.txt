@@ -3,7 +3,7 @@ about_view.rs
 access_view.rs
   button 2
 actions.rs
-  button 5
+  button 4
 add_project.rs
   button 1
 answer.rs
@@ -260,11 +260,10 @@ task_line_view.rs
 text_generators_view.rs
   button 1
 theme_collections.rs
-  button 3
+  button 2
 theme_previews.rs
   button 1
 themes_view.rs
-  button 1
 thread.rs
   button 1
 thread_groups_view.rs
