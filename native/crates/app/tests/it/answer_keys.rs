@@ -383,7 +383,12 @@ fn in_the_message_field_return_alone_answers_with_what_is_written() {
 fn escape_in_an_empty_message_field_stops_no_turn_that_asks_a_question() {
     for (asks, expected) in [("approval", "Stop t1"), ("question", "")] {
         let mut runtime = begin(asks, At::Empty);
+        // How far a question is stands there from the start.
+        let mut all = done(&runtime);
         stroke(&mut runtime, PhysicalKeyCode::Escape, false);
-        assert_eq!(done(&runtime).join(" + "), expected, "{asks}");
+        if !expected.is_empty() {
+            all.insert(0, expected.to_owned());
+        }
+        assert_eq!(done(&runtime), all, "{asks}");
     }
 }
