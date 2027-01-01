@@ -692,21 +692,14 @@ pub(crate) fn row_at(
     // Versions count by themselves in each server's thread.
     let found = (main.found_row() == Some(entry.row.key())).then(|| main.found_light());
     // The find in the thread marks its words, and the hit it is at.
-    let find = main.navigate.find.as_ref();
-    let words = find.and_then(|find| find.marked());
-    let typed = find.is_some_and(|find| find.typed());
-    let at = find
-        .filter(|find| find.row.as_deref() == Some(entry.row.key()))
-        .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
+    let marks = main.find_marks(None, entry.row.key());
     let heads = rows::heads(main.rows.iter().take(index + 1).map(|entry| &entry.row));
     let deps = (
         (app.place(), heads),
         deps,
         card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
         found,
-        words.map(str::to_owned),
-        typed,
-        at,
+        marks,
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
         broadcast_view::on(app),

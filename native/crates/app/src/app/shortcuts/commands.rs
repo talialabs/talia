@@ -3,6 +3,7 @@
 //! Each answers false when there is nothing to do, so the key goes on to whoever else wants it.
 
 use rune::Tx;
+use talia_native_client::palette_rest::Target;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time;
 use talia_native_client::{effort_button, keyboard};
@@ -31,6 +32,15 @@ pub(super) fn send_alternate(main: &mut Main, tx: &mut Tx) -> bool {
     }
     main.send_as(tx, main.follow_up_queues(true));
     true
+}
+
+/// `thread.copyReference`, of what that is now.
+pub(super) fn copy_reference(main: &mut Main, tx: &mut Tx, target: Option<Target>) -> bool {
+    if let Some(target) = &target {
+        tx.copy(target.value.clone());
+        main.copied_reference(target.done, &target.value);
+    }
+    target.is_some()
 }
 
 /// `thread.stop`.

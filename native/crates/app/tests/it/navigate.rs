@@ -86,7 +86,7 @@ fn there(runtime: &Runtime<App>, key: &str) -> bool {
 
 /// A press of the pointer. `Runtime::click` first lands every motion there is, which takes a
 /// conversation that was scrolled up back to its end.
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     // What the last layout told of the rows is drawn first.
     settle(runtime);
     let found =
@@ -706,7 +706,7 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     enter(&mut runtime, &link);
     until(&mut runtime, "the thread on another computer", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.thread().is_some() && main.finds())
+        main.is_some_and(|main| main.thread().is_some() && main.finds(None))
     });
     let loaded = |runtime: &Runtime<App>| {
         let thread = runtime.state.main().and_then(|main| main.thread());

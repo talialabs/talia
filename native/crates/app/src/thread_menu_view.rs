@@ -273,7 +273,7 @@ fn header_item(
         main.title_action(&id, item);
         match item {
             Item::Find => {
-                navigate_view::find_in_thread(main, tx);
+                navigate_view::find_in_thread(main, None, tx);
             }
             Item::Rename => pane_view::focus(main, tx, RENAME),
             // Their dialog takes the keyboard itself.

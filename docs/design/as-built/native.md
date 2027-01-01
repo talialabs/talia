@@ -6043,6 +6043,10 @@ are picked in the page's header. Details are in
   `navigate_view.rs` over `app/navigate.rs`, one state for each pane. What the web
   app computes for them is `client/src/navigate.rs`, compared with its code under
   Node (`client/tests/upstream/navigate.mjs`).
+- A side chat (a subagent or a thread beside a run too) has a `navigate::State` of its own, in its `Chat`; what is for both takes
+  `side`. With the keyboard in it, find, "Copy reference" and the turn keys are its own. Otherwise than in the web app,
+  which has one find in a window, the thread and its side chat can each have one open. A side chat is followed as a whole, so
+  a hit is never in turns that are still to be loaded. It has no overview and no button to its end.
 - Where the server says `threadFindProgressive`, find is a stream: the first hit is gone to at once, and
   "Counting…" stands where the numbers will. "Next" and "previous" pressed meanwhile are gone when the count
   is there; the web app greys them, and shows "1/…". A count that finds the thread grown ignores its first hit.

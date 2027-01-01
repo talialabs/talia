@@ -187,16 +187,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("appearance.cycle", Reach::Everywhere, |_, _| false),
     // In the file that has the panel, or in the thread.
     ("chat.find", Reach::Thread, |main, tx| {
-        browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
+        browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, None, tx)
     }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
         // The page of pull requests copies the one that stands beside its list.
         let target = main.pull_beside_reference().or_else(|| main.reference());
-        if let Some(target) = &target {
-            tx.copy(target.value.clone());
-            main.copied_reference(target.done, &target.value);
-        }
-        target.is_some()
+        commands::copy_reference(main, tx, target)
     }),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
@@ -477,14 +473,14 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("thread.jump", Reach::List, |_, _| false),
     ("thread.next", Reach::List, |main, tx| step(main, tx, false)),
     ("thread.nextTurn", Reach::Thread, |main, tx| {
-        navigate_view::turn(main, tx, true)
+        navigate_view::turn(main, None, tx, true)
     }),
     ("thread.pin", Reach::Thread, |main, _| main.thread_key("p")),
     ("thread.previous", Reach::List, |main, tx| {
         step(main, tx, true)
     }),
     ("thread.previousTurn", Reach::Thread, |main, tx| {
-        navigate_view::turn(main, tx, false)
+        navigate_view::turn(main, None, tx, false)
     }),
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
@@ -706,6 +702,16 @@ fn is_of_the_message(command: &str) -> bool {
         || command.starts_with("composer.") && command != "composer.dictation"
 }
 
+/// The commands that get around in a conversation, or copy the link to it (of
+/// `SIDE_CHAT_OWN_COMMANDS` in `useChatShortcuts.ts`, which with those of the queue has also
+/// `thread.toggleRead`).
+const OF_THE_CONVERSATION: [&str; 4] = [
+    "chat.find",
+    "thread.copyReference",
+    "thread.nextTurn",
+    "thread.previousTurn",
+];
+
 /// A key that went down. With `first` this is before whatever has the keyboard sees it, as the web
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
@@ -788,11 +794,11 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if acts && main.meant_for_gone() {
         return false;
     }
-    // With the keyboard in a side chat it is for that chat's turn and message, and never for those
-    // of the thread beside it (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
+    // With the keyboard in a side chat it is for that chat's turn, message and conversation, and
+    // never for those of the thread beside it (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
     let side = main
         .side_has_keyboard()
-        .filter(|_| is_of_the_message(&command));
+        .filter(|_| is_of_the_message(&command) || OF_THE_CONVERSATION.contains(&&*command));
     if let Some(side) = side.map(str::to_owned) {
         // Escape is first for whatever is open, as below.
         let ran = !(first && command == "thread.stop") && main.run_in_side(&side, &command, tx);
@@ -1210,10 +1216,13 @@ impl Main {
         self.reaches("", Reach::Thread)
     }
 
-    /// What a command of the message does with the keyboard in the side chat `thread`: the same as
-    /// the button at that chat's field or in its queue, and nothing where there is no such button.
+    /// What a command does with the keyboard in the side chat `thread`. One of the message: the same
+    /// as the button at that chat's field or in its queue, and nothing where there is no such button.
     fn run_in_side(&mut self, thread: &str, command: &str, tx: &mut Tx) -> bool {
         let (name, number) = numbered(command);
+        if OF_THE_CONVERSATION.contains(&name) {
+            return self.run_in_side_talk(thread, name, tx);
+        }
         let of_queue = ["thread.steerQueuedMessage", "thread.editQueuedMessage"];
         let known = name == "thread.stop"
             || name == "composer.sendAlternate"
@@ -1265,6 +1274,27 @@ impl Main {
             None => self.step_model_tab(Whose::Message, name == "modelPicker.nextProvider"),
         }
         true
+    }
+
+    /// The same for its conversation, which can be read where no message can be sent, and beside a
+    /// workflow's run.
+    fn run_in_side_talk(&mut self, thread: &str, name: &str, tx: &mut Tx) -> bool {
+        let beside_run = self.shows_beside_run(thread) && self.passes_dialog(name, Reach::Thread);
+        if !self.reaches(name, Reach::Thread) && !beside_run {
+            return false;
+        }
+        if tx.key_repeat() {
+            return true;
+        }
+        let side = Some(thread);
+        match name {
+            "chat.find" => navigate_view::find_in_thread(self, side, tx),
+            "thread.copyReference" => {
+                let target = self.reference_here();
+                commands::copy_reference(self, tx, target)
+            }
+            _ => navigate_view::turn(self, side, tx, name == "thread.nextTurn"),
+        }
     }
 
     /// Does what a command says. False when it has no function, or nothing to do here.

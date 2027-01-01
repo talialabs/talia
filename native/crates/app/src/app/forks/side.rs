@@ -29,7 +29,7 @@ use crate::app::quotes::{in_words, put, written};
 use crate::app::right::Surface;
 use crate::app::to_do::BEFORE_IT;
 use crate::app::turns::QueueEdit;
-use crate::app::{Aside, Main, PaneId, WHOLE};
+use crate::app::{Aside, Main, PaneId, WHOLE, navigate};
 
 mod ask;
 mod command;
@@ -84,6 +84,8 @@ pub struct Chat {
     /// The queued message that is written anew in the field. A question that comes meanwhile takes
     /// the field from it, and gives it back.
     pub(in crate::app) edit: Option<QueueEdit>,
+    /// What is in sight of it, and the find in it.
+    pub navigate: navigate::State,
     /// What opened steps have, by item, with the state of the step it was asked in.
     steps: HashMap<String, (String, Arc<Detail>)>,
     /// The commands whose output is followed while their rows are open.
@@ -109,6 +111,7 @@ impl Chat {
             field: TextEdit::new(""),
             ask: None,
             edit: None,
+            navigate: navigate::State::default(),
             steps: HashMap::new(),
             printing: HashMap::new(),
             wrote: false,
@@ -465,6 +468,22 @@ impl Main {
     #[must_use]
     pub fn side_chat(&self, thread: &str) -> Option<&Chat> {
         self.forks.side.chats.get(thread)
+    }
+
+    /// It is not there any more: deleted, or its server says that it has none of this name.
+    #[must_use]
+    pub(crate) fn side_is_gone(&self, thread: &str) -> bool {
+        let shell = &self.view.shell;
+        // The list leaves some out: then only the thread itself says that it is gone.
+        let refused = (self.side_chat(thread))
+            .and_then(Chat::view)
+            .is_some_and(ThreadView::is_gone);
+        let unlisted = shell.loaded && !self.may_be_left_out(thread);
+        shell.thread(thread).is_none() && (unlisted || refused)
+    }
+
+    pub(crate) fn side_navigate(&mut self, thread: &str) -> Option<&mut navigate::State> {
+        Some(&mut self.forks.side.chats.get_mut(thread)?.navigate)
     }
 
     #[must_use]
@@ -830,6 +849,7 @@ impl Main {
         let changed = comes || !gone.is_empty();
         for thread in gone {
             self.stop_side_printing(&thread);
+            self.navigate_side_left(&thread);
         }
         if !left.is_empty() {
             // Out of sight, a key is not left in the clear.
@@ -838,11 +858,15 @@ impl Main {
         for number in left {
             self.unfollow(number);
         }
-        for (pane, thread) in shown {
-            if !self.forks.side.following.contains_key(&thread) {
+        for (pane, thread) in &shown {
+            if !self.forks.side.following.contains_key(thread) {
                 self.follow_side(thread.clone());
             }
-            self.in_pane(pane, |main| main.side_rows(&thread));
+            self.in_pane(*pane, |main| main.side_rows(thread));
+        }
+        // A hit may be in a fold, which opens and comes by here again.
+        for (pane, thread) in &shown {
+            self.in_pane(*pane, |main| main.navigate_side(thread));
         }
         // A side chat's cards are answered where it is shown; one that went takes what was typed.
         self.every_pane(|main| {

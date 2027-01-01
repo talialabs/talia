@@ -2170,6 +2170,10 @@ impl Main {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
         });
+        self.every_pane(|main| {
+            let due = crate::navigate_view::tick_side(main, now, tx);
+            wakes.at(navigate::WAKE, due);
+        });
         let mut quotes = false;
         self.each_pane(|main| {
             let (rests, due) = main.quote_tick(now);

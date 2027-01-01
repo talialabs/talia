@@ -142,6 +142,26 @@ impl Main {
         copy::reference(shown, request.as_deref(), link.as_deref())
     }
 
+    /// The same where the keyboard is: in a side chat it is that chat's.
+    pub(crate) fn reference_here(&self) -> Option<Target> {
+        match self.side_has_keyboard() {
+            Some(side) => self.side_reference(side),
+            None => self.reference(),
+        }
+    }
+
+    /// The pull request linked to the side chat, or else the link that opens it. That of its branch
+    /// is not its own: it works in the folder of its thread.
+    fn side_reference(&self, side: &str) -> Option<Target> {
+        let linked = self.view.shell.thread(side).and_then(|row| {
+            let pull = row.pull.as_ref()?;
+            let by_hand = { row.linked_pull.iter() }.any(|one| one.url == pull.url);
+            let own = by_hand || row.pulls.iter().any(|one| one.url == pull.url);
+            own.then_some(&*pull.url)
+        });
+        copy::reference(Shown::Nothing, linked, self.link_of(side).as_deref())
+    }
+
     /// The thread's own link, where the first row copies something else (`Copy link` of the menu).
     #[must_use]
     pub(super) fn own_link(&self, reference: Option<&Target>) -> Option<Target> {

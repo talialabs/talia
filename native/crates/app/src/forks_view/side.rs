@@ -9,7 +9,7 @@ use rune::{
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::{GONE, Kind, ThreadView};
+use talia_native_client::thread::{GONE, Kind};
 use talia_native_client::timeline::Row;
 use talia_native_parts::button::{Button, IconButton, Variant};
 use talia_native_parts::wait::after_a_moment;
@@ -30,8 +30,8 @@ use crate::rows::{self, Shown};
 use crate::select_all::SelectAll as _;
 use crate::thread_pulls_view::PullDrag;
 use crate::{
-    attachments, choose, composer, icons, link_card, media, mentions, pane_view, pasted_view,
-    queue_view, secret_card, thread,
+    attachments, choose, composer, icons, link_card, media, mentions, navigate_view, pane_view,
+    pasted_view, queue_view, secret_card, thread,
 };
 
 mod agent;
@@ -42,6 +42,11 @@ pub(crate) const SIDE_FIELD: &str = "side-field-";
 
 /// The key of a side chat's pane, before the thread.
 pub(crate) const SIDE_PANE: &str = "side-pane-";
+
+/// The keys down to what scrolls of a side chat's conversation.
+pub(crate) fn timeline(thread: &str) -> String {
+    format!("{SIDE_PANE}{thread}/side-timeline")
+}
 
 /// How far the web app keeps the side chat's words and field from the panel's sides.
 const INSET: f32 = 2.0 * COLUMN_PAD;
@@ -193,12 +198,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, wide: f
                 .h_full(),
         );
     let row = main.view.shell.thread(thread);
-    // The list leaves some out: then only the thread itself says that it is gone.
-    let refused = (main.side_chat(thread))
-        .and_then(Chat::view)
-        .is_some_and(ThreadView::is_gone);
-    let unlisted = main.view.shell.loaded && !main.may_be_left_out(thread);
-    if row.is_none() && (unlisted || refused) {
+    if main.side_is_gone(thread) {
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
@@ -230,7 +230,9 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words, wide: f
     };
     frame
         .children(above.map(|above| above.key("side-above")))
+        .child(navigate_view::side_edge(main, thread))
         .child(read)
+        .children(navigate_view::side_bar(look, main, thread, wide))
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread, [app.in_field, writes]))
         .children(asked_for(app, look, main, chat, thread))
@@ -446,7 +448,8 @@ fn conversation(
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let (pane, revision) = (main.pane(), main.side_revision());
     let places = Places::of(chat.rows.iter());
-    let (key_at, row_at) = (places.clone(), places.clone());
+    let (key_at, row_at, seen_at) = (places.clone(), places.clone(), places.clone());
+    let (of_end, of_seen) = (thread.to_owned(), thread.to_owned());
     let count = places.count();
     let version = look.versioned(broadcast_view::of_main(
         main,
@@ -520,10 +523,14 @@ fn conversation(
                 Row::Member(_) => group_box::estimate(rows.len()),
                 row => thread::estimate(row),
             })
+        })
+        .visible_rows_inset(navigate_view::INSET, 0.0)
+        .on_visible_rows_detail(move |app: &mut App, seen| {
+            navigate_view::side_seen(app, pane, &of_seen, seen_at.seen(seen))
         });
     let spot = Spot {
         pane,
-        timeline: format!("side-pane-{thread}/side-timeline"),
+        timeline: timeline(thread),
         thread: thread.to_owned(),
     };
     let (laid, seen) = (spot.clone(), spot.clone());
@@ -537,6 +544,9 @@ fn conversation(
                 main.lines.stands(tx, &laid, rect);
             }
             tx.live_only();
+        })
+        .on_at_bottom_if(move |app: &mut App, end| {
+            navigate_view::side_at_end(app, pane, &of_end, end)
         })
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             if let Some(main) = app.main_with_mut(pane) {
@@ -613,6 +623,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.sent_players_drawn(),
         main.tall.get(line.key()).copied(),
         main.links.stamp(line.key()),
+        main.find_marks(Some(of_row), line.key()),
     );
     let deps = (
         revision,

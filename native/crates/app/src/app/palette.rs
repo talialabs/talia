@@ -993,7 +993,7 @@ impl Main {
                 action(Command::WithoutProject, title, &terms).keys("chat.newWithoutProject"),
             );
         }
-        if self.thread_in_front().is_some() && self.finds() {
+        if self.thread_in_front().is_some() && self.finds(self.side_has_keyboard()) {
             let terms = ["find", "search", "messages", "plans"];
             offers.push(action(Command::Find, "Find in current thread", &terms).keys("chat.find"));
         }
@@ -1243,7 +1243,7 @@ impl Main {
             };
             action(command, target.title, target.terms).under(&target.value)
         };
-        let reference = self.reference();
+        let reference = self.reference_here();
         let mut offers: Vec<Offer> = { reference.iter() }
             .map(|one| copy(one).keys("thread.copyReference"))
             .collect();
