@@ -156,6 +156,7 @@ fn a_press_beside_a_question_does_nothing() {
     for (name, card) in [
         ("join-question", "join-card"),
         ("usage-credit", "reset-credit"),
+        ("scheduled-delete", "delete-task"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -200,6 +201,11 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "usage-credit",
             "reset-credit",
             ["keep-credit", "confirm-credit"],
+        ),
+        (
+            "scheduled-delete",
+            "delete-task",
+            ["task-delete-no", "task-delete-yes"],
         ),
         (
             "usage-model",
@@ -271,4 +277,89 @@ fn a_file_to_copy_is_named_once() {
     assert_eq!(names.count(), 1);
     let tick = seen(&runtime, "add-file").expect("the first tick");
     assert_eq!(tick.accessible_name.as_deref(), Some(".env"));
+}
+
+/// Forms with their own buttons in what scrolls. Each of them is higher than the window.
+#[test]
+fn page_down_reaches_the_buttons_of_a_form_in_the_smallest_window() {
+    let small = (400.0, 360.0);
+    for (name, button) in [
+        ("settings-devices-pool", "device-cloud-save"),
+        ("settings-devices-add", "device-save"),
+        ("link-asked-list", "answer-link"),
+        ("project-icon-picker", "icon-save"),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene_in(name, small, || scenes::NOW);
+        if name == "link-asked-list" {
+            // Its list of machines is open, and has the keys.
+            runtime.key(KeyEvent::from(Key::Escape));
+            settle(&mut runtime);
+        }
+        let before = seen(&runtime, button).unwrap_or_else(|| panic!("{name}: no {button}"));
+        let end = before.rect[1] + before.rect[3];
+        assert!(end > small.1, "{name}: {button} ends at {end} already");
+        for _ in 0..40 {
+            runtime.key(KeyEvent::from(Key::PageDown));
+            runtime.frame(FRAME);
+        }
+        settle(&mut runtime);
+        let one = seen(&runtime, button).unwrap_or_else(|| panic!("{name}: no {button}"));
+        let whole = { one.rect.iter().zip(one.visible) }.all(|(a, b)| (a - b).abs() < 1.0);
+        let ([_, y, _, high], shown) = (one.rect, one.visible);
+        assert!(
+            whole,
+            "{name}: {button} at {y}, {high} high, is cut to {shown:?}"
+        );
+        assert!(y >= 0.0 && y + high <= small.1, "{name}: {button} at {y}");
+    }
+}
+
+/// They scroll with the form, and are in sight without that.
+#[test]
+fn the_buttons_of_the_usage_prices_are_in_sight_in_the_smallest_window() {
+    let runtime = scene_in("usage-prices", (400.0, 360.0), || scenes::NOW);
+    for button in ["prices-close", "prices-discard", "prices-save"] {
+        let one = seen(&runtime, button).unwrap_or_else(|| panic!("no {button}"));
+        let whole = { one.rect.iter().zip(one.visible) }.all(|(a, b)| (a - b).abs() < 1.0);
+        assert!(
+            whole,
+            "{button} at {:?} is cut to {:?}",
+            one.rect, one.visible
+        );
+    }
+}
+
+#[test]
+fn no_icon_and_no_color_is_cut_off_in_a_narrow_window() {
+    for (wide, columns) in [(1360.0, 8), (400.0, 7), (320.0, 5)] {
+        crate::still::forget();
+        let mut runtime = scene_in("project-icon-picker", (wide, 860.0), || scenes::NOW);
+        for tab in ["icon-tab-icons", "icon-tab-emoji"] {
+            runtime.click(tab);
+            settle(&mut runtime);
+            let card = seen(&runtime, "Choose project icon")
+                .expect("the dialog")
+                .rect;
+            let all = runtime.elements();
+            let cells = |one: &&ElementInfo| {
+                let key = one.key.as_deref().unwrap_or_default();
+                let grid = ["icon-grid/", "emoji-grid/"];
+                let in_grid = grid.iter().any(|grid| one.path.contains(grid));
+                one.role == "button" && (key.starts_with("color-") || in_grid)
+            };
+            let cells: Vec<&ElementInfo> = all.iter().filter(cells).collect();
+            assert!(cells.len() > 20, "{tab} in {wide}: {}", cells.len());
+            for one in &cells {
+                let [x, _, w, _] = one.rect;
+                let inside = x >= card[0] && x + w <= card[0] + card[2] - 16.0;
+                assert!(inside, "{tab} in {wide}: {:?} at {x}", one.key);
+            }
+            let top = cells.iter().filter(|one| one.rect[2] >= 40.0);
+            let mut places: Vec<f32> = top.map(|one| one.rect[0]).collect();
+            places.sort_by(f32::total_cmp);
+            places.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+            assert_eq!(places.len(), columns, "{tab} in {wide}: {places:?}");
+        }
+    }
 }

@@ -119,8 +119,13 @@ pub(super) fn read(repository: Repository) -> Result<Value, TrackerError> {
     Ok(json!({ "templates": templates, "blankIssuesEnabled": blank }))
 }
 
-/// The one document of a YAML file; `Null` for an empty one.
+/// The one document of a YAML file; `Null` for an empty one. One that nests or
+/// repeats without end counts as unreadable: a form is left out then, and a
+/// `config.yml` fails the whole list, as upstream does with a broken one.
 fn document(text: &str) -> Option<Yaml> {
+    if !talia_yaml::is_bounded(text) {
+        return None;
+    }
     let mut documents = YamlLoader::load_from_str(text).ok()?;
     match documents.len() {
         0 => Some(Yaml::Null),
@@ -314,4 +319,37 @@ fn field(field: &Yaml) -> Option<String> {
     sections.extend(filled(value));
     sections.retain(|section| !section.is_empty());
     Some(sections.join("\n\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// It is left out as one that is not YAML; the others are still offered.
+    #[test]
+    fn a_template_with_lists_nested_without_end_is_left_out() {
+        let form = |more: &str| {
+            format!("name: Lamp\ndescription: It is dark\nbody: []\nlist:\n  {more}a\n")
+        };
+        let entry = |name: &str, text: String| {
+            json!({
+                "name": name,
+                "object": { "__typename": "Blob", "isTruncated": false, "text": text },
+            })
+        };
+        let repository = json!({
+            "templateDirectory": {
+                "__typename": "Tree",
+                "entries": [
+                    entry("deep.yml", form(&"- ".repeat(100_000))),
+                    entry("flat.yml", form("- ")),
+                ],
+            },
+        });
+        let read = read(serde_json::from_value(repository).unwrap()).unwrap();
+        let keys: Vec<_> = { read["templates"].as_array().unwrap().iter() }
+            .map(|template| template["key"].clone())
+            .collect();
+        assert_eq!(keys, ["flat.yml"]);
+    }
 }

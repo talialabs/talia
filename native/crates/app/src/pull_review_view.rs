@@ -28,7 +28,7 @@ fn words(action: &str) -> (&'static str, &'static str, &'static Icon) {
 }
 
 /// In a narrower row the buttons are signs only, or nothing is left of the title beside them.
-const NAMED: f32 = 440.0;
+pub(crate) const NAMED: f32 = 440.0;
 
 /// The buttons at a row's end while Shift is held, or while one of them runs.
 pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Option<El> {

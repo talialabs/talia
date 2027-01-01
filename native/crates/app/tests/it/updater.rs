@@ -650,6 +650,7 @@ pub(crate) mod restart {
         // It can be pressed again.
         std::fs::remove_file(copy.home.path().join("told")).expect("removed");
         restart(&mut runtime);
+        runtime.frame(1.0);
         runtime.click("parting-yes");
         assert_eq!(runtime.take_shell_request(), Some(Shell::Quit));
         assert!(!copy.was_told());
