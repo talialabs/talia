@@ -2079,7 +2079,8 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
     main.show_at_once(view);
     settle(&mut runtime);
     say(&mut runtime, "Go on");
-    assert_eq!(chosen(&runtime)[2..], [None]);
+    assert_eq!(chosen(&runtime).len(), 3);
+    assert_eq!(chosen(&runtime).last(), Some(&None));
     assert_eq!(main_of(&runtime).access(), Some("approval-required"));
 }
 
