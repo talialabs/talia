@@ -574,8 +574,11 @@ impl Stretch {
     }
 
     fn lines(&self) -> impl Iterator<Item = (&String, list::Line<'_>)> {
-        { self.names.iter().zip(&self.heights) }
-            .map(|(name, height)| (name, list::Line::new(name, *height).block(self.block)))
+        { self.names.iter().zip(&self.heights) }.map(|(name, height)| {
+            let line = list::Line::new(name, *height).block(self.block);
+            // A heading and a row above push low rows by less than two cards.
+            (name, line.reach(PITCH))
+        })
     }
 }
 
