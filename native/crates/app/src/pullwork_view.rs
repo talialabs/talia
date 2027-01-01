@@ -23,7 +23,7 @@ fn button(
 ) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .busy(busy)
         .help(help.to_owned())
         .build(look.paint())
@@ -104,7 +104,7 @@ pub fn page_resolve(look: &Look, main: &Main) -> El {
     };
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .icon(&icons::WARNING)
         .disabled(!here && main.pull_fix_off())
         .help(help)
@@ -130,7 +130,7 @@ pub fn page_ready(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         "Ready for review"
     })
     .variant(Variant::Secondary)
-    .size(Size::Xs)
+    .size(Size::Compact)
     .busy(busy)
     .help(READY)
     .build(look.paint())

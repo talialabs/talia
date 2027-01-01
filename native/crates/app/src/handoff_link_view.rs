@@ -63,7 +63,7 @@ pub(crate) fn button(item: &str, form: &Form, off: bool, look: &Look) -> Option<
     let item = item.to_owned();
     let button = Button::new("Link and move")
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(off || form.link_destination().is_none())
         .build(look.paint())
         .on_press(move |app: &mut App| app.link_and_move(&item))

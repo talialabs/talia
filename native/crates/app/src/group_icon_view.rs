@@ -238,11 +238,13 @@ pub(crate) fn editor(
     let remove = chosen.is_some().then(|| {
         Button::new("Remove icon")
             .variant(Variant::Ghost)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(App::remove_group_icon)
             .key("group-icon-remove")
             .press_on_return()
+            // It goes with the icon: the line is as high without it.
+            .my(-6.5)
     });
     let preview = row()
         .key("group-icon-preview")

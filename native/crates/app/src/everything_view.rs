@@ -290,7 +290,7 @@ fn button(
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(press)
         .key(key)

@@ -26,6 +26,12 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
+/// A button at the end of a title or a heading. It reaches over the line above and below, so that the
+/// line is as high without it, and nothing under it moves when it comes or goes.
+fn beside_line(button: El) -> El {
+    button.my(-6.0)
+}
+
 /// Save and Cancel under a field being rewritten.
 fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
     let busy = main.pull_saving(part);
@@ -35,7 +41,7 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
     };
     let cancel = Button::new("Cancel")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(busy)
         .build(look.paint())
         .on_press(cancel_press(page, part))
@@ -50,7 +56,7 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
     };
     let save = Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(!ready)
         .busy(busy)
         .build(look.paint())
@@ -102,12 +108,16 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
         let edit = (main.pull_may_write() && pull_edit::can_edit(detail)).then(|| {
             Button::new("Edit title")
                 .variant(Variant::Ghost)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(|app: &mut App| act(app, |main| main.edit_pull(Part::Title)))
                 .key("pull-title-edit")
         });
-        return row().key("pull-title").gap(8.0).child(words).children(edit);
+        return row()
+            .key("pull-title")
+            .gap(8.0)
+            .child(words)
+            .children(edit.map(beside_line));
     };
     let busy = main.pull_saving(Part::Title);
     let page = main.pull_key().unwrap_or_default();
@@ -159,7 +169,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
     let edit = (typed.is_none() && may && !shut).then(|| {
         Button::new("Edit description")
             .variant(Variant::Ghost)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(|app: &mut App| act(app, |main| main.edit_pull(Part::Body)))
             .key("pull-body-edit")
@@ -170,7 +180,8 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
         .flex_wrap()
         .child(crate::pull_description_view::title(look, main))
         .child(el().grow(1.0))
-        .children(edit);
+        // It goes while the description is rewritten or folded away.
+        .children(edit.map(beside_line));
     let body = match typed {
         _ if shut => el().key("pull-body-shut"),
         None => crate::pull_description_view::words(look, main, detail),
@@ -469,7 +480,7 @@ fn picker_button(
     let page = page.to_owned();
     let button = Button::new(words)
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(!allowed)
         .build(look.paint())
         .on_press(move |app: &mut App| {

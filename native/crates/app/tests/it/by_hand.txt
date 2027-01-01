@@ -7,6 +7,7 @@ access_view.rs
   row 2 "Approve" answers a question, and the main button of a dialog
 action_view.rs
   corner 2
+  between 1 it folds the lines under it, over the message field
 actions.rs
   corner 4
 add_project.rs
@@ -41,6 +42,7 @@ background_view.rs
   corner 1
 banners_view.rs
   corner 3
+  between 1 in a strip over the message field
 beside_view.rs
   corner 1
 branch_menu_view.rs
@@ -58,6 +60,7 @@ browser_extras.rs
   colour 1
   dialog 2 the web page asks, and they stand in its pane
 browser_extras_more.rs
+  between 1 in the bar over the page
 browser_float_view.rs
   corner 2
 browser_here_view.rs
@@ -78,10 +81,13 @@ browser_view.rs
   corner 7
   colour 1
   dialog 1 the web page asks, and it stands in its pane
+  between 2 in the bars over the page
 callouts.rs
   colour 2
 choose.rs
   corner 5
+clone_banner.rs
+  between 1 in a strip over the message field
 code_blocks_view.rs
   corner 1
 comment_help_view.rs
@@ -111,10 +117,10 @@ devices_fold_view.rs
   choice 1
 devices_tools_view.rs
   corner 1
-  row 3
+  row 2
 devices_view.rs
   corner 14
-  row 5
+  row 4
 dictation_view.rs
   corner 9
 diff_base.rs
@@ -157,13 +163,21 @@ fault_reports_view.rs
   row 1 what sends the text that is open
 file_tools_view.rs
   corner 2
+  between 1 in the bar over a picture
+file_tools_view/archive.rs
+  between 1 in the bar over an archive
+file_tools_view/book.rs
+  between 2 in the bar over a book
 file_tools_view/notebook.rs
   corner 1
 file_tools_view/sheets.rs
   corner 1
   colour 3
+file_tools_view/sqlite.rs
+  between 1 in the bar over a table
 find_view.rs
   corner 4
+  between 1 under the lines of recent searches
 first_run_view.rs
   row 21
 folders_view.rs
@@ -192,9 +206,12 @@ guest_share_view.rs
   corner 2
   colour 1
   dialog 1
+  between 1 in the line over the thread
 handoff_card.rs
   corner 2
+handoff_link_view.rs
 handoff_view.rs
+  between 2 in a strip over the message field
 html_view.rs
   corner 2
   colour 2
@@ -263,6 +280,7 @@ motion_preview.rs
   corner 11
 navigate_view.rs
   corner 2
+  between 1 in the bar that searches a thread
 network_view.rs
   row 1 a dialog
 new_thread.rs
@@ -288,6 +306,7 @@ pasted_view.rs
 pdf_view.rs
   corner 1
   colour 3
+  between 1 in the bar over a document
 pill_view.rs
   corner 3
   words 1
@@ -325,10 +344,13 @@ pull_artifacts_view.rs
   corner 2
 pull_checks_view.rs
   corner 2
+  between 2 in the line of a check and in a line of small text
 pull_code_view.rs
   corner 1
+  between 2 in the bars of the diff, and in a line of small text under a file's name
 pull_comment_view.rs
   corner 4
+  between 2 in the head line of a comment, and in a line of small text
 pull_description_view.rs
   corner 2
 pull_edit_view.rs
@@ -337,6 +359,7 @@ pull_guide_lines_view.rs
   corner 2
 pull_guide_view.rs
   corner 8
+  between 1 in the line over a stop, beside its arrows
 pull_head_view.rs
   corner 4
 pull_lines_view.rs
@@ -347,10 +370,15 @@ pull_media_view.rs
   small 1 in a line of small text
 pull_need_view.rs
   small 2 in the place of a time, in a row of the list
+pull_review_view.rs
+  between 1 in a row of the list
 pull_stack_view.rs
   corner 2
 pull_talk_list_view.rs
   corner 3
+  between 1 in the head line of the conversation
+pull_timeline_view.rs
+  between 1 in the bar over the timeline and the head line of the conversation
 pulls_stack_view.rs
   corner 4
   dialog 1 a list at the button that opens it
@@ -358,6 +386,8 @@ pulls_view.rs
   corner 1
 pullwork_view.rs
   corner 1
+queue_view.rs
+  between 2 in a row of the queue
 quotes_view.rs
   corner 4
   dialog 1 it opens at the words that are commented on
@@ -376,11 +406,13 @@ reply_view.rs
   corner 1
 report_box_view.rs
   corner 6
+restore_view.rs
 routes_view.rs
   small 3
   row 3 in a line of small text
 row_layout_view.rs
   corner 4
+  between 1 beside the pieces of a row, which are as high
   row 2
 row_samples_view.rs
   corner 3
@@ -392,6 +424,7 @@ saved_views_view.rs
 schedule_form_view.rs
   row 1 a dialog
 scheduled_view.rs
+second_machine_view.rs
 secret_card.rs
   corner 1
 secret_source_view.rs
@@ -419,9 +452,10 @@ sidebar.rs
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
-  row 19
+  between 2 in a strip over the message field
+  row 13
 snapshot_linux_view.rs
-  row 5 "Save" of a form, what folds "Advanced", and a dialog
+  row 4 "Save" of a form, what folds "Advanced", and a dialog
 snapshot_settings_view.rs
   row 3 a dialog
 snooze_dialog.rs
@@ -447,6 +481,7 @@ starts_view/repositories.rs
 strip_view.rs
   corner 1
 style_view.rs
+  between 2 a sample of a style, not pressed
   row 3 the samples of a style
 subagent.rs
   corner 2
@@ -479,6 +514,7 @@ thread.rs
   corner 4
 thread_groups_view.rs
   corner 2
+  between 1 in a line of the list in a dialog
 thread_menu_view.rs
   corner 1
 thread_pulls_view.rs
@@ -487,7 +523,7 @@ tidy_view.rs
   corner 2
 tools_view.rs
   corner 2
-  row 5 dialogs
+  row 3 dialogs
 tools_view/approvals.rs
   corner 1
 tools_view/attention.rs
@@ -516,6 +552,8 @@ usage_limits_view.rs
   colour 1
 usage_many_view.rs
 usage_rest_view.rs
+usage_segment_view.rs
+  between 1 in a line of small text
 usage_sources_view.rs
   row 1 a dialog
 usage_view.rs
@@ -540,7 +578,6 @@ warnings_view.rs
 ways_view.rs
   corner 2
 webhook_view.rs
-  row 1 a dialog
 window_frame_view.rs
 workflows_view.rs
   corner 5
@@ -562,3 +599,4 @@ workflows_view/run.rs
   corner 6
   choice 1
 writing_view.rs
+  between 1 in the line over a piece of code

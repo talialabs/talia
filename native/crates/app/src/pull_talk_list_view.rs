@@ -39,7 +39,7 @@ fn press(
     let page = page.to_owned();
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| run(main, &page)))
         .key(key.to_owned())
@@ -69,7 +69,7 @@ pub(crate) fn conversation(
             .child(
                 Button::new("Retry")
                     .variant(Variant::Secondary)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::refresh_pull))
                     .key("pull-talk-retry"),

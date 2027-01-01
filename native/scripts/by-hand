@@ -68,6 +68,7 @@ KINDS = {
     "choice": choices,
     "row": row_looks,
     "small": lambda text: text.count("Size::Micro"),
+    "between": lambda text: text.count("Size::Xs"),
     "button": lambda text: text.count('.role("button")') + text.count('{"button"}'),
     "menu": lambda text: sum(text.count(form.format(role)) for form in FORMS for role in ROLES),
 }

@@ -112,6 +112,10 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   toolbar. `by_hand.txt` counts it as `small`. At the end of a title, as "Stop" beside the name of a
   workflow's run, it reaches over its line above and below (`beside_title`), so that nothing moves
   when it goes.
+- `Size::Xs`, 24 high with words of 13, is only for a dense line and a toolbar whose neighbours are not
+  higher: a row of a list, the head line of a comment or of a file, a strip over the message field. Beside
+  a `Compact` one, on a card, in a form or a dialog it looks like a mistake. `by_hand.txt` counts it as
+  `between` and says why it stays.
 - What can be done with a row of the settings, or with a whole group beside its heading, is
   `group::row_action`: `Secondary` and `Compact` on every page, in red words where it takes something away
   at once. Black is only for the main button of a dialog or a form and for the answer to a question

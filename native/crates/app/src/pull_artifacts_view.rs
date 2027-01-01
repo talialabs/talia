@@ -97,7 +97,7 @@ fn failure(look: &Look, view: &View, words: &str, host: &str, address: &str) -> 
 /// A button of words. `on`: it can be pressed.
 fn plain(look: &Look, key: &str, words: &str, on: bool) -> El {
     Button::new(words)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .variant(Variant::Outline)
         .disabled(!on)
         .build(look.paint())

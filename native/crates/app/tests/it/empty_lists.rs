@@ -70,9 +70,7 @@ fn a_list_with_nothing_looks_the_same_for_issues_and_pull_requests() {
                     wrong.push(format!("{what}: {:?} has no room", one.text));
                 }
                 let pressed = one.role == "button" && one.key.is_some();
-                let tile = one.path.contains("/pull-tiles/");
-                let high = if tile { 24.0 } else { values::CONTROL_HIGH };
-                if pressed && (one.rect[3] - high).abs() > 0.51 {
+                if pressed && (one.rect[3] - values::CONTROL_HIGH).abs() > 0.51 {
                     wrong.push(format!("{what}: {:?} is {} high", one.key, one.rect[3]));
                 }
             }

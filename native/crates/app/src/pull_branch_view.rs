@@ -44,7 +44,7 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
             };
             let button = Button::new(words)
                 .variant(Variant::Secondary)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(busy)
                 .busy(running == Some("update-branch"))
                 .build(look.paint())
@@ -221,7 +221,7 @@ pub(crate) fn auto_button(look: &Look, main: &Main, detail: &Detail, auto: &Auto
     };
     let button = Button::new(auto.words)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(auto.disabled)
         .build(look.paint())
         .on_press(auto.press())
@@ -305,7 +305,7 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
     });
     let button = Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .icon(&icons::PLAY)
         .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
         .busy(running == Some(ACTION))
@@ -334,7 +334,7 @@ const REVERTS: &str = "Revert asked for";
 
 /// How wide a small button is that may say each of these, in the font and size that are set.
 fn room(look: &Look, says: &[&str]) -> f32 {
-    let (bounds, kit) = (Size::Xs.bounds(), &look.kit);
+    let (bounds, kit) = (Size::Compact.bounds(), &look.kit);
     let font = rune::tok::TextStyle {
         size: kit.text_size(bounds.words),
         line_height: 0.0,
@@ -369,7 +369,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
     let address = detail.url.clone();
     let copy = Button::new("Copy link")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             tx.copy(address.clone());
@@ -432,7 +432,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             let drawn = drawn.clone();
             let button = Button::new(words)
                 .variant(Variant::Ghost)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(busy || sent)
                 .busy(running == Some(action))
                 .build(look.paint())
@@ -463,7 +463,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
     let row = row()
         .key("pull-more-row")
         // The words begin where the cards do.
-        .ml(-Size::Xs.bounds().pad)
+        .ml(-Size::Compact.bounds().pad)
         .gap(4.0)
         .flex_wrap()
         .child(copy)

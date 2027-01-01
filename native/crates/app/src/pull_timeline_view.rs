@@ -164,7 +164,7 @@ fn failure(look: &Look, error: &str) -> El {
         )
         .child(
             Button::new("Retry")
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .variant(Variant::Outline)
                 .build(look.paint())
                 .key("pull-timeline-again")
@@ -728,7 +728,7 @@ fn lines(look: &Look, detail: &Detail, id: &str, first: &Thread, threads: &[Thre
 fn on_host(look: &Look, detail: &Detail, id: &str, url: String) -> El {
     let words = format!("Open review on {}", host_label(&[], "", &detail.provider));
     Button::new(words)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .variant(Variant::GhostMuted)
         .icon(&icons::EXTERNAL)
         .icon_size(12.0)

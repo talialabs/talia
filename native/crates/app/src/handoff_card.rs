@@ -162,7 +162,7 @@ fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) ->
     let key = format!("handoff-add-project:{item}:{environment}");
     let button = Button::new("Add project and move")
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             let Some(main) = app.main() else { return };

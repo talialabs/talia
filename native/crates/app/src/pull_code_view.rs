@@ -558,7 +558,7 @@ fn unavailable(look: &Look, detail: &Detail, error: &str) -> El {
     let url = detail.url.clone();
     let open = url.starts_with("https://").then(|| {
         Button::new(format!("Open on {provider}"))
-            .size(Size::Xs)
+            .size(Size::Compact)
             .variant(Variant::Outline)
             .build(look.paint())
             .key("pull-code-browser")

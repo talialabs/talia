@@ -55,7 +55,7 @@ pub(crate) fn retry(look: &Look, main: &Main) -> El {
 /// In a tile.
 fn small(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     button(look, key, words, run, |button| {
-        button.variant(Variant::Secondary).size(Size::Xs)
+        button.variant(Variant::Secondary).size(Size::Compact)
     })
 }
 

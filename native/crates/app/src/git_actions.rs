@@ -628,7 +628,7 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
 fn button(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -642,7 +642,7 @@ fn button(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Ma
 fn off(look: &Look, key: &str, words: &str, variant: Variant) -> El {
     Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(true)
         .build(look.paint())
         .key(key.to_owned())
@@ -758,7 +758,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
     };
     let submit = Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .shortcut(keys)
         .show_shortcut()
         .disabled(chosen == 0 || main.git_busy_in(&dialog.cwd))

@@ -114,7 +114,7 @@ pub(crate) fn words(look: &Look, main: &Main, detail: &Detail) -> El {
     let said = if open { "Show less" } else { "Read more" };
     let more = Button::new(said)
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, |main| main.toggle_pull_unfolded(FULL)))
         .key("pull-body-more");

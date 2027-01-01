@@ -128,14 +128,14 @@ fn guidance(app: &App) -> String {
 fn notice(look: &Look, title: String, guidance: String, words: &str, page: String) -> El {
     let dismiss = Button::new("Dismiss")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(App::dismiss_release)
         .key("release-dismiss")
         .press_on_return();
     let download = Button::new("Open downloads")
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open_page(app, &page, tx))
         .key("release-open")
@@ -201,7 +201,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         row().child(
             Button::new("Open downloads")
                 .variant(Variant::Ghost)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| open_page(app, &page, tx))
                 .key("release-downloads")
@@ -212,7 +212,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         let downloads = app.updater.is_downloading();
         Button::new(next)
             .variant(Variant::Secondary)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .busy(downloads)
             .build(look.paint())
             .on_press(App::press_update)
@@ -229,7 +229,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         };
         Button::new(words)
             .variant(Variant::Secondary)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .busy(state.checking())
             .build(look.paint())
             .on_press(App::check_releases)

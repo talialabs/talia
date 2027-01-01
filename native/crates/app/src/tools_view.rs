@@ -701,7 +701,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     .child(
                         Button::new("Open sign-in page")
                             .variant(Variant::Secondary)
-                            .size(Size::Xs)
+                            .size(Size::Compact)
                             .build(look.paint())
                             .on_press(move |app: &mut App, tx: &mut Tx| {
                                 open_page(app, tx, &opened);
@@ -711,7 +711,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     .child(
                         Button::new("Copy link")
                             .variant(Variant::Secondary)
-                            .size(Size::Xs)
+                            .size(Size::Compact)
                             .build(look.paint())
                             .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone()))
                             .key("mcp-copy"),

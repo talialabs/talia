@@ -470,7 +470,7 @@ fn repositories<'a>(links: impl Iterator<Item = &'a Link>) -> usize {
 fn link_button(look: &Look, key: &str, variant: Variant) -> El {
     Button::new("Link pull request")
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             act(app, Main::open_link_dialog);

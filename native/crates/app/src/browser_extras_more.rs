@@ -380,7 +380,7 @@ pub fn not_shown(look: &Look, tab: &Tab, can_save: bool) -> Option<El> {
     let url = tab.url.clone();
     let outside = Button::new("Open in browser")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &url))
         .key("browser-file:open");
@@ -389,7 +389,7 @@ pub fn not_shown(look: &Look, tab: &Tab, can_save: bool) -> Option<El> {
         let name = name.clone();
         Button::new("Download")
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 let Some(folder) = app.downloads.clone() else {

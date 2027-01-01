@@ -89,6 +89,12 @@ const KINDS: &[Kind] = &[
          it is one, add it to by_hand.txt with the reason in the pull request",
     ),
     (
+        "between",
+        |text| text.matches("Size::Xs").count(),
+        "take Size::Compact. A button of 24 is for a dense line and a toolbar whose neighbours are not \
+         higher: where it is one, add it to by_hand.txt with the reason in the pull request",
+    ),
+    (
         "row",
         row_looks,
         "what can be done with a row of the settings, or with a group beside its heading, is grey and \
@@ -236,6 +242,7 @@ fn what_is_counted() {
         0
     );
     assert_eq!(of("small", "a.size(Size::Micro).size(Square::Micro)"), 1);
+    assert_eq!(of("between", "a.size(Size::Xs).size(Square::Xs)"), 1);
 }
 
 #[test]

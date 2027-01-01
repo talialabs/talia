@@ -24,7 +24,7 @@ fn chat_button(look: &Look, main: &Main, id: &str, record: Record) -> Option<El>
     let page = main.pull_key()?;
     let button = Button::new("Add to chat")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App| {
             let record = record.clone();

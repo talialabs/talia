@@ -233,7 +233,7 @@ pub(crate) fn offer(
 ) -> El {
     row().child(
         Button::new(words)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .variant(Variant::Secondary)
             .build(look.paint())
             .key(key)
