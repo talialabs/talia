@@ -147,8 +147,8 @@ fn speeds(look: &Look, current: f32) -> El {
         Choice::new(format!("speed-{speed}"), format!("{speed}×"), on)
             .on_press(move |app: &mut App| app.set_reading_speed(speed))
     });
-    let speeds = Segmented::new("speeds", "Read-aloud speed").choices(all);
-    speeds.build(look.paint())
+    let speeds = Segmented::new("speeds", "Read-aloud speed").snug();
+    speeds.choices(all).build(look.paint())
 }
 
 /// How loud what is heard is and has just been, as the web app's `VoiceWaveform`: a bar a level,
