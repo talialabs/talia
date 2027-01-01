@@ -1206,6 +1206,9 @@ fn the_head_of_a_file_is_whole_in_a_narrow_pane() {
     ];
     for scene in ["file-markdown", "file-page", "file-table"] {
         let mut runtime = sized(scene, (304.0, 860.0));
+        // The app knows where to save a file to, a scene does not: without it "Save file" is not there.
+        runtime.update(|app, _| app.downloads = Some("/home/keeper/Downloads".into()));
+        settle(&mut runtime);
         for source in [false, true] {
             if source {
                 runtime.click("view-source");
