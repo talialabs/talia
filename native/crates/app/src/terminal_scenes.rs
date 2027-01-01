@@ -64,6 +64,13 @@ pub fn terminal(app: &mut App, dark: bool) {
     open(app, dark, PRINTED);
 }
 
+/// The question before its shell is ended.
+pub fn closing(app: &mut App, dark: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.close_terminal("term-1");
+}
+
 /// The search, at the newest of its matches.
 pub fn find(app: &mut App, dark: bool) {
     terminal(app, dark);

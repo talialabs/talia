@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rune::{Anim, El, Icon, PointerPress, Transition, Tx, col, el, icon, row, text};
+use rune::{El, Icon, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
@@ -11,7 +11,7 @@ use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
-use talia_native_parts::values::{USUAL, even};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::notices::Notice;
@@ -46,11 +46,8 @@ const READS: f32 = 104.0;
 const LEAST: f32 = 56.0;
 const LEAST_BASE: f32 = 36.0;
 
-/// How much of changes that others will take the place of is covered with their ground, and after how
-/// many seconds: most answers are there before, and would only make them flicker.
+/// How much of changes that others will take the place of is covered with their ground.
 const COVERED: f32 = 0.5;
-// The same as `MOMENT` in `talia_native_parts::wait`, and to be that one once both are in `main`.
-const MOMENT: f32 = 0.15;
 
 /// The lists over the tab, of which one is open, and the most one takes of the window.
 const LIST: &str = "diff-menu";
@@ -773,10 +770,11 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 Scope::Commit => "Loading commit...",
                 Scope::Call => "Loading tool call diff...",
             };
+            let words = text(words).font(TINY).color(look.muted);
             col()
                 .grow(1.0)
                 .center()
-                .child(text(words).font(TINY).color(look.muted))
+                .child(after_a_moment("diff-loading", words))
         }
         Phase::Failed(reason) => {
             let again = pressed_words::act("Try again")
@@ -954,22 +952,17 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     col().grow(1.0).min_h(0.0).children(cut).child(body)
 }
 
-/// Lies over changes that are still read, scrolled and pressed under it.
+/// Lies over changes that are still read, scrolled and pressed under it. Most answers are there
+/// before it is seen.
 fn dimmed(look: &Look) -> El {
-    el().key("diff-dimmed")
+    let cover = el()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .fill(look.kit.c.bg_base.alpha(COVERED))
         .inert()
-        .a11y_hidden()
-        .transition(Transition::asymmetric(
-            Transition::opacity(),
-            Transition::none(),
-        ))
-        .transition_motion(even(USUAL), Anim::INSTANT)
-        .enter_delay(MOMENT)
-        .animated_changes()
+        .a11y_hidden();
+    after_a_moment("diff-dimmed", cover)
 }
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that

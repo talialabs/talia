@@ -93,10 +93,7 @@ impl Main {
     /// a field of its own is answered in the pill.
     pub(super) fn is_answered_beside(&self, thread: &str) -> bool {
         let row = self.view.shell.thread(thread);
-        row.is_some_and(|row| row.runs_under.is_none())
-            && self
-                .of_all_panes(|main| main.side_shown() == Some(thread))
-                .contains(&true)
+        row.is_some_and(|row| row.runs_under.is_none()) && self.shows_side(thread)
     }
 
     /// Whether another pane is where a question of `thread`, which is under this pane's, is

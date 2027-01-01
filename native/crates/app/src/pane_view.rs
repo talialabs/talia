@@ -192,6 +192,11 @@ fn edited_in(of: Of, access: EditFn) -> EditFn {
     edited.0
 }
 
+/// Nothing that takes keys has the keyboard: at most the pane, which has it after a press on words.
+pub(crate) fn is_nowhere(tx: &Tx) -> bool {
+    tx.focused().is_none_or(|key| key == crate::surfaces::PANEL)
+}
+
 /// The same for what is there already, or comes with this change, and otherwise not at all.
 /// `ring` is whether the keyboard asked.
 pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
@@ -337,6 +342,15 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
         tx.blur();
     }
     stays
+}
+
+/// Whether the keyboard is for another side chat now, or for none, on every server of the window. For
+/// every `poll`, and before a key.
+pub(crate) fn note_side(app: &mut App, tx: &Tx) -> bool {
+    app.each_on_window(|app| {
+        app.main_mut()
+            .is_some_and(|main| main.note_side_keyboard(tx))
+    })
 }
 
 /// Until Rune has done the press, or has given the caret back.

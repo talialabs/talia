@@ -18,6 +18,8 @@ VALUES = [
     ("DIALOG_APART", "Between the pieces of a body.", "calm", UI + "dialog.tsx", r"space-y-(\d+) p-", step),
     ("DIALOG_FADE", "A body that goes on fades out over this much of its edge.", "calm", UI + "scroll-area.tsx", r"\[--fade-size:([\d.]+)rem\]\",\n +scrollFade && scrollFadePadding", rem),
     ("DIALOG_FOOT", "Over and under the buttons in its foot.", "calm", UI + "dialog.tsx", r"border-t border-line py-(\d+)", step),
+    ("DIALOG_BARE_UNDER", "Under a body whose foot has no line over it.", "calm", UI + "dialog.tsx", r"not\(\.border-t\)\)\]:pb-(\d+)", step),
+    ("DIALOG_BARE_OVER", "Over the buttons of such a foot; under them is the room of the card.", "calm", UI + "dialog.tsx", r'"bare" && "pt-(\d+) pb-', step),
     ("DIALOG_FOOT_GAP", "Between those buttons.", "calm", UI + "dialog.tsx", r"flex-col-reverse gap-(\d+)", step),
     ("DIALOG_CROSS", "The cross, from the top and from the side.", "calm", UI + "dialog.tsx", r"absolute end-(\d+) top-", step),
     ("DIALOG_TITLE", "The size of its heading, `text-title`.", "calm", CSS, r"--text-title: ([\d.]+)rem;", rem),

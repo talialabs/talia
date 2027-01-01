@@ -274,6 +274,7 @@ fn add_dialog(look: &Look, main: &Main) -> Vec<El> {
             labelled(look, "Label (optional)", name),
         ])
         .foot([cancel, add])
+        .bare()
         .build(look.paint());
     // The list of the secret providers opens over the dialog.
     [dialog].into_iter().chain(layer).collect()
