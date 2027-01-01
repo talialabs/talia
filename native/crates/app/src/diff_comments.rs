@@ -25,7 +25,7 @@ const MONO: rune::TextStyle = TINY.mono().lh(18.0);
 fn button(words: &str, variant: Variant, off: bool) -> Button {
     Button::new(words)
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(off)
 }
 
@@ -38,6 +38,19 @@ fn action(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Ma
             }
         })
         .key(key.to_owned())
+}
+
+/// The buttons under a comment box. In a narrow one they go below the words beside them together.
+pub(crate) fn answers(buttons: impl IntoIterator<Item = El>) -> El {
+    row()
+        .key("answers")
+        .gap(6.0)
+        .items_center()
+        .flex_wrap()
+        .justify_end()
+        .shrink()
+        .min_w(0.0)
+        .children(buttons)
 }
 
 fn card_of(look: &Look) -> El {
@@ -208,6 +221,13 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .build(look.paint())
         .on_press(|app: &mut App| add(app, true))
         .key("comment-quote");
+    let cancel = action(
+        look,
+        "comment-cancel",
+        "Cancel",
+        Variant::Ghost,
+        Main::cancel_line_comment,
+    );
     let keys = send_keys();
     let foot = row()
         .gap(6.0)
@@ -225,15 +245,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             Field::Note,
             FIELD,
         ))
-        .child(action(
-            look,
-            "comment-cancel",
-            "Cancel",
-            Variant::Ghost,
-            Main::cancel_line_comment,
-        ))
-        .child(quote)
-        .child(done);
+        .child(answers([cancel, quote, done]));
     card_of(look)
         .key("diff-comment-new")
         .child(head(look, range))

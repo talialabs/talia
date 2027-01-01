@@ -13,6 +13,8 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-code-tree", |app| tree(app, false)),
     ("pull-lines", |app| lines(app, false)),
     ("pull-lines-dark", |app| lines(app, true)),
+    ("pull-lines-older", |app| older(app, false)),
+    ("pull-lines-older-dark", |app| older(app, true)),
     ("pull-standing", |app| standing(app, false)),
 ];
 
@@ -210,6 +212,28 @@ pub fn lines(app: &mut App, dark: bool) {
     );
     main.hold_pull_comment();
     comment_on(main, 4, 5, "Should this wait for the write?");
+}
+
+/// A review with a comment that was written before the last push.
+pub fn older(app: &mut App, dark: bool) {
+    commentable(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    comment_on(main, 2, 2, "Should this wait for the write?");
+    main.hold_pull_comment();
+    let mut detail = lines_detail();
+    detail["headSha"] = "def5678".into();
+    detail["updatedAt"] = "2026-12-23T12:00:00.000Z".into();
+    main.refresh_pull();
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
+    scenes::answer_pull(main, &detail, &lines_activity());
+    answer(main);
+    if let Some(page) = main.pull_key() {
+        main.load_pull_commits(&page, "def5678");
+    }
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
+    scenes::answer_pull(main, &detail, &lines_activity());
+    answer(main);
+    main.pull_code.lines.review_open = true;
 }
 
 /// One that reviewers have spoken on, with a remark on a line, on the page's summary.

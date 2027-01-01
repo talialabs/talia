@@ -669,7 +669,7 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             } else {
                 Variant::Secondary
             })
-            .size(if wide { Size::Micro } else { Size::Default })
+            .size(if wide { Size::Compact } else { Size::Default })
             // There its words alone say that the diff is open.
             .on(wide && card.diff)
             .build(look.paint())

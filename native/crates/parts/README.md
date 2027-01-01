@@ -109,7 +109,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   for one of those the number is raised by hand.
 - In settings, dialogs and cards a button with words is `Size::Compact`, 28 high with words of 13, as its
   neighbours are. `Size::Micro`, with words of 11, is for a button inside a line of small text and for a
-  toolbar. `by_hand.txt` counts it as `small`.
+  toolbar. `by_hand.txt` counts it as `small`. At the end of a title, as "Stop" beside the name of a
+  workflow's run, it reaches over its line above and below (`beside_title`), so that nothing moves
+  when it goes.
 - What can be done with a row of the settings, or with a whole group beside its heading, is
   `group::row_action`: `Secondary` and `Compact` on every page, in red words where it takes something away
   at once. Black is only for the main button of a dialog or a form and for the answer to a question

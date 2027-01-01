@@ -10,7 +10,7 @@ use talia_native_client::workflows::list::{Asked, Choice};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::keys::Keys;
 
-use super::small_button;
+use super::{card_button, line_button};
 use crate::app::workflows::Deciding;
 use crate::app::{App, Main, Screen};
 use crate::keys;
@@ -151,7 +151,7 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
         });
     let add = field.is_none().then(|| {
         let key = key.clone();
-        small_button(look, "workflow-add-reason", "Add a reason", move |main| {
+        card_button(look, "workflow-add-reason", "Add a reason", move |main| {
             main.add_reason(&key);
         })
     });
@@ -162,7 +162,7 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
         .filter(|thread| thread.environment.is_none())
         .map(|thread| {
             let id = thread.thread.clone();
-            small_button(
+            card_button(
                 look,
                 "workflow-ask-agent",
                 "Ask the agent first",
@@ -194,7 +194,7 @@ fn choice_button(
     };
     Button::new(choice.value.clone())
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(locked)
         .build(look.paint())
         .on_press(keys::meant(move |app: &mut App, _: &mut Tx| {
@@ -292,7 +292,7 @@ fn status(look: &Look, state: Deciding) -> Option<El> {
         }
     };
     let cancel = matches!(state, Deciding::Armed(_) | Deciding::NeedsReason(_))
-        .then(|| small_button(look, "workflow-disarm", "Cancel", |main| main.disarm()));
+        .then(|| line_button(look, "workflow-disarm", "Cancel", |main| main.disarm()));
     Some(
         row()
             .key("workflow-answer-status")

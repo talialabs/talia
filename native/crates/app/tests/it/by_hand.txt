@@ -9,7 +9,6 @@ action_view.rs
   corner 2
 actions.rs
   corner 4
-  small 1
 add_project.rs
   corner 3
   colour 1
@@ -30,7 +29,6 @@ appearance_view.rs
   row 1 it opens a list, as a select
 approval.rs
   corner 2
-  small 1
 archive_view.rs
   corner 2
 ask.rs
@@ -98,7 +96,7 @@ connect_setup_view.rs
 connect_view.rs
   corner 2
 connection_details_view.rs
-  small 1
+  small 1 in a line of small text
 deliveries_view.rs
 details_card_view.rs
   corner 13
@@ -123,7 +121,6 @@ diff_base.rs
 diff_comments.rs
   corner 2
   dialog 1 it opens at the chip that was pressed, and a press beside it closes it
-  small 1
 diff_panel.rs
   corner 4
 diff_stat.rs
@@ -141,7 +138,7 @@ draw_view.rs
   corner 2
   colour 2
   choice 1
-  small 2
+  small 2 in the bar over a picture
 environments.rs
   corner 1
 environments_page.rs
@@ -207,7 +204,6 @@ issue_links_view.rs
 issues_view.rs
   corner 21
   choice 1
-  small 4
 labs_view.rs
 layout_editor_view.rs
   corner 14
@@ -248,7 +244,6 @@ mcp_frame_view.rs
   dialog 1 the app fills the window
 mcp_sign_in_card.rs
   corner 1
-  small 4
 media.rs
   corner 5
 media/lined.rs
@@ -257,7 +252,6 @@ mentions.rs
   corner 1
 missing_folder_view.rs
   corner 1
-  small 2
 model_editor_view.rs
   corner 1
 model_options_view.rs
@@ -291,7 +285,6 @@ panel.rs
   colour 2
 pasted_view.rs
   corner 1
-  small 1
 pdf_view.rs
   corner 1
   colour 3
@@ -342,20 +335,18 @@ pull_edit_view.rs
   corner 2
 pull_guide_lines_view.rs
   corner 2
-  small 1
 pull_guide_view.rs
   corner 8
 pull_head_view.rs
   corner 4
 pull_lines_view.rs
-  small 1
 pull_list_rest_view.rs
   corner 2
 pull_media_view.rs
   corner 1
-  small 1
+  small 1 in a line of small text
 pull_need_view.rs
-  small 2
+  small 2 in the place of a time, in a row of the list
 pull_stack_view.rs
   corner 2
 pull_talk_list_view.rs
@@ -370,7 +361,6 @@ pullwork_view.rs
 quotes_view.rs
   corner 4
   dialog 1 it opens at the words that are commented on
-  small 1
 read_aloud_view.rs
   corner 1
 readable_error_view.rs
@@ -404,7 +394,6 @@ schedule_form_view.rs
 scheduled_view.rs
 secret_card.rs
   corner 1
-  small 1
 secret_source_view.rs
 secrets_page_view.rs
   row 1 a dialog
@@ -556,17 +545,15 @@ window_frame_view.rs
 workflows_view.rs
   corner 5
   choice 1
-  small 2
+  small 1 in a line of small text
 workflows_view/about.rs
   corner 3
 workflows_view/asks.rs
   corner 1
-  small 1
 workflows_view/beside.rs
-  small 1
+  small 1 in the bar over what is linked
 workflows_view/files.rs
   corner 2
-  small 1
 workflows_view/in_thread.rs
   corner 2
 workflows_view/opening.rs
@@ -574,5 +561,4 @@ workflows_view/opening.rs
 workflows_view/run.rs
   corner 6
   choice 1
-  small 2
 writing_view.rs

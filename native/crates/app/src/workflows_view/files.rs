@@ -6,7 +6,7 @@ use talia_native_client::workflows::definitions::{self, Files, Problem};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
-use super::{empty, small_button};
+use super::{card_button, empty};
 use crate::app::workflows::Leave;
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -245,7 +245,7 @@ fn list(look: &Look, main: &Main, files: &Files) -> El {
         files.directory
     );
     let new = (!files.single).then(|| match main.definition_naming() {
-        None => small_button(look, "definition-new", "New file", |main| {
+        None => card_button(look, "definition-new", "New file", |main| {
             main.name_definition(true);
         }),
         Some(name) => naming(look, name),
@@ -380,7 +380,7 @@ fn naming(look: &Look, name: &TextEdit) -> El {
         .child(
             Button::new("Create")
                 .variant(Variant::Secondary)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 // An empty name makes no file.
                 .disabled(definitions::file_name(&name.text).is_none())
                 .build(look.paint())
@@ -391,7 +391,7 @@ fn naming(look: &Look, name: &TextEdit) -> El {
                 })
                 .key("definition-create"),
         )
-        .child(small_button(look, "definition-new-no", "Cancel", |main| {
+        .child(card_button(look, "definition-new-no", "Cancel", |main| {
             main.name_definition(false);
         }))
 }
