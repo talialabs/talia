@@ -4,6 +4,7 @@
 use rune::{ElementInfo, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Event, NOT_REACHED, Refusal};
 
 use crate::send_flow::{
@@ -67,15 +68,45 @@ fn chosen(start: &Start, choices: &[(&'static str, Value)]) -> Runtime<App> {
     runtime
 }
 
-/// Once in each frame, and where it came to from the time on that it is to be seen.
 fn comes_once(start: &Start, choices: &[(&'static str, Value)]) {
-    let mut runtime = chosen(start, choices);
+    is_there_once(chosen(start, choices), start, &format!("{choices:?}"), None);
+}
+
+fn connected(runtime: &mut Runtime<App>, is: bool) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        view.connection = if is {
+            Connection::Connected { failures: 0 }
+        } else {
+            Connection::Waiting {
+                failures: 1,
+                reason: "The server did not answer".into(),
+            }
+        };
+        main.show_at_once(view);
+    });
+}
+
+/// Once in each frame, and where it came to from the time on that it is to be seen. The connection
+/// is `away` in these frames, and what says so may move the list.
+fn is_there_once(
+    mut runtime: Runtime<App>,
+    start: &Start,
+    case: &str,
+    away: Option<(usize, usize)>,
+) {
     start.send(&mut runtime);
     let id = started(&runtime);
     let mut place = None;
     for at in 0..90 {
         if at > 0 {
             frame(&mut runtime);
+        }
+        if let Some((goes, comes)) = away
+            && (at == goes || at == comes)
+        {
+            connected(&mut runtime, at == comes);
         }
         // The server needs as long as on a slow line.
         if at == 30 {
@@ -88,14 +119,18 @@ fn comes_once(start: &Start, choices: &[(&'static str, Value)]) {
         }
         let there = rows(&runtime, &id);
         let [(top, seen)] = there.as_slice() else {
-            panic!("{choices:?}, frame {at}: {} rows", there.len());
+            panic!("{case}, frame {at}: {} rows", there.len());
         };
         if at < COMES {
             continue;
         }
-        assert!(*seen > 0.99, "{choices:?}, frame {at}: seen {seen}");
+        assert!(*seen > 0.99, "{case}, frame {at}: seen {seen}");
         let place = *place.get_or_insert(*top);
-        assert!((top - place).abs() < STANDS, "frame {at}: {top}, {place}");
+        let stands = (top - place).abs() < STANDS;
+        assert!(
+            stands || away.is_some(),
+            "{case}, frame {at}: {top}, {place}"
+        );
     }
 }
 
@@ -123,6 +158,22 @@ fn a_new_thread_is_in_every_kind_of_list() {
     for list in lists {
         comes_once(&Start::default(), list);
     }
+}
+
+/// A closed "Working" shows the open thread alone, which the others have; here it is open.
+#[test]
+fn a_new_thread_is_in_the_open_section_of_what_works() {
+    let start = Start::default();
+    let mut runtime = start.written();
+    runtime.click("Working");
+    settle(&mut runtime);
+    is_there_once(runtime, &start, "open", None);
+}
+
+#[test]
+fn a_new_thread_stays_in_the_list_while_the_connection_is_away() {
+    let start = Start::default();
+    is_there_once(start.written(), &start, "away", Some((8, 24)));
 }
 
 /// The keys that go through the list count it too.
