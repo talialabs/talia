@@ -12,6 +12,7 @@ use talia_native_client::read_aloud::{Ask, Catalog, Heard, Provider, Settings};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::dictation::pick;
+use crate::threads::say_to;
 use crate::window::{actions, main_of, toasted};
 use crate::{scene_folder, scene_with, settle};
 
@@ -214,7 +215,7 @@ fn a_hosted_voice_is_chosen_only_after_the_user_has_read_where_answers_go() {
     click(&mut runtime, "reader-cancel");
     assert!(runtime.find("reader-use").is_none());
     pick(&mut runtime, "reader", "xai");
-    click(&mut runtime, "reader-use");
+    say_to(&mut runtime, "reader-use");
     assert_eq!(
         main_of(&runtime).read_aloud_settings().provider,
         Provider::Xai
@@ -571,7 +572,7 @@ fn the_word_timing_model_is_deleted_only_after_a_yes() {
     assert!(posted(&runtime).is_empty());
 
     click(&mut runtime, "reader-timing-delete");
-    click(&mut runtime, "reader-timing-remove");
+    say_to(&mut runtime, "reader-timing-remove");
     assert_eq!(
         posted(&runtime),
         ["/api/voice/synthesis/local/models/remove"]

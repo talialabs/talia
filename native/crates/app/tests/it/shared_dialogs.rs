@@ -71,6 +71,7 @@ fn a_press_beside_loses_nothing_that_was_typed() {
     crate::still::forget();
     let mut runtime = scene("voice-key");
     runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    settle(&mut runtime);
     press_beside(&mut runtime);
     assert!(
         seen(&runtime, "voice-key").is_some(),
@@ -726,6 +727,79 @@ fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
         assert!(has_the_keyboard(&runtime, no), "{name}");
         crate::threads::say_to(&mut runtime, yes);
         assert!(crate::window::actions(&runtime).len() > before, "{name}");
+    }
+}
+
+/// The same where a voice is sent to a company, and where a key or a model of it goes.
+#[test]
+fn a_question_about_the_voice_takes_a_press_that_was_meant_for_it() {
+    for (name, opener, no, yes) in [
+        (
+            "voice-consent",
+            "voice-destination:xai:",
+            "voice-cancel",
+            "voice-use",
+        ),
+        (
+            "voice-key-remove",
+            "key-remove-xai",
+            "voice-key-cancel",
+            "voice-key-save",
+        ),
+        (
+            "speech-model-delete",
+            "model-delete",
+            "model-keep",
+            "model-delete-yes",
+        ),
+        (
+            "reader-consent",
+            "reader:xai",
+            "reader-cancel",
+            "reader-use",
+        ),
+        (
+            "reader-timing-delete",
+            "reader-timing-delete",
+            "reader-timing-keep",
+            "reader-timing-remove",
+        ),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        runtime.click(no);
+        settle(&mut runtime);
+        assert!(seen(&runtime, yes).is_none(), "{name}");
+        // From a list, where the question is about a provider.
+        let opener = if let Some((list, option)) = opener.split_once(':') {
+            crate::dictation::click(&mut runtime, &format!("{list}-trigger"));
+            let wanted = format!("{list}-option-{option}");
+            let options = runtime.elements().into_iter().filter_map(|one| one.key);
+            let mut options = options.filter(|key| key.starts_with(&wanted));
+            options.next().expect("the option")
+        } else {
+            if opener == "model-delete" {
+                runtime.update(|_, tx| tx.scroll_center("speech-model-list".to_owned()));
+                settle(&mut runtime);
+            }
+            opener.to_owned()
+        };
+        let shown = opener.clone();
+        runtime.update(move |_, tx| tx.scroll_into_view(shown));
+        settle(&mut runtime);
+        let before = crate::window::actions(&runtime).len();
+        let heard = |runtime: &Runtime<App>| {
+            seen(runtime, yes).is_none_or(|one| one.disabled)
+                || crate::window::actions(runtime).len() > before
+        };
+        runtime.click(&opener);
+        runtime.frame(FRAME);
+        assert!(seen(&runtime, yes).is_some(), "{name}: it is not asked");
+        runtime.click(yes);
+        settle(&mut runtime);
+        assert!(!heard(&runtime), "{name}: answered by a press at once");
+        crate::threads::say_to(&mut runtime, yes);
+        assert!(heard(&runtime), "{name}: a later press is not heard");
     }
 }
 
