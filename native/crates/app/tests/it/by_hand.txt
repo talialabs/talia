@@ -6,8 +6,7 @@ access_view.rs
 action_view.rs
   corner 2
 actions.rs
-  corner 5
-  choice 1
+  corner 4
 add_project.rs
   corner 3
   colour 1
@@ -123,9 +122,9 @@ drag_view.rs
 draw.rs
   colour 2
 draw_view.rs
-  corner 4
+  corner 2
   colour 2
-  choice 3
+  choice 1
 environments.rs
   corner 1
 environments_page.rs
@@ -170,8 +169,7 @@ glance_view.rs
   corner 1
   colour 8
 group_icon_view.rs
-  corner 5
-  choice 2
+  corner 2
 guest_share_view.rs
   corner 2
   colour 1
@@ -295,8 +293,6 @@ project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
 project_setup_view/picker.rs
-  corner 4
-  choice 3
 project_setup_view/places.rs
   corner 2
 providers_view.rs

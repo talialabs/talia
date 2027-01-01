@@ -178,6 +178,22 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
+## One of many signs
+
+`Picks` is a list of icons, emoji or colours to choose one from: the icon of a project, of a group and of an
+action, and the colours of a drawing.
+
+- Each is a `Pick` with a face and a name; the name is its tooltip and what is read aloud. `Picks::named` shows
+  it under the face, for a few that the eye does not know.
+- All are one group of radios, over several headings too (`part`). Tab comes in once, at the chosen one. Left
+  and Right go on, Up and Down go to the one above or below, Home and End to the first and last. Space and
+  Enter choose, going there does not. `leaves_return()` is for a dialog whose Return is its answer everywhere.
+- The chosen one has a frame in the colour of the words, and a ground where it is a cell.
+- `room` says how wide the place is: eight stand in a row at the most, fewer in a narrow window. Colours that
+  need a second row share them equally.
+- In the web app each is a button and a Tab of its own, which makes a hundred stops. What is where comes from
+  `ProjectIconPickerDialog.tsx`.
+
 ## Menus and selects
 
 `menu.rs` is the panel with its rows, `select.rs` the button that shows what is chosen; the list

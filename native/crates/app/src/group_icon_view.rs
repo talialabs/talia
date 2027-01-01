@@ -10,13 +10,12 @@ use serde_json::Value;
 use talia_native_client::group_icon::{self, Draft, Kind, picker};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::picks::{Pick, Picks};
 
 use crate::app::App;
 use crate::app::group_icon::IconEdit;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-
-const COLUMNS: usize = 8;
 
 /// The drawing as an icon of the toolkit, which keeps it for as long as the app runs: one for
 /// each name that was ever shown.
@@ -78,39 +77,6 @@ fn said(look: &Look, words: &str) -> El {
     text(words.to_owned()).font(TINY).color(look.muted)
 }
 
-/// One press of a grid.
-fn cell(look: &Look, key: String, label: &str, chosen: bool) -> El {
-    let cell = el()
-        .key(key)
-        .grow(1.0)
-        .min_w(0.0)
-        .h(44.0)
-        .center()
-        .radius(8.0)
-        .role("button")
-        .focusable(true)
-        .label(label.to_owned())
-        .checked(chosen)
-        .hover_fill(look.hover);
-    if chosen {
-        cell.border(1.0, look.line).fill(look.hover)
-    } else {
-        cell
-    }
-}
-
-/// Rows of eight, the last one filled up so that its cells are as wide as the others.
-fn grid(key: String, cells: Vec<El>) -> El {
-    let mut cells = cells.into_iter().peekable();
-    let mut rows = Vec::new();
-    while cells.peek().is_some() {
-        let mut line: Vec<El> = cells.by_ref().take(COLUMNS).collect();
-        line.resize_with(COLUMNS, || el().grow(1.0).min_w(0.0));
-        rows.push(row().gap(6.0).children(line));
-    }
-    col().key(key).gap(6.0).children(rows)
-}
-
 fn icon_name(name: &str) -> String {
     let words = name.split('-').map(|part| {
         let mut letters = part.chars();
@@ -120,40 +86,37 @@ fn icon_name(name: &str) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
-fn icon_grid(look: &Look, key: &str, names: &[&str], draft: &Draft) -> El {
-    let cells = names.iter().filter_map(|&name| {
-        let drawn = drawn(name)?;
+/// The icons of these names that there are, each with `key` and its name as its key.
+fn picks(look: &Look, key: &str, names: &[&str], draft: &Draft) -> Vec<Pick> {
+    let all = names.iter().filter_map(|&name| {
         let chosen = draft.name == name;
         let color = if chosen {
             look.project(group_icon::color_index(&draft.color))
         } else {
             look.muted
         };
+        let face = icon(drawn(name)?, 18.0).color(color);
         let picked = name.to_owned();
-        Some(
-            cell(look, format!("{key}-{name}"), &icon_name(name), chosen)
-                .child(icon(drawn, 18.0).color(color))
-                .on_press(move |app: &mut App| {
-                    app.pick_group_icon(|draft| draft.name.clone_from(&picked));
-                }),
-        )
+        let one = Pick::new(format!("{key}-{name}"), icon_name(name), face, chosen);
+        Some(one.on_press(move |app: &mut App| {
+            app.pick_group_icon(|draft| draft.name.clone_from(&picked));
+        }))
     });
-    grid(key.to_owned(), cells.collect())
+    all.collect()
 }
 
 /// What there is to pick, at most as high as `room`: the buttons under it are to stay in the window.
-fn pane(key: &str, room: f32, children: Vec<El>) -> El {
+fn pane(key: &str, room: f32, inside: El) -> El {
     col()
         .key(key.to_owned())
         .h(room.clamp(96.0, 232.0))
-        .gap(10.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .children(children)
+        .child(inside)
 }
 
-fn lucide(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
+fn lucide(look: &Look, edit: &IconEdit, draft: &Draft, (wide, room): (f32, f32)) -> Vec<El> {
     let search = TextInput::new(&edit.search)
         .label("Search Lucide icons")
         .placeholder("Search all Lucide icons")
@@ -164,10 +127,12 @@ fn lucide(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
         .build(&look.kit)
         .key("group-icon-search");
     let found = group_icon::search(&edit.search.text);
-    let mut inside = Vec::new();
-    match found {
-        Some(found) if found.is_empty() => inside.push(said(look, "No icons found.")),
-        Some(found) => inside.push(icon_grid(look, "group-found", &found, draft)),
+    let mut all = Picks::new("group-icons", "Icon", wide);
+    let inside = match found {
+        Some(found) if found.is_empty() => said(look, "No icons found."),
+        Some(found) => all
+            .picks(picks(look, "group-found", &found, draft))
+            .build(look.paint()),
         None => {
             let sections = &picker().sections;
             // A saved or picked icon that no section holds stays in sight at the top.
@@ -177,36 +142,30 @@ fn lucide(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
                 !(sections.iter()).any(|one| one.icons.iter().any(|icon| icon == name))
             });
             if !current.is_empty() {
-                inside.push(said(look, "Current"));
-                inside.push(icon_grid(look, "group-current", &current, draft));
+                all = all.part("Current", picks(look, "group-current", &current, draft));
             }
             for (at, section) in sections.iter().enumerate() {
                 let names: Vec<&str> = section.icons.iter().map(String::as_str).collect();
-                inside.push(said(look, &section.label));
-                inside.push(icon_grid(look, &format!("group-glyph{at}"), &names, draft));
+                let key = format!("group-glyph{at}");
+                all = all.part(section.label.as_str(), picks(look, &key, &names, draft));
             }
+            all.build(look.paint())
         }
-    }
+    };
     vec![search, pane("group-icon-pane", room, inside)]
 }
 
-fn emoji(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
-    let mut inside = Vec::new();
+fn emoji(look: &Look, edit: &IconEdit, draft: &Draft, (wide, room): (f32, f32)) -> Vec<El> {
+    let mut all = Picks::new("group-emojis", "Emoji", wide);
     for (at, section) in picker().emojis.iter().enumerate() {
-        inside.push(said(look, &section.label));
-        let cells = section.emojis.iter().map(|one| {
+        let listed = section.emojis.iter().map(|one| {
             let picked = one.emoji.clone();
-            let chosen = draft.emoji == one.emoji;
-            cell(
-                look,
-                format!("group-emoji{at}-{}", one.label),
-                &one.label,
-                chosen,
-            )
-            .child(text(one.emoji.clone()).font(TITLE).color(look.text))
-            .on_press(move |app: &mut App| app.pick_group_emoji(&picked))
+            let face = text(one.emoji.clone()).font(TITLE).color(look.text);
+            let key = format!("group-emoji{at}-{}", one.label);
+            Pick::new(key, one.label.as_str(), face, draft.emoji == one.emoji)
+                .on_press(move |app: &mut App| app.pick_group_emoji(&picked))
         });
-        inside.push(grid(format!("group-emojis{at}"), cells.collect()));
+        all = all.part(section.label.as_str(), listed);
     }
     let custom = TextInput::new(&edit.custom)
         .label("Custom emoji")
@@ -219,7 +178,7 @@ fn emoji(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
         .build(&look.kit)
         .key("group-icon-custom");
     vec![
-        pane("group-emoji-pane", room, inside),
+        pane("group-emoji-pane", room, all.build(look.paint())),
         said(look, "Or paste any emoji"),
         custom,
     ]
@@ -242,48 +201,33 @@ fn monogram(look: &Look, edit: &IconEdit) -> Vec<El> {
     vec![said(look, "Letters"), row().child(field), hint]
 }
 
-fn colors(look: &Look, draft: &Draft) -> El {
+fn colors(look: &Look, draft: &Draft, wide: f32) -> El {
     let dots = picker().colors.iter().map(|(value, label, _)| {
-        let chosen = draft.color == *value;
         let picked = value.clone();
-        let dot = el().size(16.0, 16.0).radius(8.0).fill(shade(value));
-        let around = el()
-            .key(format!("group-color-{value}"))
-            .size(22.0, 22.0)
-            .radius(11.0)
-            .center()
-            .role("button")
-            .focusable(true)
-            .label(label.clone())
-            .help(label.clone())
-            .checked(chosen)
-            .hover_fill(look.hover)
-            .child(dot)
-            .on_press(move |app: &mut App| {
-                app.pick_group_icon(|draft| draft.color.clone_from(&picked));
-            });
-        if chosen {
-            around.border(1.5, look.text)
-        } else {
-            around
-        }
+        let (key, on) = (format!("group-color-{value}"), draft.color == *value);
+        Pick::color(key, label.as_str(), shade(value), on).on_press(move |app: &mut App| {
+            app.pick_group_icon(|draft| draft.color.clone_from(&picked));
+        })
     });
     col()
         .key("group-icon-colors")
         .gap(6.0)
         .child(said(look, "Color"))
         .child(
-            row()
-                .role("group")
-                .label("Icon color")
-                .gap(4.0)
-                .flex_wrap()
-                .children(dots),
+            Picks::colors("group-icon-color", "Icon color", wide)
+                .picks(dots)
+                .build(look.paint()),
         )
 }
 
-/// How the heading will look, and the picker.
-pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, room: f32) -> El {
+/// How the heading will look, and the picker. `room`: how wide it is, and how high the list can be.
+pub(crate) fn editor(
+    look: &Look,
+    edit: &IconEdit,
+    name: &str,
+    count: usize,
+    room: (f32, f32),
+) -> El {
     let draft = edit.draft();
     // What would be saved; while that is not right yet, no icon.
     let chosen = edit.chosen().flatten();
@@ -343,7 +287,7 @@ pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, roo
         .child(preview)
         .child(kinds)
         .child(col().key("group-icon-kind-pane").gap(8.0).children(inside))
-        .children((draft.kind != Kind::Emoji).then(|| colors(look, &draft)))
+        .children((draft.kind != Kind::Emoji).then(|| colors(look, &draft, room.0)))
 }
 
 /// The icon that stands for a group where one is offered.

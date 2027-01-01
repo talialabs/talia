@@ -13,7 +13,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::dialog::Dialog;
-use talia_native_parts::fold;
+use talia_native_parts::{fold, values};
 
 use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
@@ -525,12 +525,16 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
             });
             let typed = thread_groups::name(&dialog.name.text);
             let name = typed.as_deref().unwrap_or(&of.name);
+            let window = app.laid_out_width().unwrap_or(WITH_ICONS);
+            let wide = WITH_ICONS.min(window - 2.0 * values::DIALOG_MARGIN);
+            // Without the dialog's room and its line, on both sides.
+            let wide = wide - 2.0 * (values::DIALOG_PAD + 1.0);
             Some(group_icon_view::editor(
                 look,
                 edit,
                 name,
                 members.count(),
-                height - BESIDE_ICONS,
+                (wide, height - BESIDE_ICONS),
             ))
         }
         _ => None,
