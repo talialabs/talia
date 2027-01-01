@@ -268,8 +268,10 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let window = col().w_full().h_full().child(open);
     let window = window.children(named).child(behind);
     let window = window.children(under);
-    let count = el().key(format!("open-{}", dialog::open()));
+    let count = el().key(format!("open-{}", dialog::open().cards));
+    let came = el().key(format!("came-{}", dialog::open().came));
     let window = window.child(count.absolute(0.0, 0.0));
+    let window = window.child(came.absolute(0.0, 0.0));
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
             asked(page)
@@ -758,6 +760,19 @@ fn the_window_knows_how_many_cards_are_open_over_it() {
         runtime.frame(FRAME);
         assert!(element(&runtime, "open-0").is_some(), "{story}");
     }
+}
+
+/// One question is answered and the next is there at once: as many are open as before.
+#[test]
+fn the_window_knows_a_card_that_took_the_place_of_another() {
+    let mut runtime = window("question", [800.0, 600.0]);
+    open(&mut runtime);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-1").is_some());
+    runtime.update(|page, _| page.over = "over-next");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-2").is_some());
 }
 
 #[test]

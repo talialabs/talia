@@ -144,6 +144,8 @@ fn a_dialog_puts_the_messages_before_it_aside_and_not_those_that_come_while_it_i
     pass(&mut runtime, 0);
     assert!(labels(&runtime).is_empty());
     keyed_by(&runtime, "snooze-dialog");
+    // No time runs for a message that comes to where the pointer rests.
+    runtime.pointer_move(5.0, 800.0);
     let main = runtime.state.main_mut().expect("a window");
     main.replace_notice(clone, Notice::success("Cloned"));
     pass(&mut runtime, 0);
@@ -178,6 +180,25 @@ fn a_dialog_over_a_dialog_puts_aside_what_came_over_the_first() {
     pass(&mut runtime, 0);
     keyed_by(&runtime, "shortcut-sheet");
     assert!(keyed(&runtime, "notice-1").is_some() && keyed(&runtime, "notice-2").is_some());
+}
+
+/// As the next question of SSH does: as many are open as before, and it can be read whole too.
+#[test]
+fn a_dialog_in_the_place_of_another_puts_aside_what_came_over_that_one() {
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_in("shortcut-sheet", SIZE, clock);
+    say(&mut runtime, Notice::error("Failed to rename thread"));
+    assert_eq!(labels(&runtime), ["Failed to rename thread"]);
+    let main = runtime.state.main_mut().expect("a window");
+    main.close_shortcut_sheet();
+    main.open_snooze_form("t1", NOW.get());
+    pass(&mut runtime, 0);
+    keyed_by(&runtime, "snooze-dialog");
+    assert!(labels(&runtime).is_empty());
+    let main = runtime.state.main_mut().expect("a window");
+    main.close_snooze_form();
+    pass(&mut runtime, 0);
+    assert_eq!(labels(&runtime), ["Failed to rename thread"]);
 }
 
 #[test]

@@ -58,7 +58,7 @@ pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
 /// seen.
 pub fn hears_dialogs() -> El {
     let open = dialog::open();
-    el().key(format!("dialogs-open:{open}"))
+    el().key(format!("dialogs-open:{}:{}", open.cards, open.came))
         .a11y_hidden()
         .absolute(0.0, 0.0)
         .on_mount(move |app: &mut App, tx: &mut Tx| {

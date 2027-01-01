@@ -42,6 +42,7 @@ use talia_native_client::commits::refusal_words;
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
+use talia_native_parts::dialog::Open;
 
 use super::pages::Page;
 use super::{App, Main, Wakes};
@@ -733,20 +734,19 @@ impl Main {
 }
 
 impl App {
-    /// So many dialogs are open over the window now, each over the one before. The messages that
-    /// stood there when one came, of every server, come back when it goes. False when it is as it
-    /// was.
-    pub(crate) fn dialogs_are(&mut self, open: usize) -> bool {
+    /// These dialogs are open over the window now, each over the one before. The messages that stood
+    /// there when one came, of every server, come back when it goes; also where it took the place of
+    /// another, as the next question of SSH does. False when it is as it was.
+    pub(crate) fn dialogs_are(&mut self, open: Open) -> bool {
         let before = std::mem::replace(&mut self.dialogs, open);
         if before == open {
             return false;
         }
         let now = self.time();
         let turn = |main: &mut Main| {
-            if open > before {
-                main.notices_under(open, now);
-            } else {
-                main.notices_back(open);
+            main.notices_back(open.cards);
+            if open.came != before.came {
+                main.notices_under(open.cards, now);
             }
         };
         if let Some(main) = self.main_mut() {
