@@ -11,7 +11,7 @@ use talia_native::app::pill::About;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::devices::component;
 use talia_native_client::send::Outgoing;
-use talia_native_client::shell::ThreadState;
+use talia_native_client::shell::{Section, ThreadState};
 use talia_native_client::thread::{Kind, Queued, RunStatus, RunTimes, Steer};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
@@ -223,6 +223,13 @@ fn a_run_that_comes_before_its_message_counts_from_the_key() {
 #[test]
 fn the_open_pill_has_nothing_of_the_turn_before() {
     let mut runtime = scene_in("pill-changed", SIZE, goes_on);
+    // The scene's list still says that the turn runs.
+    server_says(&mut runtime, |_, row| {
+        row.state = ThreadState::Idle;
+        row.section = Section::Active;
+        row.since = None;
+    });
+    settle(&mut runtime);
     assert!(main_of(&runtime).changed_now().is_some(), "the turn before");
     send(&mut runtime);
     let message = newest(&runtime);
