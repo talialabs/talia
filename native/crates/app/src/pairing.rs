@@ -6,7 +6,6 @@ use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::values;
 
 use crate::app::{App, Pairing, Phase, Screen};
-use crate::environments;
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
@@ -316,11 +315,6 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
     let look = app.look(dark);
     let (again, ask) = (environment_id.to_owned(), environment_id.to_owned());
     let known = app.machines.known.iter();
-    let question = (app.machines.removing.as_deref() == Some(environment_id)).then(|| {
-        let machine =
-            { app.machines.known.iter() }.find(|one| one.environment_id == environment_id);
-        machine.map(|machine| environments::confirm(app, look, machine))
-    });
     col()
         .key("unopened")
         .gap(8.0)
@@ -342,7 +336,6 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
                 .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
                 .key("forget"),
         )
-        .children(question.flatten())
         .children(
             { known.filter(|one| one.environment_id != environment_id) }.map(|machine| {
                 let id = machine.environment_id.clone();

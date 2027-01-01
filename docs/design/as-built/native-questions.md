@@ -16,18 +16,24 @@ take that. One that comes by itself says so there.
 | --- | --- | --- |
 | Use a reset credit | "Cancel" (tried) | misses (tried) |
 | Switch branch with changes | "Cancel" (tried) | waits 0.5 s (tried; it switched before) |
-| Remove a machine, a theme, a side chat | "Cancel" / "Keep" (tried) | asks again or misses |
+| Remove a machine or a theme | "Cancel" (tried) | waits (tried) |
+| Delete a saved view or a stashed prompt | "Cancel" (tried) | waits |
+| Remove a side chat | "Keep" (tried) | asks again or misses |
 | Delete, archive or unpin a thread | "Cancel" | the second is not heard |
 | Delete its worktree; quit and lose changes: they come by themselves | "Keep worktree"; "Stay" | nothing is heard for 0.7 s, no key either |
 | Delete a project | "Cancel" | confirm is on the other side; a quick second press at one place is not heard |
 | Clean up now, reclaim the database, delete old tool calls, end a process | "Cancel" | waits |
 | Clear or remove a browser profile | "Cancel" | waits |
 | Remove a provider, usage source, text generator, linked machine | "Cancel" | waits |
-| Delete an action | "Cancel" | waits |
+| Delete an action, forget a tracker account | "Cancel" | waits |
 | Retry many, restore defaults, rewind | "Cancel" | the second is not heard |
 | Remove an MCP server or secrets provider, revoke access | "Cancel" | no wait |
-| Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, forget a tracker account, sign out, close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
+| Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, sign out, close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
 | Merge, auto-merge, rebase, close with a comment (same button twice) | stays on the button, so a second Space answers, as meant | waits 0.7 s |
+
+A question goes with the page it was asked on: it does not come back with the page. The one about a
+theme says that only its JSON file brings it back. The web app says "anytime", which is not true of a
+theme made in the app and never exported.
 
 Without a question, one press does it: stop a turn, "Remove connection" of a sign-in, "Submit
 review".

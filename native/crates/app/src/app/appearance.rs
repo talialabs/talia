@@ -7,6 +7,9 @@ use serde_json::Value;
 use talia_native_client::appearance::{self, Face, kept};
 use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 
+use super::issues::IssueViews;
+use super::pulls::PullViews;
+use super::settings::Page;
 use super::{App, Main};
 
 mod server_themes;
@@ -71,6 +74,16 @@ impl Main {
     /// Asks before a theme is removed; none takes the question back.
     pub fn ask_to_remove_theme(&mut self, id: Option<&str>) {
         self.appearance.imports.removing = id.map(str::to_owned);
+    }
+
+    /// A question about a theme or a saved view that is no longer drawn, because its page went from
+    /// under it, is not there to be answered later. True when one was taken away.
+    pub(crate) fn drop_unseen_questions(&mut self) -> bool {
+        let theme = self.settings_page() != Some(Page::Appearance)
+            && self.appearance.imports.removing.take().is_some();
+        let issues = self.drop_unseen_view::<IssueViews>();
+        let pulls = self.drop_unseen_view::<PullViews>();
+        theme || issues || pulls
     }
 
     #[must_use]
