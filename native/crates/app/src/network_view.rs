@@ -105,6 +105,7 @@ fn well(look: &Look, main: &Main, what: &str, url: &str) -> Vec<El> {
         .key("well")
         .min_w(0.0)
         .max_w(288.0)
+        .shrink()
         .px(10.0)
         .h(28.0)
         .radius(values::CONTROL)
@@ -144,7 +145,7 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
     });
     let about = col()
         .grow(1.0)
-        .min_w(0.0)
+        .min_w(160.0)
         .gap(2.0)
         .child(text("Reachable at").font(TITLE).color(look.text))
         .child(
@@ -154,10 +155,22 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
                 .child(
                     text("The address other devices use.")
                         .font(SMALL)
-                        .color(look.muted),
+                        .color(look.muted)
+                        .wrap()
+                        .min_w(0.0)
+                        .shrink(),
                 )
                 .children(toggle),
         );
+    // Where it leaves the words no room the address goes under them, as in the other rows.
+    let address = row()
+        .key("address")
+        .min_w(0.0)
+        .max_w_full()
+        .shrink()
+        .gap(8.0)
+        .items_center()
+        .children(well(look, main, "address", &reachable.url));
     row()
         .role("group")
         .label("Reachable at")
@@ -165,8 +178,9 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
         .py(14.0)
         .gap(8.0)
         .items_center()
+        .flex_wrap()
         .child(about)
-        .children(well(look, main, "address", &reachable.url))
+        .child(address)
 }
 
 fn endpoint_row(look: &Look, endpoint: &Endpoint, default: bool) -> El {
@@ -206,7 +220,12 @@ fn endpoint_row(look: &Look, endpoint: &Endpoint, default: bool) -> El {
                         .color(look.muted)
                         .truncate(),
                 )
-                .child(text(endpoint.audience()).font(TINY).color(look.faint)),
+                .child(
+                    text(endpoint.audience())
+                        .font(TINY)
+                        .color(look.faint)
+                        .wrap(),
+                ),
         )
         .child(mark)
 }

@@ -10,6 +10,7 @@ use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::Question;
 use talia_native_parts::group::Group;
+use talia_native_parts::steps::Step;
 use talia_native_parts::values;
 
 use crate::app::model_picker::{Job, Offer, Place};
@@ -567,30 +568,13 @@ fn task(
 
 /// "Connect" and "Use it". The first can be gone back to.
 fn steps(look: &Look, step: usize) -> El {
-    let names = ["Connect", "Use it"];
-    row()
-        .key("generator-steps")
-        .gap(16.0)
-        .children(names.into_iter().enumerate().map(|(at, name)| {
-            let current = at == step;
-            let one = el()
-                .key(format!("generator-step-{at}"))
-                .role("button")
-                .focusable(at <= step)
-                .label(name)
-                .checked(current)
-                .child(
-                    text(name)
-                        .font(SMALL_MEDIUM)
-                        .color(if current { look.text } else { look.muted })
-                        .a11y_hidden(),
-                );
-            if at < step {
-                one.on_press(|app: &mut App| press(app, Main::generator_back))
-            } else {
-                one.aria_disabled(at > step)
-            }
-        }))
+    let names = ["Connect", "Use it"].into_iter().enumerate();
+    let all = names.map(|(at, name)| {
+        Step::new(format!("generator-step-{at}"), name)
+            .disabled(at > step)
+            .on_press(|app: &mut App| press(app, Main::generator_back))
+    });
+    look.steps("generator-steps", step, all)
 }
 
 fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {

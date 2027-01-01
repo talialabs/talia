@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
-use rune::{El, Tx, col};
+use rune::{El, ElementInfo, Tx, col};
 use serde_json::{Value, json};
 
 use super::{Gallery, MESSAGES, RATE, SCALE, SWITCH, Shown, THREADS, asked, host};
@@ -28,6 +28,7 @@ mod menu;
 mod message;
 mod offer;
 mod searched;
+mod steps;
 mod surface;
 mod switch;
 
@@ -49,6 +50,7 @@ const PARTS: &[fn(&mut Vec<Story>)] = &[
     message::stories,
     offer::stories,
     searched::stories,
+    steps::stories,
     surface::stories,
     switch::stories,
 ];
@@ -172,12 +174,21 @@ fn settle(stepper: &mut HeadlessStepper<Gallery>) -> Result<(), Box<dyn Error>> 
     Ok(())
 }
 
+/// Whether the pointer and the keyboard go to it. A step says after its name which one it is.
+fn is_piece(one: &ElementInfo) -> bool {
+    let after = one
+        .label
+        .as_deref()
+        .and_then(|name| name.strip_prefix(PIECE));
+    after.is_some_and(|more| more.is_empty() || more.starts_with(", step "))
+}
+
 /// Where the middle of the part is.
 fn middle_of(stepper: &HeadlessStepper<Gallery>) -> Result<(f32, f32), Box<dyn Error>> {
     let all = stepper.runtime().elements();
     let part = all
         .iter()
-        .find(|one| one.label.as_deref() == Some(PIECE))
+        .find(|one| is_piece(one))
         .ok_or("no part to point at")?;
     let [x, y, wide, high] = part.rect;
     // Towards the start of a line, where no button of its own is.
@@ -190,15 +201,15 @@ fn attend(stepper: &mut HeadlessStepper<Gallery>, look: Look) -> Result<(), Box<
         return Ok(());
     }
     if look == Look::Keys {
-        let role = stepper
+        let (role, name) = stepper
             .runtime()
             .elements()
             .iter()
-            .find(|one| one.label.as_deref() == Some(PIECE))
-            .map(|one| one.role.to_string())
+            .find(|one| is_piece(one))
+            .map(|one| (one.role.to_string(), one.label.clone().unwrap_or_default()))
             .ok_or("no part to go to")?;
         // Nothing to go to where the part is switched off: its picture stays that of rest.
-        let _ = stepper.runtime_mut().try_focus_by_role(&role, PIECE);
+        let _ = stepper.runtime_mut().try_focus_by_role(&role, &name);
         return Ok(());
     }
     let (x, y) = middle_of(stepper)?;

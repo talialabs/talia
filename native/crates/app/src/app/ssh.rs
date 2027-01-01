@@ -1252,6 +1252,30 @@ impl App {
         keeps
     }
 
+    /// Asks whether the machine at `target` takes the place of the route `was`.
+    pub(super) fn ssh_asks(&mut self, target: &Target, was: String, session: Session) {
+        let id = &session.environment_id;
+        self.ssh_know(id);
+        // What is noted may lead to another one by now.
+        let old = self.ssh.target(id);
+        let old = old.filter(|old| old.saved_origin() == was);
+        let again = match &mut self.screen {
+            Screen::Pairing(pairing) => pairing.again.take(),
+            Screen::Main(_) => None,
+        };
+        let asked = self.time();
+        self.screen = Screen::Pairing(Box::new(Pairing {
+            hosts: old.map(|old| [target.name(), old.name()]),
+            again: again.filter(|(of, _)| of == id),
+            phase: Phase::Replace {
+                was,
+                session: Box::new(session),
+                asked,
+            },
+            ..Pairing::default()
+        }));
+    }
+
     /// The answer to whether an added machine takes a saved server's place.
     pub(super) fn ssh_replace(&mut self, session: &Session, replace: bool) -> bool {
         let id = &session.environment_id;
@@ -1553,16 +1577,8 @@ impl App {
                             // As with a pasted link: it gets no saved server's place unasked.
                             Some(was) => {
                                 let id = session.environment_id.clone();
+                                self.ssh_asks(&attempt.target, was, session);
                                 self.ssh.pending = Some((id, attempt.target, up));
-                                let asked = self.time();
-                                self.screen = Screen::Pairing(Box::new(Pairing {
-                                    phase: Phase::Replace {
-                                        was,
-                                        session: Box::new(session),
-                                        asked,
-                                    },
-                                    ..Pairing::default()
-                                }));
                             }
                             None => self.ssh_added(attempt.target, *up, session),
                         },

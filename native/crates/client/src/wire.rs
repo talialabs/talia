@@ -729,6 +729,8 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
+    /// The run whose turn its message goes into once that is ready, where it came too early.
+    pub steer_when_ready_run_id: Option<String>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
     /// How its worktree or branch is made before the agent starts, of a run that needs that.

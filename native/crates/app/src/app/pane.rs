@@ -1011,6 +1011,29 @@ impl Main {
         beside.changes.as_ref()
     }
 
+    /// The changes in `cwd` as the details card shows them: those of its thread, and until the server
+    /// has told them, what it last told of that folder. Only to be looked at: what is done about the
+    /// changes goes by [`Self::own_changes`].
+    pub(crate) fn shown_changes(&self, cwd: &str) -> Option<&Changes> {
+        let own = self.own_changes().filter(|changes| changes.cwd == cwd);
+        own.or_else(|| {
+            let connected = matches!(self.view.connection, Connection::Connected { .. });
+            let waits = connected && !self.has_no_repository();
+            self.counted.get(cwd).filter(|_| waits)
+        })
+    }
+
+    /// Another view came: what it says of the folders is kept for when one is opened again.
+    pub(super) fn keep_counts(&mut self) {
+        let beside = self.view.beside.values();
+        let told = beside.filter_map(|one| one.changes.as_ref());
+        for changes in told.chain(&self.view.changes) {
+            if self.counted.get(&changes.cwd) != Some(changes) {
+                self.counted.insert(changes.cwd.clone(), changes.clone());
+            }
+        }
+    }
+
     /// Whether the server has said that its folder is in no repository.
     pub(crate) fn has_no_repository(&self) -> bool {
         // Of a new thread's folder the refs that were read of it say so.

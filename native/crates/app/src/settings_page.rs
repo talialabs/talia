@@ -1209,26 +1209,6 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                 .child(quiet(words)),
         );
     }
-    lines.extend(adds.then(|| {
-        row()
-            .key("add-provider-line")
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .label("Add provider at the end of the list")
-            .px(16.0)
-            .py(12.0)
-            .gap(12.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::PLUS, 16.0).color(look.muted))
-            .child(text("Add provider").font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_add_provider();
-                }
-            })
-    }));
     let list = Group::new("Providers", card(look, lines).key("providers"))
         .actions(actions)
         .note(limited)

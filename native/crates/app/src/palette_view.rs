@@ -84,6 +84,7 @@ fn changed(app: &mut App, tx: &mut Tx) {
         }
         tx.scroll_into_view(row_key(0, first));
     }
+    app.follow_ahead(now, tx);
 }
 
 /// Back to the list above, with what was typed there; false on the first page.
@@ -374,6 +375,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                     tx.scroll_into_view(row_key(next, command));
                 }
             }
+            app.follow_ahead(app.time(), tx);
             true
         }
         Key::Enter => {
@@ -782,6 +784,7 @@ fn line(
                 Some(main) => {
                     main.palette_point(index);
                     main.palette_hold(&hovered);
+                    app.follow_ahead(app.time(), tx);
                 }
                 None => tx.live_only(),
             }

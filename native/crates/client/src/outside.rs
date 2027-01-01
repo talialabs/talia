@@ -16,6 +16,8 @@ use crate::client::Call;
 use crate::places::projects;
 
 pub mod control;
+#[cfg(all(test, unix))]
+mod interrupted;
 pub mod link;
 #[cfg(unix)]
 pub mod socket;

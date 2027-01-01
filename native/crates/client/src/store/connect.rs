@@ -165,7 +165,7 @@ fn put(to: &Path, value: &serde_json::Value) -> io::Result<()> {
 /// Held by one running app at a time.
 pub(crate) struct Held {
     store: Store,
-    _lock: std::fs::File,
+    _lock: Lock,
 }
 
 impl Store {
@@ -288,8 +288,18 @@ impl Store {
         }
         Ok(Held {
             store: self.clone(),
-            _lock: file,
+            _lock: Lock(file),
         })
+    }
+}
+
+/// Given back by hand: a process that is being started holds a copy of the file until it has begun,
+/// and with it the lock.
+struct Lock(std::fs::File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
     }
 }
 
@@ -857,6 +867,20 @@ mod tests {
         assert!(held.key(PLACE, || Ok("key".to_owned())).is_err());
         held.keep(PLACE, &kept("a"), "tokens").expect("kept");
         assert_eq!(store.connect_sign_in(PLACE).expect("it"), Some(kept("a")));
+    }
+
+    /// A process that is being started has a copy of the file until it has begun.
+    #[test]
+    fn a_copy_of_the_lock_keeps_nobody_out_once_it_is_let_go() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let held = store.hold_connect(Duration::ZERO).expect("the lock");
+        let Held {
+            _lock: Lock(file), ..
+        } = &held;
+        let _copy = file.try_clone().expect("a copy");
+        drop(held);
+        store.hold_connect(Duration::ZERO).expect("free again");
     }
 
     #[test]

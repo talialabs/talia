@@ -67,8 +67,8 @@ impl Said {
     }
 
     /// Its line in the closed pill, or under what is `open` above it. `room`: how wide the message
-    /// field is.
-    pub(crate) fn line(&mut self, look: &Look, open: bool, room: f32) -> El {
+    /// field is. `tail`: what stands behind its buttons, and never alone on a line.
+    pub(crate) fn line(&mut self, look: &Look, open: bool, room: f32, tail: Vec<El>) -> El {
         let more = self.more.as_ref().filter(|_| !open).map(|more| {
             text(more.as_str())
                 .font(TINY)
@@ -95,11 +95,30 @@ impl Said {
         } else {
             words.child(title).children(more)
         };
-        let ends = std::mem::take(&mut self.ends);
+        // One that is wider than all of the pane shortens its own words.
+        let ends = std::mem::take(&mut self.ends).into_iter().map(El::shrink);
+        let mut ends: Vec<El> = ends.collect();
+        // Together they go under the words; in a narrow pane only the last keeps the tail.
+        let kept = if room < ONE_LINE {
+            ends.len().saturating_sub(1)
+        } else {
+            0
+        };
+        let last: Vec<El> = ends.drain(kept..).chain(tail).collect();
+        let last = (!last.is_empty()).then(|| {
+            row()
+                .key("pill-ends")
+                .min_w(0.0)
+                .max_w_full()
+                .shrink()
+                .gap(4.0)
+                .items_center()
+                .children(last)
+        });
         self.named(
             row()
                 .pl(15.0)
-                .pr(if ends.is_empty() { 13.0 } else { 4.0 })
+                .pr(4.0)
                 .py(4.0)
                 .gap(4.0)
                 .items_center()
@@ -108,8 +127,8 @@ impl Said {
                 .flex_wrap(),
         )
         .child(words)
-        // One that is wider than all of the pane shortens its own words.
-        .children(ends.into_iter().map(El::shrink))
+        .children(ends)
+        .children(last)
     }
 
     /// All its words, above its line.
