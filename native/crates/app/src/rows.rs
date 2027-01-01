@@ -1190,7 +1190,7 @@ fn ended(look: &Look, head: El, end: &End) -> El {
         let lines = { end.lines.into_iter() }.flat_map(|(added, removed)| {
             [
                 text(format!("+{added}")).font(TINY).color(look.added),
-                text(format!("−{removed}")).font(TINY).color(look.removed),
+                text(format!("-{removed}")).font(TINY).color(look.removed),
             ]
         });
         let at = end.at.as_deref().filter(|_| hovered).map(|at| {

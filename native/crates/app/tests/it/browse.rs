@@ -307,6 +307,87 @@ fn command_shift_f_searches_the_contents_and_opens_at_the_line() {
     assert_eq!(main_of(&runtime).opened_line("src/lamp.rs"), Some(7));
 }
 
+/// What the search in all files finds, a line of each of these numbers.
+fn found_at(runtime: &mut Runtime<App>, numbers: &[u32]) {
+    let line = |number: &u32| {
+        json!({"path": "src/lamp.rs", "lineNumber": number, "lineContent": "let lamp = Lamp;",
+            "matchRanges": [{"start": 4, "end": 8}]})
+    };
+    let lines: Vec<_> = numbers.iter().map(line).collect();
+    answer(
+        runtime,
+        "projects.searchContents",
+        json!({"truncated": false, "matches": lines}),
+    );
+}
+
+/// The row with the mark is the one the pointer moved to, and not one that came up under it.
+#[test]
+fn a_list_that_comes_up_under_a_resting_pointer_leaves_the_mark_of_the_search() {
+    let mut runtime = timed("project-files");
+    command(&mut runtime, 'f', true);
+    let (x, y) = runtime.find("results").expect("the list");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    enter_slowly(&mut runtime, "lamp");
+    wait(&mut runtime);
+    let numbers: Vec<u32> = (1..40).collect();
+    found_at(&mut runtime, &numbers);
+    let marked = |runtime: &Runtime<App>| {
+        let search = main_of(runtime).content_search();
+        search.expect("the search").selected
+    };
+    assert_eq!(marked(&runtime), 0);
+    let under = { runtime.elements().into_iter() }
+        .filter_map(|one| Some((one.key?.strip_prefix("hit-")?.parse().ok()?, one.rect)))
+        .find(|(_, [_, top, _, high]): &(usize, [f32; 4])| (*top..top + high).contains(&y));
+    let (under, _) = under.expect("a row under the pointer");
+    assert_ne!(
+        under, 0,
+        "the first row is there, which has the mark anyway"
+    );
+    runtime.pointer_move(x + 2.0, y);
+    settle(&mut runtime);
+    assert_eq!(marked(&runtime), under);
+}
+
+/// The column is as wide as in the web app, and wider for a number that has no room in it.
+#[test]
+fn the_number_of_a_line_has_room_however_long_it_is() {
+    for (last, wide) in [(9, 40.0), (12_345, 40.0), (123_456, 0.0), (12_345_678, 0.0)] {
+        let mut runtime = timed("project-files");
+        command(&mut runtime, 'f', true);
+        enter_slowly(&mut runtime, "lamp");
+        wait(&mut runtime);
+        found_at(&mut runtime, &[7, last]);
+        let all = runtime.elements();
+        let written = |words: &str| {
+            let one = all.iter().find(|one| one.text.as_deref() == Some(words));
+            one.unwrap_or_else(|| panic!("no {words}"))
+        };
+        let (short, long) = (written("7").rect, written(&last.to_string()));
+        let row = all.iter().find(|one| one.key.as_deref() == Some("hit-1"));
+        let left = row.expect("its row").rect[0];
+        let needs = long.text_size.expect("its size")[0];
+        assert!(
+            long.rect[2] >= needs - 0.5,
+            "{last}: {:?} {needs}",
+            long.rect
+        );
+        assert!(long.rect[0] >= left, "{last}: {:?} {left}", long.rect);
+        let end = |rect: [f32; 4]| rect[0] + rect[2];
+        assert!(
+            (end(short) - end(long.rect)).abs() < 0.6,
+            "{last}: one column"
+        );
+        let column = end(long.rect) - left;
+        assert!(
+            wide == 0.0 || (column - wide - 8.0).abs() < 0.6,
+            "{last}: {column}"
+        );
+    }
+}
+
 /// "Aa", "ab|" and ".*" do not say by themselves what they do.
 #[test]
 fn the_switches_of_the_content_search_are_named_under_the_pointer() {
