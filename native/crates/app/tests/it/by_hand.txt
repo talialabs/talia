@@ -44,8 +44,7 @@ beside_view.rs
 branch_menu_view.rs
   corner 3
 browse_view.rs
-  corner 8
-  dialog 1
+  corner 5
   choice 1
 browse_view/file.rs
   corner 2
@@ -184,9 +183,7 @@ html_view.rs
   colour 2
   dialog 1
 issue_links_view.rs
-  corner 4
-  colour 1
-  dialog 1
+  corner 2
 issues_view.rs
   corner 22
   choice 1

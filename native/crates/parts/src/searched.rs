@@ -778,7 +778,7 @@ impl<A: Hears> Searched<A> {
 }
 
 /// `change` on what in `field` takes the keys.
-fn typed_into(field: El, change: &impl Fn(El) -> El) -> El {
+pub(crate) fn typed_into(field: El, change: &impl Fn(El) -> El) -> El {
     if field.cold.input.is_some() {
         return change(field);
     }
@@ -800,10 +800,10 @@ fn is_plain(event: &KeyEvent) -> bool {
 }
 
 /// The room a field of the kit has before its words, where the kit says nothing else.
-const KIT_PAD: f32 = 8.0;
+pub(crate) const KIT_PAD: f32 = 8.0;
 
 /// The sign of the field.
-static SIGN: Icon = Icon {
+pub(crate) static SIGN: Icon = Icon {
     name: "parts-searched-sign",
     view: 16.0,
     body: r#"<g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/></g>"#,
