@@ -413,9 +413,7 @@ task_line_view.rs
 terminal_view.rs
   corner 2
 text_generators_view.rs
-  corner 2
-  colour 1
-  dialog 1
+  corner 1
 theme_collections.rs
   corner 4
   choice 2

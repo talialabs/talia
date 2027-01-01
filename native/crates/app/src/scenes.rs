@@ -990,6 +990,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-find-dark", |app| terminal_scenes::find(app, true)),
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
+    ("terminal-close", |app| terminal_scenes::closing(app, false)),
+    ("terminal-close-dark", |app| {
+        terminal_scenes::closing(app, true)
+    }),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
     ("terminal-split", |app| {
         terminal_scenes::split(app, false, false)

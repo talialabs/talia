@@ -437,7 +437,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         (providers_view::dialogs(look, main, window).into_iter())
             .chain(usage_sources_view::dialogs(look, main))
             .chain(crate::codex_setup_view::dialog(look, main, window))
-            .chain(text_generators_view::dialogs(look, main, window))
+            .chain(text_generators_view::dialogs(look, main))
             .chain(sign_in_view::dialogs(look, main, window))
             .chain(trackers_view::question(look, main))
             .chain(access_view::dialogs(look, main, window))
