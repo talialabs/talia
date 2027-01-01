@@ -66,8 +66,8 @@ impl Main {
         }
     }
 
-    /// The same for the panes. At zero they are drawn at once whichever way led to them
-    /// ([`PageTurns`]), and the tabs over them still move.
+    /// The same for the panes. At zero they are drawn at once whichever way led to them, with the
+    /// tabs over them ([`PageTurns`]). Where no pane comes, goes or moves, the tabs still do.
     ///
     /// [`PageTurns`]: super::page_turns::PageTurns
     pub(crate) fn move_panes(&self, tx: &mut Tx) {

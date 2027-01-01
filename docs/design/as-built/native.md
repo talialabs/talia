@@ -1147,8 +1147,9 @@ task).
   palette and the menus keep their own fade over it. A pane that comes beside another, goes, or gets another place or size lands at once too,
   unless "Panel animations" has a time. A thread that still loads, and a tab beside a conversation that does not say itself that it loads
   (`says_that_it_loads`) and is opened for the first time or again after it was closed, has the page before it fading as Rune does it: its
-  pane would else be blank until the server has answered. So has such a thread in a new pane that took the place of another, as where one
-  pane fills the window. In a narrower pane the message at the top edge stays, not the line inside it: in the middle of a long answer the
+  pane would else be blank until the server has answered. So has such a thread in a new pane that took the place or the room of another, as where one
+  pane fills the window, also when that one stays beside it with a page of the new thread. For the same reason a side panel that goes because
+  one goes to a thread that still loads slides away, also at a time of zero. In a narrower pane the message at the top edge stays, not the line inside it: in the middle of a long answer the
   words above it take more lines, and push it down. Rune holds rows, as the web app's list does. The settings and the usage are in a place of their own (`covers`), which stays and has no
   size while it is empty: only so can they go at once. Left for a thread that still loads, they fade.
 - A new thread is launched with its first message
@@ -5564,7 +5565,9 @@ and writes on them with the theme's text colour, so this is left as it is there.
   `Main::move_panels` is called where the sidebar or the column changes. For
   the panes `tabs_view::focus` asks for the time (`Main::move_panes`), and at
   zero `page_turns.rs` sees any that came or went, also by a link that leads
-  to no `focus`: the tabs over them still move. `motion_preview.rs` is the
+  to no `focus`, with the tabs over them; where no pane comes, goes or moves the tabs
+  still do. The exception is a pane that goes, or makes room, for a thread that still
+  loads: it slides. `motion_preview.rs` is the
   little window of the setting.
 
 A change of the look (theme, light and dark, code colours, font) reaches what is

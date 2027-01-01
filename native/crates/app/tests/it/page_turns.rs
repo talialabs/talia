@@ -2,9 +2,11 @@
 //! press or key: what comes without one lands at once by itself.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::scenes;
+use talia_native_client::tabs::{Content, Tab};
 
 use crate::beside::panel_to_tabs;
 use crate::keyboard::primary;
@@ -44,6 +46,14 @@ fn has_keyboard(runtime: &Runtime<App>) -> String {
 fn tab(runtime: &Runtime<App>, index: usize) -> String {
     let pane = main_of(runtime).tab_pane().expect("a pane");
     format!("thread-tab:{}", pane.tabs[index].id)
+}
+
+/// The key of the tab with this surface.
+fn tab_of(runtime: &Runtime<App>, surface: &Surface) -> String {
+    let tabs = &main_of(runtime).tab_pane().expect("a pane").tabs;
+    let is_it = |tab: &Tab| matches!(&tab.content, Content::Surface { surface: id, .. } if *id == surface.id());
+    let index = tabs.iter().position(is_it);
+    tab(runtime, index.expect("its tab"))
 }
 
 fn seen(runtime: &Runtime<App>, end: &str) -> f32 {
@@ -133,8 +143,7 @@ fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     panel_to_tabs(main);
     main.open_row("t1");
     settle(&mut runtime);
-    let last = main_of(&runtime).tab_pane().expect("a pane").tabs.len() - 1;
-    let (talk, agents) = (tab(&runtime, 0), tab(&runtime, last));
+    let (talk, agents) = (tab(&runtime, 0), tab_of(&runtime, &Surface::Subagents));
     runtime.click(&agents);
     fades(&mut runtime, "composer", "the first time");
     runtime.click(&talk);
@@ -157,26 +166,55 @@ fn a_tab_that_was_shown_stands_at_once_until_it_is_closed() {
     assert!(main_of(&runtime).held().is_some(), "it is back");
 }
 
-/// It says "Loading..." itself until its server has answered.
+/// They say "Loading..." themselves until their server has answered.
 #[test]
-fn a_file_stands_at_once_the_first_time_too() {
-    let mut runtime = scene("tabs");
-    let file = tab(&runtime, 2);
-    runtime.click(&file);
-    runtime.frame(FRAME);
-    assert!(main_of(&runtime).held().is_some());
-    assert_eq!(half(&runtime), Vec::<String>::new());
+fn the_changes_and_a_file_stand_at_once_the_first_time_too() {
+    for surface in [Surface::Diff, Surface::File("src/lamp.rs".into())] {
+        let mut runtime = scene("tabs");
+        let tab = tab_of(&runtime, &surface);
+        runtime.click(&tab);
+        runtime.frame(FRAME);
+        let held = main_of(&runtime).held().map(|held| held.surface.clone());
+        assert_eq!(held.as_ref(), Some(&surface));
+        assert_eq!(half(&runtime), Vec::<String>::new(), "{surface:?}");
+    }
 }
 
-/// Where everything in the panes and beside them stands, and how much of it is seen. The marks beside
-/// a long conversation are as high as it was laid out, and so stand one picture later.
-fn places(runtime: &Runtime<App>) -> Vec<(String, [f32; 4], f32)> {
+/// Where everything in the panes and beside them stands, and how much of it is seen. Three things
+/// come later, each in its own place: the marks beside a long conversation and the button over tabs that
+/// do not all fit, which have to know how it was laid out, and a terminal's cursor. What has no size is
+/// not seen: the details that went leave their place so for one picture (`PageTurns::details`). Nor
+/// is a row above or under the part of a conversation in sight: the list draws those ahead.
+fn places(runtime: &Runtime<App>) -> Vec<Part> {
     let parts = ["main-column", "details-column"];
-    { runtime.elements().into_iter() }
+    let later = ["/overview", "/tabs-before", "/tabs-after", "/cursor"];
+    let all = runtime.elements();
+    let lists: Vec<_> = { all.iter().filter(|one| one.path.ends_with("/timeline")) }
+        .map(|one| (format!("{}/rows/", one.path), one.rect))
+        .collect();
+    let in_sight = |path: &str, [_, top, _, height]: [f32; 4]| {
+        let list = lists.iter().find(|(rows, _)| path.starts_with(rows));
+        list.is_none_or(|(_, seen)| top + height > seen[1] && top < seen[1] + seen[3])
+    };
+    { all.into_iter() }
         .filter(|one| !one.exiting && one.path.split('/').any(|part| parts.contains(&part)))
-        .filter(|one| !one.path.contains("/overview"))
+        .filter(|one| !later.iter().any(|part| one.path.contains(part)))
+        .filter(|one| one.rect[2] > 0.0 && one.rect[3] > 0.0)
+        .filter(|one| in_sight(&one.path, one.rect))
         .map(|one| (one.path, one.rect, one.opacity))
         .collect()
+}
+
+/// Its path, its place and how much of it is seen.
+type Part = (String, [f32; 4], f32);
+
+fn same_parts(first: &[Part], last: &[Part], way: &str) {
+    let paths = |all: &[Part]| all.iter().map(|one| one.0.clone()).collect::<Vec<_>>();
+    let (was, is) = (paths(first), paths(last));
+    let gone: Vec<_> = was.iter().filter(|path| !is.contains(path)).collect();
+    let new: Vec<_> = is.iter().filter(|path| !was.contains(path)).collect();
+    assert!(gone.is_empty() && new.is_empty(), "{way}: {gone:?} {new:?}");
+    assert_eq!(was.len(), is.len(), "{way}");
 }
 
 /// The first picture after it is the last one: nothing slides, and nothing fades in or out.
@@ -186,7 +224,7 @@ fn lands(runtime: &mut Runtime<App>, way: &str) {
     let first = places(runtime);
     settle(runtime);
     let last = places(runtime);
-    assert_eq!(first.len(), last.len(), "{way}");
+    same_parts(&first, &last, way);
     for (one, other) in first.iter().zip(&last) {
         let apart = one.1.iter().zip(other.1).map(|(a, b)| (a - b).abs());
         let same = one.0 == other.0 && (one.2 - other.2).abs() < 0.001;
@@ -218,15 +256,17 @@ fn a_side_panel_opens_and_closes_at_once() {
         let mut runtime = crate::scene_in(shown, size, || scenes::NOW);
         let before = places(&runtime);
         for letter in ['d', 'j'] {
-            press(&mut runtime, letter);
-            assert_eq!(beside(&runtime), 1, "{letter} in {size:?}");
-            lands(&mut runtime, &format!("{letter} opens in {size:?}"));
-            press(&mut runtime, letter);
-            assert_eq!(beside(&runtime), 0, "{letter} in {size:?}");
-            lands(&mut runtime, &format!("{letter} closes in {size:?}"));
+            for (way, there) in [("opens", 1), ("closes", 0)] {
+                press(&mut runtime, letter);
+                lands(&mut runtime, &format!("{letter} {way} in {size:?}"));
+                assert_eq!(beside(&runtime), there, "{letter} {way} in {size:?}");
+            }
+            // All is as it was before. A terminal that was put away stays a tab behind the
+            // conversation.
+            if letter == 'd' {
+                same_parts(&before, &places(&runtime), &format!("{shown} in {size:?}"));
+            }
         }
-        let after = places(&runtime);
-        assert_eq!(before.len(), after.len(), "{shown} in {size:?}");
     }
     let mut runtime = crate::scene_in("light", (1440.0, 900.0), || scenes::NOW);
     for key in ["panel-toggle", "terminal-toggle"] {
@@ -270,18 +310,18 @@ fn panes_change_their_places_and_sizes_at_once() {
     let before = order(&runtime);
     assert_eq!((before[0].0, before[1].0), (left, right));
     lays_out(&mut runtime, Key::Right, true);
+    lands(&mut runtime, "moved right");
     let moved = order(&runtime);
     assert_eq!((moved[0].0, moved[1].0), (right, left));
-    lands(&mut runtime, "moved right");
     lays_out(&mut runtime, Key::Left, true);
-    assert_eq!(order(&runtime)[0].0, left);
     lands(&mut runtime, "moved left");
+    assert_eq!(order(&runtime)[0].0, left);
     for _ in 0..3 {
         let was = order(&runtime)[0].1;
         lays_out(&mut runtime, Key::Command('r'), false);
+        lands(&mut runtime, "another width");
         let is = order(&runtime)[0].1;
         assert!((was - is).abs() > 0.01, "{was} {is}");
-        lands(&mut runtime, "another width");
     }
 }
 
@@ -294,8 +334,8 @@ fn a_pane_comes_and_goes_at_once_beside_another_conversation() {
         mods: primary(),
     };
     runtime.key(close);
-    assert_eq!(main_of(&runtime).panes().len(), 1);
     lands(&mut runtime, "a conversation closes");
+    assert_eq!(main_of(&runtime).panes().len(), 1);
 
     for server in ["env-desk", "env-tower"] {
         let mut runtime = scene("two-servers-turns");
@@ -369,6 +409,54 @@ fn a_thread_that_still_loads_has_what_filled_the_window_going_under_it() {
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert!(main_of(&runtime).thread().is_none());
     fades(&mut runtime, "main-column", "t4");
+}
+
+/// The changes fill a wide window, and stay beside the thread that comes with those of that one.
+#[test]
+fn a_thread_that_still_loads_beside_its_own_panel_has_the_old_one_going_under_it() {
+    let mut runtime = crate::scene_in("light", (1440.0, 900.0), || scenes::NOW);
+    let changes = KeyEvent {
+        key: Key::Command('d'),
+        mods: primary(),
+    };
+    // Where the pane with the changes stands.
+    let place = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let holds = |main: &talia_native::app::Main| main.held().map(|_| main.place().to_owned());
+        let mut all = main.panes().into_iter();
+        all.find_map(|pane| main.with_pane(pane, holds).flatten())
+    };
+    for thread in ["t4", "t1"] {
+        runtime.click(&format!("{thread}/card"));
+        settle(&mut runtime);
+        runtime.key(changes.clone());
+        settle(&mut runtime);
+        assert!(place(&runtime).is_some(), "{thread}");
+    }
+    runtime.click("panel-fill");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).is_filled());
+    let before = place(&runtime).expect("the changes");
+    runtime.click("t4/card");
+    let main = main_of(&runtime);
+    assert_eq!(main.thread_id(), Some("t4"));
+    assert!(main.thread().is_none() && !main.is_filled());
+    assert_eq!(place(&runtime).as_ref(), Some(&before), "the same pane");
+    fades(&mut runtime, &format!("pane:{before}"), "t4");
+}
+
+/// Who chose a time sees the changes come where they take the place of all there is.
+#[test]
+fn with_a_time_what_fills_the_window_does_not_stand_at_once() {
+    let mut runtime = crate::scene_in("light", (400.0, 800.0), || scenes::NOW);
+    runtime
+        .state
+        .set_look("panelAnimationDurationMs", json!(150));
+    settle(&mut runtime);
+    let (key, mods) = (Key::Command('d'), primary());
+    runtime.key(KeyEvent { key, mods });
+    fades(&mut runtime, "main-column", "the changes");
+    assert!(main_of(&runtime).held().is_some());
 }
 
 #[test]

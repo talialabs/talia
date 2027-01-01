@@ -85,7 +85,8 @@ impl PageTurns {
         // Nobody sees the page before under the settings: it is not to come through them as they go.
         let covered = last.cover.is_some() || now.cover.is_some();
         let (mut waits, mut kept_waits, mut talk_waits) = (false, false, false);
-        let mut turned = HashSet::new();
+        let mut row_waits = false;
+        let (mut turned, mut kept_turned) = (HashSet::new(), HashSet::new());
         for column in columns {
             let mut stand = Column {
                 key: column.key.clone(),
@@ -110,12 +111,18 @@ impl PageTurns {
                     }
                 };
                 if last.panes.get(&place) != Some(&page) {
-                    let stands = has == Has::Something;
+                    let stands = matches!(has, Has::Something | Has::Words);
+                    let kept = last.panes.contains_key(&place);
                     waits |= !stands;
-                    kept_waits |= !stands && last.panes.contains_key(&place);
+                    // Who chose a time for a pane sees it come, whatever it says first.
+                    row_waits |= !stands || has == Has::Words && !front.panels_stand();
+                    kept_waits |= !stands && kept;
                     talk_waits |= has == Has::NoConversation;
                     if stands || covered {
                         turned.insert(place.clone());
+                        if kept {
+                            kept_turned.insert(place.clone());
+                        }
                     }
                 }
                 stand.panes.push((place.clone(), height.to_bits()));
@@ -126,11 +133,16 @@ impl PageTurns {
         let (was, is) = (&last.panes, &now.panes);
         let same = was.keys().eq(is.keys());
         let others = !was.is_empty() && !was.keys().any(|place| is.contains_key(place));
-        let whole = covered || (same || others) && !waits;
+        let whole = covered || (same || others) && !row_waits;
         // A conversation that loads in a new pane leaves nothing blank that was there, unless another
-        // pane went for it: one that fills the window, or the only one in a narrow window.
+        // pane made room for it: one that fills the window, or the only one in a narrow window. It
+        // goes, or stays beside it with a page of the other thread. Its old page then goes on fading.
         let went = was.keys().any(|place| !is.contains_key(place));
-        let blank = kept_waits || talk_waits && went;
+        let makes_room = talk_waits && !kept_waits && (went || !kept_turned.is_empty());
+        if makes_room && !covered {
+            turned.retain(|place| !kept_turned.contains(place));
+        }
+        let blank = kept_waits || makes_room;
         // One that opens, closes, moves or gets another size: all of them stand in the next picture
         // as they are to stand.
         let stands = front.panels_stand() && last.stand != now.stand && !blank;
@@ -199,8 +211,10 @@ fn at_once(is: bool, part: El) -> El {
 /// What a page has to show in its first picture.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Has {
-    /// All of it, or its own words that it loads.
+    /// All of it.
     Something,
+    /// Its own words that it loads.
+    Words,
     /// Maybe nothing yet.
     Unknown,
     /// Nothing, and it is a conversation.
@@ -222,7 +236,7 @@ fn page_of(
         seen.insert(tab);
         let has = match held.map(|held| &held.surface) {
             _ if before.contains(&tab) => Has::Something,
-            Some(surface) if says_that_it_loads(surface) => Has::Something,
+            Some(surface) if says_that_it_loads(surface) => Has::Words,
             Some(Surface::Side(_)) => Has::NoConversation,
             _ => Has::Unknown,
         };
