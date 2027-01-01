@@ -68,4 +68,5 @@ rust-toolchain.toml
 .github/workflows/update-trial.yml
 native/scripts/mac-update-trial
 native/scripts/mac-dock.swift
+native/looks/serve.mjs
 native/scripts/update-trial-paths
