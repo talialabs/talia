@@ -4,9 +4,10 @@
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use talia_store::rusqlite::Connection;
+use talia_store::{OwnerLock, StateDir};
 
 use crate::client::Client;
-use crate::server::{Home, PATIENCE, Server, command, mode};
+use crate::server::{Home, Log, PATIENCE, Server, command, mode};
 
 fn upstream() -> Value {
     talia_json::parse(include_str!("../upstream/expected.json")).expect("the recording is JSON")
@@ -161,6 +162,27 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
     again.signal(Signal::INT);
     let exit = again.exit_code().await;
     assert_eq!(json!(exit), recorded["again"]["exit"]["code"]);
+}
+
+/// A server that stops takes its record away first and lets go of its data a moment later. Who
+/// starts one in that moment, as "Retry now" does, gets one.
+#[tokio::test]
+async fn a_server_waits_for_the_data_of_the_one_that_ends() {
+    let home = Home::new();
+    let ending = OwnerLock::acquire(&StateDir::new(home.state_dir())).unwrap();
+    let mut next = command(&home).spawn().unwrap();
+    let mut log = Log::follow(next.stderr.take().unwrap());
+    let waits = log.wait(|line| {
+        line.contains("waiting until the server before")
+            .then_some(())
+    });
+    let waits = tokio::time::timeout(PATIENCE, waits).await;
+    assert_eq!(waits, Ok(Some(())), "{}", log.text());
+    drop(ending);
+    let ready = log.wait(|line| line.contains("ready on ").then_some(()));
+    let ready = tokio::time::timeout(PATIENCE, ready).await;
+    assert_eq!(ready, Ok(Some(())), "{}", log.text());
+    next.kill().await.unwrap();
 }
 
 /// T3 Code looks for the marker in `/proc/<pid>/environ`, where the environment

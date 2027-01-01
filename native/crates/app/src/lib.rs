@@ -1009,8 +1009,9 @@ fn hears_every_press() -> El {
     el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
-        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+        .on_any_press(|app: &mut App, button, at, tx: &mut Tx| {
             let place = [at.window_x, at.window_y];
+            app.button_down(button, &at);
             app.hand_line_over(tx);
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
@@ -1063,7 +1064,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             return col()
                 // Those requests scroll with the page, under a pointer that rests.
                 .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                    app.presses.moved([at.window_x, at.window_y]);
+                    app.pointer_at(&at, tx);
                     tx.live_only();
                 })
                 .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
@@ -1122,7 +1123,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                app.presses.moved([at.window_x, at.window_y]);
+                app.pointer_at(&at, tx);
                 tx.live_only();
             })
             .child(hears_every_press())
@@ -1309,7 +1310,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            app.presses.moved([at.window_x, at.window_y]);
+            app.pointer_at(&at, tx);
             let list = app
                 .low_limit_room
                 .pointed(at.window_x, at.pressing, app.time());
@@ -1319,8 +1320,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
-            if !focused && let Some(main) = app.main_mut() {
-                main.leave_selection();
+            if !focused {
+                app.button_up(tx);
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
             }
             tx.wake_at_unix_key(terminal_view::WAKE, app.time());
         })

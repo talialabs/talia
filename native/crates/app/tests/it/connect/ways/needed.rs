@@ -233,6 +233,19 @@ fn ssh_that_may_ask_waits_for_the_other_ways_after_a_wake_and_goes_when_one_is_t
 /// too. It waits for no other way, and its question stays when one is there.
 #[test]
 fn a_press_is_kept_when_a_wake_begins_another_try() {
+    a_press_is_kept_after(|runtime| runtime.state.woke(talia_native_client::Wake::Slept));
+}
+
+/// The same where the network changes just after the press.
+#[test]
+fn a_press_is_kept_when_the_network_changes_just_after_it() {
+    a_press_is_kept_after(|runtime| {
+        runtime.state.woke(talia_native_client::Wake::Network);
+        passes(2_000);
+    });
+}
+
+fn a_press_is_kept_after(wakes: impl Fn(&mut Runtime<App>)) {
     let (_stage, door, ssh, _origin, mut runtime) = with_ssh();
     let at = ssh.folder.path();
     let is = |scenario: serde_json::Value| {
@@ -254,9 +267,9 @@ fn a_press_is_kept_when_a_wake_begins_another_try() {
     until(&mut runtime, "the try that hangs", |_| tries() > before);
 
     is(json!({ "home": at.join("there"), "asks": [["me@workshop's password: ", "made-up"]] }));
-    runtime.state.woke(talia_native_client::Wake::Slept);
+    wakes(&mut runtime);
     let asks = |runtime: &Runtime<App>| runtime.state.ssh.asked().is_some();
-    // The time stands still: one that nobody pressed for would wait three seconds.
+    // The time stands still from here: one that nobody pressed for would wait three seconds.
     until(&mut runtime, "the question at once", asks);
     assert_eq!(tries(), before + 2);
 

@@ -318,6 +318,26 @@ fn a_network_that_changes_during_a_try_begins_another_one_and_the_waits() {
     assert_eq!(machines.sign_ins(), tries + 2);
 }
 
+/// The last of several changes came after the try began: that one may hang on the way of before, for
+/// the twenty seconds that `ssh` gives it.
+#[test]
+fn a_try_from_the_midst_of_a_change_is_soon_followed_by_one_on_the_new_network() {
+    let (machines, mut runtime, id) = unasked();
+    machines.hangs();
+    drops(&machines, &mut runtime, &id);
+    let tries = machines.sign_ins();
+    until(&mut runtime, "the try", |_| machines.sign_ins() > tries);
+    passes(1_900);
+    runtime.state.woke(Wake::Network);
+    machines.asks(&[]);
+    passes(99);
+    some_frames(&mut runtime);
+    assert_eq!(machines.sign_ins(), tries + 1);
+    passes(1);
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 2);
+}
+
 /// The system says nothing where only the router lost the internet.
 #[test]
 fn an_internet_that_is_back_has_it_tried_at_once() {

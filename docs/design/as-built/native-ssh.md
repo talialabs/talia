@@ -79,7 +79,7 @@ What gives access, and how it is kept in:
 `app/src/app/ssh/again.rs`, with the client's own steps (`client/src/connection.rs`), so with upstream's waits: 250 ms after a
 connection ended, then from 2 to 4 s doubled up to 5 minutes, half of each by chance. A network that is
 back and a computer that woke up cut a wait short and begin the waits anew, also when a try was under way (one younger than 2
-seconds goes on: such changes come several at once). A look at the window tries at once, too, but not within 30 seconds of the last
+seconds goes on until then, as such changes come several at once, and is replaced if it has not got there). A look at the window tries at once, too, but not within 30 seconds of the last
 try, and the waits go on: "Connection closed by" is counted as the network's, and some servers refuse a sign-in in these words.
 Without a network nothing is tried, unless somebody presses.
 

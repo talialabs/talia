@@ -42,6 +42,11 @@ struct RuntimeState<'a> {
     test_session: bool,
 }
 
+/// Whether a server says there that it runs. One that crashed left it behind.
+pub fn is_there(state_dir: &Path) -> bool {
+    state_dir.join(FILE).exists()
+}
+
 /// The published file. It is removed by [`Self::clear`], unless another
 /// server has written its own since.
 pub struct Published {
