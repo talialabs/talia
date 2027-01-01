@@ -139,12 +139,12 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
             .find("handoff-access-waits-option-read-only")
             .is_none()
     );
-    runtime.click("handoff-access-waits-option-approval-required");
+    runtime.click("handoff-access-waits-option-auto");
     settle(&mut runtime);
 
     press(&mut runtime, "Link and move");
     let (_, ask) = asked_code(&mut runtime).expect("a code asked for");
-    let access = "approval-required".to_owned();
+    let access = "auto".to_owned();
     assert_eq!(ask, Ask::PeerCode { access });
     assert_eq!(sent(&runtime, LINK).len(), 0);
     // While it is on its way nothing else is sent.
@@ -157,7 +157,7 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
     assert_eq!(
         calls[0].1,
         json!({"url": "https://far.example.test", "pairingCode": "SECRET-CODE",
-            "access": "approval-required", "expectedEnvironmentId": "env-far",
+            "access": "auto", "expectedEnvironmentId": "env-far",
             "expectedLabel": "Far"})
     );
     assert!(!on_screen(&runtime, "SECRET-CODE"));

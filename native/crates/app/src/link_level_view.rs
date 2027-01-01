@@ -3,13 +3,18 @@
 //! link, that of several, the card of an agent that asks, and the hand-off (`LinkAccessPicker.tsx`).
 
 use rune::{El, Icon, icon};
-use rune_kit::{Select, SelectOption};
+use rune_kit::{Placement, Select, SelectOption};
 use talia_native_client::linking::{ACCESS, ACCESS_LIMIT};
 
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::Look;
 use crate::settings_page::outlined;
+
+/// How wide the list is: a window of 400 points has room for it.
+const WIDE: f32 = 320.0;
+/// All five levels with two lines each. In a lower window they scroll.
+const HIGH: f32 = 360.0;
 
 /// Cannot take work.
 const READ_ONLY: &str = "read-only";
@@ -30,6 +35,12 @@ pub(crate) fn list(key: impl Into<String>, chosen: &str, works: bool, look: &Loo
         .collect();
     let ink = look.muted;
     Select::options(key, options)
+        // One reads what a level means before choosing it, as in the web app. The list goes to the
+        // right from its button, so that it stays on the dialog.
+        .explains()
+        .menu_width(WIDE)
+        .max_height(HIGH)
+        .placement(Placement::BottomStart)
         .current(Some(chosen))
         .icon(sign(chosen))
         .option_leading(move |one| Some(icon(sign(one.id), 14.0).color(ink)))

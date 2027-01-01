@@ -422,7 +422,7 @@ impl App {
     }
 
     /// What "Link" would do now. None: nothing is picked, or a run goes on.
-    pub(crate) fn link_plan(&self) -> Option<Plan> {
+    pub fn link_plan(&self) -> Option<Plan> {
         let dialog = { self.link_several.dialog.as_ref() }.filter(|one| !one.busy())?;
         let from = self.known_for_link(&dialog.from)?.machine;
         let rows = self.link_rows().into_iter().filter(|one| one.picked);
@@ -494,7 +494,7 @@ impl App {
     }
 
     /// Links what the dialog showed when "Link" was pressed.
-    pub(crate) fn link_planned(&mut self, plan: &Plan) {
+    pub fn link_planned(&mut self, plan: &Plan) {
         self.edit_link_several(|dialog| {
             if dialog.from == plan.from.environment_id && !plan.to.is_empty() {
                 dialog.leveling = false;

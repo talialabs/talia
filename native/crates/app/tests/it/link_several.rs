@@ -3,6 +3,7 @@
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
+use talia_native::{LEAST_SIZE, scenes};
 use talia_native_client::access::{Ask, Reply, Secret};
 use talia_native_client::client::Event;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
@@ -147,22 +148,86 @@ fn what_agents_may_do_there_is_one_list_in_every_place() {
         for id in LEVELS {
             assert!(level(&runtime, id), "{place}: {id}");
         }
-        // Escape closes the list and not the dialog under it.
+        // One reads what each means before it is chosen.
+        assert!(says(&runtime, "Read projects and threads."), "{place}");
+        // Escape closes the list and not the dialog under it, and the keyboard is on its button.
         runtime.key(KeyEvent::from(Key::Escape));
         settle(&mut runtime);
         assert!(!level(&runtime, "auto"), "{place} closes");
-        assert_eq!(named(&runtime, &format!("{list}-trigger")).len(), 1);
+        let button = named(&runtime, &format!("{list}-trigger"));
+        assert_eq!(button.len(), 1, "{place}");
+        assert!(button[0].focused, "{place}");
+    }
+}
+
+/// A second press at the same place closes the list and chooses nothing.
+#[test]
+fn the_list_of_levels_never_lies_over_its_button() {
+    for (place, list) in [
+        ("machines-map-several", "several-access"),
+        ("link-one", "link-access"),
+        ("link-asked", "link-access"),
+    ] {
+        for size in [LEAST_SIZE, (1100.0, 360.0), (1100.0, 480.0), (400.0, 860.0)] {
+            let what = format!("{place} in {size:?}");
+            let home = tempfile::tempdir().expect("a folder");
+            let mut runtime =
+                crate::scene_with(home.path().to_path_buf(), place, size, || scenes::NOW);
+            let trigger = format!("{list}-trigger");
+            let on_it = trigger.clone();
+            runtime.update(move |_, tx| tx.focus(on_it, true));
+            settle(&mut runtime);
+            press(&mut runtime, &trigger);
+            let button = rect(&runtime, &trigger);
+            let lies = rect(&runtime, &format!("{list}-content"));
+            assert!(
+                lies[1] >= button[1] + button[3] || lies[1] + lies[3] <= button[1],
+                "{what}: {lies:?} over {button:?}"
+            );
+            let inside = lies[0] >= 0.0
+                && lies[1] >= 0.0
+                && lies[0] + lies[2] <= size.0
+                && lies[1] + lies[3] <= size.1;
+            assert!(inside, "{what}: {lies:?}");
+            let (x, y) = middle(button);
+            runtime.pointer_move(x, y);
+            runtime.pointer_down(x, y);
+            runtime.pointer_up(x, y);
+            settle(&mut runtime);
+            assert!(
+                named(&runtime, &format!("{list}-option-")).is_empty(),
+                "{what}"
+            );
+            assert!(
+                says(&runtime, "Ask before commands and file changes."),
+                "{what}"
+            );
+        }
     }
 }
 
 #[test]
-fn the_list_of_levels_is_closed_and_off_while_links_are_made() {
+fn the_list_of_levels_goes_when_links_are_made_and_stays_away() {
     let mut runtime = scene("machines-map-several");
     press(&mut runtime, "several-access-trigger");
-    press(&mut runtime, "several-access-option-auto");
-    assert!(named(&runtime, "several-access-option-auto").is_empty());
-    press(&mut runtime, "several-link");
+    let open = |runtime: &Runtime<App>| !named(runtime, "several-access-option-").is_empty();
+    assert!(open(&runtime));
+    runtime.update(|app, _| {
+        let plan = app.link_plan().expect("two machines are picked");
+        app.link_planned(&plan);
+    });
+    settle(&mut runtime);
+    assert!(!open(&runtime), "while they are linked");
     assert!(off(&runtime, "several-access-trigger"));
+    for environment in ["env-attic", "env-porch"] {
+        refuse_code(&mut runtime, environment);
+    }
+    settle(&mut runtime);
+    assert!(
+        !off(&runtime, "several-access-trigger"),
+        "the run has ended"
+    );
+    assert!(!open(&runtime), "after it");
 }
 
 #[test]

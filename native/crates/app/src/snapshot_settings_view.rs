@@ -4,7 +4,7 @@
 use rune::privacy::{self, Permission};
 use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{ShortcutRecorder, shortcut_error_message};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
@@ -310,9 +310,10 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
         one.on_press(move |app: &mut App| app.set_snapshot_sound(sound))
     };
     let hear = |key: &'static str, label: &'static str, sound: Sound| {
-        IconButton::new(&icons::PLAY, label)
-            .size(Square::Xs)
-            .icon_size(12.0)
+        Button::new(label)
+            .icon(&icons::PLAY)
+            .variant(Variant::Ghost)
+            .size(Size::Compact)
             .build(look.paint())
             .key(key)
             .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
@@ -325,6 +326,7 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
     // Each can be heard before it is chosen.
     let choices = row()
         .gap(4.0)
+        .flex_wrap()
         .items_center()
         .child(all.build(look.paint()))
         .child(hear("snap-shot-play-whoosh", "Play Whoosh", Sound::Whoosh))

@@ -322,6 +322,33 @@ fn the_cards_of_the_themes_in_use_are_marked_a_packages_too() {
     assert_eq!(chosen(&runtime), [true, false, false]);
 }
 
+/// In half of a narrow page its circles and buttons stood out of it, and the tick lay on a circle.
+#[test]
+fn a_package_in_use_has_room_in_a_narrow_window() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let size = (400.0, 2600.0);
+    let runtime = crate::scene_with(folder, "appearance-package", size, || scenes::NOW);
+    let all = runtime.elements();
+    let rect = |key: &str| {
+        let one = all.iter().find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [x, _, wide, _] = rect("theme-entry-collection-reef");
+    for (key, clear) in [
+        ("theme-fan-root-reef-light", 0.0),
+        // The tick and its place.
+        ("theme-fan-root-reef-dark", 27.0),
+        ("theme-remove-collection-reef", 0.0),
+    ] {
+        let one = rect(key);
+        assert!(
+            one[0] >= x && one[0] + one[2] + clear <= x + wide,
+            "{key}: {one:?}"
+        );
+    }
+}
+
 #[test]
 fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     let mut runtime = scene("appearance");

@@ -30,6 +30,8 @@ use crate::theme_search_view;
 
 /// Cards side by side.
 const ACROSS: usize = 2;
+/// The least a package's card needs beside another one: the tick is clear of its circles and fans.
+const PACKAGE: f32 = 260.0;
 const PANEL: f32 = 340.0;
 
 fn button(words: &str, variant: Variant) -> Button {
@@ -587,7 +589,8 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
 /// The themes of the page Appearance.
 pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     let installed = themes::installed(main.device());
-    let width = (column - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
+    let room = column - 2.0 * 16.0 - 2.0;
+    let width = (room - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
     let own = own_look();
     let on = worn_now(main);
     let mut cards = vec![entry(look, main, &on, "", &own, false, width)];
@@ -600,30 +603,33 @@ pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     cards.extend(
         (published.iter()).map(|theme| entry(look, main, &on, &theme.id, theme, false, width)),
     );
-    cards.extend(
-        theme_collections::groups(&installed)
-            .into_iter()
-            .map(|group| match group.as_slice() {
-                [theme] => entry(look, main, &on, &theme.id, theme, true, width),
-                group => theme_collections::card(look, main, group, width),
-            }),
-    );
-    let mut rows = Vec::new();
+    // The circles of a package, their fans and its four buttons need more than half a narrow page.
+    let alone = width < PACKAGE;
+    let mut packages = Vec::new();
+    for group in theme_collections::groups(&installed) {
+        match group.as_slice() {
+            [theme] => cards.push(entry(look, main, &on, &theme.id, theme, true, width)),
+            group if alone => packages.push(theme_collections::card(look, main, group, room)),
+            group => cards.push(theme_collections::card(look, main, group, width)),
+        }
+    }
+    let mut lines = Vec::new();
     let mut cards = cards.into_iter();
     loop {
         let line: Vec<El> = cards.by_ref().take(ACROSS).collect();
         if line.is_empty() {
             break;
         }
-        let at = rows.len();
-        rows.push(
-            row()
-                .key(format!("theme-row-{at}"))
-                .gap(8.0)
-                .items_stretch()
-                .children(line),
-        );
+        lines.push(line);
     }
+    lines.extend(packages.into_iter().map(|one| vec![one]));
+    let rows = lines.into_iter().enumerate().map(|(at, line)| {
+        row()
+            .key(format!("theme-row-{at}"))
+            .gap(8.0)
+            .items_stretch()
+            .children(line)
+    });
     let grid = col().key("themes").padding(16.0).gap(8.0).children(rows);
     let mut held = vec![grid];
     held.push(bring(look));
