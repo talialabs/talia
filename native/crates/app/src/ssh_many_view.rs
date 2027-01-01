@@ -20,7 +20,7 @@ pub(crate) fn section(look: &Look, app: &App) -> El {
     let open = many.is_none().then(|| {
         Button::new("Choose…")
             .variant(Variant::Secondary)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(|app: &mut App| app.ssh_many_open())
             .key("ssh-many-open")
@@ -111,7 +111,7 @@ fn ends(look: &Look, many: &Many) -> El {
     let connect = (!many.rows.is_empty()).then(|| {
         Button::new(words)
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(chosen == 0)
             .build(look.paint())
             .on_press(|app: &mut App| app.ssh_many_connect())
@@ -119,7 +119,7 @@ fn ends(look: &Look, many: &Many) -> El {
     });
     let close = Button::new("Close")
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| app.ssh_many_close())
         .key("ssh-many-close");

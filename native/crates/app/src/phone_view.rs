@@ -23,7 +23,7 @@ const BESIDE: f32 = 460.0;
 fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())

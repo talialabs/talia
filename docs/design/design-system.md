@@ -161,6 +161,7 @@ these words.
 | dialogs | `dialog` |
 | radios and their groups, and buttons by hand that stay pressed | `choice` |
 | buttons | `buttons_by_hand.txt` |
+| buttons with words of 11 points | `by_hand.txt`, `small` |
 | menus, lists to choose from and their rows | `menus_by_hand.txt` |
 
 Not counted: a number that comes out of a `const` or an

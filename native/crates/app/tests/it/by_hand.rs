@@ -82,6 +82,12 @@ const KINDS: &[Kind] = &[
         "take Segmented or Chips of talia_native_parts::choices, or ChoiceCard of \
          talia_native_parts::choice_card",
     ),
+    (
+        "small",
+        |text| text.matches("Size::Micro").count(),
+        "take Size::Compact. Words of 11 points in a button are for a line of text and a toolbar: where \
+         it is one, add it to by_hand.txt with the reason in the pull request",
+    ),
 ];
 
 /// How often `word` comes with something behind it that `counts`.
@@ -174,6 +180,7 @@ fn what_is_counted() {
     assert_eq!(of("choice", ".role(\"button\").label(x).checked(on)"), 1);
     assert_eq!(of("choice", ".role(\"button\").child(a.checked(on))"), 0);
     assert_eq!(of("choice", ".role(\"button\");b.checked(on)"), 0);
+    assert_eq!(of("small", "a.size(Size::Micro).size(Square::Micro)"), 1);
 }
 
 #[test]

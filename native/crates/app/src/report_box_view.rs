@@ -147,7 +147,7 @@ fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 
 fn press(look: &Look, key: &str, words: &str, off: bool, act: impl Fn(&mut Main) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(meant_for(act))
@@ -165,7 +165,7 @@ fn primary(
 ) -> El {
     Button::new(words)
         .variant(Variant::Default)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(meant_for(act))
@@ -543,7 +543,7 @@ fn one(look: &Look, app: &App, main: &Main, report: &Report, rows: usize) -> El 
 fn to_page(look: &Look, key: &str, words: &str, address: String) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &address, tx))
         .key(key.to_owned())

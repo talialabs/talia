@@ -33,7 +33,7 @@ pub fn form(app: &App, look: &Look) -> El {
     let Some(form) = &app.ssh.form else {
         return Button::new("Connect over SSH…")
             .variant(Variant::Ghost)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .build(look.paint())
             .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(true, tx))
             .key("ssh-open");
@@ -155,7 +155,7 @@ pub fn form(app: &App, look: &Look) -> El {
                 (false, false) => "Add environment",
             })
                 .variant(Variant::Default)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .disabled(waits)
                 .busy(adding)
                 .build(look.paint())
@@ -167,7 +167,7 @@ pub fn form(app: &App, look: &Look) -> El {
         .child(
             Button::new("Close")
                 .variant(Variant::Ghost)
-                .size(Size::Xs)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(false, tx))
                 .key("ssh-close"),
@@ -304,14 +304,16 @@ fn aside(
                 .child(
                     Button::new("Cancel")
                         .variant(Variant::Secondary)
-                        .size(Size::Micro)
+                        .size(Size::Compact)
                         .build(look.paint())
                         .on_press(move |app: &mut App, tx: &mut Tx| app.ssh_cancel(id, tx))
                         .key("ssh-cancel")
                         .preserve_focus_on_press(true),
                 )
                 .children(yes.map(|yes| {
-                    let yes = yes.disabled(nothing_typed).aside(look.paint(), Size::Micro);
+                    let yes = yes
+                        .disabled(nothing_typed)
+                        .aside(look.paint(), Size::Compact);
                     yes.preserve_focus_on_press(true)
                 })),
         )

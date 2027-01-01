@@ -50,7 +50,7 @@ fn button(
 ) -> El {
     let button = Button::new(words)
         .variant(variant)
-        .size(Size::Xs)
+        .size(Size::Compact)
         // Not switched off for the keyboard: that would go to the button beside it.
         .unavailable(off)
         .build(look.paint())
@@ -381,7 +381,7 @@ pub(crate) fn last_page(look: &Look, app: &App, imports: bool) -> El {
     let offer = (!under_way && !signed_in).then(|| {
         let offer = Button::new(SIGN_IN)
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             // Until it is known whether somebody is signed in.
             .unavailable(!matches!(sign_in, Some(SignIn::Out { .. })))
             .build(look.paint())
@@ -396,7 +396,7 @@ pub(crate) fn last_page(look: &Look, app: &App, imports: bool) -> El {
     });
     let skip = Button::new(if signed_in { "Go on" } else { "Skip for now" })
         .variant(Variant::Ghost)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(meant(|app: &mut App, _: &mut Tx| {
             app.leave_welcome_question();
