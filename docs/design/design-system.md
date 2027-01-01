@@ -163,5 +163,10 @@ Not counted: a number that comes out of a `const` or an
 `.surface(...)`, and a group whose buttons are the shared `Button`. Room, icon sizes and heights have no list: most of them go
 with the parts.
 
+**What is lost asks first.** Where a press takes away something that cannot be had back, a
+`dialog::Question` over the window names the thing in its title, says under it what goes with it, and
+has "Cancel" and a red button that repeats the verb. Never a question inside the row, and never the press
+alone.
+
 How a value, a part or a picture is added, what to do when a list is red or a file gets another name, and what
 when two changes meet: `native/crates/parts/README.md`, "Changing something here".

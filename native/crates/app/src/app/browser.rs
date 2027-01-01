@@ -223,6 +223,10 @@ pub struct Shown {
     pub address: TextEdit,
     /// The address field has the keyboard.
     pub typing: bool,
+    /// The pointer is on that field.
+    pub(crate) address_pointed: bool,
+    /// The keyboard is on that field or its button, and is seen there.
+    pub(crate) address_reached: bool,
     pub area: Option<Area>,
     pub live: Option<Live>,
     /// An address for a tab whose page cannot be moved yet.

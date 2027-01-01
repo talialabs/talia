@@ -1016,3 +1016,169 @@ fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let hosts = place_of(&runtime, "issues", "issue-tracker");
     assert!(over([0.0, again[1], 400.0, again[3]], hosts), "{again:?}");
 }
+
+/// No two words, and no word and button, of what has the key `outer` lie over each other.
+fn nothing_over(scene: &str, runtime: &Runtime<App>, outer: &str) {
+    let all = runtime.elements();
+    let held = { all.iter() }
+        .find(|one| !one.exiting && one.key.as_deref() == Some(outer))
+        .unwrap_or_else(|| panic!("no {outer} in {scene}"));
+    let drawn = within(&all, &held.path);
+    let drawn: Vec<_> = { drawn.iter() }
+        .filter(|one| matches!(one.role, "text" | "button") && one.rect[2] > 0.5)
+        .collect();
+    assert!(drawn.len() > 1, "{scene}: {outer} is empty");
+    for (at, one) in drawn.iter().enumerate() {
+        assert!(
+            holds(held.rect, one.rect),
+            "{scene}: {} {:?}",
+            one.path,
+            one.rect
+        );
+        for other in &drawn[at + 1..] {
+            // The words of a button lie on it.
+            let own = other.path.starts_with(&format!("{}/", one.path))
+                || one.path.starts_with(&format!("{}/", other.path));
+            assert!(
+                own || !over(one.rect, other.rect),
+                "{scene}: {} {:?} is over {} {:?}",
+                one.path,
+                one.rect,
+                other.path,
+                other.rect
+            );
+        }
+    }
+}
+
+/// How wide the words are drawn that begin so, in what has the key `outer`.
+fn words_in(scene: &str, runtime: &Runtime<App>, outer: &str, begins: &str) -> f32 {
+    let all = runtime.elements();
+    let held = { all.iter() }
+        .find(|one| !one.exiting && one.key.as_deref() == Some(outer))
+        .unwrap_or_else(|| panic!("no {outer} in {scene}"));
+    let words = { within(&all, &held.path).into_iter() }.find(|one| {
+        let text = one.text.as_deref();
+        one.role == "text" && text.is_some_and(|text| text.starts_with(begins))
+    });
+    words
+        .unwrap_or_else(|| panic!("no {begins:?} in {scene}"))
+        .rect[2]
+}
+
+#[test]
+fn words_and_buttons_keep_apart_in_the_smallest_window() {
+    for (scene, outer) in [
+        ("linked-thread", "linked-bar"),
+        ("appearance-import", "theme-drop"),
+        ("source-control-sign-in-waiting", "app-approval"),
+        ("update-remove-runtime", "install"),
+        ("read-aloud", "read-bar"),
+    ] {
+        nothing_over(scene, &smallest(scene), outer);
+    }
+    // Words that are cut to almost nothing lie over nothing either.
+    for (scene, outer, begins, least) in [
+        ("linked-thread", "linked-bar", "On ", 90.0),
+        ("appearance-import", "theme-drop", "Drop ", 120.0),
+        ("read-aloud", "read-bar", "Reading aloud", 80.0),
+    ] {
+        let wide = words_in(scene, &smallest(scene), outer, begins);
+        assert!(wide >= least, "{scene}: {begins:?} has {wide} points");
+    }
+    let runtime = smallest("settings-tools-attention");
+    let all = runtime.elements();
+    let row = { all.iter() }
+        .filter_map(|one| one.key.as_deref())
+        .find(|key| key.ends_with("-tracker") && key.starts_with("failed-"));
+    let row = row.expect("the row of the tracker");
+    nothing_over("settings-tools-attention", &runtime, row);
+}
+
+/// Who asked for changes is read beside, or over, the button that has them made.
+#[test]
+fn a_review_and_its_button_keep_apart_in_the_smallest_window() {
+    let runtime = smallest("pull-comments");
+    let all = runtime.elements();
+    let fix = { all.iter() }
+        .find(|one| {
+            let key = one.key.as_deref();
+            key.is_some_and(|key| key.starts_with("pull-fix:"))
+        })
+        .expect("a button");
+    let (row, _) = fix.path.rsplit_once('/').expect("its row");
+    for one in within(&all, row).iter().filter(|one| one.role == "text") {
+        let own = one.path.starts_with(&format!("{}/", fix.path));
+        assert!(
+            own || !over(one.rect, fix.rect),
+            "{:?} {:?} is under {:?}",
+            one.text,
+            one.rect,
+            fix.rect
+        );
+    }
+}
+
+/// While Shift is held a row has its buttons, and its title too.
+#[test]
+fn a_pull_request_keeps_its_title_beside_its_buttons_in_the_smallest_window() {
+    let runtime = smallest("pulls-quick");
+    let all = runtime.elements();
+    let lines = all
+        .iter()
+        .filter(|one| !one.exiting && one.key.as_deref() == Some("pull-line-title"));
+    let mut seen = 0;
+    for line in lines {
+        let title = within(&all, &line.path);
+        let title = title
+            .iter()
+            .find(|one| one.role == "text")
+            .expect("a title");
+        assert!(title.rect[2] >= 60.0, "{:?} {:?}", title.text, title.rect);
+        seen += 1;
+    }
+    assert!(seen > 2, "{seen} rows");
+}
+
+/// The form is higher than the window: it is scrolled, and its buttons stay in the dialog.
+#[test]
+fn the_buttons_of_a_new_provider_stay_in_the_smallest_window() {
+    let keys = ["add-back", "add-instance"];
+    all_inside("providers-add-config", "add-provider-dialog", &keys);
+}
+
+/// The address has the whole field until the button that opens it elsewhere is there, and its words
+/// stay where they begin.
+#[test]
+fn an_address_has_the_room_of_its_button_while_that_is_not_seen() {
+    let mut runtime = smallest("browser");
+    // The words' part of the field, and how much is seen of the button.
+    let look = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let field = { all.iter() }
+            .find(|one| one.key.as_deref() == Some("browser-address"))
+            .expect("the address");
+        let words = { within(&all, &field.path).into_iter() }
+            .find(|one| one.key.as_deref() == Some("value"))
+            .expect("its words");
+        let button = { all.iter() }
+            .find(|one| one.key.as_deref() == Some("browser-outside"))
+            .expect("the button");
+        (words.rect, button.rect, button.opacity)
+    };
+    let (rest, button, seen) = look(&runtime);
+    assert!(seen < 0.05, "{seen}");
+    assert!(over(rest, button), "{rest:?} leaves room for {button:?}");
+
+    let [x, y, w, h] = button;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    let (pointed, button, seen) = look(&runtime);
+    assert!(seen > 0.95, "{seen}");
+    assert!(!over(pointed, button), "{pointed:?} is under {button:?}");
+    assert_eq!(pointed[..2], rest[..2], "the words moved");
+
+    runtime.pointer_leave();
+    settle(&mut runtime);
+    assert_eq!(look(&runtime).0, rest);
+}

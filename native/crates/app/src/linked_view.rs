@@ -271,6 +271,9 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
         .py(8.0)
         .gap(8.0)
         .items_center()
+        // The button goes under the words where they have no room beside it.
+        .flex_wrap()
+        .justify_end()
         .radius(values::CARD)
         .border(1.0, look.line)
         .child(icon(&icons::EYE, 16.0).color(look.muted))
@@ -279,9 +282,10 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
             text(format!("On {label} via {via}"))
                 .font(SMALL)
                 .color(look.muted)
+                .truncate()
                 .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
+                .flex_basis(0.0)
+                .min_w(90.0),
         )
         .children(working.then(|| text("Working").font(SMALL).color(look.muted)))
         .child(connect);

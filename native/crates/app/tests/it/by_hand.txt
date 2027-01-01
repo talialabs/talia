@@ -145,8 +145,8 @@ draw_view.rs
   colour 2
   choice 3
 environments.rs
-  corner 4
-  dialog 2
+  corner 2
+  dialog 1
 environments_page.rs
   corner 1
 events_view.rs
