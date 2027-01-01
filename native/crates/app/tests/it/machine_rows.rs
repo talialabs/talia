@@ -2,6 +2,7 @@
 //! machine. Against made-up servers: nothing here runs an installer.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 
 use rune::{ElementInfo, Runtime, clipboard};
 use serde_json::{Value, json};
@@ -13,7 +14,7 @@ use talia_native_client::Action;
 use talia_native_client::updates::{APP_VERSION, UPDATE_COMMAND, UPDATE_SERVER_PROGRESS};
 
 use crate::updates::{label, press, says};
-use crate::{scene, scene_in, scene_timed, settle};
+use crate::{scene, scene_in, scene_timed, settle, still};
 
 thread_local! {
     /// How long the question has been there, in milliseconds.
@@ -173,6 +174,49 @@ fn the_buttons_of_every_row_stand_at_the_same_place() {
         let says = rect("machine-update-says:workshop".to_owned());
         assert!((says[0] - begins).abs() < 1.0, "{} {begins}", says[0]);
     }
+}
+
+/// A window made narrower takes the keyboard off no button: in every kind of row each control has the
+/// same place in the tree at both widths.
+#[test]
+fn a_narrower_window_moves_no_control_of_a_row_in_the_tree() {
+    for name in [
+        "machines-behind",
+        "machines-behind-running",
+        "machines-apart",
+        "machine-off",
+        "machine-permissions",
+        "offline-row-banner",
+        "offline-row-details",
+        "ssh-row-away",
+        "connect-own-shut",
+        "connect-routes-list",
+        "connect-routes-paired",
+    ] {
+        let places = |wide: f32| {
+            still::forget();
+            let runtime = scene_in(name, (wide, 1400.0), || scenes::NOW);
+            let mut places = BTreeMap::new();
+            for one in runtime.elements() {
+                if let Some(key) = one.key.filter(|_| one.path.contains("/machine:")) {
+                    places.insert(key.to_string(), one.path.to_string());
+                }
+            }
+            places
+        };
+        let (wide, narrow) = (places(1100.0), places(400.0));
+        for places in [&wide, &narrow] {
+            let pin = { places.keys() }.any(|key| key.starts_with("machine-pin:"));
+            assert!(pin, "{name} shows no row");
+        }
+        for (key, place) in &wide {
+            // A narrow row may leave something out.
+            if let Some(there) = narrow.get(key) {
+                assert_eq!(place, there, "{name}: {key}");
+            }
+        }
+    }
+    still::forget();
 }
 
 /// Long addresses are cut in one line: none goes on to a second one or under the edge.

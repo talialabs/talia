@@ -260,6 +260,9 @@ fn permissions(look: &Look, id: &str, screen: Option<&Main>) -> El {
     }
 }
 
+/// The sign of a machine, in points.
+const SIGN: f32 = 16.0;
+
 /// Where the words of a row begin, behind its sign.
 const BESIDE: f32 = 28.0;
 
@@ -477,10 +480,26 @@ fn entry(
         }))
         .children(pair.then(pair_again))
         .child(machine_menu_view::trigger(look, app, machine, label));
-    let (beside, under) = match narrow {
-        true => (None, Some(actions)),
-        false => (Some(actions), None),
+    // In a narrow window the buttons go on a line of their own, and stay the same ones in the tree:
+    // whoever has the keyboard on one keeps it while the window is made narrower.
+    let (name, actions, gap) = if narrow {
+        let under = actions.w_full().pl(BESIDE);
+        (name.flex_basis(0.0), under, 8.0)
+    } else {
+        (name, actions, BESIDE - SIGN)
     };
+    let sign = icon(sign, SIGN)
+        .color(look.muted)
+        .opacity(dim)
+        .mr(BESIDE - SIGN - gap);
+    let head = row()
+        .key("machine-head")
+        .gap(gap)
+        .items_center()
+        .child(sign)
+        .child(name)
+        .child(actions);
+    let head = if narrow { head.flex_wrap() } else { head };
     let permissions = { app.machines.row.lists_permissions(id) }
         .then(|| permissions(look, id, screen.filter(|_| connected)));
     col()
@@ -489,16 +508,7 @@ fn entry(
         .px(16.0)
         .py(12.0)
         .gap(8.0)
-        .child(
-            row()
-                .key("machine-head")
-                .gap(12.0)
-                .items_center()
-                .child(icon(sign, 16.0).color(look.muted).opacity(dim))
-                .child(name)
-                .children(beside),
-        )
-        .children(under.map(|actions| below("actions", actions)))
+        .child(head)
         .children(update.below.map(|says| below("update", says)))
         // Their grips stand under the sign, and their words under the name.
         .children(routes)
