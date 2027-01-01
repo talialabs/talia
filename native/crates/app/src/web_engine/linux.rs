@@ -50,6 +50,7 @@ impl Engine for System {
         Rc::new(Page(Rc::new(Inner {
             address: RefCell::new(address.to_owned()),
             size: Cell::new(None),
+            is_quiet: Cell::new(false),
             runs: RefCell::new(None),
             picture: Pixels::new(),
             told: Arc::default(),
@@ -63,6 +64,7 @@ impl Engine for System {
         Rc::new(Page(Rc::new(Inner {
             address: RefCell::new(app.address),
             size: Cell::new(None),
+            is_quiet: Cell::new(false),
             runs: RefCell::new(None),
             picture: Pixels::new(),
             told: Arc::default(),
@@ -186,10 +188,15 @@ fn ground([red, green, blue]: [u8; 3]) -> String {
     format!("ground #{red:02x}{green:02x}{blue:02x}")
 }
 
+fn quiet(is: bool) -> String {
+    format!("quiet {}", u8::from(is))
+}
+
 struct Inner {
     address: RefCell<String>,
     /// Of the place for it, once that is laid out.
     size: Cell<Option<Size>>,
+    is_quiet: Cell<bool>,
     runs: RefCell<Option<Runs>>,
     picture: Pixels,
     told: Arc<Mutex<Told>>,
@@ -419,6 +426,9 @@ impl Web for Page {
             };
             let runs = self.0.start(size);
             let runs = runs.map_err(|error| Lost::Engine(error.to_string()))?;
+            if self.0.is_quiet.get() {
+                runs.say(quiet(true));
+            }
             *self.0.runs.borrow_mut() = Some(runs);
         }
         let told = lock(&self.0.told);
@@ -434,6 +444,14 @@ impl Web for Page {
 
     fn turned(&self) -> bool {
         std::mem::take(&mut lock(&self.0.told).turned)
+    }
+
+    fn quiet(&self, is: bool) {
+        if self.0.is_quiet.replace(is) != is
+            && let Some(runs) = &*self.0.runs.borrow()
+        {
+            runs.say(quiet(is));
+        }
     }
 
     fn said(&self) -> Vec<Said> {

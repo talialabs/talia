@@ -812,6 +812,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
+        None if follows && main.open_is_stopping() => {
+            send.help("Click to queue. The turn is being stopped.")
+        }
         None if follows && main.only_queues() => {
             send.help("Click to queue. This agent takes no message into a turn that begins.")
         }

@@ -597,6 +597,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mu
         let confirm = Button::new(yes)
             .variant(Variant::Default)
             .disabled(!usable)
+            .busy(busy)
             .build(look.paint())
             .on_press(App::submit_group)
             .key("thread-group-confirm")

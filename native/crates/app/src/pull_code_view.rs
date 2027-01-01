@@ -15,7 +15,7 @@ use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
-use crate::diff_stat::grouped;
+use crate::diff_stat;
 use crate::diff_tree::{self, Of};
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
@@ -619,18 +619,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
     } else {
         ("Collapse", &icons::CHEVRON_DOWN)
     };
-    let counts = (file.additions > 0 || file.deletions > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", grouped(file.additions)), look.added))
-            .child(count(format!("-{}", grouped(file.deletions)), look.removed))
-    });
+    let counts = diff_stat::any_lines(look, file.additions, file.deletions);
     let stale = marks && tab.viewed.is_stale(&file.path);
     let notes = Some(tab.notes(index)).filter(|notes| *notes > 0);
     let notes = notes.map(|notes| {

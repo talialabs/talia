@@ -489,6 +489,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   refuse an early steer, so it is queued whatever is pressed, and the button says so
   (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
   name (`catalog::takes_early`).
+- A turn that is being stopped counts as running until its agent has ended, and the server refuses what
+  is meant for it: what is sent then is queued (`Main::is_stopping`, by the press here or the server's
+  word). The press is forgotten once its run has ended (`settle_stops`), as `prepared-run.retry` begins
+  the same run again. A message from before the Stop that is still on its way comes back if the Stop was
+  pressed here (`Sending::stopped`), and is sent once more, queued, if it came from elsewhere
+  (`Sending::goes_after`).
 - A message waits in the field also while the one before it, or a "Retry", still sets another access,
   leaves plan mode or compacts first: those go to the server one after the other, and a second message
   would be there before the first.
@@ -4257,7 +4263,11 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
   file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
   then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
-  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`).
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`). Nothing is heard of a hidden
+  file, whether the button hid it or a pane made narrower (`Main::hush_behind_tree`): a film or a sound is paused
+  and stays so, and a web page goes on as it was. On a Mac its media are suspended
+  (`WebView::suspend_media`), on Linux it is muted and runs on. The web app's tree never covers a
+  file, and with another tab in front its page is gone, as here.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff

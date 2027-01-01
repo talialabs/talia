@@ -466,6 +466,7 @@ fn save(look: &Look, main: &Main) -> El {
         .variant(Variant::Default)
         .size(Size::Xs)
         .disabled(!main.binding_can_be_saved())
+        .busy(main.saving_binding().is_some())
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_binding))
         .key("keybinding-save")

@@ -18,6 +18,7 @@ use talia_native_parts::{popover, select};
 use crate::app::commits::Success;
 use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
+use crate::diff_stat::signed;
 use crate::floats::scrim;
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
@@ -945,12 +946,9 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             })
             .build(look.paint())
             .key("include");
-        let count = |sign: &str, lines: u64, color| {
-            (lines > 0).then(|| {
-                text(format!("{sign}{lines}"))
-                    .font(TINY.mono())
-                    .color(color)
-            })
+        let [more, less] = signed(file.insertions, file.deletions);
+        let count = |words: String, lines: u64, color| {
+            (lines > 0).then(|| text(words).font(TINY.mono()).color(color))
         };
         let named = row()
             .key("open")
@@ -994,8 +992,8 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             .items_center()
             .child(include)
             .child(named)
-            .children(count("+", file.insertions, look.muted))
-            .children(count("-", file.deletions, look.muted))
+            .children(count(more, file.insertions, look.muted))
+            .children(count(less, file.deletions, look.muted))
     });
     col()
         .key("commit-files")

@@ -1091,13 +1091,15 @@ impl Main {
         is_in || tx.focused_path().is_none() && self.shown_browser_tab().is_some()
     }
 
-    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).
+    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`). While a
+    /// question of the thread waits it does not count as empty: Escape in it stops no turn then.
     fn is_message_empty(&self) -> bool {
         let coming = |thread| self.is_awaited(thread) || self.is_dictating_for(thread);
         self.draft.text.trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
             && self.editing_queued().is_none()
+            && self.question().is_none()
             && !self.thread_id().is_some_and(coming)
     }
 

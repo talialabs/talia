@@ -13,9 +13,8 @@ choose.rs
 comment_help_view.rs
   menu 2
 diff_base.rs
-  menu 1
 diff_panel.rs
-  menu 2
+  menu 1
 find_view.rs
   menu 4
 git_actions.rs

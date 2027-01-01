@@ -382,6 +382,8 @@ impl Main {
         if !self.conversation.preparing.insert(run.to_owned()) {
             return;
         }
+        // It is the same run: a Stop of it before is over.
+        self.turn_stops.remove(&thread);
         // Its button is off until the answer.
         self.each_pane(Self::refold);
         let id = self.new_id("command");
