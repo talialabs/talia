@@ -139,7 +139,7 @@ pub(crate) fn dismiss(look: &Look, name: &str, side: Option<&str>, sent: bool) -
         return button;
     }
     let of = side.map(str::to_owned);
-    answering(button, side, move |main, _, _| match &of {
+    answering(button, name, side, move |main, _, _| match &of {
         Some(thread) => main.side_dismiss(thread),
         None => main.dismiss(),
     })
@@ -190,16 +190,33 @@ pub(crate) fn unheard(look: &Look, words: &'static str) -> El {
     text(words).font(TINY).color(look.waiting).wrap()
 }
 
-/// A button that answers the question of `side`, or of the thread. That one comes in the pill, which
-/// has to have stood still. `act` is told when it is, and whether it was a key.
+/// What tells the buttons of a side chat's question from those of every other one, also from the same
+/// one in the pill.
+pub(crate) fn named_beside(asked: &Asked, index: usize) -> String {
+    format!("side:{}", named(asked, index))
+}
+
+/// A button that answers the question `name` of `side`, or that of the thread. That one comes in the
+/// pill, which has to have stood still. `act` is told when it is, and whether it was a key. In a side
+/// chat it does nothing once another question is asked there than the one it was drawn for.
 fn answering(
     button: El,
+    name: &str,
     side: Option<&str>,
     act: impl Fn(&mut Main, (Millis, bool), &mut Tx) + 'static,
 ) -> El {
+    let of = side.map(|thread| (thread.to_owned(), name.to_owned()));
     let act = keys::answers_question(side.map(str::to_owned), move |app, by_key, tx| {
         let now = app.time();
-        if let Some(main) = app.main_mut() {
+        let asks = |main: &Main| {
+            of.as_ref().is_none_or(|(thread, name)| {
+                let asked = main.side_asked(thread);
+                asked.is_some_and(|(asked, ask, ..)| named_beside(asked, ask.index) == *name)
+            })
+        };
+        if let Some(main) = app.main_mut()
+            && asks(main)
+        {
             act(main, (now, by_key), tx);
         }
     });
@@ -366,15 +383,20 @@ impl Choices<'_> {
     fn picks(&self, button: El, index: usize, value: String) -> El {
         let button = keys::comes(reached(button), format!("{}:{index}", self.name));
         let side = self.side.map(str::to_owned);
-        answering(button, self.side, move |main, (now, by_key), _| {
-            match &side {
-                Some(thread) => main.side_pick(thread, &value, now),
-                None => main.pick(&value, now),
-            }
-            if by_key {
-                main.follow_pick();
-            }
-        })
+        answering(
+            button,
+            self.name,
+            self.side,
+            move |main, (now, by_key), _| {
+                match &side {
+                    Some(thread) => main.side_pick(thread, &value, now),
+                    None => main.pick(&value, now),
+                }
+                if by_key {
+                    main.follow_pick();
+                }
+            },
+        )
     }
 
     /// A few short choices, equally wide.
@@ -501,7 +523,7 @@ fn own_answer(
     }
     let last = ask.index + 1 >= asked.questions.len();
     let still = ask.responding || main.dictating_answer();
-    let previous = (ask.index > 0).then(|| previous(look, None, still));
+    let previous = (ask.index > 0).then(|| previous(look, name, None, still));
     let field = takes_words.then(|| own_field(look, main, OWN, placeholder(question), off));
     let speaks = takes_words
         .then(|| dictation_view::answer_button(look, main, !ask.responding))
@@ -538,7 +560,7 @@ pub(crate) fn placeholder(question: &Question) -> &'static str {
 }
 
 /// The way back to the question before. `still`: not now.
-pub(crate) fn previous(look: &Look, side: Option<&str>, still: bool) -> El {
+pub(crate) fn previous(look: &Look, name: &str, side: Option<&str>, still: bool) -> El {
     let label = "Previous question";
     let button = IconButton::new(&icons::CHEVRON_LEFT, label)
         .help(label)
@@ -563,7 +585,7 @@ pub(crate) fn previous(look: &Look, side: Option<&str>, still: bool) -> El {
             }
         });
     };
-    answering(button, side, move |main, (_, by_key), _| {
+    answering(button, name, side, move |main, (_, by_key), _| {
         main.side_previous(&thread);
         // At the first question it is gone: the keyboard stays in the side chat.
         let first = { main.side_asked(&thread) }.is_some_and(|(_, ask, ..)| ask.index == 0);
@@ -709,7 +731,7 @@ pub(crate) fn own_send(
         return button;
     }
     let of = side.map(str::to_owned);
-    answering(button, side, move |main, _, tx| match &of {
+    answering(button, name, side, move |main, _, tx| match &of {
         Some(thread) => main.side_advance(thread),
         None => go_on(main, tx),
     })

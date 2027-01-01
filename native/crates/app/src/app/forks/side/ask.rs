@@ -320,14 +320,15 @@ impl Main {
         let gone = |key: &str| key.starts_with("side-choice:") || ANSWERS.contains(&key);
         if self.covered()
             || self.meant_for_gone()
-            || !self.writes_beside(&thread)
+            // Its tab was closed meanwhile, or it takes no messages.
+            || !self.is_answered_beside(&thread)
             || !tx.focused().is_none_or(gone)
         {
             return;
         }
         // The second of two presses was meant for what has gone, and sends no message.
         self.question_left(Some(&thread), tx.clock());
-        crate::pane_view::focus(self, tx, &format!("{SIDE_FIELD}{thread}"));
+        crate::pane_view::focus_now(self, tx, &format!("{SIDE_FIELD}{thread}"), true);
     }
 
     /// When the next picked choice of a side chat goes on by itself.

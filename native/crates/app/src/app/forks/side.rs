@@ -687,8 +687,10 @@ impl Main {
     /// The side chat that asks for this approval.
     pub(crate) fn side_asking(&self, request: &str) -> Option<String> {
         let asks = |thread: &&String| {
-            self.side_items(thread)
-                .any(|kind| matches!(kind, Kind::Approval(approval) if approval.request == request))
+            self.side_items(thread).any(|kind| {
+                matches!(kind, Kind::Approval(approval)
+                    if approval.request == request && approval.waiting.pending)
+            })
         };
         self.forks.side.chats.keys().find(asks).cloned()
     }

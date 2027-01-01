@@ -413,6 +413,9 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     });
     let answers = |main: &Main| {
         main.takes_thread_keys()
+            // They answer the open thread's: with the keyboard in a side chat they were meant for
+            // what asks there.
+            && main.side_has_keyboard().is_none()
             // The details card over a narrow window hides what a key would answer.
             && !main.card_floats()
             // Escape first drops a recording that is not on the screen (the web app's

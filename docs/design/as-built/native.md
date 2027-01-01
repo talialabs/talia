@@ -216,6 +216,9 @@ What `native/` does with a thread. The layout of the workspace is in
   is on the next part's choice, as in the web app. In a side chat it stays in the chat: on "Next", which is the same
   button for each part, and in the field once the question or the approval is answered (`Main::compose_beside`).
   Without it the next letter would go to the thread beside the chat.
+  For the same reason a pressed answer of a side chat's card keeps the keyboard until the card goes, and the bare Return
+  and Escape, which decide the open thread's approval, do nothing while the keyboard is in a side chat. A side chat has
+  the approvals of the thread it came from among its entries: only one that waits in it is its own (`Main::side_asking`).
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
   answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such

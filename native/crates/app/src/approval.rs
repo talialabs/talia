@@ -589,7 +589,12 @@ fn long(label: &str) -> bool {
 fn actions(approval: &Approval, drawn: &Drawn) -> El {
     let (look, main) = (drawn.look, drawn.main);
     let card = &drawn.aside.card;
-    let off = drawn.aside.decided || approval.waiting.reply == Reply::Lost;
+    let lost = approval.waiting.reply == Reply::Lost;
+    let off = drawn.aside.decided || lost;
+    // On a card what was pressed keeps the keyboard until the card goes: without it the next key
+    // went to the thread beside.
+    let stays = drawn.aside.decided && !drawn.in_pill;
+    let disabled = lost || drawn.aside.decided && drawn.in_pill;
     let buttons = approval.buttons();
     let request = &approval.request;
     let answer = |one: &Choose, key: &'static str, variant: Variant| {
@@ -606,7 +611,8 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         let button = Button::new(label.as_str())
             .variant(variant)
             .size(Size::Default)
-            .disabled(off);
+            .disabled(disabled)
+            .unavailable(stays);
         // On the filled one the amber could hardly be seen: there the sign is as its words.
         let button = match (&warning, variant) {
             (Some(_), Variant::Default) => button.icon(&icons::WARNING).icon_size(13.0),
@@ -661,7 +667,8 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         let button = IconButton::new(&icons::DOTS, words)
             .variant(Variant::GhostMuted)
             .help(words)
-            .disabled(off)
+            .disabled(disabled)
+            .unavailable(stays)
             .build(look.paint())
             .key("more")
             .shrink_by(0.0);

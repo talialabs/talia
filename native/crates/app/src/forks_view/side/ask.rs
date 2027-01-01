@@ -7,18 +7,12 @@ use talia_native_client::requests::Reply;
 use super::INSET;
 use crate::app::pasted::Place;
 use crate::app::{App, Main};
-use crate::ask::{self, Choices, left_beside, named, seen};
+use crate::ask::{self, Choices, left_beside, named_beside, seen};
 use crate::look::Look;
 use crate::{approval, keys, pill_view};
 
 /// The question scrolls where it is higher (`ComposerBanner.Scroll`), and the field stays.
 const HIGH: f32 = 384.0;
-
-/// What tells the buttons of this question from those of every other one, also from the same one in
-/// the pill.
-fn name_of(request: &str) -> String {
-    format!("side:{request}")
-}
 
 /// `in_field`: a message field has the keyboard.
 pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El> {
@@ -27,7 +21,7 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
     let sent = ask.responding || main.pill_answers_it(&asked.request);
     let lost = asked.waiting.reply == Reply::Lost;
     let off = sent || lost;
-    let name = name_of(&named(asked, ask.index));
+    let name = named_beside(asked, ask.index);
     // Digits choose here only while this pane has the keyboard.
     let badges = !off && main.side_has_keyboard() == Some(thread);
     let choices = Choices {
@@ -92,11 +86,11 @@ pub(super) fn answer(look: &Look, main: &Main, thread: &str) -> Option<Answer> {
     let blocked = main.keys_block_at(&place);
     let off = sent || asked.waiting.reply == Reply::Lost || main.side_deleting(thread);
     let ready = given && waits.is_none() && blocked.is_none() && !off;
-    let name = name_of(&named(asked, ask.index));
+    let name = named_beside(asked, ask.index);
     let still = sent || main.is_saving_at(&place);
     Some(Answer {
         placeholder: ask::placeholder(question),
-        previous: (ask.index > 0).then(|| ask::previous(look, Some(thread), still)),
+        previous: (ask.index > 0).then(|| ask::previous(look, &name, Some(thread), still)),
         goes_on: ask::goes_on(
             look,
             [ask.responding, last],

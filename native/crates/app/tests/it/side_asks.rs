@@ -1,9 +1,11 @@
 //! What asks in a side chat is what asks in the thread: the same choices, the field for an answer of
-//! one's own, the button that goes on. And who answers with the keyboard keeps it in the side chat.
+//! one's own, the button that goes on. Who answers with the keyboard keeps it in the side chat. And
+//! with something asked in both, an answer goes to the thread whose question or approval it is.
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native_client::Action;
 
 use crate::forks::side_faults::{asked, badge, hear, item, open_aside, request, waits};
@@ -205,4 +207,150 @@ fn the_two_answers_of_an_approval_are_equally_wide() {
         .find(|one| one.path.ends_with("/approval"))
         .expect("the card");
     assert!(wide("decline") > card.rect[2] / 3.0);
+}
+
+/// What was answered: the thread and its request.
+fn answered(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let sent = actions(runtime).iter().filter_map(|one| match one {
+        Action::Answer {
+            thread, request, ..
+        }
+        | Action::Decide {
+            thread, request, ..
+        }
+        | Action::Dismiss { thread, request } => Some((thread.clone(), request.clone())),
+        _ => None,
+    });
+    sent.collect()
+}
+
+fn may() -> (Value, Value) {
+    let run = json!({"requestId": "may", "requestKind": "command", "prompt": "make"});
+    let pending = json!([request("may", "command", "pending")]);
+    (item("may", "approval_request", run), pending)
+}
+
+/// An approval waits in the open thread, and another one, or none, in its side chat.
+fn both_ask_to(items: &[Value], requests: &Value) -> Runtime<App> {
+    let mut runtime = scene("approval");
+    open_aside(&mut runtime);
+    hear(&mut runtime, items, requests);
+    runtime.frame(1.0);
+    settle(&mut runtime);
+    runtime
+}
+
+/// Where the button of this key is, in the side chat or beside it.
+fn place(runtime: &Runtime<App>, key: &str, side: bool) -> String {
+    let inside = format!("/side-pane-{ASIDE}/");
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| {
+        let here = one.path.contains(&inside) == side;
+        !one.exiting && here && one.key.as_deref() == Some(key)
+    })
+    .unwrap_or_else(|| panic!("no {key}, side {side}"))
+    .path
+}
+
+#[test]
+fn with_two_approvals_each_button_decides_its_own() {
+    let open = main_of(&scene("approval")).thread_id().map(str::to_owned);
+    let open = open.expect("a thread");
+    let (run, pending) = may();
+    for button in ["approve", "decline"] {
+        for side in [true, false] {
+            for by_key in [true, false] {
+                let mut runtime = both_ask_to(std::slice::from_ref(&run), &pending);
+                let path = place(&runtime, button, side);
+                match by_key {
+                    true => {
+                        crate::no_second_approve::tab_to(&mut runtime, &path);
+                        stroke(&mut runtime, Key::Enter);
+                    }
+                    false => {
+                        runtime.click(&path);
+                        settle(&mut runtime);
+                    }
+                }
+                let of = match side {
+                    true => (ASIDE.to_owned(), "may".to_owned()),
+                    false => (open.clone(), "delete".to_owned()),
+                };
+                let case = format!("{button}, side {side}, key {by_key}");
+                assert_eq!(answered(&runtime), [of], "{case}");
+            }
+        }
+    }
+}
+
+/// A side chat has what was said before it, also an approval that the thread still waits for. That
+/// one is the thread's.
+#[test]
+fn an_approval_that_a_side_chat_only_inherited_is_decided_in_its_thread() {
+    let run = json!({"requestId": "delete", "requestKind": "command", "prompt": "make"});
+    let mut runtime = both_ask_to(&[item("old", "approval_request", run)], &json!([]));
+    let open = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let path = place(&runtime, "approve", false);
+    runtime.click(&path);
+    settle(&mut runtime);
+    assert_eq!(answered(&runtime), [(open, "delete".to_owned())]);
+}
+
+/// Return and Escape approve and decline without a button, where the settings say so: that is the
+/// open thread's approval, and never while the keyboard is in the side chat.
+#[test]
+fn bare_keys_in_a_side_chat_decide_nothing_in_the_thread() {
+    let (run, pending) = may();
+    for key in [Key::Enter, Key::Escape] {
+        let mut runtime = both_ask_to(std::slice::from_ref(&run), &pending);
+        runtime.state.bare_keys_approve = true;
+        // The box with the command takes the keyboard to be scrolled.
+        let path = place(&runtime, "approval-words-box", true);
+        crate::no_second_approve::tab_to(&mut runtime, &path);
+        assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
+        stroke(&mut runtime, key);
+        assert!(answered(&runtime).is_empty(), "{key:?}");
+    }
+}
+
+#[test]
+fn a_digit_answers_the_question_where_the_keyboard_is() {
+    let picked = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let side = main.side_asked(ASIDE).expect("a question").3.selected;
+        (main.answer().expect("a question").selected, side)
+    };
+    let mut runtime = scene("question");
+    open_aside(&mut runtime);
+    hear(&mut runtime, &[two()], &waits());
+    goes_to(&mut runtime, "side-choice:0");
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    let (thread, side) = picked(&runtime);
+    assert_eq!((thread.len(), side), (0, vec!["Tides".to_owned()]));
+
+    let mut runtime = scene("question");
+    open_aside(&mut runtime);
+    hear(&mut runtime, &[two()], &waits());
+    goes_to(&mut runtime, "choice:0");
+    stroke(&mut runtime, Key::Text("2".to_owned()));
+    let (thread, side) = picked(&runtime);
+    assert_eq!((thread.len(), side.len()), (1, 0));
+}
+
+/// The tab is closed after the answer and before the server has taken it: the keyboard is not
+/// taken to a side chat that is opened again later.
+#[test]
+fn a_side_chat_that_was_closed_meanwhile_takes_no_keyboard() {
+    let (run, pending) = may();
+    let mut runtime = asking(&[run], &pending);
+    goes_to(&mut runtime, "approve");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(held(&runtime).as_deref(), Some("approve"), "until it goes");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::Diff);
+    });
+    settle(&mut runtime);
+    hear(&mut runtime, &[], &json!([]));
+    assert_ne!(held(&runtime).as_deref(), Some(FIELD));
 }
