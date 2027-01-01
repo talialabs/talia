@@ -131,7 +131,12 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
     }
     let open = main.machines_open();
     let words = tidy::machines_label(known.len(), &shown);
-    let sign = icon(&icons::CHEVRON, 14.0).color(look.muted);
+    let sign = if open {
+        &icons::CHEVRON_UP
+    } else {
+        &icons::CHEVRON_DOWN
+    };
+    let sign = icon(sign, 14.0).color(look.muted);
     let line = Row::new(words)
         .icon(&icons::SERVER)
         .end(sign)
