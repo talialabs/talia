@@ -1183,15 +1183,12 @@ fn a_repositorys_git_action_runs_in_its_folder_and_says_which() {
         refreshed.last().expect("asked").1,
         json!({"cwd": "/work/api"})
     );
-    press(&mut runtime, "repository:|work|api/git-menu/git-push");
+    press(&mut runtime, "git-push");
     assert_eq!(ran_in(&runtime), ["/work/api"]);
 
     // On the default branch it asks first, and says of which repository and branch.
     press(&mut runtime, web);
-    press(
-        &mut runtime,
-        "repository:|work|web/git-menu/git-commit-push",
-    );
+    press(&mut runtime, "git-commit-push");
     assert_eq!(ran_in(&runtime), ["/work/api"], "not before the answer");
     let main = runtime.state.main().expect("a screen");
     let question = main.commits.question.as_ref().expect("a question");
@@ -1213,10 +1210,7 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
         .collect();
     assert_eq!(offered, ["lantern", "quay"]);
     let asked = calls(&runtime, "workspace.listFolders").len();
-    press(
-        &mut runtime,
-        "repositories-picker/add-repository:|work|lantern",
-    );
+    press(&mut runtime, "add-repository:|work|lantern");
     assert!(runtime.find("repositories-picker").is_none());
     assert!(has(&runtime, "Repository lantern"), "{:?}", names(&runtime));
     assert_eq!(status_follows(&runtime, "/work/lantern").len(), 1);
@@ -1294,7 +1288,7 @@ fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
     assert_eq!(status_follows(&runtime, "/task/api").len(), 1);
     assert_eq!(offered(&runtime), ["lantern", "quay"]);
 
-    let lantern = "repositories-picker/add-repository:|work|lantern";
+    let lantern = "add-repository:|work|lantern";
     press(&mut runtime, lantern);
     let asked = calls(&runtime, "workspace.addTaskFolderRepository");
     assert_eq!(asked.len(), 1);
@@ -1338,10 +1332,7 @@ fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
         {"name": "quay", "path": "/work/quay", "state": "git"}]}));
     let number = number.expect("asked for");
     hear(&mut runtime, Event::Answered { number, answer });
-    press(
-        &mut runtime,
-        "repositories-picker/add-repository:|work|quay",
-    );
+    press(&mut runtime, "add-repository:|work|quay");
     let asked = calls(&runtime, "workspace.addTaskFolderRepository");
     let worktree = |name: &str| {
         json!({"repositoryPath": format!("/work/{name}"),
@@ -1461,10 +1452,7 @@ fn a_real_servers_task_folder_gets_one_more_worktree() {
         // Drawn where it is pressed.
         runtime.frame(FRAME);
         let path = path.display().to_string().replace('/', "|");
-        press(
-            runtime,
-            &format!("repositories-picker/add-repository:{path}"),
-        );
+        press(runtime, &format!("add-repository:{path}"));
     };
     // Refused in the server's words, and no worktree is made.
     pick(&mut runtime, "moor", &outside);
@@ -1586,7 +1574,7 @@ fn a_real_servers_tracked_repository_is_committed_alone() {
     });
     runtime.frame(FRAME);
     press(&mut runtime, &format!("{row}/repository-head"));
-    press(&mut runtime, &format!("{row}/git-menu/git-commit"));
+    press(&mut runtime, "git-commit");
     runtime.click("commit-message");
     for letter in "Light".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));

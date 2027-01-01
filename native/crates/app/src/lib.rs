@@ -1362,7 +1362,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // It is no thread's: it stays where the settings come, over them.
         .children(add_project::overlay(app, look, main))
         // Its key works on the usage page too.
-        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
+        .children(shortcut_sheet_view::dialog(look, main))
         // Wider than the list it belongs to, which stays in use beside these two.
         .children(
             pressure_view::overlays(app, main, dark)

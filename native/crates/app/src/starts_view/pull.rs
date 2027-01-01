@@ -218,7 +218,7 @@ pub(super) fn button(
 }
 
 /// [`button`] in the foot of a dialog, as high as the others there.
-pub(super) fn foot(
+pub(crate) fn foot(
     look: &Look,
     key: &str,
     words: &str,

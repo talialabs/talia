@@ -1507,6 +1507,9 @@ impl Worker {
             .can_go_on(kept.is_some_and(|kept| kept.list_goes_on(wall())));
         if let Some(sequence) = self.shell.resume_after() {
             payload["afterSequence"] = sequence.into();
+            if let Some(log) = self.shell.log() {
+                payload["eventLogId"] = log.into();
+            }
         }
         link.shell = link
             .request("orchestration.subscribeShell", &payload)
