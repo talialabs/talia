@@ -635,6 +635,7 @@ const NO_THREADS: &[&str] = &[
     "pairing",
     "pairing-code-kept",
     "pairing-code-spent",
+    "pairing-over-ssh",
     "shop-sessions",
     "ssh-add",
     "ssh-aside",
