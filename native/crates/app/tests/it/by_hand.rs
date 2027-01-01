@@ -6,17 +6,37 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use crate::parts_only::{BUTTONS, MENUS};
 use crate::wake_keys::sources;
 
-/// `kind file count`. Fewer is never red, so that changes which never met do not break each other;
-/// `scripts/by-hand` lowers the numbers.
+/// Fewer is never red, so that changes which never met do not break each other; `scripts/by-hand`
+/// lowers the numbers.
 const LIST: &str = include_str!("by_hand.txt");
+
+/// What a list says: how many of a kind a file may have, by the file and the kind. The name of a file
+/// stands alone, and further in under it `kind number`. So a line that nobody changes is always
+/// between two files, and git puts changes of both together.
+pub fn listed(list: &str) -> BTreeMap<(&str, &str), usize> {
+    let mut all = BTreeMap::new();
+    let mut name = None;
+    for line in list.lines() {
+        let Some(number) = line.strip_prefix("  ") else {
+            name = Some(line);
+            continue;
+        };
+        let (kind, most) = number.split_once(' ').expect("a kind and its number");
+        let name = name.expect("the name of a file before its numbers");
+        let before = all.insert((name, kind), most.parse().expect("a number"));
+        assert!(before.is_none(), "{name} has two numbers for {kind}");
+    }
+    all
+}
 
 /// Its name, how it is counted in a source without its white space, and what to take instead.
 type Kind = (&'static str, fn(&str) -> usize, &'static str);
 
 /// What is counted, in a source without its white space, and what to take instead.
-/// `scripts/by-hand` counts the same. Buttons and menus have lists of their own.
+/// `scripts/by-hand` counts the same. Buttons and menus have lists of their own (`parts_only.rs`).
 const KINDS: &[Kind] = &[
     (
         "corner",
@@ -148,19 +168,26 @@ fn what_is_counted() {
 }
 
 #[test]
+fn every_file_in_a_list_is_there_once() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
+    for list in [LIST, BUTTONS, MENUS] {
+        let mut names: Vec<_> = { list.lines() }
+            .filter(|line| !line.starts_with(' '))
+            .collect();
+        names.sort_unstable();
+        let twice = names.windows(2).find(|two| two[0] == two[1]);
+        assert_eq!(twice, None, "run scripts/by-hand");
+        let gone = names.iter().find(|name| !folder.join(name).is_file());
+        assert_eq!(gone, None, "a renamed file takes its name there with it");
+    }
+}
+
+#[test]
 fn no_file_writes_more_out_by_hand_than_before() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/crates/app/src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
-    let listed: BTreeMap<(&str, &str), usize> = LIST
-        .lines()
-        .map(|line| {
-            let mut words = line.split(' ');
-            let mut next = || words.next().expect("a kind, a file and its number");
-            let (kind, name, most) = (next(), next(), next());
-            ((kind, name), most.parse().expect("a number"))
-        })
-        .collect();
+    let listed = listed(LIST);
     let mut wrong = String::new();
     for file in files {
         let text = fs::read_to_string(&file).expect("a source file");
@@ -172,7 +199,7 @@ fn no_file_writes_more_out_by_hand_than_before() {
                 continue;
             }
             let now = count(&text);
-            let before = listed.get(&(kind, name.as_str())).copied().unwrap_or(0);
+            let before = listed.get(&(name.as_str(), kind)).copied().unwrap_or(0);
             if now > before {
                 writeln!(wrong, "{name}: {kind} {now}, {before} before: {instead}")
                     .expect("a line");

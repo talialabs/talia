@@ -1,11 +1,13 @@
 //! Settings → Source control: the tools and hosts, the tokens of a host and the tracker accounts.
 
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::providers;
 use talia_native_client::trackers::{self, Account, State, Tool};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::dialog::Question;
+use talia_native_parts::group::Group;
+use talia_native_parts::values;
 
 use crate::app::notices::Notice;
 use crate::app::providers::SourceAt;
@@ -16,7 +18,7 @@ use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::{around, only_here};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{card, switch};
 use crate::sign_in_view::{alert, button, redacted, strong, words};
 use crate::trackers_writing_view;
 
@@ -26,22 +28,20 @@ mod rules;
 pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("source-control")
-        .gap(12.0)
+        .gap(values::GROUP_APART)
         .children(only_here(look, main, "Tools and accounts are those of"))
         .child(tools(look, main, layer))
         .child(accounts(look, main))
         .children(trackers_writing_view::settings(look, main, layer))
 }
 
-fn title(look: &Look, name: &str, actions: Vec<El>) -> El {
-    row()
-        // A problem that comes above it moves none of its buttons.
+/// A group that keeps its place when a problem comes above it. `list` is its card, or what is said
+/// until there is one.
+fn titled(look: &Look, name: &str, actions: Vec<El>, list: El) -> El {
+    Group::new(name, list)
+        .actions(actions)
+        .build(look.paint())
         .key(format!("title:{name}"))
-        .gap(8.0)
-        .items_center()
-        .child(heading(look, name))
-        .child(el().grow(1.0))
-        .children(actions)
 }
 
 fn failed(look: &Look, key: &str, what: &str, why: &str, again: fn(&mut Main)) -> El {
@@ -72,7 +72,7 @@ fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         main.scanning_tools(),
         Main::scan_tools,
     );
-    let mut section = col().key("tools").gap(8.0);
+    let mut section = col().key("tools").gap(values::GROUP_APART);
     let problem = main.tools_problem().map(|why| {
         let what = "Could not scan the server environment";
         failed(look, "scan-problem", what, why, Main::scan_tools)
@@ -82,17 +82,29 @@ fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         let waiting = main
             .scanning_tools()
             .then(|| words(look, "Looking at the server…"));
-        return section
-            .child(title(look, "Source control providers", vec![rescan]))
-            .children(waiting);
+        let waiting = col().children(waiting);
+        return section.child(titled(
+            look,
+            "Source control providers",
+            vec![rescan],
+            waiting,
+        ));
     };
     let (providers, systems): (Vec<&Tool>, Vec<&Tool>) = all.iter().partition(|tool| tool.provider);
     let mut rows = |of: &[&Tool]| of.iter().map(|one| tool(look, main, layer, one)).collect();
     section
-        .child(title(look, "Version control", vec![rescan]))
-        .child(card(look, rows(&systems)).key("version-control"))
-        .child(title(look, "Source control providers", Vec::new()).key("providers-title"))
-        .child(card(look, rows(&providers)).key("providers"))
+        .child(titled(
+            look,
+            "Version control",
+            vec![rescan],
+            card(look, rows(&systems)).key("version-control"),
+        ))
+        .child(titled(
+            look,
+            "Source control providers",
+            Vec::new(),
+            card(look, rows(&providers)).key("providers"),
+        ))
 }
 
 fn chip(look: &Look, words: &str, state: State) -> El {
@@ -602,7 +614,7 @@ fn fields_form(look: &Look, main: &Main, one: &trackers::Fielded, form: &Form) -
 }
 
 fn accounts(look: &Look, main: &Main) -> El {
-    let mut section = col().key("trackers").gap(8.0);
+    let mut section = col().key("trackers").gap(values::GROUP_GAP);
     let problem = main.accounts_problem().map(|why| {
         let what = "Could not load issue trackers";
         failed(look, "trackers-load", what, why, Main::read_accounts)
@@ -615,9 +627,8 @@ fn accounts(look: &Look, main: &Main) -> El {
             .accounts_problem()
             .is_none()
             .then(|| words(look, "Looking for issue trackers…"));
-        return section
-            .child(title(look, "Issue trackers", Vec::new()))
-            .children(waiting);
+        let waiting = col().children(waiting);
+        return section.child(titled(look, "Issue trackers", Vec::new(), waiting));
     };
     if all.is_empty() {
         return section;
@@ -666,9 +677,12 @@ fn accounts(look: &Look, main: &Main) -> El {
         _ => None,
     });
     rows.extend(adding);
-    section
-        .child(title(look, "Issue trackers", adds))
-        .child(card(look, rows).key("tracker-accounts"))
+    section.child(titled(
+        look,
+        "Issue trackers",
+        adds,
+        card(look, rows).key("tracker-accounts"),
+    ))
 }
 
 fn account(look: &Look, main: &Main, one: &Account) -> El {

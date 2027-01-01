@@ -79,6 +79,7 @@ pub mod file_tools;
 pub mod find;
 pub mod first_run;
 pub(crate) mod fold;
+pub(crate) mod fold_closes;
 pub(crate) mod folders;
 pub mod forges;
 pub mod forks;
@@ -1837,6 +1838,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         return false;
     }
     app.news.places.over();
+    app.news.heard += 1;
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }

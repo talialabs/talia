@@ -14,6 +14,7 @@ use crate::app::{App, Main};
 use crate::choose::{EFFORT, WIDE, scrolled, tag};
 use crate::look::Look;
 use crate::model_picker_view::{self, SEARCH, may_close};
+use crate::settings_page::outlined;
 use crate::{agent_sign, icons, model_options_view};
 
 /// What a place does that keeps its model in the setting `key`, for the project the page is about.
@@ -88,7 +89,7 @@ fn model(
     let button = button(main, place, Part::Model);
     let Some(one) = chosen else {
         let button = button.current_label(Some(place.unset));
-        let drawn = button.trigger(&look.kit);
+        let drawn = outlined(look, button.trigger(&look.kit));
         return told(drawn, &place.model, place.unset, place.unset.to_owned());
     };
     // One whose provider is not there is still said by its name.
@@ -127,7 +128,8 @@ fn model(
     } else {
         button
     };
-    told(button.trigger(&look.kit), &place.model, &words, said)
+    let drawn = outlined(look, button.trigger(&look.kit));
+    told(drawn, &place.model, &words, said)
 }
 
 /// The options of the model, in words. None where it has none.
@@ -150,7 +152,7 @@ fn options(
     } else {
         button
     };
-    let drawn = button.trigger(&look.kit);
+    let drawn = outlined(look, button.trigger(&look.kit));
     Some(told(drawn, key, &words, said.detail))
 }
 

@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::preferences_view;
-use crate::settings_page::setting;
+use crate::settings_page::{outlined, setting};
 
 /// The first of the "Confirmations" of the General page: about quitting.
 pub fn confirmation(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -64,7 +64,7 @@ pub fn confirmation(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) ->
         "Quit shortcut",
         "Hold mode also quits on two quick presses.",
         back,
-        vec![select],
+        vec![outlined(look, select)],
     );
     preferences_view::marked(look, main, ID, row)
 }

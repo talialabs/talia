@@ -20,6 +20,8 @@ use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::Group;
+use talia_native_parts::values;
 
 use crate::app::model_picker::{Job, Offer, Place};
 use crate::app::project_copies::{Copied, is_kept, is_outside};
@@ -33,7 +35,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::model_place_view::controls;
 use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
-use crate::settings_page::{Pick, card, heading, pick, reset, setting_noted, switch};
+use crate::settings_page::{Pick, card, group, pick, reset, setting_noted, switch};
 use crate::sign_in_view::button;
 use crate::threads_page::mode_about;
 
@@ -158,15 +160,14 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
     });
     col()
         .key("projects-chooser")
-        .gap(12.0)
+        .gap(values::GROUP_APART)
         .child(intro(
             look,
             "Choose a project",
             "Choose a project to manage its name and what new threads in it start with.",
             vec![add(Variant::Secondary)],
         ))
-        .child(heading(look, "Your projects"))
-        .child(card(look, rows.collect()))
+        .child(group(look, "Your projects", rows.collect()).build(look.paint()))
 }
 
 fn detail(
@@ -216,13 +217,14 @@ fn detail(
     }
     col()
         .key(format!("project-{id}"))
-        .gap(10.0)
+        .gap(values::GROUP_APART)
         .child(back)
-        .child(heading(look, "Project"))
-        .child(card(look, first))
-        .child(heading(look, "Defaults"))
-        .children(also_changed(look, main))
-        .child(defaults(look, main, layer, &id))
+        .child(group(look, "Project", first).build(look.paint()))
+        .child(
+            Group::new("Defaults", defaults(look, main, layer, &id))
+                .note(also_changed(look, main))
+                .build(look.paint()),
+        )
         .children(below)
 }
 

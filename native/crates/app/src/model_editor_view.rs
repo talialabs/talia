@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened;
 use crate::providers_view::lens;
-use crate::settings_page::switch;
+use crate::settings_page::{outlined, switch};
 use crate::sign_in_view::button;
 
 fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
@@ -146,7 +146,9 @@ fn option_id(
         )
         .current(Some(current))
         .current_label(Some(if ready { &one.id.text } else { "Custom…" }));
-        col().w(150.0).child(picker.build(&look.kit, layer))
+        col()
+            .w(150.0)
+            .child(outlined(look, picker.build(&look.kit, layer)))
     });
     let typed = (!ready).then(|| {
         let input = field(&one.id, Part::OptionId(key), "Option id", "optionId")
@@ -199,7 +201,11 @@ fn option(
                 .children(option_id(look, layer, editing, one, presets)),
         )
         .child(grown(label))
-        .child(col().w(100.0).child(kind.build(&look.kit, layer)))
+        .child(
+            col()
+                .w(100.0)
+                .child(outlined(look, kind.build(&look.kit, layer))),
+        )
         .child(cross(
             look,
             format!("model-option-remove-{key}"),
@@ -250,7 +256,9 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>, slug: &str) 
             |main, chosen| main.copy_model_options(chosen),
         )
         .placeholder("Copy from…");
-        col().w(176.0).child(picker.build(&look.kit, layer))
+        col()
+            .w(176.0)
+            .child(outlined(look, picker.build(&look.kit, layer)))
     });
     let name = field(&editing.name, Part::Name, "Display name", &editing.slug)
         .build(&look.kit)

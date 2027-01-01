@@ -6,6 +6,7 @@ use serde_json::json;
 use talia_native_client::connect::SignIn;
 use talia_native_client::preferences::TABLE;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
@@ -17,7 +18,7 @@ use crate::preferences_view;
 pub(crate) const ACCEPTED: &str = "labsWarningAccepted";
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let page = col().key("settings-labs").gap(16.0);
+    let page = col().key("settings-labs").gap(values::GROUP_APART);
     if !main.device().on(ACCEPTED) {
         return page.child(warning(look));
     }

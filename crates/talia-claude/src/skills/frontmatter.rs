@@ -63,6 +63,9 @@ pub(crate) fn fields(contents: &str) -> Option<Yaml> {
 }
 
 fn parse(text: &str) -> Option<Yaml> {
+    if !talia_yaml::is_bounded(text) {
+        return None;
+    }
     let mut documents = YamlLoader::load_from_str(text).ok()?;
     (documents.len() < 2)
         .then(|| documents.pop())
@@ -140,4 +143,16 @@ fn quote_special(block: &str) -> String {
         format!("{}{}{}", &line[1], quoted(scalar), &trimmed[scalar.len()..])
     })
     .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skill_with_lists_nested_without_end_is_refused() {
+        let skill = |more: &str| format!("---\nname: lamp\nlist:\n  {more}a\n---\nWords");
+        assert!(read(&skill("- - ")).is_some());
+        assert!(read(&skill(&"- ".repeat(100_000))).is_none());
+    }
 }

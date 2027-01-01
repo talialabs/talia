@@ -91,6 +91,10 @@ fn every_row_drawn_here_is_found_and_gone_to() {
         ("phone-reached", &["phone-and-browser"]),
         ("settings-diagnostics", &["telemetry-export"]),
         ("source-control", &["source-control-host-github"]),
+        (
+            "settings-secrets",
+            &["secret-providers", "secret-providers-add"],
+        ),
         ("settings-providers", &["usage-providers"]),
         (
             "settings-devices",
