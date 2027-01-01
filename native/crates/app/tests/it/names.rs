@@ -211,7 +211,10 @@ fn the_keyboard_stays_in_dialogs(part: usize) {
         // Not the card that stands by what is pointed at, nor what stands within one pane: the
         // rest of the window stays in use beside them, as in the web app.
         let holds = |element: &&ElementInfo| {
-            !element.path.ends_with("-card-card") && !element.path.contains("/panel/")
+            !element.path.ends_with("-card-card")
+                && !element.path.contains("/panel/")
+                // Nor a question of SSH that came while somebody typed: see the test below.
+                && !element.path.ends_with(SSH_ASIDE)
         };
         let dialogs = |elements: &[ElementInfo]| {
             { elements.iter() }
@@ -249,6 +252,31 @@ fn the_keyboard_stays_in_dialogs(part: usize) {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Where a question of SSH that stands aside is. One that holds the keyboard is in `ssh-asks:<id>`.
+const SSH_ASIDE: &str = "/ssh-asks/ssh-question";
+
+/// It came while somebody typed, and nothing behind it is held back (`ssh_view::aside`): Tab goes
+/// to it and also on through the page.
+#[test]
+fn tab_reaches_a_question_of_ssh_at_the_side_and_the_page_behind_it() {
+    for name in ["ssh-aside", "ssh-aside-dark"] {
+        still::forget();
+        let mut runtime = scene(name);
+        let (mut card, mut page) = (false, false);
+        for _ in 0..40 {
+            runtime.key(KeyEvent::from(Key::Tab));
+            settle(&mut runtime);
+            let all = runtime.elements();
+            let Some(on) = all.iter().find(|element| element.focused) else {
+                continue;
+            };
+            card |= on.path.contains(&format!("{SSH_ASIDE}/"));
+            page |= on.path.contains("/pairing/by-code/");
+        }
+        assert!(card && page, "{name}: the question {card}, the page {page}");
+    }
 }
 
 #[test]
