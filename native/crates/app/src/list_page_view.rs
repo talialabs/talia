@@ -284,10 +284,23 @@ fn rows_key(main: &Main, names: &Names) -> String {
     pane_view::way_back(main, names.rows)
 }
 
-/// What scrolls under the bar. Where it is left is kept, for when the page is opened again.
+/// What scrolls under the bar. Where it is left is kept, for when the page is opened again. A list
+/// that became another one is shown from its top.
 pub(crate) fn scrolling(main: &Main, names: &'static Names, parts: Vec<El>) -> El {
     let pane = main.pane();
     let rows = rows_key(main, names);
+    // Another one each time the list begins anew, which takes what scrolls to its top.
+    let begins = el().key(format!(
+        "{}-begins:{}",
+        names.rows,
+        main.readings.begun(names.rows)
+    ));
+    let begins = if main.readings.of(names.rows).is_none() {
+        let rows = rows.clone();
+        begins.on_mount(move |_: &mut App, tx: &mut Tx| tx.scroll_to_y(rows.clone(), 0.0))
+    } else {
+        begins
+    };
     col()
         .key(names.scrolls)
         .w_full()
@@ -295,23 +308,35 @@ pub(crate) fn scrolling(main: &Main, names: &'static Names, parts: Vec<El>) -> E
         .min_h(0.0)
         .items_center()
         .scroll(scrolls())
-        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+        .on_scroll_offset_state(move |_: &mut App, at: ScrollPos, tx: &mut Tx| {
             tx.live_only();
-            if at.offset[1] < 1.0 {
-                if let Some(main) = app.main_with_mut(pane) {
-                    main.readings.forget(names.rows);
-                }
-                return;
-            }
+            let top = at.offset[1] < 1.0;
             let keep = move |app: &mut App, rows: Vec<ScrollAnchor>, tx: &mut Tx| {
-                if let Some(main) = app.main_with_mut(pane) {
+                tx.live_only();
+                // While the list is being read there are none, and its place stays kept.
+                if rows.is_empty() {
+                    return;
+                }
+                let Some(main) = app.main_with_mut(pane) else {
+                    return;
+                };
+                if top {
+                    main.readings.forget(names.rows);
+                } else {
                     main.readings.keep(names.rows.to_owned(), rows);
                 }
-                tx.live_only();
             };
             tx.read_anchors(rows.clone(), reading_place::ROWS, keep);
         })
-        .child(col().w_full().max_w(LIST).px(SIDE).pb(24.0).children(parts))
+        .child(
+            col()
+                .w_full()
+                .max_w(LIST)
+                .px(SIDE)
+                .pb(24.0)
+                .child(begins)
+                .children(parts),
+        )
 }
 
 /// The long column, the last of what scrolls. Only what is in sight or near is built, as in the
@@ -349,6 +374,8 @@ pub(crate) fn column(main: &Main, names: &Names, dark: bool, all: Vec<Piece>) ->
         None => list,
     };
     list.growth(GrowthSpec::default())
+        // At its top a list stays there, and what is new is seen.
+        .scroll_anchor_off_top()
         .virtual_rows(
             keys.len(),
             list_row_view::step(list_row_view::LOW),
@@ -369,6 +396,7 @@ pub(crate) fn column(main: &Main, names: &Names, dark: bool, all: Vec<Piece>) ->
             place.map(|place| (place, Some(count)))
         })
 }
+
 /// How wide such a list is, and one that a line of it opens.
 const WIDE: f32 = 250.0;
 

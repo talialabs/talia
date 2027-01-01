@@ -52,7 +52,7 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
     }
 }
 
-const NAMES: Names = Names {
+pub(crate) const NAMES: Names = Names {
     scrolls: "pull-list",
     rows: "pull-rows",
     label: "Pull requests",

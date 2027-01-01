@@ -174,7 +174,8 @@ pub fn answer(main: &mut Main) {
     answer_with(main, listing);
 }
 
-fn answer_with(main: &mut Main, listing: fn(&str) -> Value) {
+/// Answers what the page asks for with these lists, by whose they are.
+pub fn answer_with(main: &mut Main, listing: impl Fn(&str) -> Value) {
     // A list's answer can ask for further lists.
     let mut heard = Vec::new();
     loop {

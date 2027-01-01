@@ -357,11 +357,9 @@ pub fn trackers(app: &mut App) {
     answer(main, "issues.list", Ok(listing));
 }
 
-/// The page with a long list, to scroll in.
-pub fn long(app: &mut App) {
-    scenes::tools(app, false);
-    let Some(main) = app.main_mut() else { return };
-    main.open_page(Page::Issues);
+/// The rows of a long list.
+#[must_use]
+pub fn long_entries() -> Vec<Value> {
     let three = entries();
     let rows = (0..crate::pulls_scenes::LONG).zip(three.iter().cycle());
     let rows = rows.map(|(at, row)| {
@@ -372,7 +370,15 @@ pub fn long(app: &mut App) {
         row["url"] = format!("https://github.com/Harbour/Lighthouse/issues/{number}").into();
         row
     });
-    answer(main, "issues.list", Ok(listing(rows.collect())));
+    rows.collect()
+}
+
+/// The page with a long list, to scroll in.
+pub fn long(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    answer(main, "issues.list", Ok(listing(long_entries())));
 }
 
 /// A search that finds nothing.

@@ -261,7 +261,7 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-const NAMES: Names = Names {
+pub(crate) const NAMES: Names = Names {
     scrolls: "issue-list",
     rows: "issue-rows",
     label: "Issues",
