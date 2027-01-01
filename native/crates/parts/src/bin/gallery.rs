@@ -17,18 +17,14 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
 use rune::{App as Host, AppSpec, Color, Cx, El, Icon, Tx, col, el, row, text};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
-use talia_native_parts::badge::{self, Badge, Tone};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::keys::Keys;
 use talia_native_parts::list::{Line, Moves, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::surface::Surface;
 use talia_native_parts::values::{
-    CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, INPUT, INPUT_DARK, RED, RED_DARK, ROW_HIGH, SCRIM,
-    SCRIM_DARK, glide,
+    CARD, GROW_WIDE, INPUT, INPUT_DARK, RED, RED_DARK, SCRIM, SCRIM_DARK, glide,
 };
-use talia_native_parts::{Paint, checkbox, fold, list, notice, switch};
+use talia_native_parts::{Paint, checkbox, list, notice, switch};
 
 #[path = "gallery/states.rs"]
 mod states;
@@ -53,15 +49,9 @@ enum Shown {
     List,
     Switches,
     Messages,
-    /// What folds, what a row shows under the pointer, and the offer to undo.
-    Lines,
     /// The box that changes its size, at the foot of the window.
     Surface,
-    /// Every kind and size of a button.
-    Buttons,
-    /// Every kind and size of a badge, and the keys.
-    Badges,
-    /// One part alone, for its picture.
+    /// What `piece` draws: a part in one of its states, or every kind of it.
     Piece,
 }
 
@@ -95,8 +85,8 @@ struct Gallery {
     list: Rows,
     /// The messages over the window, the newest first.
     messages: Vec<String>,
-    /// The part that stands alone.
-    piece: states::Piece,
+    /// The part that stands in a picture.
+    piece: Option<states::Drawn>,
     surface: Surface,
     /// What is in the surface: its words, which name it, and its size. Nothing takes it away.
     face: Option<Face>,
@@ -137,7 +127,7 @@ impl Gallery {
                 .collect(),
             list: Rows::default(),
             messages: Vec::new(),
-            piece: states::Piece::default(),
+            piece: None,
             surface: Surface::default(),
             face: None,
             news: News::default(),
@@ -360,184 +350,6 @@ fn messages(page: &Gallery, window: f32) -> Option<El> {
     })
 }
 
-/// A line of a list, which shows what it has for the pointer while the pointer is on it.
-fn line_of(paint: Paint<'_>, name: &str) -> El {
-    row()
-        .key(name.to_owned())
-        .w_full()
-        .h(ROW_HIGH)
-        .px(8.0)
-        .gap(8.0)
-        .items_center()
-        .radius(CONTROL)
-        .hover_fill(paint.hover)
-        .focusable(true)
-        .child(
-            text(name.to_owned())
-                .font(SMALL)
-                .color(paint.words)
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-}
-
-/// A line that folds, with its chevron.
-fn folds(paint: Paint<'_>, name: &str, open: bool) -> El {
-    let chevron = fold::chevron(&CHEVRON, 12.0, paint.muted, open);
-    line_of(paint, name).expanded(open).child(chevron)
-}
-
-/// The count at the end of a line, and the button that comes where it is.
-fn corner(paint: Paint<'_>) -> El {
-    let count = text("3").font(SMALL).color(paint.muted);
-    let button = el()
-        .size(CONTROL_HIGH, CONTROL_HIGH)
-        .radius(CONTROL)
-        .center()
-        .role("button")
-        .label("New")
-        .hover_fill(paint.hover)
-        .child(text("+").font(TITLE).color(paint.muted));
-    el().w(CONTROL_HIGH)
-        .h(CONTROL_HIGH)
-        .child(list::under(row().h(CONTROL_HIGH).center()).child(count))
-        .child(list::over(row().absolute(0.0, 0.0)).child(button))
-}
-
-fn offer_line(paint: Paint<'_>) -> El {
-    notice::offer(row().key("offer"))
-        .h(ROW_HIGH)
-        .px(8.0)
-        .items_center()
-        .child(text("Settled · Undo").font(SMALL).color(paint.words))
-}
-
-fn lines(page: &Gallery) -> El {
-    let paint = page.paint();
-    let long = "A folder that is open, with a name too long to stand whole on its line";
-    col()
-        .padding(8.0)
-        .gap(4.0)
-        .child(folds(paint, "A folder that is shut", false))
-        .child(folds(paint, long, true))
-        .child(line_of(paint, "Point at this line").child(corner(paint)))
-        .child(offer_line(paint))
-}
-
-/// Each kind of button, with the name its pictures have.
-const VARIANTS: [(&str, Variant); 7] = [
-    ("default", Variant::Default),
-    ("secondary", Variant::Secondary),
-    ("outline", Variant::Outline),
-    ("ghost", Variant::Ghost),
-    ("ghost-muted", Variant::GhostMuted),
-    ("destructive", Variant::Destructive),
-    ("destructive-outline", Variant::DestructiveOutline),
-];
-const SIZES: [Size; 7] = [
-    Size::Micro,
-    Size::Xs,
-    Size::Compact,
-    Size::Sm,
-    Size::Default,
-    Size::Lg,
-    Size::Xl,
-];
-const SQUARES: [Square; 6] = [
-    Square::Tiny,
-    Square::Micro,
-    Square::Xs,
-    Square::Sm,
-    Square::Lg,
-    Square::Xl,
-];
-
-/// Each kind plain, with an icon, with an arrow, on, switched off and at work, with words and as an
-/// icon alone; under them each size.
-fn buttons(paint: Paint<'_>) -> El {
-    let line = || row().gap(8.0).items_center();
-    let kinds = VARIANTS.map(|(name, variant)| {
-        let words = Button::new("Send it").variant(variant);
-        let alone = IconButton::new(&CHEVRON, "Send it").variant(variant);
-        let all = [
-            words.clone(),
-            words.clone().icon(&CHEVRON),
-            words.clone().trailing(&CHEVRON),
-            words.clone().on(true),
-            words.clone().disabled(true),
-            words.loading(true),
-        ];
-        let icons = [
-            alone.clone(),
-            alone.clone().on(true),
-            alone.clone().disabled(true),
-            alone.loading(true),
-        ];
-        let named = text(name).font(SMALL).color(paint.muted).w(120.0);
-        line()
-            .child(named)
-            .children(all.map(|one| one.build(paint)))
-            .children(icons.map(|one| one.build(paint)))
-    });
-    let words = Button::new("Send it")
-        .variant(Variant::Secondary)
-        .icon(&CHEVRON);
-    let sizes = SIZES.map(|size| words.clone().size(size).build(paint));
-    let alone = IconButton::new(&CHEVRON, "Send it").variant(Variant::Secondary);
-    let squares = SQUARES.map(|size| alone.clone().size(size).build(paint));
-    col()
-        .padding(16.0)
-        .gap(10.0)
-        .children(kinds)
-        .child(line().children(sizes))
-        .child(line().children(squares))
-}
-
-/// Each badge in its three sizes, with an icon and as a count, and the keys of both systems.
-fn badges(paint: Paint<'_>) -> El {
-    let line = || row().gap(8.0).items_center();
-    let named = |name| text(name).font(SMALL).color(paint.muted).w(120.0);
-    let kinds = [
-        ("plain", "Draft", Tone::Plain),
-        ("outline", "Private", Tone::Outline),
-        ("of", "Failed", Tone::Of(paint.red)),
-        (
-            "label",
-            "good first issue",
-            Tone::Label(Some(color("#c02060"))),
-        ),
-    ];
-    let kinds = kinds.map(|(name, words, tone)| {
-        let one = Badge::new(words).tone(tone);
-        let sizes = [badge::Size::Small, badge::Size::Default, badge::Size::Large];
-        line()
-            .child(named(name))
-            .children(sizes.map(|size| one.clone().size(size).build(paint)))
-            .child(one.icon(&CHEVRON).build(paint))
-            .children(["1", "128"].map(|count| Badge::new(count).tone(tone).build(paint)))
-    });
-    let long = "A label with a name too long to stand whole in a row";
-    let long = Badge::new(long).tone(Tone::Label(Some(color("#1b4ed8"))));
-    let bindings: [&[&str]; 5] = [
-        &["⇧", "⌘", "N"],
-        &["⌘", "Enter"],
-        &["Ctrl", "Shift", "N"],
-        &["Ctrl", "+"],
-        &["Esc"],
-    ];
-    let floats = bindings.map(|caps| Keys::new(caps.iter().copied()).build(paint));
-    let alone = bindings.map(|caps| Keys::new(caps.iter().copied()).alone().build(paint));
-    let keys = |name, keys: [El; 5]| line().gap(16.0).child(named(name)).children(keys);
-    col()
-        .padding(16.0)
-        .gap(10.0)
-        .children(kinds)
-        .child(line().child(named("long")).child(long.build(paint)))
-        .child(keys("keys", floats))
-        .child(keys("keys alone", alone))
-}
-
 fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
     page.news.begin();
     let window = col().w_full().h_full().fill(page.paint().ground);
@@ -545,11 +357,8 @@ fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
         Shown::List => window.child(threads(page)),
         Shown::Switches => window.child(switches(page)),
         Shown::Messages => window.children(messages(page, cx.window_size().0)),
-        Shown::Lines => window.child(lines(page)),
         Shown::Surface => window.child(surface(page, cx)),
-        Shown::Buttons => window.child(buttons(page.paint())),
-        Shown::Badges => window.child(badges(page.paint())),
-        Shown::Piece => window.child(states::view(page)),
+        Shown::Piece => window.children(states::view(page)),
     };
     page.news.window(window)
 }
@@ -569,9 +378,9 @@ fn host(dark: bool, threads: Value, switches: Value, messages: Value) -> Host<Ga
                 page.shown = Shown::Messages;
                 page.messages = vec!["saved".to_owned(), "long".to_owned()];
             }),
-            ("lines", |page| page.shown = Shown::Lines),
-            ("buttons", |page| page.shown = Shown::Buttons),
-            ("badges", |page| page.shown = Shown::Badges),
+            ("lines", |page| page.show(states::line::Every)),
+            ("buttons", |page| page.show(states::button::Every)),
+            ("badges", |page| page.show(states::badge::Every)),
         ],
         poll: Some(|page, _, _| {
             page.news.over();
@@ -744,7 +553,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 Shown::Switches => page.on = scene_switches(&before),
                 Shown::Messages => page.messages = strings(&before["shown"]),
                 Shown::Surface => page.face = face(&before["content"]),
-                Shown::Lines | Shown::Buttons | Shown::Badges | Shown::Piece => {}
+                Shown::Piece => {}
             }
         });
         rest(&mut stepper)?;
@@ -775,7 +584,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
             }
             Shown::Messages => page.tell(strings(&step["shown"]), tx),
             Shown::Surface => page.fill(face(&step["content"]), tx),
-            Shown::Switches | Shown::Lines | Shown::Buttons | Shown::Badges | Shown::Piece => {}
+            Shown::Switches | Shown::Piece => {}
         });
         before = step.clone();
         before["switches"] = scene["switches"].clone();
