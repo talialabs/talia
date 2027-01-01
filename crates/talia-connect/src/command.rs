@@ -811,7 +811,12 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         Some(request) => requests::withdraw(around, request).await,
         None => String::new(),
     };
+    let withdrawn = said.clone();
     if !linked && !signed_in {
+        // Nobody had signed in here, so `logout` has nothing to say of that.
+        if !matches!(files.wish(), Ok(None)) {
+            return linked_again(&files, false, withdrawn);
+        }
         said += if said.is_empty() { NOT_LINKED } else { "" };
         return Ok(said);
     }
@@ -828,14 +833,14 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
             match ended.await {
                 Some(End::Closed) => {}
                 // What the account has now is that link, and stays.
-                Some(End::LinkedAgain) => return linked_again(&files, sign_out),
+                Some(End::LinkedAgain) => return linked_again(&files, sign_out, withdrawn),
                 None => open = true,
             }
         }
         _ => {
             link_ended?;
             if !matches!(files.wish(), Ok(None)) {
-                return linked_again(&files, sign_out);
+                return linked_again(&files, sign_out, withdrawn);
             }
         }
     }
@@ -850,7 +855,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         None => Err(NOT_SIGNED_IN.to_owned()),
     };
     let taken_out = match taken_out {
-        Ok(None) => return linked_again(&files, sign_out),
+        Ok(None) => return linked_again(&files, sign_out, withdrawn),
         Ok(Some(taken)) => Ok(taken),
         Err(why) => Err(why),
     };
@@ -904,9 +909,8 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     Ok(said)
 }
 
-/// The end was heard, and is not the last word.
-fn linked_again(files: &Files, sign_out: bool) -> Result<String, Refused> {
-    let mut said = String::new();
+/// The end was heard, and is not the last word. `said`: what came of a request that ended too.
+fn linked_again(files: &Files, sign_out: bool, mut said: String) -> Result<String, Refused> {
     if sign_out {
         files.forget_sign_in()?;
         said += "✓ Signed out on this machine.\n";

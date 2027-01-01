@@ -1153,7 +1153,8 @@ async fn a_machine_that_is_linked_again_meanwhile_is_not_called_closed() {
 #[tokio::test]
 async fn a_link_that_comes_while_the_service_is_asked_stays() {
     for command in [Command::Unlink, Command::Logout] {
-        for was_linked in [true, false] {
+        for (was_linked, signed_in) in [(true, true), (true, false), (false, true), (false, false)]
+        {
             let machine = Machine::new().await;
             let (link, wish) = (
                 machine.path("secrets/connect-link.bin"),
@@ -1164,6 +1165,10 @@ async fn a_link_that_comes_while_the_service_is_asked_stays() {
                 std::fs::remove_file(&link).unwrap();
                 std::fs::remove_file(&wish).unwrap();
             }
+            // With `connect --for` nobody signs in on the machine.
+            if !signed_in {
+                std::fs::remove_file(machine.path("secrets/connect-sign-in.bin")).unwrap();
+            }
             let request = json!({
                 "requestId": "hr_aaaaaaaaaaaaaaaa", "service": machine.service.address,
                 "hostKeyThumbprint": "a print", "maskedAddress": "t***@example.com",
@@ -1173,7 +1178,7 @@ async fn a_link_that_comes_while_the_service_is_asked_stays() {
             let path = machine.path("secrets/connect-request.bin");
             std::fs::write(path, request.to_string()).unwrap();
             machine.service.answers([json!({ "held": true, "body": {
-                "requestId": "hr_aaaaaaaaaaaaaaaa", "status": "cancelled",
+                "requestId": "hr_aaaaaaaaaaaaaaaa", "status": "linked",
                 "expiresAt": "2099-01-09T03:04:05.678Z", "challenge": null,
             } })]);
 
@@ -1198,6 +1203,10 @@ async fn a_link_that_comes_while_the_service_is_asked_stays() {
             };
             assert_eq!(machine.read("secrets/connect-link.bin"), brought);
             assert!(said.contains("was linked again"), "{said}");
+            // What the service said of the request is not lost by that.
+            assert!(said.contains("It was approved just before that"), "{said}");
+            let signed_out = signed_in && matches!(command, Command::Logout);
+            assert!(!signed_out || said.contains("Signed out"), "{said}");
             // The account has that link now.
             assert_eq!(machine.service.count(), 0);
         }
