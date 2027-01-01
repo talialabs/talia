@@ -6,8 +6,9 @@ use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -20,7 +21,7 @@ use crate::model_place_view::controls;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, switch};
 use crate::sign_in_view::button;
-use crate::{agent_sign, icons};
+use crate::{agent_sign, icons, keys};
 
 fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -706,51 +707,21 @@ fn question(look: &Look, main: &Main) -> Option<El> {
         "This deletes the API key stored on {}. Anything set to use this generator falls back to the text generation model.",
         main.generators_server()
     );
-    let card = panel(look, "remove-generator", title.clone(), 420.0)
-        .role("alertdialog")
-        .gap(6.0)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.generator_question_shown(tx.clock());
-            }
-        })
-        .modal(false, |app: &mut App| {
-            press(app, Main::keep_generator);
-        })
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(muted(look, said))
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    button(
-                        look,
-                        "generator-keep",
-                        "Cancel",
-                        Variant::Secondary,
-                        false,
-                        Main::keep_generator,
-                    )
-                    .autofocus()
-                    .press_on_return(),
-                )
-                .child(
-                    Button::new("Remove")
-                        .variant(Variant::DestructiveOutline)
-                        .size(Size::Xs)
-                        .build(look.paint())
-                        .on_press(|app: &mut App, tx: &mut Tx| {
-                            if let Some(main) = app.main_mut() {
-                                main.remove_generator(tx.clock(), tx.double_click_interval());
-                            }
-                        })
-                        .key("generator-remove-confirm")
-                        .press_on_return(),
-                ),
-        );
-    Some(over("remove-generator-overlay", card, Vec::new()))
+    let remove = keys::act("generator-remove-confirm", "Remove", |app, _| {
+        press(app, Main::remove_generator);
+    });
+    Some(
+        Question::new(
+            "remove-generator-overlay",
+            "remove-generator",
+            title,
+            |app: &mut App| press(app, Main::keep_generator),
+            ("generator-keep", "Cancel"),
+        )
+        .words(said)
+        .act(remove.variant(Variant::DestructiveOutline))
+        .build(look.paint()),
+    )
 }
 
 /// A generator's models, with a refresh that asks the API again.

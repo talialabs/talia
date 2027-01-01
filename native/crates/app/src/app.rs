@@ -1861,6 +1861,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.follow_local_question();
+    changed |= app.drop_unseen_tailnet();
     changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();

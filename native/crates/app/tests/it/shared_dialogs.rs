@@ -4,6 +4,7 @@
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::issues::IssueViews;
+use talia_native::app::settings::Page;
 use talia_native::scenes;
 
 use crate::double_press::{middle, press, wait};
@@ -294,6 +295,36 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "browser-import",
             ["browser-import-error", "browser-import-start"],
         ),
+        (
+            "generators-remove",
+            "remove-generator",
+            ["generator-keep", "generator-remove-confirm"],
+        ),
+        (
+            "appearance-package-remove",
+            "remove-themes",
+            ["theme-leaving-cancel", "theme-leaving-remove"],
+        ),
+        (
+            "pull-stack-question",
+            "stack-question",
+            ["stack-cancel", "stack-confirm"],
+        ),
+        (
+            "access-tailscale-setup",
+            "tailscale-question",
+            ["tailscale-no", "tailscale-yes"],
+        ),
+        (
+            "access-tailscale-refused",
+            "tailscale-question",
+            ["tailscale-question-error", "tailscale-yes"],
+        ),
+        (
+            "access-tailscale-disable",
+            "tailscale-question",
+            ["tailscale-no", "tailscale-yes"],
+        ),
     ] {
         crate::still::forget();
         let runtime = scene_in(name, small, || scenes::NOW);
@@ -504,5 +535,78 @@ fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
         assert!(has_the_keyboard(&runtime, no), "{name}");
         crate::threads::say_to(&mut runtime, yes);
         assert!(crate::window::actions(&runtime).len() > before, "{name}");
+    }
+}
+
+/// Each says no by Return and by Escape, goes with its page, and a press beside it does nothing.
+#[test]
+fn what_removes_or_closes_something_in_the_settings_goes_with_its_page() {
+    for (name, card, no) in [
+        ("generators-remove", "remove-generator", "generator-keep"),
+        (
+            "appearance-package-remove",
+            "remove-themes",
+            "theme-leaving-cancel",
+        ),
+        (
+            "access-tailscale-disable",
+            "tailscale-question",
+            "tailscale-no",
+        ),
+    ] {
+        for key in [Key::Enter, Key::Escape] {
+            crate::still::forget();
+            let mut runtime = scene(name);
+            assert!(has_the_keyboard(&runtime, no), "{name}");
+            press_beside(&mut runtime);
+            assert!(seen(&runtime, card).is_some(), "{name}: it was lost");
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+            assert!(seen(&runtime, card).is_none(), "{name}: it stays");
+        }
+        crate::still::forget();
+        let mut runtime = scene(name);
+        let page = crate::window::main_of(&runtime).settings_page();
+        for page in [Some(Page::General), page] {
+            let page = page.expect("the page of the scene");
+            runtime.update(move |app, _| {
+                app.main_mut().expect("the main screen").open_settings(page);
+            });
+            settle(&mut runtime);
+            assert!(seen(&runtime, card).is_none(), "{name}: on {page:?}");
+        }
+    }
+}
+
+/// It ends the way of every device that uses the address.
+#[test]
+fn the_second_press_on_the_switch_of_tailscale_closes_no_address() {
+    let mut runtime = scene("access-tailscale-on");
+    runtime.update(|_, tx| tx.scroll_into_view("tailscale-switch"));
+    settle(&mut runtime);
+    runtime.click("tailscale-switch");
+    runtime.frame(FRAME);
+    runtime.click("tailscale-yes");
+    settle(&mut runtime);
+    assert!(runtime.state.tailnet.question().is_some());
+    assert!(has_the_keyboard(&runtime, "tailscale-no"));
+    crate::threads::say_to(&mut runtime, "tailscale-yes");
+    assert!(runtime.state.tailnet.question().is_none());
+}
+
+/// Another port is not lost by a press beside the question; the one that is offered is no loss.
+#[test]
+fn a_press_beside_the_question_of_tailscale_loses_no_port_that_was_typed() {
+    for typed in [false, true] {
+        crate::still::forget();
+        let mut runtime = scene("access-tailscale-setup");
+        if typed {
+            runtime.click("tailscale-port");
+            runtime.key(KeyEvent::from(Key::End));
+            runtime.key(KeyEvent::from(Key::Text("1".to_owned())));
+            settle(&mut runtime);
+        }
+        press_beside(&mut runtime);
+        assert_eq!(seen(&runtime, "tailscale-question").is_some(), typed);
     }
 }

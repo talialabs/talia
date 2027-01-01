@@ -19,6 +19,7 @@ use talia_native_testing::{
 
 use crate::FRAME;
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 
 fn local(home: &Home, program: PathBuf) -> Local {
     let user = home.path().join("home");
@@ -237,6 +238,7 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
     tailscale.answers("serve.json", "{}");
     let first = record(&home.path().join("base")).expect("its record");
     // "Check", until the port was found to be good.
+    wait_out_a_double_click(&mut runtime);
     runtime.click("tailscale-yes");
     until(&mut runtime, "the address", |runtime| {
         says(runtime, "https://desktop.invalid")
@@ -244,6 +246,7 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
     let runs = |home: &Home| record(&home.path().join("base"));
     assert_eq!(runs(&home), Some(first.clone()), "nothing before the yes");
 
+    wait_out_a_double_click(&mut runtime);
     runtime.click("tailscale-yes");
     until(&mut runtime, "the server again", |runtime| {
         let port = runs(&home).and_then(|record| record.tailscale_serve_port);
@@ -260,6 +263,7 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
     runtime.click("tailscale-switch");
     runtime.frame(FRAME);
     assert!(says(&runtime, "Disable Tailscale HTTPS?"));
+    wait_out_a_double_click(&mut runtime);
     runtime.click("tailscale-yes");
     until(&mut runtime, "the server without it", |runtime| {
         let port = runs(&home).map(|record| record.tailscale_serve_port);

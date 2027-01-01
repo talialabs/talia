@@ -174,6 +174,12 @@ impl Question {
         matches!(self, Self::On { port, checking: Some(of), .. } if port_of(port) == Ok(*of))
     }
 
+    /// Nothing was typed into it.
+    #[must_use]
+    pub fn is_as_offered(&self) -> bool {
+        !matches!(self, Self::On { port, .. } if port.text != USUAL_PORT)
+    }
+
     /// Whether "yes" does it, and does not first look at the port.
     #[must_use]
     pub fn is_ready(&self) -> bool {
@@ -399,6 +405,16 @@ impl App {
 
     pub fn close_tailnet_question(&mut self) {
         self.tailnet.question = None;
+    }
+
+    /// A question that was not answered on its page, or in the results of a search that had its
+    /// switch, is not there to be answered later. True when one was taken away.
+    pub(super) fn drop_unseen_tailnet(&mut self) -> bool {
+        let seen = self.main().is_some_and(|main| {
+            let found = main.settings_page() == Some(Page::Home) && main.preferences.searching();
+            found || main.settings_page() == Some(Page::Access)
+        });
+        !seen && self.tailnet.question.take().is_some()
     }
 
     /// The field of the https port.

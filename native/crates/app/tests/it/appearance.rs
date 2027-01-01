@@ -959,6 +959,10 @@ fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
 
     click(&mut runtime, "theme-remove-collection-reef");
     click(&mut runtime, "theme-leaving-reef-dusk");
+    // The second of two quick presses at the button, which the tick has just made one.
+    click(&mut runtime, "theme-leaving-remove");
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 3);
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "theme-leaving-remove");
     let left: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
         .map(|one| one.id.clone())

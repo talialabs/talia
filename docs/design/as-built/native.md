@@ -2008,7 +2008,8 @@ web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
 
 - The layers, the top one first, and "Merge stack": asks, naming every layer it
   lands with the commit sent for it, the base, the method and what stays open
-  above. No button of the question answers within a double click; Return says no.
+  above. "Merge" does not answer within a double click; Return says no. Where the
+  question came by itself (the stack changed), nothing of it answers that long.
 - After the yes the pull request and the stack are read once more. Where either
   differs from what was asked about, nothing is sent; where only the stack
   changed, the question comes again. Upstream sends at once and leaves this to

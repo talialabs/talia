@@ -1925,7 +1925,7 @@ fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
         let main = app.main_mut().expect("the main screen");
         main.switch_generator("openai", false);
         main.ask_remove_generator("openai");
-        main.remove_generator(10.0, 0.4);
+        main.remove_generator();
         main.open_generator_form(None);
     });
     settle(&mut runtime);

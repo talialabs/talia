@@ -153,7 +153,6 @@ fn a_stack_is_merged_after_a_question_that_names_every_layer() {
     runtime.click("pull-stack-merge");
     runtime.frame(FRAME);
     runtime.click("stack-confirm");
-    runtime.click("stack-cancel");
     settle(&mut runtime);
     assert!(runtime.find("stack-question").is_some());
     for words in [
@@ -210,6 +209,12 @@ fn a_stack_that_changes_between_the_question_and_the_yes_is_asked_about_again() 
     assert!(sent(&runtime).is_empty());
     assert!(says(&runtime, "The stack changed while you were asked."));
     assert!(says(&runtime, "at 7777777"));
+    // It came by itself, so a key that was on its way does not send it away unread.
+    for key in [Key::Enter, Key::Escape] {
+        runtime.key(KeyEvent::from(key));
+        runtime.frame(FRAME);
+        assert!(says(&runtime, "The stack changed while you were asked."));
+    }
     // The page's own read of it is answered, and then the new question.
     read(&mut runtime, detail(), moved.clone());
     wait_out_a_double_click(&mut runtime);

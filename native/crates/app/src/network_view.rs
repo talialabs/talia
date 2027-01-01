@@ -7,7 +7,7 @@
 //! starts the server. This one has that of Tailscale, for the server on this computer
 //! (`app/tailnet.rs`); of the rest it says what is so and where it is changed.
 
-use rune::{Color, El, TextEdit, Tx, col, row, text};
+use rune::{El, TextEdit, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::access::Secret;
 use talia_native_client::connect::PortAtHome;
@@ -15,16 +15,18 @@ use talia_native_client::first_run::{Left, Stands, Starts};
 use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::{self, Dialog};
 use talia_native_parts::switch::Switch;
 use talia_native_parts::values;
 
 use crate::access_view::copy;
 use crate::app::tailnet::{OwnLines, Question, Shown};
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{card, setting};
-use crate::sign_in_view::{alert, strong, words};
+use crate::sign_in_view::{alert, words};
 use crate::updates_view::restarts;
 
 /// With the switch "Local network access" on.
@@ -34,6 +36,9 @@ const AT_HOME_TOO: &str = "Only this machine can connect, and at home the device
 const MAYBE_AT_HOME: &str = "Other devices cannot pair with this server. Whether devices of its Talia \
     Connect account get in over the local network is not known. Restart with a non-loopback host for \
     remote pairing.";
+
+/// How wide the questions about Tailscale are.
+const WIDE: f32 = 440.0;
 
 /// The card, if it has anything to say.
 pub(crate) fn card_of(look: &Look, app: &App, main: &Main) -> Option<El> {
@@ -361,7 +366,7 @@ fn button(
 }
 
 /// The question before the server restarts to be published, or not to be any more.
-pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
+pub(crate) fn question(look: &Look, app: &App) -> Option<El> {
     let shown = app.tailnet_of(app.shown_server())?;
     let question = app.tailnet.question()?;
     let reads = app.tailnet_reads_the_file();
@@ -374,94 +379,72 @@ pub(crate) fn question(look: &Look, app: &App, window: (f32, f32)) -> Option<El>
         ),
         (None, _) => None,
     };
-    let rewrites = rewrites.map(|said| words(look, said).key("tailscale-rewrites"));
     let (running, continues) = app.interrupted_here();
-    let restarts = words(look, restarts(running, continues)).key("tailscale-restarts");
-    let (title, body, yes, variant) = match question {
-        Question::Off => (
-            "Disable Tailscale HTTPS?",
-            vec![words(
-                look,
-                "Devices that use this address cannot reach the server any more.",
-            )],
-            if reads {
-                "Checking\u{2026}"
-            } else {
-                "Restart and disable"
-            },
-            Variant::Destructive,
-        ),
-        Question::On { port, .. } => {
-            let yes = if question.checking() {
-                "Checking\u{2026}"
-            } else if question.is_ready() {
-                "Restart and enable"
-            } else {
-                "Check"
+    let restarts = restarts(running, continues);
+    let after = |said: &str, key: &'static str| words(look, said).key(key);
+    let rewritten = rewrites.map(|said| after(said, "tailscale-rewrites"));
+    let rest = { rewritten.into_iter() }.chain([after(&restarts, "tailscale-restarts")]);
+    let answer = |yes: &str, variant, busy| {
+        let answer = keys::act("tailscale-yes", yes, |app, _| app.answer_tailnet_question());
+        answer.variant(variant).busy(busy)
+    };
+    let (over, key) = ("tailscale-question-backdrop", "tailscale-question");
+    let (port, yes) = match question {
+        Question::Off => {
+            const ENDS: &str = "Devices that use this address cannot reach the server any more.";
+            let yes = match reads {
+                true => "Checking\u{2026}",
+                false => "Restart and disable",
             };
-            let body = published(look, question, port);
-            ("Set up Tailscale HTTPS?", body, yes, Variant::Default)
+            let aloud: Vec<&str> = [Some(ENDS), rewrites, Some(restarts.as_str())]
+                .into_iter()
+                .flatten()
+                .collect();
+            let off = dialog::Question::new(
+                over,
+                key,
+                "Disable Tailscale HTTPS?",
+                App::close_tailnet_question,
+                ("tailscale-no", "Cancel"),
+            );
+            let off = off.wide(WIDE).words(ENDS).aloud(aloud.join(" ")).body(rest);
+            let off = off.act(answer(yes, Variant::DestructiveOutline, reads));
+            return Some(off.build(look.paint()));
         }
+        Question::On { port, .. } if question.checking() => (port, "Checking\u{2026}"),
+        Question::On { port, .. } if question.is_ready() => (port, "Restart and enable"),
+        Question::On { port, .. } => (port, "Check"),
     };
-    let no = button(
-        look,
-        "tailscale-no",
-        "Cancel",
-        Variant::Secondary,
-        false,
-        App::close_tailnet_question,
-    );
-    let no = match question {
-        // It has the keyboard, so that Return says no.
-        Question::Off => no.autofocus(),
-        Question::On { .. } => no,
-    };
-    let card = col()
-        .key("tailscale-question")
-        .role("dialog")
-        .label(title)
-        .w(440.0_f32.min(window.0 - 32.0))
-        .padding(20.0)
-        .gap(14.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, App::close_tailnet_question)
-        .child(strong(look, title))
-        .children(body)
-        .children(rewrites)
-        .child(restarts)
-        .child(
-            row()
-                .key("tailscale-actions")
-                .gap(8.0)
-                .justify_end()
-                .child(no)
-                .child(button(
-                    look,
-                    "tailscale-yes",
-                    yes,
-                    variant,
-                    question.checking() || reads,
-                    App::answer_tailnet_question,
-                )),
-        );
+    let no = Button::new("Cancel")
+        .variant(Variant::Secondary)
+        .build(look.paint())
+        .on_press(App::close_tailnet_question)
+        .key("tailscale-no")
+        .press_on_return();
     Some(
-        col()
-            .key("tailscale-question-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
+        Dialog::new(
+            over,
+            key,
+            "Set up Tailscale HTTPS?",
+            App::close_tailnet_question,
+        )
+        .wide(WIDE)
+        .words(
+            "Everyone on your tailnet can then reach this server at an HTTPS address. It is not \
+             opened to the internet, and a new device still has to be paired.",
+        )
+        .body(published(look, question, port).into_iter().chain(rest))
+        .error(question.refused().map(str::to_owned))
+        .foot([no])
+        .act(answer(yes, Variant::Default, question.checking()))
+        .begins_in_body()
+        // Another port that was typed is not lost by a press beside it.
+        .closes_outside(question.is_as_offered())
+        .build(look.paint()),
     )
 }
 
-/// What the question before "on" says: to whom it opens the server, the port and the address.
+/// What the question before "on" is about: the port, the address, and what it takes the place of.
 fn published(look: &Look, question: &Question, port: &TextEdit) -> Vec<El> {
     let field = col()
         .gap(5.0)
@@ -496,16 +479,5 @@ fn published(look: &Look, question: &Question, port: &TextEdit) -> Vec<El> {
             .color(look.waiting)
             .wrap()
     });
-    let mut all = vec![
-        words(
-            look,
-            "Everyone on your tailnet can then reach this server at an HTTPS address. It is not \
-             opened to the internet, and a new device still has to be paired.",
-        ),
-        field,
-    ];
-    all.extend(address);
-    all.extend(replaces);
-    all.extend({ question.refused() }.map(|why| alert(look, why).key("tailscale-refused")));
-    all
+    [field].into_iter().chain(address).chain(replaces).collect()
 }
