@@ -2050,11 +2050,11 @@ fn the_cross_of_a_failed_update_is_at_the_edge_of_its_row() {
         key.starts_with("machine-") && key.ends_with("-dismiss-update")
     });
     let cross = cross.expect("a cross");
-    let row = all.iter().filter(|one| {
+    let row = all.iter().rfind(|one| {
         let key = one.key.as_deref().unwrap_or_default();
         key.starts_with("machine:") && cross.path.starts_with(&format!("{}/", one.path))
     });
-    let row = row.last().expect("its row");
+    let row = row.expect("its row");
     assert!(
         ends(row) - ends(cross) < 24.0,
         "{:?} in {:?}",
