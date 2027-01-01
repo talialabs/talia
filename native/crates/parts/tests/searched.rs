@@ -61,6 +61,8 @@ struct Page {
     several: bool,
     /// The keyboard goes to another place than the button.
     elsewhere: bool,
+    /// So far down stands the button.
+    down: f32,
 }
 
 impl Hears for Page {
@@ -190,6 +192,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .w_full()
         .h_full()
         .items_start()
+        .child(el().h(page.down))
         .child(opener)
         .child(el().key("below").size(20.0, 20.0).focusable(true))
         .child(popover::layer());
@@ -235,6 +238,7 @@ fn window(theme: &str) -> Runtime<Page> {
             apart: false,
             several: false,
             elsewhere: false,
+            down: 0.0,
         }
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(dark, 1.0));
@@ -842,6 +846,41 @@ fn a_screen_reader_hears_that_nothing_is_found_and_that_there_is_more() {
         status(&runtime, "said"),
         (said.0, "Showing 6 of 9".to_owned())
     );
+}
+
+/// As the web app's: a shorter list does not go back to the side that it had no room on.
+#[test]
+fn it_stays_on_the_side_where_it_stands_until_it_is_closed() {
+    let over = |runtime: &Runtime<Page>| {
+        let [list, button] = ["list-content", "opener"].map(|key| found(runtime, key).rect);
+        let over = list[1] + list[3] <= button[1];
+        assert!(
+            over || list[1] >= button[1] + button[3],
+            "{list:?} {button:?}"
+        );
+        over
+    };
+    let mut runtime = window("light");
+    // Room for the six rows under the button, and for a full list only above it.
+    change(&mut runtime, |page| (page.down, page.many) = (390.0, 40));
+    runtime.click("opener");
+    rest(&mut runtime);
+    assert!(over(&runtime));
+    types(&mut runtime, "rope 12");
+    rest(&mut runtime);
+    assert_eq!(rows(&runtime), ["more-12"]);
+    assert!(over(&runtime));
+    stroke(&mut runtime, Key::Escape);
+    // The next time it begins under the button again.
+    change(&mut runtime, |page| page.many = 0);
+    runtime.click("opener");
+    rest(&mut runtime);
+    assert!(!over(&runtime));
+    // It goes to the other side when rows come that have no room, and not back without them.
+    for many in [40, 0] {
+        change(&mut runtime, |page| page.many = many);
+        assert!(over(&runtime));
+    }
 }
 
 /// A place whose [`Search`] says whether the list is open has nothing else to do for it.

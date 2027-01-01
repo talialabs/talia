@@ -257,6 +257,11 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
 - Tab closes it and goes on from the button, and Shift+Tab stops at the button, as in the web app: what
   floats comes after all else in the window, so the next place would be somewhere else. `goes_on` does it, and
   `Left::closes_to` with `Opener::Window` for a menu without a field.
+- It goes to the other side of its button where there is no room, and stays on that side until it is closed,
+  as the web app's (`lazyFlip`): fewer rows after a letter would fit again, and the field would jump over the
+  button while one types. Rune tells the side (`memo::anchor_placement`), but also that of the list that was
+  open before, so `Search::stands` says whether this one was drawn yet. A place has to drop its `Search` when
+  the list closes, which it does for what was typed anyway.
 - What fits is asked anew with each key, not taken from what was last drawn: Return right after the last
   letter takes the row that fits all of them.
 - A row is a menu's `Row` in a `Choice` with an id. It is found by its words, those under them, and what

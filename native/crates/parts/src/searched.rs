@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
-use rune::memo::layout_with;
+use rune::memo::{anchor_placement, layout_with};
 use rune::{
     Align, AutoComplete, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side,
     TextEdit, Tx, col, el, icon, row, text,
@@ -103,6 +103,8 @@ pub struct Search {
     query: TextEdit,
     /// The row that the arrows or the pointer marked.
     marked: Option<String>,
+    /// It was drawn since it was opened, so that it stands on a side.
+    stands: bool,
 }
 
 impl Search {
@@ -136,6 +138,7 @@ impl Search {
             open: true,
             query: TextEdit::new(words),
             marked: None,
+            stands: false,
         }
     }
 }
@@ -367,6 +370,7 @@ impl<A: Hears> Searched<A> {
     }
 
     /// Where it stands: under the button and at its beginning, unless this says another place.
+    /// Where there is no room it goes to the other side, and stays there until it is closed.
     #[must_use]
     pub fn at(mut self, side: Side, align: Align) -> Self {
         (self.side, self.align) = (side, align);
@@ -521,14 +525,22 @@ impl<A: Hears> Searched<A> {
                 .child(quiet(words, MENU_HEAD_TEXT, SEARCHED_SAID_LINE, 500.0)),
             None => said,
         };
+        let content = format!("{key}-content");
+        // It stays on the side where it stands, also when what is typed leaves so few rows that they
+        // would fit on the other: the field stays under the eyes (Base UI's `lazyFlip`). Rune still
+        // knows the side of the list that was open before, which says nothing about this one.
+        let side = anchor_placement(&content).filter(|_| search.stands);
+        let reach = Rc::clone(&self.reach);
+        let stood = el().key("stood").absolute(0.0, 0.0).a11y_hidden();
+        let stood = stood.on_mount(move |app: &mut A, _: &mut Tx| reach(app).stands = true);
         let at = At {
             anchor: button.into(),
-            side: self.side,
+            side: side.map_or(self.side, |(side, _)| side),
             align: self.align,
         };
         let escape = Rc::clone(&close);
         let panel = still::<A>(paint, at, "group")
-            .key(format!("{key}-content"))
+            .key(content)
             .label(label)
             .max_h(SEARCHED_HIGH + 2.0 * EDGE)
             .padding(EDGE)
@@ -539,7 +551,8 @@ impl<A: Hears> Searched<A> {
             .child(nothing)
             .child(said)
             .child(told::<A>())
-            .child(sight);
+            .child(sight)
+            .child(stood);
         let panel = match self.wide {
             Some(wide) => panel.w(wide),
             // Its field has no width of its own, and one without any cannot have the keyboard.
