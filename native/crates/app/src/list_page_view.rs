@@ -295,12 +295,14 @@ pub(crate) fn scrolling(main: &Main, names: &'static Names, parts: Vec<El>) -> E
         names.rows,
         main.readings.begun(names.rows)
     ));
-    let begins = if main.readings.of(names.rows).is_none() {
-        let rows = rows.clone();
-        begins.on_mount(move |_: &mut App, tx: &mut Tx| tx.scroll_to_y(rows.clone(), 0.0))
-    } else {
-        begins
-    };
+    let (to, kept) = (rows.clone(), main.readings.of(names.rows).is_some());
+    // Always there: one that came later would run then, as if the list had just been opened.
+    let begins = begins.on_mount(move |_: &mut App, tx: &mut Tx| {
+        tx.live_only();
+        if !kept {
+            tx.scroll_to_y(to.clone(), 0.0);
+        }
+    });
     col()
         .key(names.scrolls)
         .w_full()
@@ -367,12 +369,13 @@ pub(crate) fn column(main: &Main, names: &Names, dark: bool, all: Vec<Piece>) ->
     } else {
         list
     };
-    let list = match left {
-        Some(left) => {
-            list.on_mount(move |_: &mut App, tx: &mut Tx| tx.scroll_to_anchor(left.clone()))
+    // Always there, as above.
+    let list = list.on_mount(move |_: &mut App, tx: &mut Tx| {
+        tx.live_only();
+        if let Some(left) = &left {
+            tx.scroll_to_anchor(left.clone());
         }
-        None => list,
-    };
+    });
     list.growth(GrowthSpec::default())
         // At its top a list stays there, and what is new is seen.
         .scroll_anchor_off_top()
