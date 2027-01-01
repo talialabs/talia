@@ -114,7 +114,9 @@ const LISTS: [&str; 6] = [
     "layout-menu-popover-content",
     // What is known of a part of a limit's bar (`SegmentPopover` in `UsageLimitsPooled.tsx`).
     "usage-segment-content",
-    // The lists of models and voices with a search (`CatalogCombobox.tsx`).
+    // The lists of models and voices with a search (`CatalogCombobox.tsx`). The recent
+    // threads open over one there: only dialogs and sheets hold them back (`MODAL_SELECTOR` in
+    // `RecentThreadSwitcher.tsx`).
     "reader-model-content",
     "reader-voice-content",
 ];

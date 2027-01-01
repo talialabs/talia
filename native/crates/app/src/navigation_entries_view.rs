@@ -4,11 +4,10 @@
 use rune::El;
 use rune_kit::{Menu, MenuItem, Placement};
 use talia_native_client::navigation_entries::ID;
-use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::select;
 
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::Look;
 use crate::pages_view;
 use crate::preferences_view::marked;
@@ -28,18 +27,16 @@ pub(crate) fn row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             Main::show_all_entries,
         )
     });
-    let button = Button::new(format!("{on} of {total} on"))
-        .variant(Variant::Outline)
-        .trailing(&icons::CHEVRON_DOWN)
-        .icon_size(12.0)
-        .build(look.paint())
-        .label(format!("Navigation entries: {on} of {total} on"));
     let choice = Choice::Setting(ID);
+    let open = main.choosing() == Some(choice);
+    // A select of several: its button is the one of every select of the page.
+    let button = select::outlined(look.paint(), format!("{on} of {total} on"), open, false)
+        .label(format!("Navigation entries: {on} of {total} on"));
     let mut menu = Menu::new("navigation-entries-menu")
         .label("Navigation entries")
         .trigger(button)
         .placement(Placement::BottomEnd)
-        .open(main.choosing() == Some(choice))
+        .open(open)
         .on_toggle(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_choice(choice);
