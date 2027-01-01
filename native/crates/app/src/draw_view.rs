@@ -7,6 +7,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_parts::button::{Button, IconButton, Size, Variant};
+use talia_native_parts::picks::{Pick, Picks};
 
 use crate::app::drawing::{COLORS, Drawing};
 use crate::app::viewer::Open;
@@ -113,25 +114,14 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
     };
     let names = std::iter::once(("Theme color", theme(look))).chain(COLORS);
     let colors = names.enumerate().map(|(index, (name, rgb))| {
-        let on = drawing.color == index;
-        el().key(format!("color-{index}"))
-            .role("radio")
-            .focusable(true)
-            .label(name)
-            .help(name)
-            .checked(on)
-            .size(24.0, 24.0)
-            .radius(12.0)
-            .center()
-            .border(2.0, if on { look.text } else { Color::TRANSPARENT })
-            .child(
-                el().size(14.0, 14.0)
-                    .radius(7.0)
-                    .fill(swatch(rgb, look.link))
-                    .border(1.0, look.edge),
-            )
+        let (key, on) = (format!("color-{index}"), drawing.color == index);
+        Pick::color(key, name, swatch(rgb, look.link), on)
             .on_press(act(move |main| main.drawing_color(index)))
     });
+    // All of them in one row.
+    let colors = Picks::colors("stroke-colors", "Stroke color", f32::INFINITY)
+        .picks(colors)
+        .build(look.paint());
     let cancel = Button::new("Cancel")
         .variant(Variant::Ghost)
         .size(Size::Micro)
@@ -144,7 +134,7 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
         .build(look.paint())
         .on_press(act(Main::finish_drawing))
         .key(DONE)
-        // Return is Done, wherever in the dialog the keyboard is.
+        // Return is Done, except on another control that the keyboard is on.
         .default_button()
         .autofocus();
     vec![
@@ -155,11 +145,7 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
             .gap(2.0)
             .children(tools),
         undo,
-        row()
-            .key("stroke-colors")
-            .role("radiogroup")
-            .label("Stroke color")
-            .children(colors),
+        colors,
         cancel,
         done,
     ]

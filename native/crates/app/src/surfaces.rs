@@ -71,10 +71,10 @@ pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) ->
     }
 }
 
-/// What lies over the whole pane: the lists of the Diff tab.
-pub fn over(app: &App, main: &Main, dark: bool, surface: &Surface) -> Vec<El> {
+/// What lies over the whole pane, `wide` points across: the lists of the Diff tab.
+pub fn over(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> Vec<El> {
     match surface {
-        Surface::Diff => diff_panel::menu(app, main, dark),
+        Surface::Diff => diff_panel::menu(app, main, dark, wide),
         _ => Vec::new(),
     }
 }

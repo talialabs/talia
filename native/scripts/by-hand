@@ -10,6 +10,8 @@ In a pull request name the files you changed: the numbers of others stay as they
 name of each file, and under it its numbers. The name stays when none is left, so that there is always
 a line between two files which neither changes, and git puts two changes together by itself.
 
+Behind a number may stand why what is left stays: that is written by hand, and kept.
+
 Counts as tests/it/by_hand.rs and parts_only.rs do. Never raises a number and adds none: that is done
 by hand, with a reason.
 """
@@ -68,16 +70,22 @@ def count(kind, name):
     return KINDS[kind]("".join(file.read_text().split()))
 
 
+# Why what is left of a kind in a file stays, where its line says so.
+whys = {}
+
+
 def listed(list):
     """The numbers of each file, by its name. What is there twice, after both sides of a conflict were taken,
     is one, with the higher number."""
     files = {}
     for line in list.read_text().splitlines():
         if line.startswith("  "):
-            kind, most = line.split()
+            kind, most, *why = line.split(maxsplit=2)
             has[kind] = max(int(most), has.get(kind, 0))
+            whys[file, kind] = why or whys.get((file, kind), [])
         else:
-            has = files.setdefault(line, {})
+            file = line
+            has = files.setdefault(file, {})
     return files
 
 
@@ -106,5 +114,5 @@ for list, files in lists.items():
         for kind, most in has.items():
             now = min(most, count(kind, name)) if not only or name in only else most
             if now:
-                lines.append(f"  {kind} {now}\n")
+                lines.append(" ".join([f"  {kind} {now}", *whys[name, kind]]) + "\n")
     list.write_text("".join(lines))

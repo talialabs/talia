@@ -3,7 +3,7 @@ about_view.rs
 access_view.rs
   button 2
 actions.rs
-  button 5
+  button 4
 add_project.rs
   button 1
 answer.rs
@@ -101,7 +101,6 @@ glance_card_view.rs
 glance_view.rs
   button 1
 group_icon_view.rs
-  button 2
 html_view.rs
   button 2
 issue_links_view.rs
@@ -162,7 +161,6 @@ project_setup_view.rs
 project_setup_view/files.rs
   button 1
 project_setup_view/picker.rs
-  button 3
 project_setup_view/places.rs
   button 1
 providers_view.rs
