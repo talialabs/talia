@@ -17,6 +17,7 @@ use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::modal_keys::tab_goes_on;
 use crate::server::{now, until};
+use crate::threads::say_to;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
 
@@ -412,7 +413,10 @@ fn the_page_lists_every_machine_and_each_row_reaches_its_own() {
     click(&mut runtime, "task-menu-backup@env-tower-trigger");
     click(&mut runtime, "task-delete");
     assert!(said(&runtime).contains("Delete \"Back up the tower\"?"));
+    // Not by a press that was on its way when the question came.
     click(&mut runtime, "task-delete-yes");
+    assert!(runtime.find("delete-task").is_some());
+    say_to(&mut runtime, "task-delete-yes");
     assert_eq!(
         last(&mut runtime),
         Some(("scheduledTasks.delete", json!({"id": "backup"})))
@@ -682,7 +686,7 @@ fn the_menu_runs_a_task_and_deletes_only_after_the_question() {
 
     click(&mut runtime, "task-menu-flaky-trigger");
     click(&mut runtime, "task-delete");
-    click(&mut runtime, "task-delete-yes");
+    say_to(&mut runtime, "task-delete-yes");
     assert_eq!(asked(&runtime)[1].1, "scheduledTasks.delete");
     assert_eq!(asked(&runtime)[1].2, json!({"id": "flaky"}));
 }
@@ -692,7 +696,7 @@ fn a_refusal_after_the_page_closed_is_a_notice_with_the_tasks_title() {
     let mut runtime = shown();
     click(&mut runtime, "task-menu-flaky-trigger");
     click(&mut runtime, "task-delete");
-    click(&mut runtime, "task-delete-yes");
+    say_to(&mut runtime, "task-delete-yes");
     let number = asked(&runtime)[0].0;
     click(&mut runtime, "close-settings");
     let answer = Err(Refusal {
@@ -895,7 +899,7 @@ fn a_rotation_asks_first_and_says_a_refusal() {
     click(&mut runtime, "webhook-rotate-no");
     assert!(asked(&runtime).is_empty());
     click(&mut runtime, "webhook-rotate");
-    click(&mut runtime, "webhook-rotate-yes");
+    say_to(&mut runtime, "webhook-rotate-yes");
     // Not twice while the first is under way.
     click(&mut runtime, "webhook-rotate");
     assert!(runtime.find("rotate-webhook").is_none());
@@ -1473,7 +1477,7 @@ fn a_real_server_runs_pauses_and_deletes_a_task() {
     });
     press(&mut runtime, &format!("task-menu-{id}-trigger"));
     press(&mut runtime, "task-delete");
-    press(&mut runtime, "task-delete-yes");
+    say_to(&mut runtime, "task-delete-yes");
     until(&mut runtime, "the deletion", |runtime| {
         let main = runtime.state.main();
         let list = main.and_then(|main| main.scheduled());

@@ -1,6 +1,12 @@
 //! The collapsible parts of an answer (`<details>`). The renderer drops raw HTML, so an answer is
 //! cut around them and what is inside is Markdown again, as the web app reads it.
 
+use std::ops::Range;
+
+/// How many parts are drawn inside each other. Each is read by the functions that read what is
+/// around it, and each goes through what it holds again.
+pub const LEVELS: usize = 32;
+
 /// A stretch of an answer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Piece<'a> {
@@ -14,13 +20,17 @@ pub enum Piece<'a> {
 }
 
 /// Cuts around every `<details>` that begins a line outside code. One inside a list or a quote
-/// stays where it is. One that never ends holds the rest, as a browser closes it.
+/// stays where it is. One that never ends holds the rest, as a browser closes it. `level` is how
+/// many parts these words are in: what stands in [`LEVELS`] of them has only words.
 #[must_use]
-pub fn pieces(words: &str) -> Vec<Piece<'_>> {
+pub fn pieces(words: &str, level: usize) -> Vec<Piece<'_>> {
     if !words.contains('<') {
         return vec![Piece::Words(words)];
     }
     let tags = tags(words);
+    if level >= LEVELS {
+        return flat(words, &tags);
+    }
     let mut pieces = Vec::new();
     let (mut from, mut index) = (0, 0);
     while let Some(first) = tags.get(index) {
@@ -52,6 +62,29 @@ pub fn pieces(words: &str) -> Vec<Piece<'_>> {
         from = end.1;
     }
     push_words(&mut pieces, &words[from..]);
+    pieces
+}
+
+/// The words between the tags, and those of the summaries. The renderer would leave out what
+/// stands on the lines of a tag.
+fn flat<'a>(words: &'a str, tags: &[Tag]) -> Vec<Piece<'a>> {
+    let mut pieces = Vec::new();
+    let mut from = 0;
+    let cuts = tags.iter().filter(|tag| tag.closes || tag.begins_line);
+    for (to, next) in cuts
+        .map(|tag| (tag.from, tag.to))
+        .chain([(words.len(), words.len())])
+    {
+        let between = &words[from..to];
+        let title = titled(between);
+        push_words(
+            &mut pieces,
+            title.clone().map_or("", |title| &between[title]),
+        );
+        let rest = title.map_or(0, |title| title.end + "</summary>".len());
+        push_words(&mut pieces, &between[rest..]);
+        from = next;
+    }
     pieces
 }
 
@@ -137,18 +170,28 @@ fn tags(words: &str) -> Vec<Tag> {
 
 /// The first summary of what a `<details>` holds, and the rest.
 fn summary(inside: &str) -> (String, &str) {
-    let lower = inside.to_ascii_lowercase();
-    let start = inside.len() - inside.trim_start().len();
-    let found = lower[start..].starts_with("<summary").then(|| {
-        let from = start + lower[start..].find('>')? + 1;
-        let to = from + lower[from..].find("</summary>")?;
-        Some((plain(&inside[from..to]), to + "</summary>".len()))
-    });
-    match found.flatten() {
-        Some((said, end)) if !said.is_empty() => (said, &inside[end..]),
-        Some((_, end)) => ("Details".to_owned(), &inside[end..]),
-        None => ("Details".to_owned(), inside),
+    let Some(title) = titled(inside) else {
+        return ("Details".to_owned(), inside);
+    };
+    let rest = &inside[title.end + "</summary>".len()..];
+    let said = plain(&inside[title]);
+    if said.is_empty() {
+        return ("Details".to_owned(), rest);
     }
+    (said, rest)
+}
+
+/// Where the words of the summary are that `inside` begins with.
+fn titled(inside: &str) -> Option<Range<usize>> {
+    let start = inside.len() - inside.trim_start().len();
+    let begins = inside.get(start..start + "<summary".len());
+    if !begins.is_some_and(|begins| begins.eq_ignore_ascii_case("<summary")) {
+        return None;
+    }
+    let lower = inside.to_ascii_lowercase();
+    let from = start + lower[start..].find('>')? + 1;
+    let to = from + lower[from..].find("</summary>")?;
+    Some(from..to)
 }
 
 /// The words of a piece of HTML, without its tags.

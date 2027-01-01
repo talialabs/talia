@@ -15,7 +15,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until, until_within};
-use crate::threads::wait_out_a_double_click;
+use crate::starts::press_beside;
+use crate::threads::{say_to, wait_out_a_double_click};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
@@ -256,7 +257,7 @@ fn a_run_is_cancelled_only_once_a_person_says_so() {
     assert!(runtime.find("workflow-stop-yes").is_none());
     assert!(calls(&runtime, "workflows.cancel").is_empty());
     click(&mut runtime, "workflow-stop");
-    click(&mut runtime, "workflow-stop-yes");
+    say_to(&mut runtime, "workflow-stop-yes");
     let (_, payload) = calls(&runtime, "workflows.cancel").pop().expect("asked");
     assert_eq!(payload, json!({"runId": "r-ship"}));
 }
@@ -397,7 +398,7 @@ fn a_draft_is_not_lost_or_deleted_without_a_word() {
     click(&mut runtime, "definition-delete-no");
     assert!(calls(&runtime, "workflows.deleteDefinition").is_empty());
     click(&mut runtime, "definition-delete");
-    click(&mut runtime, "definition-delete-yes");
+    say_to(&mut runtime, "definition-delete-yes");
     let (number, payload) = calls(&runtime, "workflows.deleteDefinition")
         .pop()
         .expect("asked");
@@ -557,7 +558,7 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
     until(&mut runtime, "the question", |runtime| {
         runtime.find("definition-delete-yes").is_some()
     });
-    runtime.click("definition-delete-yes");
+    say_to(&mut runtime, "definition-delete-yes");
     until(&mut runtime, "the list again", |runtime| {
         runtime.find("definition-ship.ts").is_some()
             && runtime.find("definition-tides.ts").is_none()
@@ -844,8 +845,38 @@ fn the_app_does_not_go_while_a_draft_is_unsaved_without_being_asked() {
     assert!(runtime.find("parting-yes").is_none());
     assert_eq!(close(&mut runtime), CloseResponse::Defer);
     runtime.take_shell_request();
+    wait_out_a_double_click(&mut runtime);
     runtime.click("parting-yes");
     assert_eq!(runtime.take_shell_request(), Some(Shell::Close));
+}
+
+/// It is made apart from the other questions, and may lie over the window before anything else does.
+#[test]
+fn a_press_that_was_not_meant_for_it_neither_quits_nor_keeps_the_app_open() {
+    for (closing, gone) in [(false, Shell::Quit), (true, Shell::Close)] {
+        let (mut runtime, _) = editing();
+        write_more(&mut runtime, "x");
+        runtime.take_shell_request();
+        runtime.update(|app, tx| {
+            if closing {
+                assert_eq!(close_requested(app, tx), CloseResponse::Defer);
+            } else {
+                assert_eq!(quit_requested(app, tx), QuitResponse::Defer);
+            }
+        });
+        settle(&mut runtime);
+        // The second press of a double click whose first one closed the window, and one beside it.
+        runtime.click("parting-yes");
+        settle(&mut runtime);
+        assert!(runtime.find("parting-yes").is_some(), "closing: {closing}");
+        assert_eq!(runtime.take_shell_request(), None, "closing: {closing}");
+        press_beside(&mut runtime);
+        assert!(runtime.find("parting-yes").is_some(), "closing: {closing}");
+        assert_eq!(runtime.take_shell_request(), None, "closing: {closing}");
+        // It still asks, and is heard.
+        say_to(&mut runtime, "parting-yes");
+        assert_eq!(runtime.take_shell_request(), Some(gone));
+    }
 }
 
 #[test]
@@ -854,7 +885,7 @@ fn a_late_save_or_delete_is_not_taken_for_a_later_opening_of_the_file() {
     write_more(&mut runtime, "// ");
     let (number, sent) = save(&mut runtime);
     click(&mut runtime, "definitions-crumb");
-    click(&mut runtime, "definition-leave-yes");
+    say_to(&mut runtime, "definition-leave-yes");
     click(&mut runtime, "definition-ship.ts");
     // One save of a file at a time.
     write_more(&mut runtime, "y");
@@ -868,7 +899,7 @@ fn a_late_save_or_delete_is_not_taken_for_a_later_opening_of_the_file() {
     // And a delete asked before closes nothing that was written since.
     let (mut runtime, _) = editing();
     click(&mut runtime, "definition-delete");
-    click(&mut runtime, "definition-delete-yes");
+    say_to(&mut runtime, "definition-delete-yes");
     let (number, _) = calls(&runtime, "workflows.deleteDefinition")
         .pop()
         .expect("asked");
@@ -884,7 +915,7 @@ fn a_late_save_or_delete_is_not_taken_for_a_later_opening_of_the_file() {
     write_more(&mut runtime, "// ");
     let (number, sent) = save(&mut runtime);
     click(&mut runtime, "definitions-crumb");
-    click(&mut runtime, "definition-leave-yes");
+    say_to(&mut runtime, "definition-leave-yes");
     click(&mut runtime, "definition-ship.ts");
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_definitions(&on_disk(&sent));
@@ -957,7 +988,7 @@ fn a_refusal_is_heard_after_the_file_was_left() {
     write_more(&mut runtime, "// ");
     let (number, _) = save(&mut runtime);
     click(&mut runtime, "definitions-crumb");
-    click(&mut runtime, "definition-leave-yes");
+    say_to(&mut runtime, "definition-leave-yes");
     refused(&mut runtime, number, "the disk is full");
     let words = said(&runtime);
     assert!(words.contains("ship.ts could not be saved"), "{words}");

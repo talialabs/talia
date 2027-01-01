@@ -8,6 +8,7 @@ VALUES = [
     ("BADGE_PAD_TALL", "The same of the one beside a title.", "web", UI + "badge.tsx", r"lg: \"[^\"]*px-\[calc\(--spacing\(([\d.]+)\)", step),
     ("BADGE_GAP", "Between its icon and its words.", "web", UI + "badge.tsx", r"items-center justify-center gap-([\d.]+)", step),
     ("BADGE_WIDE", "The widest a label from outside grows before it is cut.", "web", SIDE + "pullRequest/pullRequestPresentation.tsx", r"min-w-0 max-w-([\d.]+) shrink", step),
+    ("PROFILE_WIDE", "The widest the name of a browser tab's profile grows before it is cut.", "web", SIDE + "preview/PreviewView.tsx", r"max-w-([\d.]+) shrink-0", step),
     ("BADGE_GROUND", "The black over the ground, of a badge that says nothing by its colour.", "web", CSS, r"--badge-neutral: #000000([0-9a-f]{2})", hex2),
     ("BADGE_GROUND_DARK", "The white over it, in a dark window.", "web", CSS, r"--badge-neutral: #ffffff([0-9a-f]{2})", hex2),
     ("BADGE_LIFT", "Of the usual words in the muted ones of a badge, which stand on grey.", "web", CSS, r"@utility surface-badge \{\s*--muted-lift: (\d+)%", part),

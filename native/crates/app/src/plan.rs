@@ -5,6 +5,7 @@ use rune::{Align, El, Side, Tx, col, row, text};
 use rune_kit::{Dialog, TextInput};
 use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
+use talia_native_parts::badge::Badge;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::At;
@@ -54,15 +55,7 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
     let head = row()
         .gap(8.0)
         .items_center()
-        .child(
-            row()
-                .h(20.0)
-                .px(6.0)
-                .radius(6.0)
-                .items_center()
-                .fill(look.hover)
-                .child(text("Plan").font(TINY_MEDIUM).color(look.text)),
-        )
+        .child(Badge::new("Plan").build(look.paint()))
         .child(
             col().grow(1.0).min_w(0.0).child(
                 text(title)

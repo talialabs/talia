@@ -14,6 +14,7 @@ use talia_native_client::{Action, Machine};
 
 use super::notices::Notice;
 use super::server_ways::Unused;
+use super::unwritten::Change;
 use super::{App, machines};
 
 /// What is done with the ways, by the environment id of their server.
@@ -232,13 +233,22 @@ impl App {
         }
         let (id, way) = (environment_id.to_owned(), saved.to_owned());
         let (of, at) = (id.clone(), way.clone());
-        self.keep(
+        let change = Change::RemoveWay {
+            environment_id: of.clone(),
+            origin: at.clone(),
+        };
+        self.keep_change(
+            change,
             Some(tx),
             move |store| store.remove_way(&of, &at),
             move |app, removed, _| {
                 app.read_machines();
                 match removed {
-                    Ok(true) => app.goes_without(&id, &way),
+                    Ok(true) => {
+                        // "Save again" is not to bring it back.
+                        app.let_go_unkept(|held| held.environment_id == id && held.origin == way);
+                        app.goes_without(&id, &way);
+                    }
                     // It is gone already, or the only one by now: the list says so.
                     Ok(false) => {}
                     Err(error) => app.say(format!("Could not remove the route: {error}")),

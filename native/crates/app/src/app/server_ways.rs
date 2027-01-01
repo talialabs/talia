@@ -20,7 +20,7 @@ use talia_native_client::{
 use super::connect::{InAccount, is_of_account};
 use super::machines::Goes;
 use super::notices::Notice;
-use super::{App, Main, Pairing};
+use super::{App, Main};
 
 /// The addresses of the ways to each server, in the order they are tried.
 pub(super) type Ways = HashMap<String, Vec<String>>;
@@ -110,19 +110,6 @@ impl Again {
             Self::All => true,
         }
     }
-}
-
-/// The address of the way that a server's new pairing takes the place of, when none of its ways is at
-/// that address: the one at which "Pair again" was pressed, else as the store has it.
-pub(super) fn gives_way(store: &Store, pairing: &Pairing, session: &Session) -> Option<String> {
-    let was = store.elsewhere(session)?;
-    let meant = { pairing.again.as_ref() }.filter(|(of, _)| *of == session.environment_id);
-    let (_, ways) = store.machines_by_way();
-    let ways = ways.get(&session.environment_id);
-    let meant = meant.zip(ways).and_then(|((_, meant), ways)| {
-        routes::gives_way(ways, &session.origin, Some(meant)).map(str::to_owned)
-    });
-    Some(meant.unwrap_or(was))
 }
 
 impl App {

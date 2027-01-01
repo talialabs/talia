@@ -276,6 +276,51 @@ fn a_move_waits_for_what_goes_along_and_its_line_keeps_its_place() {
 }
 
 #[test]
+fn a_project_picked_there_is_still_picked_after_going_over_other_machines() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let thread = open_thread(&runtime);
+    runtime.update(move |app, _| app.main_mut().expect("the screen").ask_move(&thread));
+    settle(&mut runtime);
+    let project = |id: &str| json!({"id": id, "title": id, "workspaceRoot": format!("/work/{id}")});
+    let options = json!({"options": [
+        {"environmentId": "env-tower", "label": "Tower", "projectId": null, "reason": null,
+         "projectSelectionRequired": true, "projectChoices": [project("lamp"), project("horn")]},
+        {"environmentId": "env-buoy", "label": "Buoy", "projectId": null,
+         "reason": "Not answering right now."},
+        {"environmentId": "env-reef", "label": "Reef", "projectId": "p", "reason": null},
+    ]});
+    let number = newest(&runtime, "threadHandoff.options");
+    answer(&mut runtime, number, Ok(options));
+    let number = newest(&runtime, "vcs.refreshStatus");
+    answer(&mut runtime, number, Ok(json!({"refName": "main"})));
+    press(&mut runtime, "handoff-machine:env-tower");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the screen")
+            .pick_project_there("horn");
+    });
+    settle(&mut runtime);
+    let thread = open_thread(&runtime);
+    let there = format!("handoff-move:{thread}:env-tower:horn");
+    assert!(runtime.find(&there).is_some());
+
+    runtime.update(|_, tx| tx.focus("handoff-machine:env-tower", true));
+    settle(&mut runtime);
+    for (key, found) in [
+        // To the one that is away, where the choice stays as it is, and to the next.
+        (Key::Down, &there),
+        (Key::Down, &format!("handoff-move:{thread}:env-reef:p")),
+        (Key::Up, &format!("handoff-move:{thread}:env-reef:p")),
+        (Key::Up, &there),
+    ] {
+        runtime.key(KeyEvent::from(key.clone()));
+        settle(&mut runtime);
+        assert!(runtime.find(found).is_some(), "{key:?}: no {found}");
+    }
+}
+
+#[test]
 fn a_session_that_may_not_move_threads_is_not_offered_it() {
     let mut runtime = scene("handoff");
     press(&mut runtime, "handoff-cancel");

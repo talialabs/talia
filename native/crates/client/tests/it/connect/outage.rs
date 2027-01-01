@@ -56,31 +56,44 @@ impl Linked {
             by_tunnel,
             yeses: AtomicU32::new(0),
         };
-        this.link();
+        this.link().await;
         this
     }
 
     /// As an app links it (`crates/talia-connect/src/files.rs`), but for the service's `https`, and
-    /// without a tunnel, which the server would have to open. The wish is first: a link that nobody
-    /// wants goes.
-    fn link(&self) {
+    /// without a tunnel, which the server would have to open. The wish is first, and the link only once
+    /// the server has seen that: it takes away a link that nobody wants, also one that came just after
+    /// it had looked for the wish. In life it writes both itself, and does not look meanwhile.
+    async fn link(&self) {
         let state = self.home.path().join("base/userdata");
         let since = "2026-12-26T10:00:00.000Z";
         let link = json!({
             "service": self.there.service, "issuer": self.there.service, "user": "user_1",
             "credential": "made-up", "serviceKey": KEY, "wish": since,
         });
-        for (path, content) in [
-            ("connect/wanted.json", json!({"since": since})),
-            ("secrets/connect-link.bin", link),
-        ] {
+        let write = |path: &str, content: Value| {
             let path = state.join(path);
             std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
             // Whole at once: the server looks at any time.
             let new = path.with_extension("new");
             std::fs::write(&new, talia_json::stringify(&content)).expect("written");
             std::fs::rename(new, path).expect("in its place");
-        }
+        };
+        write("connect/wanted.json", json!({"since": since}));
+        let told = state.join("connect/status.json");
+        let seen = async {
+            loop {
+                let told = std::fs::read(&told).ok();
+                let told = told.and_then(|told| serde_json::from_slice::<Value>(&told).ok());
+                if told.is_some_and(|told| told["wish"] == since) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let seen = tokio::time::timeout(PATIENCE, seen).await;
+        seen.expect("the server sees the wish");
+        write("secrets/connect-link.bin", link);
     }
 
     /// The service will say yes once: it has asked this server for a code for the device.

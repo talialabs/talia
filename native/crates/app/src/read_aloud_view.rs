@@ -250,8 +250,9 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
                 .color(look.text)
                 .truncate()
                 .grow(1.0)
-                .flex_basis(0.0)
-                .min_w(120.0),
+                .shrink()
+                .flex_basis(120.0)
+                .min_w(0.0),
         )
         .child(waveform(look, &main.reading_levels(), paused))
         .children(main.reading_left().map(|above| jump(look, above)))

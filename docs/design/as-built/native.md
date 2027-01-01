@@ -30,7 +30,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates and proxy, hosted pairing links | `client/src/transport.rs`, `proxy.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/unwritten.rs` (what the file will say once everything that waits is written: ask that, not the file, before a decision), `app/one_list.rs` |
 
 ## What surprised
 
@@ -467,6 +467,11 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   queue goes on. After that the end is shown as far as it is known, and nothing is kept a second time:
   an error after which the turn goes on is waited for once. An answer to a command ends the wait too,
   as it was said after the news. Only threads on a pane count, not one that is loaded ahead.
+- A new thread's row is in the list from the press on (`app/threads/starting.rs`), made by the code
+  that makes the server's rows. Only the lists have it (`Main::listed_shell`): whatever asks if the
+  server has a thread asks `view.shell`, which does not. It says "Setting up", the first word of the
+  server's own, and is dated after all others of that server, whose clock may be ahead. The web app
+  waits for the server. Not for a message to several models: the server makes those threads.
 - While a message waits in the queue the list's row names that message's run as the newest, which has
   not begun; the one at work is `activeRunId` (`Facts::runs`). The rows of the tests are upstream's own
   (`client/tests/upstream/queue_rows.mjs`). A held message does not begin, and is not waited for.
@@ -3316,8 +3321,11 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
   remote, from a detached head, or for an owner or name the server would read
   as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
-  A host that is not ready is not chosen; its reason is its tooltip and its
-  tile opens the source control settings. Only tried with scripted answers.
+  A host that is not ready is not chosen; its card says "Setup required", its
+  reason is its tooltip, and a press opens the source control settings (an arrow
+  only goes over it). What was typed is there again when the dialog opens next for
+  that folder, but it is private again. When the server could not say what is
+  ready, the press asks it again. Only tried with scripted answers.
 - The list's order is kept on the device under the web app's key. It orders by
   what the rows say.
 
@@ -4931,7 +4939,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   go on itself. It ends when the console is not this user's (a sign-out, or another user in front). The watcher starts a version only
   when `lsappinfo` had no talia, and no start made way (`pressed`), for a second: the Dock hears later that one has ended (a
   second icon at 0.4 s on macOS 26). It uses `open` without `-n`: a press in the last moment is then taken for the app, ends and
-  leaves its mark, and the version is started again. Where another app stays for five seconds, or that happened three
+  leaves its mark, and the version is started again. Each press makes the mark longer, and only that it changed since the look
+  before the start counts: a file's time may lie behind the clock. Where another app stays for five seconds, or that happened three
   times, it starts beside it all the same. What it starts last, after a refusal or the way back, it stays for until that app
   holds `running.lock` (15 s at most). In a Mac's terminal a start during an update answers 0 at once, whatever comes of it.
   Tried on macOS 15, 26 and 27: the first press on the
@@ -5696,7 +5705,8 @@ What the review of this settled:
 - A sign-in made by itself takes nothing from the person: the screen of that server goes over to
   the new connection as when it is paired by hand, a pairing screen with something on it stays,
   and a server elsewhere with the same id is asked about before it is replaced.
-- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+- Exit 78 (another still has the folder) is tried again soon, then 2 s after each. It is spoken of
+  three minutes after the first one; each start waits up to 10 s for the folder itself. A server that has
   not answered for three minutes is spoken of and waited for, not killed (a long migration).
 - A record that gives no sign-in and is of no known server is doubted once: its process id and
   port may be another's by now.
@@ -6437,7 +6447,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
   those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
   is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
-  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
+  be saved, the rest does not begin: the next would most likely not be saved either, and uses up its code. "was in T3 Code" marks what the plain
   `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
   newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
   added there since is in the list only when the settings of `ssh` name it, and without the mark.
@@ -7964,6 +7974,11 @@ folders of a project are listed together, unlike the web app, where one folder c
 The field's text is the condition. The menus read it, change one part and write it anew
 (`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
 They stand under the field, where the web app has a popover.
+
+A server takes at most 256 characters. The web app's words for a condition have more spaces and brackets than what was typed: 51 times
+`a` with `&&` between them has 151 typed and 349 in words. Where the words are too long, the field, the menus and what is sent have the
+short form (`page::kept`); the table and the conflicts go on with the words. Without that such a line could be neither changed nor
+removed: the server refused its condition.
 
 ## Scheduled tasks of one checkout
 

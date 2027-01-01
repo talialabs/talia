@@ -15,8 +15,10 @@ use super::{Gallery, MESSAGES, RATE, SCALE, SWITCH, Shown, THREADS, asked, host}
 pub mod badge;
 pub mod button;
 mod checkbox;
+mod choice_card;
 mod choices;
 mod dialog;
+mod empty;
 mod fold;
 mod group;
 pub mod line;
@@ -34,8 +36,10 @@ const PARTS: &[fn(&mut Vec<Story>)] = &[
     badge::stories,
     button::stories,
     checkbox::stories,
+    choice_card::stories,
     choices::stories,
     dialog::stories,
+    empty::stories,
     fold::stories,
     group::stories,
     line::stories,

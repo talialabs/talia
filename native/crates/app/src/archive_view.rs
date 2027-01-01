@@ -76,6 +76,7 @@ fn failed(look: &Look, why: &str) -> El {
 fn tile(look: &Look, sign: &'static Icon, title: &str, about: &str) -> El {
     col()
         .w(200.0)
+        .max_w_full()
         .padding(14.0)
         .gap(6.0)
         .radius(12.0)
@@ -102,6 +103,10 @@ fn nothing(look: &Look) -> El {
         )
         .child(
             row()
+                .key("archive-ways")
+                .max_w_full()
+                .flex_wrap()
+                .justify_center()
                 .pt(12.0)
                 .gap(12.0)
                 .child(tile(

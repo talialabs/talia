@@ -1079,4 +1079,14 @@ fn a_session_gives_an_agent_no_more_than_it_has() {
     assert!(main_of(&runtime).level_refusal("auto").is_some());
     main_mut(&mut runtime).choose_level("full-access");
     assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
+
+    // The keyboard comes to it, and it says why it is not given.
+    press(&mut runtime, "app-claude");
+    press(&mut runtime, "mcp-next");
+    let auto = element(&runtime, "level-auto");
+    let name = auto.accessible_name.expect("a name");
+    assert!(name.contains("This device cannot grant this on"), "{name}");
+    assert!(auto.disabled && auto.focusable);
+    press(&mut runtime, "level-auto");
+    assert_eq!(main_of(&runtime).mcp_level(), Some("read-only"));
 }

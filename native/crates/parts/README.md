@@ -150,6 +150,13 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
+- `two_across` puts cards with short names two beside each other, each as wide as the others, `CHOICE_APART` apart
+  as all of them are.
+- A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
+  a tick, and stands apart from the next one. A group *holds* settings that have nothing to do with each other:
+  its one card is not pressed, a line is between its rows, and what is pressed stands in a row. One question with a
+  few answers that need a picture or a sentence takes choice cards, in a dialog mostly; several settings on a page
+  take a group, and a choice among them is a select or `Segmented` in its row.
 - The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
@@ -264,6 +271,9 @@ these forms:
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
   lowers the numbers, and `--sum` says what is left. It follows by area.
+- In the app some 25 forms are drawn by `over_window` and its two sisters (`sign_in_view.rs`), which
+  is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
+  question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A dialog that is only read says
@@ -296,8 +306,10 @@ these forms:
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the
   act and holds the others, but not "Cancel" and Escape: the caller says whether they stop the work,
-  leave it going on behind, or do nothing until it is over (then `Question::held`, which dims "Cancel"). An error comes into sight where the window
-  is low. `Dialog::plain` is a body with its own room and scrolling,
+  leave it going on behind, or do nothing until it is over (then `Question::held`, which dims
+  "Cancel"). An error comes into sight where the window is low. `Dialog::plain` is a body with its own
+  room and scrolling. Page Up and Page Down move the innermost around the keyboard that goes on that
+  way: a list in a form first, then the form.
   `Dialog::untitled` says the title and does not draw it. `sign` is a small picture before the
   heading, in the middle of its first line.
 - The body and the foot have keys of their own, so that words or an error that come while it is open
@@ -334,6 +346,19 @@ with rows and a line between two. The heading and the words begin where the card
 - What is optional is added so that the heading's buttons and the card keep their places in the tree.
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## Where there is nothing
+
+`empty.rs`, in two forms. A `notice` is for a list that was narrowed to nothing or cannot be read: a sign, a
+title, words, and the buttons that change the answer. A `page` is for one that has nothing yet: the ghost of its rows, which
+no screen reader hears, and tiles that say how something gets there. Lists of issues and of pull requests have it; the pages
+of workflows, usage and the browser still have their own.
+
+- Its buttons are `Secondary`, 28 high, and `Ghost` for "Check again"; in a tile 24 high. On the web the ones in a
+  tile are ghosts too. Here they have a ground, since no line says where they end.
+- The web app puts the tiles one below the other by the window's width, here it is the list's: a list can be
+  narrow in a wide window.
+- A tile has the ground and the line of a card of the settings, where the web app has only its ground.
 
 ## Changing something here
 

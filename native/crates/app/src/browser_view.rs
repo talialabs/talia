@@ -130,6 +130,8 @@ fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
 
 /// In a narrower panel the address needs the room of that button while the button is not seen.
 const NARROW: f32 = 440.0;
+/// In a panel narrower than this the address has a line of its own, under the buttons.
+const TWO_LINES: f32 = 360.0;
 
 /// The address in the computer's own browser, on the pointer's arrival at the field. `at_once`: it
 /// does not fade, as the words take its place when it goes.
@@ -259,7 +261,6 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .child(reload);
     let field = el()
         .key("browser-field")
-        .w_full()
         .hover_group()
         .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
             if let Some(main) = app.main_with_mut(pane) {
@@ -276,37 +277,54 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .child(address)
         .children(first)
         .children(outside);
+    let profile = browser_extras_more::badge(look, main, tab);
+    let least = TWO_LINES + profile.as_ref().map_or(0.0, |_| values::PROFILE_WIDE + 6.0);
+    let low = main.page.area.is_some_and(|area| area.width < least);
+    let high = if low { 84.0 } else { 50.0 };
     // The page's way to being there, under the row: over it, so nothing moves when it goes.
     let loading = tab.loading.then(|| {
         el().key("browser-loading")
             .role("progressbar")
             .label("Loading")
-            .absolute(0.0, 48.0)
+            .absolute(0.0, high - 2.0)
             .w_full()
             .h(2.0)
             .fill(look.link)
     });
-    row()
+    let line = row()
         .key("browser-row")
         .children(loading)
-        .h(50.0)
+        .h(high)
         .px(12.0)
         .gap(6.0)
-        .items_center()
-        .child(moves)
-        .children(browser_extras_more::badge(look, tab))
-        .child(
-            col()
-                // Keyed: the profile's badge before it is only sometimes there.
-                .key("browser-address-room")
-                .grow(1.0)
-                .min_w(0.0)
-                .child(field),
-        )
-        .children(crate::browser_mark_view::button(look, main, &tab.id))
-        .children(record_button(look, main, tab, live, can_save))
-        .child(browser_float_view::float_button(look, &tab.id))
-        .child(browser_extras_more::more(look, main, tab))
+        .items_center();
+    let after = [
+        crate::browser_mark_view::button(look, main, &tab.id),
+        record_button(look, main, tab, live, can_save),
+        Some(browser_float_view::float_button(look, &tab.id)),
+        Some(browser_extras_more::more(look, main, tab)),
+    ];
+    let after = after.into_iter().flatten();
+    // Keyed, and the field in it: the profile's badge before them is only sometimes there.
+    let address = row()
+        .key("browser-address-room")
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center();
+    let field = field.grow(1.0).min_w(0.0);
+    if low {
+        // The first line has no room for a name beside the buttons.
+        line.flex_wrap()
+            .child(moves)
+            .child(el().grow(1.0))
+            .children(after)
+            .child(address.w_full().children(profile).child(field))
+    } else {
+        line.child(moves)
+            .children(profile)
+            .child(address.grow(1.0).child(field))
+            .children(after)
+    }
 }
 
 /// Starts a recording of the page, or, with the time it has run, ends it.

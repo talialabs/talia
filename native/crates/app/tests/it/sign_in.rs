@@ -12,6 +12,7 @@ use talia_native_client::{Action, Event, News, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::threads::say_to;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -231,7 +232,7 @@ fn signing_out_asks_first() {
         |one| matches!(one, Action::Call { call, .. } if call.method == "provider.auth.logout")
     ));
     click(&mut runtime, "account-sign-out");
-    click(&mut runtime, "sign-out-yes");
+    say_to(&mut runtime, "sign-out-yes");
     let (_, payload) = asked(&runtime, "provider.auth.logout");
     assert_eq!(payload, json!({"instanceId": "claudeAgent"}));
 }
@@ -359,7 +360,7 @@ fn disconnecting_an_account_asks_first() {
     assert!(!actions(&runtime).iter().any(
         |one| matches!(one, Action::Call { call, .. } if call.method == "provider.auth.logout")
     ));
-    click(&mut runtime, "sign-out-yes");
+    say_to(&mut runtime, "sign-out-yes");
     let (_, payload) = asked(&runtime, "provider.auth.logout");
     assert_eq!(payload, json!({"instanceId": "codex"}));
 }

@@ -4,24 +4,28 @@
 //! place is there before, so that nothing moves when it comes.
 //!
 //! The cards stand as their place wants them, in a column or in lines; [`one_of`] goes around all of
-//! them. Long words wrap and the card grows.
+//! them. Long words wrap, one without a space too, and the card
+//! grows.
 
 use rune::tok::TextStyle;
-use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
+use rune::{Color, Cursor, El, Spring, Tx, col, el, icon, row, text};
 use rune_kit::{Acts, headless};
 
 use crate::Paint;
 use crate::checkbox::TICK;
 use crate::choices::EDGE;
 use crate::values::{
-    CARD, CHOICE_GAP, CHOICE_HIGH, CHOICE_PAD_HIGH, CHOICE_PAD_WIDE, DIMMED, HOVER, RING, SIGN,
-    SIGN_LARGE, TEXT_LABEL, TEXT_META, even,
+    CARD, CHOICE_APART, CHOICE_GAP, CHOICE_HIGH, CHOICE_PAD_HIGH, CHOICE_PAD_WIDE, DIMMED, HOVER,
+    RING, SIGN, SIGN_LARGE, TEXT_LABEL, TEXT_META, even,
 };
 
 /// A line of its name, which the tick and what stands before the name are in the middle of.
 const NAME: f32 = 20.0;
 /// A line of what is said about it.
 const ABOUT: f32 = 16.0;
+/// At least a little less than half, so that no third one comes into the line. The card grows from there,
+/// and the rest is for the gap.
+const HALF: f32 = 0.48;
 
 /// The cards of one choice: what they are to who hears the screen, one stop for Tab, and the arrows,
 /// Home and End from card to card. Going to a card chooses it, as in the web app; where it is not to,
@@ -29,6 +33,20 @@ const ABOUT: f32 = 16.0;
 #[must_use]
 pub fn one_of(name: impl Into<String>, around: El) -> El {
     around.role("radiogroup").label(name).focus_group()
+}
+
+/// The cards two beside each other, all of the same width, for names that are short. They keep one
+/// place in the tree at every width, so the keyboard stays on a card when the list changes.
+#[must_use]
+pub fn two_across(cards: impl IntoIterator<Item = El>) -> El {
+    let half = |card: El| card.min_w_frac(HALF).grow(1.0);
+    let mut cards: Vec<El> = cards.into_iter().map(half).collect();
+    if cards.len() % 2 == 1 {
+        // The last one is not wider than the others: its room is shared with an empty place, which has
+        // the same at its sides as a card, since what grows starts from that.
+        cards.push(half(el().px(CHOICE_PAD_WIDE + EDGE)));
+    }
+    row().flex_wrap().gap(CHOICE_APART).children(cards)
 }
 
 /// A card without its key.
@@ -42,6 +60,7 @@ pub struct ChoiceCard {
     many: bool,
     disabled: bool,
     unavailable: bool,
+    dimmed: bool,
     acts: Acts,
 }
 
@@ -58,6 +77,7 @@ impl ChoiceCard {
             many: false,
             disabled: false,
             unavailable: false,
+            dimmed: false,
             acts: Acts::default(),
         }
     }
@@ -113,6 +133,14 @@ impl ChoiceCard {
         self
     }
 
+    /// Seen dimmed, but pressed all the same: something is to be done before it can be chosen, and the
+    /// press leads there.
+    #[must_use]
+    pub fn dimmed(mut self, dimmed: bool) -> Self {
+        self.dimmed = dimmed;
+        self
+    }
+
     /// What a press does, and an arrow that comes to it in [`one_of`].
     #[must_use]
     pub fn on_press<S: 'static>(mut self, press: impl Fn(&mut S) + 'static) -> Self {
@@ -146,12 +174,17 @@ impl ChoiceCard {
         let slot = || row().h(kit.text_size(NAME)).center();
         let about = self
             .about
-            .map(|about| text(about).font(small).color(paint.muted).wrap());
+            .map(|about| text(about).font(small).color(paint.muted).wrap_anywhere());
         let words = col()
             .grow(1.0)
             .min_w(0.0)
             .gap(2.0)
-            .child(text(self.words).font(name).color(paint.words).wrap())
+            .child(
+                text(self.words)
+                    .font(name)
+                    .color(paint.words)
+                    .wrap_anywhere(),
+            )
             .children(about)
             .children(self.below);
         let tick = self.on.then(|| icon(&TICK, SIGN).color(paint.words));
@@ -182,8 +215,12 @@ impl ChoiceCard {
             .hover_motion(ease, ease)
             .focus_ring(RING, -RING, paint.ring())
             .child(inside);
-        card = if self.disabled || self.unavailable {
-            card.opacity(DIMMED).cursor(Cursor::NotAllowed)
+        let off = self.disabled || self.unavailable;
+        if off || self.dimmed {
+            card = card.opacity(DIMMED);
+        }
+        card = if off {
+            card.cursor(Cursor::NotAllowed)
         } else {
             card.hover_fill(over).cursor(Cursor::Pointer)
         };

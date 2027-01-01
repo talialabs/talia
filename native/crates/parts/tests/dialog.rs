@@ -127,6 +127,28 @@ fn shown(page: &Page) -> El {
             .act(act.variant(Variant::Destructive))
             .build(paint(&page.kit));
     }
+    if page.story == "dialog-own-long" {
+        let own = col().key("own").scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+        let own = own.child(el().key("all").h(900.0));
+        return dialog.plain(own, "own").build(paint(&page.kit));
+    }
+    if page.story == "dialog-list" {
+        let scrolls = |key: &'static str| {
+            col().key(key).scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+        };
+        let rows = col().key("rows").h(600.0);
+        let row = el().key("row").h(20.0).focusable(true);
+        let list = scrolls("list").h(60.0).child(rows.child(row));
+        let all = col()
+            .key("all")
+            .child(el().key("field").h(40.0).focusable(true));
+        let own = scrolls("own").child(all.child(list).child(el().key("last").h(200.0)));
+        return dialog.untitled().plain(own, "own").build(paint(&page.kit));
+    }
     if page.story.starts_with("dialog-act") {
         let act = Act::new("yes", "Delete", |page: &mut Page, _: &mut Tx| {
             page.done.push("yes");
@@ -210,7 +232,13 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         let under = el().key("under").absolute(x, y).size(wide, high);
         under.on_press(|page: &mut Page| page.open = true)
     });
-    let window = col().w_full().h_full().child(open).child(behind);
+    // As in the app: what opens a dialog can have the key of its card.
+    let named = (page.story == "dialog-list").then(|| {
+        let named = el().key("card").role("button").label("Open");
+        named.h(20.0)
+    });
+    let window = col().w_full().h_full().child(open);
+    let window = window.children(named).child(behind);
     let window = window.children(under);
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
@@ -501,6 +529,63 @@ fn a_dialog_can_have_a_body_of_its_own_and_no_heading() {
     pass(&mut runtime, 0.6);
     tap(&mut runtime, yes);
     assert_eq!(runtime.state.done, ["close", "yes"]);
+}
+
+#[test]
+fn a_body_of_its_own_does_not_push_against_the_heading_when_it_is_long() {
+    for high in [1200.0, 600.0, 240.0] {
+        let mut runtime = window("dialog-own-long", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let heading = values::DIALOG_PAD + values::DIALOG_TITLE_LINE;
+        let under = heading + values::DIALOG_UNDER + values::DIALOG_OVER;
+        let [_, top, _, _] = rect(&runtime, "card");
+        let own = rect(&runtime, "own");
+        assert_eq!(own[1], top + 1.0 + under, "in a window {high} high");
+        assert!(own[1] + own[3] <= high, "it ends in the window");
+    }
+}
+
+/// A form of the app with a list in it that scrolls by itself.
+#[test]
+fn page_down_moves_the_list_the_keyboard_is_in_and_else_what_has_more() {
+    // Where the keyboard is, how high the window is, and which of the two moves: the list, the whole.
+    for (at, high, list, whole) in [
+        ("row", 600.0, true, false),
+        ("field", 600.0, true, false),
+        ("row", 200.0, true, false),
+        ("field", 200.0, false, true),
+    ] {
+        let mut runtime = window("dialog-list", [800.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        runtime.update(move |_, tx| tx.focus(at, true));
+        pass(&mut runtime, 0.5);
+        let from = |runtime: &Runtime<Page>| {
+            let whole = rect(runtime, "all")[1];
+            [rect(runtime, "rows")[1] - whole, whole]
+        };
+        let before = from(&runtime);
+        let behind = rect(&runtime, "behind-inside");
+        press(&mut runtime, Key::PageDown);
+        pass(&mut runtime, 0.5);
+        let after = from(&runtime);
+        let moved = [after[0] < before[0] - 1.0, after[1] < before[1] - 1.0];
+        assert_eq!(
+            moved,
+            [list, whole],
+            "{at} in {high}: {before:?}, {after:?}"
+        );
+        assert_eq!(rect(&runtime, "behind-inside"), behind);
+        // At the end of the list the whole goes on, and all of it is reached.
+        for _ in 0..80 {
+            press(&mut runtime, Key::PageDown);
+        }
+        pass(&mut runtime, 0.5);
+        let [_, top, _, tall] = rect(&runtime, "own");
+        let [_, y, _, last] = rect(&runtime, "last");
+        assert!(y + last <= top + tall + 1.0, "{at} in {high}: {y}, {last}");
+    }
 }
 
 #[test]

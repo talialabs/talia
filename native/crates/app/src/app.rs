@@ -275,6 +275,7 @@ mod turn_ends;
 pub mod turns;
 mod unencrypted;
 pub mod unsent;
+mod unwritten;
 pub mod updater;
 pub mod updates;
 pub mod upkeep;
@@ -1624,15 +1625,17 @@ impl App {
                     self.take_way(session, None, (false, answered.number));
                 }
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
-                Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
+                Ok(session) => match self.gives_way_asked(&session) {
                     Some(was) => {
                         let session = Box::new(session);
                         let asked = (self.clock)();
-                        pairing.phase = Phase::Replace {
-                            was,
-                            session,
-                            asked,
-                        };
+                        if let Screen::Pairing(pairing) = &mut self.screen {
+                            pairing.phase = Phase::Replace {
+                                was,
+                                session,
+                                asked,
+                            };
+                        }
                     }
                     None => self.take_session(session),
                 },

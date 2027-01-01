@@ -9,10 +9,10 @@ use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Dialog, TextArea};
 use talia_native_client::commits::{BUSY, Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::menu::{self, Row};
-use talia_native_parts::values;
 
 use crate::app::commits::Success;
 use crate::app::pullwork::At;
@@ -675,13 +675,9 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .child(icon(sign, 14.0).color(look.muted))
             .child(text(words).font(SMALL).color(look.text).truncate())
             .children(badge.then(|| {
-                row()
-                    .px(6.0)
-                    .h(18.0)
-                    .radius(values::BADGE)
-                    .items_center()
-                    .fill(look.waiting.alpha(0.14))
-                    .child(text("default").font(TINY_MEDIUM).color(look.waiting))
+                Badge::new("default")
+                    .tone(Tone::Of(look.waiting))
+                    .build(look.paint())
             }))
     };
     let (sign, words, badge) = if dialog.new_branch {

@@ -25,7 +25,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId, Screen};
 use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::palette_view::{hint, keycap};
+use crate::palette_view::{hint, hints, keycap};
 use crate::tree_keys;
 use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
 
@@ -846,10 +846,15 @@ fn foot(look: &Look, open: bool, last: Option<String>) -> El {
         .gap(12.0)
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(hint(look, &["↑", "↓"], "Navigate"))
-        .children(open.then(|| hint(look, &["Enter"], "Open file")))
-        .child(hint(look, &["Esc"], "Back"))
-        .child(el().grow(1.0))
+        .child(hints(
+            [
+                Some(hint(look, &["↑", "↓"], "Navigate")),
+                open.then(|| hint(look, &["Enter"], "Open file")),
+                Some(hint(look, &["Esc"], "Back")),
+            ]
+            .into_iter()
+            .flatten(),
+        ))
         .children(last.map(|words| {
             el().role("status")
                 .label(words.clone())
