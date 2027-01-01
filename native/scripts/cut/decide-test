@@ -296,6 +296,41 @@ class Decide(unittest.TestCase):
             self.package(beside=[name])
             self.refused("beside its folder, or twice")
 
+    def test_what_orders_versions(self):
+        names = ["0.1.0-rehearsal.9", "0.1.0-rehearsal.10", "0.1.0-rehearsal.88", "0.1.0", "0.2.0-beta.3", "0.2.0-rehearsal.1", "0.2.0", "0.2.1",
+                 "0.2.9", "0.2.10", "0.3.0", "0.10.0", "1.0.0"]
+        self.assertEqual(sorted(reversed(names), key=decide.number), names)
+        for wrong in ("0.2", "0.2.1-", "00.2.1", "0.2.01", "0.2.1.4", "0.2.1-rehearsal", "0.2.1-rehearsal.01", "0.2.1-rehearsal.1.2", "0.2.1-.1", "v0.2.1",
+                      "0.2.1+4", "0.2.1 ", "0.2.1\n", "0.2.\u0661", "-0.2.1", ""):
+            self.assertIsNone(decide.number(wrong), wrong)
+
+    def test_the_first_of_the_next_line_and_those_after_it(self):
+        self.ready()
+        self.package("0.2.0")
+        about = self.sign()
+        self.assertEqual((about["version"], about["latest"]), ("0.2.0", True))
+        # Published from there on: nothing of the line before is, and 10 comes after 9.
+        for given in ("0.2.0", "0.2.9"):
+            self.w.ref(f"published/{given}", self.old)
+        self.assertEqual(decide.highest()[0], "0.2.9")
+        for lower in ("0.1.0-rehearsal.21", "0.2.1", "0.2.8", "0.2.9", "0.2.10-rehearsal.0"):
+            self.package(lower)
+            self.refused("is not higher than 0.2.9") if lower != "0.2.10-rehearsal.0" else self.assertFalse(self.sign()["latest"])
+        for wrong in ("0.2", "0.2.1-", "00.2.10", "0.2.10.4"):
+            self.package(wrong)
+            self.refused("does not say its version")
+        self.package("0.2.10")
+        self.assertTrue(self.sign()["latest"])
+
+    def test_only_the_highest_whole_version_is_the_latest(self):
+        self.ready()
+        self.package()
+        self.assertIs(self.sign()["latest"], False)
+        self.package("0.2.1")
+        for tag, more, latest in (("v0.1.0-rehearsal.20", {}, True), ("v0.2.0", {}, True), ("latest", {}, True), ("v0.3.0", {"draft": True}, True), ("v0.3.0", {}, False)):
+            self.w.releases.append({"tag_name": tag, **more})
+            self.assertIs(self.sign()["latest"], latest, tag)
+
     def test_what_was_given_out_is_noted_in_a_file(self):
         self.ready()
         made = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=self.mid, cwd=self.w.repo, check=True, capture_output=True, text=True)
