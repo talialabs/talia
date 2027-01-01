@@ -9,6 +9,7 @@ pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
+mod starting;
 mod unlisted;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -74,6 +75,8 @@ pub struct State {
     dismissed: HashMap<String, String>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
+    /// The list with what is being started.
+    starts: starting::State,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +122,10 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// Its row in the list, from the moment its first message was sent.
+    listed: Option<Arc<ThreadRow>>,
+    /// Where the server put the launch in its log.
+    made_at: Option<i64>,
     /// The launch whose answer was lost, until the list shows its thread.
     unconfirmed: Option<Launching>,
     /// A new worktree is made for it, which the server tells about as it goes.
@@ -645,6 +652,8 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                listed: None,
+                made_at: None,
                 unconfirmed: None,
                 prepares: false,
                 starts_from: None,
@@ -952,6 +961,7 @@ impl Main {
                 chosen: Some(took),
             });
         }
+        self.list_started(&launch);
         self.show_sent(
             &id,
             &Outgoing {
@@ -1009,7 +1019,11 @@ impl Main {
         let message = launch.message.clone();
         self.call(call, move |main, answer| match answer {
             Ok(answer) => {
-                main.sent_answered(&id, &message, answer["sequence"].as_i64());
+                let sequence = answer["sequence"].as_i64();
+                main.sent_answered(&id, &message, sequence);
+                if let Some(draft) = main.threads.find_mut(&id) {
+                    draft.made_at = sequence;
+                }
                 main.launched(&id);
             }
             // The server may have it, and the list says so. After an unanswered launch of other
@@ -1313,6 +1327,8 @@ impl Main {
             refs: None,
             stage: Stage::Writing,
             launching: None,
+            listed: None,
+            made_at: None,
             unconfirmed: None,
             prepares: false,
             starts_from: None,

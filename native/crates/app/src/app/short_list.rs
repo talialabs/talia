@@ -260,19 +260,20 @@ impl App {
             let found = lists.iter().find(|(id, _)| *id == server);
             found.is_some_and(|(_, one)| one.draws_groups())
         };
-        let servers: Vec<Server<'_>> = { lists.iter() }
-            .map(|(id, one)| Server {
+        let shells: Vec<_> = lists.iter().map(|(_, one)| one.listed_shell()).collect();
+        let servers: Vec<Server<'_>> = { lists.iter().zip(&shells) }
+            .map(|((id, one), shell)| Server {
                 id,
-                view: &one.view.shell,
+                view: shell,
                 connected: Link::of(&one.view.connection).is_none(),
             })
             .collect();
         // What a thread gave another server to do, its row tells of too.
         let changed = remote::rows(&servers);
         let pending = self.pending_drop();
-        let rows: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { lists.iter() }
-            .map(|(id, one)| {
-                let rows = &one.view.shell.threads[..];
+        let rows: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { lists.iter().zip(&shells) }
+            .map(|((id, _), shell)| {
+                let rows = &shell.threads[..];
                 let mine = changed.keys().any(|(server, _)| server == id);
                 let rows = if mine || pending.is_some() {
                     let new = |row: &Arc<ThreadRow>| {
