@@ -1125,6 +1125,33 @@ impl Entry {
     }
 }
 
+impl Entry {
+    /// A thought that was written out here stays whole when the server sends only its beginning at its
+    /// end. Other words than those that were here are a correction, and win (`reasoningPreviewMatches`).
+    fn keep_thought(&mut self, before: &Self) {
+        if !self.wire.text_omitted {
+            return;
+        }
+        let (Some(new), Some(old)) = (&mut self.item, &before.item) else {
+            return;
+        };
+        let (Kind::Reasoning { text: start, .. }, Kind::Reasoning { text: whole, .. }) =
+            (&new.kind, &old.kind)
+        else {
+            return;
+        };
+        let on_one_line = |words: &str| words.split_whitespace().collect::<Vec<_>>().join(" ");
+        let begins = on_one_line(start.strip_suffix('…').unwrap_or(start));
+        let begins = on_one_line(whole).starts_with(&begins);
+        if begins && whole.len() > start.len() {
+            let whole = whole.clone();
+            if let Kind::Reasoning { text, .. } = &mut Arc::make_mut(new).kind {
+                *text = whole;
+            }
+        }
+    }
+}
+
 /// The steps of a `todo_list` item as the line over the message field reads them.
 fn task_list(item: &TurnItem) -> Option<Arc<task_line::List>> {
     if item.kind != "todo_list" {
@@ -1584,7 +1611,10 @@ impl ThreadFold {
                     .entries
                     .iter()
                     .rposition(|entry| entry.wire.id == item.id);
-                let entry = Entry::new(item, true);
+                let mut entry = Entry::new(item, true);
+                if let Some(index) = known {
+                    entry.keep_thought(&self.entries[index]);
+                }
                 match known {
                     Some(index)
                         if self.entries[index].local

@@ -504,6 +504,67 @@ fn an_open_row_asks_for_what_the_server_left_out() {
 }
 
 #[test]
+fn rows_that_the_server_sends_once_are_the_same_rows() {
+    let rows = [
+        turn_item("q", 1, "user_message", json!({"text": "Do it"})),
+        turn_item("c", 2, "command_execution", json!({"input": "ls"})),
+        turn_item("a", 3, "assistant_message", json!({"text": "Done."})),
+    ];
+    let waits = turn_item(
+        "w",
+        4,
+        "user_message",
+        json!({"text": "And then", "inputIntent": "queued_turn"}),
+    );
+    let row = |item: &Value| {
+        json!({"position": 0, "visibility": "local", "sourceThreadId": "t",
+            "sourceItemId": item["id"], "item": item})
+    };
+    let shown = |turn_items: Vec<Value>, omits: bool| {
+        let mut fold = ThreadFold::new("t");
+        let item = json!({"kind": "snapshot", "snapshotSequence": 1,
+            "turnItemsOmitLocalVisible": omits, "projection": {
+                "runs": [{"id": "run", "status": "completed"}], "turnItems": turn_items,
+                "visibleTurnItems": rows.iter().map(row).collect::<Vec<_>>()}});
+        fold.apply(serde_json::from_value(item).unwrap()).unwrap();
+        fold.view()
+    };
+    let all = shown(rows.iter().chain([&waits]).cloned().collect(), false);
+    // Only what is not among the rows.
+    let once = shown(vec![waits.clone()], true);
+    assert!(all.items.len() >= 3, "{:?}", all.items);
+    assert_eq!(all.items, once.items);
+    assert_eq!(all.queued.len(), once.queued.len());
+}
+
+#[test]
+fn a_thought_that_was_written_out_stays_whole_and_its_row_asks_for_the_rest() {
+    let whole = "**Plan**\n\nFirst the boats,\nthen the nets.";
+    let ended = |before: &str, sent: &str| {
+        let more = json!({"text": before, "streaming": true, "status": "running"});
+        let mut fold = ThreadFold::new("t");
+        let thinks = turn_item("r", 1, "reasoning", more);
+        fold.apply(snapshot(&[thinks], "running", json!({})))
+            .unwrap();
+        let more = json!({"text": sent, "textOmitted": true, "streaming": false});
+        let event = json!({"kind": "event", "sequence": 1_000_000, "event": {
+            "type": "turn-item.updated", "payload": turn_item("r", 1, "reasoning", more)}});
+        fold.apply(serde_json::from_value(event).unwrap()).unwrap();
+        assert!(fold.fetchable("r").unwrap().omitted);
+        let view = fold.view();
+        let Kind::Reasoning { text, streaming } = &view.items[0].kind else {
+            panic!("{:?}", view.items);
+        };
+        assert!(!streaming);
+        text.clone()
+    };
+    assert_eq!(ended(whole, "**Plan**\nFirst the boats, th…"), whole);
+    // It was corrected at its end, or less of it had come.
+    assert_eq!(ended(whole, "First the nets…"), "First the nets…");
+    assert_eq!(ended("**Pl", "**Plan**\nFirst…"), "**Plan**\nFirst…");
+}
+
+#[test]
 fn a_turn_that_a_notification_woke_counts_for_going_back() {
     let said = |id: &str, run: &str, ordinal: i64| {
         let more = json!({"runId": run, "text": "Do it", "inputIntent": "turn_start"});

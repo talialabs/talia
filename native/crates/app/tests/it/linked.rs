@@ -125,6 +125,8 @@ fn opened_in(mut runtime: Runtime<App>) -> (Runtime<App>, u64) {
     assert_eq!(payload["environmentId"], "env-tide");
     assert_eq!(payload["threadId"], "tide-thread");
     assert_eq!(payload["acceptTextDeltas"], true);
+    assert_eq!(payload["acceptCompactTurnItems"], true);
+    assert_eq!(payload["acceptCompactItemBodies"], true);
     (runtime, number)
 }
 
