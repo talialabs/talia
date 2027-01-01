@@ -15,9 +15,9 @@ use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls};
+use crate::issues_view::{button, chevron, entry, page_notice, project_entry};
 use crate::left::Left as _;
-use crate::list_page_view::{self, Again, Find, LIST, Lists, Piece, SIDE};
+use crate::list_page_view::{self, Again, Find, LIST, Lists, Names, Piece, SIDE};
 use crate::list_row_view::{self, Lines, tall};
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened_in_pane;
@@ -52,6 +52,12 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
     }
 }
 
+const NAMES: Names = Names {
+    scrolls: "pull-list",
+    rows: "pull-rows",
+    label: "Pull requests",
+};
+
 /// The page in its pane, which is `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
@@ -62,21 +68,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
         _ => wide,
     };
     let list = [Some(controls(look, main, column)), page_notice(look, main)];
-    let list = list.into_iter().flatten().chain([col()
-        .key("pull-list")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .items_center()
-        .scroll(scrolls())
-        .child(
-            col()
-                .w_full()
-                .max_w(LIST)
-                .px(20.0)
-                .pb(24.0)
-                .children(listed(app, main, dark, window, wide)),
-        )]);
+    let list = list.into_iter().flatten().chain([list_page_view::scrolling(
+        main,
+        &NAMES,
+        listed(app, main, dark, window, wide),
+    )]);
     let beside = main.pulls.chosen().map(|one| Beside {
         key: "pulls-beside",
         title: format!("#{}", one.number),
@@ -581,7 +577,7 @@ fn pieces(main: &Main, groups: &Rc<Vec<Group>>, across: f32) -> Vec<Piece> {
             match item {
                 Item::Row(one) => {
                     let place = list_page_view::place_in(&group.entries, one);
-                    pieces.push(Piece::row(key, high, move |app, main, look| {
+                    pieces.push(Piece::row(&key, high, move |app, main, look| {
                         let one = place.and_then(|place| all.get(at)?.entries.get(place));
                         let Some(one) = one else { return el() };
                         whole(look, main, one, app.now, None, across)
@@ -594,7 +590,7 @@ fn pieces(main: &Main, groups: &Rc<Vec<Group>>, across: f32) -> Vec<Piece> {
                     #[expect(clippy::cast_precision_loss, reason = "a count of layers")]
                     let under = places.len() as f32 * list_row_view::step(high);
                     let high = if open { high + under } else { high };
-                    pieces.push(Piece::row(key, high, move |app, main, look| {
+                    pieces.push(Piece::row(&key, high, move |app, main, look| {
                         let Some(group) = all.get(at) else {
                             return el();
                         };
@@ -625,6 +621,10 @@ fn stacked(look: &Look, main: &Main, key: &str, layers: &[&Entry], now: i64, acr
     };
     pulls_stack_view::stack(look, main, key, layers, now, across, rows).unwrap_or_else(el)
 }
+
+/// What is thought of their heights until they are laid out: "Load more", and an answer that failed.
+const MORE: f32 = 52.0;
+const STALE: f32 = 80.0;
 
 fn listed(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> Vec<El> {
     let look = app.look(dark);
@@ -684,31 +684,43 @@ fn listed(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> Vec<El>
             rows.extend(crate::pulls_empty_view::empty(look, main));
         }
     }
-    if !groups.is_empty() {
-        let pieces = pieces(main, &groups, across);
-        rows.push(list_page_view::column(main, "pull-rows", dark, pieces));
-    }
+    let mut pieces = pieces(main, &groups, across);
     // A list without rows says itself whether there is more to read.
     let said =
         groups.is_empty() && (state.asks_anew() || crate::pulls_empty_view::offers_more(main));
     if state.has_more() && !said {
-        rows.push(
-            col()
-                .key("pull-more-row")
-                .items_center()
-                .py(12.0)
-                .child(secondary(
+        pieces.push(Piece::new(
+            "pull-more-row".to_owned(),
+            MORE,
+            |_, _, look| {
+                let words = "Load more pull requests";
+                col().items_center().py(12.0).child(secondary(
                     look,
                     "pull-more",
-                    "Load more pull requests",
+                    words,
                     Main::more_pulls,
-                )),
-        );
+                ))
+            },
+        ));
     } else if state.at_the_most() && !groups.is_empty() {
-        rows.push(crate::pull_list_rest_view::narrow_the_search(look));
+        pieces.push(Piece::new("pull-at-most".to_owned(), MORE, |_, _, look| {
+            crate::pull_list_rest_view::narrow_the_search(look)
+        }));
     }
-    if let Some(error) = state.error() {
-        rows.push(crate::pull_list_rest_view::stale(look, main, error));
+    if state.error().is_some() {
+        pieces.push(Piece::new(
+            "pull-stale".to_owned(),
+            STALE,
+            |_, main, look| {
+                let error = main.pulls.error();
+                error.map_or_else(el, |error| {
+                    crate::pull_list_rest_view::stale(look, main, error)
+                })
+            },
+        ));
+    }
+    if !pieces.is_empty() {
+        rows.push(list_page_view::column(main, &NAMES, dark, pieces));
     }
     rows
 }

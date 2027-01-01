@@ -8,10 +8,10 @@ use talia_native::{SIZE, scenes};
 
 use crate::{scene, scene_in, settle};
 
-/// The scene, its scrolling part, how the keys of its rows begin, and its page.
-const LISTS: [(&str, &str, &str, Page); 2] = [
-    ("issues-long", "issue-list", "issue:", Page::Issues),
-    ("pulls-long", "pull-list", "pull:", Page::Pulls),
+/// The scene, its scrolling part, and how the keys of its rows begin.
+const LISTS: [(&str, &str, &str); 2] = [
+    ("issues-long", "issue-list", "issue:"),
+    ("pulls-long", "pull-list", "pull:"),
 ];
 /// How many rows each of them has.
 const ALL: usize = 200;
@@ -51,8 +51,7 @@ fn scroll(runtime: &mut Runtime<App>, by: f32) {
 fn only_the_rows_that_are_near_are_built_and_every_one_is_reached() {
     // In the narrow window a pull request has a third line.
     let wide = [SIZE.0, 400.0];
-    for (wide, (name, list, start, _)) in
-        wide.into_iter().flat_map(|wide| LISTS.map(|it| (wide, it)))
+    for (wide, (name, list, start)) in wide.into_iter().flat_map(|wide| LISTS.map(|it| (wide, it)))
     {
         let mut runtime = scene_in(name, (wide, SIZE.1), || scenes::NOW);
         let built = rows(&runtime, start).len();
@@ -79,7 +78,7 @@ fn only_the_rows_that_are_near_are_built_and_every_one_is_reached() {
 
 #[test]
 fn tab_goes_on_to_rows_that_were_not_built_and_the_list_follows() {
-    for (name, list, start, _) in LISTS {
+    for (name, list, start) in LISTS {
         let mut runtime = scene(name);
         let last = rows(&runtime, start).pop().expect("a row").0;
         let focused = |runtime: &Runtime<App>| {
@@ -114,7 +113,12 @@ fn tab_goes_on_to_rows_that_were_not_built_and_the_list_follows() {
 
 #[test]
 fn a_list_is_where_it_was_after_another_page() {
-    for (name, list, start, page) in LISTS {
+    for (name, list, start) in LISTS {
+        let page = if name == "issues-long" {
+            Page::Issues
+        } else {
+            Page::Pulls
+        };
         let mut runtime = scene(name);
         scroll(&mut runtime, -6000.0);
         let before = first_seen(&runtime, list, start);
@@ -123,6 +127,37 @@ fn a_list_is_where_it_was_after_another_page() {
         runtime.update(|app, _| app.main_mut().expect("main").open_page(page));
         settle(&mut runtime);
         assert_eq!(first_seen(&runtime, list, start), before, "{name}");
+    }
+}
+
+#[test]
+fn a_list_is_where_it_was_once_the_page_beside_it_is_closed() {
+    for (name, list, start) in LISTS {
+        let mut runtime = scene(name);
+        scroll(&mut runtime, -3000.0);
+        let (before, _) = first_seen(&runtime, list, start);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            if name == "issues-long" {
+                let listing = main.issues.listing().expect("a list");
+                let one = listing.entries[3].clone();
+                main.select_issue(&one);
+            } else {
+                let one = main.pulls.groups()[0].entries[3].clone();
+                main.select_pull(&one);
+            }
+        });
+        settle(&mut runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            if name == "issues-long" {
+                main.close_issue();
+            } else {
+                main.close_chosen_pull();
+            }
+        });
+        settle(&mut runtime);
+        assert_eq!(first_seen(&runtime, list, start).0, before, "{name}");
     }
 }
 
@@ -148,7 +183,7 @@ fn a_screen_reader_hears_the_place_of_a_row_among_all() {
 
 #[test]
 fn a_row_far_out_of_sight_keeps_the_keyboard_with_its_ring() {
-    for (name, list, start, _) in LISTS {
+    for (name, list, start) in LISTS {
         let mut runtime = scene(name);
         let (key, ..) = rows(&runtime, start).swap_remove(2);
         let asked = key.clone();
@@ -171,7 +206,7 @@ fn a_row_far_out_of_sight_keeps_the_keyboard_with_its_ring() {
 
 #[test]
 fn end_and_home_go_to_the_last_row_and_back() {
-    for (name, list, start, _) in LISTS {
+    for (name, list, start) in LISTS {
         let mut runtime = scene(name);
         let first = first_seen(&runtime, list, start);
         let asked = first.0.clone();

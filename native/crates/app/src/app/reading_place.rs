@@ -1,5 +1,6 @@
 //! Where in each thread the reader was when they left it, so that it opens there again
-//! (`rememberTimelinePosition`). Kept while the app runs.
+//! (`rememberTimelinePosition`), and where the lists of issues and of pull requests were left. Kept
+//! while the app runs.
 
 use rune::ScrollAnchor;
 

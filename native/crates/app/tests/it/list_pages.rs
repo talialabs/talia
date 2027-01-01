@@ -346,7 +346,7 @@ fn under_the_pointer_a_rows_button_lies_over_nothing() {
         let seen = |runtime: &Runtime<App>, words: &str| {
             let mut all = runtime.elements().into_iter();
             all.any(|one| {
-                let inside = one.path.contains("/pull-need:") && one.path.contains("#44");
+                let inside = one.path.contains("pull-need:") && one.path.contains("#44");
                 inside && one.text.as_deref() == Some(words) && one.opacity > 0.9
             })
         };

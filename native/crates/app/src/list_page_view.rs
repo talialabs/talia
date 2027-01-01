@@ -5,12 +5,15 @@
 
 use std::rc::Rc;
 
-use rune::{El, GrowthSpec, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
+use rune::{
+    El, GrowthSpec, Icon, ScrollAnchor, ScrollPos, Side, TextEdit, Tx, WakeKey, col, el, icon, row,
+    text,
+};
 use rune_kit::TextInput;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::IconButton;
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, reading_place};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::scrolls;
@@ -229,14 +232,19 @@ impl Piece {
         }
     }
 
+    /// A row, which has this key itself. What is around it is the item that is counted.
     pub(crate) fn row(
-        key: String,
+        key: &str,
         high: f32,
         draw: impl Fn(&App, &Main, &Look) -> El + 'static,
     ) -> Self {
+        let item = move |app: &App, main: &Main, look: &Look| {
+            let row = draw(app, main, look);
+            col().w_full().role("listitem").child(row)
+        };
         Self {
             row: true,
-            ..Self::new(key, high, draw)
+            ..Self::new(format!("item:{key}"), high, item)
         }
     }
 
@@ -263,10 +271,60 @@ pub(crate) fn place_in<T>(all: &[T], one: &T) -> Option<usize> {
     all.iter().position(|other| std::ptr::eq(other, one))
 }
 
-/// The long column. Only what is in sight or near is built, as in the sidebar: each redraw of a page
-/// would otherwise build every row of it.
-pub(crate) fn column(main: &Main, key: &'static str, dark: bool, all: Vec<Piece>) -> El {
+/// The keys of a list: what scrolls, the long column in it, and how that is called.
+pub(crate) struct Names {
+    pub scrolls: &'static str,
+    pub rows: &'static str,
+    pub label: &'static str,
+}
+
+/// The key of the long column, which no other pane has.
+fn rows_key(main: &Main, names: &Names) -> String {
+    pane_view::way_back(main, names.rows)
+}
+
+/// What scrolls under the bar. Where it is left is kept, for when the page is opened again.
+pub(crate) fn scrolling(main: &Main, names: &'static Names, parts: Vec<El>) -> El {
     let pane = main.pane();
+    let rows = rows_key(main, names);
+    col()
+        .key(names.scrolls)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .scroll(scrolls())
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            tx.live_only();
+            if at.offset[1] < 1.0 {
+                if let Some(main) = app.main_with_mut(pane) {
+                    main.readings.forget(names.rows);
+                }
+                return;
+            }
+            let keep = move |app: &mut App, rows: Vec<ScrollAnchor>, tx: &mut Tx| {
+                if let Some(main) = app.main_with_mut(pane) {
+                    main.readings.keep(names.rows.to_owned(), rows);
+                }
+                tx.live_only();
+            };
+            tx.read_anchors(rows.clone(), reading_place::ROWS, keep);
+        })
+        .child(col().w_full().max_w(LIST).px(SIDE).pb(24.0).children(parts))
+}
+
+/// The long column, the last of what scrolls. Only what is in sight or near is built, as in the
+/// sidebar: each redraw of a page would otherwise build every row of it.
+pub(crate) fn column(main: &Main, names: &Names, dark: bool, all: Vec<Piece>) -> El {
+    let pane = main.pane();
+    let key = rows_key(main, names);
+    // The first that is still there of those that were in sight when the page was left.
+    let left = main.readings.of(names.rows).and_then(|left| {
+        let still = |one: &&ScrollAnchor| all.iter().any(|piece| piece.key == one.key);
+        let one = left.iter().find(still)?;
+        let place = format!("{key}/{}", one.key);
+        Some(ScrollAnchor::new(place, one.local_offset))
+    });
     let count = all.iter().filter(|one| one.row).count();
     let mut before = 0;
     let places: Vec<Option<usize>> = { all.iter() }
@@ -278,7 +336,17 @@ pub(crate) fn column(main: &Main, key: &'static str, dark: bool, all: Vec<Piece>
     let drawn = Rc::new(all);
     let (keys, heights) = (Rc::clone(&drawn), Rc::clone(&drawn));
     let list = col().key(key).w_full();
-    let list = if count > 0 { list.role("list") } else { list };
+    let list = if count > 0 {
+        list.role("list").label(names.label)
+    } else {
+        list
+    };
+    let list = match left {
+        Some(left) => {
+            list.on_mount(move |_: &mut App, tx: &mut Tx| tx.scroll_to_anchor(left.clone()))
+        }
+        None => list,
+    };
     list.growth(GrowthSpec::default())
         .virtual_rows(
             keys.len(),

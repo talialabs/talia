@@ -7,7 +7,7 @@ use talia_native_parts::empty::Empty;
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
-use crate::list_page_view::{self, Again, Find, LIST, Lists, Piece, SIDE};
+use crate::list_page_view::{self, Again, Find, LIST, Lists, Names, Piece, SIDE};
 use crate::list_row_view;
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
@@ -260,6 +260,12 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
+const NAMES: Names = Names {
+    scrolls: "issue-list",
+    rows: "issue-rows",
+    label: "Issues",
+};
+
 /// The page in its pane, which is `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
@@ -273,21 +279,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     };
     let across = column.min(LIST) - 2.0 * SIDE;
     let list = [Some(controls(look, main, column)), page_notice(look, main)];
-    let list = list.into_iter().flatten().chain([col()
-        .key("issue-list")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .items_center()
-        .scroll(scrolls())
-        .child(
-            col()
-                .w_full()
-                .max_w(LIST)
-                .px(20.0)
-                .pb(24.0)
-                .children(listed(app, main, dark, across)),
-        )]);
+    let list = list.into_iter().flatten().chain([list_page_view::scrolling(
+        main,
+        &NAMES,
+        listed(app, main, dark, across),
+    )]);
     let pull = main.panel_pull().map(|one| Beside {
         key: "issues-beside",
         title: format!("#{}", one.number),
@@ -1029,7 +1025,7 @@ fn listed(app: &App, main: &Main, dark: bool, across: f32) -> Vec<El> {
             pieces.push(Piece::new(
                 format!("empty:{host}"),
                 EMPTY,
-                |_, main, look| empty(look, main.issues.filter()),
+                |_, main, look| col().w_full().child(empty(look, main.issues.filter())),
             ));
         }
         let scopes = group
@@ -1046,7 +1042,7 @@ fn listed(app: &App, main: &Main, dark: bool, across: f32) -> Vec<El> {
             let place = list_page_view::place_in(&listing.entries, one);
             let says = (scopes, several);
             pieces.push(Piece::row(
-                key,
+                &key,
                 list_row_view::LOW,
                 move |app, main, look| {
                     let listing = main.issues.listing();
@@ -1067,7 +1063,7 @@ fn listed(app: &App, main: &Main, dark: bool, across: f32) -> Vec<El> {
             ));
         }
     }
-    rows.push(list_page_view::column(main, "issue-rows", dark, pieces));
+    rows.push(list_page_view::column(main, &NAMES, dark, pieces));
     rows
 }
 
