@@ -43,6 +43,12 @@ pub const BADGE_GAP: f32 = 4.0;
 pub const BADGE_WIDE: f32 = 160.0;
 // 820463935e42
 
+/// The widest the name of a browser tab's profile grows before it is cut.
+///
+/// `apps/web/src/components/preview/PreviewView.tsx:1122`
+pub const PROFILE_WIDE: f32 = 112.0;
+// da7d825fbd5e
+
 /// The black over the ground, of a badge that says nothing by its colour.
 ///
 /// `apps/web/src/index.css:3069`

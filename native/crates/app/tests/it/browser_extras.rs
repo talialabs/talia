@@ -13,6 +13,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::Refusal;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser_files::Job;
+use talia_native_client::browser_settings::profiles;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -188,6 +189,28 @@ fn the_agents_pointer_is_shown_over_the_page() {
 fn named(runtime: &Runtime<App>, name: &str) -> bool {
     let elements = runtime.elements();
     { elements.iter() }.any(|element| element.accessible_name.as_deref() == Some(name))
+}
+
+#[test]
+fn a_tab_of_a_profile_with_a_long_name_says_it_and_leaves_room_for_the_address() {
+    let wide = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.key.as_deref() == Some(key))
+            .map(|one| one.rect[2])
+    };
+    let mut runtime = scene("browser-profile");
+    assert_eq!(wide(&runtime, "browser-profile"), Some(112.0));
+    let room = |runtime| wide(runtime, "browser-address-room").expect("the address");
+    let without = room(&scene("browser"));
+    assert!(room(&runtime) >= without - 120.0, "{without}");
+    // It is the one of new tabs now, which needs no name.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference(profiles::DEFAULT, json!("p-1"));
+    });
+    settle(&mut runtime);
+    assert_eq!(wide(&runtime, "browser-profile"), None);
+    assert_eq!(wide(&scene("browser"), "browser-profile"), None);
 }
 
 /// The pages of a small site: a button that opens a file picker, one that downloads, and one that

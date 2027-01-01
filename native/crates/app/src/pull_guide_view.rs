@@ -285,6 +285,9 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
             )
             .child(under);
         let mut label = format!("Stop {}: {}", index + 1, stop.title);
+        if stop.attention.is_some() {
+            label.push_str(", look closely");
+        }
         if seen {
             label.push_str(", read");
         }

@@ -8,6 +8,7 @@ use talia_native_client::alerts;
 use talia_native_client::preferences::{COMMAND_ROW, FAST_CHECKOUT, Item, TABLE};
 use talia_native_client::settings::{self, Appearance};
 use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::keys::Keys;
 
 use crate::app::preferences::page_with;
 use crate::app::settings::Page;
@@ -281,11 +282,7 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// The field over the list, with the key that leads to it or the button that empties it.
 pub(crate) fn search_field(look: &Look, main: &Main) -> El {
     let end = if main.preferences.search.text.is_empty() {
-        el().size(20.0, 20.0)
-            .radius(5.0)
-            .center()
-            .border(1.0, look.line)
-            .child(text("/").font(TINY).color(look.muted))
+        Keys::new(["/"]).build(look.paint())
     } else {
         IconButton::new(&icons::CLOSE, "Clear settings search")
             .size(Square::Xs)

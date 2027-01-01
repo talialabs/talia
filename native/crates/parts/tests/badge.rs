@@ -270,6 +270,14 @@ fn only_a_label_from_outside_is_cut() {
     assert_eq!(badge.rect[2], 90.0);
     assert!(words.text_cut && right(&words) <= right(&badge) - 3.9);
 
+    // A name of another look is cut where its place says so, and does not give way before that.
+    change(&mut runtime, |page| {
+        page.badge = Badge::new(LONG).tone(Tone::Outline).cut_at(112.0);
+    });
+    let (badge, words) = (found(&runtime, "badge"), words_of(&runtime, LONG));
+    assert_eq!(badge.rect[2], 112.0);
+    assert!(words.text_cut && right(&words) <= right(&badge) - 3.9);
+
     // What the app itself says stays whole.
     change(&mut runtime, |page| {
         (page.badge, page.room) = (Badge::new("This device"), 20.0);
@@ -341,6 +349,12 @@ fn a_binding_is_drawn_as_its_keys_and_heard_once() {
         (&["Ctrl+Shift+N"], "Ctrl Shift N"),
         (&["Ctrl++"], "Ctrl Plus"),
         (&["+"], "Plus"),
+        // And several keys that are held with the same ones, as the sheet of shortcuts has them.
+        (&["⌥⌘ ← ↑ → ↓"], "Option Command Left Up Right Down"),
+        (&["Ctrl+Alt ← →"], "Ctrl Alt Left Right"),
+        (&["⌘ + -"], "Command Plus -"),
+        (&["Ctrl +"], "Ctrl Plus"),
+        (&["Ctrl+Alt Home End"], "Ctrl Alt Home End"),
     ] {
         change(&mut runtime, |page| {
             page.keys = Keys::new(caps.iter().copied());

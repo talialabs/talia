@@ -294,7 +294,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .gap(6.0)
         .items_center()
         .child(moves)
-        .children(browser_extras_more::badge(look, tab))
+        .children(browser_extras_more::badge(look, main, tab))
         .child(
             col()
                 // Keyed: the profile's badge before it is only sometimes there.

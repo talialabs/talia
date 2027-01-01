@@ -1001,6 +1001,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-more-dark", |app| {
         browser_extras_scenes::more(app, true)
     }),
+    ("browser-profile", |app| {
+        browser_extras_scenes::profile(app, false)
+    }),
+    ("browser-profile-dark", |app| {
+        browser_extras_scenes::profile(app, true)
+    }),
     ("browser-no-sandbox", |app| {
         browser_extras_scenes::no_sandbox(app, false);
     }),

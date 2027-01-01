@@ -405,7 +405,7 @@ secrets_page_view.rs
   corner 1
   choice 1
 settings_list_view.rs
-  corner 4
+  corner 3
 settings_page.rs
   corner 4
   choice 2
