@@ -13,6 +13,8 @@ struct Page {
     whose: &'static str,
     /// A part of it that opens, which is there with any content.
     opened: bool,
+    /// The line it stands on, from the left.
+    line: f32,
     corner: f32,
     above: f32,
     news: News<&'static str>,
@@ -55,7 +57,7 @@ fn view(page: &Page, cx: &mut Cx<Page>) -> El {
         .w_full()
         .h_full()
         .child(col().h(page.above).justify_end().child(under))
-        .child(surface)
+        .child(col().w(page.line).child(surface))
         .child(col().key("below").h(100.0));
     page.news.window(window)
 }
@@ -67,6 +69,7 @@ fn empty() -> Runtime<Page> {
         content: None,
         whose: "",
         opened: false,
+        line: 400.0,
         corner: 16.0,
         above: 300.0,
         news: News::default(),
@@ -379,6 +382,34 @@ fn it_is_never_wider_than_the_line_it_stands_on() {
     let runtime = open([700.0, 100.0]);
     let one = surface(&runtime);
     assert_eq!([one.rect[0], one.rect[2]], [0.0, 400.0]);
+}
+
+/// A pane that gets its room, or a window that is dragged: the box does not follow after it.
+#[test]
+fn it_has_its_size_at_once_in_another_room() {
+    let wide = |runtime: &Runtime<Page>| size(runtime)[0];
+    for by_hand in [false, true] {
+        let mut runtime = open([700.0, 100.0]);
+        for line in [300.0, 120.0, 380.0] {
+            let change = move |page: &mut Page| page.line = line;
+            match by_hand {
+                true => pressed(&mut runtime, change),
+                false => told(&mut runtime, change),
+            }
+            runtime.frame(FRAME);
+            assert_eq!(wide(&runtime), line, "in the first frame");
+            runtime.frame(FRAME);
+            assert_eq!(wide(&runtime), line, "and in the next");
+        }
+        rest(&mut runtime);
+        // What is in it still moves it.
+        told(&mut runtime, |page| {
+            page.content = Some(("a", [200.0, 100.0]))
+        });
+        frames(&mut runtime, 3);
+        let width = wide(&runtime);
+        assert!(width > 201.0 && width < 379.0, "{width}");
+    }
 }
 
 #[test]

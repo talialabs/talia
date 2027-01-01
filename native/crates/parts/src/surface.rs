@@ -12,6 +12,9 @@
 //! at its new place at once, and only the box's edges travel. The box comes, goes and turns its
 //! corner at once then, unless the drawing moves this place ([`crate::news::News`]).
 //!
+//! Where the line it stands on gets another width, or its content is another's ([`Surface::belongs_to`]),
+//! the box has its size at once.
+//!
 //! The corner turns on a spring of [`GROW_CORNER`], since Rune has no curve for a corner alone.
 
 use std::cell::{Cell, RefCell};
@@ -102,6 +105,13 @@ impl Kept {
     fn is_another(&self) -> bool {
         let whose = self.whose.get();
         self.drawn.get().is_none_or(|drawn| drawn.whose != whose)
+    }
+
+    /// The line it stands on has another width than in the window: a pane that gets its room, or a
+    /// window that is dragged.
+    fn has_other_room(&self, line: f32) -> bool {
+        let drawn = self.drawn.get();
+        drawn.is_some_and(|drawn| (drawn.place[2] - line).abs() > 0.5)
     }
 
     fn is_as_large_as(&self, size: [f32; 2], at_once: bool) {
@@ -219,14 +229,16 @@ impl Surface {
         let face = BuildHasherDefault::<DefaultHasher>::default().hash_one(name);
         let lies = format!("{key}-face-{name}");
         let measured = cx.layout_size(&lies);
+        let place = cx.layout(&format!("{key}-place"));
         let another = self.0.is_another();
         if another {
             self.0.new.gone();
         }
+        // It glides for what is in it, and not after the room around it.
+        let room = place.is_some_and(|[_, _, line, _]| self.0.has_other_room(line));
         if let Some(measured) = measured {
-            self.0.is_as_large_as(measured, reduced || another);
+            self.0.is_as_large_as(measured, reduced || another || room);
         }
-        let place = cx.layout(&format!("{key}-place"));
 
         // Rune's own fade for what a press puts in or takes out would lay the old content over
         // the new, fade what is in the new a second time, and is left on under reduced motion.

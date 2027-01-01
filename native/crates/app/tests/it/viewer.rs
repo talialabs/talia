@@ -518,31 +518,35 @@ fn a_side_chats_pictures_are_its_own() {
     );
 }
 
-/// The same for a picture in an answer as for a sent one: no box under it that fades.
+/// The same for a picture in an answer as for a sent one: no box goes on fading under it.
 #[test]
 fn an_answers_picture_takes_the_place_of_its_box_at_once() {
-    let (label, box_) = ("Preview The two curves", "Loading image");
-    let mut runtime = scene("side-pictures");
-    let of = |runtime: &Runtime<App>| {
+    let (label, waits) = ("Preview The quay", "Loading image");
+    let mut runtime = scene("answer-pictures");
+    // An answer whose pictures were asked for, and are not here yet.
+    show_sized(&mut runtime);
+    let drawn = |runtime: &Runtime<App>| {
         { runtime.elements().into_iter() }
-            .filter_map(|one| Some((one.accessible_name.or(one.label)?, one.opacity)))
-            .filter(|(name, _)| name == label || name == box_)
+            .map(|one| (one.label.or(one.accessible_name), one.opacity, one.exiting))
+            .filter_map(|(name, seen, goes)| Some((name?, seen, goes)))
+            .filter(|(name, ..)| name == label || name == waits)
             .collect::<Vec<_>>()
     };
-    let before = of(&runtime);
-    assert!(before.contains(&(box_.to_owned(), 1.0)), "{before:?}");
+    let before = drawn(&runtime);
+    assert!(before.iter().any(|(name, ..)| name == waits), "{before:?}");
+    assert!(!before.iter().any(|(name, ..)| name == label), "{before:?}");
+    serve(runtime.state.main_mut().expect("the main screen"));
     // It is read on a thread of its own, so each of these frames may be the one that has it.
     let start = std::time::Instant::now();
-    serve(runtime.state.main_mut().expect("the main screen"));
     loop {
         assert!(start.elapsed().as_secs() < 20, "no picture");
         std::thread::yield_now();
         runtime.update(|_, tx| tx.animated());
         runtime.frame(FRAME);
-        let now = of(&runtime);
-        assert!(now.iter().all(|(_, seen)| *seen > 0.999), "{now:?}");
-        if now.iter().any(|(name, _)| name == label) {
-            assert!(!now.iter().any(|(name, _)| name == box_), "{now:?}");
+        let now = drawn(&runtime);
+        let whole = |(_, seen, goes): &(_, f32, bool)| *seen > 0.999 && !goes;
+        assert!(now.iter().all(whole), "{now:?}");
+        if now.iter().any(|(name, ..)| name == label) {
             return;
         }
     }
