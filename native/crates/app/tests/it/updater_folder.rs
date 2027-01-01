@@ -156,6 +156,10 @@ impl Folder {
 
     fn click(&mut self, key: &str) {
         assert!(self.runtime.find(key).is_some(), "no {key}");
+        if key.starts_with("update-") {
+            // The question takes no press that may be the second one of two.
+            crate::threads::wait_out_a_double_click(&mut self.runtime);
+        }
         self.runtime.click(key);
         settle(&mut self.runtime);
     }

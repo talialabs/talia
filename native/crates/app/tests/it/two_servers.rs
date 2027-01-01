@@ -833,7 +833,7 @@ fn the_tabs_of_two_scripted_servers_have_their_own_ids() {
 }
 
 /// Gives the first pane of a server of a scene the keyboard.
-fn keyboard_to(runtime: &mut Runtime<App>, id: &str) {
+pub(crate) fn keyboard_to(runtime: &mut Runtime<App>, id: &str) {
     let there = runtime.state.machines.parked(id).expect("beside it");
     let pane = there.keyboard_pane();
     runtime.update(|app, tx| app.keyboard_in(pane, tx));

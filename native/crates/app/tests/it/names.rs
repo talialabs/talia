@@ -62,17 +62,10 @@ fn typed_into(role: Role) -> bool {
 const LINE_BY_LINE: &str =
     "it goes along with the pointer: a hint would be over the code all the time";
 
-/// Why the buttons that unfold the lines between two parts of a diff say nothing.
-const KIT_DIFF: &str =
-    "the kit draws them and takes a name only; the web app's have no hint either";
-
 /// Buttons without words that say nothing to the pointer, by their key, each with why.
 const SILENT: &[(&str, &str)] = &[
     ("plus", LINE_BY_LINE),
     ("comment-line", LINE_BY_LINE),
-    ("Up", KIT_DIFF),
-    ("Down", KIT_DIFF),
-    ("All", KIT_DIFF),
     (
         "add-back",
         "the keyboard can begin at it: the hint would show as the dialog opens",

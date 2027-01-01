@@ -2,9 +2,10 @@
 //! (`QuitHoldOverlay`), and on the settings' General page how it is confirmed. The state is in
 //! `app/window_frame.rs`.
 
-use rune::{El, col, el, icon, text};
+use rune::{El, col, el, text};
 use rune_kit::{Select, SelectOption};
 use talia_native_client::window_frame::{Confirm, Hint};
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::values;
 
 use crate::app::settings::Choice;
@@ -47,16 +48,12 @@ pub fn confirmation(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) ->
         .build(&look.kit, layer);
     let back = (chosen != Confirm::default()).then(|| {
         const WORDS: &str = "Reset quit shortcut behavior to default";
-        el().key("reset-quit-shortcut")
-            .size(20.0, 20.0)
-            .radius(5.0)
-            .center()
-            .role("button")
-            .focusable(true)
-            .label(WORDS)
+        IconButton::new(&icons::RESET, WORDS)
+            .size(Square::Micro)
+            .icon_size(12.0)
             .help(WORDS)
-            .hover_fill(look.hover)
-            .child(icon(&icons::RESET, 12.0).color(look.muted))
+            .build(look.paint())
+            .key("reset-quit-shortcut")
             .on_press(|app: &mut App| app.set_confirm_quit(Confirm::default()))
     });
     let row = setting(

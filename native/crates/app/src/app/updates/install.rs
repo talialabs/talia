@@ -305,13 +305,17 @@ impl Main {
         }
     }
 
+    /// The second press of a double press has not read the question.
+    pub(crate) fn is_removal_read(&self, now: Millis) -> bool {
+        let asked = self.updates.installs.removing.as_ref();
+        asked.is_some_and(|(_, asked)| !(0..READING).contains(&(now - asked)))
+    }
+
     pub fn answer_remove_install(&mut self, yes: bool) {
-        let now = self.updates.now;
-        let Some((instance, asked)) = self.updates.installs.removing.clone() else {
+        let Some((instance, _)) = self.updates.installs.removing.clone() else {
             return;
         };
-        // The second press of a double press has not read the question.
-        if yes && (0..READING).contains(&(now - asked)) {
+        if yes && !self.is_removal_read(self.updates.now) {
             return;
         }
         self.updates.installs.removing = None;

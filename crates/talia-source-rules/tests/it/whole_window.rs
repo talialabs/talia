@@ -159,7 +159,12 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "the foot of the list of threads is there once",
     ),
     ("add_project.rs", 1, "a dialog"),
-    ("app/ssh.rs", 2, "a dialog"),
+    (
+        "app/ssh.rs",
+        4,
+        "the form that adds a machine is a page of its own, and what holds the rest of an answer \
+         lies over the window: each is there once",
+    ),
     ("saved_views_view.rs", 2, "a dialog"),
     ("thread_pulls_view.rs", 1, "a dialog"),
     ("draw_view.rs", 2, "a dialog"),

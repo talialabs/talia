@@ -5,6 +5,7 @@
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::MissingImage;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::link::{Link, Tone};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -179,15 +180,13 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         .items_center()
         .child(text("Version").font(TITLE).color(look.text))
         .child(
-            el().key("release-version")
-                .px(4.0)
-                .radius(4.0)
-                .role("button")
-                .focusable(true)
-                .label(format!("Copy version {version}"))
+            Link::new(version.as_str())
+                .name(format!("Copy version {version}"))
+                .tone(Tone::Muted)
+                .font(SMALL)
                 .help("Copy version")
-                .hover_fill(look.hover)
-                .child(text(version).font(SMALL).color(look.muted))
+                .build(look.paint())
+                .key("release-version")
                 .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone())),
         );
     let update = { app.updater.update() }.map(|update| updater_view::about(app, update));

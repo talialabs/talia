@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, icon, row, text};
-use rune_kit::{DatePicker, DateValue, Placement, Popover, SegmentedControl, TextInput, TimeField};
+use rune_kit::{DatePicker, DateValue, Placement, Popover, TextInput, TimeField};
 use talia_native_client::threads::snooze;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog;
 
 use crate::app::threads::snooze_form::{Field, Form};
@@ -272,19 +273,22 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         return;
     };
     let look = &app.look(dark);
-    let picked_on = Arc::clone(&server);
-    let mode = SegmentedControl::new(
-        &["Snooze for", "Date and time"],
-        Some(usize::from(form.on_date)),
-    )
-    .label("Schedule type")
-    .on_pick(move |app: &mut App, picked, _: &mut Tx| {
-        if let Some(main) = app.server_mut(&picked_on) {
-            main.show_snooze_by_date(picked == 1);
-        }
-    })
-    .build(&look.kit)
-    .key("snooze-mode");
+    let modes = [
+        (false, "snooze-by-length", "Snooze for"),
+        (true, "snooze-by-date", "Date and time"),
+    ];
+    let mode = Segmented::new("snooze-mode", "Schedule type")
+        .choices(modes.map(|(by_date, key, words)| {
+            let picked_on = Arc::clone(&server);
+            let one = Choice::new(key, words, form.on_date == by_date);
+            one.on_press(move |app: &mut App| {
+                if let Some(main) = app.server_mut(&picked_on) {
+                    main.show_snooze_by_date(by_date);
+                }
+            })
+        }))
+        .autofocus()
+        .build(look.paint());
     let fields = if form.on_date {
         moment(look, &server, form).key("snooze-moment")
     } else {
@@ -334,7 +338,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .cross_does(leave(&server))
         // What was entered is not lost by a press beside it.
         .closes_outside(form.is_untouched())
-        .body([mode.autofocus(), fields])
+        .body([row().child(mode), fields])
         .error(form.error.map(str::to_owned))
         .foot([cancel, confirm]);
     let dialog = match edit {

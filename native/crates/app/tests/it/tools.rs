@@ -204,7 +204,9 @@ fn removing_asks_first_and_ends_the_sign_in_before_it() {
     assert!(sent(&runtime).is_empty());
 
     click(&mut runtime, "mcp-harbour-docs/actions/mcp-remove");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "mcp-remove-yes");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "mcp-remove-yes");
     let calls = sent(&runtime);
     let [(_, call)] = &calls[..] else {
@@ -483,6 +485,7 @@ fn a_refusal_after_cancel_is_still_said() {
 fn a_confirmed_removal_is_finished_after_the_page_is_left() {
     let mut runtime = scene("settings-tools");
     click(&mut runtime, "mcp-harbour-docs/actions/mcp-remove");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "mcp-remove-yes");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::General);
@@ -596,6 +599,7 @@ fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
         words.contains("The original config stays in place."),
         "{words}"
     );
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "mcp-remove-yes");
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the change");
@@ -620,6 +624,7 @@ fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
         words.contains("Agents stop getting it from talia."),
         "{words}"
     );
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "mcp-remove-yes");
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the removal");
@@ -674,6 +679,7 @@ fn a_projects_own_server_is_signed_in_to_and_removed_in_its_project() {
     click(&mut runtime, "mcp-sign-in-cancel");
 
     click(&mut runtime, "mcp-p1-logbook/actions/mcp-remove");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "mcp-remove-yes");
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the sign-out");
@@ -936,6 +942,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
 
     live.open_tools();
     click(&mut live.runtime, "mcp-beacon/actions/mcp-remove");
+    crate::threads::wait_out_a_double_click(&mut live.runtime);
     click(&mut live.runtime, "mcp-remove-yes");
     live.until("the row going", |runtime| !there(runtime, "mcp-beacon"));
     assert!(live.settings_file()["mcpServers"]["beacon"].is_null());

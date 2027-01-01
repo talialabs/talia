@@ -799,6 +799,7 @@ fn a_device_host_is_tried_from_every_server_and_saved_on_each() {
     // Removed where it is, and nowhere else.
     let writes = to_desk(&runtime).len();
     click(&mut runtime, "device-remove-shed");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     assert_eq!(to_desk(&runtime).len(), writes);
     let there = to_tower(&mut runtime).pop().expect("removed there");
@@ -903,6 +904,7 @@ fn hosts_that_cannot_be_told_apart_are_changed_where_they_are() {
     });
     settle(&mut runtime);
     click(&mut runtime, "device-remove-attic@env-tower");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     assert_eq!(to_desk(&runtime).len(), 1);
     assert_eq!(

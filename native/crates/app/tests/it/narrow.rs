@@ -125,8 +125,9 @@ fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
         };
         let panel = found("/pulls-column/panel");
         let search = found("/pull-search");
+        // In the narrowest list "Refresh" is beside it, which is 28 wide and 8 away.
         assert!(
-            search[2] >= (panel[2] - 40.0).min(224.0) - 0.5,
+            search[2] >= (panel[2] - 40.0 - 36.0).min(224.0) - 0.5,
             "search {search:?} in {panel:?} at {width}"
         );
         for end in [
@@ -899,6 +900,13 @@ fn the_dialogs_of_text_generators_stay_in_the_smallest_window() {
             "generator-connect",
         ],
     );
+    // No name of a service is broken: each card is as high as one line makes it.
+    let runtime = smallest("generators-add");
+    for service in ["openai", "openrouter", "anthropic", "custom"] {
+        let key = format!("generator-service-{service}");
+        let high = place_of(&runtime, "generators-add", &key)[3];
+        assert!((high - 44.0).abs() < 0.5, "{key}: {high}");
+    }
     all_inside(
         "generators-key-source",
         "generator-dialog",
@@ -1011,8 +1019,8 @@ fn the_titles_of_sessions_to_import_are_read_in_the_smallest_window() {
     assert!(seen > 2, "{seen} sessions");
 }
 
-/// The button that reads the traces again ends where their card does, and that of the issues is not
-/// alone in a line of its own.
+/// The button that reads the traces again ends where their card does, and that of the issues stands
+/// beside the search, as that of the pull requests.
 #[test]
 fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let scene = "settings-diagnostics";
@@ -1022,10 +1030,17 @@ fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let end = card[0] + card[2];
     assert!(again[0] + again[2] <= end + 0.5, "{again:?} {card:?}");
 
-    let runtime = smallest("issues");
-    let again = place_of(&runtime, "issues", "issue-refresh");
-    let hosts = place_of(&runtime, "issues", "issue-tracker");
-    assert!(over([0.0, again[1], 400.0, again[3]], hosts), "{again:?}");
+    for (scene, search, again, tools) in [
+        ("issues", "issue-search", "issue-refresh", "list-tools"),
+        ("pulls", "pull-search", "pulls-refresh", "list-tools"),
+    ] {
+        let runtime = smallest(scene);
+        let [search, again, tools] =
+            [search, again, tools].map(|key| place_of(&runtime, scene, key));
+        assert!(over([0.0, again[1], 400.0, again[3]], search), "{again:?}");
+        assert!(again[0] >= search[0] + search[2], "{again:?} {search:?}");
+        assert!(tools[1] >= search[1] + search[3], "{tools:?} {search:?}");
+    }
 }
 
 /// No two words, and no word and button, of what has the key `outer` lie over each other.

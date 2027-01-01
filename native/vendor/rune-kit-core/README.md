@@ -1,4 +1,4 @@
-# rune-kit-core, with nine repairs
+# rune-kit-core, with ten repairs
 
 The crate `crates/rune-kit-core` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
@@ -26,6 +26,8 @@ moves, copy the crate again.
 - `src/diff/view.rs`: `DiffView::handlers_version` builds the rows again when what their handlers
   have captured is another one. Rune kept a row with its old handlers, so a press in a diff whose
   tab had moved was for the pane it came from.
+- `src/diff/view/chrome.rs` and `line_info.rs`: the buttons that open lines tell the pointer their
+  name, as every button of the app that is only a sign. Rune gives it to screen readers only.
 - `src/code_editor/`: `CodeEditor::line_room` leaves room under a line for an element. Rune has
   that for a text field (`El::line_widget`), but the editor's line numbers did not move with it.
   With one, a read-only editor does not say so to what stands in its rooms: a field there takes
