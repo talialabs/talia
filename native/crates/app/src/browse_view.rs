@@ -618,15 +618,14 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
     let stacked = wide < SIDE;
     main.one_at_a_time.set(stacked);
     let head = file_view::head(look, app, main, path, dark, stacked);
-    if stacked && main.browsing.as_deref() == Some(path) {
-        return col()
-            .grow(1.0)
-            .min_h(0.0)
-            .child(head)
-            .child(tree(app, main, dark));
-    }
+    let browsing = stacked && main.browsing.as_deref() == Some(path);
     let file = file_view::view(look, app, main, path, dark);
-    // Named alike wherever it stands: what scrolls to a line in it goes by the names.
+    let file = col()
+        .key(format!("file-turn:{}", main.file_turn(path, browsing)))
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(file);
     let file = col()
         .key("file-preview")
         .grow(1.0)
@@ -646,14 +645,22 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
             .child(tree(app, main, dark))
             .child(explorer_edge(look, width, most))
     });
-    // In a row also without the tree, so what it holds is not moved when the tree comes or goes.
+    // In a row also without the tree, so what it holds is not moved when the tree comes or goes. In
+    // the place of the file the tree only hides it: it is at the same lines afterwards.
     let body = row()
         .key("file-body")
+        .hidden(browsing)
         .grow(1.0)
         .min_h(0.0)
         .child(file)
         .children(explorer);
-    col().grow(1.0).min_h(0.0).child(head).child(body)
+    let instead = browsing.then(|| tree(app, main, dark));
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(head)
+        .child(body)
+        .children(instead)
 }
 
 /// The tree's left edge, which is dragged, and moved by the arrow keys while it has the keyboard.

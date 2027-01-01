@@ -4233,7 +4233,9 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   side from 360 points on and leaves the file a strip. Its
   edge is dragged or moved with the arrow keys, and its width is kept on this device
   (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
-  file, which does not change what is kept for a wide one (`Pane::browsing`).
+  file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
+  then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`).
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff

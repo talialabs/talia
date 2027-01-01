@@ -9,7 +9,7 @@
 //! - An answer of the server runs in the pane that asked, whichever has the keyboard by then
 //!   ([`Main::answer_in`]).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use talia_native_client::threads::visit::Visits;
 use talia_native_client::vcs::Changes;
@@ -58,6 +58,9 @@ pub struct Pane {
     pub(crate) browsing: Option<String>,
     /// It was last drawn too narrow for a file and the tree beside it.
     pub(crate) one_at_a_time: Cell<bool>,
+    /// The file that was last drawn, whether the tree was in its place, and how often another one
+    /// came after that ([`Main::file_turn`]).
+    pub(super) file_drawn: RefCell<(String, bool, u32)>,
     pub rows: Vec<Entry>,
     /// Made with `rows`, by [`Main::refold`] alone; read by [`Main::whole`].
     pub(super) whole: fold::Whole,
@@ -179,6 +182,7 @@ impl Pane {
             revealed: None,
             browsing: None,
             one_at_a_time: Cell::new(false),
+            file_drawn: RefCell::default(),
             rows: Vec::new(),
             whole: Default::default(),
             work_closes: None,

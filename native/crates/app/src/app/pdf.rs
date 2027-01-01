@@ -1183,7 +1183,8 @@ impl Main {
         let open = self.pdf_open_mut()?;
         let below = open.below.get_mut(slide)?;
         let height = f64::from(height);
-        if (*below - height).abs() <= 0.5 {
+        // None: the tree of a narrow pane hides it.
+        if height <= 0.0 || (*below - height).abs() <= 0.5 {
             return None;
         }
         *below = height;
@@ -1207,6 +1208,10 @@ impl Main {
         top: f32,
         source: ScrollSource,
     ) -> Option<f32> {
+        // Hidden by the tree of a narrow pane, it stays where it is.
+        if width <= 0.0 {
+            return None;
+        }
         let open = self.pdf_open_mut()?;
         if open.kind.is_office() {
             open.view = (width, height);
