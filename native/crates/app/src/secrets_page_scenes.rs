@@ -10,6 +10,7 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-secrets", |app| page(app, false)),
     ("settings-secrets-dark", |app| page(app, true)),
+    ("settings-secrets-long", |app| long(app, false)),
     ("settings-secrets-none", |app| none(app, false)),
     ("settings-secrets-add", |app| add(app, false)),
     ("settings-secrets-add-dark", |app| add(app, true)),
@@ -56,6 +57,15 @@ fn show(app: &mut App, dark: bool, config: &Value) {
 /// The settings at Secrets, for a session that may change them.
 pub fn page(app: &mut App, dark: bool) {
     show(app, dark, &config());
+}
+
+/// Names with no place to break, and with more words than one line has room for.
+fn long(app: &mut App, dark: bool) {
+    let mut config = config();
+    let all = &mut config["settings"]["secretProviders"];
+    all["work"]["label"] = "The long-forgotten lighthouse keepers of the northern harbour".into();
+    all["personal"]["label"] = "the_long_forgotten_keepers_of_the_harbour_lights".into();
+    show(app, dark, &config);
 }
 
 fn none(app: &mut App, dark: bool) {

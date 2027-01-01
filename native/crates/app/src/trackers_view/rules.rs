@@ -1,15 +1,14 @@
 //! The account rules under GitHub, and the projects under a tracker's account.
 
 use rune::{El, col, row, text};
-use rune_kit::ButtonVariant;
 use serde_json::Value;
 use talia_native_client::trackers::Account;
 use talia_native_client::trackers_rules::{self as rules, Change, Group};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
-use crate::settings_page::switch;
-use crate::sign_in_view::{button, words};
+use crate::settings_page::{row_button, switch};
+use crate::sign_in_view::words;
 
 /// What shows every login of the rules.
 const SHOWN: &str = "rules";
@@ -40,14 +39,9 @@ fn chooser(
 ) -> El {
     let open = main.chooser() == Some(key);
     let kept = key.to_owned();
-    let head = button(
-        look,
-        key,
-        current,
-        ButtonVariant::Neutral,
-        off,
-        move |main| main.toggle_chooser(&kept),
-    )
+    let head = row_button(look, key, current, off, move |main| {
+        main.toggle_chooser(&kept)
+    })
     .label(format!("{name}: {current}"))
     .expanded(open);
     let list = open.then(|| {
@@ -92,20 +86,22 @@ fn chooser(
         .children(list)
 }
 
-/// A line with words on the left and a control on the right.
+/// A line with words on the left and a control on the right, or under them where it leaves them no
+/// room.
 fn line(look: &Look, key: &str, said: &str, end: El) -> El {
     row()
         .key(key.to_owned())
         .gap(12.0)
         .items_start()
+        .flex_wrap()
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .min_w(120.0)
                 .pt(5.0)
                 .child(words(look, said.to_owned())),
         )
-        .child(col().w(260.0).child(end))
+        .child(col().max_w(260.0).min_w(0.0).shrink().child(end))
 }
 
 /// Which `gh` login each host uses. Shown while GitHub's row is open.
@@ -128,14 +124,9 @@ pub fn accounts(look: &Look, main: &Main) -> El {
     } else {
         ("Reveal accounts", "Reveal GitHub accounts")
     };
-    let eye = button(
-        look,
-        "reveal-accounts",
-        eye,
-        ButtonVariant::Ghost,
-        false,
-        |main| main.toggle_login(SHOWN),
-    )
+    let eye = row_button(look, "reveal-accounts", eye, false, |main| {
+        main.toggle_login(SHOWN)
+    })
     .label(eye_name);
     section
         .child(words(
@@ -150,11 +141,10 @@ pub fn accounts(look: &Look, main: &Main) -> El {
         )
         .children(why.map(|why| words(look, why).key("rules-locked")))
         .children(main.settings_unreadable().then(|| {
-            row().child(button(
+            row().child(row_button(
                 look,
                 "read-settings-again",
                 "Read again",
-                ButtonVariant::Outline,
                 false,
                 Main::read_settings_again,
             ))
@@ -235,11 +225,10 @@ fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
     }
     if stale {
         let host = name.clone();
-        let back = button(
+        let back = row_button(
             look,
             &format!("unpin:{name}"),
             "Use active login",
-            ButtonVariant::Neutral,
             locked,
             move |main| main.change_host_rule(&host, &Change::Account(None)),
         );
@@ -381,15 +370,8 @@ fn rule(
     let label = format!("GitHub account for {name} on {host}");
     let now = said(main, group, &account);
     let pick = chooser(look, main, (&key, &label, &now), off, false, options);
-    let remove = button(
-        look,
-        &format!("drop:{id}"),
-        "Remove",
-        ButtonVariant::Ghost,
-        off,
-        change(None),
-    )
-    .label(format!("Remove override for {name}"));
+    let remove = row_button(look, &format!("drop:{id}"), "Remove", off, change(None))
+        .label(format!("Remove override for {name}"));
     let about = if stale {
         let owners = name
             .split_once('/')
@@ -410,7 +392,12 @@ fn rule(
         .key(format!("override:{id}"))
         .gap(8.0)
         .items_start()
-        .child(col().grow(1.0).child(line(look, "rule", &about, pick)))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(line(look, "rule", &about, pick)),
+        )
         .child(remove)
 }
 

@@ -8,6 +8,7 @@ use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 
 use crate::app::link_one::{Away, Choice, Held, Shown, Way};
 use crate::app::linking::{Form, Pick, Question};
@@ -56,9 +57,7 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
             .child(el().grow(1.0))
             .children(several.then(|| {
                 let from = server.to_owned();
-                Button::new("Link several…")
-                    .variant(Variant::Secondary)
-                    .size(Size::Compact)
+                row_action("Link several…")
                     .build(look.paint())
                     .on_press(move |app: &mut App| {
                         app.link_several(&from, BTreeSet::new(), false);
@@ -66,9 +65,7 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
                     .key("link-several")
             }))
             .child(
-                Button::new("Link a machine")
-                    .variant(Variant::Default)
-                    .size(Size::Compact)
+                row_action("Link a machine")
                     .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::ask_link))
                     .key("link-add"),
@@ -113,9 +110,8 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
     let urls = link.urls.join(", ");
     let id = link.environment_id.clone();
     let forget = forgetting.map(|busy| {
-        Button::new(if busy { "Forgetting…" } else { "Forget" })
+        row_action(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
-            .size(Size::Compact)
             .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.ask_forget_machine(&id)))

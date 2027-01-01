@@ -5,9 +5,9 @@ use serde_json::Value;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
 use talia_native_client::first_run::{Status, app_import};
 use talia_native_client::time::{self, Millis};
-use talia_native_parts::button;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
@@ -642,9 +642,7 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     let label = { app.machines.known.iter() }
         .find(|one| Some(&one.environment_id) == current)
         .map_or("", |one| one.label.as_str());
-    let open = button::Button::new("Open")
-        .variant(button::Variant::Outline)
-        .size(button::Size::Compact)
+    let open = row_action("Open")
         .build(look.paint())
         .on_press(|app: &mut App| app.import_projects())
         .key("import-projects");
@@ -667,9 +665,7 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
         vec![open],
     )];
     if app.main().is_some_and(Main::other_app_is_there) {
-        let start = Button::new("Import")
-            .variant(Variant::Outline)
-            .size(Size::Compact)
+        let start = row_action("Import")
             .disabled(app.main().is_some_and(Main::welcome_imports))
             .build(look.paint())
             .on_press(|app: &mut App| app.import_other_app())

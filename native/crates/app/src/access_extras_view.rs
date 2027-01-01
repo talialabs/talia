@@ -8,8 +8,9 @@ use rune_kit::SelectOption;
 use talia_native_client::connect::{Command, Control};
 use talia_native_client::preferences::{AT_HOME, TALIA_CONNECT};
 use talia_native_client::settings::Machine;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
 use talia_native_parts::dialog::Question;
+use talia_native_parts::group::row_action;
 use talia_native_parts::values;
 
 use crate::about_view::link_button;
@@ -157,9 +158,7 @@ pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
 pub(crate) fn connect_row(look: &Look, main: &Main, tunnels: Option<(usize, usize)>) -> Option<El> {
     let shown = main.connect_row()?;
     let button = |key: &'static str, words: &str, press: fn(&mut App)| {
-        Button::new(words)
-            .variant(Variant::Secondary)
-            .size(Size::Compact)
+        row_action(words)
             .build(look.paint())
             .on_press(press)
             .key(key)
@@ -351,9 +350,7 @@ fn approval_row(look: &Look, main: &Main) -> Option<El> {
 
 /// The heading of the shown machine's part of the page, with "Rename…" at its end.
 pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
-    let rename = Button::new("Rename…")
-        .variant(Variant::Ghost)
-        .size(Size::Compact)
+    let rename = row_action("Rename…")
         .build(look.paint())
         .on_press(App::ask_to_rename_shown)
         .key("rename-this-machine");

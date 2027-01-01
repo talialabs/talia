@@ -110,6 +110,11 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - In settings, dialogs and cards a button with words is `Size::Compact`, 28 high with words of 13, as its
   neighbours are. `Size::Micro`, with words of 11, is for a button inside a line of small text and for a
   toolbar. `by_hand.txt` counts it as `small`.
+- What can be done with a row of the settings, or with a whole group beside its heading, is
+  `group::row_action`: `Secondary` and `Compact` on every page, in red words where it takes something away
+  at once. Black is only for the main button of a dialog or a form and for the answer to a question
+  ("Approve" beside "Deny"). A sign alone is for editing and deleting beside a switch. `by_hand.txt` counts
+  every other look in the files of the settings as `row`.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.

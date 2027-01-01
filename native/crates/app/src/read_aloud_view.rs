@@ -12,8 +12,8 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::find::lists;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::group::Group;
+use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::menu::Row;
 use talia_native_parts::searched::{Choice, Fits, Search, Searched};
 use talia_native_parts::{select as parts_select, values};
@@ -518,9 +518,7 @@ fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let off = !connected || !main.may_write_settings();
     let press = |key: &'static str, label: &str, off: bool, cancel: bool| {
-        Button::new(label.to_owned())
-            .variant(Variant::Outline)
-            .size(Size::Xs)
+        row_action(label.to_owned())
             .disabled(off)
             .build(look.paint())
             .on_press(move |app: &mut App| {
@@ -558,9 +556,7 @@ fn word_timing(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     let control = if install.is_coming() {
         press("reader-timing-cancel", "Cancel", off, true).label("Cancel word timing download")
     } else if installed {
-        Button::new("Delete")
-            .variant(Variant::Outline)
-            .size(Size::Xs)
+        row_action("Delete")
             .disabled(off || held)
             .build(look.paint())
             .on_press(|app: &mut App| {
@@ -630,9 +626,7 @@ fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
     } else {
         ("Play preview", &icons::PLAY)
     };
-    let preview = Button::new(label)
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+    let preview = row_action(label)
         .icon(sign)
         .icon_size(12.0)
         .build(look.paint())

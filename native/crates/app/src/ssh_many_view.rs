@@ -3,6 +3,7 @@
 use rune::{El, col, el, row, text};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::group::row_action;
 
 use crate::app::App;
 use crate::app::ssh_many::{How, Many, Row};
@@ -18,9 +19,7 @@ pub(crate) fn section(look: &Look, app: &App) -> El {
     let many = app.ssh.many.as_ref();
     let words = |words: &str| text(words.to_owned()).font(TINY).color(look.muted).wrap();
     let open = many.is_none().then(|| {
-        Button::new("Choose…")
-            .variant(Variant::Secondary)
-            .size(Size::Compact)
+        row_action("Choose…")
             .build(look.paint())
             .on_press(|app: &mut App| app.ssh_many_open())
             .key("ssh-many-open")

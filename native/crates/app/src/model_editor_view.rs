@@ -2,9 +2,10 @@
 //! are those of the web app's `CustomModelEditor`.
 
 use rune::{El, Key, KeyEvent, Tx, col, row, text};
-use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
+use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::model_editor::{self as rules, Preset};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::group::row_action;
 
 use crate::app::model_editor::{CUSTOM, ChoiceRow, Editing, Open, OptionRow, Part};
 use crate::app::providers::{Scope, Text};
@@ -12,8 +13,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened;
 use crate::providers_view::lens;
-use crate::settings_page::{outlined, switch};
-use crate::sign_in_view::button;
+use crate::settings_page::{outlined, row_button, switch};
 
 fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -80,9 +80,7 @@ fn cross(look: &Look, key: String, name: String, run: impl Fn(&mut Main) + 'stat
 
 /// A press which adds something: a plus and what it adds.
 fn add(look: &Look, key: String, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
-    Button::new(words)
-        .variant(Variant::GhostMuted)
-        .size(Size::Xs)
+    row_action(words)
         .icon(&crate::icons::PLUS)
         .icon_size(12.0)
         .build(look.paint())
@@ -312,19 +310,17 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>, slug: &str) 
     let presses = row()
         .key("model-edit-presses")
         .gap(8.0)
-        .child(button(
+        .child(row_button(
             look,
             "model-edit-save",
             "Save",
-            ButtonVariant::Neutral,
             false,
             Main::save_edited_model,
         ))
-        .child(button(
+        .child(row_button(
             look,
             "model-edit-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
             false,
             Main::close_model_editor,
         ));

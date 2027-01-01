@@ -2,13 +2,13 @@
 
 use rune::{El, col, el, row, text};
 use talia_native_client::tools::{self, Failure};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 
 use super::{about, saying, server_row};
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TITLE};
-use crate::settings_page::{card, heading};
-use crate::sign_in_view::{alert, button};
+use crate::settings_page::{card, heading, row_button};
+use crate::sign_in_view::alert;
 
 /// "Needs attention": the servers agents could not start.
 pub(super) fn failures(look: &Look, main: &Main) -> Option<El> {
@@ -85,9 +85,7 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
     if let Some(session) = &failure.session {
         let thread = session.thread.clone();
         status = status.child(
-            Button::new("Open thread")
-                .variant(Variant::Ghost)
-                .size(Size::Xs)
+            row_action("Open thread")
                 .build(look.paint())
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
@@ -99,27 +97,17 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
         );
         let (session, of) = (session.clone(), name.clone());
         actions = actions.child(
-            button(
-                look,
-                "failed-sign-in",
-                "Sign in",
-                Variant::Default,
-                false,
-                move |main| main.begin_session_sign_in(&session, &of),
-            )
+            row_button(look, "failed-sign-in", "Sign in", false, move |main| {
+                main.begin_session_sign_in(&session, &of)
+            })
             .label(format!("Sign in to {shown}")),
         );
     }
     if tools::held(main.server_config().settings(), failure).is_some() {
         let removed = failure.clone();
-        let remove = button(
-            look,
-            "failed-remove",
-            "Remove",
-            Variant::Secondary,
-            false,
-            move |main| main.ask_remove_failed(&removed),
-        )
+        let remove = row_button(look, "failed-remove", "Remove", false, move |main| {
+            main.ask_remove_failed(&removed)
+        })
         .label(format!("Remove {shown} from talia"));
         let why = main.mcp_managed(&failure.setting());
         actions = actions.child(super::managed(remove, why.as_deref()));
@@ -182,14 +170,9 @@ pub(super) fn projects(look: &Look, main: &Main) -> Vec<El> {
             ],
             (None, Some(why)) => {
                 let id = project.id.clone();
-                let again = button(
-                    look,
-                    "mcp-retry",
-                    "Try again",
-                    Variant::Secondary,
-                    false,
-                    move |main| main.check_project_servers(&id),
-                );
+                let again = row_button(look, "mcp-retry", "Try again", false, move |main| {
+                    main.check_project_servers(&id)
+                });
                 let why = Some(alert(look, why));
                 let title = "Couldn't check your MCP servers";
                 vec![saying(look, title, why, Some(again)).key("mcp-lost")]

@@ -5,7 +5,7 @@
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::dictation::{EngineStatus, Model, ModelChange};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 
 use crate::app::dictation::{Pick, TryPhase};
 use crate::app::{App, Main};
@@ -30,9 +30,7 @@ const HARDWARE: (&str, &str) = ("speech-hardware", "Transcription hardware");
 const UNLOADS: (&str, &str) = ("speech-unload", "Unload model");
 
 fn button(look: &Look, key: &str, words: &str, off: bool, press: fn(&mut Main)) -> El {
-    Button::new(words.to_owned())
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+    row_action(words.to_owned())
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -216,9 +214,7 @@ pub fn test_button(look: &Look, main: &Main, model: &Model) -> Option<El> {
     let words = format!("Test {}", model.name);
     let id = model.id.clone();
     Some(
-        Button::new("Test model".to_owned())
-            .variant(Variant::Outline)
-            .size(Size::Xs)
+        row_action("Test model".to_owned())
             .busy(running)
             .build(look.paint())
             .on_press(move |app: &mut App| {

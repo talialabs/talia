@@ -44,6 +44,16 @@ def choices(text):
             + after(text, '.role("button")', stays))
 
 
+def row_looks(text):
+    if not any(one in text for one in ("settings_page::", "row_action", "Group::new(")):
+        return 0
+    black = lambda rest: ".variant(" not in rest.split(".build(")[0]
+    return (len(re.findall(r"Variant::(?:Outline|Ghost|GhostMuted|Default|Contrast)\b",
+                           text.replace("badge::Variant::", "")))
+            + after(text, "Button::new(", black) - after(text, "IconButton::new(", black)
+            + text.count("Size::Xs"))
+
+
 ROLES = ["menu", "listbox", "menuitem", "menuitemradio", "menuitemcheckbox", "option"]
 FORMS = ['.role("{}")', '.surface("{}")', '{{"{}"}}', '=>"{}"', ',at,"{}")']
 
@@ -56,6 +66,7 @@ KINDS = {
         re.findall(r'"#(?=[0-9a-fA-F]{6})|Color::(?:BLACK|WHITE)\.alpha\((?=[0-9])', text)),
     "dialog": lambda text: len(re.findall(r'\.role\("(?:alert)?dialog"\)|\{"(?:alert)?dialog"\}', text)),
     "choice": choices,
+    "row": row_looks,
     "small": lambda text: text.count("Size::Micro"),
     "button": lambda text: text.count('.role("button")') + text.count('{"button"}'),
     "menu": lambda text: sum(text.count(form.format(role)) for form in FORMS for role in ROLES),

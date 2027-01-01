@@ -5,7 +5,7 @@ use rune::{El, Tx, col, row, text};
 use talia_native_client::places::actions::visible;
 use talia_native_client::shell::ProjectAction;
 use talia_native_parts::badge::{Badge, Tone};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 use talia_native_parts::keys::Keys;
 
 use super::inherited;
@@ -16,8 +16,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::palette_view::keys_of;
 use crate::preferences_view::listed;
-use crate::settings_page::{card, heading, setting};
-use crate::sign_in_view::button;
+use crate::settings_page::{card, heading, row_button, setting};
 
 /// The web app's `max-sm`: in a window narrower than this an action does not say that it has a preview.
 pub(super) const NARROW: f32 = 640.0;
@@ -26,11 +25,10 @@ pub(super) fn section(look: &Look, main: &Main, project: &str, narrow: bool) -> 
     let busy = main.places.saving_actions;
     let offered = main.offered_actions(true);
     let import = (!offered.is_empty()).then(|| {
-        button(
+        row_button(
             look,
             "import-scripts",
             "Import scripts",
-            Variant::Ghost,
             busy,
             Main::toggle_import_scripts,
         )
@@ -78,9 +76,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str, narrow: bool) -> 
                 .child(text("No actions configured.").font(SMALL).color(look.muted)),
         );
     }
-    let add = Button::new("Add")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let add = row_action("Add")
         .disabled(busy)
         .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
@@ -106,8 +102,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str, narrow: bool) -> 
              can be replaced with these; you see both and are asked first.",
             listed(&differ)
         );
-        let same = Button::new("Replace them…")
-            .variant(Variant::Secondary)
+        let same = row_action("Replace them…")
             .disabled(busy || !main.can_give_actions())
             .build(look.paint())
             .key("same-actions-open")

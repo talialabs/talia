@@ -6,7 +6,7 @@ use rune::El;
 use rune_kit::{Select, SelectOption};
 use talia_native_client::shell::groups::{Mode, checkout_key};
 use talia_native_client::wire::Project;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
@@ -51,9 +51,7 @@ pub(super) fn section(
         let key = format!("checkout-{}:{}", member.server, member.project.id);
         let open = (member.server != shown || member.project.id != project.id).then(|| {
             let (server, id) = (member.server.to_owned(), member.project.id.clone());
-            Button::new("Open")
-                .variant(Variant::Secondary)
-                .size(Size::Xs)
+            row_action("Open")
                 .build(look.paint())
                 .label(format!("Open the settings of {folder} on {on}"))
                 .on_press(move |app: &mut App| app.open_copy_page(&server, &id))

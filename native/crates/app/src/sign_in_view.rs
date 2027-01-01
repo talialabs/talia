@@ -9,6 +9,7 @@ use talia_native_client::usage;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::{Act, Dialog, Question};
+use talia_native_parts::group::row_action;
 use talia_native_parts::values::{self, DIALOG_FADE, DIALOG_PAD};
 
 use crate::app::codex_setup;
@@ -18,6 +19,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::notices_over_view::Said;
 use crate::pill_view::once_still;
+use crate::settings_page::row_button;
 use crate::{keys, sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
@@ -115,15 +117,18 @@ pub fn account(look: &Look, main: &Main, id: &str, layer: &mut Vec<El>) -> Optio
         .clone()
         .filter(|_| account.needs_setup_elsewhere());
     if let Some(docs) = docs {
-        buttons.push(open_button("account-docs", "Open docs", look, docs, false));
+        buttons.push(open_button(
+            "account-docs",
+            row_action("Open docs"),
+            look,
+            docs,
+        ));
     } else if account.active() && account.auth.is_some_and(|auth| auth.flow.is_some()) {
         buttons.extend(under_way(look, id, off));
     } else if account.offers_sign_in() {
         let instance = id.to_owned();
         buttons.push(
-            Button::new(account.start_label())
-                .variant(Variant::Secondary)
-                .size(Size::Xs)
+            row_action(account.start_label())
                 .disabled(off || !account.can_start())
                 .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -134,11 +139,10 @@ pub fn account(look: &Look, main: &Main, id: &str, layer: &mut Vec<El>) -> Optio
     }
     if account.can_sign_out() {
         let instance = id.to_owned();
-        buttons.push(button(
+        buttons.push(row_button(
             look,
             "account-sign-out",
             "Sign out",
-            Variant::Ghost,
             off || account.auth.is_none(),
             move |main| main.ask_sign_out(&instance),
         ));
@@ -185,22 +189,16 @@ fn card(look: &Look, main: &Main, title: &str, line: El, buttons: Vec<El>, below
 fn under_way(look: &Look, id: &str, off: bool) -> [El; 2] {
     let instance = id.to_owned();
     [
-        button(
+        row_button(
             look,
             "account-continue",
             "Continue sign-in",
-            Variant::Secondary,
             off,
             move |main| main.open_sign_in(&instance, true),
         ),
-        button(
-            look,
-            "account-cancel",
-            "Cancel",
-            Variant::Ghost,
-            off,
-            |main| main.cancel_sign_in(false),
-        ),
+        row_button(look, "account-cancel", "Cancel", off, |main| {
+            main.cancel_sign_in(false)
+        }),
     ]
 }
 
@@ -261,9 +259,9 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         } else {
             !subject.installed
         };
-    let press = |key: &str, label: &str, variant, off, then: fn(&mut Main, &str)| {
+    let press = |key: &str, label: &str, off, then: fn(&mut Main, &str)| {
         let instance = id.to_owned();
-        button(look, key, label, variant, off, move |main| {
+        row_button(look, key, label, off, move |main| {
             then(main, &instance);
         })
     };
@@ -275,7 +273,6 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "codex-install-cancel",
             "Cancel",
-            Variant::Secondary,
             busy,
             Main::cancel_codex_install,
         ));
@@ -284,7 +281,6 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
             buttons.push(press(
                 "codex-update",
                 "Update Codex",
-                Variant::Secondary,
                 off || !subject.enabled,
                 |main, id| main.install_codex(id, None),
             ));
@@ -292,14 +288,12 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "account-change",
             "Change account",
-            Variant::Secondary,
             unready,
             Main::open_account_picker,
         ));
         buttons.push(press(
             "account-sign-out",
             "Disconnect",
-            Variant::Ghost,
             unready,
             Main::ask_sign_out,
         ));
@@ -310,14 +304,12 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "account-reconnect",
             "Reconnect account",
-            Variant::Secondary,
             unready,
             Main::open_account_picker,
         ));
         buttons.push(press(
             "account-other",
             "Use a different account",
-            Variant::Ghost,
             unready,
             |main, id| main.connect_chatgpt(id, sign_in::OTHER_ACCOUNT),
         ));
@@ -327,13 +319,9 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         } else {
             "Continue with ChatGPT"
         };
-        buttons.push(press(
-            "account-sign-in",
-            label,
-            Variant::Secondary,
-            unready,
-            |main, id| main.connect_chatgpt(id, sign_in::CHATGPT),
-        ));
+        buttons.push(press("account-sign-in", label, unready, |main, id| {
+            main.connect_chatgpt(id, sign_in::CHATGPT)
+        }));
     }
     // A new account is one of ChatGPT; it has no other Codex to go to.
     let fresh = main.codex_account().and_then(|one| one.instance.as_deref()) == Some(id);
@@ -341,7 +329,6 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "codex-use-existing",
             "Use existing CLI",
-            Variant::Ghost,
             busy,
             |main, id| main.set_codex_mode(id, false),
         ));
@@ -451,11 +438,8 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
 }
 
 /// A button that opens a page in the system's browser.
-fn open_button(key: &str, label: &str, look: &Look, link: String, off: bool) -> El {
-    Button::new(label)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .disabled(off)
+fn open_button(key: &str, button: Button, look: &Look, link: String) -> El {
+    button
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &link))
         .key(key.to_owned())
@@ -997,7 +981,10 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
             .clone()
             .filter(|_| account.needs_setup_elsewhere());
         if let Some(docs) = docs {
-            trailing.push(open_button("sign-in-docs", "Open docs", look, docs, false));
+            let button = Button::new("Open docs")
+                .variant(Variant::Secondary)
+                .size(Size::Xs);
+            trailing.push(open_button("sign-in-docs", button, look, docs));
         } else if account.offers_sign_in() {
             trailing.push(
                 Button::new(account.start_label())

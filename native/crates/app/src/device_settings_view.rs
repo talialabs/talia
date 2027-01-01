@@ -22,7 +22,7 @@ use crate::app::{App, Main};
 use crate::device_settings_clouds_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::{around, differs, listed, marked, only_here, switch_of};
-use crate::settings_page::card;
+use crate::settings_page::{card, row_button};
 use crate::sign_in_view::{alert, asks, button, over_window, takes_away, words};
 use crate::tools_view::{about, managed};
 
@@ -57,11 +57,10 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
             switched(look, main, Tool::Agent),
         ),
     ];
-    let add = button(
+    let add = row_button(
         look,
         "device-add",
         "Add machine over SSH",
-        ButtonVariant::Neutral,
         !editable(main),
         |main| main.edit_device_host(None),
     );
@@ -263,11 +262,10 @@ fn details(look: &Look, main: &Main, tool: Tool, versions: Option<&Value>) -> El
         } else {
             "Update"
         };
-        button(
+        row_button(
             look,
             &format!("{}-update", tool.wire()),
             label,
-            ButtonVariant::Neutral,
             busy || !main.changes_devices(),
             move |main| main.update_device_tool(tool),
         )
@@ -279,11 +277,10 @@ fn details(look: &Look, main: &Main, tool: Tool, versions: Option<&Value>) -> El
         } else {
             "Check versions"
         };
-        button(
+        row_button(
             look,
             &format!("{}-check", tool.wire()),
             label,
-            ButtonVariant::Outline,
             busy,
             Main::check_device_versions,
         )
@@ -315,11 +312,10 @@ fn setting_up(look: &Look, main: &Main, service: &Service) -> Option<El> {
     let retry = (failed && service.offers.host_retry).then(|| {
         let waiting = main.device_settings.retrying.contains(LOCAL_HOST);
         let label_ = label.to_owned();
-        button(
+        row_button(
             look,
             "device-setup-retry",
             if waiting { "Retrying…" } else { "Retry" },
-            ButtonVariant::Neutral,
             waiting || !main.changes_devices(),
             move |main| main.retry_saved_host(LOCAL_HOST, &label_),
         )
@@ -411,12 +407,15 @@ pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     });
     let name = row()
         .gap(6.0)
+        .max_w_full()
         .items_center()
         .child(
             text(one.name.to_owned())
                 .font(TITLE)
                 .color(look.text)
-                .wrap(),
+                .wrap_anywhere()
+                .min_w(0.0)
+                .shrink(),
         )
         .children(badge);
     let naming = col()
@@ -473,11 +472,10 @@ fn local_row(look: &Look, main: &Main) -> El {
         .is_some_and(|standing| standing.tone == Tone::Error);
     let looking = main.device_settings.looking;
     let refresh = refresh.then(|| {
-        button(
+        row_button(
             look,
             "device-refresh",
             if looking { "Looking…" } else { "Refresh" },
-            ButtonVariant::Neutral,
             looking,
             Main::look_for_devices,
         )
@@ -526,11 +524,10 @@ fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
             standing.label = "Can't connect";
         }
         let (id, label) = (host.id.clone(), host.label.clone());
-        button(
+        row_button(
             look,
             &format!("device-retry-{}", one.key),
             if retrying { "Retrying…" } else { "Retry" },
-            ButtonVariant::Neutral,
             retrying || !main.changes_devices(),
             move |main| main.retry_saved_host(&id, &label),
         )
@@ -545,29 +542,26 @@ fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
     let off = !editable(main);
     let lock = main.device_lock(hosts::HOSTS);
     let id = one.key.clone();
-    let edit = button(
+    let edit = row_button(
         look,
         &format!("device-edit-{}", one.key),
         "Edit",
-        ButtonVariant::Neutral,
         off,
         move |main| main.edit_device_host(Some(&id)),
     );
     let id = one.key.clone();
-    let test = button(
+    let test = row_button(
         look,
         &format!("device-test-{}", one.key),
         "Test connection",
-        ButtonVariant::Neutral,
         !main.changes_devices() || testing,
         move |main| main.check_device_host(&id),
     );
     let id = one.key.clone();
-    let remove = button(
+    let remove = row_button(
         look,
         &format!("device-remove-{}", one.key),
         "Remove",
-        ButtonVariant::Neutral,
         off,
         move |main| main.ask_remove_device_host(&id),
     );

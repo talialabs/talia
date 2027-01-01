@@ -11,7 +11,7 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 
 | You need | Take | In the web app |
 | --- | --- | --- |
-| a button with words | `button::Button`. `Default` for the one thing to do here, at most one in a card or dialog; `Secondary` for "Cancel" beside it; `Outline` in rows and settings; `Ghost` in toolbars; `Destructive` only where it deletes at once, as in the question before it | `ui/button.tsx` |
+| a button with words | `button::Button`. `Default` for the one thing to do here, at most one in a card or dialog; `Secondary` for "Cancel" beside it; in a row of the settings and beside a group's heading `group::row_action`, in the app `settings_page::row_button`: grey and `Compact`, and `DestructiveOutline` for what takes away at once; `Ghost` in toolbars; `Destructive` only where it deletes at once, as in the question before it | `ui/button.tsx` |
 | an icon alone | `button::IconButton`, with a name; the pointer is told it too, or `.help(...)` where that says more | `ui/button.tsx` |
 | words alone that are pressed | `link::Link`: a line under the pointer, no room around it | `ui/button.tsx`, `link` |
 | on or off, at once | `switch::Switch` | `ui/switch.tsx` |

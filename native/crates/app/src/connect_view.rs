@@ -12,6 +12,7 @@ use talia_native_client::time;
 use talia_native_client::updates::UPDATE_COMMAND;
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::dialog::Question;
+use talia_native_parts::group::row_action;
 
 use crate::app::connect::{InAccount, is_of_account};
 use crate::app::settings::Page;
@@ -36,12 +37,9 @@ fn button(
     key: String,
     words: &str,
     named: String,
-    variant: Variant,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
-    Button::new(words)
-        .variant(variant)
-        .size(Size::Compact)
+    row_action(words)
         .build(look.paint())
         .on_press(press)
         .key(key)
@@ -51,14 +49,7 @@ fn button(
 
 fn plain(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let named = words.to_owned();
-    button(
-        look,
-        key.to_owned(),
-        words,
-        named,
-        Variant::Secondary,
-        press,
-    )
+    button(look, key.to_owned(), words, named, press)
 }
 
 fn small(look: &Look, words: impl Into<String>) -> El {
@@ -234,7 +225,6 @@ fn offer(look: &Look, app: &App, another: bool) -> Option<El> {
                     "connect-another-here".to_owned(),
                     ANOTHER,
                     "Sign in to Talia Connect with another account".to_owned(),
-                    Variant::Ghost,
                     |app, _| app.sign_in_as_another(),
                 )
             });
@@ -243,7 +233,6 @@ fn offer(look: &Look, app: &App, another: bool) -> Option<El> {
                 "connect-sign-in-here".to_owned(),
                 "Sign in",
                 SIGN_IN.to_owned(),
-                Variant::Secondary,
                 |app, _| app.sign_in_to_connect(|_, _, _| ()),
             );
             another.into_iter().chain([sign_in]).collect()
@@ -393,7 +382,6 @@ fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
             format!("connect-add:{id}"),
             add,
             named,
-            Variant::Secondary,
             move |app, _| app.add_of_account(&id),
         )
     });
@@ -415,8 +403,7 @@ fn other_version(look: &Look, listed: &Listed, cause: Cause) -> El {
         )
     };
     let key = format!("connect-update:{}", listed.linked.environment_id);
-    let variant = Variant::Secondary;
-    button(look, key, help.words, help.named, variant, help.press)
+    button(look, key, help.words, help.named, help.press)
 }
 
 /// In the question before a server is removed: that the account keeps it
@@ -489,7 +476,6 @@ fn manage(look: &Look) -> El {
                     "connect-manage".to_owned(),
                     "Open in browser",
                     "Manage account in your browser".to_owned(),
-                    Variant::Secondary,
                     App::manage_connect_account,
                 ))
                 .child(plain(look, "connect-another", ANOTHER, |app, _| {
@@ -535,7 +521,6 @@ fn signed_in_apps(look: &Look, app: &App) -> Option<El> {
                 "connect-apps".to_owned(),
                 "Open in browser",
                 "Signed-in apps in your browser".to_owned(),
-                Variant::Secondary,
                 App::manage_connect_account,
             )),
     )
@@ -745,7 +730,6 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
             format!("connect-deregister:{id}"),
             "Deregister",
             format!("Deregister {label}"),
-            Variant::Secondary,
             move |app, _| app.ask_to_deregister(Some(&id)),
         )
     };

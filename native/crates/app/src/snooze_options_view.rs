@@ -4,7 +4,8 @@
 use rune::{El, Icon, TextEdit, Tx, col, row, text};
 use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::snooze_options::{self as options, Choice, Day, MOST, Preview, Unit};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::group::row_action;
 
 use crate::app::snooze_options::Row;
 use crate::app::{App, Main, settings};
@@ -65,10 +66,8 @@ pub(crate) fn section(
         .color(look.muted)
         .wrap();
     let full = list.len() >= MOST;
-    let add = Button::new("Add option")
+    let add = row_action("Add option")
         .icon(&icons::PLUS)
-        .size(Size::Compact)
-        .variant(Variant::Secondary)
         .disabled(full)
         .build(look.paint())
         .on_press(|app: &mut App| {

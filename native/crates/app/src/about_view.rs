@@ -7,8 +7,7 @@ use rune_kit::TextInput;
 use talia_native_client::about_licenses::{self as licenses, Entry};
 use talia_native_client::command_link::{PathLine, State as Command, Status};
 use talia_native_client::preferences;
-use talia_native_parts::button::{Button, Size, Variant};
-use talia_native_parts::group::Group;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::app::notices::Notice;
@@ -22,9 +21,7 @@ const SEARCH: &str = "licenses-search";
 const REPOSITORY: &str = "https://github.com/talialabs/talia";
 
 fn small(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut App)) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    row_action(words)
         .disabled(!on)
         .build(look.paint())
         .on_press(press)
@@ -101,9 +98,7 @@ fn path_help(look: &Look, app: &App) -> Option<El> {
         "Copy"
     };
     let copied = line.clone();
-    let copy = Button::new(label)
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
+    let copy = row_action(label)
         .build(look.paint())
         .on_press(move |_: &mut App, tx: &mut Tx| {
             tx.copy_then(copied.clone(), |app: &mut App, said, _| {
@@ -209,9 +204,7 @@ fn query(app: &mut App) -> &mut TextEdit {
 }
 
 pub(crate) fn link_button(look: &Look, key: &str, words: &str, address: String) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    row_action(words)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &address, tx))
         .key(key.to_owned())

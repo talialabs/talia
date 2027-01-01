@@ -10,8 +10,9 @@ use talia_native_client::upkeep::telemetry::{
     self, Aggregate, Bucket, Identity, Process, Snapshot, Source,
 };
 use talia_native_client::usage;
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::choices::{Choice, Segmented};
+use talia_native_parts::group::row_action;
 use talia_native_parts::link::Link;
 use talia_native_parts::values;
 
@@ -98,9 +99,7 @@ fn button(
     disabled: bool,
     on_press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    row_action(words)
         .disabled(disabled)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -383,9 +382,8 @@ fn signals(look: &Look, main: &Main, identity: Identity, name: &str, from: From)
     let disabled = !main.may_signal(identity);
     let one = |signal: &'static str, short: &'static str, variant: Variant| {
         let name = name.to_owned();
-        Button::new(short)
+        row_action(short)
             .variant(variant)
-            .size(Size::Xs)
             .disabled(disabled)
             .help(format!("Send {signal}"))
             .build(look.paint())

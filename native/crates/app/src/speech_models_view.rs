@@ -4,7 +4,7 @@ use rune::{El, col, row, text};
 use rune_kit::Progress;
 use talia_native_client::dictation::browser::{Query, Role, Tier, filtered, recommend};
 use talia_native_client::dictation::{Model, ModelChange, Models};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::group::row_action;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -26,9 +26,7 @@ fn button(
     off: bool,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    Button::new(words.to_owned())
-        .variant(Variant::Outline)
-        .size(Size::Xs)
+    row_action(words.to_owned())
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App| {

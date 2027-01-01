@@ -8,11 +8,11 @@ use talia_native_client::providers::is_saved;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::time::Millis;
 use talia_native_client::updates as update;
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::choice_card::{
     ChoiceCard, one_of, picture_card, picture_inside, picture_name_top, pictures,
 };
-use talia_native_parts::group::{self, Group};
+use talia_native_parts::group::{self, Group, row_action};
 use talia_native_parts::{select, values};
 
 use crate::access_view;
@@ -811,6 +811,40 @@ pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
 /// A heading and its [`card`], as every page of the settings has them.
 pub(crate) fn group(look: &Look, title: &str, rows: Vec<El>) -> Group {
     Group::new(title, card(look, rows))
+}
+
+/// What is done with a row, or with a group beside its heading.
+pub(crate) fn row_button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    off: bool,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    pressed(look, key, row_action(words).disabled(off), press)
+}
+
+/// The same with the words of what takes something away at once or cuts somebody off.
+pub(crate) fn row_button_red(
+    look: &Look,
+    key: &str,
+    words: &str,
+    off: bool,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    let button = row_action(words).variant(Variant::DestructiveOutline);
+    pressed(look, key, button.disabled(off), press)
+}
+
+fn pressed(look: &Look, key: &str, button: Button, press: impl Fn(&mut Main) + 'static) -> El {
+    button
+        .build(look.paint())
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
+        .key(key.to_owned())
 }
 
 /// A select of rune-kit's with the line around it that every one on these pages has.

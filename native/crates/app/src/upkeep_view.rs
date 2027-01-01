@@ -7,9 +7,9 @@ use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{IconButton, Square, Variant};
 use talia_native_parts::dialog::{Act, Question};
-use talia_native_parts::group::Group;
+use talia_native_parts::group::{Group, row_action};
 use talia_native_parts::values;
 
 use crate::app::settings::{Choice, Page};
@@ -217,9 +217,7 @@ fn updates(look: &Look, main: &Main) -> El {
 }
 
 fn to_diagnostics(look: &Look, main: &Main) -> El {
-    let button = Button::new("View diagnostics")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let button = row_action("View diagnostics")
         .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -915,9 +913,7 @@ fn run_section(look: &Look, main: &Main, all: &[Cleaner], now: Millis) -> El {
     } else {
         "Delete now"
     };
-    let button = Button::new(words)
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
+    let button = row_action(words)
         .disabled(!main.may_delete_now())
         .build(look.paint())
         .on_press(|app: &mut App| {

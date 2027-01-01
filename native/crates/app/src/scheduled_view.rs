@@ -7,7 +7,8 @@ use talia_native_client::schedule_form;
 use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 use talia_native_parts::badge::{Badge, Tone};
-use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Square};
+use talia_native_parts::group::row_action;
 use talia_native_parts::link::Link;
 use talia_native_parts::values;
 
@@ -87,7 +88,7 @@ pub fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>, now: Milli
                 .child(el().grow(1.0))
                 .children(
                     (main.scheduled().is_some() || !machines.is_empty()).then(|| {
-                        let new = Button::new("New task").variant(Variant::Secondary);
+                        let new = row_action("New task");
                         starts(look, new, "new-task", there.as_ref(), Main::new_task)
                     }),
                 ),
@@ -273,7 +274,6 @@ fn starts(
     let off = there.is_none();
     let there = there.cloned().flatten();
     button
-        .size(Size::Xs)
         .disabled(off)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -300,7 +300,7 @@ fn nothing(look: &Look, there: Option<&Option<String>>) -> El {
             let badge = text(template.badge).font(TINY).color(look.muted);
             let start = starts(
                 look,
-                Button::new("Use template").variant(Variant::Ghost),
+                row_action("Use template"),
                 &format!("template-{}", template.id),
                 there,
                 move |main| main.new_task_from(template),
