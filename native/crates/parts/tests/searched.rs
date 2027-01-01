@@ -59,6 +59,8 @@ struct Page {
     apart: bool,
     /// Several rows can be on, and the list stays.
     several: bool,
+    /// Those have a button, and there is a foot under them.
+    buttons: bool,
     /// The keyboard goes to another place than the button.
     elsewhere: bool,
     /// So far down stands the button.
@@ -115,6 +117,26 @@ fn list(page: &Page) -> [El; 2] {
             check("lamp", "Lamp signal"),
         ];
     }
+    if page.buttons {
+        let button = |id: &str| {
+            let pressed = format!("button {id}");
+            let button = el().key(format!("{id}-button")).size(24.0, 24.0);
+            button
+                .focusable(true)
+                .press_on_return()
+                .preserve_focus_on_press(true)
+                .on_press(move |page: &mut Page| page.taken.push(pressed.clone()))
+        };
+        let on = |id: &str| page.taken.iter().any(|one| one.ends_with(id));
+        choices = { ["fog", "lamp"].iter() }
+            .map(|id| {
+                let row = Row::check(*id, on(id)).ticked().heard("on the pier");
+                let row = row.end(el().key(format!("{id}-sign")).size(14.0, 14.0));
+                Choice::new(*id, row.end_over(button(id))).begins(on(id))
+            })
+            .collect();
+        choices.extend((0..page.many).map(|at| choice(&format!("more-{at}"), "Rope")));
+    }
     let list = Searched::new("list", "What to do", choices, |page: &mut Page| {
         &mut page.search
     })
@@ -143,6 +165,18 @@ fn list(page: &Page) -> [El; 2] {
         None => list,
     };
     let list = if page.several { list.stays() } else { list };
+    let list = if page.buttons {
+        let foot = Row::new("Below the rows")
+            .alone(paint(page))
+            .key("foot-row");
+        list.on_more(|page, id, _| page.taken.push(format!("more {id}")))
+            .tab_inside()
+            .foot(Some(foot.on_press(|page: &mut Page| {
+                page.taken.push("foot".to_owned());
+            })))
+    } else {
+        list
+    };
     list.build(paint(page), &page.search, "opener")
 }
 
@@ -237,6 +271,7 @@ fn window(theme: &str) -> Runtime<Page> {
             by_word: false,
             apart: false,
             several: false,
+            buttons: false,
             elsewhere: false,
             down: 0.0,
         }
@@ -919,4 +954,119 @@ fn the_button_of_the_part_opens_it_closes_it_and_has_the_keyboard_after() {
     change(&mut runtime, |page| page.off = true);
     assert!(!there(&runtime, "own-content"));
     assert_eq!(runtime.state.lists, 0);
+}
+
+fn with_buttons(many: usize) -> Runtime<Page> {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        page.buttons = true;
+        page.many = many;
+    });
+    runtime.click("opener");
+    rest(&mut runtime);
+    runtime
+}
+
+fn with_the_keyboard(runtime: &Runtime<Page>) -> String {
+    let held = runtime.elements().into_iter().find(|one| one.focused);
+    held.and_then(|one| one.key).unwrap_or_default()
+}
+
+fn shifted(runtime: &mut Runtime<Page>, key: Key) {
+    let mods = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent { key, mods });
+    rest(runtime);
+}
+
+#[test]
+fn with_shift_a_row_joins_those_that_are_on_and_the_list_stays() {
+    let mut runtime = with_buttons(0);
+    // Nothing is marked yet, so nobody has chosen.
+    shifted(&mut runtime, Key::Enter);
+    assert!(runtime.state.taken.is_empty());
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Down);
+    shifted(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["more lamp"]);
+    assert!(there(&runtime, "list-content"));
+    assert_eq!(marked(&runtime).as_deref(), Some("list-option-lamp"));
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["more lamp", "lamp"]);
+    assert!(!there(&runtime, "list-content"));
+    // It opens at the one that is on.
+    runtime.click("opener");
+    rest(&mut runtime);
+    assert_eq!(marked(&runtime).as_deref(), Some("list-option-lamp"));
+}
+
+#[test]
+fn tab_goes_through_the_buttons_and_the_foot_and_then_on_from_the_button_of_the_list() {
+    let mut runtime = with_buttons(0);
+    for next in ["fog-button", "lamp-button", "foot-row"] {
+        stroke(&mut runtime, Key::Tab);
+        assert_eq!(with_the_keyboard(&runtime), next);
+    }
+    shifted(&mut runtime, Key::Tab);
+    assert_eq!(with_the_keyboard(&runtime), "lamp-button");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["button lamp"]);
+    assert!(there(&runtime, "list-content"));
+    stroke(&mut runtime, Key::Tab);
+    stroke(&mut runtime, Key::Tab);
+    assert!(!there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), "below");
+    // Backwards out of the field it is the button.
+    runtime.click("opener");
+    rest(&mut runtime);
+    shifted(&mut runtime, Key::Tab);
+    assert!(!there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), "opener");
+}
+
+#[test]
+fn a_button_in_a_row_does_its_own_and_is_seen_on_the_marked_row() {
+    let mut runtime = with_buttons(0);
+    let field = with_the_keyboard(&runtime);
+    let seen = |runtime: &Runtime<Page>, id: &str| found(runtime, &format!("{id}-button")).opacity;
+    assert!(seen(&runtime, "fog") < 0.01 && seen(&runtime, "lamp") < 0.01);
+    stroke(&mut runtime, Key::Down);
+    assert!(seen(&runtime, "fog") > 0.99 && seen(&runtime, "lamp") < 0.01);
+    runtime.click("lamp-button");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken, ["button lamp"]);
+    assert!(there(&runtime, "list-content"));
+    runtime.click("foot-row");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken, ["button lamp", "foot"]);
+    assert_eq!(with_the_keyboard(&runtime), field);
+    let row = found(&runtime, "list-option-lamp");
+    assert_eq!(row.label.as_deref(), Some("lamp, on the pier"));
+    runtime.click("list-option-lamp");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken.last().map(String::as_str), Some("lamp"));
+}
+
+#[test]
+fn the_foot_stays_under_the_rows_however_many_there_are() {
+    let few = with_buttons(0);
+    let many = with_buttons(100);
+    let [rows, foot, panel] = ["list-rows", "list-foot", "list-content"].map(|key| {
+        let one = found(&many, key).rect;
+        (one, found(&few, key).rect)
+    });
+    for ((rows, foot), panel) in [(rows.0, foot.0), (rows.1, foot.1)]
+        .into_iter()
+        .zip([panel.0, panel.1])
+    {
+        assert!(rows[1] + rows[3] <= foot[1] + 0.5, "{rows:?} {foot:?}");
+        assert!(
+            foot[1] + foot[3] <= panel[1] + panel[3],
+            "{foot:?} {panel:?}"
+        );
+        assert!(panel[1] + panel[3] <= SIZE.1);
+    }
+    assert!((foot.0[3] - foot.1[3]).abs() < 0.5);
 }
