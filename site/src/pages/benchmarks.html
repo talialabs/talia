@@ -109,6 +109,7 @@ name: Benchmarks
 <li><strong>Pictures.</strong> The two pictures in sight had very different sizes, and that decided who was quicker, not the apps. Now they are about the same size.</li>
 <li><strong>Scrolling.</strong> The wheel on the Mac turned about 17 times a second, unevenly, where we meant 60. And on every machine a picture counted as a frame when anything in the window had changed, even if the page stood still. So the scrolling rows did not say which app is smoother, and we took all of them off this page, those that talia won too. The first run with the new wheel and the new count is <a href="https://github.com/talialabs/talia/actions/runs/52750729478">52750729478</a>. What earlier runs say about scrolling can’t be compared with it. The same goes for finding words in a long thread on a Mac, because the test scrolls up before it searches, and now gets further.</li>
 <li><strong>A sent message on a Mac.</strong> On one of the three machines our test read “hello there” as “nello there”, and left out all four rounds of T3 Code, though the message was there. So the run of 1 January 2027 has 228 ms for T3 Code and no clear winner. With those rounds it is 186 ms, against 53 ms for talia. Later runs count them.</li>
+<li><strong>A new thread.</strong> In the run of 1 January 2027 the clock stopped for talia while the name of the branch was still missing on its page. In T3 Code’s picture it was there. Until that is there too, talia is still quicker, but by less: about 2.2× on a Mac, 5.3× on Linux and 3.4× with the server elsewhere, not 3.7×, 9.2× and 8.5×.</li>
 </ul>
 </div>
 </section>
@@ -117,7 +118,11 @@ name: Benchmarks
 <div>
 <ul>
 <li><strong>Your computer is not one of these.</strong> A real Mac is quicker than a virtual one with three cores, and scrolling may differ most.</li>
-<li><strong>The Linux machines have no graphics chip.</strong> The processor draws, for both apps. On a PC with one, both need less of it, and not by the same share.</li>
+<li><strong>The Linux machines have no graphics chip.</strong> The processor draws, for both apps. On a PC with one, both need less of it, and not by the same share. Times can change too: what is costly to draw, like the blur behind T3 Code’s command palette, would be quicker there.</li>
+<li><strong>With the server elsewhere, talia has fetched some threads before you press.</strong> When nobody touches it for two seconds, it brings the five newest threads of another machine up to date. The threads we open are among those five. So “first time” means shown for the first time, not fetched for the first time, and a thread far down the list gains less. T3 Code doesn’t fetch ahead like this.</li>
+<li><strong>With the server elsewhere, talia gets smaller pictures.</strong> It asks for them in the size they are shown in, and for the whole file when you open one. T3 Code gets the whole files at once. So the rows about pictures there don’t compare the same amount of data.</li>
+<li><strong>We work with this test.</strong> When talia is slow in a row, we make that faster. So talia may do better here than in things we don’t measure: real agents, sessions of many hours, or a real graphics chip.</li>
+<li><strong>T3 Code does more.</strong> It is older, and it also runs on Windows, on phones and on Macs with an Intel chip. No row here shows that.</li>
 <li><strong>The other machine is simulated.</strong> App and server share the same cores there.</li>
 <li><strong>Mac and Linux count memory differently.</strong> Compare the two apps, not the two systems.</li>
 <li><strong>A start is not the same in both.</strong> talia first shows the list and the page as it kept them from last time, and what is new comes in later. T3 Code shows nothing of them before its server answers. So look at both rows of a start: when you can read, and when nothing changes any more. Also, talia shows the thread that was open last, and T3 Code an empty new one.</li>
