@@ -352,6 +352,16 @@ fn how_a_review_and_a_merge_go_out_is_chosen_with_space() {
     );
 }
 
+/// What a new link lets in, and how fast is read: on the way nothing is ticked and no voice begins again.
+#[test]
+fn permissions_and_the_reading_speed_are_chosen_with_space() {
+    goes_then_chooses("access-new-link", &["preset-read-only", "preset-standard"]);
+    goes_then_chooses(
+        "read-aloud",
+        &["speed-0.75", "speed-1", "speed-1.25", "speed-1.5"],
+    );
+}
+
 /// The device is told once, and the keyboard waits where it is until the device has answered.
 #[test]
 fn a_device_is_not_changed_on_the_way() {
