@@ -36,6 +36,7 @@ struct Page {
     alone: bool,
     /// The key of the ground: another one is another question.
     over: &'static str,
+    card: &'static str,
     title: &'static str,
     /// The act is at work, and what went wrong.
     busy: bool,
@@ -99,7 +100,7 @@ fn asked(page: &Page) -> El {
         "question-act" => Variant::Default,
         _ => Variant::Destructive,
     };
-    let question = Question::new(page.over, "card", page.title, close, ("no", "Cancel"));
+    let question = Question::new(page.over, page.card, page.title, close, ("no", "Cancel"));
     let question = match page.story {
         "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
         "question-bar" => question.shows_bar(),
@@ -298,6 +299,7 @@ fn window(story: &'static str, size: [f32; 2]) -> Runtime<Page> {
         may: true,
         alone: false,
         over: "over",
+        card: "card",
         title: "Delete it?",
         busy: false,
         error: None,
@@ -773,6 +775,11 @@ fn the_window_knows_a_card_that_took_the_place_of_another() {
     runtime.frame(FRAME);
     runtime.frame(FRAME);
     assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-2").is_some());
+    // Or on the same ground.
+    runtime.update(|page, _| page.card = "card-next");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-3").is_some());
 }
 
 #[test]

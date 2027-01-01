@@ -373,8 +373,19 @@ impl Card {
         let aloud = self.aloud.take();
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let named = self.key.clone();
+        // On the card, not on the ground: the next of several requests comes on the same one.
+        let [came, went] = [(); 2].map(|()| runtime_slot(Open::default, None));
         let mut card = Self::face(paint, self.key, self.role, self.title, self.wide)
             .max_h_full()
+            .on_mount_any(move |_: &mut Tx| {
+                let mut open = came.borrow_mut();
+                open.cards += 1;
+                open.came += 1;
+            })
+            .on_unmount_any(move |_: &mut Tx| {
+                let mut open = went.borrow_mut();
+                open.cards = open.cards.saturating_sub(1);
+            })
             .box_shadow(paint.float())
             .transition(grows)
             .transition_motion(even(DIALOG), even(DIALOG))
@@ -411,18 +422,8 @@ impl Card {
         if let Some(aloud) = aloud {
             card = card.description(aloud);
         }
-        let [came, went] = [(); 2].map(|()| runtime_slot(Open::default, None));
         col()
             .key(self.over)
-            .on_mount_any(move |_: &mut Tx| {
-                let mut open = came.borrow_mut();
-                open.cards += 1;
-                open.came += 1;
-            })
-            .on_unmount_any(move |_: &mut Tx| {
-                let mut open = went.borrow_mut();
-                open.cards = open.cards.saturating_sub(1);
-            })
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
