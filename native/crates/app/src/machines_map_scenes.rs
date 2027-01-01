@@ -70,13 +70,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         off_in_list(app, false);
         app.ask_to_remove(Some("env-tower"));
     }),
-    ("machine-off-question", |app| {
-        off_in_list(app, false);
-        app.machines.switching_off = Some(Asked {
-            environment_id: "env-tower".to_owned(),
-            loses: "notes/plan.md".to_owned(),
-        });
-    }),
+    ("machine-off-question", |app| off_asked(app, false)),
+    ("machine-off-question-dark", |app| off_asked(app, true)),
     ("machine-off-all", |app| {
         for (id, label) in [("env-tower", "Tower"), ("env-attic", "Attic")] {
             let known = saved(id, label, &format!("https://{id}.example.ts.net"));
@@ -164,6 +159,15 @@ fn off(app: &mut App, dark: bool) {
 fn off_in_list(app: &mut App, dark: bool) {
     off(app, dark);
     app.machines.map.as_list = true;
+}
+
+/// "Tower" has a file on its screen that is not saved.
+fn off_asked(app: &mut App, dark: bool) {
+    off_in_list(app, dark);
+    app.machines.switching_off = Some(Asked {
+        environment_id: "env-tower".to_owned(),
+        loses: "notes/plan.md".to_owned(),
+    });
 }
 
 /// Many machines, some of them switched off and some away.
