@@ -138,7 +138,7 @@ impl FromRow for Session {
     }
 }
 
-struct Id(String);
+pub(crate) struct Id(pub String);
 
 impl FromRow for Id {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
@@ -269,13 +269,14 @@ pub(crate) fn revoke_session(conn: &Connection, id: &str, now: DateTimeUtc) -> R
 
 pub(crate) fn revoke_sessions_except(
     conn: &Connection,
-    keep: &str,
+    keep: &[String],
     now: DateTimeUtc,
 ) -> Result<Vec<String>> {
     Ok(ids(conn.all(
         "UPDATE auth_sessions SET revoked_at = ?1 \
-         WHERE session_id <> ?2 AND revoked_at IS NULL RETURNING session_id",
-        params![Time(now), keep],
+         WHERE session_id NOT IN (SELECT value FROM json_each(?2)) AND revoked_at IS NULL \
+         RETURNING session_id",
+        params![Time(now), Json(keep)],
     )?))
 }
 

@@ -1239,7 +1239,7 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
     let before = file(&store);
     let mut told = FoundWays::default();
     let endpoints = json!([{"httpBaseUrl": "http://100.80.1.2:3773", "kind": "tailnet"}]);
-    assert!(told.hear(&endpoints, "account", true));
+    assert!(told.hear(&endpoints, "account", true, true));
     let mut keeper = Keeper::new(store.clone(), &session);
     let KeptFound {
         told: kept,
@@ -1263,6 +1263,7 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
             origin: format!("http://10.0.0.{at}:3773"),
             tailscale: false,
             held: false,
+            sure: false,
             account_only: false,
         })
         .collect();

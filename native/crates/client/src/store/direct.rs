@@ -253,6 +253,7 @@ mod tests {
                 origin: origin.to_owned(),
                 tailscale: false,
                 held: false,
+                sure: false,
                 account_only: false,
             },
             link: link.to_owned(),

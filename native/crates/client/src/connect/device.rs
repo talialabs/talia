@@ -92,6 +92,22 @@ impl DeviceKey {
         &self.0.reads
     }
 
+    /// Whether the Keychain did not give the key when it was last asked. See
+    /// [`super::Machine::waits_for_a_press`].
+    pub(crate) fn waits_for_a_press(&self) -> bool {
+        self.reads().is_refused(Entry::Key)
+    }
+
+    /// See [`super::Machine::is_keychain_asked`].
+    pub(crate) fn is_keychain_asked(&self) -> bool {
+        self.reads().is_open()
+    }
+
+    /// The Keychain may be asked once more.
+    pub(crate) fn hears_press(&self) {
+        self.reads().forget();
+    }
+
     pub(super) fn world(&self) -> &World {
         &self.0.world
     }
@@ -126,7 +142,7 @@ impl DeviceKey {
     }
 
     /// The key that something was bound to before. Another one would not open it.
-    pub(super) async fn known_key(&self) -> Result<Arc<Key>, Unopened> {
+    pub(crate) async fn known_key(&self) -> Result<Arc<Key>, Unopened> {
         let key = self.read(|| Err(none())).await;
         let here = |words| Failure::new(words, Stop::at(Hop::Device));
         key.map_err(|error| match &error {

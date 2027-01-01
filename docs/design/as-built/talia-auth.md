@@ -288,6 +288,29 @@ The same as upstream's, though one may expect otherwise:
 - A client cannot revoke its own session (403, `revokeClientSession`), so a
   browser cannot sign itself out; another client has to.
 
+## Sessions that end with another one (`given.rs`)
+
+talia's own. An app that is in over SSH has a plain session, which must not go to another address. With it the app
+asks `/api/auth/pairing-token` for a code with `ownKeyThumbprint`, the key of its own device; the environment says
+`ownKeyPairing`. The answer has `endsWith`, the asking session, and `/oauth/token` says `session_id`, so that the app can end
+it by its name.
+
+- It may do what the first may, without `relay:configure`, which is refused also when it is asked for by name. Its end is
+  never later than that of the first, also after a renewal, and it ends with it. Another key is refused at the code and at
+  each request.
+- It mostly has `access:write` and `terminal:operate`, as the first one has. So within its days who holds it with the key can
+  make an ordinary pairing code, and what comes of that lasts by itself, or put an SSH key back.
+- The table `talia_given_sessions` says which ends with which. Of one device each may end each other alone, also one of a
+  sign-in before, which its key shows (`given::has_key`). Whoever else ends one ends all of them, as the device would have
+  another in a moment. One that is over is only over: to name it does not mean the device. "Revoke all others" keeps all
+  that end with the one that asks.
+- At the port for the devices of the account at home none of it counts, as the service vouched for nobody: the code is refused
+  and used up, the session and its renewal are refused, and stay good elsewhere. No such code is made there either.
+- An older talia on the same data does not read that table: there such a session goes on by the rules of any session that
+  is bound to a key, and is listed and can be ended like it. Back on this version, its next renewal is refused when the first
+  one is over.
+- Upstream's web app sends none of this and sees no difference, but for one more entry among the clients.
+
 ## What surprised me
 
 - Authentication is checked before the body, and the body before the scope

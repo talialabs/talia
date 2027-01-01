@@ -67,8 +67,9 @@ pub const ADDED_METHODS: &[RpcMethod] = &[
 /// The capabilities that upstream's contract does not have: those that go with
 /// [`ADDED_METHODS`], the notices on phones (`talia-notices`), the pictures a
 /// server keeps as icons (`talia-projects`), GitHub's issues read together
-/// (`talia-issues`), and limits that the server itself reads again after a reset
-/// (`talia-providers`). The contract's type of them drops
+/// (`talia-issues`), limits that the server itself reads again after a reset
+/// (`talia-providers`), and a session for another address of the server
+/// (`talia-auth`). The contract's type of them drops
 /// what it does not know, so whoever tells them adds these after.
 pub const ADDED_CAPABILITIES: &[&str] = &[
     "agentSessionImportProgress",
@@ -80,6 +81,7 @@ pub const ADDED_CAPABILITIES: &[&str] = &[
     "connectOutageTunnel",
     "gitHubIssueSummaries",
     "limitsReadAfterReset",
+    "ownKeyPairing",
     "phoneNotices",
     "projectIconUploads",
 ];

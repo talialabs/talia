@@ -205,6 +205,9 @@ const TAKEN_AWAY: &str = "The route was removed while pairing.";
 pub(super) struct Code {
     pub(super) id: String,
     pub(super) credential: String,
+    /// The session with which ends what comes of it. Only one that was made over SSH says it.
+    #[serde(default, rename = "endsWith")]
+    pub(super) ends_with: Option<String>,
 }
 
 /// What both servers give, for one that does not say it.
@@ -227,6 +230,9 @@ pub(super) struct Given {
     /// In seconds, where it was given without the account service: when that is over.
     #[serde(default)]
     pub(super) connect_outage_ends_in: Option<i64>,
+    /// What the server calls it, where it ends with another one.
+    #[serde(default)]
+    pub(super) session_id: Option<String>,
 }
 
 impl Given {

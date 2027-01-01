@@ -5453,6 +5453,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   "Network access" says that only this machine can connect when that is known (`PortAtHome`); else that it is not known.
 - Such an address is a way over the account alone (`Found::account_only`): "Pair directly" is not offered there, and what an
   earlier pairing gave for it (`--lan`) is kept and not used, so that it does not stand before the account's own way.
+  The mark counts while the account's way is there: after signing out only the server can say that it still is so.
+  Over a session that is not the account's the server does not tell these addresses, so the known ones stay then.
 - Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing
@@ -6298,7 +6300,7 @@ While there is a key that cannot be read (a locked Keychain, or that of the sign
 | "Add route" by address, "Pair again" at an address | the same |
 | A machine that a linked server offers (`linked.rs`) | the same |
 | The code that a starting server prints | **not bound**, see below |
-| Over SSH, this computer's own server | plain, as before: nothing is sent over a network that others are on |
+| Over SSH, this computer's own server | plain, as before: nothing is sent over a network that others are on. What a server gives over SSH for its other addresses is bound to the key |
 | A link between two servers | not touched, no app takes part |
 | Paired before | plain, as it was: not changed, not renewed, not asked for again |
 | A server without `accessTokenRenewal`, or a key that cannot be had | plain, as before |
@@ -6491,6 +6493,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   tried. So the client reads this computer's numbers itself (`ways/tailscale.rs`): every 10 s while a farther way is
   in use, each minute while hidden, and while it waits for the next try. A new one has the better ways looked at at once,
   and once more after 15 s, as the number may be there before Tailscale gets through; what refused stays left out.
+  An address on Tailscale that there is no session for yet counts as a better way for this: it is asked for one then
+  (`Worker::waits_for_tailscale`), unless the machine said no.
   That is a call to the system and sends nothing.
 - A way that did not hold stays behind for five minutes whatever of this happens (`COOL_DOWN`), but for Talia Connect
   after "Retry now" (below).
@@ -6626,7 +6630,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
   `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
   reached over the account these become ways, each behind the others of its kind and before what is farther. One that
-  is told no longer goes, also over a paired HTTPS way; over SSH nothing is heard. They are no saved ways: the client alone
+  is told no longer goes, also over a paired HTTPS way; for what is told over SSH see "Reached over SSH" below. They are no saved ways: the client alone
   puts them between those the app tells of, the app only shows them, and they are in no question of who is trusted
   with pull requests (upstream leaves them out there too).
   - **What a machine tells counts only over a connection that nobody in between can change** (`Route::is_sure`): over the
@@ -6760,8 +6764,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     connection of the pairing that is up; the code, good for this device's key alone, goes to that address, on the
     connection on which the machine has just said who it is. A code that comes to nothing is taken back.
     - Only over a pairing whose session is bound to this device's key, and only after the machine renewed it in this
-      run (`ByKey::teaches`). A plain one, that of a start code, one from before, SSH and this computer's own server learn
-      nothing. Neither does a session that may let nobody in (`access:write`).
+      run (`ByKey::teaches`). A plain one, that of a start code, one from before and this computer's own server learn
+      nothing; for SSH see below. Neither does a session that may let nobody in (`access:write`).
     - The code asks for the rights that the session of the pairing has, but for `relay:configure`, which a press may
       have given to that one alone. The machine checks it (`may_give`), and needed nothing for any of this. A press on
       the switch of Talia Connect while a learned address is in use gives `relay:configure` to the session of that
@@ -6788,6 +6792,45 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       for and before it is written down, the store compares the pairing with the one that is saved now, so a second running
       app that still has the old one changes nothing. `sessions.json` is not touched, and an app from before does not see
       any of it.
+    - **Reached over SSH** (`connect/over_ssh.rs`) it is the same, talia's own as well, with these differences:
+      - The session inside of SSH is plain, so it never leaves the door. With it the app asks for a code for this device's
+        key (`ownKeyThumbprint`, only where the server says `ownKeyPairing`; `talia-auth.md`), and it is used inside of the
+        door too: only the finished session, which is worth nothing without the key, goes to the address.
+      - What is told there is sure. An address of Tailscale's is `held` to Tailscale's interface all the same, and has
+        `sure` beside that. That is said of the address alone. What the machine says **at** it counts by whether it is encrypted:
+        at a plain one somebody else may have the number since, so offers and addresses are withheld there as at one that was
+        paired by hand, and are back over SSH or HTTPS. A plain address at home still needs the person's yes.
+      - Such a way can be removed in the list, as nothing else would keep it away: the address is kept as removed
+        (`PutAway` in `learned.json`), no session is asked for it, and "Use again" below the list takes that back. The
+        session is ended at the machine when it is next reached over SSH or at another address that was given so (`ends`),
+        with the pairing it came of alone: after SSH was paired anew the machine would take the new session for another
+        device and end all that this one has.
+      - One that the machine does not take any more is not had again at once: it is asked over SSH whether it was over
+        (`Job::Ask`). None ends before the one inside of SSH unless a person ended it, so then it counts as removed. Else
+        something in between said so, and another one is had, also where an earlier question had no answer: that one may
+        have ended it. Where another running app has dealt with the address since, it is as that one left it
+        (`Store::put_ended_away`).
+      - `ends` and that question wait while the server is an older one (`Learning::gives`), run on the same data again: it
+        would take the session for the whole device, and end Talia Connect's approval and all that this one has.
+      - What is written about it goes behind what waits to be written (`Writer::row`): "Use again" may still be there.
+      - With the way over SSH, or the machine, all of it goes: one of the given sessions ends the one inside of SSH, and
+        the server ends the others with it (`GivenOver`, over a door of its own, else at the address). Where none was given,
+        one is had for that alone. Where nobody is reached, or the app is closed before, they end by themselves, no later
+        than thirty days after SSH was set up.
+      - Left until then as well: a second session where two running apps each had one for the same address; one that was
+        being made when the account took over or the app was closed, or whose answer was lost; one that had to make room;
+        and that of a removed address that was not ended before SSH was paired anew.
+      - The session inside of SSH lives thirty days and what it gave no longer. Then the person presses "Pair again", as
+        before; upstream signs in anew by itself.
+      - An app from before drops `given`, `ends`, `removed` and `sure` when it writes that file. The addresses go on, held as in
+        doubt, and are not ended from here but with the one inside of SSH.
+      - While SSH cannot be begun, `Route::shut_over_ssh` keeps what is needed to use them.
+      - An older server is asked for nothing; the row of SSH says to update it, where it tells an address on Tailscale.
+      - An address for the devices of the account alone (`account_only`) is not for it: the server tells it to those devices only.
+        Where one that was told or given before has become one, its own description says so, and nothing is sent there
+        (`Keys::checked`); no session is asked for it, and no hint leads there. The session is kept for when it is open again.
+      - Where the Keychain did not give this device's key, no session is asked for and no way that needs the key is looked at
+        until the person presses something, as for the account.
     - With an account that has the machine too, nothing is learned this way, as the account opens the addresses. What there is
       stays in use, and goes before the account's. Signing out takes none of it away.
     - **No session is ended from here.** For that the machine's name for it is needed, and nothing says for sure which one it

@@ -30,7 +30,7 @@ pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;
 use crate::shell::ShellFold;
-use crate::store::{DirectWays, Learned, Session, Store};
+use crate::store::{AfterEnd, DirectWays, Learned, PutAway, Session, Store};
 use crate::thread::ThreadFold;
 use crate::time::Millis;
 use config::ConfigCopy;
@@ -110,8 +110,18 @@ pub(crate) struct KeptFound {
     pub(crate) allowed: bool,
     /// Those that this device was paired with directly.
     pub(crate) direct: DirectWays,
-    /// Those that a server gave a session for which was paired by its address.
+    /// Those that a server gave a session for which was paired by its address or is reached over SSH.
     pub(crate) learned: Vec<Learned>,
+    pub(crate) put_away: PutAway,
+}
+
+/// What came of [`Keeper::keep_learned`].
+pub(crate) enum KeptLearned {
+    Written,
+    /// The person took the address away, maybe in another running app.
+    Removed,
+    /// The way that it came over is another one by now, or none.
+    Gone,
 }
 
 impl Keeper {
@@ -196,6 +206,7 @@ impl Keeper {
                 allowed: place.allows_unencrypted(),
                 direct: place.direct_ways(),
                 learned: place.learned_ways(),
+                put_away: place.put_away(),
             };
             (kept, is_ours.unwrap_or(true))
         };
@@ -212,9 +223,19 @@ impl Keeper {
     /// is not saved any more. Not on the worker's thread, as [`Keeper::forget_direct`].
     pub(crate) fn keep_learned(
         &self,
-    ) -> impl FnOnce(&Learned) -> std::io::Result<bool> + Send + 'static + use<> {
-        let place = self.place.clone();
-        move |way| place.keep_learned(way)
+    ) -> impl FnOnce(&Learned) -> std::io::Result<KeptLearned> + Send + 'static + use<> {
+        let (place, row) = (self.place.clone(), self.writer.row());
+        move |way| {
+            // Before it may stand that the person takes the address away, or has it back.
+            row();
+            let kept = place.keep_learned(way)?;
+            let is_removed = || place.put_away().removed.contains(&way.found.origin);
+            Ok(match kept {
+                true => KeptLearned::Written,
+                false if is_removed() => KeptLearned::Removed,
+                false => KeptLearned::Gone,
+            })
+        }
     }
 
     /// Whether a session may be asked for over this `pairing` at the way `own`
@@ -248,6 +269,35 @@ impl Keeper {
         let place = self.place.clone();
         // One that stays is turned down or not looked at, and goes then.
         tokio::task::spawn_blocking(move || place.forget_learned(&way));
+    }
+
+    /// The person takes an address away that the machine told over SSH, or has it back. In the same row
+    /// as [`Keeper::forget_direct`].
+    pub(crate) fn put_learned_away(
+        &self,
+        origin: String,
+        away: bool,
+        said: impl FnOnce(std::io::Result<()>) + Send + 'static,
+    ) {
+        self.writer.send(Job::PutAway(origin, away, Box::new(said)));
+    }
+
+    /// A person ended this one at the machine ([`Store::put_ended_away`]). Not on the worker's thread, and
+    /// in the same row.
+    pub(crate) fn put_ended_away(
+        &self,
+    ) -> impl FnOnce(&Learned) -> std::io::Result<AfterEnd> + Send + 'static + use<> {
+        let (place, row) = (self.place.clone(), self.writer.row());
+        move |ended| {
+            row();
+            place.put_ended_away(ended)
+        }
+    }
+
+    pub(crate) fn has_ended_learned(&self, session: String) {
+        let place = self.place.clone();
+        // At worst the machine is told once more.
+        tokio::task::spawn_blocking(move || place.has_ended_learned(&session));
     }
 
     /// The person takes the pairing with this address away. Not on the worker's thread: another

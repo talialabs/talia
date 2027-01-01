@@ -223,6 +223,7 @@ async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String, Machine) {
         origin: near.clone(),
         tailscale: false,
         held: false,
+        sure: false,
         account_only: false,
     };
     let yes = Yes::new(true);

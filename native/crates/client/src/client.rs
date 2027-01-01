@@ -194,6 +194,11 @@ pub enum Action {
     /// The person lets the addresses of [`Unencrypted`] be used for this server, or no longer. What
     /// is connected over one ends then.
     AllowUnencrypted(bool),
+    /// The person takes this address away, which the server told over SSH, or has it back.
+    UseFound {
+        origin: String,
+        yes: bool,
+    },
     /// Pairs this device directly with this address of [`View::found`], over the connection that is up
     /// ([`InUse::pairs`]). Where that does not work an [`Event::FailedAt`] says why.
     PairDirectly(String),
@@ -976,6 +981,9 @@ impl Worker {
                     Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         return Ok(connection::Event::RetryNow);
                     },
+                    Action::UseFound { origin, yes } => if self.use_found(&origin, yes) {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Hidden(hidden) => self.ways.hide(hidden),
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
@@ -1140,6 +1148,9 @@ impl Worker {
                     Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         opened.set(self.dial());
                     },
+                    Action::UseFound { origin, yes } => if self.use_found(&origin, yes) {
+                        opened.set(self.dial());
+                    },
                     Action::Hidden(hidden) => self.ways.hide(hidden),
                     Action::Wake(wake) => match self.wakes.take(wake) {
                         Some(Wake::Slept) => opened.set(self.dial()),
@@ -1294,6 +1305,7 @@ impl Worker {
         }
         let paired_anew = self.gate.open(route);
         self.ways.pairs = capabilities.pairs_directly();
+        self.ways.learning.gives = capabilities.gives_over_ssh();
         self.ways.quick = false;
         self.went_over(tried.as_ref(), tried.is_none());
         if paired_anew {

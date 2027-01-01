@@ -14,13 +14,13 @@ use crate::support::{Answer, Server, get_with, post};
 const TOKEN: (&str, &str) = ("POST", "/oauth/token");
 const SOCKET: &str = "/probe/rpc";
 
-async fn at_home(server: &Server, mut request: Request<Body>) -> Answer {
+pub async fn at_home(server: &Server, mut request: Request<Body>) -> Answer {
     request.extensions_mut().insert(ViaHome);
     server.send(request).await
 }
 
 /// It is good, but not here.
-fn is_elsewhere(answer: &Answer, what: &str) {
+pub fn is_elsewhere(answer: &Answer, what: &str) {
     assert_eq!(answer.status, 403, "{what}: {}", answer.body);
     let told: Value = serde_json::from_str(&answer.body).unwrap();
     assert_eq!(told["_tag"], "TaliaAccountOnlyError", "{what}");
@@ -67,7 +67,7 @@ async fn ticket(phone: (&Phone, &str), id: &str, path: &str, server: (&Server, b
 }
 
 /// `request` for a socket with a ticket of the phone's.
-async fn socket(server: &Server, phone: &Phone, token: &str, id: &str) -> Request<Body> {
+pub async fn socket(server: &Server, phone: &Phone, token: &str, id: &str) -> Request<Body> {
     let path = "/api/auth/websocket-ticket/rpc";
     let ticket = ticket((phone, token), id, path, (server, false)).await;
     let proof = phone.proof(server, &format!("{id}-use"), ("GET", SOCKET), Some(&ticket));
@@ -185,6 +185,8 @@ async fn a_code_is_made_there_only_for_the_key_of_whoever_asks() {
         json!({ "access": "read-only", "purpose": "peer-link" }),
         // It is not asked for there.
         json!({ "access": "read-only", "purpose": "peer-link", "bindToSessionKey": true }),
+        // For a key, but nothing shows that it is the one of whoever asks.
+        json!({ "ownKeyThumbprint": Phone::called("another phone").thumbprint() }),
     ];
     for (at, body) in for_anybody.iter().enumerate() {
         let refused = at_home(&server, asks(&format!("home-{at}"), body)).await;

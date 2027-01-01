@@ -43,7 +43,7 @@ fn what_a_machine_tells_goes_among_the_ways_as_upstreams() {
         for step in case["steps"].as_array().unwrap() {
             let before = listed(&own, &told);
             if opens {
-                told.hear(&step["told"], CONNECT, true);
+                told.hear(&step["told"], CONNECT, true, true);
             }
             let mut now = listed(&own, &told);
             let routes = step["routes"].as_array().unwrap();
@@ -86,7 +86,7 @@ fn behind_talia_connect_where_it_was_put_first() {
         {"httpBaseUrl": FOUND[1], "kind": "tailnet"},
     ]);
     let mut ways = FoundWays::default();
-    assert!(ways.hear(&told, CONNECT, true));
+    assert!(ways.hear(&told, CONNECT, true, true));
     let [near, tailscale] = FOUND;
     for (own, all) in [
         (&[CONNECT][..], &[near, tailscale, CONNECT][..]),
@@ -118,6 +118,7 @@ fn where_a_person_put_them_they_stay() {
         origin: origin.to_owned(),
         tailscale: origin == TAILSCALE,
         held: false,
+        sure: false,
         account_only: false,
     };
     let names = |all: &[&str]| -> Vec<String> { all.iter().map(|&one| one.to_owned()).collect() };
@@ -193,18 +194,18 @@ fn over_another_way_one_goes_and_none_comes() {
         origins.iter().map(one).collect()
     };
     let mut told = FoundWays::default();
-    assert!(told.hear(&tells(&[one]), CONNECT, true));
-    assert!(!told.hear(&tells(&[one, two]), CONNECT, false));
+    assert!(told.hear(&tells(&[one]), CONNECT, true, true));
+    assert!(!told.hear(&tells(&[one, two]), CONNECT, false, true));
     let origins: Vec<_> = told.found.iter().map(|one| &*one.origin).collect();
     assert_eq!(origins, [one]);
-    assert!(told.hear(&tells(&[two]), CONNECT, false));
+    assert!(told.hear(&tells(&[two]), CONNECT, false, true));
     assert!(told.found.is_empty());
 
     // Another way over the account begins with none.
-    assert!(told.hear(&tells(&[one]), CONNECT, true));
+    assert!(told.hear(&tells(&[one]), CONNECT, true, true));
     let other = CONNECT.replace("012345", "543210");
     assert!(told.among(std::slice::from_ref(&other)).is_empty());
-    assert!(told.hear(&tells(&[one, two]), &other, false));
+    assert!(told.hear(&tells(&[one, two]), &other, false, true));
     assert!(told.found.is_empty());
 }
 
@@ -218,9 +219,9 @@ fn a_machine_that_tells_of_very_many_is_heard_of_some() {
             .collect()
     };
     let mut told = FoundWays::default();
-    assert!(told.hear(&tells(MOST), CONNECT, true));
+    assert!(told.hear(&tells(MOST), CONNECT, true, true));
     assert_eq!(told.found.len(), MOST);
-    assert!(!told.hear(&tells(5_000), CONNECT, true));
+    assert!(!told.hear(&tells(5_000), CONNECT, true, true));
     assert_eq!(told.found.len(), MOST);
 }
 
@@ -230,6 +231,7 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
         origin: origin.to_owned(),
         tailscale,
         held: false,
+        sure: false,
         account_only: false,
     };
     for asks in [
@@ -269,7 +271,10 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
             "httpBaseUrl": never.origin,
             "kind": if never.tailscale { "tailnet" } else { "lan" },
         }]);
-        assert!(!FoundWays::default().hear(&told, "", true), "{never:?}");
+        assert!(
+            !FoundWays::default().hear(&told, "", true, true),
+            "{never:?}"
+        );
     }
     for encrypted in [
         one("https://192.168.1.10:3773", false),
@@ -333,6 +338,7 @@ fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
             origin: origin.to_owned(),
             tailscale: true,
             held: false,
+            sure: false,
             account_only: false,
         },
         own: own.to_owned(),
@@ -369,7 +375,7 @@ fn an_address_for_the_account_alone_is_known_as_one() {
         {"httpBaseUrl": both, "kind": "lan"},
     ]);
     let mut ways = FoundWays::default();
-    assert!(ways.hear(&told, CONNECT, true));
+    assert!(ways.hear(&told, CONNECT, true, true));
     // Also after it was kept, which an app from before does without.
     let kept = serde_json::to_string(&ways).unwrap();
     assert_eq!(kept.matches("accountOnly").count(), 1, "{kept}");
@@ -377,5 +383,30 @@ fn an_address_for_the_account_alone_is_known_as_one() {
     assert!(ways.is_account_only(home) && !ways.is_account_only(both));
     assert_eq!(ways.among(&[CONNECT.to_owned()]).len(), 2);
     let told = serde_json::json!([{"httpBaseUrl": home, "kind": "lan"}]);
-    assert!(ways.hear(&told, CONNECT, true) && !ways.is_account_only(home));
+    assert!(ways.hear(&told, CONNECT, true, true) && !ways.is_account_only(home));
+}
+
+/// The server tells them to the devices of the account alone, so silence over another session says
+/// nothing of them.
+#[test]
+fn an_address_for_the_account_alone_stays_where_it_is_not_told() {
+    let (home, other) = ("http://192.168.7.2:3773", "http://192.168.7.3:3773");
+    let told = serde_json::json!([
+        {"httpBaseUrl": home, "kind": "lan", "accountOnly": true},
+        {"httpBaseUrl": other, "kind": "lan"},
+    ]);
+    let mut ways = FoundWays::default();
+    assert!(ways.hear(&told, CONNECT, true, true));
+    let none = serde_json::json!([]);
+    for opens in [true, false] {
+        let mut ways = ways.clone();
+        assert!(ways.hear(&none, CONNECT, opens, false));
+        let origins: Vec<_> = ways.found.iter().map(|one| &*one.origin).collect();
+        assert_eq!(origins, [home]);
+        // What it is told of itself counts, and over the account silence does too.
+        let now = serde_json::json!([{"httpBaseUrl": home, "kind": "lan"}]);
+        assert!(ways.hear(&now, CONNECT, opens, false) && !ways.is_account_only(home));
+        assert!(ways.hear(&none, CONNECT, opens, false) && ways.found.is_empty());
+    }
+    assert!(ways.hear(&none, CONNECT, true, true) && ways.found.is_empty());
 }

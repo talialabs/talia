@@ -24,6 +24,7 @@ pub(crate) mod guide;
 mod link;
 mod machine;
 mod outage;
+mod over_ssh;
 mod place;
 mod proof;
 mod reads;
@@ -53,6 +54,10 @@ pub(crate) use link::begin;
 pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};
 pub use machine::Machine;
 pub(crate) use machine::{Pass, Unwanted, Yes};
+pub use over_ssh::GivenOver;
+#[cfg(feature = "testing")]
+pub use over_ssh::given_by;
+pub(crate) use over_ssh::{Giver, OverSsh};
 pub use place::Place;
 pub use refusal::{Kind, Refusal};
 pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};

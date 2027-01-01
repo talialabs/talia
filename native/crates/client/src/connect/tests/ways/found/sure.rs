@@ -8,7 +8,7 @@ use super::*;
 use crate::client::{Event, News};
 use crate::connect::Yes;
 use crate::offline::headline;
-use crate::routes::Found;
+use crate::routes::{Found, read_over_ssh};
 use crate::{linked, network};
 
 const HOST: &str = "100.80.1.2";
@@ -572,6 +572,7 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             origin,
             tailscale,
             held: false,
+            sure: false,
             account_only: false,
         };
         Route::found(&found, &machine, &Yes::new(true))
@@ -588,10 +589,25 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             origin: origin.to_owned(),
             tailscale: true,
             held,
+            sure: false,
             account_only: false,
         };
         let own = own.own_by_key().expect("a bound one");
         Route::learned(&found, own.unopened(&found, &Yes::new(true)))
+    };
+    let inside_ssh = |origin: &str| {
+        let session = Session {
+            origin: "http://127.0.0.1:4773".to_owned(),
+            environment_id: MACHINE.to_owned(),
+            label: "A machine".to_owned(),
+            token: PAIRED.into(),
+        };
+        let key = account.device_key();
+        let own = Route::paired_with("http://made-up.ssh.invalid", session, Some(&key));
+        let told = json!([{"httpBaseUrl": origin, "kind": "tailnet"}]);
+        let found = read_over_ssh(&told).remove(0);
+        let giver = own.giver().expect("over SSH");
+        Route::learned(&found, giver.unopened(&found, &Yes::new(true)))
     };
     for (what, way, are_offered) in [
         (
@@ -641,6 +657,16 @@ async fn over_each_kind_of_way_it_is_known_whether_they_are_offered() {
             "Tailscale, learned",
             learned("http://100.80.1.2:4773", false),
             false,
+        ),
+        (
+            "Tailscale, learned over SSH",
+            inside_ssh("http://100.80.1.2:4773"),
+            false,
+        ),
+        (
+            "Tailscale's HTTPS, learned over SSH",
+            inside_ssh("https://desk.tail1234.ts.net"),
+            true,
         ),
         (
             "home, learned",

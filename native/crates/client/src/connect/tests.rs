@@ -74,6 +74,14 @@ pub(crate) async fn machine() -> (impl Sized, Machine) {
     ((stage, account), machine)
 }
 
+/// The key of a device where nobody is signed in, and what it is kept in.
+pub(crate) async fn device_key() -> (impl Sized, super::DeviceKey) {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    let key = account.device_key();
+    ((stage, account), key)
+}
+
 impl Stage {
     async fn new() -> Self {
         Self {
@@ -798,6 +806,13 @@ async fn behind_a_keychain() -> (Stage, Account, Machine, Arc<Person>) {
 pub(crate) async fn machine_behind_a_keychain() -> (impl Sized, Machine, Arc<Person>) {
     let (stage, account, machine, person) = behind_a_keychain().await;
     ((stage, account), machine, person)
+}
+
+/// The key of a device whose Keychain asks the person from now on.
+pub(crate) async fn device_key_behind_a_keychain() -> (impl Sized, super::DeviceKey, Arc<Person>) {
+    let (stage, account, _, person) = behind_a_keychain().await;
+    let key = account.device_key();
+    ((stage, account), key, person)
 }
 
 /// Without the sessions for an outage Talia Connect works as well, and a disk asks nobody.

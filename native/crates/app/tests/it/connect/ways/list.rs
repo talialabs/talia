@@ -164,7 +164,7 @@ fn the_ways_are_put_in_another_order_and_taken_away_one_by_one() {
 }
 
 /// The machine answers at another door too, and says so itself. Where that is, as it tells it.
-fn also_tells(stage: &Stage) -> (Door, String) {
+pub(super) fn also_tells(stage: &Stage) -> (Door, String) {
     let near = Door::to(&stage.there.machine);
     near.opens();
     // The number that every computer has beside 127.0.0.1, as one of the machine alone.
@@ -452,6 +452,35 @@ fn a_refused_pairing_says_what_helps_where_nothing_can_be_paired() {
     ));
     assert!(runtime.find(&format!("route-direct:{near}")).is_none());
     assert!(runtime.find(&format!("route-remove:{near}")).is_some());
+}
+
+/// What a machine told over SSH can be taken away and had back. The only way of its own cannot.
+#[test]
+fn an_address_told_over_ssh_can_be_taken_away_and_used_again() {
+    let near = "https://workshop.example.ts.net";
+    let ssh = "route-remove:http://0123456789abcdef.ssh.invalid";
+    let (remove, again) = (
+        format!("route-remove:{near}"),
+        format!("route-again:{near}"),
+    );
+    let runtime = crate::scene("connect-routes-ssh");
+    assert!(runtime.find(&remove).is_some() && runtime.find(ssh).is_none());
+    assert!(runtime.find(&again).is_none());
+
+    // Away, it stays a route that can be removed.
+    let runtime = crate::scene("connect-routes-ssh-away");
+    assert!(runtime.find(&remove).is_some() && runtime.find(&again).is_none());
+
+    let runtime = crate::scene("connect-routes-ssh-removed");
+    assert!(runtime.find(&again).is_some());
+    assert!(runtime.find(&remove).is_none() && runtime.find(ssh).is_none());
+
+    let runtime = crate::scene("connect-routes-ssh-older");
+    assert!(says(
+        &runtime,
+        "This machine is on Tailscale too. Update talia on it to connect that way by itself, or \
+         add its Tailscale address with “Add route”."
+    ));
 }
 
 /// What the account says of the machine is not where it is reached.

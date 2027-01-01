@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use super::learned::{Learning, Tended};
 use super::silence::Dialed;
 use super::*;
-use crate::connect::{Machine, Yes};
+use crate::connect::{ByKey, Machine, Yes};
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
 use crate::store::Direct;
@@ -593,7 +593,10 @@ impl Worker {
 
     fn look_later(&mut self) {
         let asks_account = || self.account_way().is_some() && self.ways.doubts_any();
-        let better = self.places_before() > 0 || !self.waiting().is_empty() || asks_account();
+        let better = self.places_before() > 0
+            || !self.waiting().is_empty()
+            || asks_account()
+            || self.waits_for_tailscale();
         let now = Instant::now();
         self.ways.look_at = better.then(|| now + LOOK_AFTER);
         let reads = better && !self.ways.hidden;
@@ -623,7 +626,7 @@ impl Worker {
         self.ways
             .silent
             .retain(|_, silence| silence.why == Why::Refused);
-        self.ways.learning.hurry();
+        self.ways.learning.hurry_silent();
         if self.ways.ready.is_none() {
             self.look();
         }
@@ -668,15 +671,22 @@ impl Worker {
         for machine in self.gate.routes().iter().filter_map(Route::over_account) {
             machine.hears_press();
         }
+        for giver in self.gate.routes().iter().filter_map(Route::giver) {
+            giver.device().hears_press();
+        }
         if let Some(account) = self.account_way().map(str::to_owned) {
             self.ways.cooled.remove(&account);
         }
+        // A session for another address may have waited for that.
+        self.tend();
     }
 
     /// Whether the Keychain would be asked again, whichever way is tried.
     pub(super) fn waits_for_a_press(&self) -> bool {
-        let mut all = self.gate.routes().iter().map(Route::over_account);
-        all.all(|machine| machine.is_some_and(Machine::waits_for_a_press))
+        self.gate.routes().iter().all(|route| {
+            let by_account = route.over_account().is_some_and(Machine::waits_for_a_press);
+            by_account || route.by_key().is_some_and(ByKey::waits_for_a_press)
+        })
     }
 
     /// Looks whether a better way works, now that something says that it may.
@@ -745,6 +755,12 @@ impl Worker {
                 // One that the machine told can need the Keychain as the account's does.
                 { route.over_account() }.is_none_or(|machine| {
                     !machine.waits_for_a_press() && !machine.is_keychain_asked()
+                })
+            })
+            .filter(|(_, route)| {
+                // And so can one that is opened with this device's key.
+                { route.by_key() }.is_none_or(|by_key| {
+                    !by_key.waits_for_a_press() && !by_key.device().is_keychain_asked()
                 })
             })
             .map(|(at, route)| (route.saved().to_owned(), self.gate.preflight(at)))
@@ -901,6 +917,13 @@ impl Worker {
         self.ways.silent.insert(saved, silence);
     }
 
+    /// There is another session for this address. What was held against the one before is over.
+    pub(super) fn begins_anew(&mut self, saved: &str) {
+        self.ways.silent.remove(saved);
+        self.ways.refused.retain(|refused| refused != saved);
+        self.publish_way();
+    }
+
     /// The server does not take this device's sign-in there.
     pub(super) fn note_refused(&mut self, saved: String) {
         if !self.ways.refused.contains(&saved) {
@@ -910,7 +933,9 @@ impl Worker {
     }
 
     /// A look is over. One that was to be made meanwhile is made now, unless a better way is there.
-    pub(super) fn looked(&mut self, looked: Looked, there: There) {
+    pub(super) fn looked(&mut self, mut looked: Looked, there: There) {
+        // One that went meanwhile, or whose session did: that says nothing of the next one there.
+        looked.retain(|(saved, _)| place_of(&self.gate, saved).is_some());
         self.take_looked(looked);
         self.take_there(there);
         let next = self.ways.try_next.take();

@@ -8,7 +8,7 @@ use talia_native_client::client::{InUse, Unencrypted};
 use talia_native_client::connect::{Apps, Linked, Listed, Reach, Roster, SignIn, Step, saved};
 use talia_native_client::failure::Cause;
 use talia_native_client::machines_map::{Focus, node_id};
-use talia_native_client::routes::{Found, FoundWays};
+use talia_native_client::routes::{Beside, Found, FoundWays};
 
 use crate::app::settings::Page;
 use crate::app::ssh::Form;
@@ -83,6 +83,34 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-asks", |app| routes_ask(app, false)),
     ("connect-routes-asks-dark", |app| routes_ask(app, true)),
+    ("connect-routes-ssh", |app| routes_ssh(app, false)),
+    ("connect-routes-ssh-dark", |app| routes_ssh(app, true)),
+    ("connect-routes-ssh-map", |app| {
+        routes_ssh(app, false);
+        app.machines.map.as_list = false;
+    }),
+    ("connect-routes-ssh-away", |app| {
+        routes_ssh_away(app, false);
+    }),
+    ("connect-routes-ssh-away-dark", |app| {
+        routes_ssh_away(app, true);
+    }),
+    ("connect-routes-ssh-away-map", |app| {
+        routes_ssh_away(app, false);
+        app.machines.map.as_list = false;
+    }),
+    ("connect-routes-ssh-removed", |app| {
+        routes_ssh_removed(app, false);
+    }),
+    ("connect-routes-ssh-removed-dark", |app| {
+        routes_ssh_removed(app, true);
+    }),
+    ("connect-routes-ssh-older", |app| {
+        routes_ssh_older(app, false);
+    }),
+    ("connect-routes-ssh-older-dark", |app| {
+        routes_ssh_older(app, true);
+    }),
     ("connect-routes-remove", |app| routes_remove(app, false)),
     ("connect-routes-remove-dark", |app| routes_remove(app, true)),
     ("connect-route-add", |app| route_add(app, false)),
@@ -357,6 +385,7 @@ fn two_found(account: &str) -> FoundWays {
         origin: origin.to_owned(),
         tailscale,
         held: false,
+        sure: false,
         account_only: false,
     };
     FoundWays {
@@ -425,6 +454,85 @@ fn routes_refused(app: &mut App, dark: bool) {
         way.refused = vec![LAN.to_owned()];
         way.pairs = false;
     }
+}
+
+const SSH: &str = "http://0123456789abcdef.ssh.invalid";
+
+/// Nobody is signed in. The workshop is reached over SSH, told its address on Tailscale there, and
+/// is used at that.
+fn routes_ssh(app: &mut App, dark: bool) {
+    signed_out(app, dark);
+    let mut known = app.machines.known.iter_mut();
+    if let Some(workshop) = known.find(|one| one.environment_id == "workshop") {
+        SSH.clone_into(&mut workshop.origin);
+    }
+    app.machines.has_ways("workshop", vec![SSH.to_owned()]);
+    if let Some(main) = app.main_mut() {
+        let found = on_tailscale();
+        main.view.way = Some(InUse {
+            saved: found.origin.clone(),
+            origin: found.origin.clone(),
+            refused: Vec::new(),
+            pairs: true,
+            quick: false,
+        });
+        main.view.found = Arc::new(given_on_tailscale());
+    }
+    app.toggle_ways("workshop");
+}
+
+fn given_on_tailscale() -> FoundWays {
+    FoundWays {
+        beside: vec![Beside {
+            found: on_tailscale(),
+            own: SSH.to_owned(),
+        }],
+        ..FoundWays::default()
+    }
+}
+
+fn on_tailscale() -> Found {
+    Found {
+        origin: "https://workshop.example.ts.net".to_owned(),
+        tailscale: true,
+        held: true,
+        sure: true,
+        account_only: false,
+    }
+}
+
+fn over_ssh_with(app: &mut App, dark: bool, found: FoundWays) {
+    routes_ssh(app, dark);
+    if let Some(main) = app.main_mut()
+        && let Some(way) = main.view.way.as_mut()
+    {
+        SSH.clone_into(&mut way.saved);
+        "http://127.0.0.1:41000".clone_into(&mut way.origin);
+        main.view.found = Arc::new(found);
+    }
+}
+
+/// Tailscale does not get there now, so SSH is used until it does.
+fn routes_ssh_away(app: &mut App, dark: bool) {
+    over_ssh_with(app, dark, given_on_tailscale());
+}
+
+/// The person took that address away.
+fn routes_ssh_removed(app: &mut App, dark: bool) {
+    let found = FoundWays {
+        removed: vec![on_tailscale()],
+        ..FoundWays::default()
+    };
+    over_ssh_with(app, dark, found);
+}
+
+/// Its server is too old to let this device in there.
+fn routes_ssh_older(app: &mut App, dark: bool) {
+    let found = FoundWays {
+        older: true,
+        ..FoundWays::default()
+    };
+    over_ssh_with(app, dark, found);
 }
 
 /// The same in the details of the map.

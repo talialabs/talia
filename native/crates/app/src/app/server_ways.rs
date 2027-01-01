@@ -565,10 +565,12 @@ impl App {
         let ssh = over_ssh(&saved);
         // The address of a machine over SSH is none (`Target::saved_origin`).
         let address = if ssh { String::new() } else { saved.clone() };
-        let shut = |why: Shut, mends: Mends| {
+        let key = self.device_key();
+        let shut = |session: &Session, why: Shut, mends: Mends| {
             let reason = why.reason().to_owned();
             let own = Own {
-                route: Route::shut(&saved, &id, why),
+                // What it gave for its other addresses is used without SSH too.
+                route: Route::shut_over_ssh(&saved, session, key.as_ref(), why),
                 shut: Some(OwnShut { reason, mends }),
             };
             (address, own)
@@ -588,18 +590,20 @@ impl App {
                 Locked::Refused(_) => (WayOut::None, Mends::Asking),
                 Locked::ElsewhereKept | Locked::Gone => (WayOut::Pair, Mends::Pairing),
             };
-            return shut(Shut::Blocked(why.to_string(), way_out), mends);
+            return shut(&session, Shut::Blocked(why.to_string(), way_out), mends);
         }
         self.machines.locked.remove(&way);
         if ssh {
             match self.ssh_door(&id) {
                 Ok(door) => session.origin = door,
-                Err(error) => return shut(Shut::Later(error.to_string()), Mends::Ssh),
+                Err(error) => {
+                    return shut(&session, Shut::Later(error.to_string()), Mends::Ssh);
+                }
             }
         }
         let origin = session.origin.clone();
         let own = Own {
-            route: Route::paired_with(&saved, session, self.device_key().as_ref()),
+            route: Route::paired_with(&saved, session, key.as_ref()),
             shut: None,
         };
         (origin, own)

@@ -569,6 +569,57 @@ fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
     assert!(token(&stage));
 }
 
+/// What the machine gave over SSH for its other addresses ends with that way, and with the machine.
+#[test]
+fn what_was_given_over_ssh_ends_with_it() {
+    for (whole, tells) in [(true, true), (true, false), (false, true)] {
+        let (mut stage, ssh, origin) = ssh_stage(|_| ());
+        stage.there.gives_over_ssh.store(true, Ordering::SeqCst);
+        let _near = tells.then(|| super::list::also_tells(&stage));
+        // It is away, so SSH is used.
+        let second = Door::to(&stage.there.machine);
+        if !whole {
+            let way = Session {
+                origin: second.origin.clone(),
+                environment_id: MACHINE.to_owned(),
+                label: "Workshop".to_owned(),
+                token: TOKEN.into(),
+            };
+            stage.store().add_way(&way).expect("saved");
+        }
+        stage.ssh = Some((ssh.options(true), false));
+        let mut runtime = stage.app();
+        super::list::until_looked(&mut runtime, "SSH", |runtime| {
+            over(runtime).as_ref() == Some(&origin)
+        });
+        runtime.state.use_unencrypted(MACHINE, true);
+        let learned = stage.folder.path().join("app/learned.json");
+        until(&mut runtime, "a session for the other address", |_| {
+            let kept = std::fs::read_to_string(&learned).unwrap_or_default();
+            !tells || kept.contains("\"given\"")
+        });
+        if whole {
+            runtime.update(|app, tx| app.remove_machine(MACHINE, tx));
+        } else {
+            super::list::lists(&mut runtime);
+            super::list::removes(&mut runtime, &origin);
+        }
+        until(&mut runtime, "the end of them", |_| {
+            let ended = stage.there.ended_ones.lock().expect("the ended ones");
+            *ended == [super::super::stand_in::FIRST]
+        });
+        // How many were asked for stays while the machine does.
+        until(
+            &mut runtime,
+            "no session is kept",
+            |_| match std::fs::read_to_string(&learned) {
+                Ok(kept) => !whole && !kept.contains("\"given\""),
+                Err(_) => true,
+            },
+        );
+    }
+}
+
 /// What the machine gives when it is paired once more.
 pub(super) const NEW: &str = "made-up token of the new pairing";
 

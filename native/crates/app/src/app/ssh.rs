@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rune::{Key, KeyEvent, TextEdit, Tx, WakeKey, Waker};
+use talia_native_client::connect::GivenOver;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::ssh::{
     self, Door, Found, From, Kind, Link, Opening, Options, Question, Saved, SshError, Step, Target,
@@ -251,6 +252,8 @@ pub struct State {
     /// What a thread of its own has to tell the person.
     notes: Arc<Mutex<Vec<String>>>,
     held: HashMap<String, Held>,
+    /// What each machine is still to be told that it is over ([`App::ssh_is_to_end`]).
+    given: HashMap<String, GivenOver>,
     /// The machines that SSH is not needed for yet.
     behind: HashMap<String, Behind>,
     /// A way over SSH that was added is on its way to the file.
@@ -1336,7 +1339,42 @@ impl App {
     /// A machine that is now reached by its own address: only the connection ends. Its server
     /// is the one that is used now.
     pub(super) fn ssh_unlink(&mut self, environment_id: &str) {
+        let ending = self.ssh_ending(environment_id);
         self.ssh_end(environment_id);
+        if let Some(ending) = ending {
+            std::thread::spawn(ending);
+        }
+    }
+
+    /// The way over SSH was taken away, and another one is about to be saved: the connection stays, and what
+    /// was given over the one before ends.
+    pub(super) fn ssh_ends_given(&mut self, environment_id: &str) {
+        if let Some(ending) = self.ssh_ending(environment_id) {
+            std::thread::spawn(ending);
+        }
+    }
+
+    /// The way over SSH was taken away, or the machine: the machine is told that what it `given` this
+    /// device for its other addresses is over, before the connection ends.
+    pub(super) fn ssh_is_to_end(&mut self, environment_id: &str, given: Option<GivenOver>) {
+        if let Some(given) = given {
+            self.ssh.given.insert(environment_id.to_owned(), given);
+        }
+    }
+
+    /// What tells it, for a thread of its own.
+    fn ssh_ending(&mut self, environment_id: &str) -> Option<impl FnOnce() + Send + use<>> {
+        let given = self.ssh.given.remove(environment_id)?;
+        let key = self.device_key()?;
+        let held = self.ssh.held.get(environment_id);
+        let there = held.and_then(|held| Some((held.link.clone()?, held.door.leads_to()?)));
+        let there = there.filter(|(link, _)| link.alive());
+        Some(move || {
+            // The door of the screen is closed by now.
+            let door = { there.as_ref() }.and_then(|(link, port)| link.door(*port).ok());
+            let origin = door.as_ref().map(Door::origin);
+            given.end_blocking(&key, origin.as_deref());
+        })
     }
 
     /// A machine that was removed: the server this app started there is stopped, or the person
@@ -1345,7 +1383,11 @@ impl App {
         if let Some(one) = self.ssh.revivals.get(environment_id) {
             one.is_removed();
         }
+        let ending = self.ssh_ending(environment_id);
         let Some((target, saved, link)) = self.ssh_end(environment_id) else {
+            if let Some(ending) = ending {
+                std::thread::spawn(ending);
+            }
             return;
         };
         let there = target.destination();
@@ -1363,6 +1405,10 @@ impl App {
         match link.filter(|link| link.alive()) {
             Some(link) => {
                 std::thread::spawn(move || {
+                    // While the server is there.
+                    if let Some(ending) = ending {
+                        ending();
+                    }
                     if let Err(error) = link.stop_server(&saved.launcher) {
                         tell(format!(
                             "The talia server on {there} could not be stopped: {error}"
@@ -1370,10 +1416,16 @@ impl App {
                     }
                 });
             }
-            None => tell(format!(
-                "{there} was removed, but its talia server may still run there, as this app was \
-                 not signed in. To stop it, add the machine again and remove it while connected."
-            )),
+            None => {
+                if let Some(ending) = ending {
+                    std::thread::spawn(ending);
+                }
+                tell(format!(
+                    "{there} was removed, but its talia server may still run there, as this app \
+                     was not signed in. To stop it, add the machine again and remove it while \
+                     connected."
+                ));
+            }
         }
     }
 

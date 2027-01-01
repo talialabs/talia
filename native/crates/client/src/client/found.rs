@@ -1,6 +1,6 @@
 //! The addresses that a machine tells itself, as ways beside those the app gives: taken from the
 //! machine's configuration while it is reached over the person's account (`learnRoutes` in
-//! upstream's `connection/registry.ts`), or over a pairing that gives a session for each
+//! upstream's `connection/registry.ts`), or over a pairing or SSH, where it gives a session for each
 //! (`learned`). See [`FoundWays`].
 
 use super::*;
@@ -8,7 +8,6 @@ use crate::connect::Yes;
 use crate::network;
 use crate::offline::KeptFound;
 use crate::routes::tells_any;
-use crate::ssh::over_ssh;
 
 const ENDPOINTS: &str = "directEndpoints";
 
@@ -60,8 +59,9 @@ impl Worker {
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
             let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
-            // What pairing gave is worth nothing at an address for the account alone.
-            let takes_paired = !told.is_account_only(&found.origin);
+            // What pairing gave is worth nothing at an address for the account alone. Without the
+            // account nobody says whether it still is one: who answers there does, before anything is sent.
+            let takes_paired = machine.is_none() || !told.is_account_only(&found.origin);
             let direct = direct.find(|one| takes_paired && one.found.origin == found.origin);
             let learned = self.learned_at(&own, found).filter(|_| takes_paired);
             // What needs no account goes before.
@@ -188,8 +188,10 @@ impl Worker {
             allowed,
             direct,
             learned,
+            put_away,
         } = kept.read_found().await;
         self.ways.learning.ways = learned;
+        self.ways.learning.put_away = put_away;
         self.ways.unencrypted.allowed = allowed;
         self.ways.yes = Yes::new(allowed);
         let mut told = told.unwrap_or_default();
@@ -230,11 +232,9 @@ impl Worker {
 
     fn hear_told(&mut self, endpoints: &Value) {
         let active = self.gate.active();
-        if over_ssh(active.saved()) {
-            return;
-        }
         let mut news = self.hear_beside(&active, endpoints);
         // What somebody in between can change says nothing of the account's: none comes, none goes.
+        // Nor does what comes over SSH: with an account that is there, that one says it.
         if active.is_sure()
             && let Some(account) = self.account_way().map(str::to_owned)
         {
@@ -257,12 +257,12 @@ impl Worker {
         let mut told = FoundWays::clone(&self.ways.told);
         let doubted = told.from_before || self.ways.direct.iter().any(|one| !one.sure);
         let changed = if !doubted {
-            told.hear(endpoints, account, opens)
+            told.hear(endpoints, account, opens, active.is_opened_by_account())
         } else if !by_account {
             // It counts for those that are in doubt over the account alone, which is tried soon.
             false
         } else if tells_any(endpoints) {
-            told.hear(endpoints, account, opens);
+            told.hear(endpoints, account, opens, true);
             told.from_before = false;
             self.check_direct(&mut told);
             true

@@ -87,12 +87,30 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .gap(4.0)
         .items_start()
         .child(list.w_full())
+        .children({ taken_away(look, app, machine).into_iter() }.map(|one| one.pl(INSIDE)))
         .child(
             row()
                 .key("ways-add")
                 .pl(INSIDE)
                 .child(add(look, &machine.environment_id, label)),
         )
+}
+
+/// The addresses that the machine tells over SSH and that the person took away: what gives each back.
+fn taken_away(look: &Look, app: &App, machine: &Machine) -> Vec<El> {
+    let id = &machine.environment_id;
+    let one = |(address, label): (String, String)| {
+        let to = (id.clone(), address.clone());
+        let button = behind_words("Use again")
+            .build(look.paint())
+            .key(format!("route-again:{address}"))
+            .label(format!("Use {label} again"))
+            .on_press(keys::meant(move |app, _| app.use_way_again(&to.0, &to.1)))
+            .press_on_return();
+        said_with(look, format!("{label} was removed."), Some(button))
+            .key(format!("route-removed:{address}"))
+    };
+    app.removed_ways(machine).into_iter().map(one).collect()
 }
 
 /// "Add route": the pairing page, for one more way to this machine.
@@ -107,6 +125,13 @@ fn add(look: &Look, id: &str, label: &str) -> El {
         .label(format!("Add a route to {label}"))
         .on_press(move |app: &mut App| app.add_route(&to))
         .press_on_return()
+}
+
+/// The button at the end of what is said below a way ([`said_with`]).
+fn behind_words(words: &str) -> Button {
+    Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
 }
 
 fn badge(words: &str, ink: rune::Color) -> El {
@@ -125,7 +150,9 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
         own,
         paired,
         direct,
+        given: _,
         takes_along: _,
+        note: hint,
         unencrypted,
     } = way;
     let several = count > 1;
@@ -156,7 +183,7 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
                          through Talia Connect and pair it again.";
             Some((words.to_owned(), None))
         }
-        None => None,
+        None => hint.map(|hint| (hint.to_owned(), None)),
     };
     let name = col()
         .grow(1.0)
@@ -230,7 +257,8 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
         .children(pair_directly(look, id, &saved, &label, direct))
         .children(several.then(|| moves(false)))
         .children(several.then(|| moves(true)))
-        // What the server tells itself would be told again. The room stays.
+        // What the server tells itself would be told again, but for what it gave over SSH. The room
+        // stays.
         .children(several.then(|| if goes { removes() } else { no_button() }));
     col()
         .key(format!("route:{saved}"))
@@ -293,9 +321,7 @@ fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypte
         )
     };
     let id = id.to_owned();
-    let button = Button::new(press)
-        .variant(Variant::Secondary)
-        .size(Size::Micro)
+    let button = behind_words(press)
         .build(look.paint())
         .key(format!("route-unencrypted:{saved}"))
         .label(name)
@@ -365,12 +391,10 @@ pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
     // A screen hears of a new name before the list is read again.
     let to = { app.screen_of(&id) }.map_or(&machine.label, |one| &one.environment);
     // The web app names no machine here, and its dialog lies over the list as ours does.
-    let words = match way.address {
-        _ if way.takes_along => {
-            format!("A route to {to}. The addresses that were paired directly go with it.")
-        }
-        Some(address) => format!("A route to {to}: {address}"),
-        None => format!("A route to {to}."),
+    let words = match (way.takes_along, way.address) {
+        (Some(others), _) => format!("A route to {to}. {others}"),
+        (None, Some(address)) => format!("A route to {to}: {address}"),
+        (None, None) => format!("A route to {to}."),
     };
     let saved = way.saved;
     let title = format!("Remove {} route?", way.label);

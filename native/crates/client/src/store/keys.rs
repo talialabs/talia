@@ -22,7 +22,8 @@
 //!
 //! So is that of a server that was paired by its address, where the server can renew such a session
 //! ([`ByKey`]). Over it the server gives a session of its own for each address that it tells itself.
-//! One that was paired before, over SSH or as this computer's own has a plain token.
+//! One that was paired before, over SSH or as this computer's own has a plain token. Over SSH it gives
+//! those sessions too, each bound to the key ([`OverSsh`]): the plain token stays inside of SSH.
 //!
 //! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
 //! nothing else: one request or socket takes its address, its token and what is had after a refusal
@@ -47,7 +48,7 @@ use url::Url;
 use url::form_urlencoded::Serializer;
 
 use crate::client::NOT_CONNECTED;
-use crate::connect::{ByKey, DeviceKey, Kind, Machine, Pass, Refusal, Yes};
+use crate::connect::{ByKey, DeviceKey, Giver, Kind, Machine, OverSsh, Pass, Refusal, Yes};
 use crate::connection::WayOut;
 use crate::failure::{self, Cause, Failure, Hop, Stop, Via};
 use crate::http::{ACCOUNT_ONLY, HttpError, PROTOCOL};
@@ -71,6 +72,9 @@ pub struct Route {
     saved: String,
     way: Way,
     kind: routes::Kind,
+    /// What the server gives this device sessions for its other addresses with, over SSH. It is there
+    /// also while SSH is not: those sessions go on without that.
+    over_ssh: Option<OverSsh>,
 }
 
 impl Route {
@@ -85,6 +89,7 @@ impl Route {
     #[must_use]
     pub fn paired_with(saved: &str, session: Session, device: Option<&DeviceKey>) -> Self {
         let by_key = device.and_then(|device| ByKey::of(&session, device));
+        let over_ssh = OverSsh::of(saved, &session, device);
         let way = match by_key {
             Some(by_key) => Way::ByKey(by_key),
             None if session.token.as_bound().is_none() => Way::Paired(Arc::new(session)),
@@ -98,6 +103,7 @@ impl Route {
             saved: saved.to_owned(),
             way,
             kind: routes::Kind::of(saved),
+            over_ssh,
         }
     }
 
@@ -108,6 +114,7 @@ impl Route {
             saved: saved.to_owned(),
             way: Way::Connect(machine),
             kind: routes::Kind::of(saved),
+            over_ssh: None,
         }
     }
 
@@ -117,6 +124,7 @@ impl Route {
             saved: found.origin.clone(),
             way: Way::Connect(machine.at(found, yes)),
             kind: found.kind(),
+            over_ssh: None,
         }
     }
 
@@ -129,6 +137,7 @@ impl Route {
             origin: origin.to_owned(),
             tailscale: false,
             held: false,
+            sure: false,
             account_only: false,
         };
         Self::found(&found, machine, &Yes::new(true))
@@ -140,17 +149,25 @@ impl Route {
             saved: direct.found.origin.clone(),
             way: Way::Connect(machine.direct(direct, yes)),
             kind: direct.found.kind(),
+            over_ssh: None,
         }
     }
 
-    /// At an address that a server told itself which was paired by its address. `session` is of that
-    /// address alone.
+    /// At an address that a server told itself which was paired by its address or is reached over SSH.
+    /// `session` is of that address alone.
     pub(crate) fn learned(found: &Found, session: ByKey) -> Self {
         Self {
             saved: found.origin.clone(),
             way: Way::ByKey(session),
             kind: found.kind(),
+            over_ssh: None,
         }
+    }
+
+    /// What the server gives this device sessions for the addresses with that it tells itself.
+    pub(crate) fn giver(&self) -> Option<Giver> {
+        let over_ssh = self.over_ssh.clone().map(Giver::OverSsh);
+        over_ssh.or_else(|| self.own_by_key().cloned().map(Giver::ByKey))
     }
 
     /// The session that is bound to this device's key, of an address that the person gave.
@@ -214,7 +231,7 @@ impl Route {
         match &self.way {
             Way::Connect(machine) => machine.is_sure(),
             // One that was itself told where somebody could change it may be of another machine.
-            Way::ByKey(by_key) if by_key.is_held() => false,
+            Way::ByKey(by_key) if by_key.is_doubted() => false,
             _ => { self.session() }.is_some_and(|session| session.origin.starts_with("https:")),
         }
     }
@@ -243,6 +260,22 @@ impl Route {
             saved: saved.to_owned(),
             way: Way::Shut(environment_id.into(), why),
             kind: routes::Kind::of(saved),
+            over_ssh: None,
+        }
+    }
+
+    /// The same of the way over SSH. The sessions that the server gave with this one for its other
+    /// addresses are used all the same.
+    #[must_use]
+    pub fn shut_over_ssh(
+        saved: &str,
+        session: &Session,
+        device: Option<&DeviceKey>,
+        why: Shut,
+    ) -> Self {
+        Self {
+            over_ssh: OverSsh::of(saved, session, device),
+            ..Self::shut(saved, &session.environment_id, why)
         }
     }
 
@@ -805,8 +838,9 @@ impl Way {
     fn is_plain(&self) -> bool {
         match self {
             Self::Paired(session) => is_plain(&session.origin),
-            // See [`Route::is_sure`].
-            Self::ByKey(by_key) => by_key.is_held() || is_plain(&by_key.session().origin),
+            // See [`Route::is_sure`]. That an address was told over SSH says who had it then. What is
+            // said there without encryption may come from whoever has it since.
+            Self::ByKey(by_key) => by_key.is_doubted() || is_plain(&by_key.session().origin),
             Self::Connect(machine) => !machine.is_sure(),
             Self::Shut(..) => false,
         }

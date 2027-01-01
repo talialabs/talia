@@ -17,7 +17,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 use super::list::Whole;
-use crate::store::{DirectWays, Learned, Session, Store};
+use crate::store::{AfterEnd, DirectWays, Learned, PutAway, Session, Store};
 use crate::time::Millis;
 
 pub(super) const VERSION: u32 = 1;
@@ -162,6 +162,22 @@ impl Place {
 
     pub(super) fn learned_ways(&self) -> Vec<Learned> {
         self.store.learned_ways(&self.server_id)
+    }
+
+    pub(super) fn put_away(&self) -> PutAway {
+        self.store.put_away(&self.server_id)
+    }
+
+    pub(super) fn put_learned_away(&self, origin: &str, away: bool) -> io::Result<()> {
+        self.store.put_learned_away(&self.server_id, origin, away)
+    }
+
+    pub(super) fn put_ended_away(&self, ended: &Learned) -> io::Result<AfterEnd> {
+        self.store.put_ended_away(&self.server_id, ended)
+    }
+
+    pub(super) fn has_ended_learned(&self, session: &str) -> io::Result<()> {
+        self.store.has_ended_learned(&self.server_id, session)
     }
 
     pub(super) fn keep_learned(&self, way: &Learned) -> io::Result<bool> {
@@ -359,6 +375,8 @@ pub(super) enum Job {
     /// The person took the pairing with this address away. It is not of the copy, and goes also where
     /// there is none. The other end hears how that went.
     Unpair(String, Box<dyn FnOnce(io::Result<()>) + Send>),
+    /// The same of an address that the server told over SSH. False: they have it back.
+    PutAway(String, bool, Box<dyn FnOnce(io::Result<()>) + Send>),
     /// The copy is here from now on.
     GoesBy(Place),
     /// Told once every job before this one is done.
@@ -408,6 +426,10 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
     if let Job::Unpair(origin, said) = job {
         // Another running app may hold the files.
         said(place.forget_direct(&origin));
+        return Ok(());
+    }
+    if let Job::PutAway(origin, away, said) = job {
+        said(place.put_learned_away(&origin, away));
         return Ok(());
     }
     let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
@@ -489,7 +511,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             Ok(())
         }
         // Answered above, and by the thread.
-        Job::Written(_) | Job::Unpair(..) | Job::GoesBy(_) => Ok(()),
+        Job::Written(_) | Job::Unpair(..) | Job::PutAway(..) | Job::GoesBy(_) => Ok(()),
     }
 }
 
@@ -566,5 +588,15 @@ impl Writer {
 
     pub(super) fn send(&self, job: Job) {
         let _ = self.jobs.send(job);
+    }
+
+    /// Waits until all that was sent before the call is done.
+    pub(super) fn row(&self) -> impl FnOnce() + Send + 'static + use<> {
+        let jobs = self.jobs.clone();
+        move || {
+            let (done, written) = mpsc::channel();
+            let _ = jobs.send(Job::Written(done));
+            let _ = written.recv();
+        }
     }
 }

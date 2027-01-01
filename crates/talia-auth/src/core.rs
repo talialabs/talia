@@ -27,6 +27,7 @@ use crate::desktop;
 use crate::dpop::{self, Failure};
 use crate::error::{AuthError, Ended, Result};
 use crate::feature::Setup;
+use crate::given;
 use crate::outage::{GoingOn, Steady};
 use crate::request::{self, CookieNames};
 use crate::rows::{self, Client, Link, Session};
@@ -471,6 +472,7 @@ impl Core {
             && rows::replace_session(tx, old, method, now)?
         {
             changes.push(Change::SessionRemoved(old.to_owned()));
+            changes.extend(self.end_given_by(tx, &[old.to_owned()])?);
         }
         rows::insert_session(tx, &session, kind.key.as_deref())?;
         let issued = Issued {
@@ -644,7 +646,7 @@ impl Core {
             rows::trust_device(tx, key, &client, self.now())?;
             self.announce(tx, vec![Change::DevicesChanged]);
         }
-        let scopes = match requested {
+        let mut scopes = match requested {
             None => link.scopes,
             Some(requested) => requested
                 .iter()
@@ -652,6 +654,14 @@ impl Core {
                 .filter(|scope| link.scopes.contains(scope))
                 .collect(),
         };
+        // It ended meanwhile, or may do less by now.
+        let giver = match &link.code {
+            Some(code) => self.giver(tx, code)?,
+            None => None,
+        };
+        if let Some(giver) = &giver {
+            scopes.retain(|scope| giver.scopes.contains(scope));
+        }
         if scopes.is_empty() {
             return Err(AuthError::ScopeNotGranted);
         }
@@ -673,18 +683,27 @@ impl Core {
         // The desktop app signs in again and again: the session it had ends.
         if link.subject == desktop::SUBJECT {
             let ended = rows::replace_subject(tx, &link.subject, method, self.now())?;
-            let ended = ended.into_iter().map(Change::SessionRemoved).collect();
-            self.announce(tx, ended);
+            let mut changes = self.end_given_by(tx, &ended)?;
+            changes.extend(ended.into_iter().map(Change::SessionRemoved));
+            self.announce(tx, changes);
         }
+        let ends = { link.code.clone() }.filter(|_| giver.is_some());
         let vouched = { link.code }.filter(|_| link.subject == CONNECT_SUBJECT);
         let vouched = vouched.zip(key.clone());
+        let left = giver.map_or(i64::MAX, |giver| {
+            giver.expires_at.millis() - self.now().millis()
+        });
         let kind = IssueKind {
-            lifetime: proof.map(|_| BOUND_TTL),
-            window: renewing.map(|_| RENEWAL_WINDOW),
+            lifetime: proof.map(|_| BOUND_TTL.min(left)),
+            window: renewing.map(|_| RENEWAL_WINDOW.min(left)),
             key,
             ..IssueKind::default()
         };
         let issued = self.issue_as(tx, method, link.subject, scopes, client, None, kind)?;
+        if let Some(code) = ends {
+            let session = self.signer.session(&issued.token)?.sid;
+            given::became(tx, &code, session.as_str())?;
+        }
         if let Some((code, key)) = vouched {
             let session = self.signer.session(&issued.token)?.sid;
             self.yes_is_of(tx, &code, session.as_str(), &key)?;
@@ -708,11 +727,14 @@ impl Core {
         }
         let now = self.now();
         let row = live(tx, claims.sid.as_str(), now)?;
+        // Before the proof is taken: one that is over with its giver is over.
+        let giver = self.giver(tx, &row.id)?;
+        let left = giver.map_or(i64::MAX, |giver| giver.expires_at.millis() - now.millis());
         self.use_proof(proof)?;
-        if !rows::extend_session(tx, &row.id, later(now, RENEWAL_WINDOW))? {
+        if !rows::extend_session(tx, &row.id, later(now, RENEWAL_WINDOW.min(left)))? {
             return Err(AuthError::Invalid("a token that cannot be renewed"));
         }
-        let expires_at = later(now, BOUND_TTL);
+        let expires_at = later(now, BOUND_TTL.min(left));
         let method = claims.method;
         let token = self.signed_again(token, now, expires_at)?;
         let change = self.listed(tx, &row.id)?;
@@ -723,6 +745,24 @@ impl Core {
             scopes: row.scopes,
             expires_at,
         })
+    }
+
+    /// The session with which this one, or what comes of this code, ends. An error when that is over.
+    fn giver(&self, conn: &Connection, id: &str) -> Result<Option<Session>> {
+        let by = given::giver(conn, id)?;
+        by.map(|by| live(conn, &by, self.now())).transpose()
+    }
+
+    /// The name of the session of a token that was just issued, if it ends with another one.
+    pub(crate) fn given_id(&self, conn: &Connection, token: &str) -> Result<Option<String>> {
+        let id = self.signer.session(token)?.sid.as_str().to_owned();
+        Ok(given::giver(conn, &id)?.map(|_| id))
+    }
+
+    /// Ends what these sessions gave.
+    fn end_given_by(&self, tx: &WriteTx<'_>, sessions: &[String]) -> Result<Vec<Change>> {
+        let ended = given::end_given_by(tx, sessions, self.now())?;
+        Ok(ended.into_iter().map(Change::SessionRemoved).collect())
     }
 
     /// `token` with another life.
@@ -898,9 +938,32 @@ impl Core {
         proof_key: Option<String>,
     ) -> Result<Code> {
         self.may_let_in(tx, caller)?;
+        // What a session gets for its own key does not outlast the one that it ends with itself.
+        let ends = proof_key.is_some() && given::giver(tx, caller)?.is_some();
         let credential = self.random_code();
         let subject = PAIRING_SUBJECT;
-        self.insert_code(tx, credential, subject, scopes, label, None, proof_key)
+        let code = self.insert_code(tx, credential, subject, scopes, label, None, proof_key)?;
+        if ends {
+            given::note(tx, &code.link.id, caller, self.now())?;
+        }
+        Ok(code)
+    }
+
+    /// A code for `key`, that of the caller's own device, to which the caller's session is not bound.
+    /// What comes of it ends with that session ([`given`]).
+    pub(crate) fn create_own_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+        scopes: Vec<Scope>,
+        label: Option<String>,
+        key: String,
+    ) -> Result<Code> {
+        self.may_let_in(tx, caller)?;
+        let (credential, subject) = (self.random_code(), PAIRING_SUBJECT);
+        let code = self.insert_code(tx, credential, subject, scopes, label, None, Some(key))?;
+        given::note(tx, &code.link.id, caller, self.now())?;
+        Ok(code)
     }
 
     /// The code in the address a starting server prints.
@@ -942,6 +1005,7 @@ impl Core {
         }
         let sessions = rows::revoke_sessions_of_key(tx, key, now)?;
         let revoked = removed || !sessions.is_empty();
+        changes.extend(self.end_given_by(tx, &sessions)?);
         changes.extend(sessions.into_iter().map(Change::SessionRemoved));
         self.announce(tx, changes);
         Ok(revoked)
@@ -955,11 +1019,36 @@ impl Core {
         caller: &str,
         target: &str,
     ) -> Result<bool> {
-        if caller == target {
+        let first = given::first(tx, target)?;
+        let is_given = first != target;
+        if caller == target && !is_given {
             return Err(AuthError::OwnSession);
         }
+        if is_given {
+            // Its own device lets go of one address, also after it was let in anew.
+            let is_own = given::first(tx, caller)? == first
+                || match rows::proof_key_of_session(tx, target)? {
+                    Some(key) => given::has_key(tx, caller, &key)?,
+                    None => false,
+                };
+            // One that nobody sees any more is not meant as the device.
+            if is_own || self.listed(tx, target)?.is_none() {
+                return self.end_session(tx, target);
+            }
+        }
+        // Anybody else means the device, which would get another one from the first.
+        let ended = is_given && self.end_client(tx, caller, &first)?;
+        Ok(self.end_client(tx, caller, target)? || ended)
+    }
+
+    fn end_client(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+        target: &str,
+    ) -> Result<bool> {
         if let Some(key) = rows::proof_key_of_session(tx, target)?
-            && rows::proof_key_of_session(tx, caller)?.as_ref() != Some(&key)
+            && !given::has_key(tx, caller, &key)?
         {
             return self.revoke_device(tx, &key);
         }
@@ -968,9 +1057,11 @@ impl Core {
 
     pub(crate) fn end_session(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<bool> {
         let revoked = rows::revoke_session(tx, id, self.now())?;
+        let mut changes = self.end_given_by(tx, &[id.to_owned()])?;
         if revoked {
-            self.announce(tx, vec![Change::SessionRemoved(id.to_owned())]);
+            changes.push(Change::SessionRemoved(id.to_owned()));
         }
+        self.announce(tx, changes);
         Ok(revoked)
     }
 
@@ -996,7 +1087,9 @@ impl Core {
         if rows::remove_devices_except(tx, key.as_deref())? {
             changes.push(Change::DevicesChanged);
         }
-        let sessions = rows::revoke_sessions_except(tx, caller, now)?;
+        // Those that end with the caller's, or it with them, are of the same device.
+        let keep = given::all_with(tx, caller)?;
+        let sessions = rows::revoke_sessions_except(tx, &keep, now)?;
         let count = sessions.len();
         changes.extend(sessions.into_iter().map(Change::SessionRemoved));
         self.announce(tx, changes);
