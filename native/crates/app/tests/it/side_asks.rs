@@ -308,7 +308,7 @@ fn bare_keys_in_a_side_chat_decide_nothing_in_the_thread() {
         let path = place(&runtime, "approval-words-box", true);
         crate::no_second_approve::tab_to(&mut runtime, &path);
         assert_eq!(main_of(&runtime).side_has_keyboard(), Some(ASIDE));
-        stroke(&mut runtime, key);
+        stroke(&mut runtime, key.clone());
         assert!(answered(&runtime).is_empty(), "{key:?}");
     }
 }
