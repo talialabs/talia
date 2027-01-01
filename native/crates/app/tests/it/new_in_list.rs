@@ -14,6 +14,9 @@ use crate::window::main_of;
 use crate::{FRAME, settle};
 
 const STANDS: f32 = 0.75;
+/// Where the scene's list is in the server's log (`scenes.rs`), and where the launch then stands.
+const LISTED: i64 = 40;
+const MADE: i64 = LISTED + 1;
 /// A row that comes is there by then (`UNSEEN` and the fade after it).
 const COMES: usize = 16;
 
@@ -33,15 +36,26 @@ fn rows(runtime: &Runtime<App>, thread: &str) -> Vec<(f32, f32)> {
         .collect()
 }
 
-/// What the row says of its thread.
-fn says(runtime: &Runtime<App>, thread: &str) -> Option<String> {
+/// What the row says of its thread: in words, or in the label of a sign or of the whole row.
+fn says(runtime: &Runtime<App>, thread: &str) -> Option<&'static str> {
     let all = runtime.elements();
     let within = format!("/{thread}/");
-    { all.iter() }
-        .filter(|one| !one.exiting && one.path.contains(&within))
-        .filter_map(|one| one.text.as_deref())
-        .find(|words| matches!(*words, "Setting up" | "Working" | "Reconnecting"))
-        .map(str::to_owned)
+    let own = { all.iter() }.filter(|one| !one.exiting && one.path.contains(&within));
+    let mut said = own
+        .flat_map(|one| [one.text.as_deref(), one.label.as_deref()])
+        .flatten()
+        .map(str::to_lowercase);
+    // A screen reader hears "connecting" of what is set up (`Mark::spoken`).
+    let states = [
+        ("reconnecting", "Reconnecting"),
+        ("setting up", "Setting up"),
+        ("connecting", "Setting up"),
+        ("working", "Working"),
+    ];
+    said.find_map(|said| {
+        let state = states.iter().find(|(words, _)| said.contains(words));
+        state.map(|(_, state)| *state)
+    })
 }
 
 fn frame(runtime: &mut Runtime<App>) {
@@ -110,8 +124,8 @@ fn is_there_once(
         }
         // The server needs as long as on a slow line.
         if at == 30 {
-            assert_eq!(says(&runtime, &id).as_deref(), Some("Setting up"));
-            answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+            assert_eq!(says(&runtime, &id), Some("Setting up"), "{case}");
+            answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
         }
         if at == 45 {
             list_has_it(&mut runtime, None);
@@ -166,6 +180,8 @@ fn a_new_thread_is_in_the_open_section_of_what_works() {
     let start = Start::default();
     let mut runtime = start.written();
     runtime.click("Working");
+    // Return is the field's again.
+    runtime.click("message");
     settle(&mut runtime);
     is_there_once(runtime, &start, "open", None);
 }
@@ -188,7 +204,7 @@ fn the_keys_reach_a_thread_that_is_being_started() {
         order.iter().filter(|one| **one == id).count()
     };
     assert_eq!(there(&runtime), 1);
-    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     list_has_it(&mut runtime, None);
     assert_eq!(there(&runtime), 1);
 }
@@ -239,6 +255,24 @@ fn a_thread_that_is_refused_leaves_the_list() {
     leaves(refuse);
 }
 
+/// The list has gone past the start and does not have the thread: it was deleted or archived
+/// meanwhile, and no row of the server's comes for it.
+#[test]
+fn a_thread_that_is_gone_again_leaves_the_list() {
+    let start = Start::default();
+    let mut runtime = start.written();
+    start.send(&mut runtime);
+    let id = started(&runtime);
+    for _ in 0..30 {
+        frame(&mut runtime);
+    }
+    assert_eq!(rows(&runtime, &id).len(), 1);
+    assert_eq!(main_of(&runtime).view.shell.sequence, Some(LISTED));
+    answer(&mut runtime, LAUNCH, json!({"sequence": LISTED}));
+    frame(&mut runtime);
+    assert_eq!(rows(&runtime, &id).len(), 0);
+}
+
 #[test]
 fn a_thread_whose_start_is_not_answered_leaves_the_list() {
     leaves(|runtime| {
@@ -265,7 +299,7 @@ fn a_thread_that_is_being_started_has_no_menu() {
         main.open_row_menu(&id, rune::PointerPress { x: 90.0, y: 700.0 }, now);
     });
     settle(&mut runtime);
-    answer(&mut runtime, LAUNCH, json!({"sequence": 9}));
+    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
     list_has_it(&mut runtime, None);
     settle(&mut runtime);
     assert!(main_of(&runtime).row_menu().is_none());
