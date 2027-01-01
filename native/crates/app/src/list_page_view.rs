@@ -1,0 +1,302 @@
+//! What the pages of issues and of pull requests have in common around their rows: the search with
+//! the buttons beside it, the lists those open, and the heading of a group
+//! (`WorkItemListColumn.tsx` and `WorkItemGroupHeader` in `PullRequestListGroups.tsx`).
+
+use rune::{El, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
+use rune_kit::TextInput;
+use talia_native_client::time::Millis;
+use talia_native_parts::button::IconButton;
+
+use crate::app::{App, Main};
+use crate::floats::Floats as _;
+use crate::icons;
+use crate::issues_view::scrolls;
+use crate::left::Left as _;
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::pane_view;
+
+/// The widest the column grows, and the room at its sides.
+pub(crate) const LIST: f32 = 1000.0;
+pub(crate) const SIDE: f32 = 20.0;
+/// Under this width of the list the search has a line of its own, with "Refresh" at its end. From here
+/// on all stands in one. (On the web "Refresh" wraps with the other buttons, and can be alone in a
+/// third line.)
+const ONE_LINE: f32 = 700.0;
+/// Beside the buttons the search is never narrower (`min-w-56`).
+const SEARCH_MIN: f32 = 224.0;
+/// Between two things of the bar.
+const APART: f32 = 8.0;
+/// How high they are, and how large "Refresh" is.
+const HIGH: f32 = 32.0;
+const AGAIN: f32 = 28.0;
+
+fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+    }
+}
+
+/// The search of a page.
+pub(crate) struct Find {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub placeholder: &'static str,
+    pub field: fn(&mut App) -> &mut TextEdit,
+    /// Something was typed: when it is to be sent, and what wakes the app then.
+    pub typed: fn(&mut Main, Millis) -> Option<Millis>,
+    pub wake: WakeKey,
+    /// Return sends it at once.
+    pub send: fn(&mut Main),
+}
+
+impl Find {
+    fn build(self, look: &Look, held: &TextEdit) -> El {
+        let Self {
+            typed, wake, send, ..
+        } = self;
+        TextInput::new(held)
+            .label(self.label)
+            .placeholder(self.placeholder)
+            .width(None)
+            .height(HIGH)
+            .text_style(SMALL)
+            .leading_icon(&icons::SEARCH)
+            .leading_icon_size(14.0)
+            .on_edit(self.field)
+            .on_input_selection(move |app: &mut App, tx: &mut Tx| {
+                let now = app.time();
+                if let Some(main) = app.main_mut()
+                    && let Some(due) = typed(main, now)
+                {
+                    tx.wake_at_unix_key(wake, due);
+                }
+            })
+            .on_submit(move |app: &mut App, _: &mut Tx| act(app, send))
+            .build(&look.kit)
+            .key(self.key)
+            .fill(look.raised)
+            .radius(talia_native_parts::values::CONTROL)
+    }
+}
+
+/// "Refresh": its key, its name and what it does.
+pub(crate) type Again = (&'static str, &'static str, fn(&mut Main));
+
+/// The search and the buttons over a list whose column is `column` points wide. All keep their places in
+/// the tree at every width, so that the keyboard stays where it is while the window changes.
+pub(crate) fn bar(
+    look: &Look,
+    column: f32,
+    (find, held): (Find, &TextEdit),
+    tools: impl IntoIterator<Item = El>,
+    (key, name, run): Again,
+) -> El {
+    let wide = column.min(LIST) - 2.0 * SIDE;
+    let narrow = column < ONE_LINE;
+    let search = col().key("list-find").child(find.build(look, held));
+    let search = if narrow {
+        search.w((wide - APART - AGAIN).max(0.0))
+    } else {
+        search.grow(1.0).flex_basis(SEARCH_MIN).min_w(SEARCH_MIN)
+    };
+    let tools = row()
+        .key("list-tools")
+        .min_w(0.0)
+        .max_w_full()
+        .gap(APART)
+        .items_center()
+        .flex_wrap()
+        .children(tools);
+    let again = IconButton::new(&icons::RESET, name)
+        .build(look.paint())
+        .key(key)
+        .on_press(move |app: &mut App| act(app, run));
+    let again = if narrow {
+        again.absolute((wide - AGAIN).max(0.0), (HIGH - AGAIN) / 2.0)
+    } else {
+        again
+    };
+    let line = row()
+        .w_full()
+        .gap(APART)
+        .items_center()
+        .flex_wrap()
+        .child(search)
+        .child(tools)
+        .child(again);
+    col()
+        .key("list-bar")
+        .w_full()
+        .max_w(LIST)
+        .px(SIDE)
+        .pt(16.0)
+        .pb(12.0)
+        .child(line)
+}
+
+/// The heading of a group of rows, with a line from it to the end: its sign stands over those of the
+/// rows, its name over their titles. `about` is quieter: how many they are, or of whom.
+pub(crate) fn heading(
+    look: &Look,
+    sign: &'static Icon,
+    name: &str,
+    about: impl IntoIterator<Item = String>,
+    first: bool,
+) -> El {
+    let about: Vec<_> = about.into_iter().collect();
+    let said = std::iter::once(name.to_owned()).chain(about.iter().cloned());
+    let quiet = about.into_iter().enumerate().map(|(at, words)| {
+        // What comes last is short, and whole.
+        let words = text(words).font(TINY).color(look.faint);
+        if at == 0 {
+            words.truncate().min_w(0.0).shrink()
+        } else {
+            words
+        }
+    });
+    let line = row()
+        .h(28.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            row()
+                .w(16.0)
+                .mr(4.0)
+                .justify_center()
+                .child(icon(sign, 13.0).color(look.muted)),
+        )
+        .child(text(name.to_owned()).font(TINY_MEDIUM).color(look.muted))
+        .children(quiet)
+        .child(el().h(1.0).min_w(8.0).grow(1.0).fill(look.line));
+    col()
+        .role("heading")
+        .label(said.collect::<Vec<_>>().join(", "))
+        .pt(if first { 0.0 } else { 12.0 })
+        .child(line)
+}
+
+/// The lists that a page's buttons open: their keys, and what closes them.
+pub(crate) struct Lists {
+    pub key: &'static str,
+    pub scrim: &'static str,
+    pub close: fn(&mut Main),
+}
+
+impl Lists {
+    /// A list of this key, without its place.
+    pub(crate) fn list(&self, look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
+        let close = self.close;
+        col()
+            .key(key.to_owned())
+            .surface("menu")
+            .focus_group()
+            .label(label.to_owned())
+            .w(250.0)
+            .max_h(420.0)
+            .scroll(scrolls())
+            .padding(4.0)
+            .radius(10.0)
+            .fill(look.raised)
+            .border(1.0, look.edge)
+            .box_shadow(look.raised_shadow)
+            // A press on a row leaves the caret in the field that searches the list.
+            .preserve_focus_on_press(true)
+            .closes(move |app: &mut App| act(app, close))
+            .children(rows)
+    }
+
+    /// The list under the button `under`, and what closes it on a press beside it.
+    pub(crate) fn under(
+        &self,
+        look: &Look,
+        main: &Main,
+        under: &str,
+        label: &str,
+        rows: Vec<El>,
+    ) -> [El; 2] {
+        self.floating(look, main, under, label, rows, (250.0, rune::Align::End))
+    }
+
+    /// The same, of this width and at this end of the button.
+    pub(crate) fn floating(
+        &self,
+        look: &Look,
+        main: &Main,
+        under: &str,
+        label: &str,
+        rows: Vec<El>,
+        (wide, align): (f32, rune::Align),
+    ) -> [El; 2] {
+        let close = self.close;
+        let scrim = crate::floats::scrim(
+            self.scrim,
+            pane_view::way_back(main, under),
+            move |app: &mut App| act(app, close),
+        );
+        let list = self.list(look, self.key, label, rows).w(wide).anchored(
+            pane_view::way_back(main, under),
+            Side::Bottom,
+            align,
+            4.0,
+        );
+        [scrim, list]
+    }
+
+    /// The list `key` beside the line `of` that opened it.
+    pub(crate) fn beside(
+        &self,
+        look: &Look,
+        main: &Main,
+        key: &str,
+        (of, label): (&str, &str),
+        rows: Vec<El>,
+    ) -> El {
+        self.list(look, key, label, rows).anchored(
+            pane_view::way_back(main, of),
+            Side::Left,
+            rune::Align::Start,
+            6.0,
+        )
+    }
+}
+
+/// A line of a list that opens another beside it, with what is chosen there. What a press does is for
+/// its place to say.
+pub(crate) fn opener(
+    look: &Look,
+    main: &Main,
+    key: &str,
+    (sign, words, chosen): (&'static Icon, &str, &str),
+    open: bool,
+) -> El {
+    let line = row()
+        .key(key.to_owned())
+        .role("menuitem")
+        .focusable(true)
+        .label(format!("{words}: {chosen}"))
+        .expanded(open)
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(
+            text(words.to_owned())
+                .font(SMALL)
+                .color(look.text)
+                .grow(1.0),
+        )
+        .child(
+            text(chosen.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+                .max_w(120.0),
+        )
+        .child(icon(&icons::CHEVRON, 12.0).color(look.faint));
+    let line = pane_view::opens(main, key, line);
+    if open { line.fill(look.hover) } else { line }
+}

@@ -140,6 +140,7 @@ mod linked;
 mod links;
 mod list_keys;
 mod list_motion;
+mod list_pages;
 mod lists_watch;
 mod live_words;
 mod load_ahead;

@@ -193,6 +193,7 @@ mod linked_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;
+mod list_page_view;
 pub mod live_html_view;
 mod logo;
 pub mod look;

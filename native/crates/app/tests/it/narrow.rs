@@ -1010,8 +1010,8 @@ fn the_titles_of_sessions_to_import_are_read_in_the_smallest_window() {
     assert!(seen > 2, "{seen} sessions");
 }
 
-/// The button that reads the traces again ends where their card does, and that of the issues is not
-/// alone in a line of its own.
+/// The button that reads the traces again ends where their card does, and that of the issues stands
+/// beside the search, as that of the pull requests.
 #[test]
 fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let scene = "settings-diagnostics";
@@ -1021,10 +1021,17 @@ fn the_buttons_that_read_again_have_their_place_in_the_smallest_window() {
     let end = card[0] + card[2];
     assert!(again[0] + again[2] <= end + 0.5, "{again:?} {card:?}");
 
-    let runtime = smallest("issues");
-    let again = place_of(&runtime, "issues", "issue-refresh");
-    let hosts = place_of(&runtime, "issues", "issue-tracker");
-    assert!(over([0.0, again[1], 400.0, again[3]], hosts), "{again:?}");
+    for (scene, search, again, tools) in [
+        ("issues", "issue-search", "issue-refresh", "list-tools"),
+        ("pulls", "pull-search", "pulls-refresh", "list-tools"),
+    ] {
+        let runtime = smallest(scene);
+        let [search, again, tools] =
+            [search, again, tools].map(|key| place_of(&runtime, scene, key));
+        assert!(over([0.0, again[1], 400.0, again[3]], search), "{again:?}");
+        assert!(again[0] >= search[0] + search[2], "{again:?} {search:?}");
+        assert!(tools[1] >= search[1] + search[3], "{tools:?} {search:?}");
+    }
 }
 
 /// No two words, and no word and button, of what has the key `outer` lie over each other.
