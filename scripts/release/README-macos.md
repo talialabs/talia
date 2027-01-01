@@ -1,6 +1,6 @@
 # talia @VERSION@, the server for macOS (Apple silicon)
 
-talia is a server for the web app of T3 Code; the app is inside. Pre-release, built from @COMMIT@.
+talia is a server for the web app of T3 Code; the app is inside. Built from @COMMIT@.
 It needs `git` and a signed-in agent (`claude`, `codex`, ...). Less tried than on Linux. A command
 that an agent left running in the Mac's own shell can outlive it, because macOS does not say whose it is.
 

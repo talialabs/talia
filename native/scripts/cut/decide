@@ -249,8 +249,9 @@ def tried_for(run, its_image):
 # 1 and 3. What there is, and what is new.
 
 def number(version):
-    parts = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-([a-z]+)\.(\d+)", version)
-    return parts and (*map(int, parts.groups()[:3]), parts[4], int(parts[5]))
+    """What versions are ordered by: x.y.z, which comes after every x.y.z-word.n. None for what is no name of a version."""
+    parts = re.fullmatch(r"(N)\.(N)\.(N)(?:-([a-z]+)\.(N))?".replace("N", "0|[1-9][0-9]*"), version)
+    return parts and (*map(int, parts.groups()[:3]), not parts[4], parts[4] or "", int(parts[5] or 0))
 
 
 def highest():
@@ -420,14 +421,18 @@ def package(run, app, to):
         raise No(f"the app is not talia.app {version}", tell=True)
     if number(version) <= number(top):
         raise No(f"{version} is not higher than {top}, which was given out", tell=True)
-    if f"v{version}" in [r["tag_name"] for r in api("releases?per_page=100")]:
+    releases = api("releases?per_page=100")
+    if f"v{version}" in [r["tag_name"] for r in releases]:
         raise No(f"v{version} is published already", tell=True)
     if len(new) != 1 or not 0 < len(new[0]) <= 300 or not new[0].isprintable():
         raise No("the package does not say in one line what is new", tell=True)
     os.makedirs(to, exist_ok=True)
     with open(f"{to}/{NAME}.zip", "wb") as file:
         file.write(inner)
-    return {"version": version, "commit": run["head_sha"], "sum": hashlib.sha256(inner).hexdigest(), "new": new[0]}
+    # What GitHub shows as "Latest": a whole version, when none that is out is higher.
+    there = [number(r["tag_name"].removeprefix("v")) for r in releases if not r.get("draft")]
+    latest = "-" not in version and all(other < number(version) for other in there if other)
+    return {"version": version, "commit": run["head_sha"], "sum": hashlib.sha256(inner).hexdigest(), "new": new[0], "latest": latest}
 
 
 def told_today(text):

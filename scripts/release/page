@@ -210,7 +210,9 @@ def by_hand(text):
 
 
 def number(version):
-    return [int(n) for n in re.findall(r"\d+", version)]
+    """What versions are ordered by: x.y.z, which comes after every x.y.z-word.n. None for what is no name of a version."""
+    parts = re.fullmatch(r"(N)\.(N)\.(N)(?:-([a-z]+)\.(N))?".replace("N", "0|[1-9][0-9]*"), version)
+    return parts and (*map(int, parts.groups()[:3]), not parts[4], parts[4] or "", int(parts[5] or 0))
 
 
 def run(*command, given=None):
@@ -240,7 +242,7 @@ def releases(repo):
         some = api(repo, f"releases?per_page=100&page={at}")
         for release in some:
             version = release["tag_name"].removeprefix("v")
-            if not release["draft"] and re.fullmatch(r"\d+\.\d+\.\d+-rehearsal\.\d+", version) and version in published:
+            if not release["draft"] and number(version) and version in published:
                 found.append((version, release, published[version]))
         if len(some) < 100:
             break

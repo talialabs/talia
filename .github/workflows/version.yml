@@ -1,4 +1,4 @@
-# Every two hours the newest commit of `main` as a version of the Mac app: built, tried, signed, notarized and published as a pre-release,
+# Every two hours the newest commit of `main` as a version of the Mac app: built, tried, signed, notarized and published,
 # from which the app updates itself. The complete run of all tests (task.yml) goes on beside it and stops nothing here. No person, no agent and no other machine has a part in it. docs/design/as-built/versions.md
 #
 # On and off: the repository variable VERSIONS. Only `on` is on: gh variable set VERSIONS --body off -R talialabs/talia
@@ -69,7 +69,17 @@ jobs:
         if: steps.ask.outputs.build == 'true' || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: native/scripts/cut/plan "$GITHUB_OUTPUT"
+        run: |
+          native/scripts/cut/plan "$GITHUB_OUTPUT"
+          sed -n 's/^version=//p' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/version"
+      # From here on the number is taken, also when nothing comes of this run: `plan` asks for this name.
+      - if: steps.plan.outputs.version != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: version-${{ steps.plan.outputs.version }}
+          path: ${{ runner.temp }}/version
+          if-no-files-found: error
+          retention-days: 90
 
   # The server inside the app, on a machine of its own beside it: `app` waits for it, and so does the trial. First of the three, because
   # they wait for it.

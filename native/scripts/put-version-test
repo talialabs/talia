@@ -50,9 +50,9 @@ of=$versions/0.1.0-rehearsal.11
 (cd "$of" && shasum -a 256 -c SHA256SUMS >/dev/null)
 [ -z "$(find "$versions" -perm /022 2>/dev/null || find "$versions" -perm +022)" ] || { echo "others can write"; exit 1; }
 bad "is there already" "$kept" "Lists"
-make "../x"; bad "does not say its version" "$kept" "Lists"
+for wrong in ../x 0.2 0.2.1- 00.2.1 0.2.1.4; do make "$wrong"; bad "does not say its version" "$kept" "Lists"; done
 # As it is sent to a Mac: through bash's input.
-make 0.1.0-rehearsal.12
+make 0.2.10
 bash -s -- "$kept" "Second" "$top/elsewhere" <"$here/put-version" >/dev/null
-[ -f "$top/elsewhere/0.1.0-rehearsal.12/$name.zip" ]
+[ -f "$top/elsewhere/0.2.10/$name.zip" ]
 echo "put-version-test: all as it should be"

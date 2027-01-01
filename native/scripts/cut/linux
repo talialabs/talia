@@ -20,8 +20,11 @@ asset() { gh api "repos/$repo/releases/$1/assets?per_page=100" --jq ".[] | selec
 case "${1:-}" in
 which)
   # A version made here has its Mac app and its sums. Numbers, not dates: 9 comes before 10.
-  newest=$(gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft | not) | select([.assets[].name] | contains(["SHA256SUMS", "talia-mac-app-arm64.zip"]))
-    | [.tag_name, .id] | @tsv' | grep -P '^v0\.1\.0-rehearsal\.[1-9][0-9]*\t' | sort -t. -k4,4n | tail -1) || true
+  # A whole version comes after all of its name with a word.
+  newest=$(gh api "repos/$repo/releases?per_page=100" --jq '[.[] | select(.draft | not) | select([.assets[].name] | contains(["SHA256SUMS", "talia-mac-app-arm64.zip"]))
+    | select(.tag_name | test("^vN\\.N\\.N(-[a-z]+\\.N)?$" | gsub("N"; "(0|[1-9][0-9]*)")))]
+    | max_by(.tag_name[1:] | split("-") | (.[0] | split(".") | map(tonumber)) + [.[1] == null] + (.[1] // "-.0" | split(".") | [.[0], (.[1] | tonumber)]))
+    | select(.) | [.tag_name, .id] | @tsv') || true
   [ -n "$newest" ] || fail "no version is out, or GitHub did not say"
   tag=${newest%%$'\t'*} id=${newest##*$'\t'} version=${newest%%$'\t'*}; version=${version#v}
   there=$(asset "$id" "$name")

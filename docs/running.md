@@ -430,7 +430,7 @@ does: a file of yours at that place stays, and when the folder is not on your `P
 adds it. After that `talia serve`, `talia service install` and `talia connect` work as they are written. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
 `shasum`; talia itself needs `git` and a signed-in agent. It uses no `sudo`, changes nothing outside your
 home and no file of your shell. `| sh -s -- --channel nightly` takes the newest nightly,
-`| sh -s -- --version 0.1.0` one release. Where talia is installed already it changes nothing: there
+`| sh -s -- --version 0.2.4` one release. Where talia is installed already it changes nothing: there
 `talia update` is the way.
 
 ## The Mac app

@@ -10,7 +10,7 @@ use crate::app::settings::Page;
 use crate::app::updater::Installed;
 use crate::scenes::tools;
 
-const NOTES: &str = "talia 0.2.0 is an early pre-release.\n\n**Works:** threads with Claude and \
+const NOTES: &str = "talia 0.2.0 says what is new.\n\n**Works:** threads with Claude and \
      Codex, terminals, diffs.\n\n- Projects are cloned from their address.\n- `talia import` copies \
      threads.\n\nSee [the list](https://github.com/talialabs/talia/releases).";
 

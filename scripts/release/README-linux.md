@@ -1,6 +1,6 @@
 # talia @VERSION@ for Linux, @ARCH@
 
-talia is a server for the web app of T3 Code; the app is inside. Pre-release, built from @COMMIT@.
+talia is a server for the web app of T3 Code; the app is inside. Built from @COMMIT@.
 It runs with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9, and later) and needs
 `git` and an agent that is signed in, such as `claude` or `codex`.
 

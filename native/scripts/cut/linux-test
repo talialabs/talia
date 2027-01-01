@@ -107,6 +107,15 @@ done
 # Between the two steps nothing has the name, until the next attempt.
 fresh; mv "$at/SHA256SUMS" "$at/SHA256SUMS.new"; add && whole && ok "stopped before the new name: the next time it is whole" || { cat "$top/said"; no "stopped"; }
 
+# The line of whole versions, and names that are none. like <tag>: as the Mac's job leaves it.
+like() { for tag in "$@"; do cp -r "$at" "$STATE/$tag"; done; }
+newest_is() { : >"$top/out"; which_ && grep -qx "version=$1" "$top/out" && ok "$2" || { cat "$top/said" "$top/out"; no "$2"; }; }
+fresh; like v0.2.0; newest_is 0.2.0 "a whole version comes after every rehearsal"
+like v0.2.9 v0.2.10; newest_is 0.2.10 "10 comes after 9 there, too"
+like v0.3 v0.3.1- v00.3.1 v0.3.1.4 v0.3.1-rehearsal v0.9.0-nightly.20261224.9 v0.2.10-rehearsal.99; newest_is 0.2.10 "what is no name of a version is passed over"
+echo "release 0.2.10" >"$top/talia-desktop-linux-x64/VERSION"; whole_file=$top/whole/talia-desktop-linux-x64.tar.gz; mkdir "$top/whole"; tar -czf "$whole_file" -C "$top" talia-desktop-linux-x64
+"$here/linux" add 0.2.10 "$whole_file" "$(sha256sum "$whole_file" | cut -d' ' -f1)" >"$top/said" 2>&1 && (cd "$STATE/v0.2.10" && sha256sum --quiet -c SHA256SUMS) && ok "a whole version gets its Linux app" || { cat "$top/said"; no "add to a whole version"; }
+
 ten=0.1.0-rehearsal.10
 fresh; servers_of $ten linux-x64 linux-arm64; servers && whole 4 && ok "the servers of a run come to their version" || { cat "$top/said"; no "servers"; }
 [ "$(cat "$STATE/log")" = "upload SHA256SUMS.new
