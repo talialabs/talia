@@ -1440,9 +1440,12 @@ mod review {
         let main = app.main_mut().expect("a server is shown");
         main.write_comment("issue");
         main.issues.comment = TextEdit::new("half a comment");
+        app.hear_all_kept();
         app.add_machine();
         app.take_session(elsewhere("elsewhere", "https://box.example"));
+        app.hear_all_kept();
         app.signed_in_here(session(2));
+        app.hear_all_kept();
         assert_eq!(app.machines.current.as_deref(), Some("elsewhere"));
         app.add_machine();
         let here = app.store.open("here").expect("kept").expect("its token");
@@ -1460,7 +1463,9 @@ mod review {
         let home = tempfile::tempdir().unwrap();
         let mut app = App::new(Store::in_home(home.path()), || 0);
         app.take_session(elsewhere("here", "https://box.example"));
+        app.hear_all_kept();
         app.signed_in_here(session(1));
+        app.hear_all_kept();
         let kept = app.store.open("here").expect("kept").expect("its token");
         assert_eq!(kept.origin, "https://box.example");
     }
@@ -1472,10 +1477,12 @@ mod review {
             let home = tempfile::tempdir().unwrap();
             let mut app = App::new(Store::in_home(home.path()), || 0);
             app.take_session(elsewhere("elsewhere", "https://box.example"));
+            app.hear_all_kept();
             if paired_screen {
                 app.add_machine();
             }
             app.signed_in_here(session(1));
+            app.hear_all_kept();
             let token = |id: &str| app.store.open(id).expect("kept").expect("a token").token;
             assert_eq!(token("elsewhere"), "of the one elsewhere".into());
             assert_eq!(token("here"), "made up".into());

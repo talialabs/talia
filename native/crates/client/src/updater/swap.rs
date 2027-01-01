@@ -1700,7 +1700,11 @@ pub(super) mod tests {
     /// What the system took for the app was a start by the person, which has ended.
     #[test]
     fn an_app_whose_start_went_to_a_press_is_started_again() {
-        for (press, starts, last) in [("touch \"$pressed\"", 4, "-n -W "), ("", 1, "-W ")] {
+        // The time of a file lies up to a tick of the system's clock behind, so that a mark made at
+        // once may seem to be of before the start. A person's press comes later than that: here once
+        // the mark is newer than what this start wrote down.
+        let press = "until [ \"$pressed\" -nt \"$home/opened\" ]; do : >\"$pressed\"; done";
+        for (press, starts, last) in [(press, 4, "-n -W "), ("", 1, "-W ")] {
             let tried = Tried::new(&program(NEW, GOOD));
             let home = tried.home.path();
             let mark = Folder::seen(&tried.app).unwrap().join(PRESSED);
