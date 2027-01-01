@@ -627,6 +627,7 @@ impl Client {
             brought: 0,
             threads: Vec::new(),
             checkouts: Vec::new(),
+            counted: HashMap::new(),
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
@@ -796,6 +797,8 @@ struct Worker {
     threads: Vec<Opened>,
     /// The folders of the threads that are followed.
     checkouts: Vec<Checkout>,
+    /// What the diff of each folder came to last: one that is followed again begins with it.
+    counted: HashMap<String, Preview>,
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
@@ -846,6 +849,9 @@ struct Link {
     unpacked: (Arc<AtomicU64>, u64),
 }
 
+/// What a diff is against, and the lines it adds and removes.
+type Preview = (Option<String>, u64, u64);
+
 /// The folder whose changes are followed.
 struct Checkout {
     /// None once the server has ended the stream.
@@ -854,7 +860,7 @@ struct Checkout {
     /// Of the last status the diff was asked for.
     revision: String,
     /// What the files of the branch's diff add up to, once they are known.
-    preview: Option<(Option<String>, u64, u64)>,
+    preview: Option<Preview>,
     status: Option<Changes>,
     /// The last status said that the folder is in no repository.
     no_repository: bool,

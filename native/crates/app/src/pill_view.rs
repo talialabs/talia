@@ -422,8 +422,8 @@ fn notice(
                 }
             })
     });
-    let line = said.line(look, open, room(look, main)).min_h(HIGH);
-    let line = line.children(time).children(turn).pr(4.0);
+    let tail = time.into_iter().chain(turn).collect();
+    let line = said.line(look, open, room(look, main), tail).min_h(HIGH);
     foot(look, main, line)
 }
 

@@ -145,17 +145,20 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let thread = main.thread_id().unwrap_or_default();
     let signs = Rc::new(main.attached_signs(look, thread, &main.draft));
     let pictures = Rc::clone(&signs);
+    let words = dictation_view::hint(main)
+        .or(main.prompt_suggestion())
+        .unwrap_or_else(|| placeholder(main));
+    // The usual words take one line, however narrow the field is: with more of them the first letter
+    // would make it lower, and move the conversation. The others say something to be read whole.
+    let bare = main.draft.text.is_empty() && !main.draft.is_composing();
+    let lines = if bare && words == USUAL_WORDS { 1 } else { 10 };
     let field = TextArea::new(&main.draft)
         .label("Message")
-        .placeholder(
-            dictation_view::hint(main)
-                .or(main.prompt_suggestion())
-                .unwrap_or_else(|| placeholder(main)),
-        )
+        .placeholder(words)
         .caret_color(dictation_view::caret(look, main))
         .plain()
         .width(None)
-        .auto_grow(1, 10)
+        .auto_grow(1, lines)
         .disabled(!is_there)
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
@@ -705,6 +708,9 @@ fn choose_files(app: &mut App, tx: &mut Tx, attach: impl FnOnce(&mut Main, &[Pat
     });
 }
 
+/// What the empty field says when nothing asks for an answer (`composerPlaceholder.ts`).
+const USUAL_WORDS: &str = "Ask anything. @ files, $ skills, / commands";
+
 /// What the empty field says.
 fn placeholder(main: &Main) -> &'static str {
     let waiting = main
@@ -713,7 +719,7 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
+        None => USUAL_WORDS,
     }
 }
 

@@ -187,7 +187,7 @@ fn field(
         .build(&look.kit)
         .key("typed")
         .grow(1.0)
-        .min_w(150.0);
+        .min_w(0.0);
     let reveal = input.secret.then(|| {
         let item = item.to_owned();
         let sign: &'static Icon = if shown { &icons::EYE_OFF } else { &icons::EYE };
@@ -225,8 +225,17 @@ fn field(
                 .items_center()
                 .flex_wrap()
                 .children(prefix)
-                .child(box_)
-                .children(reveal),
+                // The field takes its eye along to the next line.
+                .child(
+                    row()
+                        .key("typing")
+                        .grow(1.0)
+                        .min_w(176.0)
+                        .gap(6.0)
+                        .items_center()
+                        .child(box_)
+                        .children(reveal),
+                ),
         )
 }
 

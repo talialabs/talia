@@ -233,21 +233,24 @@ fn answers_with(act: impl Fn(&mut App, &mut Tx) + 'static) -> impl Fn(&mut App, 
 /// Notes where a button that [`answers`] lies. `name` tells it from every other one, also from what
 /// stands in the same place for the next request.
 pub(crate) fn comes(button: El, name: String) -> El {
+    button.child(comes_mark(name))
+}
+
+/// What [`comes`] puts into the button, for a part that takes it as a child.
+pub(crate) fn comes_mark(name: String) -> El {
     let gone = name.clone();
     let mark = el().key(format!("comes:{name}"));
-    button.child(
-        mark.absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .on_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
-                app.presses.lies(&name, rect, tx.clock());
-                tx.live_only();
-            })
-            .on_unmount(move |app: &mut App, tx: &mut Tx| {
-                app.presses.gone(&gone);
-                tx.live_only();
-            }),
-    )
+    mark.absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
+            app.presses.lies(&name, rect, tx.clock());
+            tx.live_only();
+        })
+        .on_unmount(move |app: &mut App, tx: &mut Tx| {
+            app.presses.gone(&gone);
+            tx.live_only();
+        })
 }
 
 /// A press that answers the question of `side`, or of the thread. A key does so only once the
