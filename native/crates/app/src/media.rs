@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rune::{
     Color, El, Image, ImageCache, ImageMenu, IntersectionEntry, IntersectionSpec, PointerPress,
-    SurfaceFit, Tx, col, el, icon, row, text,
+    SurfaceFit, Transition, Tx, col, el, icon, row, text,
 };
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
@@ -161,6 +161,13 @@ pub fn above(
         .collect()
 }
 
+/// A picture, or what stands for it: one is in the other's place in one frame. Rune would lay them
+/// over each other for a third of a second where a picture is here so soon that the key or the
+/// button that opened its thread is let go in the same frame.
+pub(crate) fn stands(part: El) -> El {
+    part.transition(Transition::none())
+}
+
 /// The two sides of a picture or a video, in points.
 #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
 fn sides((width, height): (u32, u32)) -> (f32, f32) {
@@ -184,7 +191,7 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
             None => waiting.size(WIDTH, LONE_HEIGHT).radius(RADIUS),
         };
     };
-    let shown = room(pressed(one, el()), picture.natural)
+    let shown = room(pressed(one, stands(el())), picture.natural)
         .border(1.0, look.line)
         .pixels_fit(picture.pixels(), SurfaceFit::Fit);
     copyable(shown, one, picture)
@@ -194,7 +201,8 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>, main: &Main) -> El
 fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>) -> El {
     let tile = |one: &Attached| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
-            let shown = pressed(one, el()).pixels_fit(picture.pixels(), SurfaceFit::Fill);
+            let shown = pressed(one, stands(el()));
+            let shown = shown.pixels_fit(picture.pixels(), SurfaceFit::Fill);
             copyable(shown, one, picture)
         }
         other => waiting(look, one, other),
@@ -232,7 +240,7 @@ fn waiting(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
         Some(Loaded::Gone) => one.name.as_str(),
         _ => "",
     };
-    el().center()
+    stands(el().center())
         .px(8.0)
         .fill(look.raised)
         .label(one.name.as_str())
@@ -342,7 +350,7 @@ impl Bare {
             Some(size) => (inline_width(size), size.0 / size.1),
             None => (INLINE, 16.0 / 9.0),
         };
-        el().w_full()
+        stands(el().w_full())
             .max_w(most)
             .aspect_ratio(shape)
             .center()
@@ -481,7 +489,7 @@ fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>)
     let called = viewer::name_of(source, "");
     let menu = menu_of(beside, origin.clone(), called, false);
     let beside = beside.map(str::to_owned);
-    shown
+    stands(shown)
         .key("picture")
         .role("button")
         .focusable(true)
@@ -523,7 +531,7 @@ fn looked(look: &Look, key: &str, name: &str, main: &Main) -> El {
                 .center()
                 .clip_rounded(8.0)
                 .fill(look.raised)
-                .child(text(said).font(TINY).color(look.muted).wrap())
+                .child(stands(text(said).font(TINY).color(look.muted).wrap()))
         }
     };
     shown.radius(8.0).border(1.0, look.line)

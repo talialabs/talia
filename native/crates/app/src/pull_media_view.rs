@@ -18,7 +18,7 @@ use crate::app::pull_media::Key;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{built, pulled_markdown};
 use crate::look::{Look, TINY};
-use crate::media::lined;
+use crate::media::{self, lined};
 use crate::pane_view;
 
 /// The highest a changed picture stands in the diff.
@@ -311,7 +311,8 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
         let (width, height) = (width.max(1) as f32, height.max(1) as f32);
         let open = key.clone();
         let path = file.path.clone();
-        el().key("image")
+        media::stands(el())
+            .key("image")
             .role("button")
             .focusable(true)
             .label(format!("Preview {}", file.path))

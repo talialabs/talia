@@ -18,7 +18,7 @@ use crate::app::{App, Main};
 use crate::attachments;
 use crate::dialogs;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{code_blocks_view, draw_view, icons, pane_view};
+use crate::{code_blocks_view, draw_view, icons, media, pane_view};
 
 /// The least width of the bar, and the size of what stands for a picture that is not there.
 const BAR: f32 = 224.0;
@@ -550,7 +550,7 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
                 }
                 _ => picture.pixels_fit(full.shown.moving_or_still(), SurfaceFit::Fill),
             };
-            let area = zoomable(open, drawn, room).child(picture);
+            let area = media::stands(zoomable(open, drawn, room)).child(picture);
             col()
                 .size(drawn.frame[0], drawn.frame[1])
                 .fill(look.panel)
@@ -577,7 +577,7 @@ fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room
             // As large as the file will be, which takes its place.
             Some((pixels, own)) => {
                 let [width, height] = Drawn::fitted(own, room).size;
-                let coming = el().key("picture-coming");
+                let coming = media::stands(el()).key("picture-coming");
                 let coming = if tile.unreached() {
                     coming.role("img").label(&open.entry().name)
                 } else {

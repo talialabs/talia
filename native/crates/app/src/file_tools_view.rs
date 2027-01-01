@@ -26,6 +26,7 @@ use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
+use crate::media;
 use crate::tables;
 use crate::{
     browse_view, code_blocks_view, diff_comments, icons, keys, pane_view, tab_player_view,
@@ -656,7 +657,7 @@ fn drawn(path: &str, shown: &Shown) -> El {
                 main.open_file_picture(&opened);
             }
         });
-    col()
+    media::stands(col())
         .key(AREA)
         .grow(1.0)
         .min_h(0.0)

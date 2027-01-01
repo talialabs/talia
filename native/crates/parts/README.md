@@ -40,7 +40,11 @@ each value stands the file and the line it is from. The colours are the app's (`
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
 - Another: a surface that changes its size (`surface.rs`) glides also on a server's news, as
   the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
-  and `still_since` keeps a press off it while it moves.
+  and `still_since` keeps a press off it while it moves. What belongs to another (the pill of a pane
+  that shows another thread, `belongs_to`) is there at once in its own size, also what opens in it.
+- Another: a picture and what stands for it while it loads (`media::stands`), and Send, Stop and
+  "Resume thread", which have one place. One is there when the other goes, whatever is pressed just
+  then. A picture is often here in the very frame in which the key that opened its thread is let go.
 - Another: the work of a turn that ends (`app/fold_closes.rs`). Its steps go and the line that says
   how long they took is there, in one frame, but the answer under them is what one reads just then,
   and would be somewhere else in the next one: it goes up once, by an offset, in `UNFOLD`. Where the

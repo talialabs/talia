@@ -10,6 +10,9 @@ use talia_native_parts::values;
 struct Page {
     surface: Surface,
     content: Option<(&'static str, [f32; 2])>,
+    whose: &'static str,
+    /// A part of it that opens, which is there with any content.
+    opened: bool,
     corner: f32,
     above: f32,
     news: News<&'static str>,
@@ -20,6 +23,9 @@ struct Page {
 const FRAME: f64 = 1.0 / 60.0;
 
 fn view(page: &Page, cx: &mut Cx<Page>) -> El {
+    page.surface.belongs_to(page.whose);
+    let opened = page.opened && page.content.is_some();
+    let opened = (page.surface).opens(opened.then(|| el().key("opened").size(20.0, 20.0)));
     let content = page.content.map(|(name, [width, height])| {
         let approve = el()
             .key("approve")
@@ -27,7 +33,8 @@ fn view(page: &Page, cx: &mut Cx<Page>) -> El {
             .role("button")
             .label("Approve")
             .on_press(|page: &mut Page| page.approved += 1);
-        (name, col().w(width).h(height).items_center().child(approve))
+        let content = col().w(width).h(height).items_center();
+        (name, content.child(approve).children(opened))
     });
     let surface = page.surface.draw(
         cx,
@@ -58,6 +65,8 @@ fn empty() -> Runtime<Page> {
     let host = Host::new_with(spec, || Page {
         surface: Surface::default(),
         content: None,
+        whose: "",
+        opened: false,
         corner: 16.0,
         above: 300.0,
         news: News::default(),
@@ -271,6 +280,58 @@ fn it_comes_and_goes_small_from_below() {
     frames(&mut runtime, 7);
     assert!(find(&runtime, "surface").is_none(), "gone after 140 ms");
     rest(&mut runtime);
+}
+
+/// What opens in it comes with it, and not after an empty box.
+#[test]
+fn what_opens_in_a_new_surface_is_seen_as_soon_as_that() {
+    let mut runtime = empty();
+    told(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 100.0]));
+        page.opened = true;
+    });
+    runtime.frame(FRAME);
+    let opened = find(&runtime, "opened").expect("what opens");
+    assert_eq!((opened.opacity, surface(&runtime).opacity), (1.0, 1.0));
+    rest(&mut runtime);
+
+    // In one that is there already it fades in.
+    told(&mut runtime, |page| page.opened = false);
+    rest(&mut runtime);
+    told(&mut runtime, |page| page.opened = true);
+    runtime.frame(FRAME);
+    let opened = find(&runtime, "opened").expect("what opens");
+    assert!(opened.opacity < 0.05, "{}", opened.opacity);
+}
+
+/// The pane of the pill shows another thread: its content stands there in its own size, and the
+/// next change of it moves again.
+#[test]
+fn what_belongs_to_another_stands_at_once() {
+    for (name, was_open) in [("b", false), ("b", true), ("a", false)] {
+        let mut runtime = open([200.0, 100.0]);
+        told(&mut runtime, |page| page.opened = was_open);
+        rest(&mut runtime);
+        told(&mut runtime, |page| {
+            page.whose = "another";
+            page.content = Some((name, [360.0, 160.0]));
+            page.opened = true;
+        });
+        runtime.frame(FRAME);
+        assert_eq!(size(&runtime), [360.0, 160.0], "{name}");
+        assert_eq!(still(&runtime), None, "{name}: no press of a pointer yet");
+        let face = find(&runtime, &format!("surface-face-{name}")).expect("the content");
+        let opened = find(&runtime, "opened").expect("what opens");
+        assert_eq!((face.opacity, opened.opacity), (1.0, 1.0), "{name}");
+        rest(&mut runtime);
+
+        told(&mut runtime, |page| {
+            page.content = Some((name, [200.0, 100.0]))
+        });
+        runtime.frame(FRAME);
+        let [width, _] = size(&runtime);
+        assert!(width > 201.0 && width < 359.9, "{name}: {width}");
+    }
 }
 
 #[test]

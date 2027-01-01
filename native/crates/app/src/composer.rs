@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use rune::{
     El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration,
-    TextEdit, Tx, col, el, icon, row, text,
+    TextEdit, Transition, Tx, col, el, icon, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -819,6 +819,7 @@ fn resume(look: &Look, main: &Main, offer: &Resume) -> El {
             .radius(10.0)
             .center()
             .fill(look.code)
+            .transition(Transition::none())
             .child(spinner)
     } else {
         let button = round(look, "resume", name, &icons::RESUME, on);
@@ -883,6 +884,7 @@ fn compaction(look: &Look, main: &Main) -> Option<El> {
 
 /// Send, Stop and "Resume thread" stand in one place, and one gives way to another without a press:
 /// a turn ends, or a dictation without words. A press that was for the one does not do the other.
+/// Nor do they fade over each other where a key is pressed just then ([`round_as`]).
 fn takes_the_place(button: El, main: &Main, key: &str) -> El {
     let thread = main.thread_id().unwrap_or_default();
     keys::comes(button, format!("{}:{thread}:{key}", main.pane_key()))
@@ -921,6 +923,7 @@ fn round_as(
         .radius(10.0)
         .center()
         .fill(fill)
+        .transition(Transition::none())
         .child(icon(sign, 16.0).color(ink));
     match pill {
         Some(pill) => pill.paint(button, 32.0),

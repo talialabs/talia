@@ -1187,6 +1187,10 @@ task).
   one goes to a thread that still loads slides away, also at a time of zero. In a narrower pane the message at the top edge stays, not the line inside it: in the middle of a long answer the
   words above it take more lines, and push it down. Rune holds rows, as the web app's list does. The settings and the usage are in a place of their own (`covers`), which stays and has no
   size while it is empty: only so can they go at once. Left for a thread that still loads, they fade.
+- What comes a frame after its page is not held by that, and fades if a key is let go or the pointer moves in that frame. So what
+  belongs to the page says itself that it stands: a picture and its box, the marks beside a long conversation, what a thread asks in
+  the pill (`media::stands`, `Surface::belongs_to`). With the server elsewhere a thread's pictures, opened again, took 160 ms to be
+  seen whole for this alone: they were drawn after 44.
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.

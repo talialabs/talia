@@ -87,6 +87,8 @@ struct Kept {
     size: RefCell<Option<[Live<f32>; 2]>>,
     /// What was last drawn; nothing while the surface is away.
     drawn: Cell<Option<Drawn>>,
+    /// Whose content it has in this drawing.
+    whose: Cell<u64>,
     /// When the last movement is over, on Rune's clock.
     rests: Cell<f64>,
     /// What is new in it, and what opens in that.
@@ -95,6 +97,13 @@ struct Kept {
 }
 
 impl Kept {
+    /// In the window it is not there yet, or has what belongs to somebody else: nothing that was
+    /// seen there grows or gives way, so all of this stands in its first frame.
+    fn is_another(&self) -> bool {
+        let whose = self.whose.get();
+        self.drawn.get().is_none_or(|drawn| drawn.whose != whose)
+    }
+
     fn is_as_large_as(&self, size: [f32; 2], at_once: bool) {
         let mut kept = self.size.borrow_mut();
         let kept = kept.get_or_insert_with(|| size.map(Live::new));
@@ -111,6 +120,8 @@ impl Kept {
 /// What of a drawing moves something when it changes.
 #[derive(Clone, Copy, PartialEq)]
 struct Drawn {
+    /// To whom it belongs.
+    whose: u64,
     /// The content's name.
     face: u64,
     size: [f32; 2],
@@ -121,7 +132,7 @@ struct Drawn {
 impl Drawn {
     /// How long the movement from `old` takes.
     fn time(&self, old: Option<Self>) -> f32 {
-        let Some(old) = old else {
+        let Some(old) = old.filter(|old| old.whose == self.whose) else {
             return GROW_WIDE;
         };
         let changed = |one: f32, other: f32| (one - other).abs() > 0.5;
@@ -146,7 +157,7 @@ impl Drawn {
         // Half a point, as Rune reports layout.
         let half = |one: f32| (one * 2.0).round() as i64;
         let parts = (self.size.map(half), self.place.map(half));
-        BuildHasherDefault::<DefaultHasher>::default().hash_one((self.face, parts))
+        BuildHasherDefault::<DefaultHasher>::default().hash_one((self.whose, self.face, parts))
     }
 }
 
@@ -159,13 +170,23 @@ impl Surface {
         (self.0.drawn.get().is_some() && now >= rests).then_some(rests)
     }
 
-    /// The part of the content that opens, which fades in where it does. `None` while it is shut.
+    /// Whose content this drawing has, to be said before all else of it: a thread, where the
+    /// surface is a pane's. That of another one is there at once and in its own size, since a
+    /// person who goes to a thread reads what it asks, and did not see it come.
+    pub fn belongs_to(&self, whose: &str) {
+        let whose = BuildHasherDefault::<DefaultHasher>::default().hash_one(whose);
+        self.0.whose.set(whose);
+    }
+
+    /// The part of the content that opens, which fades in where it does: in a surface that is there
+    /// already. In a new one it comes with that. `None` while it is shut.
     #[must_use]
     pub fn opens(&self, part: Option<El>) -> Option<El> {
-        if part.is_none() {
+        let another = self.0.is_another();
+        if part.is_none() || another {
             self.0.opens.gone();
         }
-        part.map(|part| self.0.opens.draw(0, part, 0.0, false))
+        part.map(|part| self.0.opens.draw(0, part, 0.0, another))
     }
 
     /// The surface where it is put, with `content` in `frame`, which is keyed `key` and has the
@@ -198,8 +219,12 @@ impl Surface {
         let face = BuildHasherDefault::<DefaultHasher>::default().hash_one(name);
         let lies = format!("{key}-face-{name}");
         let measured = cx.layout_size(&lies);
+        let another = self.0.is_another();
+        if another {
+            self.0.new.gone();
+        }
         if let Some(measured) = measured {
-            self.0.is_as_large_as(measured, reduced);
+            self.0.is_as_large_as(measured, reduced || another);
         }
         let place = cx.layout(&format!("{key}-place"));
 
@@ -256,6 +281,7 @@ impl Surface {
             return holder;
         };
         let drawn = Drawn {
+            whose: self.0.whose.get(),
             face,
             size,
             place: [x, y, width],

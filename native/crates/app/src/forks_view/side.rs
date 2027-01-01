@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el, icon,
-    memo, row, text,
+    ClipboardContent, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Transition, Tx,
+    col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -819,6 +819,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .radius(10.0)
         .center()
         .fill(fill)
+        .transition(Transition::none())
         .child(icon(sign, 16.0).color(ink));
     let button = match blocked.filter(|_| !stops) {
         Some(why) => button.help(why),
