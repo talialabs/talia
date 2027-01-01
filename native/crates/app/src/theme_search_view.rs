@@ -15,7 +15,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 fn button(words: &str, variant: Variant) -> Button {
     Button::new(words.to_owned())
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
 }
 
 /// The empty, waiting and failed states, in one box so that the dialog keeps its shape.

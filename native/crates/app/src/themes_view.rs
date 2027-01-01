@@ -34,7 +34,7 @@ const PANEL: f32 = 340.0;
 fn button(words: &str, variant: Variant) -> Button {
     Button::new(words.to_owned())
         .variant(variant)
-        .size(Size::Micro)
+        .size(Size::Compact)
 }
 
 /// A button that does `act` to the app.

@@ -83,7 +83,7 @@ fn header(look: &Look, main: &Main) -> El {
     let button = |words: &str, key: &'static str, on: bool, act: fn(&mut Main)| {
         Button::new(words)
             .variant(Variant::Ghost)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(!on)
             .build(look.paint())
             .key(key)

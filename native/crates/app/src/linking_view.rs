@@ -57,7 +57,7 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
                 let from = server.to_owned();
                 Button::new("Link several…")
                     .variant(Variant::Secondary)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(move |app: &mut App| {
                         app.link_several(&from, BTreeSet::new(), false);
@@ -67,7 +67,7 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
             .child(
                 Button::new("Link a machine")
                     .variant(Variant::Default)
-                    .size(Size::Xs)
+                    .size(Size::Compact)
                     .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::ask_link))
                     .key("link-add"),
@@ -114,7 +114,7 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
     let forget = forgetting.map(|busy| {
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.ask_forget_machine(&id)))
@@ -274,7 +274,7 @@ pub(crate) fn waits(
         let id = id.to_owned();
         Button::new("Reconnect")
             .variant(Variant::Secondary)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(busy)
             .build(look.paint())
             .on_press(move |app: &mut App| app.reconnect_machine(&id))
@@ -283,7 +283,7 @@ pub(crate) fn waits(
     let id = id.to_owned();
     let by_hand = Button::new("Use a pairing code instead")
         .variant(Variant::Ghost)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(busy)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| by_hand(main, &id)))
@@ -356,7 +356,7 @@ pub(crate) fn unlisted(look: &Look, why: Option<&str>) -> El {
     };
     let again = Button::new("Try again")
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::ask_links_anew))
         .key("link-lists-again");
@@ -499,14 +499,14 @@ fn form(
     });
     let send = Button::new(if form.busy { "Linking…" } else { "Link" })
         .variant(Variant::Default)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(!shown.ready)
         .build(look.paint())
         .on_press(send)
         .key("link-send");
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(form.busy)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link))
@@ -610,7 +610,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
         });
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::keep_link))
         .key("link-keep")
@@ -619,7 +619,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
     let id = question.environment_id.clone();
     let yes = Button::new("Forget")
         .variant(Variant::DestructiveOutline)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());

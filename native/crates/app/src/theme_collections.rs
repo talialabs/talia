@@ -300,7 +300,7 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
         .child(
             Button::new("Export")
                 .variant(button::Variant::Secondary)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 .build(look.paint())
                 .on_press(export)
                 .key(format!("theme-export-{key}"))

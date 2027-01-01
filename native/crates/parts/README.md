@@ -101,6 +101,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   one has more, never when it has fewer. `scripts/by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
   for one of those the number is raised by hand.
+- In settings, dialogs and cards a button with words is `Size::Compact`, 28 high with words of 13, as its
+  neighbours are. `Size::Micro`, with words of 11, is for a button inside a line of small text and for a
+  toolbar. `by_hand.txt` counts it as `small`.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.
