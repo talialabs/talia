@@ -20,7 +20,9 @@ use tokio::sync::oneshot;
 /// How long the thread may take for one job. A watcher answers within milliseconds.
 pub const LIMIT: Duration = Duration::from_secs(5);
 
-type Job<S> = Box<dyn FnOnce(&mut S) + Send>;
+/// Gives back what hands the answer over.
+type Job<S> = Box<dyn FnOnce(&mut S) -> Option<Hand> + Send>;
+type Hand = Box<dyn FnOnce()>;
 
 /// The jobs are numbered in the order they are done.
 struct Queue<S> {
@@ -100,9 +102,11 @@ impl<S: Default + 'static> WatchThread<S> {
         }
         let (answer, mut answered) = oneshot::channel();
         let number = self.send(Box::new(move |state| {
-            if !answer.is_closed() {
-                let _ = answer.send(job(state));
+            if answer.is_closed() {
+                return None;
             }
+            let gave = job(state);
+            Some(Box::new(move || drop(answer.send(gave))) as Hand)
         }))?;
         let mut done = self.progress.done();
         loop {
@@ -125,6 +129,10 @@ impl<S: Default + 'static> WatchThread<S> {
 
     /// Has `job` done some time, after those that were sent before.
     pub fn tell(&self, job: impl FnOnce(&mut S) + Send + 'static) {
+        let job = |state: &mut S| {
+            job(state);
+            None
+        };
         if let Err(error) = self.send(Box::new(job)) {
             tracing::warn!(%error, "the file watcher is gone");
         }
@@ -179,10 +187,19 @@ fn start<S: Default + 'static>(progress: Arc<Progress>) -> std::io::Result<mpsc:
         .spawn(move || {
             let mut state = S::default();
             for job in jobs {
-                if catch_unwind(AssertUnwindSafe(|| job(&mut state))).is_err() {
+                let hand = catch_unwind(AssertUnwindSafe(|| job(&mut state)));
+                // Before the answer: who has it and asks on would else take this job for one that
+                // was done while it waited for the next, and wait twice as long.
+                progress.finished();
+                // An answer that nobody waits for any more is dropped there, which can panic too.
+                let handed = hand.and_then(|hand| {
+                    catch_unwind(AssertUnwindSafe(|| {
+                        hand.into_iter().for_each(|hand| hand())
+                    }))
+                });
+                if handed.is_err() {
                     tracing::error!("the file watcher panicked");
                 }
-                progress.finished();
             }
         })?;
     Ok(sender)
@@ -255,6 +272,43 @@ mod tests {
         thread.tell(|done| done.push(2));
         let done = thread.ask(|done| Ok(done.clone())).await.unwrap();
         assert_eq!(done, [1, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_job_counts_as_done_before_its_answer_is_there() {
+        let world = world();
+        for number in 1..=500 {
+            world.thread.ask(|_| Ok(())).await.unwrap();
+            assert_eq!(world.thread.progress.done(), number);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_panics_when_it_is_dropped_ends_no_thread() {
+        struct Spoilt;
+        impl Drop for Spoilt {
+            fn drop(&mut self) {
+                panic!("dropped");
+            }
+        }
+        let world = world();
+        let (go_on, wait) = mpsc::channel::<()>();
+        let (begun, mut beginning) = unbounded_channel();
+        let ask = world.thread.ask(move |_| {
+            let _ = begun.send(());
+            let _ = wait.recv();
+            Ok(Spoilt)
+        });
+        let time = async {
+            beginning.recv().await.unwrap();
+            world.clock.advance(LIMIT).await;
+        };
+        let (answer, ()) = tokio::join!(ask, time);
+        assert!(answer.is_err());
+        drop(go_on);
+        let (ended, mut end) = unbounded_channel();
+        world.thread.tell(move |_| drop(Kept(ended)));
+        heard(&mut end).await;
     }
 
     #[tokio::test]

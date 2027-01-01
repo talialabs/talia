@@ -15,7 +15,7 @@ agent_sign.rs
   corner 3
 annotation_card.rs
   corner 1
-  dialog 1
+  dialog 1 it opens at the chip that was pressed, and a press beside it closes it
 app/file_tools/font.rs
   colour 2
 app/project_setup/pictures.rs
@@ -53,7 +53,7 @@ browse_view/head.rs
 browser_extras.rs
   corner 1
   colour 1
-  dialog 2
+  dialog 2 the web page asks, and they stand in its pane
 browser_extras_more.rs
 browser_float_view.rs
   corner 2
@@ -73,7 +73,7 @@ browser_style_view.rs
 browser_view.rs
   corner 7
   colour 1
-  dialog 1
+  dialog 1 the web page asks, and it stands in its pane
 callouts.rs
   colour 2
 choose.rs
@@ -106,7 +106,7 @@ diff_base.rs
   corner 2
 diff_comments.rs
   corner 2
-  dialog 1
+  dialog 1 it opens at the chip that was pressed, and a press beside it closes it
 diff_panel.rs
   corner 5
 diff_stat.rs
@@ -179,7 +179,7 @@ handoff_view.rs
 html_view.rs
   corner 2
   colour 2
-  dialog 1
+  dialog 1 the page fills the window
 issue_links_view.rs
   corner 2
 issues_view.rs
@@ -219,7 +219,7 @@ machines_map_view.rs
 mcp_apps_view.rs
 mcp_frame_view.rs
   corner 5
-  dialog 1
+  dialog 1 the app fills the window
 mcp_sign_in_card.rs
   corner 1
 media.rs
@@ -242,9 +242,6 @@ motion_preview.rs
 navigate_view.rs
   corner 2
 network_view.rs
-  corner 1
-  colour 1
-  dialog 1
 new_thread.rs
   corner 3
 notices_view.rs
@@ -259,7 +256,7 @@ pairing.rs
   corner 1
 palette_view.rs
   corner 4
-  dialog 1
+  dialog 1 a search field and its list, with no heading and no buttons
 panel.rs
   corner 6
   colour 2
@@ -278,11 +275,11 @@ plan.rs
 player_view.rs
   corner 13
   colour 1
-  dialog 1
+  dialog 1 the video fills the window
 preferences_view.rs
 pressure_view.rs
   corner 4
-  dialog 1
+  dialog 1 a list at the sign that opens it
 printed.rs
   words 1
   colour 33
@@ -318,28 +315,26 @@ pull_list_rest_view.rs
 pull_media_view.rs
   corner 1
 pull_stack_view.rs
-  corner 3
-  colour 1
-  dialog 1
+  corner 2
 pull_talk_list_view.rs
   corner 3
 pulls_stack_view.rs
   corner 5
-  dialog 1
+  dialog 1 a list at the button that opens it
 pulls_view.rs
   corner 2
 pullwork_view.rs
   corner 1
 quotes_view.rs
   corner 4
-  dialog 1
+  dialog 1 it opens at the words that are commented on
 read_aloud_view.rs
   corner 1
 readable_error_view.rs
   corner 1
 recent_view.rs
   corner 2
-  dialog 1
+  dialog 1 a list that stands only while the key is held
 recording_view.rs
   corner 4
 release_view.rs
@@ -391,7 +386,7 @@ spread_view.rs
   corner 1
 ssh_view.rs
   corner 2
-  dialog 1
+  dialog 1 it came while somebody typed: it stands at the side and holds nothing back
 starts_view.rs
   corner 3
   choice 1
@@ -419,11 +414,9 @@ terminal_view.rs
 text_generators_view.rs
   corner 2
   colour 1
-  dialog 2
-theme_collections.rs
-  corner 4
-  colour 1
   dialog 1
+theme_collections.rs
+  corner 3
   choice 2
 theme_previews.rs
   corner 7
@@ -434,7 +427,7 @@ theme_search_view.rs
 themes_view.rs
   corner 3
   colour 1
-  dialog 2
+  dialog 2 the editor stands beside what it colours; "Add a theme" can go
 thread.rs
   corner 4
 thread_groups_view.rs
@@ -482,7 +475,7 @@ usage_view.rs
 viewer_view.rs
   corner 4
   colour 9
-  dialog 1
+  dialog 1 the picture fills the window
 voice_device_view.rs
 voice_engines_view.rs
   corner 2

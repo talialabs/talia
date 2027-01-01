@@ -1865,6 +1865,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.follow_local_question();
+    changed |= app.drop_unseen_tailnet();
     changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
@@ -2011,7 +2012,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
-    changed |= app.tailnet_tick(now);
+    changed |= app.tailnet_tick(now, tx.clock());
     if let Some(due) = app.tailnet_due() {
         tx.wake_at_unix_key(tailnet::WAKE, due);
     }

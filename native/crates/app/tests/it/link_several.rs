@@ -160,6 +160,17 @@ fn what_agents_may_do_there_is_one_list_in_every_place() {
     }
 }
 
+/// Turns the wheel until `key` stands in the middle of the window, or as near as it goes: in a low
+/// window it is under the edge of a dialog, or over that of the thread. The pointer is just left of
+/// it, beside the list of machines, which scrolls by itself.
+fn into_the_middle(runtime: &mut Runtime<App>, key: &str, high: f32) {
+    for _ in 0..4 {
+        let at = rect(runtime, key);
+        runtime.wheel(at[0] - 6.0, high / 2.0, high / 2.0 - middle(at).1);
+        settle(runtime);
+    }
+}
+
 /// A second press at the same place closes the list and chooses nothing.
 #[test]
 fn the_list_of_levels_never_lies_over_its_button() {
@@ -175,9 +186,7 @@ fn the_list_of_levels_never_lies_over_its_button() {
             let mut runtime =
                 crate::scene_with(home.path().to_path_buf(), place, size, || scenes::NOW);
             let trigger = format!("{list}-trigger");
-            let on_it = trigger.clone();
-            runtime.update(move |_, tx| tx.focus(on_it, true));
-            settle(&mut runtime);
+            into_the_middle(&mut runtime, &trigger, size.1);
             press(&mut runtime, &trigger);
             let button = rect(&runtime, &trigger);
             let lies = rect(&runtime, &format!("{list}-content"));

@@ -3,7 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::{TextArea, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::browser::{self, LocalServer};
@@ -27,6 +27,7 @@ use crate::pane_view;
 use crate::{icons, keys, printed};
 
 pub(crate) const NAME: &str = "action-name";
+const ICON: &str = "action-icon";
 const COMMAND: &str = "action-command";
 const PREVIEW: &str = "action-preview-url";
 /// Where this device keeps the action each project ran last.
@@ -701,6 +702,59 @@ impl Main {
     }
 }
 
+/// One step out of the form that is shown: its open icons are put away first, then the form. Whether
+/// there was one.
+pub(crate) fn step_out(main: &mut Main, tx: &mut Tx) -> bool {
+    let Some(page) = main.current_form().map(|form| form.on_page) else {
+        return false;
+    };
+    match main.form().filter(|form| form.picking) {
+        Some(form) => {
+            form.picking = false;
+            keyboard_to(main, tx, page, ICON);
+        }
+        None => leave(main, tx),
+    }
+    true
+}
+
+/// Puts the form away with what was typed into it. The keyboard goes back to what opened it; on the
+/// card that may have been a line of the list, which closed then: to the button of the list.
+fn leave(main: &mut Main, tx: &mut Tx) {
+    let Some(form) = main.action_form.take() else {
+        return;
+    };
+    let listed = main.actions_of(form.on_page);
+    let edited = { form.editing.as_ref() }
+        .and_then(|saved| listed.iter().position(|action| action.id() == saved.id));
+    let opener = match (form.on_page, edited) {
+        (true, Some(index)) => format!("edit-page-action-{index}"),
+        (true, None) => "add-page-action".to_owned(),
+        (false, _) if listed.is_empty() => "add-first-action".to_owned(),
+        (false, _) => "actions".to_owned(),
+    };
+    keyboard_to(main, tx, form.on_page, &opener);
+}
+
+/// Gives the keyboard to something of the settings page, or of the card.
+fn keyboard_to(main: &Main, tx: &mut Tx, page: bool, key: &str) {
+    let ring = tx.by_keys();
+    if page {
+        tx.focus(key, ring);
+    } else {
+        pane_view::focus_card_now(main, tx, key, ring);
+    }
+}
+
+/// Escape wherever the keyboard is in the form, also in a field, which would only let go of it.
+fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.key != Key::Escape || event.mods != Mods::default() {
+        return false;
+    }
+    // One that is held down is one step.
+    tx.key_repeat() || app.main_mut().is_some_and(|main| step_out(main, tx))
+}
+
 fn form_field(app: &mut App, pick: fn(&mut Form) -> &mut rune::TextEdit) -> &mut rune::TextEdit {
     app.field(|main| main.form().map(pick))
 }
@@ -1126,6 +1180,7 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
         );
     col()
         .key("action-form")
+        .on_key_preview(escape)
         .px(6.0)
         .py(6.0)
         .gap(6.0)
@@ -1186,9 +1241,9 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
                 .child(
                     button("Cancel", Variant::Ghost)
                         .build(look.paint())
-                        .on_press(|app: &mut App| {
+                        .on_press(|app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut() {
-                                main.action_form = None;
+                                leave(main, tx);
                             }
                         })
                         .key("cancel-action"),
@@ -1205,7 +1260,7 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
 
 /// The form's icon, which opens the choice of another one.
 fn icon_button(look: &Look, typed: &Form) -> El {
-    small("action-icon", "Choose icon", icon_of(&typed.icon), look)
+    small(ICON, "Choose icon", icon_of(&typed.icon), look)
         .border(1.0, look.line)
         .expanded(typed.picking)
         .on_press(|app: &mut App| {

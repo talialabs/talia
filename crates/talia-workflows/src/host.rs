@@ -158,7 +158,7 @@ impl Host {
         self.check().await?;
         // A server that died may have left its host inside a step.
         if self.started() == 0 {
-            self.exec.end_left();
+            self.exec.end_left().await;
         }
         let mark = self.env.uuids.v4();
         let marker = format!("\u{1}WF{mark}");

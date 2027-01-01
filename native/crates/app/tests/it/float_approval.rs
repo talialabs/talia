@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use rune::{ElementInfo, Runtime};
+use talia_native::app::carry::Edge;
 use talia_native::app::{App, Screen, Server};
 use talia_native::scenes;
 
@@ -432,13 +433,27 @@ fn a_floating_preview_that_still_connects_keeps_a_press_from_approve() {
     assert!(!sent && made[0] > 0 && made[1] > 0, "{lines}");
 }
 
-/// A list of the Diff tab reaches over the thread beside it.
+/// The edge between the thread and what stands beside it is drawn to the right as far as it goes.
+fn narrow_beside(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let Some(main) = app.main_mut() else { return };
+        let edge = Edge::Column(main.pane_columns()[0].id.clone());
+        main.grab_edge(&edge);
+        main.drag_edge(2000.0);
+        main.drop_edge();
+    });
+    rest(runtime);
+}
+
+/// A list of the Diff tab reaches over the thread beside it. In a panel as wide as it starts it
+/// ends just short of an "Approve"; in the narrowest it hangs from the end of its button, over one.
 #[test]
 fn the_list_of_what_a_diff_is_against_keeps_a_press_from_approve() {
     over_approve("diff-menu", |size| {
         let mut runtime = scene_in("diff-base", size, clock);
         rest(&mut runtime);
         asking(&mut runtime, size);
+        narrow_beside(&mut runtime);
         found(&runtime, "diff-menu").is_some().then_some(runtime)
     });
 }

@@ -49,6 +49,7 @@ const FRAME: &str = "<!doctype html><title>inner</title>\
       };\
       addEventListener('load', () =>\
         say('ready ' + location.hostname[0] + location.pathname + location.search));\
+      onblur = () => say('left');\
     </script>";
 
 /// Three sites on one port: `a.localhost` has the page, `b.localhost` the frame
@@ -68,7 +69,10 @@ async fn sites() -> anyhow::Result<Sites> {
              <style>body{{margin:0}} iframe{{position:fixed;left:0;top:0;width:300px;\
                height:300px;border:0}}</style>\
              <iframe id=frame src='{source}'></iframe>\
-             <script>onmessage = (event) => {{ document.title = event.data; }};\
+             <script>let beside = false; onmousedown = () => {{ beside = true; }};\
+               onmessage = (event) => {{\
+                 if (event.data !== 'left') document.title = event.data;\
+                 else if (beside) document.title = 'left the frame'; }};\
                onkeydown = (event) => {{ if (event.key === 'Delete') frame.remove(); }};\
              </script>"
         )
@@ -191,9 +195,12 @@ async fn titled(server: &Server, wanted: &str) -> anyhow::Result<()> {
 }
 
 /// The page's own key, which takes its frame away: a click beside the frame
-/// gives the page the focus first.
-async fn remove_frame(viewer: &mut Viewer) -> anyhow::Result<()> {
+/// gives the page the focus first. The browser gives keys to the frame until it
+/// has heard of that from the page, which no person is fast enough to meet: the
+/// frame is told afterwards.
+async fn remove_frame(server: &Server, viewer: &mut Viewer) -> anyhow::Result<()> {
     click_at(viewer, 400, 400).await?;
+    titled(server, "left the frame").await?;
     key(viewer, "Delete", "Delete", 0).await
 }
 
@@ -284,7 +291,7 @@ async fn the_person_gives_a_frame_of_another_site_its_files() -> anyhow::Result<
 
     // And so does the frame's removal.
     let asked = offer(&mut viewer, 20, &mut seen).await?;
-    remove_frame(&mut viewer).await?;
+    remove_frame(&server, &mut viewer).await?;
     closed(&mut viewer, &asked).await?;
     assert_eq!(give(&server, &tab, &asked, "operator", &two).await?, 409);
     server.stop().await
@@ -306,7 +313,7 @@ async fn a_frame_in_a_frame_of_other_sites_is_asked_for_files_too() -> anyhow::R
     // The removal of the frame above takes the inner frame's picker with it.
     let mut seen = vec![asked["id"].clone()];
     let asked = offer(&mut viewer, 20, &mut seen).await?;
-    remove_frame(&mut viewer).await?;
+    remove_frame(&server, &mut viewer).await?;
     closed(&mut viewer, &asked).await?;
     server.stop().await
 }
@@ -398,6 +405,9 @@ async fn an_agent_answers_the_picker_of_a_frame_of_another_site() -> anyhow::Res
         anyhow::Ok(())
     })
     .await??;
+    // An agent has the place from a picture. Before the frame is in one, a click
+    // there goes to the page below it.
+    done(act(Operation::Snapshot, json!({})).await)?;
     done(act(Operation::Click, json!({ "x": 100, "y": 20 })).await)?;
     let open = tokio::time::timeout(PATIENCE, async {
         loop {
