@@ -246,8 +246,9 @@ pub struct State {
     /// has come since.
     gave_back: Option<f64>,
     /// What began the connection of the form, which is switched off until that has ended, and has the
-    /// keyboard again then.
-    from: Option<String>,
+    /// keyboard again then. With [`Self::keys`] at that time: who has typed since may be in the middle
+    /// of a password that `ssh` had not asked for yet.
+    from: Option<(String, u64)>,
     /// What a thread of its own has to tell the person.
     notes: Arc<Mutex<Vec<String>>>,
     held: HashMap<String, Held>,
@@ -725,24 +726,25 @@ impl App {
         let before = self.ssh.adding();
         adds(self);
         if !before && self.ssh.adding() {
-            self.ssh.from = Some(from.to_owned());
+            self.ssh.from = Some((from.to_owned(), self.ssh.keys));
             tx.blur();
         }
     }
 
     /// The connection of the form has ended, and the form is there still: it is gone on with.
     fn ssh_goes_on_with_form(&mut self, tx: &mut Tx) {
-        if self.ssh.adding() {
+        // The rest of an answer comes first.
+        if self.ssh.adding() || self.ssh.has_strays() {
             return;
         }
-        let Some(from) = self.ssh.from.take() else {
+        let Some((from, keys)) = self.ssh.from.take() else {
             return;
         };
-        // What has the keyboard may be of a question that is gone.
+        // What has the keyboard may be of a question that is gone, or have held the rest of its answer.
         let of_gone = self.ssh.shown.is_none() && tx.focus_within("ssh-question");
-        let is_free = tx.focused().is_none() || of_gone;
+        let is_free = tx.focused().is_none_or(|key| key == STRAYS) || of_gone;
         let is_there = self.ssh.form.is_some() && self.ssh.pending.is_none();
-        if is_there && is_free && !self.ssh.has_strays() {
+        if is_there && is_free && self.ssh.keys == keys {
             tx.focus(from, false);
         }
     }
@@ -870,7 +872,7 @@ impl App {
     }
 
     /// Answers the question `id`: a second press finds another one, or none.
-    pub fn ssh_answer(&mut self, id: u32, tx: &Tx) {
+    pub fn ssh_answer(&mut self, id: u32, tx: &mut Tx) {
         let Some(at) = self.ssh.asking(id) else {
             return;
         };
@@ -888,29 +890,35 @@ impl App {
                 asked.answer.text.to_string()
             }
         };
+        let is_aside = asked.quiet;
         // Gone with the field: it is kept nowhere here.
         attempt.asked = None;
         let _ = attempt.answers.send((id, answer));
         self.ssh.shown = self.ssh.shown.filter(|shown| *shown != id);
-        self.ssh_gives_back(tx);
+        self.ssh_gives_back(is_aside, tx);
         let now = self.time();
         self.ssh.show_next(now);
     }
 
     /// The keyboard is back where it was before a question: the second of two presses of Return was
-    /// for the question.
-    fn ssh_gives_back(&mut self, tx: &Tx) {
+    /// for the question. One that stood aside is no dialog, from which the keyboard goes back: it would
+    /// go on to what comes next, as the "Cancel" of the form, and a later Return would press that.
+    fn ssh_gives_back(&mut self, is_aside: bool, tx: &mut Tx) {
+        if is_aside && tx.focus_within("ssh-question") {
+            tx.blur();
+        }
         self.ssh.holds = None;
         self.ssh.gave_back = Some(tx.clock());
     }
 
     /// Gives up the connection that asks the question `id`.
-    pub fn ssh_cancel(&mut self, id: u32, tx: &Tx) {
+    pub fn ssh_cancel(&mut self, id: u32, tx: &mut Tx) {
         if let Some(at) = self.ssh.asking(id) {
             let attempt = self.ssh.attempts.remove(at);
+            let is_aside = attempt.asked.as_ref().is_some_and(|asked| asked.quiet);
             self.ssh_failed(&attempt.purpose, &SshError::Cancelled, true);
             self.ssh.shown = self.ssh.shown.filter(|shown| *shown != id);
-            self.ssh_gives_back(tx);
+            self.ssh_gives_back(is_aside, tx);
             let now = self.time();
             self.ssh.show_next(now);
         }
@@ -966,11 +974,20 @@ impl App {
             );
             return false;
         }
-        self.ssh.strays = None;
+        self.ssh_ends_strays();
         if tx.focused() == Some(STRAYS) {
             tx.blur();
         }
         true
+    }
+
+    /// The rest of the answer has been typed, or given up: nothing typed until now is on its way any
+    /// more, and the form may have the keyboard again.
+    fn ssh_ends_strays(&mut self) {
+        self.ssh.strays = None;
+        if let Some((_, keys)) = &mut self.ssh.from {
+            *keys = self.ssh.keys;
+        }
     }
 
     /// Whether the question `id` has been on the screen for long enough to be read.
@@ -980,7 +997,7 @@ impl App {
     }
 
     /// The button that answers, which does nothing for its first moment.
-    pub fn ssh_press_yes(&mut self, id: u32, tx: &Tx) {
+    pub fn ssh_press_yes(&mut self, id: u32, tx: &mut Tx) {
         if self.ssh_was_read(id) {
             self.ssh_answer(id, tx);
         }
@@ -1035,8 +1052,9 @@ impl App {
             });
             if event.key == Key::Escape {
                 // Who gives it up is done with it.
-                self.ssh.strays = None;
+                self.ssh_ends_strays();
                 tx.blur();
+                self.ssh_goes_on_with_form(tx);
             } else if elsewhere && was_for_it {
                 // Nobody has gone there: this key came before the window was drawn without the
                 // question, or a field that was switched off for it has the keyboard again.
@@ -1063,7 +1081,10 @@ impl App {
 
     /// A press somewhere: the person is done with what a question left behind.
     pub(crate) fn ssh_is_left_behind(&mut self) {
-        self.ssh.strays = None;
+        if self.ssh.strays.take().is_some() {
+            // Nor does the form take the keyboard from what was pressed.
+            self.ssh.from = None;
+        }
         self.ssh.gave_back = None;
     }
 

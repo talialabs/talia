@@ -756,6 +756,113 @@ fn after_a_sign_in_that_failed_the_host_is_typed_on() {
     assert_eq!(form.host.text.to_string(), "devbox2");
 }
 
+/// The form of `store`, whose connection to a host that was typed hangs, and is refused once it goes on.
+fn refused_later(machines: &Machines, store: &Store) -> Runtime<App> {
+    machines.hangs_and_fails("ssh: connect to host devbox port 22: Connection refused\n");
+    let mut runtime = machines.open(store);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    enter(&mut runtime, "devbox");
+    runtime.frame(FRAME);
+    assert!(runtime.state.ssh.adding());
+    runtime
+}
+
+/// What stands in the field of the form's host.
+fn host_of(runtime: &Runtime<App>) -> String {
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    form.host.text.to_string()
+}
+
+/// A password is typed before `ssh` asks for it, and `ssh` never does: its rest is not read in the
+/// field of the host, nor does Return connect with it.
+#[test]
+fn a_password_typed_ahead_does_not_go_on_in_the_host() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = refused_later(&machines, &store);
+    types(&mut runtime, "a-pass");
+    machines.goes_on();
+    until(&mut runtime, "its end", |runtime| {
+        !runtime.state.ssh.adding()
+    });
+    types(&mut runtime, "word");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(!runtime.state.ssh.adding(), "it was asked for once more");
+    assert_eq!(host_of(&runtime), "devbox");
+    // It is gone on with after a click.
+    runtime.click("ssh-host");
+    runtime.key(KeyEvent::from(Key::End));
+    types(&mut runtime, "2");
+    assert_eq!(host_of(&runtime), "devbox2");
+}
+
+/// A half typed answer whose question ended by itself goes nowhere, and then the form is gone on with:
+/// once nobody types any more, or after Escape.
+#[test]
+fn after_half_a_password_the_host_is_typed_on() {
+    for escapes in [false, true] {
+        let machines = Machines::new();
+        let store = Store::new(machines.folder.path().join("store"));
+        let mut runtime = machines.open(&store);
+        ask_for(&mut runtime, "devbox");
+        runtime.frame(FRAME);
+        types(&mut runtime, "a-pass");
+        ends_by_itself(&runtime);
+        until(&mut runtime, "it ended", |runtime| !asked(runtime));
+        types(&mut runtime, "word");
+        assert!(has_the_keyboard(&runtime, "ssh-strays"), "{escapes}");
+        assert_eq!(host_of(&runtime), "devbox", "{escapes}");
+        if escapes {
+            runtime.key(KeyEvent::from(Key::Escape));
+        } else {
+            LATER.set(LATER.get() + 5_500);
+        }
+        hears(&mut runtime, "the keyboard in the form", |runtime| {
+            has_the_keyboard(runtime, "ssh-host")
+        });
+        types(&mut runtime, "2");
+        assert_eq!(host_of(&runtime), "devbox2", "{escapes}");
+    }
+}
+
+/// A question at the side is no dialog, from which the keyboard goes back: it does not go on to the
+/// form's "Cancel" either, which would give up what was just answered.
+#[test]
+fn a_return_after_an_answer_at_the_side_does_not_give_up_the_sign_in() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    // It asks twice: until the second is answered, the machine is being added.
+    machines.asks(&[[PASSWORD, ANSWER], ["Verification code: ", "123456"]]);
+    runtime.frame(FRAME);
+    crate::machines::pair_another(&mut runtime);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    types(&mut runtime, "devbox");
+    runtime.click("link");
+    runtime.update(|app, _| app.ssh_add());
+    types(&mut runtime, "t");
+    until(&mut runtime, "the question", asked);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(question.quiet);
+    let first = question.question.id;
+    assert!(runtime.find("cancel-pairing").is_some());
+    runtime.click(&field(&runtime));
+    enter(&mut runtime, ANSWER);
+    wait_out_a_double_click(&mut runtime);
+    let now = runtime.state.ssh.asked().map(|(one, _)| one.question.id);
+    assert_ne!(now, Some(first), "the answer was not taken");
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(runtime.state.ssh.adding(), "it was given up");
+    until(&mut runtime, "the second question", asked);
+}
+
 /// What was typed since the press goes on where it was begun, and ssh gets none of it.
 #[test]
 fn a_question_that_was_asked_for_stands_aside_when_somebody_has_typed_since() {
@@ -1396,6 +1503,30 @@ fn several_machines_of_a_list_are_added_one_after_the_other() {
     assert!(runtime.state.ssh.many.is_none());
     press(&mut runtime, "ssh-many-open");
     assert_eq!(listed(&runtime), [offered("again")]);
+}
+
+/// "Connect" is switched off once it is pressed: the keyboard does not go on to "Close" beside it,
+/// where a second Return would end what the first began.
+#[test]
+fn a_second_return_on_connect_does_not_close_the_list() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "box2");
+    // Neither gets there nor asks, so nothing else has the keyboard.
+    machines.hangs();
+    runtime.update(|_, tx| tx.focus("ssh-many-connect", true));
+    crate::settle(&mut runtime);
+    assert!(has_the_keyboard(&runtime, "ssh-many-connect"));
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Enter));
+        wait_out_a_double_click(&mut runtime);
+        let many = runtime.state.ssh.many.as_ref().expect("the list");
+        assert!(many.is_busy());
+    }
 }
 
 /// A machine whose question is given up says so, and the next one begins. "Close" ends the rest.

@@ -764,7 +764,10 @@ mod tests {
         runtime.update(|_, tx| tx.blur());
         runtime.frame(0.016);
         assert!(!is_in_words(&mut runtime));
-        runtime.update(|_, tx| tx.focus(crate::web_engine::KEY, false));
+        runtime.update(|app, tx| {
+            let main = app.main().expect("the main screen");
+            crate::pane_view::focus(main, tx, crate::web_engine::KEY);
+        });
         runtime.frame(0.016);
         assert!(is_in_words(&mut runtime));
     }
