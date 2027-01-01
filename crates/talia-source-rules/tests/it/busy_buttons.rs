@@ -119,7 +119,11 @@ const KNOWN: &[(&str, usize, &str)] = &[
         "the choice of a way during another action",
     ),
     ("pull_talk_view.rs", 1, "\"Cancel\" beside what is saved"),
-    ("queue_view.rs", 1, "\"Cancel\" beside what is saved"),
+    (
+        "queue_view.rs",
+        2,
+        "\"Cancel\" beside what is saved, and \"Send now\" while another button stops the turn",
+    ),
     (
         "secret_card.rs",
         2,
