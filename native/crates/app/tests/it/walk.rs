@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use std::time::Instant;
 
+use rune::a11y::AriaCurrent;
 use rune::{ElementInfo, Env, Pick, Runtime};
 use talia_native::app::pill::About;
 use talia_native::app::settings::Page;
@@ -176,7 +177,9 @@ pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
                 // The tab that is shown already, and so the row of a list that is shown.
                 || matches!(element.role, "tab" | "button") && node.is_selected() == Some(true)
                 // The entry whose list is open beside the menu already.
-                || element.role == "menuitem" && node.is_expanded() == Some(true))
+                || element.role == "menuitem" && node.is_expanded() == Some(true)
+                // The step of a window that one is at, which the web app lets one press, too.
+                || node.aria_current() == Some(AriaCurrent::Step))
     })
 }
 
