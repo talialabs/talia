@@ -1,5 +1,7 @@
 //! The lines added and removed, as the web app says them beside a turn (`DiffStatBlocks`): the two
 //! counts and five squares, filled by the size of the change and split by its mix.
+//!
+//! Everywhere in the app removed lines have a hyphen before them, as in the web app.
 
 use rune::{El, el, row, text};
 
@@ -28,7 +30,7 @@ pub fn view(look: &Look, added: u64, removed: u64) -> El {
             row()
                 .gap(4.0)
                 .child(count(format!("+{}", grouped(added)), look.added))
-                .child(count(format!("−{}", grouped(removed)), look.removed)),
+                .child(count(format!("-{}", grouped(removed)), look.removed)),
         )
         .child(row().gap(2.0).children(squares))
 }

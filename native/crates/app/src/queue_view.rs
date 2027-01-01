@@ -335,8 +335,8 @@ fn send_now(look: &Look, main: &Main, first: bool, narrow: bool) -> El {
     } else {
         "Start a turn with this message"
     };
-    let keys = palette_view::keys_of(main, "thread.steerQueuedMessage").filter(|_| first);
-    let help = match &keys {
+    let keys = palette_view::keys_of(main, "thread.steerQueuedMessage");
+    let help = match keys.as_ref().filter(|_| first) {
         Some(keys) => format!("{does} ({keys})"),
         None => does.to_owned(),
     };
@@ -346,10 +346,14 @@ fn send_now(look: &Look, main: &Main, first: bool, narrow: bool) -> El {
         .help(help)
         .build(look.paint())
         .key("send-queued")
-        .children(
-            keys.filter(|_| !narrow)
-                .map(|keys| text(chip(&keys)).font(TINY).color(look.faint)),
-        )
+        .children(keys.filter(|_| !narrow).map(|keys| {
+            let shown = text(chip(&keys)).font(TINY).color(look.faint);
+            // The other rows leave the same room, so that the buttons of all stand in columns.
+            match first {
+                true => shown,
+                false => shown.opacity(0.0).a11y_hidden(),
+            }
+        }))
         .help_above()
 }
 

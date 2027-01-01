@@ -1193,6 +1193,60 @@ fn four_digits_are_read_in_a_narrow_device_toolbar() {
     }
 }
 
+/// A pane of 288 points, as of two side by side: the ways to look at a file stand under its name, and
+/// every button is in the pane, also the one more that the source has.
+#[test]
+fn the_head_of_a_file_is_whole_in_a_narrow_pane() {
+    const BUTTONS: [&str; 5] = [
+        "file-back",
+        "file-add",
+        "file-open-in",
+        "file-copy",
+        "file-save",
+    ];
+    for scene in ["file-markdown", "file-page", "file-table"] {
+        let mut runtime = sized(scene, (304.0, 860.0));
+        for source in [false, true] {
+            if source {
+                runtime.click("view-source");
+                settle(&mut runtime);
+                place_of(&runtime, scene, "file-wrap");
+            }
+            let head = place_of(&runtime, scene, "file-head");
+            let steps = place_of(&runtime, scene, "file-steps");
+            assert!(steps[2] > 60.0, "{scene}: the name has {}", steps[2]);
+            let views = place_of(&runtime, scene, "view-source");
+            assert!(views[1] >= steps[1] + steps[3], "{scene}: {views:?}");
+            let mut end = steps[0] + steps[2];
+            for key in BUTTONS {
+                let one = place_of(&runtime, scene, key);
+                assert!(holds(head, one), "{scene}: {key} {one:?} in {head:?}");
+                assert!(one[0] >= end - 0.5, "{scene}: {key} begins before {end}");
+                end = one[0] + one[2];
+            }
+        }
+    }
+}
+
+/// The first message in the queue shows the keys that send it: the buttons of the others stand under
+/// its own all the same.
+#[test]
+fn the_buttons_of_the_queue_stand_in_columns() {
+    for size in [(1200.0, 860.0), SMALLEST] {
+        let runtime = sized("queue", size);
+        let all = runtime.elements();
+        for key in ["move-up", "move-down", "send-queued", "edit-queued"] {
+            let lefts: Vec<f32> = { all.iter() }
+                .filter(|one| one.key.as_deref() == Some(key))
+                .map(|one| one.rect[0])
+                .collect();
+            assert!(lefts.len() > 1, "{key}: {lefts:?}");
+            let apart = lefts.iter().any(|left| (left - lefts[0]).abs() > 0.5);
+            assert!(!apart, "{size:?}: {key} at {lefts:?}");
+        }
+    }
+}
+
 /// The path of a review thread has the width of the card, and the button goes under it.
 #[test]
 fn the_path_of_a_review_thread_is_read_with_the_largest_text() {
