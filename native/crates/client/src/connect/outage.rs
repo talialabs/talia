@@ -23,6 +23,7 @@ use tokio::task::AbortHandle;
 use super::account::{Account, Inner, SignIn, lock};
 use super::device::TURN;
 use super::machine::LONGEST_PAUSE;
+use super::reads::Entry;
 use super::refusal::{Heard, Refusal};
 use crate::store::Store;
 use crate::store::connect::{Lasting, Trouble};
@@ -459,8 +460,16 @@ impl Inner {
         let (sign_in, changes) = found?;
         let (store, place) = (self.store.clone(), self.asker.place.name());
         let now = self.asker.world.now();
+        let device = self.device.clone();
         let done = tokio::task::spawn_blocking(move || {
-            let all = written(&store, &place, &sign_in, now, &changes);
+            let reads = device.reads();
+            let all = match changes.is_empty() && reads.is_open() {
+                // The person is being asked for something else already.
+                true => Err(Trouble::Busy),
+                false => reads.read(&store, Entry::Sessions, || {
+                    written(&store, &place, &sign_in, now, &changes)
+                }),
+            };
             (changes, all)
         });
         let (mut changes, all) = done.await.ok()?;

@@ -26,6 +26,7 @@ mod machine;
 mod outage;
 mod place;
 mod proof;
+mod reads;
 mod refusal;
 pub mod requests;
 mod roster;

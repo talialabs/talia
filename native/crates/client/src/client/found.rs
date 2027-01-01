@@ -151,6 +151,7 @@ impl Worker {
     /// what an attempt does.
     pub(super) fn put_in_order(&mut self, order: Vec<String>) -> bool {
         self.forget_way();
+        self.hears_press();
         if self.ways.told.order != order {
             let mut told = FoundWays::clone(&self.ways.told);
             told.order = order;
@@ -246,7 +247,7 @@ impl Worker {
         // Those that were silent stay so: another one was found, not another network. One that goes
         // and comes back begins anew.
         self.ways.forget_gone(&self.gate);
-        self.look(false);
+        self.look();
     }
 
     /// What the machine tells of the addresses that the account opens. Whether that changes anything.

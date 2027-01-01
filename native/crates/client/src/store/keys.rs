@@ -177,6 +177,14 @@ impl Route {
         }
     }
 
+    /// The same, also at an address that the machine told itself.
+    pub(crate) fn over_account(&self) -> Option<&Machine> {
+        match &self.way {
+            Way::Connect(machine) => Some(machine),
+            _ => None,
+        }
+    }
+
     pub(crate) fn via(&self) -> Via {
         self.account().map_or(Via::Direct, |_| Via::Connect)
     }
@@ -532,20 +540,17 @@ impl Gate {
         }
     }
 
-    /// Opens a connection over another way, beside the one that is up. None when whoever answers
-    /// there is not asked for one: it does not answer, or it cannot be known before and is not
-    /// tried `unchecked`.
+    /// Opens a connection over another way, beside the one that is up. None when nobody answers
+    /// there. Where that cannot be known before, it is tried.
     pub(crate) fn preflight(
         &self,
         at: usize,
-        unchecked: bool,
     ) -> impl Future<Output = Option<Result<Landed, Unopened>>> + Send + use<> {
         let dialing = self.dialing();
         async move {
             match dialing.check(at).await {
-                Check::Answered => {}
-                Check::Unchecked if unchecked => {}
-                Check::Unchecked | Check::Silent => return None,
+                Check::Answered | Check::Unchecked => {}
+                Check::Silent => return None,
             }
             let (route, keys) = dialing.0.get(at)?;
             Some(keys.open(route.clone()).await)

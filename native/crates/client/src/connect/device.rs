@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use tokio::sync::OwnedMutexGuard;
 
 use super::account::lock;
 use super::proof::Key;
+use super::reads::{Entry, Reads, Wish};
 use super::refusal::{Kind, Refusal};
 use super::{Place, World};
 use crate::connection::WayOut;
@@ -35,8 +37,9 @@ struct Of {
     place: String,
     world: World,
     known: Mutex<Known>,
-    /// One reads at a time.
-    reading: tokio::sync::Mutex<()>,
+    /// One reads at a time. Held until the read is over, also when nobody waits for it any more.
+    reading: Arc<tokio::sync::Mutex<()>>,
+    reads: Reads,
 }
 
 /// The key as it was read last.
@@ -75,8 +78,14 @@ impl DeviceKey {
             place: place.name(),
             world,
             known: Mutex::default(),
-            reading: tokio::sync::Mutex::default(),
+            reading: Arc::default(),
+            reads: Reads::default(),
         }))
+    }
+
+    /// What the Keychain is asked, for this key and for the account.
+    pub(super) fn reads(&self) -> &Reads {
+        &self.0.reads
     }
 
     pub(super) fn world(&self) -> &World {
@@ -103,8 +112,10 @@ impl DeviceKey {
     /// the files is short: a question of the Keychain that this read asks has its time.
     pub(super) async fn key_soon(&self) -> Option<Arc<Key>> {
         self.read_again();
-        let read = match tokio::time::timeout(SOON, self.0.reading.lock()).await {
-            Ok(_one) => self.take(SOON, made).await.ok(),
+        let (_waits, wish) = self.reads().wish();
+        let reading = Arc::clone(&self.0.reading).lock_owned();
+        let read = match tokio::time::timeout(SOON, reading).await {
+            Ok(one) => self.take(one, wish, SOON, made).await.ok(),
             Err(_) => None,
         };
         read.or_else(|| lock(&self.0.known).key.clone())
@@ -132,34 +143,42 @@ impl DeviceKey {
         &self,
         make: impl FnOnce() -> io::Result<String> + Send + 'static,
     ) -> Result<Arc<Key>, Trouble> {
-        let _one = self.0.reading.lock().await;
+        let (_waits, wish) = self.reads().wish();
+        let one = Arc::clone(&self.0.reading).lock_owned().await;
         let known = {
             let known = lock(&self.0.known);
             known.key.clone().filter(|_| !known.stale)
         };
         match known {
             Some(key) => Ok(key),
-            None => self.take(TURN, make).await,
+            None => self.take(one, wish, TURN, make).await,
         }
     }
 
-    /// Reads it from the files, and waits `patience` for whoever else has them. Only with `reading`
-    /// in hand.
+    /// Reads it from the files, and waits `patience` for whoever else has them. `one`: of
+    /// [`Of::reading`].
     async fn take(
         &self,
+        one: OwnedMutexGuard<()>,
+        wish: Wish,
         patience: Duration,
         make: impl FnOnce() -> io::Result<String> + Send + 'static,
     ) -> Result<Arc<Key>, Trouble> {
         let of = Arc::clone(&self.0);
         let kept = tokio::task::spawn_blocking(move || {
-            of.store.hold_connect(patience)?.key(&of.place, make)
+            let _one = one;
+            let held = of.store.hold_connect(patience)?;
+            let read = || held.key(&of.place, make);
+            let kept = of.reads.read_for(&wish, &of.store, Entry::Key, read)?;
+            let key = Arc::new(opened(&kept)?);
+            // Here, as the person may have been asked for it longer than anybody waits.
+            *lock(&of.known) = Known {
+                key: Some(Arc::clone(&key)),
+                stale: false,
+            };
+            Ok(key)
         });
-        let key = Arc::new(opened(&kept.await.map_err(io::Error::other)??)?);
-        *lock(&self.0.known) = Known {
-            key: Some(Arc::clone(&key)),
-            stale: false,
-        };
-        Ok(key)
+        kept.await.map_err(io::Error::other)?
     }
 
     /// The key is read again at its next use: another running app may have made another.

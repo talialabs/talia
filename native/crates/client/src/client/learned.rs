@@ -466,7 +466,7 @@ impl Worker {
                 self.ways.learning.ways.push(*learned);
                 changed = self.lay_out(self.own_ways());
                 if matches!(self.state, State::Connected { .. }) {
-                    self.look(false);
+                    self.look();
                 }
             }
             Tended::Unlearned(Unlearned::Away) | Tended::Failed => {
