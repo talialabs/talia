@@ -126,3 +126,9 @@ pub const EMPTY_GHOST_2: f32 = 0.45;
 /// `apps/web/src/components/PageEmptyState.tsx:7`
 pub const EMPTY_GHOST_3: f32 = 0.25;
 // a89a23040b6e
+
+/// The corner of a bar of a ghost: a bare `rounded`.
+///
+/// `Tailwind 4.3.3, theme.css:508`
+pub const EMPTY_GHOST_ROUND: f32 = 4.0;
+// 5fff6264c9b3

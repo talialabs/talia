@@ -25,4 +25,5 @@ VALUES = [
     ("EMPTY_GHOST_1", "How much is seen of the first row of a ghost.", "web", PAGE, r"GHOST_OPACITY = \[\"opacity-(\d+)", part),
     ("EMPTY_GHOST_2", "Of the second.", "web", PAGE, r"GHOST_OPACITY = \[\"opacity-\d+\", \"opacity-(\d+)", part),
     ("EMPTY_GHOST_3", "Of the third.", "web", PAGE, r"GHOST_OPACITY = \[(?:\"opacity-\d+\", ){2}\"opacity-(\d+)", part),
+    ("EMPTY_GHOST_ROUND", "The corner of a bar of a ghost: a bare `rounded`.", "tailwind", "theme.css", r"--radius: ([\d.]+)rem", rem),
 ]

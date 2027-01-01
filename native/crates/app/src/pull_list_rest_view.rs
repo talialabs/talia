@@ -135,7 +135,7 @@ const WIDTHS: [[f32; 2]; 7] = [
 /// The shape of one row, of a pull request or of an issue: 61 high, as they are on the web.
 fn ghost(look: &Look, at: usize) -> El {
     let ink = look.muted.alpha(0.15);
-    let bar = |high: f32| el().h(high).radius(values::KBD).fill(ink);
+    let bar = |high: f32| el().h(high).radius(values::EMPTY_GHOST_ROUND).fill(ink);
     let line = |high: f32, share: f32, bar_high: f32, end: f32| {
         row()
             .h(high)
