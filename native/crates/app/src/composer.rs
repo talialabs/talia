@@ -214,6 +214,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     // While a list is open it is the upper part of the card.
     let listed = main.suggestions();
     let corners = mentions::corners(listed.is_some());
+    let mut floating = Vec::new();
+    let code = crate::writing_view::code(look, main, &mut floating);
     let written = col().key(over.clone()).corners(corners);
     let written = look
         .composer_face(written)
@@ -232,7 +234,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
-        .children(crate::writing_view::code(look, main))
+        .children(code)
         .child(
             row()
                 // The banner over it comes and goes.
@@ -272,7 +274,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .filter(|_| !elsewhere && main.menu_of().is_none())
                 .into_iter()
                 .flatten(),
-        );
+        )
+        .children(floating);
     let card = col()
         .key("composer")
         .w_full()
