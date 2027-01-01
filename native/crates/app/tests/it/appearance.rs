@@ -363,7 +363,8 @@ fn the_buttons_of_an_added_theme_stay_on_its_card_in_a_narrow_window() {
     let elements = runtime.elements();
     let button = |one: &&ElementInfo| {
         let key = one.key.as_deref().unwrap_or_default();
-        key.starts_with("theme-remove-") && !key.starts_with("theme-remove-no")
+        key.starts_with("theme-remove-")
+            && !key.starts_with("theme-remove-no")
             && !key.starts_with("theme-remove-yes")
     };
     let button = elements.iter().find(button).expect("the button that asks");
