@@ -40,6 +40,7 @@ use crate::app::usage::Metric;
 use crate::app::ways::Then;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
+use crate::forks_view::SIDE_FIELD;
 use crate::front::Front;
 use crate::{
     browse_view, browser_mark_view, composer, model_picker_view, navigate_view, palette_view,
@@ -787,14 +788,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if acts && main.meant_for_gone() {
         return false;
     }
-    // With the keyboard in a side chat it is not for the turn or the message of the thread beside it
-    // (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
-    // The list of models it opened itself is its own, and so are the numbers on its rows.
-    if let Some(side) = main.side_has_keyboard()
-        && is_of_the_message(&command)
-        && !(command.starts_with("modelPicker.jump.") && main.menu_of() == Some(side))
-    {
-        return false;
+    // With the keyboard in a side chat it is for that chat's turn and message, and never for those
+    // of the thread beside it (`SIDE_CHAT_PANE_COMMANDS` in `useChatShortcuts.ts`).
+    let side = main
+        .side_has_keyboard()
+        .filter(|_| is_of_the_message(&command));
+    if let Some(side) = side.map(str::to_owned) {
+        // Escape is first for whatever is open, as below.
+        let ran = !(first && command == "thread.stop") && main.run_in_side(&side, &command, tx);
+        if ran && main.menu().is_some() {
+            pane_view::lists(app);
+        }
+        return ran;
     }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
     // the web app takes there; what the program leaves comes back here. Escape is first for
@@ -1040,18 +1045,22 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
+        // The field of the side chat with the keyboard is a message field too, and the one that counts.
+        let side = self.side_has_keyboard();
+        let side = side.filter(|side| tx.focus_within(&format!("{SIDE_FIELD}{side}")));
         Context {
             mac,
             terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             // The key of the element with the focus is the one inside the field.
-            composer_focus: tx.focus_within(composer::FIELD),
+            composer_focus: side.is_some() || tx.focus_within(composer::FIELD),
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
-            composer_empty: self.is_message_empty(),
-            turn_running: self.turn_is_ahead(),
+            composer_empty: side
+                .map_or_else(|| self.is_message_empty(), |side| self.is_side_empty(side)),
+            turn_running: side.map_or_else(|| self.turn_is_ahead(), |side| self.side_running(side)),
             // Once its first message is sent, the next one cannot start it in the background.
-            draft_thread_route: self.draft_page().is_some(),
+            draft_thread_route: side.is_none() && self.draft_page().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model) || self.picks_model(),
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: self.is_in_browser(tx),
@@ -1101,6 +1110,17 @@ impl Main {
             && self.editing_queued().is_none()
             && self.question().is_none()
             && !self.thread_id().is_some_and(coming)
+    }
+
+    /// The same of the field of the side chat `thread`.
+    fn is_side_empty(&self, thread: &str) -> bool {
+        let chat = self.side_chat(thread);
+        chat.is_none_or(|chat| chat.field.text.trim().is_empty())
+            && self.pictures_for(thread).is_empty()
+            && self.files_for(thread).is_empty()
+            && self.side_asked(thread).is_none()
+            && !self.is_awaited(thread)
+            && !self.is_dictating_for(thread)
     }
 
     /// Whether a menu or a list lies over the window, as last drawn.
@@ -1184,6 +1204,45 @@ impl Main {
     /// Whether a key can be for the open thread: no page, dialog or palette is in front of it.
     pub(crate) fn takes_thread_keys(&self) -> bool {
         self.reaches("", Reach::Thread)
+    }
+
+    /// What a command of the message does with the keyboard in the side chat `thread`: the same as
+    /// the button at that chat's field, and nothing where there is no such button. Its queue is not
+    /// shown there, so no key sends or changes what waits in it.
+    fn run_in_side(&mut self, thread: &str, command: &str, tx: &mut Tx) -> bool {
+        let (name, number) = numbered(command);
+        let known = name == "thread.stop"
+            || name.starts_with("modelPicker.")
+            || commands::side_menu(name).is_some()
+            || commands::effort_goes_down(name).is_some();
+        if !known || !self.reaches(name, Reach::Thread) || !self.writes_beside(thread) {
+            return false;
+        }
+        // A held key runs a command once.
+        if tx.key_repeat() {
+            return true;
+        }
+        if let Some(menu) = commands::side_menu(name) {
+            return commands::open_in_side(self, thread, menu, tx);
+        }
+        if let Some(down) = commands::effort_goes_down(name) {
+            return commands::step_effort_of(self, Some(thread), down);
+        }
+        if name == "thread.stop" {
+            return self.stop_side_by_key(thread);
+        }
+        // The rest are of its list of models, while that is open.
+        if self.menu() != Some(Menu::Model) || self.menu_of() != Some(thread) {
+            return false;
+        }
+        match number {
+            Some(number) => {
+                self.jump_model(Whose::Message, number);
+                composer::focus(self, tx);
+            }
+            None => self.step_model_tab(Whose::Message, name == "modelPicker.nextProvider"),
+        }
+        true
     }
 
     /// Does what a command says. False when it has no function, or nothing to do here.

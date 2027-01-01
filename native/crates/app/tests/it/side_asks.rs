@@ -311,6 +311,32 @@ fn a_letter_in_a_pane_without_a_field_goes_nowhere() {
     }
 }
 
+/// Its own Stop is over it, and it has no list of models: no key is for the thread beside it instead.
+#[test]
+fn the_keys_of_a_message_do_nothing_in_a_pane_without_a_field() {
+    let mut runtime = without_a_field();
+    runtime.frame(1.0);
+    runtime.click("side-question-text");
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Escape);
+    let mac = cfg!(target_os = "macos");
+    let mods = rune::Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        shift: true,
+        ..rune::Mods::default()
+    };
+    let key = Key::Command('m');
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu(), None);
+    assert_eq!(beside::talk(&runtime, |main| main.menu()), None);
+    for thread in ["t1", ASIDE] {
+        assert!(stops_of(&runtime, thread).is_empty(), "{thread}");
+    }
+}
+
 /// The page with the runs shows a thread beside one of them: it has the keys only in the pane with
 /// that page.
 #[test]

@@ -328,7 +328,12 @@ impl Main {
 
     /// The thread the open list chooses for.
     pub(crate) fn menu_row(&self) -> Option<&ThreadRow> {
-        match self.menu_of() {
+        self.row_of(self.menu_of())
+    }
+
+    /// The side chat `side`, or else the open thread.
+    pub(crate) fn row_of(&self, side: Option<&str>) -> Option<&ThreadRow> {
+        match side {
             Some(side) => self.view.shell.thread(side).map(|row| &**row),
             None => self.thread_row(),
         }
@@ -662,26 +667,39 @@ impl Main {
     /// The model is then chosen with every option as it stands, so that none of them changes with
     /// what the server takes for unsaid.
     pub fn choose_option(&mut self, id: &str, value: serde_json::Value) {
-        let Some(mut chosen) = self.menu_selection().map(Cow::into_owned) else {
+        let side = self.menu_of().map(str::to_owned);
+        self.choose_option_of(side.as_deref(), id, value);
+    }
+
+    /// The same for the side chat `side`, or for the open thread, whatever list is open.
+    pub(crate) fn choose_option_of(
+        &mut self,
+        side: Option<&str>,
+        id: &str,
+        value: serde_json::Value,
+    ) {
+        let Some(row) = self.row_of(side) else {
             return;
         };
-        let side = self.menu_of().map(str::to_owned);
+        let thread = row.id.clone();
+        let mut chosen = self.selection_of(row).into_owned();
         let model = self.catalog().shown(&chosen).model;
         let typed = model.and_then(|model| {
-            let words = self.words_in(side.as_deref());
+            let words = self.words_in(side);
             effort_button::typed(model, &words)
         });
         // The words would go on setting the level that is chosen here.
         match typed.filter(|(one, _)| one.id == id) {
             Some((_, Typed::Body)) => return,
-            Some((_, Typed::Prefix(prefix))) => self.cut_before(side.as_deref(), prefix),
+            Some((_, Typed::Prefix(prefix))) => self.cut_before(side, prefix),
             None => {}
         }
         catalog::set(&mut chosen, id, value);
         if let Some(options) = many::complete(self.server_config().value(), &chosen) {
             chosen.options = options;
         }
-        self.change_model(|model| *model = chosen);
+        self.pick_model(thread, chosen);
+        self.close_menu();
     }
 
     pub fn choose_access(&mut self, access: &'static str) {
