@@ -211,9 +211,7 @@ async fn update(
         progress.heading("Updating talia", &format!("{before} → {version}{label}"));
     }
     if found.prerelease && !is_current {
-        (around.progress)(&format!(
-            "  GitHub marks {version} as a pre-release, as talia's releases are for now."
-        ));
+        (around.progress)(&format!("  GitHub marks {version} as a pre-release."));
     }
     if here.service.is_some() {
         confirm_restart(fetch, around)?;

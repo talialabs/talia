@@ -64,11 +64,11 @@ pub fn said(happened: &str) -> String {
 #[must_use]
 pub fn asked() -> String {
     let around = Around {
-        app: Some("0.1.0-rehearsal.24".into()),
+        app: Some("0.2.4".into()),
         screen: "a thread".into(),
         source: false,
     };
-    let look = json!({"version": "0.1.0-rehearsal.24", "system": "macos aarch64", "issues": []});
+    let look = json!({"version": "0.2.4", "system": "macos aarch64", "issues": []});
     prompt(WORDS, &around, &look)
 }
 

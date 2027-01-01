@@ -164,7 +164,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("updates-ssh-failed", |app| {
         over_ssh_run(app);
         back(app, "lighthouse");
-        let why = "talia 1a2b3c4, release 0.1.0-rehearsal.40 does not start:\nThe port is taken.\n\
+        let why = "talia 1a2b3c4, release 0.2.10 does not start:\nThe port is taken.\n\
                    The version before runs again.";
         if let Some(main) = app.server_mut("harbour")
             && let Some(number) = main.updates.run().map(|run| run.number())
@@ -313,8 +313,8 @@ pub fn session(main: &mut Main) {
 }
 
 /// What this app and its machines are of, and what a press brings them to.
-pub const OLD: &str = "0.1.0-rehearsal.34";
-pub const NEW: &str = "0.1.0-rehearsal.40";
+pub const OLD: &str = "0.2.4";
+pub const NEW: &str = "0.2.10";
 
 /// The configuration of a talia that says this of how it was installed.
 #[must_use]
@@ -366,7 +366,7 @@ fn offered_talia(app: &mut App, dark: bool, (this, own): (&str, &str), others: &
 fn machines(app: &mut App, dark: bool, this: &str) {
     let others = [
         ("Harbour", updates_to_newest(OLD)),
-        ("Attic", updates_to_newest("0.1.0-rehearsal.30")),
+        ("Attic", updates_to_newest("0.2.0")),
         ("Workshop", by_hand()),
     ];
     offered_talia(app, dark, (this, OLD), &others);
@@ -397,7 +397,7 @@ fn in_rows(app: &mut App, dark: bool) {
     let signs = [
         ("lighthouse", updates_to_newest(OLD), "laptop"),
         ("harbour", updates_to_newest(OLD), "mac-mini"),
-        ("attic", updates_to_newest("0.1.0-rehearsal.30"), "linux"),
+        ("attic", updates_to_newest("0.2.0"), "linux"),
         ("workshop", by_hand(), "desktop"),
     ];
     for (id, installation, sign) in signs {
@@ -653,7 +653,7 @@ fn work(app: &mut App, many: usize) {
 fn machines_end(app: &mut App) {
     machines_run(app, OLD);
     back(app, "lighthouse");
-    let why = "talia 0.1.0-rehearsal.40 was not installed: there are 212 MB free, and 640 MB are \
+    let why = "talia 0.2.10 was not installed: there are 212 MB free, and 640 MB are \
                needed. Nothing was changed.";
     if let Some(main) = app.server_mut("harbour") {
         let refusal = Refusal {

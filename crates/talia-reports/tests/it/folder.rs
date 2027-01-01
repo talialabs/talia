@@ -203,6 +203,10 @@ fn the_version_is_only_a_release_and_a_commit() {
         version_in("talia abc1234\nrelease 0.1.0-rehearsal.10\n"),
         "0.1.0-rehearsal.10 (abc1234)"
     );
+    assert_eq!(
+        version_in("talia abc1234\nrelease 0.2.10\n"),
+        "0.2.10 (abc1234)"
+    );
     assert_eq!(version_in("talia /home/jane\nrelease a b\n"), "unknown");
     assert_eq!(version_in(""), "unknown");
 }

@@ -1794,6 +1794,21 @@ mod tests {
         assert!(found.continues && found.talia);
         // An app from source knows no release to go to.
         assert_eq!(offer(&old, APP_VERSION, None), None);
+        // From the names with a word to the whole ones, and not back.
+        let whole = |release: &str, goal: &str| {
+            offer(
+                &talia(APP_VERSION, &newest(release)),
+                APP_VERSION,
+                Some(goal),
+            )
+            .map(|it| it.to)
+        };
+        for release in ["0.1.0-rehearsal.65", "0.1.0-rehearsal.88"] {
+            assert_eq!(whole(release, "0.2.0").as_deref(), Some("0.2.0"));
+        }
+        assert_eq!(whole("0.2.0", "0.1.0-rehearsal.999"), None);
+        assert_eq!(whole("0.2.9", "0.2.10").as_deref(), Some("0.2.10"));
+        assert_eq!(whole("0.2.10", "0.2.9"), None);
         for release in ["0.1.0-rehearsal.40", "0.1.0-rehearsal.41"] {
             let as_new = talia(APP_VERSION, &newest(release));
             assert_eq!(offer(&as_new, APP_VERSION, GOAL), None, "{release}");
