@@ -2115,12 +2115,18 @@ fn the_buttons_of_a_card_stay_on_it_in_one_line_in_the_smallest_window() {
     ] {
         let runtime = smallest(scene);
         let all = runtime.elements();
-        let held = place_of(&runtime, scene, card);
+        let held = { all.iter() }
+            .find(|one| one.key.as_deref() == Some(card))
+            .unwrap_or_else(|| panic!("no {card} in {scene}"));
         let places = buttons.iter().map(|key| {
-            let found = { within(&all, card).into_iter() }
+            let found = { within(&all, &held.path).into_iter() }
                 .find(|one| one.key.as_deref() == Some(key))
                 .unwrap_or_else(|| panic!("no {key} in {scene}"));
-            assert!(holds(held, found.rect), "{scene}: {key} {:?}", found.rect);
+            assert!(
+                holds(held.rect, found.rect),
+                "{scene}: {key} {:?}",
+                found.rect
+            );
             assert_eq!(found.rect[3], 28.0, "{scene}: {key}");
             found.rect
         });
