@@ -752,9 +752,10 @@ fn a_question_about_the_voice_takes_a_press_that_was_meant_for_it() {
             "model-keep",
             "model-delete-yes",
         ),
+        // xAI reads there already: choosing it again asks nothing.
         (
             "reader-consent",
-            "reader:xai",
+            "reader:elevenlabs",
             "reader-cancel",
             "reader-use",
         ),
