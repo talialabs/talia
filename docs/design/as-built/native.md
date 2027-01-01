@@ -7903,6 +7903,11 @@ The field's text is the condition. The menus read it, change one part and write 
 (`shortcuts/when.rs`); nothing else is kept, so what is typed by hand stays until a menu is used.
 They stand under the field, where the web app has a popover.
 
+A server takes at most 256 characters. The web app's words for a condition have more spaces and brackets than what was typed: 51 times
+`a` with `&&` between them has 151 typed and 349 in words. Where the words are too long, the field, the menus and what is sent have the
+short form (`page::kept`); the table and the conflicts go on with the words. Without that such a line could be neither changed nor
+removed: the server refused its condition.
+
 ## Scheduled tasks of one checkout
 
 The list is for all checkouts of the chosen project until one is picked after "in". The pick is kept

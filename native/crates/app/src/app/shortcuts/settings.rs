@@ -60,15 +60,16 @@ pub struct Edit {
     pub picking: Option<TextEdit>,
     /// The list of the condition's menus that is open.
     pub list: Option<String>,
-    /// The condition that a press in the menus was refused for, while the field still says it.
-    refused: Option<String>,
+    /// The condition that a press in the menus was refused for, while the field still says it, and why.
+    refused: Option<(String, &'static str)>,
 }
 
 impl Edit {
-    /// Whether the last press in the menus would have written what cannot be read back.
+    /// Why the last press in the menus wrote nothing: what it would have written cannot be read back.
     #[must_use]
-    pub fn menus_refused(&self) -> bool {
-        self.refused.as_deref() == Some(&*self.when.text)
+    pub fn menus_refused(&self) -> Option<&'static str> {
+        let (text, why) = self.refused.as_ref()?;
+        (**text == *self.when.text).then_some(*why)
     }
 
     /// The condition as it would be saved, or why it cannot be.
@@ -169,11 +170,12 @@ impl Main {
             edit.asking_when |= when;
             return;
         }
+        let kept = row.kept_when();
         self.shortcuts.settings.edit = Some(Edit {
             row: Some(id.to_owned()),
             command: row.command,
             key: row.key,
-            when: TextEdit::new(row.when),
+            when: TextEdit::new(kept),
             recording: !when,
             asking_when: when,
             picking: None,
@@ -210,12 +212,17 @@ impl Main {
             return;
         };
         let next = change(node);
-        let words = page::words(next.as_ref());
-        if page::parse_when(&words) == Ok(next) {
+        let words = page::kept(next.as_ref());
+        let read = page::parse_when(&words);
+        if read == Ok(next) {
             edit.refused = None;
             edit.when.replace_text_recorded(words);
         } else {
-            edit.refused = Some(edit.when.text.to_string());
+            let why = match read {
+                Err(page::LONG_WHEN) => "That would be longer than 256 characters.",
+                _ => "Too many levels inside each other for the menus.",
+            };
+            edit.refused = Some((edit.when.text.to_string(), why));
         }
     }
 
@@ -257,7 +264,7 @@ impl Main {
         };
         if bare && stroke.key == "Escape" {
             match row {
-                Some(row) if edit.asking_when || *edit.when.text != *row.when => {
+                Some(row) if edit.asking_when || *edit.when.text != *row.kept_when() => {
                     edit.key = row.key;
                     edit.recording = false;
                 }
@@ -319,7 +326,7 @@ impl Main {
         let payload = page::upsert(
             &edit.command,
             &edit.key,
-            &page::words(when.as_ref()),
+            &page::kept(when.as_ref()),
             replace,
         );
         let command = edit.command.clone();
