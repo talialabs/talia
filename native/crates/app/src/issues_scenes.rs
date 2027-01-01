@@ -265,6 +265,39 @@ pub fn no_tool(app: &mut App, dark: bool) {
     }
 }
 
+/// The page before the server has answered.
+pub fn loading(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_page(Page::Issues);
+    }
+}
+
+/// The page of a server that could not read them.
+pub fn unread(app: &mut App, dark: bool) {
+    loading(app, dark);
+    if let Some(main) = app.main_mut() {
+        let why = Refusal {
+            tag: "IssueOperationError".to_owned(),
+            text: r#"{"_tag":"IssueOperationError","operation":"list","detail":"The tracker did not answer in time."}"#
+                .to_owned(),
+        };
+        answer(main, "issues.list", Err(why));
+    }
+}
+
+/// A search that finds nothing.
+pub fn unmatched(app: &mut App, dark: bool) {
+    loading(app, dark);
+    if let Some(main) = app.main_mut() {
+        answer(main, "issues.list", Ok(listing(entries())));
+        main.issues.search.replace_text("lantern".to_owned());
+        main.issue_search_typed(0);
+        main.send_issue_search();
+        answer(main, "issues.list", Ok(listing(Vec::new())));
+    }
+}
+
 /// The open thread with an issue linked to it: its row in the details card.
 pub fn linked(app: &mut App, dark: bool) {
     scenes::tools(app, dark);

@@ -355,7 +355,7 @@ pull_guide_view.rs
 pull_head_view.rs
   corner 4
 pull_list_rest_view.rs
-  corner 3
+  corner 2
 pull_media_view.rs
   corner 1
 pull_stack_view.rs

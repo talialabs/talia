@@ -5,7 +5,7 @@ use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::group::{self, Group};
 use talia_native_parts::{select, values};
 
-use super::{LOOKS, Look, Part, Story, Then, alone, piece, story};
+use super::{LOOKS, Look, PIECE, Part, Story, Then, alone, piece, story};
 use crate::{Gallery, SMALL};
 
 /// A heading with a button at its right, words under it, and a card with two rows.
@@ -50,17 +50,13 @@ struct Outlined {
 
 impl Part for Outlined {
     fn draw(self, page: &Gallery) -> El {
-        alone(select::outlined(
-            page.paint(),
-            "Whole",
-            false,
-            self.disabled,
-        ))
+        let select = select::outlined(page.paint(), "Whole", false, self.disabled);
+        alone(select.label(PIECE))
     }
 }
 
 pub(super) fn stories(stories: &mut Vec<Story>) {
-    for (width, size) in [("", (420.0, 170.0)), ("-narrow", (260.0, 230.0))] {
+    for (width, size) in [("", (420.0, 214.0)), ("-narrow", (260.0, 230.0))] {
         for long in [false, true] {
             let words = if long { "-long" } else { "" };
             stories.push(story(
