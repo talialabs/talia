@@ -11,7 +11,7 @@ use talia_kernel::testing::FakeSink;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::fixture::{Filled, Projects, SCOPES, projects, same, shell_fixture};
+use crate::fixture::{Filled, Projects, SCOPES, projects, restored, same, shell_fixture};
 
 /// Serves the route on a port of its own.
 async fn serve(app: &App) -> Result<(SocketAddr, String)> {
@@ -104,5 +104,33 @@ async fn the_shell_route() -> Result<()> {
     // The refusal of the session check is sent as it is.
     let (status, _) = get(server, &path, "2", None).await?;
     assert_eq!(status, 401);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_place_in_a_log_that_is_gone_is_not_resumable() -> Result<()> {
+    let fixture = shell_fixture()?;
+    let mut filled = Filled::new(&fixture["tables"]).await?;
+    filled.runs = Some(restored(100));
+    let listed = Projects(projects(&fixture["projects"])?);
+    let app = filled.app(&FakeSink::default(), Arc::new(listed))?;
+    let (server, path) = serve(&app).await?;
+    let read = Some("orchestration:read");
+    for (query, resumes) in [
+        ("resumeFrom=108", true),
+        ("resumeFrom=108&eventLogId=now", true),
+        ("resumeFrom=100&eventLogId=kept", true),
+        ("resumeFrom=101&eventLogId=kept", false),
+        ("resumeFrom=3&eventLogId=lost", false),
+    ] {
+        let (status, body) = get(server, &format!("{path}?{query}"), "2", read).await?;
+        assert_eq!(status, 200, "{body}");
+        if resumes {
+            assert_eq!(body, json!({ "resumable": true }), "{query}");
+        } else {
+            assert_eq!(body["eventLogId"], "now", "{query}");
+            assert!(body["threads"].is_array(), "{query}");
+        }
+    }
     Ok(())
 }

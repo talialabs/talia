@@ -172,6 +172,8 @@ impl Serve {
             store: self.store.clone(),
             sink: self.sink.clone(),
             transcripts: self.transcripts.clone(),
+            // The other machine has no place in this log: it is sent all of the thread each time.
+            runs: Want::absent(),
         };
         // A failed read ends the answer; the other side says so and asks again.
         tokio::spawn(async move {

@@ -75,10 +75,11 @@ async fn shell(services: Services, parts: Parts) -> Response {
         compact_ids: flag("compactIds"),
     };
     let resume_from = query.get("resumeFrom").and_then(|text| sequence(text));
+    let run = query.get("eventLogId").map(String::as_str);
     let reader = services.reader();
     let answer = async {
         if let Some(after) = resume_from
-            && reader.can_resume(after).await?
+            && reader.can_resume(after, run).await?
         {
             return Ok(json!({ "resumable": true }));
         }

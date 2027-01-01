@@ -14,7 +14,7 @@ use talia_app::{App, ClientSession, Feature, Registry, RpcError};
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::testing::FakeSink;
-use talia_kernel::{Cause, Env, EventSink};
+use talia_kernel::{Cause, Env, EventSink, LogRuns};
 use talia_prims::ManualClock;
 use talia_shell::{ProjectChange, ProjectShells, ShellFeature, ShellReader};
 use talia_store::rusqlite::params_from_iter;
@@ -54,6 +54,8 @@ impl ProjectShells for Projects {
 
 pub struct Filled {
     pub store: Store,
+    /// The runs of the log, where the server has them.
+    pub runs: Option<Arc<LogRuns>>,
     _directory: TempDir,
 }
 
@@ -111,6 +113,7 @@ impl Filled {
         load(&store, tables, None).await?;
         Ok(Self {
             store,
+            runs: None,
             _directory: directory,
         })
     }
@@ -129,9 +132,17 @@ impl Filled {
             store: self.store.clone(),
             sink: sink.clone(),
             projects,
+            runs: self.runs.clone(),
         };
         Ok(talia_app::assemble(&[&ShellFeature, &host])?)
     }
+}
+
+/// The runs of a log that was put back: `kept` ended at `at`, where this one, `now`, began.
+pub fn restored(at: i64) -> Arc<LogRuns> {
+    let runs = LogRuns::default();
+    runs.begin(vec![("kept".to_owned(), 0)], ("now".to_owned(), at));
+    Arc::new(runs)
 }
 
 /// The header [`Scopes`] reads a client's scopes from.
@@ -188,6 +199,7 @@ struct Host {
     store: Store,
     sink: FakeSink,
     projects: Arc<dyn ProjectShells>,
+    runs: Option<Arc<LogRuns>>,
 }
 
 impl Feature for Host {
@@ -201,6 +213,9 @@ impl Feature for Host {
         app.provides::<Env>(Arc::new(talia_kernel::testing::env()));
         app.provides::<dyn ProjectShells>(self.projects.clone());
         app.provides::<dyn SessionCheck>(Arc::new(Scopes));
+        if let Some(runs) = &self.runs {
+            app.provides::<LogRuns>(Arc::clone(runs));
+        }
     }
 }
 

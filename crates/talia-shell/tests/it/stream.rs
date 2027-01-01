@@ -15,7 +15,7 @@ use talia_shell::{ProjectChange, ProjectShells};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::fixture::{Filled, load, projects, same, shell_fixture};
+use crate::fixture::{Filled, load, projects, restored, same, shell_fixture};
 
 const METHOD: &str = "orchestration.subscribeShell";
 
@@ -86,6 +86,17 @@ impl Client {
         sql: &str,
     ) -> Result<Self> {
         let filled = Filled::new(&shell["tables"]).await?;
+        Self::subscribe_to(filled, shell, payload, log_length, any, sql).await
+    }
+
+    async fn subscribe_to(
+        filled: Filled,
+        shell: &Value,
+        payload: Value,
+        log_length: usize,
+        any: &Value,
+        sql: &str,
+    ) -> Result<Self> {
         let sql = sql.to_owned();
         let change = filled
             .store
@@ -237,6 +248,64 @@ async fn resuming_from_a_cursor() -> Result<()> {
     let payload = json!({ "afterSequence": head + 1 });
     let mut client = Client::subscribe(&shell, payload, length, any).await?;
     assert_eq!(client.next().await?["kind"], "snapshot");
+    Ok(())
+}
+
+/// A number counts only with the run of the server that gave it: a log that was put back gives the same
+/// ones for other events.
+#[tokio::test(start_paused = true)]
+async fn a_place_in_a_log_that_is_gone_gets_the_whole_list() -> Result<()> {
+    let shell = shell_fixture()?;
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/stream.json"))?;
+    let any = &fixture["batches"][0]["events"][0];
+    let head = fixture["streams"][0]["expected"][0]["snapshot"]["snapshotSequence"]
+        .as_i64()
+        .context("sequence")?;
+    let subscribe = async |after: i64, run: Value, is_fetched: bool| {
+        let mut filled = Filled::new(&shell["tables"]).await?;
+        filled.runs = Some(restored(head - 1));
+        let mut payload = json!({ "afterSequence": after, "requestCompletionMarker": true });
+        if !run.is_null() {
+            payload["eventLogId"] = run;
+        }
+        if is_fetched {
+            payload["httpSnapshotFallback"] = true.into();
+        }
+        let length = usize::try_from(head)?;
+        Client::subscribe_to(filled, &shell, payload, length, any, "").await
+    };
+    let marker = |run: Option<&str>| {
+        let mut marker = json!({ "kind": "synchronized", "throughSequence": head });
+        if let Some(run) = run {
+            marker["eventLogId"] = run.into();
+        }
+        marker
+    };
+    // Of this run, of the one that it goes on from, and of an app that names none.
+    let mut client = subscribe(head, "now".into(), false).await?;
+    assert_eq!(client.next().await?, marker(None));
+    let mut client = subscribe(head - 1, "kept".into(), false).await?;
+    assert_eq!(client.next().await?["sequence"], head);
+    assert_eq!(client.next().await?, marker(Some("now")));
+    let mut client = subscribe(head, Value::Null, false).await?;
+    assert_eq!(client.next().await?, marker(Some("now")));
+
+    // The first run ended before this one, and nobody knows the other.
+    for (after, run) in [(head, "kept"), (head, "lost"), (1, "lost")] {
+        let mut client = subscribe(after, run.into(), false).await?;
+        let item = client.next().await?;
+        assert_eq!(item["kind"], "snapshot", "{after} {run}");
+        assert_eq!(item["snapshot"]["eventLogId"], "now");
+        loop {
+            let item = client.next().await?;
+            if item["kind"] == "synchronized" {
+                assert_eq!(item["eventLogId"], "now");
+                break;
+            }
+        }
+        let mut client = subscribe(after, run.into(), true).await?;
+        assert_eq!(client.next().await?, json!({ "kind": "snapshot-required" }));
+    }
     Ok(())
 }
 

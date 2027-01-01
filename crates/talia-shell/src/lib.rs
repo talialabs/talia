@@ -9,7 +9,7 @@ use std::time::Instant;
 use base64::Engine as _;
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
-use talia_kernel::{Cause, SinkError};
+use talia_kernel::{Cause, LogRuns, SinkError};
 use talia_model::ThreadId;
 use talia_prims::Clock;
 use talia_store::Store;
@@ -86,6 +86,7 @@ pub struct ShellReader {
     store: Store,
     projects: Option<Arc<dyn ProjectShells>>,
     clock: Arc<dyn Clock>,
+    runs: Option<Arc<LogRuns>>,
 }
 
 fn values(shells: Vec<Shell>) -> Value {
@@ -125,7 +126,25 @@ impl ShellReader {
             store,
             projects,
             clock,
+            runs: None,
         }
+    }
+
+    /// With the runs of the log that clients are told of. Without them they go by the number alone.
+    #[must_use]
+    pub fn with_runs(mut self, runs: Option<Arc<LogRuns>>) -> Self {
+        self.runs = runs;
+        self
+    }
+
+    /// The name of this run, which goes with each number that a client keeps.
+    fn run(&self) -> Option<&str> {
+        self.runs.as_ref()?.name()
+    }
+
+    /// Whether the log has what a client saw that is at `after`, as `run` told it.
+    fn holds(&self, after: i64, run: Option<&str>) -> bool {
+        self.runs.as_ref().is_none_or(|runs| runs.holds(after, run))
     }
 
     /// The sidebar's projects, and the roots whose identity is looked up.
@@ -196,6 +215,9 @@ impl ShellReader {
         if let Some(older) = older {
             body.insert("olderSettled".to_owned(), older);
         }
+        if let Some(run) = self.run() {
+            body.insert("eventLogId".to_owned(), run.into());
+        }
         Ok(Snapshot {
             body,
             resolved_roots,
@@ -204,7 +226,14 @@ impl ShellReader {
     }
 
     /// Whether a subscriber that has `after` is sent only what it missed.
-    pub(crate) async fn can_resume(&self, after: i64) -> Result<bool, ReadError> {
+    pub(crate) async fn can_resume(
+        &self,
+        after: i64,
+        run: Option<&str>,
+    ) -> Result<bool, ReadError> {
+        if !self.holds(after, run) {
+            return Ok(false);
+        }
         let missed = self.store.read(move |conn| missed::since(conn, after));
         Ok(missed.await?.is_some())
     }
