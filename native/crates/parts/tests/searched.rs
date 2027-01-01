@@ -704,6 +704,7 @@ fn a_list_of_which_several_can_be_on_stays_open_with_what_is_typed() {
     rest(&mut runtime);
     assert_eq!(runtime.state.taken.len(), 3);
     types(&mut runtime, "s");
+    rest(&mut runtime);
     assert_eq!(runtime.state.search.query(), "signals");
     stroke(&mut runtime, Key::Escape);
     assert!(!runtime.state.open);
