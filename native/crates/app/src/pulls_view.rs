@@ -12,7 +12,6 @@ use talia_native_parts::button::{Button, Size, Variant};
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
-use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::{button, chevron, entry, page_notice, project_entry, scrolls};
 use crate::left::Left as _;

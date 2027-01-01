@@ -145,6 +145,7 @@ pub(crate) fn heading(
 ) -> El {
     let about: Vec<_> = about.into_iter().collect();
     let said = std::iter::once(name.to_owned()).chain(about.iter().cloned());
+    let said = said.collect::<Vec<_>>().join(", ");
     let quiet = about.into_iter().enumerate().map(|(at, words)| {
         // What comes last is short, and whole.
         let words = text(words).font(TINY).color(look.faint);
@@ -171,7 +172,7 @@ pub(crate) fn heading(
         .child(el().h(1.0).min_w(8.0).grow(1.0).fill(look.line));
     col()
         .role("heading")
-        .label(said.collect::<Vec<_>>().join(", "))
+        .label(said)
         .pt(if first { 0.0 } else { 12.0 })
         .child(line)
 }
