@@ -218,7 +218,7 @@ these forms:
 | a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
-  lowers the numbers. 24 files are moved, the rest follows by area.
+  lowers the numbers, and `--sum` says what is left. It follows by area.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless a field of the body says `autofocus`. A dialog that is only read says
