@@ -26,7 +26,7 @@ use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
 use crate::app::{App, Main, PaneId, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{diff_stat, icons, pane_view};
 
 /// The key of the dialog's field.
 const FIELD: &str = "link-pull-reference";
@@ -359,13 +359,7 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -
     if let Some(one) = snapshot
         && let (Some(added), Some(removed)) = (one.additions, one.deletions)
     {
-        head = head
-            .child(text(format!("+{added}")).font(TINY.mono()).color(look.done))
-            .child(
-                text(format!("-{removed}"))
-                    .font(TINY.mono())
-                    .color(look.failed),
-            );
+        head = head.child(diff_stat::lines(look, added, removed));
     }
     let changed = snapshot.and_then(|one| one.updated_at.as_deref());
     let age = changed.map(|at| issues::ago(at, now));

@@ -19,7 +19,7 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_base;
 use crate::diff_comments;
-use crate::diff_stat::grouped;
+use crate::diff_stat::{self, grouped};
 use crate::diff_tree;
 use crate::floats::Floats as _;
 use crate::icons;
@@ -152,20 +152,9 @@ fn layout(look: &Look, split: bool) -> El {
 
 /// The lines all the files gained and lost.
 fn counts(look: &Look, added: u64, removed: u64) -> El {
-    let count = |words: String, ink| {
-        text(words)
-            .font(TINY)
-            .color(ink)
-            .font_features([(*b"tnum", 1)])
-    };
-    let [gained, lost] = count_words(added, removed);
-    row()
+    diff_stat::lines(look, added, removed)
         .key("diff-counts")
-        .gap(CLOSE)
         .mr(CLOSE)
-        .label(format!("{added} additions, {removed} deletions"))
-        .child(count(gained, look.added))
-        .child(count(lost, look.removed))
 }
 
 /// What gives way in the header so that its names can be read, the first of these first.
@@ -199,14 +188,6 @@ fn wide_of(words: &str, font: rune::tok::TextStyle) -> f32 {
     rune::text::measure(words, &[], font, None).0.ceil()
 }
 
-/// The words of the lines gained and lost.
-fn count_words(added: u64, removed: u64) -> [String; 2] {
-    [
-        format!("+{}", grouped(added)),
-        format!("-{}", grouped(removed)),
-    ]
-}
-
 fn counted(main: &Main) -> (u64, u64) {
     let files = main.diff_files();
     files.iter().fold((0, 0), |(added, removed), file| {
@@ -228,7 +209,8 @@ fn head(main: &Main, wide: f32) -> Head {
     let uncounted = stays + row_of(switches) + LAYOUT;
     let counts = if files {
         let (added, removed) = counted(main);
-        let words = count_words(added, removed).map(|words| wide_of(&words, TINY));
+        let words =
+            diff_stat::signed(grouped(added), grouped(removed)).map(|words| wide_of(&words, TINY));
         words[0] + words[1] + 3.0 * CLOSE
     } else {
         0.0
@@ -990,21 +972,7 @@ fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
     } else {
         &icons::CHEVRON
     };
-    let counts = (entry.additions > 0 || entry.deletions > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", grouped(entry.additions)), look.added))
-            .child(count(
-                format!("-{}", grouped(entry.deletions)),
-                look.removed,
-            ))
-    });
+    let counts = diff_stat::any_lines(look, entry.additions, entry.deletions);
     // The name opens the file: in a tab, or in the editor for a repository elsewhere.
     let shown = text(entry.path.clone())
         .font(SMALL)

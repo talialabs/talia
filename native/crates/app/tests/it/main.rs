@@ -63,6 +63,7 @@ mod connect_setup;
 mod connect_switch;
 mod conversation;
 mod corner_presses;
+mod counted_lines;
 mod covered;
 mod day;
 mod details_card;
