@@ -1202,9 +1202,10 @@ task).
   opened them: opening a thread opens none of them, and closed each shows the open thread's row and
   no other, as in the web app (`app/selected_place.rs`). How they were left is kept over a start.
 - The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
-  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
-  thread when it is opened or moves to another section, unless the pointer is on the list
-  (`App::reveal_row`, `App::show_shelf`).
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is a thread
+  when it is opened, unless the pointer is on its row (`App::reveal_row`, `App::show_shelf`). When
+  the open thread goes to another section, as with each message that is sent, the list stays where
+  it is, and so it does for the first message of a new thread (`pendingInPlace` in the web app).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
