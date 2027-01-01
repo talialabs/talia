@@ -62,10 +62,7 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let thread = { self.side_asking(request) }
-            .or_else(|| self.child_asking(request))
-            .or_else(|| self.thread_id().map(str::to_owned));
-        let Some(thread) = thread else {
+        let Some(thread) = self.asks_for_approval(request) else {
             return;
         };
         // The same request can stand in two panes, or come into the pill once the panel it was
@@ -84,6 +81,18 @@ impl Main {
             feedback,
         });
         self.every_pane(Self::refold);
+    }
+
+    /// The thread in which this approval waits. None once it was withdrawn or answered elsewhere: the
+    /// press was for what has gone.
+    fn asks_for_approval(&self, request: &str) -> Option<String> {
+        let own = || {
+            let waits = self.approvals().any(|one| one.request == request);
+            self.thread_id().filter(|_| waits).map(str::to_owned)
+        };
+        { self.side_asking(request) }
+            .or_else(|| self.child_asking(request))
+            .or_else(own)
     }
 
     /// Whether this approval was decided here: until the server says that this did not arrive,
@@ -126,6 +135,9 @@ impl Main {
         decision: Decision,
         key: Option<(f64, f64)>,
     ) {
+        if self.asks_for_approval(request).is_none() {
+            return;
+        }
         if let Some((clock, wait)) = key {
             if !self.approval_settled(request, clock, wait) {
                 return;
@@ -393,7 +405,7 @@ impl Main {
     }
 
     /// An answer to `request` was sent from the pill.
-    pub(super) fn pill_answers_it(&self, request: &str) -> bool {
+    pub(crate) fn pill_answers_it(&self, request: &str) -> bool {
         self.asks.get(request).is_some_and(|ask| ask.responding)
     }
 
