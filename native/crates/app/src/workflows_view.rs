@@ -26,7 +26,7 @@ use talia_native_parts::values;
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main, Parting, Screen};
 use crate::icons;
-use crate::keys;
+use crate::keys::act;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::sign_in_view::{asks_over_window, button, words};
 use crate::tables;
@@ -181,7 +181,7 @@ pub fn parting(app: &App, look: &Look) -> Option<El> {
         app.parting_drafts().join(", ")
     );
     let stay = |app: &mut App, tx: &mut Tx| app.answer_parting(false, tx);
-    let go = keys::act("parting-yes", "Confirm", |app, tx| {
+    let go = act("parting-yes", "Confirm", |app, tx| {
         app.answer_parting(true, tx);
     });
     let no = ("parting-no", "Cancel");
@@ -201,13 +201,13 @@ fn confirm(
     no: fn(&mut Main),
     yes: fn(&mut Main),
 ) -> El {
-    let act = keys::act(&format!("{key}-yes"), "Confirm", move |app, _| {
+    let yes = act(&format!("{key}-yes"), "Confirm", move |app, _| {
         if let Some(main) = app.main_mut() {
             yes(main);
         }
     });
     let keep = format!("{key}-no");
-    asks_over_window(look, name, [title, about], (&keep, no), act)
+    asks_over_window(look, name, [title, about], (&keep, no), yes)
 }
 
 /// "Needs you" and "All runs".
