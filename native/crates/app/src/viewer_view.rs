@@ -529,7 +529,9 @@ fn said(words: &str, room: Room) -> El {
         .radius(12.0)
         .fill(Color::BLACK)
         .border(1.0, Color::WHITE.alpha(0.15))
-        .child(text(words).font(SMALL).color(Color::WHITE).wrap())
+        .child(media::stands(
+            text(words).font(SMALL).color(Color::WHITE).wrap(),
+        ))
 }
 
 fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room) -> El {

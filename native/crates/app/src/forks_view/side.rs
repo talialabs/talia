@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Transition, Tx, col, el,
-    icon, memo, row, text,
+    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Transition,
+    Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;

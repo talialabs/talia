@@ -532,11 +532,9 @@ fn question(look: &Look, path: &str, found: &Disk, between: Option<&Difference>)
 }
 
 fn said(look: &Look, words: &str) -> El {
-    col()
-        .grow(1.0)
-        .center()
-        .px(16.0)
-        .child(text(words).font(SMALL).color(look.muted).wrap())
+    col().grow(1.0).center().px(16.0).child(media::stands(
+        text(words).font(SMALL).color(look.muted).wrap(),
+    ))
 }
 
 fn picture(look: &Look, main: &Main, path: &str) -> El {

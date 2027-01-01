@@ -347,7 +347,7 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
                 said("This image is not loaded: the page has too many.", "status").key("many")
             }
             Some(Miss::Other) => said("This image could not be loaded.", "alert").key("other"),
-            None => said("Loading image\u{2026}", "status").key("loading"),
+            None => media::stands(said("Loading image\u{2026}", "status")).key("loading"),
         }
     };
     let element = format!("pull-picture:{}", file.path);
