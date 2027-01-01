@@ -145,7 +145,6 @@ pub(crate) fn plus(look: &Look, path: &str, line: usize) -> El {
         .key("comment-line")
         .role("button")
         .label(format!("Comment on line {number}"))
-        .help(format!("Comment on line {number}"))
         .size(16.0, 16.0)
         .center()
         .radius(4.0)

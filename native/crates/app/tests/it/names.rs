@@ -58,8 +58,18 @@ fn typed_into(role: Role) -> bool {
     )
 }
 
+/// Why the "+" beside a line of a diff and of a file says nothing. The web app's has no hint either.
+const LINE_BY_LINE: &str =
+    "it goes along with the pointer: a hint would be over the code all the time";
+
 /// Buttons without words that say nothing to the pointer, by their key, each with why.
 const SILENT: &[(&str, &str)] = &[
+    ("plus", LINE_BY_LINE),
+    ("comment-line", LINE_BY_LINE),
+    (
+        "add-back",
+        "the keyboard can begin at it: the hint would show as the dialog opens",
+    ),
     (
         "overview-rail",
         "the list of the messages opens under the pointer",
