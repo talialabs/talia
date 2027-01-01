@@ -24,6 +24,7 @@ use super::account::{Account, SignIn, account_read, lock};
 use super::device::DeviceKey;
 use super::outage::{DAY, Without};
 use super::proof::{BadKey, Key, device_code};
+use super::reads::Entry;
 use super::refusal::{Heard, Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::failure::{Cause, Hop, Stop};
@@ -318,6 +319,31 @@ impl Machine {
     fn link(&self) -> Option<String> {
         let direct = self.0.direct.as_ref()?;
         Some(lock(direct).link.clone())
+    }
+
+    /// Whether the Keychain would be asked for something that it did not give when it was last asked.
+    /// It may ask the person each time, so nothing that runs by itself goes there until they press
+    /// something ([`Machine::hears_press`]).
+    pub(crate) fn waits_for_a_press(&self) -> bool {
+        let reads = self.0.account.inner().device.reads();
+        let is_refused = match &self.0.direct {
+            // That one needs the key alone.
+            Some(_) => reads.is_refused(Entry::Key),
+            None => reads.is_any_refused(),
+        };
+        // With a session nothing is read.
+        is_refused && !matches!(self.held(), Ok(Some(_)))
+    }
+
+    /// Whether the Keychain is being asked for something, which can wait for the person. Another try
+    /// would only wait behind that.
+    pub(crate) fn is_keychain_asked(&self) -> bool {
+        self.0.account.inner().device.reads().is_open()
+    }
+
+    /// The Keychain may be asked once more.
+    pub(crate) fn hears_press(&self) {
+        self.0.account.inner().device.reads().forget();
     }
 
     pub(crate) fn is_direct(&self) -> bool {

@@ -17,7 +17,7 @@ use crate::look::{Look, SMALL, TINY};
 use crate::pressed_words;
 use crate::select_all::SelectAll as _;
 use crate::tables;
-use crate::{no_preview_view, tab_player_view};
+use crate::{media, no_preview_view, tab_player_view};
 
 const LINE: f32 = 18.0;
 
@@ -195,7 +195,8 @@ fn shape(
             (note, body)
         }
         Shape::Picture(picture) => {
-            let body = col().grow(1.0).min_h(0.0).padding(12.0).child(
+            let body = media::stands(col()).grow(1.0).min_h(0.0).padding(12.0);
+            let body = body.child(
                 el().w_full()
                     .h_full()
                     .role("img")

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rune::{
     ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollPos, ScrollSpec,
-    Tx, col, el, icon, memo, row, text,
+    Transition, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -917,5 +917,7 @@ fn round(key: &str, name: &str, sign: &'static Icon, (fill, ink): (Color, Color)
         .radius(10.0)
         .center()
         .fill(fill)
+        // One takes the other's place at once, whatever is pressed just then.
+        .transition(Transition::none())
         .child(icon(sign, 16.0).color(ink))
 }

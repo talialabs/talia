@@ -110,6 +110,40 @@ fn a_thread_stands_at_once_and_has_the_keyboard() {
     }
 }
 
+/// What a thread asks stands in the pill with its words, and is no empty box first.
+#[test]
+fn what_a_thread_asks_stands_at_once_with_it() {
+    for shown in ["approval", "approval-dark", "question"] {
+        let mut runtime = on_a_new_thread(shown);
+        runtime.click("t1/card");
+        lands(&mut runtime, shown);
+        let all = places(&runtime);
+        let asks = |one: &&Part| one.0.contains("/pill:") && one.0.contains("/pill-more/");
+        assert!(all.iter().any(|one| asks(&one)), "{shown}");
+    }
+}
+
+/// Send is in the place of Stop with the first letter, and Stop in that of Send without one.
+#[test]
+fn send_and_stop_never_lie_over_each_other() {
+    let mut runtime = scene("queue");
+    runtime.click("message");
+    settle(&mut runtime);
+    let there = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }
+            .filter(|one| matches!(one.key.as_deref(), Some("send" | "stop")))
+            .map(|one| (one.key.unwrap_or_default(), one.opacity))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(there(&runtime), [("stop".to_owned(), 1.0)]);
+    for (key, name) in [(Key::Text("a".into()), "send"), (Key::Backspace, "stop")] {
+        runtime.key(KeyEvent::from(key));
+        runtime.frame(FRAME);
+        assert_eq!(there(&runtime), [(name.to_owned(), 1.0)]);
+        settle(&mut runtime);
+    }
+}
+
 /// The side panel changes with its thread, in the same press.
 #[test]
 fn a_thread_stands_at_once_beside_a_panel_that_changes_too() {
