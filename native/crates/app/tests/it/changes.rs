@@ -1042,7 +1042,12 @@ fn a_narrow_panel_keeps_the_buttons_of_the_diff_in_reach() {
         for button in ["diff-refresh", switches, "diff-tree-toggle"] {
             let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(button));
             let Some([left, _, wide, _]) = found.map(|one| one.rect) else {
-                assert_eq!(button, "diff-tree-toggle", "{screen} {size:?}");
+                // Beside two long names the menu has that one as well.
+                let inside = button == "diff-refresh" && folded;
+                assert!(
+                    inside || button == "diff-tree-toggle",
+                    "{screen} {size:?}: no {button}"
+                );
                 continue;
             };
             assert!(
@@ -1129,14 +1134,23 @@ fn the_name_of_the_base_is_read_before_the_buttons_have_room() {
             }
             let counted = place("diff-counts").is_some();
             assert!(!folded || !counted, "{case}");
+            // So are those for all the files, where that is still not enough.
+            let bare = place("diff-refresh").is_none();
+            assert_eq!(place("diff-all").is_none(), bare, "{case}");
+            assert!(!bare || folded, "{case}");
             // The scope is whole as long as there is a button that can give way.
-            if !folded {
+            if !bare {
                 let all = whole("diff-scope");
                 assert!((scope[2] - all).abs() < 1.0, "{case}: {scope:?} of {all}");
             }
-            given.push((right - scope[0], u8::from(!counted) + u8::from(folded)));
+            given.push((
+                right - scope[0],
+                u8::from(!counted) + u8::from(folded) + u8::from(bare),
+            ));
         }
-        assert_eq!(given.last().map(|(_, gone)| *gone), Some(2), "{base}");
+        // The narrowest has the menu, and beside a long name all of it.
+        let gone = given.last().map(|(_, gone)| *gone);
+        assert_eq!(gone, Some(if base == "main" { 2 } else { 3 }), "{base}");
         given.sort_by(|one, other| one.0.total_cmp(&other.0));
         assert!(
             given.is_sorted_by(|narrow, wider| narrow.1 >= wider.1),
@@ -1180,9 +1194,6 @@ fn a_narrow_diff_has_its_switches_and_its_layout_in_a_menu() {
     assert_eq!(main_of(&runtime).changes.unwrapped, !wraps);
     choose(&mut runtime, "diff-wrap");
     assert_eq!(main_of(&runtime).changes.unwrapped, wraps);
-    choose(&mut runtime, "diff-spaces");
-    assert_eq!(main_of(&runtime).changes.spaces, !spaces);
-
     let hides = main_of(&runtime).hides_test_files();
     choose(&mut runtime, "diff-hide-tests");
     assert_eq!(main_of(&runtime).hides_test_files(), !hides);
@@ -1193,11 +1204,54 @@ fn a_narrow_diff_has_its_switches_and_its_layout_in_a_menu() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert!(is_open(&runtime));
-    assert_eq!(focused(&runtime).as_deref(), Some("diff-wrap"));
+    // At which row depends on the pointer, which still lies where it pressed last.
+    let all = runtime.elements();
+    let at = { all.iter() }.find(|one| one.focused).expect("a focus");
+    assert!(at.path.contains("diff-menu/"), "{}", at.path);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(!is_open(&runtime));
     assert_eq!(focused(&runtime).as_deref(), Some("diff-options"));
+
+    // The last, as the changes are asked for again with it.
+    choose(&mut runtime, "diff-spaces");
+    assert_eq!(main_of(&runtime).changes.spaces, !spaces);
+}
+
+/// Beside a long name the menu has "Refresh diff" and "Collapse all files" too.
+#[test]
+fn a_narrow_diff_against_a_long_name_has_all_its_files_in_the_menu() {
+    let mut runtime = crate::scene_in("diff-base-long", (420.0, 800.0), || {
+        talia_native::scenes::NOW
+    });
+    settle(&mut runtime);
+    let opened = |runtime: &Runtime<App>| {
+        let files = main_of(runtime).diff_files();
+        files.iter().filter(|file| file.open).count()
+    };
+    assert_eq!(opened(&runtime), 2);
+    assert!(in_head(&runtime, "diff-all").is_none());
+    press(&mut runtime, "Diff options");
+    press(&mut runtime, "Collapse all files");
+    assert_eq!(opened(&runtime), 0);
+    press(&mut runtime, "Diff options");
+    press(&mut runtime, "Expand all files");
+    assert_eq!(opened(&runtime), 3);
+
+    let asked = |runtime: &Runtime<App>| {
+        let talia_native::app::Server::Scripted(actions) = &main_of(runtime).server else {
+            panic!("a scripted server");
+        };
+        let calls = actions.iter();
+        calls
+            .filter(|one| matches!(one, Action::Call { call, .. } if call.method == PREVIEW))
+            .count()
+    };
+    let before = asked(&runtime);
+    press(&mut runtime, "Diff options");
+    press(&mut runtime, "Refresh diff");
+    assert_eq!(asked(&runtime), before + 1);
+    assert!(in_head(&runtime, "diff-menu").is_none());
 }
 
 #[test]

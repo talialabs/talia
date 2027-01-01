@@ -177,6 +177,14 @@ enum Room {
     Uncounted,
     /// The switches and "Diff layout" are in one menu.
     Folded,
+    /// "Refresh diff" and "Collapse all files" are in it too.
+    Bare,
+}
+
+impl Room {
+    fn has_menu(self) -> bool {
+        matches!(self, Self::Folded | Self::Bare)
+    }
 }
 
 /// How the room of the header is given out.
@@ -215,6 +223,7 @@ fn head(main: &Main, wide: f32) -> Head {
     // "Refresh diff", and of files that all of them fold and their tree.
     let stays = row_of(u8::from(main.can_refresh_diff()) + if files { 2 } else { 0 });
     let folded = stays + row_of(1) - CLOSE;
+    let bare = row_of(1 + u8::from(files)) - CLOSE;
     let switches = 2 + u8::from(main.diff_tests() > 0);
     let uncounted = stays + row_of(switches) + LAYOUT;
     let counts = if files {
@@ -248,8 +257,10 @@ fn head(main: &Main, wide: f32) -> Head {
         (Room::All, uncounted + counts)
     } else if for_tools >= uncounted {
         (Room::Uncounted, uncounted)
-    } else {
+    } else if for_tools >= folded {
         (Room::Folded, folded)
+    } else {
+        (Room::Bare, bare)
     };
 
     // The base keeps what is read of it as long as the others have their least.
@@ -270,6 +281,15 @@ fn head(main: &Main, wide: f32) -> Head {
     }
 }
 
+/// What a press does to all the files at once.
+fn all_files(main: &Main) -> (&'static str, &'static Icon) {
+    if main.diff_files().iter().any(|file| file.open) {
+        ("Collapse all files", &icons::CHEVRONS_IN)
+    } else {
+        ("Expand all files", &icons::CHEVRONS_OUT)
+    }
+}
+
 /// What can be done with the diff, at the right of the header (`DiffPanel.tsx`).
 fn tools(look: &Look, main: &Main, room: Room) -> Vec<El> {
     let state = &main.changes;
@@ -279,20 +299,16 @@ fn tools(look: &Look, main: &Main, room: Room) -> Vec<El> {
         let (added, removed) = counted(main);
         tools.push(counts(look, added, removed));
     }
-    if main.can_refresh_diff() {
+    if room != Room::Bare && main.can_refresh_diff() {
         let refresh = sign(look, "diff-refresh", "Refresh diff", &icons::SYNC);
         tools.push(press(refresh, Main::refresh_diff));
     }
-    if !files.is_empty() {
-        let (words, which) = if files.iter().any(|file| file.open) {
-            ("Collapse all files", &icons::CHEVRONS_IN)
-        } else {
-            ("Expand all files", &icons::CHEVRONS_OUT)
-        };
+    if room != Room::Bare && !files.is_empty() {
+        let (words, which) = all_files(main);
         let all = sign(look, "diff-all", words, which);
         tools.push(press(all, Main::toggle_all_files));
     }
-    if room == Room::Folded {
+    if room.has_menu() {
         tools.push(options_button(look, main));
     } else {
         tools.extend(switches(look, main));
@@ -392,7 +408,7 @@ fn options_button(look: &Look, main: &Main) -> El {
 
 /// The rows of that menu, as in the web app's code of a pull request (`PullRequestCodeTab.tsx`).
 /// Each has the key of the button it stands for.
-fn options(look: &Look, main: &Main) -> Vec<El> {
+fn options(look: &Look, main: &Main, room: Room) -> Vec<El> {
     let state = &main.changes;
     let line = |key: &str, row: Row, act: fn(&mut Main)| {
         choice(key.to_owned(), row, look, OPTIONS, move |main| {
@@ -400,7 +416,22 @@ fn options(look: &Look, main: &Main) -> Vec<El> {
             act(main);
         })
     };
-    let mut rows = vec![
+    let mut rows = Vec::new();
+    if room == Room::Bare {
+        if main.can_refresh_diff() {
+            let row = Row::new("Refresh diff").icon(&icons::SYNC);
+            rows.push(line("diff-refresh", row, Main::refresh_diff));
+        }
+        if !main.diff_files().is_empty() {
+            let (words, which) = all_files(main);
+            let row = Row::new(words).icon(which);
+            rows.push(line("diff-all", row, Main::toggle_all_files));
+        }
+        if !rows.is_empty() {
+            rows.push(menu::separator(look.paint()).key("diff-files-rule"));
+        }
+    }
+    rows.extend([
         line(
             "diff-wrap",
             Row::check("Wrap lines", !state.unwrapped),
@@ -411,7 +442,7 @@ fn options(look: &Look, main: &Main) -> Vec<El> {
             Row::check("Hide whitespace changes", !state.spaces),
             Main::toggle_spaces,
         ),
-    ];
+    ]);
     let tests = main.diff_tests();
     if tests > 0 {
         let words = format!("Hide test files ({tests})");
@@ -1245,9 +1276,14 @@ pub fn menu(app: &App, main: &Main, dark: bool, wide: f32) -> Vec<El> {
         Menu::Commits => (SCOPE, "Commits", 384.0, commit_rows(look, main, app.now)),
         Menu::Repository => (REPOSITORY, "Repository", 288.0, repositories(look, main)),
         Menu::Sections => (SECTION, "Repository", 288.0, sections(look, main)),
-        // The pane became wider: each of its rows is a button again.
-        Menu::Options if head(main, wide).room != Room::Folded => return Vec::new(),
-        Menu::Options => (OPTIONS, "Diff options", 230.0, options(look, main)),
+        Menu::Options => {
+            let room = head(main, wide).room;
+            if !room.has_menu() {
+                // The pane became wider: each of its rows is a button again.
+                return Vec::new();
+            }
+            (OPTIONS, "Diff options", 230.0, options(look, main, room))
+        }
         Menu::Base => return bases(look, main, close),
     };
     let scrim = crate::floats::scrim("diff-scrim", pane_view::way_back(main, button), close);
