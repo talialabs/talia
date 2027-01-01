@@ -229,23 +229,31 @@ fn ssh_that_may_ask_waits_for_the_other_ways_after_a_wake_and_goes_when_one_is_t
     assert!(!asks(&runtime) && !is_begun(&runtime), "nobody needs it");
 }
 
-/// Somebody pressed "Retry now", and the network changes while that try hangs: the next one is theirs
+/// Somebody pressed "Retry now", and the computer sleeps while that try hangs: the next one is theirs
 /// too. It waits for no other way, and its question stays when one is there.
 #[test]
 fn a_press_is_kept_when_a_wake_begins_another_try() {
-    a_press_is_kept_after(|runtime| runtime.state.woke(talia_native_client::Wake::Slept));
-}
-
-/// The same where the network changes just after the press.
-#[test]
-fn a_press_is_kept_when_the_network_changes_just_after_it() {
-    a_press_is_kept_after(|runtime| {
-        runtime.state.woke(talia_native_client::Wake::Network);
-        passes(2_000);
+    a_press_is_kept_after(2, |runtime, _| {
+        runtime.state.woke(talia_native_client::Wake::Slept);
     });
 }
 
-fn a_press_is_kept_after(wakes: impl Fn(&mut Runtime<App>)) {
+/// A change of the network puts no other try in the place of one that somebody pressed for.
+#[test]
+fn a_press_is_kept_when_the_network_changes_just_after_it() {
+    a_press_is_kept_after(1, |runtime, folder| {
+        for _ in 0..4 {
+            runtime.state.woke(talia_native_client::Wake::Network);
+            some_frames(runtime);
+            passes(4_000);
+            some_frames(runtime);
+        }
+        std::fs::write(folder.join("goes-on"), "").expect("the word");
+    });
+}
+
+/// `tried`: how many tries there are in all, from the press on.
+fn a_press_is_kept_after(tried: usize, wakes: impl Fn(&mut Runtime<App>, &std::path::Path)) {
     let (_stage, door, ssh, _origin, mut runtime) = with_ssh();
     let at = ssh.folder.path();
     let is = |scenario: serde_json::Value| {
@@ -262,16 +270,17 @@ fn a_press_is_kept_after(wakes: impl Fn(&mut Runtime<App>)) {
         runtime.state.ssh.next_try(MACHINE).is_some()
     });
     let before = tries();
-    is(json!({ "home": at.join("there"), "hangs": true }));
+    let asks = [["me@workshop's password: ", "made-up"]];
+    is(json!({ "home": at.join("there"), "hangs": true, "asks": asks }));
     runtime.state.retry_connection();
     until(&mut runtime, "the try that hangs", |_| tries() > before);
 
-    is(json!({ "home": at.join("there"), "asks": [["me@workshop's password: ", "made-up"]] }));
-    wakes(&mut runtime);
+    is(json!({ "home": at.join("there"), "asks": asks }));
+    wakes(&mut runtime, at);
     let asks = |runtime: &Runtime<App>| runtime.state.ssh.asked().is_some();
     // The time stands still from here: one that nobody pressed for would wait three seconds.
     until(&mut runtime, "the question at once", asks);
-    assert_eq!(tries(), before + 2);
+    assert_eq!(tries(), before + tried);
 
     door.opens();
     until_its_own_way(&mut runtime, &door);

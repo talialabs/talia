@@ -222,6 +222,8 @@ pub struct State {
     trouble: HashMap<String, String>,
     /// When each machine is tried again, and how often it was.
     tries: HashMap<String, again::Tries>,
+    /// When the network last changed.
+    network_changed: Option<Millis>,
     /// The machines whose last connection had no question for the person.
     unasked: HashSet<String>,
     /// The machines that are connected and whose server is not reached.

@@ -89,6 +89,18 @@ impl Machines {
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
 
+    /// One that hangs goes on: it gets there, or fails for this reason if it was begun with one.
+    pub(crate) fn goes_on(&self) {
+        std::fs::write(self.folder.path().join("goes-on"), "").expect("the word");
+    }
+
+    /// As [`Self::hangs`], and then it does not get there.
+    pub(crate) fn hangs_and_fails(&self, words: &str) {
+        let at = self.folder.path();
+        let scenario = json!({ "home": at.join("there"), "hangs": true, "says": words });
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    }
+
     /// A second machine, `box2`, which asks nothing either. `says`: why it is not reached.
     pub(crate) fn beside(&self, says: Option<&str>) {
         let at = self.folder.path();

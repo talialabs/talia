@@ -5,7 +5,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 use talia_app::ServerOptions;
+use talia_prims::DateTimeUtc;
 
 use crate::front;
 
@@ -42,9 +44,39 @@ struct RuntimeState<'a> {
     test_session: bool,
 }
 
-/// Whether a server says there that it runs. One that crashed left it behind.
-pub fn is_there(state_dir: &Path) -> bool {
-    state_dir.join(FILE).exists()
+/// Whether another server says there that it runs, and does. One that crashed left it behind.
+pub fn is_anothers(state_dir: &Path) -> bool {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Named {
+        pid: u32,
+        started_at: Option<String>,
+    }
+    let text = std::fs::read_to_string(state_dir.join(FILE)).unwrap_or_default();
+    let Ok(named) = talia_json::from_str::<Named>(&text) else {
+        return false;
+    };
+    let written = { named.started_at.as_deref() }.and_then(DateTimeUtc::parse);
+    // In a container each server can have the same number.
+    named.pid != std::process::id() && lives(named.pid, written)
+}
+
+/// Whether the process that wrote this at that time still runs. Its number may be another one's by
+/// now, which then began later than that. To the second, as the system tells it.
+fn lives(pid: u32, written: Option<DateTimeUtc>) -> bool {
+    let pid = Pid::from_u32(pid);
+    let mut system = System::new();
+    let kind = ProcessRefreshKind::nothing().without_tasks();
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, kind);
+    let Some(process) = system.process(pid) else {
+        return false;
+    };
+    let began = i64::try_from(process.start_time()).unwrap_or(0);
+    let has_ended = matches!(
+        process.status(),
+        ProcessStatus::Zombie | ProcessStatus::Dead
+    );
+    !has_ended && written.is_none_or(|written| began <= written.millis() / 1000 + 2)
 }
 
 /// The published file. It is removed by [`Self::clear`], unless another

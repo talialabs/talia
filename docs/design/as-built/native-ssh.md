@@ -78,9 +78,12 @@ What gives access, and how it is kept in:
 
 `app/src/app/ssh/again.rs`, with the client's own steps (`client/src/connection.rs`), so with upstream's waits: 250 ms after a
 connection ended, then from 2 to 4 s doubled up to 5 minutes, half of each by chance. A network that is
-back and a computer that woke up cut a wait short and begin the waits anew, also when a try was under way (one younger than 2
-seconds goes on until then, as such changes come several at once, and is replaced if it has not got there). A look at the window tries at once, too, but not within 30 seconds of the last
-try, and the waits go on: "Connection closed by" is counted as the network's, and some servers refuse a sign-in in these words.
+back and a computer that woke up cut a wait short and begin the waits anew. A try that is under way when the network changes goes on
+until 8 seconds after its own start: a slow sign-in gets there, as does one that waits for a key to be approved outside of the app.
+Then another one takes its place, once for all changes that follow each other within 2 seconds. Upstream lets every try finish, which
+for one that hangs are the 20 seconds of `ssh`. One that somebody pressed for is left alone; one from before a sleep is replaced at
+once. If it fails by itself, the wait after it is the first one. A look at the window tries at once, too, but not within 30 seconds
+of the last try, and the waits go on: "Connection closed by" is counted as the network's, and some servers refuse a sign-in in these words.
 Without a network nothing is tried, unless somebody presses.
 
 `client/src/ssh/why.rs` tells failures apart, by `ssh`'s words and its exit code (255 is `ssh`'s own, any other that of what ran

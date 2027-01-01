@@ -344,7 +344,8 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   the server ends all that is in the session of a terminal. macOS has no `setsid`, so its `perl` does that.
 - A program that is not there and a server that ends with 78 look the same (`last exit code = 78: EX_CONFIG`).
   The record of the owner tells them apart. launchd has no word for "do not try again", so both are tried for
-  ever, as upstream's; `status` says why.
+  ever, as upstream's; `status` says why. Each try waits up to 10 s for the folder first (`talia-server.md`), and
+  during that `status` says that talia is starting.
 - `bootstrap` of a job that is there, and of one that was disabled, both answer 5 "Input/output error".
   So every restart enables the job first and tries again for ten seconds: once the old one is out, nothing
   else would bring talia back before the next sign-in.

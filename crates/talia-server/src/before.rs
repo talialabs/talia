@@ -3,8 +3,8 @@
 //! A server that stops takes its record (`server-runtime.json`) away first and lets go of its data
 //! a moment later, once the database is closed. Whoever starts it again sees only the record: in
 //! that moment, longer on a busy machine, the new server was told that one is already running. It
-//! waits instead, as long as the data is held and no record says by whom. T3 Code's server gives
-//! up after a quarter of a second.
+//! waits instead, as long as the data is held and no record names a server that runs. T3 Code's
+//! server gives up after a quarter of a second.
 
 use std::time::Duration;
 
@@ -34,7 +34,7 @@ pub(crate) async fn let_go(clock: &dyn Clock, state: &StateDir) {
 async fn is_ending(state: &StateDir) -> bool {
     let state = state.clone();
     let look = move || {
-        !runtime_state::is_there(state.path()) && is_owner_lock_held(&state).unwrap_or(false)
+        !runtime_state::is_anothers(state.path()) && is_owner_lock_held(&state).unwrap_or(false)
     };
     tokio::task::spawn_blocking(look).await.unwrap_or(false)
 }
@@ -43,7 +43,7 @@ async fn is_ending(state: &StateDir) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use talia_prims::ManualClock;
+    use talia_prims::{DateTimeUtc, ManualClock, SystemClock};
     use talia_store::OwnerLock;
 
     use super::*;
@@ -89,7 +89,25 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let state = StateDir::new(home.path());
         let _lock = OwnerLock::acquire(&state).unwrap();
-        std::fs::write(home.path().join("server-runtime.json"), "{}").unwrap();
+        let says = |text: String| {
+            std::fs::write(home.path().join("server-runtime.json"), text).unwrap();
+        };
+        let mut other = tokio::process::Command::new("sleep");
+        let mut other = other.arg("600").kill_on_drop(true).spawn().unwrap();
+        let pid = other.id().unwrap();
+        let now = DateTimeUtc::now(&SystemClock::new()).format_iso();
+        says(format!(r#"{{"pid":{pid},"startedAt":"{now}"}}"#));
         assert_eq!(waits(&state, || ()).await, Duration::ZERO);
+
+        // Left by one that crashed: its number is another program's by now, or nobody's.
+        says(format!(
+            r#"{{"pid":{pid},"startedAt":"2020-01-01T00:00:00.000Z"}}"#
+        ));
+        assert_eq!(waits(&state, || ()).await, PATIENCE);
+        says(format!(r#"{{"pid":{pid},"startedAt":"{now}"}}"#));
+        other.kill().await.unwrap();
+        assert_eq!(waits(&state, || ()).await, PATIENCE);
+        says("{}".to_owned());
+        assert_eq!(waits(&state, || ()).await, PATIENCE);
     }
 }

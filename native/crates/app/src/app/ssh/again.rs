@@ -31,9 +31,12 @@ const LOST: Millis = 10_000;
 /// A look at the window begins no try so soon after the last one: a server that refuses the sign-in
 /// may close the connection without saying so, and shuts out who comes too often.
 const LOOKED: Millis = 30_000;
-/// Changes of the network come several at once, so a try that began just now gets there, or has this
-/// long until another one begins on what the network is by then.
+/// Changes of the network that follow each other within this time are one.
 const BURST: Millis = 2_000;
+/// So long a try has from its own start before a change of the network puts another one in its place.
+/// A slow sign-in, or one that waits for a key to be approved outside of the app, gets there; upstream
+/// lets every one finish. One that hangs on the way of before would take the twenty seconds of `ssh`.
+const SETUP: Millis = 8_000;
 
 /// How long the server has to answer through a connection from before a sleep (upstream's
 /// `SSH_TUNNEL_READY_PROBE_TIMEOUT_MS`), or from before the network changed, which upstream leaves to
@@ -102,9 +105,11 @@ pub(super) struct Tries {
     woken: bool,
     /// The last wait was a short one because of that.
     eased: bool,
-    /// The network changed just after the try that runs began: when another one takes its place, if
-    /// it has not got there by then.
+    /// The network changed while the try runs: when another one takes its place, if it has not got
+    /// there by then.
     anew: Option<Millis>,
+    /// That has happened for the changes that are still coming: not again for the same ones.
+    replaced: bool,
     /// The person was told of it since it was last there.
     told: bool,
 }
@@ -129,6 +134,7 @@ impl Tries {
             woken: false,
             eased: false,
             anew: None,
+            replaced: false,
             told: false,
         }
     }
@@ -192,6 +198,7 @@ impl Tries {
         Self {
             why: before.and_then(|before| before.why.clone()),
             told: before.is_some_and(|before| before.told),
+            replaced: before.is_some_and(|before| before.replaced),
             ..Self::new()
         }
     }
@@ -274,6 +281,15 @@ impl Tries {
 
     pub(super) fn is_due(&self, now: Millis) -> bool {
         self.is_waiting() && { self.at }.is_some_and(|at| has_come(at, now))
+    }
+
+    /// The network changed while it is tried.
+    fn network_changed(&mut self, is_pressed_for: bool) {
+        // If it fails by itself, the next one begins soon.
+        self.woken = true;
+        if !self.replaced && !is_pressed_for {
+            self.anew = self.tried.map(|at| at + SETUP);
+        }
     }
 
     fn is_stale(&self, now: Millis) -> bool {
@@ -412,8 +428,13 @@ impl App {
                 self.ssh.due.push_back(id.clone());
             }
         }
-        let stale = { self.ssh.tries.iter() }.filter(|(_, tries)| tries.is_stale(now));
-        let stale: Vec<String> = stale.map(|(id, _)| id.clone()).collect();
+        let mut stale = Vec::new();
+        for (id, tries) in &mut self.ssh.tries {
+            if tries.is_stale(now) {
+                tries.replaced = true;
+                stale.push(id.clone());
+            }
+        }
         self.ssh_begins_anew(Vec::new(), stale);
         { self.ssh.tries.values() }
             .filter_map(|tries| match tries.state {
@@ -456,6 +477,21 @@ impl App {
         }
         self.ssh_looks(wake);
         let now = self.time();
+        if wake == Wake::Network {
+            let before = self.ssh.network_changed.replace(now);
+            if before.is_none_or(|before| !(0..=BURST).contains(&(now - before))) {
+                for tries in self.ssh.tries.values_mut() {
+                    tries.replaced = false;
+                }
+            }
+        }
+        let pressed_for: HashSet<String> = { self.ssh.attempts.iter() }
+            .filter(|attempt| attempt.wanted)
+            .filter_map(|attempt| match &attempt.purpose {
+                Purpose::Again(id) => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
         let gives_way: HashSet<String> = { self.ssh.tries.keys() }
             .filter(|id| self.ssh_gives_way(id))
             .cloned()
@@ -478,10 +514,11 @@ impl App {
                     begins.push(id.clone());
                 }
                 Standing::Connecting { .. } if wake == Wake::Seen => {}
-                Standing::Connecting { .. } if wake == Wake::Network && is_within(BURST) => {
-                    tries.woken = true;
-                    tries.anew = tries.tried.map(|at| at + BURST);
+                // Its time may be over: that is looked at below.
+                Standing::Connecting { .. } if wake == Wake::Network => {
+                    tries.network_changed(pressed_for.contains(id));
                 }
+                // A computer that slept: what began before that is dead.
                 Standing::Connecting { .. } => stale.push(id.clone()),
                 Standing::Connected { .. } | Standing::Blocked { .. } => {}
             }
@@ -491,6 +528,12 @@ impl App {
         }
         self.ssh.due.extend(begins);
         self.ssh_begins_anew(behind, stale);
+        // The next frame asks when to look at those again ([`Self::ssh_begins_due`]).
+        if let Some(waker) = &self.waker
+            && self.ssh.tries.values().any(|tries| tries.anew.is_some())
+        {
+            waker();
+        }
     }
 
     /// What may ask for a password gives the other ways to the machine their time first.
@@ -499,8 +542,9 @@ impl App {
     }
 
     /// Another try in the place of each that is `stale`: it has yet to get there and began on the
-    /// network of before. One that somebody pressed for stays theirs. Those that are `behind`, and of
-    /// the others those that may ask for something, wait for the other ways.
+    /// network of before, or before a sleep. Where somebody pressed for that one, the next is theirs
+    /// too. Those that are `behind`, and of the others those that may ask for something, wait for the
+    /// other ways.
     fn ssh_begins_anew(&mut self, mut behind: Vec<String>, stale: Vec<String>) {
         for id in stale {
             let again = Purpose::Again(id.clone());

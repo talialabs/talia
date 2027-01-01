@@ -302,40 +302,102 @@ fn a_network_that_changes_during_a_try_begins_another_one_and_the_waits() {
     machines.hangs();
     passes(wait);
     until(&mut runtime, "the try", |_| machines.sign_ins() > tries);
-    // Several changes at once are one.
-    for _ in 0..3 {
-        passes(500);
-        runtime.state.woke(Wake::Network);
-        some_frames(&mut runtime);
-    }
+    changes(&mut runtime, 3, 500);
     assert_eq!(machines.sign_ins(), tries + 1);
     assert!(runtime.state.ssh.connecting(&id));
 
-    passes(1_000);
+    // The try has had its time when the network changes once more.
+    passes(6_500);
     machines.fails(NO_ROUTE);
     runtime.state.woke(Wake::Network);
     assert_eq!(until_waits(&mut runtime, &id), 2_000);
     assert_eq!(machines.sign_ins(), tries + 2);
 }
 
+/// A connection that ended is tried again, and that try hangs. How many there were before it.
+fn hanging(machines: &Machines, runtime: &mut Runtime<App>, id: &str) -> usize {
+    drops(machines, runtime, id);
+    let tries = machines.sign_ins();
+    until(runtime, "the try", |_| machines.sign_ins() > tries);
+    tries
+}
+
+/// Changes of the network, so many and so far apart.
+fn changes(runtime: &mut Runtime<App>, times: usize, apart: i64) {
+    for _ in 0..times {
+        passes(apart);
+        runtime.state.woke(Wake::Network);
+        some_frames(runtime);
+    }
+}
+
 /// The last of several changes came after the try began: that one may hang on the way of before, for
 /// the twenty seconds that `ssh` gives it.
 #[test]
-fn a_try_from_the_midst_of_a_change_is_soon_followed_by_one_on_the_new_network() {
+fn a_try_that_hangs_since_before_a_change_is_replaced_once_after_eight_seconds() {
     let (machines, mut runtime, id) = unasked();
     machines.hangs();
-    drops(&machines, &mut runtime, &id);
-    let tries = machines.sign_ins();
-    until(&mut runtime, "the try", |_| machines.sign_ins() > tries);
-    passes(1_900);
-    runtime.state.woke(Wake::Network);
+    let tries = hanging(&machines, &mut runtime, &id);
+    changes(&mut runtime, 1, 1_900);
+    passes(6_099);
+    some_frames(&mut runtime);
+    assert_eq!(machines.sign_ins(), tries + 1, "too soon");
+    // The changes come once more, and go on while the next one hangs as well.
+    changes(&mut runtime, 1, 0);
+    passes(1);
+    until(&mut runtime, "the next try", |_| {
+        machines.sign_ins() > tries + 1
+    });
+    changes(&mut runtime, 12, 1_000);
+    assert_eq!(machines.sign_ins(), tries + 2, "again for the same changes");
+    // Another change, after a quiet while: this one has had its time.
     machines.asks(&[]);
-    passes(99);
+    changes(&mut runtime, 1, 2_001);
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 3);
+}
+
+/// Nobody knows from outside whether it hangs or is slow, or whether a key waits to be approved.
+#[test]
+fn a_slow_sign_in_gets_there_through_a_change_of_the_network() {
+    let (machines, mut runtime, id) = unasked();
+    machines.hangs();
+    let tries = hanging(&machines, &mut runtime, &id);
+    changes(&mut runtime, 1, 1_900);
+    passes(1_100);
     some_frames(&mut runtime);
     assert_eq!(machines.sign_ins(), tries + 1);
-    passes(1);
+    machines.goes_on();
     until(&mut runtime, "the connection", connected);
-    assert_eq!(machines.sign_ins(), tries + 2);
+    assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+#[test]
+fn changes_that_keep_coming_do_not_stop_a_sign_in() {
+    let (machines, mut runtime, id) = unasked();
+    machines.hangs();
+    let tries = hanging(&machines, &mut runtime, &id);
+    // Also where each is one of its own.
+    changes(&mut runtime, 6, 500);
+    changes(&mut runtime, 1, 3_000);
+    assert_eq!(machines.sign_ins(), tries + 1);
+    machines.goes_on();
+    until(&mut runtime, "the connection", connected);
+    assert_eq!(machines.sign_ins(), tries + 1);
+}
+
+/// As upstream remembers a wake: the wait after it is the first one, not the next longer one.
+#[test]
+fn a_try_that_fails_by_itself_after_a_change_is_soon_followed_by_another() {
+    for (times, wait) in [(0, 4_000), (1, 2_000)] {
+        let (machines, mut runtime, id) = unasked();
+        machines.hangs_and_fails(NO_ROUTE);
+        let tries = hanging(&machines, &mut runtime, &id);
+        changes(&mut runtime, times, 1_900);
+        machines.goes_on();
+        assert_eq!(until_waits(&mut runtime, &id), wait);
+        assert_eq!(machines.sign_ins(), tries + 1);
+    }
 }
 
 /// The system says nothing where only the router lost the internet.
