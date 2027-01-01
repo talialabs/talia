@@ -454,7 +454,7 @@ fn close_menu(app: &mut App, server: &str) {
 }
 
 /// What the window needs besides the list of icons for the whole dialog of a group to stand in it.
-const BESIDE_ICONS: f32 = 470.0;
+const BESIDE_ICONS: f32 = 474.0;
 /// `max-w-md`, and `w-[34rem]` where an icon is chosen, as on the web.
 const WIDE: f32 = 448.0;
 const WITH_ICONS: f32 = 544.0;
