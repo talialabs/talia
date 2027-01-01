@@ -189,6 +189,7 @@ impl Main {
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
+                aside.away = self.is_away();
                 let thread = self.thread();
                 aside.call = thread.map(|thread| {
                     let other = thread.origins.inherited.get(&item.id);

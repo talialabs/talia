@@ -256,6 +256,8 @@ impl Serve {
         };
         let wire = WireOptions {
             compact_ids: admitted.flag("compactIds"),
+            // Only talia's relay asks for it.
+            compact_item_bodies: admitted.flag("compactItemBodies"),
             ..WireOptions::default()
         };
         let id = admitted.thread.clone();

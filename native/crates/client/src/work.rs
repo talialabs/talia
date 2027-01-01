@@ -198,7 +198,9 @@ pub fn thought_line(thought: &str) -> String {
 #[must_use]
 pub fn line(item: &Item, root: Option<&str>) -> String {
     match &item.kind {
-        Kind::Reasoning { text, streaming } => {
+        Kind::Reasoning {
+            text, streaming, ..
+        } => {
             let words = plain(head(text));
             match words.is_empty() {
                 false => words,

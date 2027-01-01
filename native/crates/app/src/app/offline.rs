@@ -250,6 +250,12 @@ impl Main {
         }
     }
 
+    /// An attempt to connect has failed and none has succeeded since. The first attempt after the
+    /// start of the app and after a wake does not count: it mostly succeeds at once.
+    pub(crate) fn is_away(&self) -> bool {
+        !self.is_connected() && self.why_unconnected().is_some()
+    }
+
     pub(crate) fn is_lost(&self) -> bool {
         self.offline.lost
     }

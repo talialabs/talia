@@ -2,6 +2,7 @@
 //! is opened (upstream's `useTurnItemDetail` and `CommandOutputPanel`).
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -167,6 +168,8 @@ pub enum Fetch {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Detail {
     pub fetch: Fetch,
+    /// It failed and is asked for once more: what is said of the failure stays until the answer.
+    pub again: bool,
     /// A command that still prints.
     pub running: bool,
     /// The start of the output is not there.
@@ -219,6 +222,38 @@ impl Detail {
         Self {
             fetch: Fetch::Failed(reason),
             ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn has_failed(&self) -> bool {
+        matches!(self.fetch, Fetch::Failed(_))
+    }
+
+    /// Of a command whose output came to its end: what was printed, if anything was.
+    #[must_use]
+    pub fn ended(&self) -> Self {
+        Self {
+            fetch: match self.has_failed() {
+                true => Fetch::Ready,
+                false => self.fetch.clone(),
+            },
+            again: false,
+            running: false,
+            ..self.clone()
+        }
+    }
+
+    /// While it is asked for, after `before`: what was there stays, also why it failed.
+    #[must_use]
+    pub fn asking(before: Option<&Arc<Self>>) -> Arc<Self> {
+        match before {
+            Some(before) if before.has_failed() => Arc::new(Self {
+                again: true,
+                ..(**before).clone()
+            }),
+            Some(before) => Arc::clone(before),
+            None => Arc::new(Self::loading()),
         }
     }
 
@@ -370,6 +405,7 @@ impl Tail {
         let (text, cut) = self.screen.format();
         Detail {
             fetch: Fetch::Ready,
+            again: false,
             running: frame.running,
             truncated: self.truncated || cut,
             output: Styled::read(&text),

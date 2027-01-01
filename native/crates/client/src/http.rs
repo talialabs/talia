@@ -723,7 +723,8 @@ pub(crate) fn waits_for(
     session
 }
 
-/// The rows of a thread before a cursor.
+/// The rows of a thread before a cursor, in the short form in which the thread itself is asked for
+/// (`client::opened::subscription`). A server that does not know it sends them whole.
 pub(crate) async fn history(
     keys: &Keys,
     thread: &str,
@@ -738,6 +739,7 @@ pub(crate) async fn history(
     }
     let query = Serializer::new(String::new())
         .append_pair("cursor", cursor)
+        .append_pair("compactItemBodies", "1")
         .finish();
     let request = Request::builder().uri(format!("{}?{query}", url.path()));
     let answer = keys.transfer(HISTORY_PATIENCE, request, Bytes::new(), true);
@@ -766,6 +768,49 @@ mod tests {
             let _ = socket.write_all(&answer);
         });
         format!("http://{address}/a.svg")
+    }
+
+    #[tokio::test]
+    async fn a_page_of_earlier_messages_is_asked_for_in_the_short_form() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let read = BufReader::new(socket.try_clone().unwrap());
+            let mut lines = read.lines().map(Result::unwrap);
+            loop {
+                let request = lines.by_ref().take_while(|line| !line.is_empty());
+                let asked: Vec<String> = request.collect();
+                // The server says first who it is, before it is given the token.
+                let first = asked[0].contains("/.well-known/");
+                let answer = match first {
+                    true => r#"{"environmentId":"desk","label":"Desk"}"#,
+                    // A server that does not know the form sends the page whole.
+                    false => r#"{"items":[],"nextCursor":null,"hasMoreHistory":false}"#,
+                };
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
+                     content-length: {}\r\n\r\n{answer}",
+                    answer.len()
+                );
+                socket.write_all(answer.as_bytes()).unwrap();
+                if !first {
+                    return asked[0].clone();
+                }
+            }
+        });
+        let session = Session {
+            origin,
+            environment_id: "desk".to_owned(),
+            label: String::new(),
+            token: "".into(),
+        };
+        let page = history(&Keys::of(session), "t 1", "c+1").await.unwrap();
+        assert!(page.items.is_empty());
+        assert_eq!(
+            served.join().unwrap(),
+            "GET /api/orchestration/threads/t%201/history?cursor=c%2B1&compactItemBodies=1 HTTP/1.1"
+        );
     }
 
     /// A body of `pieces` of one byte, each `every` after the one before.

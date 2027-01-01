@@ -173,6 +173,8 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "orchestration.subscribeShell" | "orchestration.subscribeThread" => &["eventLogId"],
         // A tab of the server's own browser (`talia-preview`).
         "preview.open" => &["headless"],
+        // The short form of a page, which upstream has for the stream only (`talia-peers`).
+        "peerLinks.threadHistoryPage" => &["acceptCompactItemBodies"],
         _ => &[],
     };
     for name in added {

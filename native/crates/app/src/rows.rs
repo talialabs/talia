@@ -20,6 +20,7 @@ use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::link_request;
+use talia_native_client::output::{Detail, Fetch};
 use talia_native_client::question_words;
 use talia_native_client::quotes;
 use talia_native_client::requests::Asked;
@@ -41,6 +42,7 @@ use crate::app::secrets;
 use crate::app::viewer;
 use crate::app::{App, Aside, Main, PaneId};
 use crate::failed;
+use crate::late::{self, Late, What};
 use crate::look::{Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE, WORK, WORK_MEDIUM};
 use crate::media;
 use crate::read_aloud_view;
@@ -441,7 +443,11 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             said(look, &item.id, text, false, false, shown),
         )),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
-        Kind::Reasoning { text, streaming } => {
+        Kind::Reasoning {
+            text,
+            streaming,
+            cut,
+        } => {
             let words = match shown.open {
                 true => thought_word(item).to_owned(),
                 false => work::line(item, shown.root),
@@ -458,12 +464,14 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 }
                 // Of a long thought that is over the server sends only the beginning. What was
                 // fetched while it was thought is behind what has come since.
-                let whole = shown.aside.details.first().and_then(Option::as_deref);
-                let whole = whole.map(|detail| detail.output.text.as_str());
-                let text = whole
-                    .filter(|whole| whole.len() > text.len())
-                    .unwrap_or(text);
-                thought(&item.id, text, *streaming, shown)
+                let detail = shown.aside.details.first().and_then(Option::as_deref);
+                let whole = detail.map(|detail| detail.output.text.as_str());
+                let whole = whole.filter(|whole| whole.len() > text.len());
+                let late = (*cut && whole.is_none()).then(|| rest_of(detail, item, shown));
+                col()
+                    .gap(6.0)
+                    .child(thought(&item.id, whole.unwrap_or(text), *streaming, shown))
+                    .children(late.flatten())
             });
             worked(item, shown, &line, detail)
         }
@@ -1291,7 +1299,15 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown, alone: bool) -> El {
     let detail = printed::opens(tool)
         .then(|| {
             shown.open.then(|| {
-                let body = printed::body(look, item, tool, &words, shown.root, shown.aside);
+                let body = printed::body(
+                    look,
+                    item,
+                    tool,
+                    &words,
+                    shown.root,
+                    shown.aside,
+                    shown.beside,
+                );
                 let fetched = shown.aside.details.first().and_then(Option::as_deref);
                 let count = fetched.map_or(0, |detail| detail.pictures);
                 if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
@@ -1335,6 +1351,21 @@ fn thought_word(item: &Item) -> &'static str {
         true => "Thinking",
         false => "Thought",
     }
+}
+
+/// Why the rest of a thought is not there. Nothing while it is on its way: its beginning stands there.
+fn rest_of(detail: Option<&Detail>, item: &Item, shown: &Shown) -> Option<El> {
+    if detail.is_some_and(|detail| detail.fetch == Fetch::Gone) {
+        let words = "The rest of this thought is no longer available.";
+        let words = text(words).font(TINY.italic()).color(shown.look.muted);
+        return Some(words.wrap());
+    }
+    let late = Late {
+        item: &item.id,
+        beside: shown.beside,
+        away: shown.aside.away,
+    };
+    late::said(shown.look, What::Thought, detail, late)
 }
 
 /// All of a thought, written out as an answer is (`ReasoningTraceContent`).

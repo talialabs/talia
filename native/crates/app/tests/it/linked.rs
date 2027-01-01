@@ -12,7 +12,7 @@ use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::http::{environment, pair_blocking_expecting};
 use talia_native_client::pairing::Pairing;
-use talia_native_client::{Action, Event, News, Refusal, Session, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Session, Store};
 use talia_native_testing::{Home, Server, call, token_of};
 
 use crate::server::{now, until};
@@ -195,6 +195,7 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     };
     assert_eq!(asked.1["cursor"], "before");
     assert_eq!(asked.1["environmentId"], "env-tide");
+    assert_eq!(asked.1["acceptCompactItemBodies"], true);
     let older = item(
         "far-older",
         "assistant_message",
@@ -223,6 +224,75 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert_eq!(asked[0].1["itemId"], "far-command");
     assert_eq!(asked[0].1["threadId"], "tide-thread");
     assert!(calls(&runtime, "orchestration.getTurnItem").is_empty());
+
+    // It says why it does not come, and "Retry" asks for it once more.
+    let refusal = Refusal {
+        tag: "PeerLinkThreadReadError".to_owned(),
+        text: json!({"reason": "rejected", "label": "Tide",
+            "message": "Tide refused the read. Link it again."})
+        .to_string(),
+    };
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: asked[0].0,
+            answer: Err(refusal),
+        },
+    );
+    assert!(says(
+        &runtime,
+        "Couldn't load output: Tide refused the read. Link it again."
+    ));
+    assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 1);
+    let retry = named(&runtime, "Retry loading output");
+    press(&mut runtime, &retry);
+    let asked = calls(&runtime, "peerLinks.threadItem");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1].1["itemId"], "far-command");
+}
+
+/// Its machine went away: "Try again" reads the thread anew, and with it what had failed in it.
+#[test]
+fn what_failed_is_asked_for_again_when_the_linked_thread_is_read_again() {
+    let refusal = |tag: &str, text: &str| Refusal {
+        tag: tag.to_owned(),
+        text: text.to_owned(),
+    };
+    let (mut runtime, number) = opened();
+    streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+    let line = named_beginning(&runtime, "Running cat", true);
+    press(&mut runtime, &line);
+    let command = named_beginning(&runtime, "Ran command", false);
+    press(&mut runtime, &command);
+    // Lost before this connection: once more by itself, and only once.
+    for count in [1, 2] {
+        let asked = calls(&runtime, "peerLinks.threadItem");
+        assert_eq!(asked.len(), count);
+        let answer = Err(refusal(NOT_REACHED, "The connection broke."));
+        let number = asked[count - 1].0;
+        heard(&mut runtime, Event::Answered { number, answer });
+    }
+    assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 2);
+    assert!(says(
+        &runtime,
+        "Couldn't load output: The connection broke."
+    ));
+
+    let broke = refusal(
+        "PeerLinkThreadReadError",
+        r#"{"reason":"unreachable","label":"Tide","message":"Tide did not answer."}"#,
+    );
+    streamed(&mut runtime, number, News::Ended(Some(broke)));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.retry_linked("env-tide", "tide-thread");
+    });
+    settle(&mut runtime);
+    let (again, _) = follows(&runtime).last().expect("a stream").clone();
+    assert_ne!(again, number);
+    assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 2);
+    streamed(&mut runtime, again, News::Values(vec![snapshot()]));
+    assert_eq!(calls(&runtime, "peerLinks.threadItem").len(), 3);
 }
 
 /// The messages `first` to `first + count - 1`, as the other machine lists them.

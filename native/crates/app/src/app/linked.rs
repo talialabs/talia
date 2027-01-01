@@ -69,6 +69,21 @@ pub enum Connect {
     Withheld(String),
 }
 
+/// The state of a step that is to be asked for once more: no step is in it.
+pub(in crate::app) const AGAIN: &str = "again";
+
+/// Has what failed of these steps asked for with the next fold.
+pub(in crate::app) fn forget_failed(steps: &mut HashMap<String, (String, Arc<Detail>)>) -> bool {
+    let mut any = false;
+    for (state, detail) in steps.values_mut() {
+        if detail.has_failed() && !detail.again {
+            AGAIN.clone_into(state);
+            any = true;
+        }
+    }
+    any
+}
+
 /// Where the stream of one is.
 enum Stream {
     No,
@@ -98,6 +113,9 @@ pub struct Read {
     drawn: HashMap<PaneId, Drawn>,
     stream: Stream,
     failure: Option<Failure>,
+    /// The stream ended with a failure, and nothing was read since: what steps lack is asked for
+    /// again once it goes on, also when "Try again" took the failure away.
+    lapsed: bool,
     /// Earlier turns were loaded: after a new start they are loaded again down to this item.
     restore: Option<String>,
     paged: bool,
@@ -122,6 +140,7 @@ impl Read {
             drawn: HashMap::new(),
             stream: Stream::No,
             failure: None,
+            lapsed: false,
             restore: None,
             paged: false,
             steps: HashMap::new(),
@@ -320,6 +339,10 @@ impl Main {
                 });
                 if !values.is_empty() {
                     read.failure = None;
+                    if std::mem::take(&mut read.lapsed) {
+                        // The machine answers again.
+                        forget_failed(&mut read.steps);
+                    }
                 }
                 if !apply(&mut read.fold, values) {
                     // Something is missing: ask again from the start.
@@ -353,6 +376,7 @@ impl Main {
                 let failure = linked::failure(&refusal, &via, &read.label);
                 let again = (failure.unreachable).then_some(now + linked::RETRY_AFTER);
                 read.failure = Some(failure);
+                read.lapsed = true;
                 read.stream = Stream::Ended { again };
             }
         }
@@ -601,7 +625,8 @@ impl Main {
             let (Row::Item(item) | Row::Member(item)) = row else {
                 continue;
             };
-            let opens = matches!(item.kind, Kind::Tool(_) | Kind::Reasoning { .. });
+            // Nothing is missing of a thought that came whole.
+            let opens = matches!(item.kind, Kind::Tool(_) | Kind::Reasoning { cut: true, .. });
             if opens && self.open.contains(&item.id) {
                 // Asked once more when the step ends.
                 let state = format!("{:?} {:?}", item.status, item.completed);
@@ -612,29 +637,35 @@ impl Main {
             }
         }
         for (item, state) in wanted {
-            self.ask_linked_step(prefix, item, state);
+            self.ask_linked_step(prefix, item, state, true);
         }
     }
 
-    fn ask_linked_step(&mut self, prefix: &str, item: String, state: String) {
+    /// `once_more` as in `Main::ask_side_step`.
+    fn ask_linked_step(&mut self, prefix: &str, item: String, state: String, once_more: bool) {
         let Some(read) = self.linked_threads.read.get_mut(prefix) else {
             return;
         };
-        let before = { read.steps.get(&item) }.map(|(_, detail)| Arc::clone(detail));
-        let waiting = before.unwrap_or_else(|| Arc::new(Detail::loading()));
-        read.steps.insert(item.clone(), (state, waiting));
+        let waiting = Detail::asking({ read.steps.get(&item) }.map(|(_, detail)| detail));
+        read.steps.insert(item.clone(), (state.clone(), waiting));
         self.linked_threads.revision += 1;
         let call = linked::item(&read.machine, &read.thread, read.bare(&item));
         let of = prefix.to_owned();
         self.call(call, move |main, answer| {
+            let lost = once_more && main.lost_before_this_connection(&answer);
             let Some(read) = main.linked_threads.read.get_mut(&of) else {
                 return;
             };
+            if lost && { read.steps.get(&item) }.is_some_and(|(asked, _)| *asked == state) {
+                main.ask_linked_step(&of, item, state, false);
+                return;
+            }
             if let Some((_, detail)) = read.steps.get_mut(&item) {
                 let mut answered = match answer {
                     Ok(answer) => Detail::answered(answer),
                     Err(refusal) => {
-                        Detail::failed(linked::failure(&refusal, "this server", &read.label).title)
+                        let why = linked::item_failure(&refusal, "this server", &read.label);
+                        Detail::failed(why)
                     }
                 };
                 // Its pictures are on the other machine.
@@ -644,6 +675,41 @@ impl Main {
                 main.refold_linked();
             }
         });
+    }
+
+    /// "Retry" of an open step. False when the item is of no linked thread.
+    pub(in crate::app) fn retry_linked_step(&mut self, item: &str) -> bool {
+        let mut read = self.linked_threads.read.iter_mut();
+        let Some((_, read)) = read.find(|(prefix, _)| item.starts_with(prefix.as_str())) else {
+            return false;
+        };
+        if let Some((state, detail)) = read.steps.get_mut(item)
+            && detail.has_failed()
+            && !detail.again
+        {
+            AGAIN.clone_into(state);
+            self.refold_linked();
+        }
+        true
+    }
+
+    /// What an open step of a linked thread has. `None` too when the item is of none.
+    pub(in crate::app) fn linked_step(&self, item: &str) -> Option<Arc<Detail>> {
+        let mut read = self.linked_threads.read.iter();
+        let (_, read) = read.find(|(prefix, _)| item.starts_with(prefix.as_str()))?;
+        read.steps.get(item).map(|(_, detail)| Arc::clone(detail))
+    }
+
+    /// See [`Main::steps_reconnected`].
+    pub(in crate::app) fn linked_steps_reconnected(&mut self) {
+        for read in self.linked_threads.read.values_mut() {
+            forget_failed(&mut read.steps);
+        }
+    }
+
+    /// The rows are drawn again: whether there is a connection is not in them.
+    pub(in crate::app) fn redraw_linked(&mut self) {
+        self.linked_threads.revision += 1;
     }
 
     /// What a row draws besides what is in it: nothing that can be done with the thread.
@@ -660,6 +726,7 @@ impl Main {
             && self.open.contains(&item.id)
         {
             aside.details = vec![read.steps.get(&item.id).map(|(_, one)| Arc::clone(one))];
+            aside.away = self.is_away();
             aside.whole =
                 { self.open.iter() }.any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
         }

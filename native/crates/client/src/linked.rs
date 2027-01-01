@@ -34,7 +34,11 @@ pub fn follow(machine: &str, thread: &str) -> Follow {
 
 #[must_use]
 pub fn history(machine: &str, thread: &str, cursor: &str) -> Call {
-    let payload = json!({"environmentId": machine, "threadId": thread, "cursor": cursor});
+    let payload = json!({
+        "environmentId": machine, "threadId": thread, "cursor": cursor,
+        // talia's own: T3 Code's server does not look at it, and sends the page whole.
+        "acceptCompactItemBodies": true,
+    });
     Call::read("peerLinks.threadHistoryPage", payload)
 }
 
@@ -119,6 +123,25 @@ pub fn failure(refusal: &Refusal, via: &str, label: &str) -> Failure {
         detail: capital(detail),
         retryable: unreachable,
         unreachable,
+    }
+}
+
+/// Why one item of it did not come. What the server says is a sentence that has the reason; where
+/// it says nothing, the detail is only what to do about the title.
+#[must_use]
+pub fn item_failure(refusal: &Refusal, via: &str, label: &str) -> String {
+    let failure = failure(refusal, via, label);
+    let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
+    let told = match error["reason"].as_str() {
+        Some("unknown_link" | "expired" | "thread_not_found") => false,
+        _ => {
+            refusal.tag != NOT_READ || error["message"].as_str().is_some_and(|one| !one.is_empty())
+        }
+    };
+    match (told, failure.detail.is_empty()) {
+        (true, false) => failure.detail,
+        (false, false) => format!("{}. {}", failure.title, failure.detail),
+        (_, true) => failure.title,
     }
 }
 
@@ -405,6 +428,40 @@ mod tests {
         assert_eq!(away.title, "Attic is not answering Desk");
         assert!(away.retryable && away.unreachable);
         assert!(!said("expired").retryable);
+    }
+
+    #[test]
+    fn an_item_that_does_not_come_says_the_reason_that_is_known() {
+        let said = |refusal: &Refusal| item_failure(refusal, "Desk", "Attic");
+        let denied = Refusal {
+            tag: "EnvironmentAuthorizationError".to_owned(),
+            text: "access:read is required".to_owned(),
+        };
+        assert_eq!(said(&denied), "access:read is required");
+        // The server's own sentences (`relay.rs` of `talia-peers`).
+        for (reason, message) in [
+            ("unreachable", "Attic did not answer."),
+            (
+                "rejected",
+                "Attic refused the read. Its link may have been revoked there; link it again.",
+            ),
+            ("disabled", "Linked environments is off."),
+        ] {
+            assert_eq!(said(&refusal(reason, message)), message);
+        }
+        assert_eq!(
+            said(&refusal("expired", "The link expired.")),
+            "The link from Desk to Attic expired. Link it again in Desk's Settings → Connections \
+             with a new pairing code."
+        );
+        assert_eq!(
+            said(&refusal("thread_not_found", "It is gone.")),
+            "This thread is no longer on Attic. It may have been deleted there."
+        );
+        assert_eq!(
+            said(&refusal("unreachable", "")),
+            "Attic is not answering Desk"
+        );
     }
 
     #[test]

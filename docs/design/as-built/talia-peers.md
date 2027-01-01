@@ -24,6 +24,8 @@ machines that hand work both ways have two links.
 - **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
   and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and
   `threadItem` give it to the web app. This side answers the same three routes.
+  `acceptCompactItemBodies` of `threadHistoryPage` is talia's own (upstream has it for the stream alone): it becomes
+  `compactItemBodies=1` of the route, and a side from before leaves it and sends the page whole.
 - **Tools there** (`calls/`): `LinkedEnvironments` of `talia-kernel`. `talia-mcp` checks the
   caller here and gives the call over; the other side sees a link, never the user, and
   checks again: the link's access is the most it may do, and work a link started

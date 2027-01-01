@@ -179,6 +179,8 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 mod labs_view;
+mod late;
+mod late_scenes;
 mod layout_editor_view;
 mod layout_page_view;
 mod left;

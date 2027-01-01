@@ -285,7 +285,9 @@ pub(super) fn window(
         }
         let takes = match &item.kind {
             Kind::Tool(_) | Kind::Todo(_) | Kind::Assistant { .. } => true,
-            Kind::Reasoning { text, streaming } => *streaming || !text.trim().is_empty(),
+            Kind::Reasoning {
+                text, streaming, ..
+            } => *streaming || !text.trim().is_empty(),
             Kind::Approval(approval) => !approval.waiting.pending,
             Kind::Question(asked) => !asked.waiting.pending,
             Kind::Error(error) => !error.failed,

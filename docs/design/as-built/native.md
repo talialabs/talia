@@ -7731,6 +7731,17 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   once the socket is packed. A linked thread is asked for in the same way, a side chat only in the second, since it is not
   bounded. So the copy on this computer has the beginning of a long thought too, and without a connection no more of it can be
   read, as in the web app. A thought that was written out here stays whole at its end (`Entry::keep_thought`).
+  Pages of earlier rows come in the second form too (`http::history`, `linked::history`): 99 KB of such a page are 69 KB. The web
+  app asks for its own pages so, and has no such form for a linked thread's: there the field `acceptCompactItemBodies` is talia's.
+  A server that does not know it sends the page whole. A side chat and a subagent have no pages.
+  The form also cuts what a subagent that is over was told and answered, and leaves out a checkpoint's list of files.
+- When the rest of an opened thought, or an output, does not come, a line says why, with "Retry" (`late.rs`). "Retry" opens the
+  open row once more, for which the client asks again; the reason stays until the answer is there, and then the keyboard goes from
+  the button to the row's own line. After a failed attempt to
+  connect it says that the rest loads, or is tried again, when the connection is back, without a button: what failed is asked for again with the
+  next connection (`Details::forget_requests`, `Main::steps_reconnected`), and of a linked thread also when its machine answers again.
+  After a sleep the client tells of the connection before it gives up what was asked too long ago (`Worker::begin`): in a side chat
+  and a linked thread such a refusal is asked once more (`Main::lost_before_this_connection`).
 - The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
 - A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
   wrappers of `cmd` and PowerShell are left as they are.

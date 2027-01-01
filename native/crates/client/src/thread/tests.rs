@@ -552,16 +552,49 @@ fn a_thought_that_was_written_out_stays_whole_and_its_row_asks_for_the_rest() {
         fold.apply(serde_json::from_value(event).unwrap()).unwrap();
         assert!(fold.fetchable("r").unwrap().omitted);
         let view = fold.view();
-        let Kind::Reasoning { text, streaming } = &view.items[0].kind else {
+        let Kind::Reasoning {
+            text,
+            streaming,
+            cut,
+        } = &view.items[0].kind
+        else {
             panic!("{:?}", view.items);
         };
         assert!(!streaming);
+        // What stayed whole lacks nothing.
+        assert_eq!(*cut, text == sent);
         text.clone()
     };
     assert_eq!(ended(whole, "**Plan**\nFirst the boats, th…"), whole);
     // It was corrected at its end, or less of it had come.
     assert_eq!(ended(whole, "First the nets…"), "First the nets…");
     assert_eq!(ended("**Pl", "**Plan**\nFirst…"), "**Plan**\nFirst…");
+}
+
+/// As a page of the short form has it, and as one of a server that does not know that form.
+#[test]
+fn a_thought_of_an_earlier_page_asks_for_its_rest_where_that_was_left_out() {
+    for omitted in [true, false] {
+        let answer = turn_item("answer", 20, "assistant_message", json!({"text": "New"}));
+        let more = json!({"historyCursor": "c1", "hasMoreHistory": true});
+        let mut fold = ThreadFold::new("t");
+        fold.apply(snapshot(&[answer], "completed", more)).unwrap();
+        let mut more = json!({"text": "First the boats…"});
+        if omitted {
+            more["textOmitted"] = json!(true);
+        }
+        let thought = turn_item("thought", 3, "reasoning", more);
+        let page = json!({"snapshotSequence": 10, "items": [row(&thought)],
+            "nextCursor": null, "hasMoreHistory": false});
+        assert_eq!(fold.load_older().as_deref(), Some("c1"));
+        assert!(fold.add_older("c1", serde_json::from_value(page).unwrap()));
+        assert_eq!(fold.fetchable("thought").unwrap().omitted, omitted);
+        let view = fold.view();
+        let Kind::Reasoning { cut, .. } = &view.items[0].kind else {
+            panic!("{:?}", view.items);
+        };
+        assert_eq!(*cut, omitted);
+    }
 }
 
 #[test]
