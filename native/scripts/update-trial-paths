@@ -67,4 +67,5 @@ rust-toolchain.toml
 # The trial itself.
 .github/workflows/update-trial.yml
 native/scripts/mac-update-trial
+native/scripts/mac-dock.swift
 native/scripts/update-trial-paths
