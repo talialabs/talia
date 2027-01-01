@@ -1,7 +1,6 @@
 about_view.rs
   choice 1
 access_extras_view.rs
-  dialog 1
 access_view.rs
   corner 3
 action_view.rs
