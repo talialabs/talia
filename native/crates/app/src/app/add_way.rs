@@ -188,12 +188,11 @@ impl App {
                 }
                 let on_page = !left && app.waits_for_way(id, over_ssh);
                 app.read_machines();
+                // An older sign-in at this address is not saved over it.
+                let is_kept = matches!(added, Ok(Added::Saved));
+                app.newer_one_came(id, &session.origin, is_kept);
                 let words = match added {
                     Ok(Added::Saved) => {
-                        // An older sign-in at this address is not saved over it.
-                        app.let_go_unkept(|held| {
-                            held.environment_id == *id && held.origin == session.origin
-                        });
                         app.note_an_hour(&session);
                         None
                     }

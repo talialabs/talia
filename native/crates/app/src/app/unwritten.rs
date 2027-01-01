@@ -57,6 +57,11 @@ pub(super) enum Change {
         environment_id: String,
         origin: String,
     },
+    /// [`Store::renew`]: the way at this address gets another token, and no way comes or goes.
+    Renew {
+        environment_id: String,
+        origin: String,
+    },
 }
 
 impl Change {
@@ -72,6 +77,22 @@ impl Change {
     pub(super) fn comes_instead(&self, id: &str, way: &str) -> bool {
         matches!(self, Self::Save { environment_id, origin, gone, .. }
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
+    }
+
+    /// Whether the way at this address gets a newer token by it, if the store takes it. Unlike a
+    /// [`Change::Save`], it leaves what is held for that way until then.
+    pub(super) fn may_come_instead(&self, id: &str, way: &str) -> bool {
+        match self {
+            Self::AddWay {
+                environment_id,
+                origin,
+            }
+            | Self::Renew {
+                environment_id,
+                origin,
+            } => environment_id == id && origin == way,
+            _ => false,
+        }
     }
 
     /// Whether the server is taken away, or this way to it.
@@ -168,6 +189,7 @@ impl Soon {
                     ways.retain(|way| way != origin);
                 }
             }
+            Change::Renew { .. } => {}
         }
     }
 }
@@ -364,6 +386,10 @@ mod tests {
                 environment_id,
                 origin,
             } => drop(store.remove_way(environment_id, origin).unwrap()),
+            Change::Renew {
+                environment_id,
+                origin,
+            } => drop(store.renew(&session(environment_id, origin)).unwrap()),
         }
     }
 
@@ -394,11 +420,11 @@ mod tests {
                 .wrapping_add(1_442_695_040);
             usize::try_from((state >> 33) % most as u64).unwrap()
         };
-        let mut changed = [0; 5];
+        let mut changed = [0; 6];
         for step in 0..600 {
             let id = ["one", "two", "three"][next(3)].to_owned();
             let origin = WAYS[next(WAYS.len())].to_owned();
-            let kind = [0, 0, 0, 1, 2, 3, 3, 3, 4, 4][next(10)];
+            let kind = [0, 0, 0, 1, 2, 3, 3, 3, 4, 4, 5][next(11)];
             let change = match kind {
                 0 => Change::Save {
                     environment_id: id,
@@ -411,12 +437,16 @@ mod tests {
                 1 => Change::Choose(id),
                 2 => Change::Remove(id),
                 // One over the account is never paired.
-                3 if over_connect(&origin) => continue,
+                3 | 5 if over_connect(&origin) => continue,
                 3 => Change::AddWay {
                     environment_id: id,
                     origin,
                 },
-                _ => Change::RemoveWay {
+                4 => Change::RemoveWay {
+                    environment_id: id,
+                    origin,
+                },
+                _ => Change::Renew {
                     environment_id: id,
                     origin,
                 },
@@ -432,6 +462,8 @@ mod tests {
             );
             changed[kind] += usize::from(before != after);
         }
+        let [changed @ .., renewed] = changed;
         assert!(changed.iter().all(|&times| times > 10), "{changed:?}");
+        assert_eq!(renewed, 0, "another token is no other way");
     }
 }

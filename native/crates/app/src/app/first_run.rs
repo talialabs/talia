@@ -1567,6 +1567,8 @@ mod review {
         entries: Mutex<HashMap<String, String>>,
         /// It gives nothing up.
         keeps: AtomicBool,
+        /// Why it says no, where that is not "locked".
+        why: Mutex<Option<&'static str>>,
     }
 
     impl Vault for Keychain {
@@ -1576,7 +1578,8 @@ mod review {
 
         fn set(&self, account: &str, token: &str) -> std::io::Result<()> {
             if !self.open.load(Ordering::SeqCst) {
-                return Err(std::io::Error::other("locked"));
+                let why = self.why.lock().unwrap().unwrap_or("locked");
+                return Err(std::io::Error::other(why));
             }
             let mut entries = self.entries.lock().unwrap();
             entries.insert(account.to_owned(), token.to_owned());
@@ -2001,6 +2004,162 @@ mod review {
         let words = app.machines.unsaved_words().expect("two");
         let both = "“Elsewhere” and “This computer” were not saved: ";
         assert!(words.starts_with(both), "{words}");
+    }
+
+    #[test]
+    fn the_pairing_page_gives_each_server_its_own_reason() {
+        let home = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Keychain::default());
+        let mut app = App::new(Store::new(home.path()).kept_in(keychain.clone()), || 0);
+        let named = |name: &str, token: &str| Session {
+            label: name.into(),
+            token: token.into(),
+            ..elsewhere(name, &format!("https://{name}.example"))
+        };
+        for (name, why) in [("one", "locked"), ("two", "full"), ("three", "locked")] {
+            *keychain.why.lock().unwrap() = Some(why);
+            app.save(named(name, "a secret"));
+            app.hear_all_kept();
+        }
+        let words = app.machines.unsaved_words().expect("three");
+        let (locked, full) = words.split_once("“two” was not saved: ").expect("its own");
+        assert!(locked.starts_with("“one” and “three” were not saved: "));
+        assert!(
+            locked.contains("locked") && !locked.contains("full"),
+            "{words}"
+        );
+        assert!(full.contains("full") && !full.contains("locked"), "{words}");
+        let end = "Save them again, or you will have to pair them again.";
+        assert!(full.ends_with(end), "{words}");
+        assert!(!words.contains("secret"), "{words}");
+    }
+
+    const THREE: &str = "https://three.example";
+
+    /// A sign-in at [`THREE`] that took the place of the second way could not be saved.
+    fn held_at_three(home: &std::path::Path) -> (Arc<Keychain>, Store, App) {
+        let (keychain, store, mut app) = two_ways_and_locked(home, "elsewhere", ONE_TWO);
+        paired_again(&mut app, "elsewhere", ONE_TWO[1], THREE);
+        app.hear_all_kept();
+        assert!(app.machines.unsaved());
+        (keychain, store, app)
+    }
+
+    fn newer(session: Session) -> Session {
+        Session {
+            token: "the newer".into(),
+            ..session
+        }
+    }
+
+    fn tokens(keychain: &Keychain) -> Vec<String> {
+        let entries = keychain.entries.lock().unwrap();
+        let mut tokens: Vec<_> = entries.values().cloned().collect();
+        tokens.sort();
+        tokens
+    }
+
+    #[test]
+    fn save_again_does_not_put_an_older_sign_in_over_a_route_that_is_being_added() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let (keychain, store, mut app) = held_at_three(home.path());
+        keychain.open.store(true, Ordering::SeqCst);
+        app.take_way(newer(elsewhere("elsewhere", THREE)), None, (true, 0));
+        app.save_again();
+        app.save_again();
+        app.hear_all_kept();
+        let old = "of the one elsewhere";
+        assert_eq!(tokens(&keychain), [old, old, "the newer"]);
+        assert_eq!(ways(&store), [one, THREE, two]);
+        assert!(!app.machines.unsaved());
+    }
+
+    #[test]
+    fn save_again_over_a_route_that_is_not_added_saves_what_was_held() {
+        let home = tempfile::tempdir().unwrap();
+        let (keychain, store, mut app) = held_at_three(home.path());
+        app.take_way(newer(elsewhere("elsewhere", THREE)), None, (true, 0));
+        app.store_is_through();
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        let old = "of the one elsewhere";
+        assert_eq!(tokens(&keychain), [old, old]);
+        assert_eq!(ways(&store), [ONE_TWO[0], THREE]);
+        assert!(!app.machines.unsaved());
+    }
+
+    /// The server has answered, and the store has not.
+    #[test]
+    fn add_route_pressed_again_while_the_route_is_being_saved_asks_for_no_second_one() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = two_ways(&store, "elsewhere", ONE_TWO);
+        app.screen = Screen::Pairing(Box::default());
+        if let Screen::Pairing(pairing) = &mut app.screen {
+            pairing.expected = Some(("elsewhere".into(), "Elsewhere".into()));
+            pairing.adds_route = true;
+            pairing.link = TextEdit::new("http://127.0.0.1:9");
+            pairing.code = TextEdit::new("ABCDEFGHJKLM");
+            pairing.phase = Phase::Asking;
+        }
+        let held = hold(&store);
+        app.take_way(elsewhere("elsewhere", THREE), None, (false, 0));
+        app.pair();
+        assert!(app.asks_to_pair());
+        assert_eq!(app.machines.asking(), 0);
+        drop(held);
+        app.hear_all_kept();
+        // The first answer was heard: the route is there, and its page is left.
+        let [one, two] = ONE_TWO;
+        assert_eq!(ways(&store), [one, THREE, two]);
+        assert!(app.adds_route_to().is_none() && !app.asks_to_pair());
+    }
+
+    #[test]
+    fn a_renewed_sign_in_of_this_computer_is_kept_and_the_held_one_before_it_goes() {
+        for pressed_before in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let keychain = Arc::new(Keychain::default());
+            keychain.open.store(true, Ordering::SeqCst);
+            let store = Store::new(home.path()).kept_in(keychain.clone());
+            let mut app = App::new(store.clone(), || 0);
+            app.take_session(session(1));
+            app.hear_all_kept();
+            keychain.open.store(false, Ordering::SeqCst);
+            app.signed_in_here(session(1));
+            app.hear_all_kept();
+            assert!(app.machines.unsaved());
+            keychain.open.store(true, Ordering::SeqCst);
+            assert!(app.goes_over_to(&newer(session(1))));
+            if pressed_before {
+                app.save_again();
+            }
+            app.hear_all_kept();
+            assert!(!app.machines.unsaved(), "pressed before: {pressed_before}");
+            app.save_again();
+            app.hear_all_kept();
+            assert_eq!(tokens(&keychain), ["the newer"]);
+        }
+    }
+
+    /// What is held is still good then: nothing else has its token.
+    #[test]
+    fn a_renewed_sign_in_that_is_not_kept_leaves_the_held_one() {
+        let home = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Keychain::default());
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(session(1));
+        app.hear_all_kept();
+        assert!(app.goes_over_to(&newer(session(1))));
+        app.store_is_through();
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        assert_eq!(tokens(&keychain), ["made up"]);
+        assert!(!app.machines.unsaved());
     }
 
     // ---- Review of 27c763351 ----

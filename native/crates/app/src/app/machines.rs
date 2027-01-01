@@ -151,6 +151,9 @@ pub(super) struct Unkept {
     gone: Gone,
     /// Why it was not saved.
     why: String,
+    /// "Save again" was pressed while a newer one for the same way was on its way into the store: it
+    /// is saved if that one is not.
+    again: bool,
     /// The server on whose screen that was said, and the message's number there.
     told: Option<(String, u64)>,
 }
@@ -242,29 +245,36 @@ impl State {
         self.unwritten.iter().any(|change| change.saves().is_some())
     }
 
-    /// What the pairing screen says of the servers that wait to be saved again.
+    /// What the pairing screen says of the servers that wait to be saved again: those with the same
+    /// reason together, and each reason once.
     #[must_use]
     pub(crate) fn unsaved_words(&self) -> Option<String> {
-        let why = &self.still_held().next_back()?.why;
-        let mut names: Vec<String> = Vec::new();
+        let mut reasons: Vec<(&str, Vec<&str>)> = Vec::new();
+        let mut servers: Vec<&str> = Vec::new();
         for held in self.still_held() {
-            let name = format!("“{}”", held.session.label);
-            if !names.contains(&name) {
-                names.push(name);
+            let (label, why) = (held.session.label.as_str(), held.why.as_str());
+            if !servers.contains(&label) {
+                servers.push(label);
+            }
+            match reasons.iter_mut().find(|(one, _)| *one == why) {
+                Some((_, names)) if names.contains(&label) => {}
+                Some((_, names)) => names.push(label),
+                None => reasons.push((why, vec![label])),
             }
         }
-        let last = names.pop()?;
-        Some(if names.is_empty() {
-            format!(
-                "{last} was not saved: {why}. Save it again, or you will have to pair it again."
-            )
-        } else {
-            let others = names.join(", ");
-            format!(
-                "{others} and {last} were not saved: {why}. Save them again, or you will have to \
-                 pair them again."
-            )
-        })
+        let said = reasons.iter().map(|(why, names)| {
+            let mut names: Vec<String> = names.iter().map(|name| format!("“{name}”")).collect();
+            let last = names.pop().unwrap_or_default();
+            if names.is_empty() {
+                format!("{last} was not saved: {why}. ")
+            } else {
+                format!("{} and {last} were not saved: {why}. ", names.join(", "))
+            }
+        });
+        let said: String = said.collect();
+        let them = if servers.len() > 1 { "them" } else { "it" };
+        (!said.is_empty())
+            .then(|| format!("{said}Save {them} again, or you will have to pair {them} again."))
     }
 
     /// A way to this server was paired and is not in the store.
@@ -1000,6 +1010,7 @@ impl App {
                         session: held,
                         gone,
                         why: error.to_string(),
+                        again: false,
                         told,
                     });
                 }
@@ -1011,7 +1022,27 @@ impl App {
 
     /// Every one that waits for it.
     pub fn save_again(&mut self) {
-        let waits = { self.machines.held() }.map(|(session, _)| session.clone());
+        let machines = &mut self.machines;
+        for held in &mut machines.unkept {
+            // None whose server or way is being removed.
+            let (session, mut waits) = (&held.session, machines.unwritten.iter());
+            held.again |=
+                !waits.any(|change| change.removes(&session.environment_id, &session.origin));
+        }
+        self.save_asked_again();
+    }
+
+    /// Those for which "Save again" was pressed. One whose way may be getting a newer token at this
+    /// moment stays held until that is known: saved behind it, the older one would take its place.
+    fn save_asked_again(&mut self) {
+        let machines = &self.machines;
+        let waits = machines.still_held().filter(|held| {
+            let (session, mut waits) = (&held.session, machines.unwritten.iter());
+            held.again
+                && !waits
+                    .any(|change| change.may_come_instead(&session.environment_id, &session.origin))
+        });
+        let waits = waits.map(|held| held.session.clone());
         for session in waits.collect::<Vec<_>>() {
             let same = |held: &Session| {
                 held.environment_id == session.environment_id && held.origin == session.origin
@@ -1019,6 +1050,16 @@ impl App {
             for held in self.let_go_unkept(same) {
                 self.save_for(held.session, held.gone);
             }
+        }
+    }
+
+    /// The store has answered whether it took a newer session for this way: then an older one that is
+    /// held for it goes. Else it is still good, and is saved where that was asked meanwhile.
+    pub(super) fn newer_one_came(&mut self, id: &str, way: &str, is_kept: bool) {
+        if is_kept {
+            self.let_go_unkept(|held| held.environment_id == id && held.origin == way);
+        } else {
+            self.save_asked_again();
         }
     }
 
