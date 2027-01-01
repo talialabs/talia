@@ -196,7 +196,7 @@ fn ends(
     let request = request.to_owned();
     let done = match off {
         true => done,
-        false => done.on_press(once_still(keys::answers_question_with(
+        false => done.on_press(once_still(keys::answers_question(
             None,
             move |app, _, tx| {
                 if let Some(main) = app.main_mut() {
