@@ -16,7 +16,7 @@ use talia_native_client::places::files::{self, File};
 use talia_native_client::send::{self, Picture};
 use talia_native_client::side;
 use talia_native_client::thread::task_line::TaskLine;
-use talia_native_client::thread::{Kind, RunStatus, ThreadView};
+use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::timeline::Row;
 use talia_native_client::turns::compact::{self, Asking};
 use talia_native_client::turns::plan;
@@ -165,14 +165,6 @@ impl Main {
     #[must_use]
     pub fn editing_queued_of(&self, side: Option<&str>) -> Option<&str> {
         self.queued_edit(side).map(|edit| edit.run.as_str())
-    }
-
-    /// The conversation whose queue it is.
-    pub(super) fn view_of(&self, side: Option<&str>) -> Option<&ThreadView> {
-        match side {
-            Some(side) => self.side_chat(side)?.view(),
-            None => self.thread(),
-        }
     }
 
     fn id_of(&self, side: Option<&str>) -> Option<String> {

@@ -1304,7 +1304,7 @@ fn a_queued_message_is_not_sent_into_a_turn_that_stops() {
     stop_turn(&mut runtime, false);
     assert!(keyed(&runtime, "send-queued").disabled);
     let before = actions(&runtime).len();
-    runtime.update(|app, _| app.main_mut().expect("paired").send_queued("r2"));
+    runtime.update(|app, _| app.main_mut().expect("paired").send_queued(None, "r2"));
     settle(&mut runtime);
     assert_eq!(actions(&runtime).len(), before);
 }
@@ -1332,7 +1332,7 @@ fn a_queued_message_that_needs_no_running_turn_can_be_sent_while_it_stops() {
         stop_turn(&mut runtime, false);
         let button = keyed(&runtime, "send-queued");
         assert!(!button.disabled, "compacts: {compacts}");
-        runtime.update(|app, _| app.main_mut().expect("paired").send_queued("r2"));
+        runtime.update(|app, _| app.main_mut().expect("paired").send_queued(None, "r2"));
         settle(&mut runtime);
         let into =
             |one: &Action| matches!(one, Action::Queued { run, into: Some(_), .. } if run == "r2");

@@ -97,7 +97,7 @@ pub(super) fn send_alternate_in(main: &mut Main, side: &str) -> bool {
 /// `thread.steerQueuedMessage`: the first message in the queue of the side chat `side`, or of the
 /// open thread, is sent now. While that one is edited the key does nothing, and nobody else has it.
 pub(super) fn steer_queued(main: &mut Main, side: Option<&str>) -> bool {
-    let first = { main.waiting_queue(side).first() }.map(|one| one.run.clone());
+    let first = main.waiting_queue(side).first().map(|one| one.run.clone());
     let Some(first) = first else {
         // One that is still on its way there keeps the key too.
         let open = side.or_else(|| main.thread_id());

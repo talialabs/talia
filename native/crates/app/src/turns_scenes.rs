@@ -6,7 +6,7 @@ use serde_json::json;
 use talia_native_client::rewind::{Facts, ThreadRecord};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::{
-    Continuation, Kind, Queued, RunStatus, RunTimes, Status, ThreadFold,
+    Continuation, Kind, Queued, RunStatus, RunTimes, Status, ThreadFold, ThreadView,
 };
 use talia_native_client::turns::banners::{Goal, Limited, RunStop};
 

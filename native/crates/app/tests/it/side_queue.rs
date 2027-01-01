@@ -120,8 +120,11 @@ fn one(run: &str, what: &str) -> Vec<(String, String, String)> {
     vec![(ASIDE.to_owned(), run.to_owned(), what.to_owned())]
 }
 
-fn place(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
-    runtime.find(key).unwrap_or_else(|| panic!("no {key}")).rect
+/// Where `key` is, in the row `row` if one is named.
+fn place(runtime: &Runtime<App>, row: &str, key: &str) -> [f32; 4] {
+    let mut all = runtime.elements().into_iter();
+    let found = all.find(|one| one.key.as_deref() == Some(key) && one.path.contains(row));
+    found.unwrap_or_else(|| panic!("no {key}")).rect
 }
 
 #[test]
@@ -331,11 +334,11 @@ fn a_message_is_queued_or_sent_into_the_turn_as_in_the_thread() {
 #[test]
 fn the_field_stays_where_it_is_when_a_message_comes_or_goes() {
     let mut runtime = both();
-    let with = place(&runtime, FIELD);
+    let with = place(&runtime, "", FIELD);
     hears(&mut runtime, &[]);
-    assert_eq!(place(&runtime, FIELD), with);
+    assert_eq!(place(&runtime, "", FIELD), with);
     hears(&mut runtime, &TWO);
-    assert_eq!(place(&runtime, FIELD), with);
+    assert_eq!(place(&runtime, "", FIELD), with);
 }
 
 /// "Show all" of one queue opens no other.
@@ -357,7 +360,7 @@ fn each_queue_is_opened_by_itself() {
 fn every_button_is_in_a_narrow_window() {
     let runtime = scene_in("queue-side", (400.0, 800.0), || NOW);
     for button in ["move-up", "send-queued", "edit-queued", "remove-queued"] {
-        let [x, y, wide, high] = place(&runtime, &format!("r2/{button}"));
+        let [x, y, wide, high] = place(&runtime, "/r2/", button);
         assert!(x >= 0.0 && x + wide <= 400.0, "{button}: {x} {wide}");
         assert!(y >= 0.0 && y + high <= 800.0, "{button}: {y} {high}");
     }

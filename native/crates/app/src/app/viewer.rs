@@ -458,7 +458,7 @@ impl Main {
     }
 
     /// What is shown: the open thread, or the side chat or subagent `beside` it.
-    pub(super) fn view_of(&self, beside: Option<&str>) -> Option<&ThreadView> {
+    pub(crate) fn view_of(&self, beside: Option<&str>) -> Option<&ThreadView> {
         match beside {
             None => self.thread(),
             Some(thread) => self.side_chat(thread)?.view(),

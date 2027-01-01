@@ -399,11 +399,11 @@ impl Main {
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
             ask.advance_at = one.then_some(now + ADVANCE_AFTER);
-            // As in the thread: the choice takes the place of the words, which are kept.
-            if !typed.is_empty() {
-                ask.kept = under(&ask.kept, &typed);
-                self.say_set_aside();
-            }
+        }
+        // As in the thread: the choice takes the place of the words, which are kept.
+        if !typed.is_empty() {
+            chat.add_under(&typed);
+            self.say_set_aside();
         }
     }
 
