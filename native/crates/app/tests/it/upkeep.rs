@@ -876,7 +876,9 @@ fn what_changed_is_in_sight_when_delete_now_asks_again_in_a_low_window() {
     });
     settle(&mut runtime);
     let whole = |runtime: &Runtime<App>, key: &str| {
-        let one = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(key));
+        let one = one.unwrap_or_else(|| panic!("no {key}"));
         { one.rect.iter().zip(one.visible) }.all(|(a, b)| (a - b).abs() < 1.0)
     };
     assert!(whole(&runtime, "delete-now-saving"));
