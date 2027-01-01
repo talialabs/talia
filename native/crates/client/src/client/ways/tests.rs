@@ -453,6 +453,58 @@ async fn a_keychain_that_refused_is_asked_again_only_at_a_press() {
     }
 }
 
+/// To show the machine again is no press on something that means "try again".
+#[tokio::test]
+async fn a_server_that_is_shown_again_does_not_ask_the_keychain_again() {
+    let (_there, machine, person) = crate::connect::tests::machine_behind_a_keychain().await;
+    assert!(machine.pass().await.is_err());
+    let account = || Route::over_connect(ACCOUNT, machine.clone());
+
+    // Connected over another way, which goes on being looked past.
+    let (mut link, _server) = link().await;
+    let mut beside = behind_the_account(&machine, None);
+    beside.ways.account_broke(Some(COOL_DOWN));
+    beside.act(&mut link, Action::Reach).await.ok();
+    assert!(beside.ways.trying.is_none() && beside.ways.broke.is_some());
+    assert!(machine.waits_for_a_press());
+
+    // Not connected, and there is no other way: it waits on.
+    let (mut worker, actions, _said) = worker();
+    worker.gate = Gate::by(account(), Vec::new(), Trust::default());
+    let soon = || Some(Instant::now() + Duration::from_millis(50));
+    actions.send(Action::Reach).expect("it is there");
+    let ended = worker.pause(soon()).await;
+    assert!(matches!(ended, Ok(connection::Event::Due)));
+    actions.send(Action::Reach).expect("it is there");
+    let ended = worker.attempt().await;
+    assert!(matches!(ended, Ok(connection::Event::Failed { .. })));
+    assert!(machine.waits_for_a_press());
+    // One with another way is tried at once.
+    let farther = route_to(machine.environment_id(), FARTHER);
+    worker.gate = Gate::by(account(), vec![farther], Trust::default());
+    actions.send(Action::Reach).expect("it is there");
+    assert!(matches!(
+        worker.pause(None).await,
+        Ok(connection::Event::RetryNow)
+    ));
+    assert!(machine.waits_for_a_press());
+
+    // The person presses.
+    let before = person.times();
+    worker.gate = Gate::by(account(), Vec::new(), Trust::default());
+    actions.send(Action::RetryNow).expect("it is there");
+    assert!(matches!(
+        worker.pause(None).await,
+        Ok(connection::Event::RetryNow)
+    ));
+    assert!(!machine.waits_for_a_press());
+    assert_eq!(
+        person.times(),
+        before,
+        "the attempt asks, and not the press"
+    );
+}
+
 /// The person has the question before them: another try would only wait behind it.
 #[tokio::test]
 async fn nothing_is_tried_while_the_keychain_is_asked() {

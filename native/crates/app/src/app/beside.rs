@@ -699,7 +699,7 @@ impl Main {
         // Another running app may have changed what holds on this device.
         self.take_up_choices();
         // One that waits to try again does so now.
-        self.act(Action::RetryNow);
+        self.act(Action::Reach);
         self.dictation_returns();
         self.follow_drawn_pages();
         // One never shown has yet to open what was open the last time.

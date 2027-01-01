@@ -99,7 +99,11 @@ impl Reads {
             Ok(_) => {
                 lock(&self.refused).remove(&entry);
             }
-            Err(Trouble::Io(why)) if why.kind() != io::ErrorKind::NotFound => {
+            // The sessions are only for an outage, and a file that cannot be written asks nobody.
+            Err(Trouble::Io(_)) if entry == Entry::Sessions => {}
+            Err(Trouble::Io(why) | Trouble::Keychain(why))
+                if why.kind() != io::ErrorKind::NotFound =>
+            {
                 lock(&self.refused).insert(entry);
                 self.noes.fetch_add(1, Ordering::SeqCst);
             }
