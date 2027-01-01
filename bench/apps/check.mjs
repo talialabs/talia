@@ -37,6 +37,20 @@ assert.equal(said(each(close[1], close[0], [1, 0]), cpu), "not told: the wheel f
 assert.equal(said(each(close[0], [5000, 1000, 1000, 1000, 1000], [0, 1]), cpu), "talia **1.1×**");
 assert.equal(said(each(close[0], [5000, 5000, 1000, 1000, 1000, 1000], [0, 2]), cpu), "not told: the wheel failed unequally");
 assert.equal(said(each([1000, 1000, 1000, 1000, 1000], [1000, 1020, 1000, 1500, 1000], [0, 1]), cpu), "not told: the wheel failed unequally");
+// 5 % on every machine, not on the middle one only.
+const three = (talia) => [1, 2, 3].flatMap((on) => rounds([0, 0]).map((r) => ({ ...r, on, cpu_ms: r.app === "talia" ? talia[on - 1] : 1000 })));
+assert.equal(said(three([900, 900, 940]), cpu), "talia **1.1×**");
+assert.equal(said(three([900, 900, 990]), cpu), "no clear difference");
+assert.equal(said(three([1100, 1100, 1010]), cpu), "no clear difference");
+// A new thread: the stricter end. One that never came or only as the recording ended has failed, for both apps alike.
+const opened = (ends) => APPS.flatMap((app, i) => ends[i].map((fine_ms, n) => ({ app, on: 1, round: n + 1, test: "new-thread", seconds: 4, still_ms: 20, fine_ms })));
+assert.equal(said(opened([[100, 100, 100, 100], [50, 50, 50, 50]]), "New thread"), "talia **2.0×**");
+for (const i of [0, 1]) {
+  const ends = [[100, 100, 100, 100, 100, 100], [50, 50, 50, 50, 50, 50]];
+  ends[i].splice(0, 2, null, 3900);
+  const { cells } = rows(opened(ends)).get("New thread");
+  assert.deepEqual(cells.map(({ good, failed }) => [good.length, failed]), i ? [[6, 0], [4, 2]] : [[4, 2], [6, 0]]);
+}
 // Fewer is not always better, and an app that lost a whole machine is not compared.
 const moves = "Times the page moves, a second (more is better)";
 assert.equal(said(rounds([0, 1]).map((r) => (r.app === "talia" && !r.error ? { ...r, page_moves: 140 } : r)), moves), "T3 Code **2.0×**");

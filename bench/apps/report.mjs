@@ -19,6 +19,8 @@ const middle = (all) => {
 const shown = (r) => r.shown_ms ?? null;
 /** Until nothing changes any more, for what is written line by line. */
 const still = (r) => r.still_ms ?? null;
+/** The same, and stricter: also a small word, such as the name of the branch, has to be there. Null when it came too late to be the end. */
+const fine = (r) => (r.fine_ms === undefined ? undefined : r.fine_ms === null || r.fine_ms > r.seconds * 1000 - 500 ? null : r.fine_ms);
 /** What an earlier version of the recorder did not tell. */
 const told = (key) => (r) => (key in r ? r[key] : undefined);
 /** Only with the wheel that keeps time: with the one before it, the same names meant something else. */
@@ -56,6 +58,7 @@ export const TABLE = [
     ["600 items, first time", "open-600", shown, second],
     ["5,000 items, first time", "open-5000", shown, second],
     ["30,000 items, first time", "open-30000", shown, second],
+    ["600 items, ninth in the list, first time", "open-ninth", shown, second],
     ["31 items, again", "again-small", shown, second],
     ["600 items, again", "again-600", shown, second],
     ["5,000 items, again", "again-5000", shown, second],
@@ -84,7 +87,7 @@ export const TABLE = [
     ["Changes of 60 files show", "diff", shown, second],
     ["Terminal opens, until it can be typed in", "terminal", still, second],
     ["Terminal prints 300,000 lines", "terminal-flood", still, second],
-    ["New thread", "new-thread", still, second],
+    ["New thread", "new-thread", fine, second],
     ["Message sent, until it stands in the thread", "send", shown, second],
   ]],
   ["Pictures and a video (a server on another machine is 62 ms away there and back, at 20 Mbit/s)", [
@@ -161,7 +164,7 @@ export function summary(results, apps) {
 
 /**
  * Which of two apps is better in a row, and how many times. Only values of one machine are compared with each other. It counts
- * as clear when on every machine the same app is better, in at least 8 of 10 pairs of rounds too, and by at least 5 %.
+ * as clear when on every machine the same app is better by at least 5 %, and in at least 8 of 10 pairs of rounds too.
  *
  * An app that keeps the machine so busy that the wheel is late would lose its own worst rounds. So where one lost more of them
  * than the other, each round more counts as its worst there, the spoiled ones looked at too. An app is then named only if it is
@@ -207,7 +210,7 @@ function compare({ cells: [one, two], more, write }, names) {
   if (write(one.middle) === write(two.middle)) return none;
   const by = middles.map(([x, y]) => (second ? x / y : y / x));
   const name = names[second ? 1 : 0];
-  if (middle(by) < 1.05) return none;
+  if (Math.min(...by) < 1.05) return none;
   // Nothing at all is better than something, but not so many times.
   if (!by.every(Number.isFinite)) return { said: name, middles, name };
   const written = (t) => `${t.toFixed(1)}×`;

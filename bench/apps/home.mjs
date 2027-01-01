@@ -22,6 +22,8 @@ export const THREADS = [
   { title: "Thread of 5000", items: 5_000, last: "The thread of 5000 ends here." },
   { title: "Thread of 30000", items: 30_000, last: "The thread of 30000 ends here." },
 ];
+/** Of the same size as the second, but below all that talia fetches ahead from another machine: the ninth in the list with that of the warming up. */
+export const NINTH = { title: "Thread in ninth place", items: 600, last: "The thread in ninth place ends here." };
 /** Others that only stand in the list. */
 export const MORE = 150;
 /** The oldest thread, far below what the list shows: what is typed to find it, and a word that only its title has. */
@@ -233,10 +235,12 @@ export function makeHome(folder) {
   THREADS.forEach(({ title, items, last }, i) => {
     made[title] = thread(`bench-${i + 1}`, title, Math.max(3, Math.round(items / each)), (i + 1) * 3_600_000, last);
   });
-  // Between the measured ones and those that only stand in the list, whose words stay what they were without these two.
+  // Between the measured ones and those that only stand in the list, whose words stay what they were without these three.
   const before = seed;
   thread("bench-pictures", PICTURES.title, PICTURES.turns, 5.3 * 3_600_000, PICTURES.last);
   thread("bench-videos", VIDEO.title, VIDEO.turns, 5.6 * 3_600_000, VIDEO.last);
+  // Between the first and the second of those that only stand in the list.
+  made[NINTH.title] = thread("bench-ninth", NINTH.title, Math.max(3, Math.round(NINTH.items / each)), 6.5 * 3_600_000, NINTH.last);
   made.media = addMedia(db, { userdata, project, pictures: "bench-pictures", videos: "bench-videos" });
   seed = before;
   for (let i = 0; i < MORE; i++) thread(`bench-more-${i + 1}`, i === MORE - 1 ? `${FAR.typed} ${FAR.found}` : words(18 + (next() % 30)), 3, (i + 6) * 3_600_000);
