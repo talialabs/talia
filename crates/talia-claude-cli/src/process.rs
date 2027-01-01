@@ -8,6 +8,7 @@
 
 use std::future::Future;
 use std::io;
+use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt;
 use std::pin::Pin;
@@ -272,10 +273,9 @@ pub fn kill_marked(marker: &str) {
         talia_mac::end_marked(&line);
         return;
     }
-    talia_prims::marks::each(&line, |pid, _| {
-        if let Some(pid) = Pid::from_raw(pid) {
-            let _ = kill_process(pid, Signal::KILL);
-        }
+    talia_prims::marks::each(&line, |one| {
+        let _ = one.signal(Signal::KILL);
+        ControlFlow::Continue(())
     });
 }
 
