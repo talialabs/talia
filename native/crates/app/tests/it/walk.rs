@@ -754,26 +754,6 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "button \"All\"",
         "every session of it is from the last days, so all are ticked already",
     ),
-    (
-        "late-away",
-        "button \"Pair again\" after button \"Changes vs main: 42 additions, 7 deletions\"",
-        "the banner has just moved with the panel, and takes no press until it has stood still",
-    ),
-    (
-        "late-away",
-        "button \"Retry now\" after button \"Changes vs main: 42 additions, 7 deletions\"",
-        "the same",
-    ),
-    (
-        "late-failed-away",
-        "button \"Pair again\" after button \"Changes vs main: 42 additions, 7 deletions\"",
-        "the same",
-    ),
-    (
-        "late-failed-away",
-        "button \"Retry now\" after button \"Changes vs main: 42 additions, 7 deletions\"",
-        "the same",
-    ),
 ];
 
 /// The message about a device that asks another server lies over the machine of the new thread in

@@ -86,13 +86,17 @@ fn away(app: &mut App, dark: bool) {
 }
 
 fn disconnect(app: &mut App) {
+    let now = app.now;
     if let Some(main) = app.main_mut() {
         main.view.connection = Connection::Waiting {
             failures: 3,
             reason: "http://127.0.0.1:4773 cannot be reached: Connection refused".into(),
         };
+        main.show_at_once(main.view.clone());
+        // It began three seconds ago: the banner stands, and its buttons can be pressed.
+        main.offline_tick(now - 3_000);
+        main.offline_tick(now);
     }
-    refold(app);
 }
 
 fn refold(app: &mut App) {
