@@ -884,10 +884,28 @@ pub(crate) fn seen(
     })
 }
 
+/// From the row of a question that waits to where it is answered. `beside`: the thread of the row, where
+/// that is shown beside another one. What waits there stands over its own field, which then has the
+/// keyboard; only one that takes no messages is answered in the pill of the thread it runs under, or on a
+/// page without that, in its card.
+pub(crate) fn go_to(main: &mut Main, request: &str, beside: Option<&str>, tx: &mut Tx) {
+    let key = match beside {
+        Some(thread) if main.writes_beside(thread) => format!("{SIDE_FIELD}{thread}"),
+        Some(_) if main.covered() || !main.waits_in_pill(request) => "side-choice:0".to_owned(),
+        _ => {
+            main.go_to_ask(request);
+            to_pill(main, tx);
+            return;
+        }
+    };
+    main.question_reached(beside, tx.clock());
+    pane_view::focus(main, tx, &key);
+}
+
 /// The keyboard goes to what waits in the pill, which stands open already most of the time: into
 /// the field for an answer, or else on the pill's own line. Never on something that answers.
 pub(crate) fn to_pill(main: &mut Main, tx: &mut Tx) {
-    main.question_reached(tx.clock());
+    main.question_reached(None, tx.clock());
     let writes = |question: &Question| question.allow_custom_answer != Some(false);
     let field = { main.asks() }
         .is_some_and(|(_, ask, question)| !ask.responding && writes(question))
