@@ -71,3 +71,17 @@ jobs:
           VERSION: ${{ needs.which.outputs.version }}
           SUM: ${{ needs.build.outputs.sum }}
         run: native/scripts/cut/linux add "$VERSION" linux/talia-desktop-linux-x64.tar.gz "$SUM"
+
+  # Its download is on the release's page now. Apart from `add`, which has no right to start anything.
+  page:
+    needs: add
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts release-notes.yml
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run release-notes.yml --ref main || echo "::warning::release-notes.yml did not start: the page does not list the Linux app"

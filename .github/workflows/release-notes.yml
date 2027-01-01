@@ -1,0 +1,73 @@
+# The page of a version on GitHub: what changed, what to download, how to update (scripts/release/page). version.yml starts it when a
+# version is out and again when its servers are there, linux.yml when its Linux app is there. It writes the text of releases and
+# nothing else. No version waits for it. docs/design/as-built/versions.md
+#
+# By hand: gh workflow run release-notes.yml -R talialabs/talia --ref main (the five newest), with -f which=all for every version.
+# A pull request that changes it runs the tests, and writes every page into the artifact `pages` without touching a release.
+name: Release pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: the five newest versions, as after a new one, or all
+        type: choice
+        options: [newest, all]
+        default: newest
+  pull_request:
+    paths: [.github/workflows/release-notes.yml, scripts/release/page, scripts/release/page-test]
+
+permissions: {}
+
+env:
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
+# One at a time of each kind. Of those that wait only the newest stays, and it looks at what is there then.
+concurrency:
+  group: release-notes-${{ github.event.pull_request.number || inputs.which }}
+  cancel-in-progress: false
+
+jobs:
+  try:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - run: scripts/release/page-test
+      - name: Every page, into files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/page show "$RUNNER_TEMP/pages" --all
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: error
+          retention-days: 7
+
+  write:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the text of a release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          WHICH: ${{ inputs.which }}
+        run: |
+          set -euo pipefail
+          if [ "$WHICH" = all ]; then scripts/release/page write --all; else scripts/release/page write; fi

@@ -111,6 +111,24 @@ So the newest release has no Linux app for that time: a page looks for the newes
 next version tries again; by hand `gh workflow run linux.yml --ref main`. `linux-test` tries it with a stand-in for GitHub.
 Only one job at a time writes the list of sums (`files-of-a-version`).
 
+## The page of a version
+
+A release is published with one line (`plan`, `sign.yml`). `release-notes.yml` then writes its text anew with `scripts/release/page`: one
+sentence with the most noticeable changes, the changes since the release before (New, Faster, Fixed; the rest folded), the downloads with
+their sizes, and a few words about updating. It changes the text alone, of releases that have `refs/published/<version>`. `version.yml`
+starts it when a version is out and when its servers are added, `linux.yml` when the Linux app is; each time it looks at the five newest
+and writes those that say something else than they should, so a missed start is made good by the next. By hand, `-f which=all`.
+
+- The app shows this text as "What's changed", 16 KB of it at most, and draws no HTML. So the sentence and the lists are Markdown, and the
+  rest is HTML, which only the page shows. A blank line inside an HTML block would end it.
+- Titles are text from outside. Markdown and HTML are escaped, and a zero-width space stops `@name`, `#1`, addresses and commit ids from
+  becoming mentions and links.
+- The commits are those of `refs/published`, not of the tag, which can stand on a later commit of `main`.
+- The sentence is by rule: new before repaired before faster, the native app first.
+- A text that a person wrote stays on top, between `<!-- by hand -->` marks. An edit of a page that the script wrote is lost when it is
+  written again.
+- The picture is the site's, which shows the newest version: only the newest release has it.
+
 ## The key
 
 `sign.yml` signs. Its key is a lent Developer ID, so a leak would hurt somebody else.

@@ -10,7 +10,7 @@
 #   trial  "the app takes the next update", when that is due, and always in a push to version-try
 #   servers  the servers for Linux, x64 and arm64, of the same version (servers.yml). Red is told and does not hold back the app
 #   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it.
-#          Then it starts site-pictures.yml
+#          Then it starts site-pictures.yml and release-notes.yml
 #   add    puts the servers into the release, and starts linux.yml, which adds the Linux app later
 #   long   every scene, both looks and the measuring. Red is told and takes nothing back
 #
@@ -232,7 +232,7 @@ jobs:
     timeout-minutes: 300
     permissions:
       contents: read
-      actions: write # starts sign.yml and site-pictures.yml
+      actions: write # starts sign.yml, site-pictures.yml and release-notes.yml
       checks: read
     outputs:
       signed: ${{ steps.again.outputs.fit }}
@@ -269,6 +269,11 @@ jobs:
         run: |
           gh workflow run site-pictures.yml --ref main || echo "::warning::site-pictures.yml did not start: the page keeps its pictures"
 
+      - name: Its release page is written
+        if: steps.again.outputs.fit == 'true'
+        run: |
+          gh workflow run release-notes.yml --ref main || echo "::warning::release-notes.yml did not start: the release keeps its one line"
+
   # The version is out, by sign.yml, with the Mac's files alone: the servers are put beside them as soon as both are there. "Re-run failed
   # jobs" after one that was not built comes here again, with what `sign` said the first time. Then the Linux app's build is started, for which
   # nobody waits: the two would write the same list of sums.
@@ -283,7 +288,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      actions: write # starts linux.yml
+      actions: write # starts linux.yml and release-notes.yml
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -294,6 +299,10 @@ jobs:
           sparse-checkout: native/scripts/cut
       - name: The servers of this version
         run: native/scripts/cut/linux servers "$RUN" "$RUNNER_TEMP/servers"
+      - name: Its release page names them
+        if: ${{ !cancelled() }}
+        run: |
+          gh workflow run release-notes.yml --ref main || echo "::warning::release-notes.yml did not start: the page does not list them"
       # A build for which nobody waits. When it does not start, the next version has it again.
       - name: The Linux app is built for it
         if: ${{ !cancelled() }}
