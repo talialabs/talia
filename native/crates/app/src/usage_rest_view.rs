@@ -438,7 +438,8 @@ fn grid(
         .gap(6.0)
         // The last row's fields have their shadow inside what is scrolled.
         .pb(4.0)
-        .max_h((window.1 - 340.0).max(120.0))
+        // In a very low window so much less that the buttons under it are in sight.
+        .max_h((window.1 - 340.0).max((window.1 - 276.0).clamp(60.0, 120.0)))
         .scroll(ScrollSpec {
             stick_bottom: false,
         })

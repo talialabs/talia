@@ -127,7 +127,7 @@ fn shown(page: &Page) -> El {
             .act(act.variant(Variant::Destructive))
             .build(paint(&page.kit));
     }
-    if page.story == "dialog-long" {
+    if page.story == "dialog-own-long" {
         let own = col().key("own").scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -232,7 +232,13 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         let under = el().key("under").absolute(x, y).size(wide, high);
         under.on_press(|page: &mut Page| page.open = true)
     });
-    let window = col().w_full().h_full().child(open).child(behind);
+    // As in the app: what opens a dialog can have the key of its card.
+    let named = (page.story == "dialog-list").then(|| {
+        let named = el().key("card").role("button").label("Open");
+        named.h(20.0)
+    });
+    let window = col().w_full().h_full().child(open);
+    let window = window.children(named).child(behind);
     let window = window.children(under);
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
@@ -528,7 +534,7 @@ fn a_dialog_can_have_a_body_of_its_own_and_no_heading() {
 #[test]
 fn a_body_of_its_own_does_not_push_against_the_heading_when_it_is_long() {
     for high in [1200.0, 600.0, 240.0] {
-        let mut runtime = window("dialog-long", [800.0, high]);
+        let mut runtime = window("dialog-own-long", [800.0, high]);
         open(&mut runtime);
         pass(&mut runtime, 1.0);
         let heading = values::DIALOG_PAD + values::DIALOG_TITLE_LINE;

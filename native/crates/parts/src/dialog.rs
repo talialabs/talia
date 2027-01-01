@@ -385,11 +385,11 @@ fn pages_in(shown: &[ElementInfo], card: &str, first: String, down: bool) -> Str
         rest.is_some_and(|rest| rest.starts_with('/'))
     };
     let there: Vec<&ElementInfo> = shown.iter().filter(|one| !one.exiting).collect();
-    let named = |key: &str| {
-        let mut all = there.iter().copied();
-        all.find(|one| one.key.as_deref() == Some(key))
+    // By its role too: a button behind it can have the same key. The last one lies over the others.
+    let is_card = |one: &&ElementInfo| {
+        ["dialog", "alertdialog"].contains(&one.role) && one.key.as_deref() == Some(card)
     };
-    let Some(card) = named(card) else {
+    let Some(card) = there.iter().copied().rfind(is_card) else {
         return first;
     };
     let scrolls = |one: &ElementInfo| one.scroll_axes[1] && inside(one, card);

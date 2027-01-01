@@ -15,6 +15,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until, until_within};
+use crate::starts::press_beside;
 use crate::threads::{say_to, wait_out_a_double_click};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
@@ -847,6 +848,35 @@ fn the_app_does_not_go_while_a_draft_is_unsaved_without_being_asked() {
     wait_out_a_double_click(&mut runtime);
     runtime.click("parting-yes");
     assert_eq!(runtime.take_shell_request(), Some(Shell::Close));
+}
+
+/// It is made apart from the other questions, and may lie over the window before anything else does.
+#[test]
+fn a_press_that_was_not_meant_for_it_neither_quits_nor_keeps_the_app_open() {
+    for (closing, gone) in [(false, Shell::Quit), (true, Shell::Close)] {
+        let (mut runtime, _) = editing();
+        write_more(&mut runtime, "x");
+        runtime.take_shell_request();
+        runtime.update(|app, tx| {
+            if closing {
+                assert_eq!(close_requested(app, tx), CloseResponse::Defer);
+            } else {
+                assert_eq!(quit_requested(app, tx), QuitResponse::Defer);
+            }
+        });
+        settle(&mut runtime);
+        // The second press of a double click whose first one closed the window, and one beside it.
+        runtime.click("parting-yes");
+        settle(&mut runtime);
+        assert!(runtime.find("parting-yes").is_some(), "closing: {closing}");
+        assert_eq!(runtime.take_shell_request(), None, "closing: {closing}");
+        press_beside(&mut runtime);
+        assert!(runtime.find("parting-yes").is_some(), "closing: {closing}");
+        assert_eq!(runtime.take_shell_request(), None, "closing: {closing}");
+        // It still asks, and is heard.
+        say_to(&mut runtime, "parting-yes");
+        assert_eq!(runtime.take_shell_request(), Some(gone));
+    }
 }
 
 #[test]
