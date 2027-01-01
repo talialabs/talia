@@ -7,13 +7,14 @@
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 
-use rune::{Color, El, TextHighlight, el, memo};
+use rune::{Color, El, TextHighlight, TextStyle, el, memo, text};
 use rune_kit::syntax::Highlighter;
 use rune_kit::{InlineDecorations, Markdown};
 use talia_native_client::broadcast::Found;
 use talia_native_parts::popover;
 
 use crate::app::{App, Main};
+use crate::look::Look;
 
 /// The key of the web app's client settings.
 pub(crate) const ON: &str = "broadcastMode";
@@ -52,6 +53,16 @@ pub(crate) fn frame(app: &App) {
 /// Whether names are being hidden in what is built now.
 pub(crate) fn hiding() -> bool {
     HIDING.get()
+}
+
+/// `shown`, or while names are hidden the word "Hidden" in its place: a row without any name looks
+/// broken.
+pub(crate) fn or_hidden(look: &Look, shown: El, font: TextStyle) -> El {
+    if hiding() {
+        text("Hidden").font(font).color(look.muted)
+    } else {
+        shown.data(Mask::Private)
+    }
 }
 
 /// A Markdown keeps its blocks in memos of its own, which the walk cannot look into. A hook on
