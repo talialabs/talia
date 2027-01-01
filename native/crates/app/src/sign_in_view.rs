@@ -7,6 +7,7 @@ use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::{Act, Dialog, Question};
 use talia_native_parts::values::{self, DIALOG_FADE, DIALOG_PAD};
 
@@ -373,38 +374,14 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let choice = |id: &str, name: &str| {
         let on = chosen == id;
         let way = id.to_owned();
-        row()
-            .key(format!("pick-{id}"))
-            .role("radio")
-            .focusable(true)
-            .label(name)
-            .checked(on)
-            .px(12.0)
-            .py(12.0)
-            .gap(12.0)
-            .items_center()
-            .radius(8.0)
-            .border(1.0, if on { look.muted } else { look.line })
-            .child(
-                el().size(14.0, 14.0)
-                    .radius(7.0)
-                    .center()
-                    .border(1.0, look.muted)
-                    .children(on.then(|| el().size(8.0, 8.0).radius(4.0).fill(look.text))),
-            )
-            .child(
-                col().grow(1.0).min_w(0.0).child(
-                    text(name.to_owned())
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .wrap(),
-                ),
-            )
+        ChoiceCard::new(name, on)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.pick_account(&way);
                 }
             })
+            .build(look.paint())
+            .key(format!("pick-{id}"))
     };
     let saved = auth.saved_accounts().map(|way| choice(&way.id, &way.name));
     let removable = auth
@@ -447,15 +424,14 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     "On OpenAI, sign in with the account you choose here.",
                 )),
         )
-        .child(
+        .child(one_of(
+            "ChatGPT account to connect",
             col()
                 .key("account-choices")
-                .role("radiogroup")
-                .label("ChatGPT account to connect")
-                .gap(8.0)
+                .gap(values::CHOICE_APART)
                 .children(saved)
                 .child(choice(sign_in::OTHER_ACCOUNT, "Use a different account")),
-        )
+        ))
         .children(main.sign_in_problem().map(|problem| alert(look, problem)))
         .child(
             row()

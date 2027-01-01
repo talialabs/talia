@@ -11,13 +11,14 @@ use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with, issues_scenes, scenes};
+use talia_native_client::issues::Status;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, scene_in, settle};
 
 /// The last request of this method: what was sent with it.
 fn asked(runtime: &Runtime<App>, method: &str) -> Value {
@@ -118,6 +119,55 @@ fn a_list_that_cannot_be_read_offers_to_try_again() {
     assert!(says(&runtime, "It did not answer."));
     press(&mut runtime, "issue-retry");
     assert_eq!(asked(&runtime, "issues.list")["refresh"], true);
+    assert!(says(&runtime, "Loading issues"));
+    assert!(!says(&runtime, "Could not load issues"));
+}
+
+#[test]
+fn showing_the_hidden_projects_leaves_the_other_filters() {
+    let mut runtime = scene("issues");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_issue_status(Status::Closed);
+        main.show_issue_projects(true);
+    });
+    let mut none = issues_scenes::listing(Vec::new());
+    none["trackers"] = json!([]);
+    answer(&mut runtime, "issues.list", Ok(none));
+    press(&mut runtime, "issue-show-all");
+    let filter = main_of(&runtime).issues.filter();
+    assert!(filter.hidden.is_empty());
+    assert_eq!(filter.status, Status::Closed);
+}
+
+#[test]
+fn a_long_refusal_in_a_low_panel_still_leads_to_its_buttons() {
+    let mut runtime = scene_in("issues", (SIZE.0, 320.0), || scenes::NOW);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let first = main.issues.listing().expect("a list").entries[0].clone();
+        main.select_issue(&first);
+    });
+    let detail = "The tracker did not answer. ".repeat(20);
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: json!({"_tag": "IssueOperationError", "operation": "detail", "detail": detail})
+            .to_string(),
+    };
+    answer(&mut runtime, "issues.detail", Err(refused));
+    let all = runtime.elements();
+    let panel = all
+        .iter()
+        .find(|one| one.key.as_deref() == Some("issue-unread"));
+    let [x, y, wide, high] = panel.expect("the panel").rect;
+    let (_, before) = runtime.find("issue-reread").expect("the button");
+    assert!(before > y + high, "it has to stand under the end for this");
+    for _ in 0..20 {
+        runtime.wheel(x + wide / 2.0, y + high / 2.0, -120.0);
+        settle(&mut runtime);
+    }
+    let (_, after) = runtime.find("issue-reread").expect("the button");
+    assert!(after > y && after < y + high, "{after} is not in the panel");
 }
 
 #[test]

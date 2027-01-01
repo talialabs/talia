@@ -1,11 +1,10 @@
-//! One of a few, or several of them: segments, chips and cards.
+//! One of a few, or several of them: segments and chips.
 
-use rune::{El, col, icon, row};
-use talia_native_parts::choice_card::ChoiceCard;
+use rune::{El, col, row};
 use talia_native_parts::choices::{Chips, Choice, Segmented};
 
 use super::{LOOKS, Look, PIECE, Part, Setup, Story, Then, piece, story};
-use crate::{CHEVRON, Gallery};
+use crate::Gallery;
 
 /// Three to choose from. The one in the middle is what the picture is of.
 fn few(on: bool, off: bool) -> [Choice; 3] {
@@ -47,48 +46,15 @@ impl Part for Several {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Card {
-    on: bool,
-    off: bool,
-    long: bool,
-}
-
-impl Part for Card {
-    fn draw(self, page: &Gallery) -> El {
-        let paint = page.paint();
-        let (words, about) = if self.long {
-            (
-                "A name too long to stand on one line",
-                "What it does takes more words than there is room for beside the tick",
-            )
-        } else {
-            ("Claude", "Two accounts")
-        };
-        let card = ChoiceCard::new(words, self.on)
-            .about(about)
-            .label(PIECE)
-            .before(icon(&CHEVRON, 16.0).color(paint.words))
-            .disabled(self.off)
-            .build(paint);
-        col().padding(8.0).w_full().child(card)
-    }
-}
-
 pub(super) fn stories(stories: &mut Vec<Story>) {
     const BOX: (f32, f32) = (230.0, 44.0);
-    const CARD: (f32, f32) = (220.0, 72.0);
     type Of = fn(bool, bool) -> Setup;
-    let kinds: [(&str, (f32, f32), Of); 3] = [
+    let kinds: [(&str, (f32, f32), Of); 2] = [
         ("segments", BOX, |on, off| {
             let fill = false;
             Box::new(piece(Segments { on, off, fill }))
         }),
         ("chips", BOX, |on, off| Box::new(piece(Several { on, off }))),
-        ("choice-card", CARD, |on, off| {
-            let long = false;
-            Box::new(piece(Card { on, off, long }))
-        }),
     ];
     for (name, size, of) in kinds {
         for (value, on) in [("off", false), ("on", true)] {
@@ -117,12 +83,7 @@ pub(super) fn stories(stories: &mut Vec<Story>) {
         on: true,
         off: false,
     };
-    let long = Card {
-        on: true,
-        off: false,
-        long: true,
-    };
-    let shown: [(&str, (f32, f32), Setup); 4] = [
+    let shown: [(&str, (f32, f32), Setup); 3] = [
         (
             "segments-fill-rest",
             (320.0, 44.0),
@@ -134,11 +95,6 @@ pub(super) fn stories(stories: &mut Vec<Story>) {
             Box::new(piece(segments(false))),
         ),
         ("chips-narrow-rest", (150.0, 80.0), Box::new(piece(chips))),
-        (
-            "choice-card-long-rest",
-            (200.0, 160.0),
-            Box::new(piece(long)),
-        ),
     ];
     for (name, size, setup) in shown {
         stories.push(story(name, size, setup, Then::Still(Look::Rest)));

@@ -18,6 +18,7 @@ use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 use super::notices::Notice;
 use super::outside::ByHand;
 use super::sessions::Listing;
+use super::unwritten::Change;
 use super::welcome_pages::Place;
 use super::{App, Main, Phase, Screen};
 
@@ -1211,18 +1212,14 @@ impl App {
     fn signed_in_here(&mut self, session: Session) {
         let id = session.environment_id.clone();
         // A server elsewhere with the same id: a data folder was copied. Asked, as by hand.
-        if let Some(was) = self.store.elsewhere(&session)
-            && !first_run::loopback(&was)
-            // It is reached without the account from here on.
-            && !over_connect(&was)
-        {
+        let was = self.gives_way(&session, None);
+        // One over the account is reached without it from here on.
+        if let Some(was) = was.filter(|was| !first_run::loopback(was) && !over_connect(was)) {
             self.ask_to_replace(was, session);
             return;
         }
         self.is_on_again(&id);
-        let mut known = self.store.machines().into_iter();
-        let chosen = known.find(|machine| machine.current);
-        let chosen = chosen.map(|machine| machine.environment_id);
+        let chosen = self.current_soon();
         let shown = self.machines.current.as_ref() == Some(&id);
         let takes = match &self.screen {
             // The last one shown may still be opening, while the system asks for its token.
@@ -1249,7 +1246,8 @@ impl App {
         self.connect_aside(session);
         self.read_machines();
         if let Some(was) = was {
-            self.keep(
+            self.keep_change(
+                Change::Choose(was.clone()),
                 None,
                 move |store| store.choose(&was).map(drop),
                 |app, _: std::io::Result<()>, _| app.read_machines(),
@@ -1373,9 +1371,13 @@ mod review {
 
     use crate::app::Server;
 
-    use rune::TextEdit;
-    use talia_native_client::Store;
+    use rune::{TextEdit, Tx};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
 
+    use talia_native_client::{Store, Vault};
+
+    use super::super::keeping::hold;
     use super::*;
 
     fn session(port: u16) -> Session {
@@ -1489,6 +1491,516 @@ mod review {
             let current = app.store.load().expect("one is current").environment_id;
             assert_eq!(current, "elsewhere", "pairing screen: {paired_screen}");
         }
+    }
+
+    fn question(app: &App) -> Option<&str> {
+        match &app.screen {
+            Screen::Pairing(pairing) => match &pairing.phase {
+                Phase::Replace { was, .. } => Some(was),
+                _ => None,
+            },
+            Screen::Main(_) => None,
+        }
+    }
+
+    /// Another running app holds the lock, so that the first is not in the file as the others come.
+    #[test]
+    fn sign_ins_close_together_are_both_kept_and_the_shown_server_is_the_next_starts() {
+        for paired_screen in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let store = Store::new(home.path());
+            let mut app = App::new(store.clone(), || 0);
+            let held = hold(&store);
+            app.take_session(elsewhere("elsewhere", "https://box.example"));
+            if paired_screen {
+                app.add_machine();
+            }
+            app.signed_in_here(session(1));
+            if !paired_screen {
+                app.add_machine();
+            }
+            app.signed_in_here(session(2));
+            assert!(store.machines().is_empty());
+            // The page that the person is on stays, and Back leads where they came from.
+            assert!(matches!(app.screen, Screen::Pairing(_)) && app.can_go_back());
+            app.leave_pairing(&mut Tx::default());
+            assert_eq!(app.machines.current.as_deref(), Some("elsewhere"));
+            drop(held);
+            app.hear_all_kept();
+            let opened = |id: &str| store.open(id).expect("kept").expect("a token");
+            assert_eq!(opened("elsewhere").token, "of the one elsewhere".into());
+            assert_eq!(opened("here").token, "made up".into());
+            assert_eq!(opened("here").origin, "http://127.0.0.1:2");
+            assert_eq!(store.machines().len(), 2);
+            let current = store.load().expect("one is current").environment_id;
+            assert_eq!(current, "elsewhere", "pairing screen: {paired_screen}");
+        }
+    }
+
+    #[test]
+    fn a_server_that_is_not_in_the_file_yet_is_not_replaced_unasked() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = App::new(store.clone(), || 0);
+        let held = hold(&store);
+        app.take_session(elsewhere("here", "https://box.example"));
+        let here = session(1);
+        assert_eq!(
+            app.gives_way(&here, None).as_deref(),
+            Some("https://box.example")
+        );
+        app.signed_in_here(here);
+        assert_eq!(question(&app), Some("https://box.example"));
+        drop(held);
+        app.hear_all_kept();
+        assert_eq!(question(&app), Some("https://box.example"));
+        let kept = store.open("here").expect("kept").expect("its token");
+        assert_eq!(kept.origin, "https://box.example");
+        assert_eq!(kept.token, "of the one elsewhere".into());
+        assert_eq!(store.machines().len(), 1);
+    }
+
+    /// A Keychain that says no until it is opened.
+    #[derive(Debug, Default)]
+    struct Keychain {
+        open: AtomicBool,
+        entries: Mutex<HashMap<String, String>>,
+        /// It gives nothing up.
+        keeps: AtomicBool,
+    }
+
+    impl Vault for Keychain {
+        fn get(&self, account: &str) -> std::io::Result<Option<String>> {
+            Ok(self.entries.lock().unwrap().get(account).cloned())
+        }
+
+        fn set(&self, account: &str, token: &str) -> std::io::Result<()> {
+            if !self.open.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("locked"));
+            }
+            let mut entries = self.entries.lock().unwrap();
+            entries.insert(account.to_owned(), token.to_owned());
+            Ok(())
+        }
+
+        fn delete(&self, account: &str) -> std::io::Result<bool> {
+            if self.keeps.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("locked"));
+            }
+            Ok(self.entries.lock().unwrap().remove(account).is_some())
+        }
+    }
+
+    #[test]
+    fn sign_ins_that_could_not_be_saved_are_all_held_and_none_is_replaced_unasked() {
+        let home = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Keychain::default());
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(elsewhere("elsewhere", "https://box.example"));
+        app.signed_in_here(session(1));
+        app.hear_all_kept();
+        assert!(store.machines().is_empty() && app.machines.known.len() == 2);
+        // The same id at another address asks, and what waits goes on waiting.
+        app.signed_in_here(elsewhere("elsewhere", "http://127.0.0.1:2"));
+        assert_eq!(question(&app), Some("https://box.example"));
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved());
+        let opened = |id: &str| store.open(id).expect("kept").expect("a token");
+        assert_eq!(opened("elsewhere").token, "of the one elsewhere".into());
+        assert_eq!(opened("elsewhere").origin, "https://box.example");
+        assert_eq!(opened("here").token, "made up".into());
+        assert_eq!((store.machines().len(), app.machines.known.len()), (2, 2));
+    }
+
+    /// What was asked later goes before what was asked earlier, also while none of it is written.
+    #[test]
+    fn a_pairing_behind_a_later_one_or_a_removal_is_no_question() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = App::new(store.clone(), || 0);
+        let held = hold(&store);
+        let [one, two] = ["https://one.example", "https://two.example"];
+        app.take_session(elsewhere("elsewhere", one));
+        app.take_session(elsewhere("elsewhere", two));
+        let asks = |app: &App, origin| app.gives_way(&elsewhere("elsewhere", origin), None);
+        assert_eq!(asks(&app, two), None);
+        assert_eq!(asks(&app, one).as_deref(), Some(two));
+        app.remove_machine("elsewhere", &mut Tx::default());
+        assert_eq!(asks(&app, one), None);
+        app.take_session(elsewhere("elsewhere", one));
+        drop(held);
+        app.hear_all_kept();
+        let origins = { store.machines().into_iter() }.map(|one| one.origin);
+        assert_eq!(origins.collect::<Vec<_>>(), [one]);
+        assert!(app.main().is_some());
+    }
+
+    const ONE_TWO: [&str; 2] = ["https://one.example", "https://two.example"];
+
+    /// A server with two ways in the store, and the app that knows it.
+    fn two_ways(store: &Store, id: &str, [one, two]: [&str; 2]) -> App {
+        store.save(&elsewhere(id, one)).unwrap();
+        let more = store.add_way(&elsewhere(id, two));
+        assert_eq!(more.unwrap(), talia_native_client::Added::Saved);
+        App::new(store.clone(), || 0)
+    }
+
+    /// "Pair again" at a way, and the server answers at another address: what the question names, and
+    /// the yes to it. Where there is nothing to ask, it is taken at once.
+    fn paired_again(app: &mut App, id: &str, way: &str, origin: &str) -> Option<String> {
+        app.screen = Screen::Pairing(Box::default());
+        if let Screen::Pairing(pairing) = &mut app.screen {
+            pairing.again = Some((id.to_owned(), way.to_owned()));
+        }
+        let session = elsewhere(id, origin);
+        let Some(was) = app.gives_way_asked(&session) else {
+            app.take_session(session);
+            return None;
+        };
+        if let Screen::Pairing(pairing) = &mut app.screen {
+            pairing.phase = Phase::Replace {
+                was: was.clone(),
+                session: Box::new(session),
+                asked: -60_000,
+            };
+        }
+        app.answer_replace(true);
+        Some(was)
+    }
+
+    fn ways_of(store: &Store, id: &str) -> Vec<String> {
+        let (_, mut ways) = store.machines_by_way();
+        let mut ways = ways.remove(id).expect("it is saved");
+        ways.sort();
+        ways
+    }
+
+    fn ways(store: &Store) -> Vec<String> {
+        ways_of(store, "elsewhere")
+    }
+
+    #[test]
+    fn with_two_ways_the_one_that_was_meant_goes_and_the_other_is_no_question() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = two_ways(&store, "elsewhere", ONE_TWO);
+        let held = hold(&store);
+        let [one, two] = ["https://one.example", "https://two.example"];
+        let [three, four] = ["https://three.example", "https://four.example"];
+        for (way, origin) in [(two, three), (one, four)] {
+            let was = paired_again(&mut app, "elsewhere", way, origin);
+            assert_eq!(was.as_deref(), Some(way));
+        }
+        let asks = |origin| app.gives_way(&elsewhere("elsewhere", origin), None);
+        assert!(asks(three).is_none() && asks(four).is_none());
+        assert_eq!(ways(&store), [one, two]);
+        drop(held);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [four, three]);
+    }
+
+    /// A Keychain that took the two ways and says no from then on.
+    fn two_ways_and_locked(
+        home: &std::path::Path,
+        id: &str,
+        ways: [&str; 2],
+    ) -> (Arc<Keychain>, Store, App) {
+        let keychain = Arc::new(Keychain::default());
+        keychain.open.store(true, Ordering::SeqCst);
+        let store = Store::new(home).kept_in(keychain.clone());
+        let app = two_ways(&store, id, ways);
+        keychain.open.store(false, Ordering::SeqCst);
+        (keychain, store, app)
+    }
+
+    /// The code is used up, so the person pairs once more: no question is needed for that, and the
+    /// other way keeps its place and its token.
+    #[test]
+    fn a_pairing_instead_of_one_that_was_not_saved_takes_the_place_that_one_had() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+            let [one, two] = ["https://one.example", "https://two.example"];
+            let three = "https://three.example";
+            // Not the one that the store would choose by itself.
+            let by_itself = app.gives_way(&elsewhere("elsewhere", three), None);
+            assert_eq!(by_itself.as_deref(), Some(two));
+            let was = paired_again(&mut app, "elsewhere", one, three);
+            assert_eq!(was.as_deref(), Some(one));
+            if heard {
+                app.hear_all_kept();
+                assert!(app.machines.unsaved());
+            }
+            assert!(
+                app.gives_way(&elsewhere("elsewhere", three), None)
+                    .is_none()
+            );
+            app.take_session(elsewhere("elsewhere", three));
+            app.hear_all_kept();
+            keychain.open.store(true, Ordering::SeqCst);
+            app.save_again();
+            app.hear_all_kept();
+            assert_eq!(ways(&store), [three, two], "heard: {heard}");
+        }
+    }
+
+    #[test]
+    fn a_server_chosen_behind_a_save_is_where_back_leads_and_the_next_starts() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(elsewhere("one", "https://one.example"));
+        app.hear_all_kept();
+        app.add_machine();
+        app.take_session(elsewhere("two", "https://two.example"));
+        app.hear_all_kept();
+        // Neither the one that the file names nor the one that is saved last.
+        let held = hold(&store);
+        app.add_machine();
+        app.take_session(elsewhere("three", "https://three.example"));
+        let tx = &mut Tx::default();
+        app.switch_machine("one", tx);
+        app.add_machine();
+        app.signed_in_here(session(1));
+        app.leave_pairing(tx);
+        assert_eq!(app.machines.current.as_deref(), Some("one"));
+        drop(held);
+        app.hear_all_kept();
+        assert_eq!(store.machines().len(), 4);
+        assert_eq!(store.load().expect("current").environment_id, "one");
+    }
+
+    #[test]
+    fn save_again_brings_back_no_server_that_is_being_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Keychain::default());
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(elsewhere("elsewhere", "https://box.example"));
+        app.signed_in_here(session(1));
+        app.hear_all_kept();
+        assert_eq!(app.machines.known.len(), 2);
+        keychain.open.store(true, Ordering::SeqCst);
+        app.remove_machine("elsewhere", &mut Tx::default());
+        app.save_again();
+        app.hear_all_kept();
+        let saved = { store.machines().into_iter() }.map(|one| one.environment_id);
+        assert_eq!(saved.collect::<Vec<_>>(), ["here"]);
+        let entries = keychain.entries.lock().unwrap();
+        assert!(
+            !entries
+                .values()
+                .any(|token| token == "of the one elsewhere")
+        );
+        assert!(!app.machines.unsaved());
+    }
+
+    #[test]
+    fn of_two_sign_ins_to_a_server_that_were_not_saved_the_later_is_held() {
+        let home = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Keychain::default());
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        let mut app = App::new(store.clone(), || 0);
+        for token in ["the earlier", "the later"] {
+            app.save(Session {
+                token: token.into(),
+                ..session(1)
+            });
+        }
+        app.hear_all_kept();
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        let kept = store.open("here").expect("kept").expect("its token");
+        assert_eq!(kept.token, "the later".into());
+        assert!(!app.machines.unsaved());
+    }
+
+    /// The Keychain is open, and "Save again" is pressed.
+    fn saved_again(app: &mut App, keychain: &Keychain) {
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved());
+    }
+
+    /// The one that was not saved was for an address that the file has: it takes no place.
+    #[test]
+    fn after_a_way_was_paired_again_and_not_saved_the_one_that_the_question_names_goes() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let three = "https://three.example";
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+        assert_eq!(paired_again(&mut app, "elsewhere", one, one), None);
+        app.hear_all_kept();
+        assert!(app.machines.unsaved());
+        let was = paired_again(&mut app, "elsewhere", one, three);
+        assert_eq!(was.as_deref(), Some(one));
+        app.hear_all_kept();
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways(&store), [three, two]);
+    }
+
+    /// The way at this address was to come first, so nothing was asked, and nobody named another.
+    #[test]
+    fn a_pairing_behind_a_route_that_could_not_be_added_takes_no_other_ways_place() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let keychain = Arc::new(Keychain::default());
+        keychain.open.store(true, Ordering::SeqCst);
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        store.save(&elsewhere("elsewhere", two)).unwrap();
+        let mut app = App::new(store.clone(), || 0);
+        keychain.open.store(false, Ordering::SeqCst);
+        app.take_way(elsewhere("elsewhere", one), None, (true, 0));
+        // It was refused, and the app has not heard of it.
+        app.store_is_through();
+        keychain.open.store(true, Ordering::SeqCst);
+        let session = elsewhere("elsewhere", one);
+        assert_eq!(app.gives_way(&session, None), None);
+        app.take_session(session);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [one, two]);
+        assert_eq!(keychain.entries.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn save_again_brings_back_no_way_that_was_removed() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [one, two] = ONE_TWO;
+            let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+            assert_eq!(paired_again(&mut app, "elsewhere", one, one), None);
+            app.hear_all_kept();
+            assert!(app.machines.unsaved());
+            app.remove_way("elsewhere", one, &mut Tx::default());
+            if heard {
+                app.hear_all_kept();
+            }
+            assert!(!app.machines.unsaved(), "heard: {heard}");
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [two], "heard: {heard}");
+            assert_eq!(keychain.entries.lock().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn of_two_ways_that_were_not_saved_both_are_held() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [one, two] = ONE_TWO;
+            let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+            let [three, four] = ["https://three.example", "https://four.example"];
+            for (way, origin) in [(one, three), (two, four)] {
+                let was = paired_again(&mut app, "elsewhere", way, origin);
+                assert_eq!(was.as_deref(), Some(way));
+                if heard {
+                    app.hear_all_kept();
+                }
+            }
+            app.hear_all_kept();
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [four, three], "heard: {heard}");
+            // Each with its token, and none of those that went.
+            assert_eq!(keychain.entries.lock().unwrap().len(), 2);
+        }
+    }
+
+    #[test]
+    fn this_computers_sign_in_at_a_new_port_leaves_another_way_that_is_held() {
+        let home = tempfile::tempdir().unwrap();
+        let [_, two] = ONE_TWO;
+        let three = "https://three.example";
+        let here = session(1).origin;
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "here", [&here, two]);
+        let was = paired_again(&mut app, "here", two, three);
+        assert_eq!(was.as_deref(), Some(two));
+        app.hear_all_kept();
+        app.signed_in_here(session(2));
+        assert_eq!(question(&app), None);
+        app.hear_all_kept();
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways_of(&store, "here"), ["http://127.0.0.1:2", three]);
+    }
+
+    /// The list still shows the way that was paired again, as it goes by the file.
+    #[test]
+    fn a_way_paired_again_once_more_names_the_one_that_has_its_place() {
+        for heard in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [lan, public] = ["http://192.168.1.5:3773", "https://one.example"];
+            let [three, four] = ["https://three.example", "https://four.example"];
+            let (keychain, store, mut app) =
+                two_ways_and_locked(home.path(), "elsewhere", [lan, public]);
+            let was = paired_again(&mut app, "elsewhere", public, three);
+            assert_eq!(was.as_deref(), Some(public));
+            if heard {
+                app.hear_all_kept();
+            }
+            let was = paired_again(&mut app, "elsewhere", public, four);
+            assert_eq!(was.as_deref(), Some(three), "heard: {heard}");
+            app.hear_all_kept();
+            // The first was never saved: what it was to replace goes for the second.
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [lan, four], "heard: {heard}");
+        }
+    }
+
+    #[test]
+    fn a_removal_that_fails_leaves_what_was_held() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let (keychain, store, mut app) = two_ways_and_locked(home.path(), "elsewhere", ONE_TWO);
+        let three = "https://three.example";
+        paired_again(&mut app, "elsewhere", one, three);
+        app.hear_all_kept();
+        keychain.keeps.store(true, Ordering::SeqCst);
+        app.remove_machine("elsewhere", &mut Tx::default());
+        assert!(!app.machines.unsaved() && app.machines.unsaved_words().is_none());
+        app.hear_all_kept();
+        assert!(app.machines.unsaved() && app.machines.unsaved_words().is_some());
+        keychain.keeps.store(false, Ordering::SeqCst);
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways(&store), [three, two]);
+    }
+
+    #[test]
+    fn a_way_that_is_being_added_or_taken_away_counts_already() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let [one, two] = ONE_TWO;
+        let mut app = two_ways(&store, "elsewhere", ONE_TWO);
+        let three = "https://three.example";
+        let asks = |app: &App, origin| app.gives_way(&elsewhere("elsewhere", origin), None);
+        assert_eq!(asks(&app, three).as_deref(), Some(two));
+        let held = hold(&store);
+        app.remove_way("elsewhere", two, &mut Tx::default());
+        assert_eq!(asks(&app, three).as_deref(), Some(one));
+        app.take_way(elsewhere("elsewhere", three), None, (true, 0));
+        assert_eq!(asks(&app, three), None);
+        assert_eq!(ways(&store), [one, two]);
+        drop(held);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [one, three]);
+    }
+
+    #[test]
+    fn the_pairing_page_names_every_server_that_was_not_saved() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path()).kept_in(Arc::new(Keychain::default()));
+        let mut app = App::new(store, || 0);
+        app.take_session(elsewhere("elsewhere", "https://box.example"));
+        app.hear_all_kept();
+        let one = "“Elsewhere” was not saved: ";
+        assert!(app.machines.unsaved_words().expect("one").starts_with(one));
+        app.signed_in_here(session(1));
+        app.hear_all_kept();
+        let words = app.machines.unsaved_words().expect("two");
+        let both = "“Elsewhere” and “This computer” were not saved: ";
+        assert!(words.starts_with(both), "{words}");
     }
 
     // ---- Review of 27c763351 ----

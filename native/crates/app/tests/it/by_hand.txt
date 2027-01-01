@@ -32,7 +32,7 @@ approval.rs
 archive_view.rs
   corner 2
 ask.rs
-  corner 12
+  corner 11
   choice 3
 attachments.rs
   corner 5
@@ -59,7 +59,6 @@ browser_extras.rs
   colour 1
   dialog 2
 browser_extras_more.rs
-  corner 1
 browser_float_view.rs
   corner 2
 browser_here_view.rs
@@ -88,8 +87,6 @@ callouts.rs
   colour 2
 choose.rs
   corner 5
-  badge 1
-  words 1
 code_blocks_view.rs
   corner 1
 comment_help_view.rs
@@ -105,7 +102,6 @@ connect_view.rs
   corner 4
   dialog 2
 deliveries_view.rs
-  badge 1
 details_card_view.rs
   corner 14
   colour 1
@@ -178,7 +174,6 @@ forks_view/subagents.rs
   corner 4
 git_actions.rs
   corner 6
-  badge 1
 git_actions/pull.rs
   corner 2
 git_actions/repositories.rs
@@ -198,8 +193,6 @@ guest_share_view.rs
 handoff_card.rs
   corner 2
 handoff_view.rs
-  corner 1
-  choice 2
 html_view.rs
   corner 2
   colour 2
@@ -243,7 +236,6 @@ machines_map_view.rs
   words 1
   choice 3
 mcp_apps_view.rs
-  choice 3
 mcp_frame_view.rs
   corner 5
   dialog 1
@@ -263,7 +255,6 @@ model_options_view.rs
   corner 1
 model_picker_view.rs
   corner 6
-  badge 1
   choice 1
 motion_preview.rs
   corner 11
@@ -302,7 +293,7 @@ pill_view.rs
 pin_view.rs
   corner 1
 plan.rs
-  corner 2
+  corner 1
 player_view.rs
   corner 13
   colour 1
@@ -315,7 +306,6 @@ printed.rs
   words 1
   colour 33
 project_setup_view/actions.rs
-  corner 1
 project_setup_view/files.rs
   corner 2
 project_setup_view/picker.rs
@@ -329,8 +319,6 @@ providers_view.rs
   dialog 2
   choice 1
 publish_view.rs
-  corner 1
-  choice 2
 pull_artifacts_view.rs
   corner 2
 pull_checks_view.rs
@@ -347,11 +335,10 @@ pull_guide_lines_view.rs
   corner 2
 pull_guide_view.rs
   corner 8
-  badge 1
 pull_head_view.rs
   corner 4
 pull_list_rest_view.rs
-  corner 3
+  corner 2
 pull_media_view.rs
   corner 1
 pull_stack_view.rs
@@ -361,7 +348,7 @@ pull_stack_view.rs
 pull_talk_list_view.rs
   corner 3
 pulls_stack_view.rs
-  corner 6
+  corner 5
   dialog 1
 pulls_view.rs
   corner 5
@@ -405,7 +392,7 @@ secret_card.rs
 secret_source_view.rs
 secrets_page_view.rs
 settings_list_view.rs
-  corner 4
+  corner 3
 settings_page.rs
   corner 4
   choice 2
@@ -417,18 +404,14 @@ setup_card.rs
 short_list/top.rs
   words 1
 shortcut_sheet_view.rs
-  corner 1
 shortcuts_view.rs
-  corner 4
-  badge 1
+  corner 3
   choice 1
 sidebar.rs
   corner 8
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
-  corner 3
-  choice 2
 snapshot_linux_view.rs
   corner 1
   dialog 1
@@ -499,7 +482,6 @@ thread_menu_view.rs
   choice 2
 thread_pulls_view.rs
   corner 6
-  badge 1
 tidy_view.rs
   corner 3
 tools_view.rs
@@ -509,7 +491,6 @@ tools_view/approvals.rs
 tools_view/attention.rs
   corner 1
 trackers_view.rs
-  corner 1
 trackers_view/app_sign_in.rs
   corner 2
 trackers_view/rules.rs
@@ -557,7 +538,6 @@ voice_engines_view.rs
 voice_mic_view.rs
   corner 5
 voice_models_view.rs
-  corner 1
 warnings_view.rs
   corner 2
 ways_view.rs
@@ -569,7 +549,7 @@ workflows_view.rs
 workflows_view/about.rs
   corner 3
 workflows_view/asks.rs
-  corner 2
+  corner 1
 workflows_view/files.rs
   corner 2
 workflows_view/in_thread.rs

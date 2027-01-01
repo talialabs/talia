@@ -1,0 +1,71 @@
+//! A choice that is a card, alone and two beside each other.
+
+use rune::{El, col, icon};
+use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
+
+use super::{LOOKS, Look, PIECE, Part, Story, Then, piece, story};
+use crate::{CHEVRON, Gallery};
+
+#[derive(Clone, Copy)]
+struct Card {
+    on: bool,
+    off: bool,
+    long: bool,
+}
+
+impl Part for Card {
+    fn draw(self, page: &Gallery) -> El {
+        let paint = page.paint();
+        let (words, about) = if self.long {
+            (
+                "A name too long to stand on one line",
+                "What it does takes more words than there is room for beside the tick",
+            )
+        } else {
+            ("Claude", "Two accounts")
+        };
+        let card = ChoiceCard::new(words, self.on)
+            .about(about)
+            .label(PIECE)
+            .before(icon(&CHEVRON, 16.0).color(paint.words))
+            .disabled(self.off)
+            .build(paint);
+        col().padding(8.0).w_full().child(card)
+    }
+}
+
+/// Three of them, two to a line: the last is as wide as the others.
+#[derive(Clone, Copy)]
+struct Across;
+
+impl Part for Across {
+    fn draw(self, page: &Gallery) -> El {
+        let cards = [("Claude", true), (PIECE, false), ("Hermes Agent", false)];
+        let cards = cards.map(|(words, on)| {
+            let card = ChoiceCard::new(words, on).build(page.paint());
+            card.key(words)
+        });
+        let around = one_of("Which app?", two_across(cards));
+        col().padding(8.0).w_full().child(around)
+    }
+}
+
+pub(super) fn stories(stories: &mut Vec<Story>) {
+    const CARD: (f32, f32) = (220.0, 72.0);
+    let card = |on, off, long| piece(Card { on, off, long });
+    for (value, on) in [("off", false), ("on", true)] {
+        for (name, look) in LOOKS {
+            let name = format!("choice-card-{value}-{name}");
+            stories.push(story(name, CARD, card(on, false, false), Then::Still(look)));
+        }
+    }
+    let rest = || Then::Still(Look::Rest);
+    let off = card(false, true, false);
+    stories.push(story("choice-card-disabled", CARD, off, rest()));
+    let long = card(true, false, true);
+    stories.push(story("choice-card-long-rest", (200.0, 160.0), long, rest()));
+    for (name, wide) in [("", 440.0), ("-narrow", 320.0)] {
+        let name = format!("choice-card-two{name}-rest");
+        stories.push(story(name, (wide, 120.0), piece(Across), rest()));
+    }
+}

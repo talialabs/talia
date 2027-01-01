@@ -1,12 +1,14 @@
 //! A browser tab's "more" menu, its device toolbar, and what stands there when the address turned
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
+use talia_native_parts::badge::{Badge, Tone};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::values::PROFILE_WIDE;
 
 use crate::app::notices::Notice;
 use rune::{El, Icon, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
-use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Viewport};
+use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Shown, Viewport};
 use talia_native_client::browser_settings::profiles;
 
 use crate::app::{App, Main};
@@ -137,14 +139,7 @@ fn menu(look: &Look, main: &Main, tab: &Tab) -> Menu {
         .separator()
         .custom(zoom(look, &tab.id, shown.zoom()))
         .separator();
-    let made = shown.made_profile.as_ref().map(|id| {
-        let mut all = profiles::all(main.device()).into_iter();
-        let found = all.find(|one| one.id == *id);
-        found.map_or_else(|| "Removed profile".to_owned(), |one| one.name)
-    });
-    if let Some(profile) = made.or_else(|| shown.profile.map(str::to_owned)) {
-        menu = menu.group_label(format!("Profile: {profile}"));
-    }
+    menu = menu.group_label(format!("Profile: {}", profile_of(main, shown)));
     menu.item(adjust(
         "Clear cookies",
         "browser-clear-cookies",
@@ -215,20 +210,31 @@ fn open(app: &mut App, tx: &mut Tx, url: &str) {
     }
 }
 
-/// The profile of a tab that is not the usual one.
+/// The name of the tab's profile. What has gone from the settings since has none.
+fn profile_of(main: &Main, shown: &Shown) -> String {
+    let made = shown.made_profile.as_ref().map(|id| {
+        let mut all = profiles::all(main.device()).into_iter();
+        let found = all.find(|one| one.id == *id);
+        found.map_or_else(|| "Removed profile".to_owned(), |one| one.name)
+    });
+    made.unwrap_or_else(|| shown.profile.unwrap_or("Default").to_owned())
+}
+
+/// The profile of a tab that is not the one new tabs get.
 #[must_use]
-pub fn badge(look: &Look, tab: &Tab) -> Option<El> {
-    let profile = tab.shown.profile.filter(|name| *name != "Default")?;
-    Some(
-        row()
+pub fn badge(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
+    let id = match (&tab.shown.made_profile, tab.shown.profile) {
+        (Some(id), _) => id.as_str(),
+        (None, Some("Incognito")) => profiles::INCOGNITO_ID,
+        (None, _) => profiles::DEFAULT_ID,
+    };
+    (id != profiles::default_id(main.device())).then(|| {
+        Badge::new(profile_of(main, &tab.shown))
+            .tone(Tone::Outline)
+            .cut_at(PROFILE_WIDE)
+            .build(look.paint())
             .key("browser-profile")
-            .h(20.0)
-            .px(6.0)
-            .items_center()
-            .radius(6.0)
-            .border(1.0, look.edge)
-            .child(text(profile).font(TINY).color(look.muted)),
-    )
+    })
 }
 
 /// One of the two fields of the size.
