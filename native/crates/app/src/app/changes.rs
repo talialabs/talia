@@ -60,6 +60,8 @@ pub enum Menu {
     Repository,
     /// The repositories the shown turn changed.
     Sections,
+    /// How the lines are shown, where the header has no room for a button for each.
+    Options,
 }
 
 /// The call of the agent whose changes a thread's Diff tab shows.

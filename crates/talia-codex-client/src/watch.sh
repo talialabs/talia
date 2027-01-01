@@ -45,10 +45,16 @@ all() {
   done
 }
 
+# A process that makes way for another program shows no mark for a moment, so it is
+# over only when so many searches in a row found nothing. A Mac is asked with `ps`,
+# which takes long, and once.
+enough=3
+
 # A Mac has no /proc: `ps` lists the group, and shows the environment behind the
 # command. It shows none of its own programs' while System Integrity Protection
 # is on, which are then left alone.
 if [ "$(uname)" = Darwin ]; then
+  enough=1
   # `ps` has 5 seconds; what it has not said by then ends nothing. The alarm
   # stays set over the `exec`. A Mac without perl asks without a limit.
   if command -v perl >/dev/null; then
@@ -132,10 +138,13 @@ while [ -n "$found" ] && [ $pass -lt 40 ] && [ "$(date +%s)" -lt $end ]; do
   sleep 0.05
   all 0
 done
-pass=0
-while [ -n "$found" ] && [ $pass -lt 200 ]; do
-  pass=$((pass + 1))
+# The last search of those above counts.
+pass=0 quiet=0
+[ -n "$found" ] || quiet=1
+while [ $quiet -lt $enough ] && [ $pass -lt 200 ]; do
+  pass=$((pass + 1)) quiet=$((quiet + 1))
   all KILL
+  [ -z "$found" ] || quiet=0
   sleep 0.05
 done
 # The group once more, by the kernel, and with it this shell.

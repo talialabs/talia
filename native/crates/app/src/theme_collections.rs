@@ -1,17 +1,19 @@
 //! The themes of one package (`CustomThemeCollectionCard`): one card, whose circle of an appearance
 //! opens a fan of the package's variants, and whose "Remove" asks which of them go.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
 use talia_native_client::theme_preview::{Colors, variant_labels};
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{self, Button, Size};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
+use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::theme_previews::{self, CIRCLE};
 use crate::themes_view::{act, save_file};
+use crate::{icons, keys};
 
 /// The installed themes by their package, in the order the packages first appear. A theme of no
 /// package is alone.
@@ -321,6 +323,8 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
 
 /// "Remove themes from “…”?": which of a package's themes go.
 pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
+    main.settings_page()
+        .filter(|page| *page == Page::Appearance)?;
     let (id, checked) = main.leaving_collection()?;
     let installed = themes::installed(main.device());
     let group: Vec<&Theme> = installed
@@ -368,72 +372,29 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
         format!("Remove selected ({count})")
     };
     let title = format!("Remove themes from “{label}”?");
-    let card = col()
-        .key("remove-themes")
-        .role("dialog")
-        .label(title.clone())
-        .w(480.0)
-        .max_w_full()
-        .max_h_full()
-        .padding(20.0)
-        .gap(14.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, App::keep_the_collection)
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(
-            text(
-                "Select the variants you want to remove. You can restore them by importing the \
-                 extension again.",
-            )
-            .font(SMALL)
-            .color(look.muted)
-            .wrap(),
-        )
-        .child(
-            col()
-                .key("remove-themes-list")
-                .scroll(ScrollSpec::default())
-                .min_h(0.0)
-                .gap(8.0)
-                .children(rows),
-        )
-        .child(
-            row()
-                .key("remove-themes-buttons")
-                .gap(8.0)
-                .justify_end()
-                .child(act(
-                    look,
-                    "theme-leaving-cancel".to_owned(),
-                    "Cancel",
-                    |app| {
-                        app.keep_the_collection();
-                    },
-                ))
-                .child(
-                    Button::new(words)
-                        .variant(button::Variant::DestructiveOutline)
-                        .size(Size::Micro)
-                        .disabled(count == 0)
-                        .build(look.paint())
-                        .on_press(App::remove_checked_themes)
-                        .key("theme-leaving-remove"),
-                ),
-        );
+    let remove = keys::act("theme-leaving-remove", &words, |app, _| {
+        app.remove_checked_themes();
+    });
+    let list = col().key("remove-themes-list").gap(8.0).children(rows);
     Some(
-        col()
-            .key("remove-themes-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .py(48.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(card),
+        Question::new(
+            "remove-themes-backdrop",
+            "remove-themes",
+            title,
+            App::keep_the_collection,
+            ("theme-leaving-cancel", "Cancel"),
+        )
+        .wide(480.0)
+        .words(
+            "Select the variants you want to remove. You can restore them by importing the \
+             extension again.",
+        )
+        .body([list])
+        .act(
+            remove
+                .variant(button::Variant::DestructiveOutline)
+                .disabled(count == 0),
+        )
+        .build(look.paint()),
     )
 }

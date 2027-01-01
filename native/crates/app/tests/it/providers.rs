@@ -1893,7 +1893,7 @@ fn what_is_open_when_the_right_is_denied_goes_and_sends_nothing() {
     assert!(runtime.find("usage-remove").is_none());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.remove_usage_source(10.0, 0.4);
+        main.remove_usage_source();
     });
     assert_eq!(actions(&runtime).len(), count);
 
@@ -1928,7 +1928,7 @@ fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
         let main = app.main_mut().expect("the main screen");
         main.switch_generator("openai", false);
         main.ask_remove_generator("openai");
-        main.remove_generator(10.0, 0.4);
+        main.remove_generator();
         main.open_generator_form(None);
     });
     settle(&mut runtime);

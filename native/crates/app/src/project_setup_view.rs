@@ -476,7 +476,22 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         )
     });
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
-        button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
+        // Not disabled while the icon is saved: the keyboard comes back to it just then.
+        let button = Button::new(words)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .unavailable(busy)
+            .build(look.paint())
+            .key(key.to_owned())
+            .label(label.to_owned());
+        if busy {
+            return button;
+        }
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                then(main);
+            }
+        })
     };
     let shown = main.icon_choice(project);
     let picked = match main.lent_choice(project) {
@@ -594,7 +609,7 @@ fn archive_row(
         Button::new(if on { "Archive" } else { "Unarchive" })
             .variant(Variant::Secondary)
             .size(Size::Xs)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {

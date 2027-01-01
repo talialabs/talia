@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 use talia_native_client::acp_registry::Agent;
 use talia_native_client::text_generators::Model;
+use talia_native_client::usage_sources::Kind;
 
 use crate::app::App;
 use crate::app::providers::{Scope, SourceAt, Text};
@@ -57,7 +58,45 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("generators-models-dark", |app| listed(app, true)),
     ("generators-remove", |app| removal(app, false)),
     ("generators-remove-dark", |app| removal(app, true)),
+    ("usage-sources", |app| usage_sources(app, false)),
+    ("usage-source-add", |app| usage_source(app, false)),
+    ("usage-source-add-dark", |app| usage_source(app, true)),
+    ("usage-source-remove", |app| usage_source_goes(app, false)),
+    ("usage-source-remove-dark", |app| {
+        usage_source_goes(app, true)
+    }),
 ];
+
+const HUB: &str = "cliproxy-lamp.example.net-8318";
+
+/// A hub and an endpoint whose quota is shown beside the providers.
+fn usage_sources(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Providers);
+    let mut config = config();
+    config["settings"]["usageLimitSources"] = json!({
+        HUB: {"kind": "cliproxy", "url": "https://lamp.example.net:8318",
+            "managementKey": "redacted", "enabled": true},
+        "http-tides": {"kind": "http", "url": "https://tides.example.net/quota",
+            "label": "Tide tables", "enabled": true}});
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+    }
+}
+
+/// "Add hub", with nothing typed yet.
+fn usage_source(app: &mut App, dark: bool) {
+    usage_sources(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_usage_source(Kind::Hub);
+    }
+}
+
+fn usage_source_goes(app: &mut App, dark: bool) {
+    usage_sources(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.ask_remove_usage_source(HUB);
+    }
+}
 
 /// A server with a second Claude account that has its own folder and variables.
 fn config() -> Value {

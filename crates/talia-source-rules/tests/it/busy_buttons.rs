@@ -97,7 +97,6 @@ const KNOWN: &[(&str, usize, &str)] = &[
         "what else can be done with a key while it is saved",
     ),
     ("plan.rs", 1, "\"Cancel\" beside what is saved"),
-    ("project_setup_view.rs", 1, "still to be moved: \"Archive\""),
     (
         "project_setup_view/actions.rs",
         2,
@@ -116,8 +115,8 @@ const KNOWN: &[(&str, usize, &str)] = &[
     ("pull_edit_view.rs", 1, "\"Cancel\" beside what is saved"),
     (
         "pull_stack_view.rs",
-        3,
-        "the choice of a way during another action, and what the page is read for",
+        1,
+        "the choice of a way during another action",
     ),
     ("pull_talk_view.rs", 1, "\"Cancel\" beside what is saved"),
     ("queue_view.rs", 1, "\"Cancel\" beside what is saved"),

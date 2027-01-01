@@ -201,6 +201,9 @@ fn the_dialog_of_a_group_names_its_field_and_closes_in_the_corner() {
     // The kinds of icon have the width of the dialog.
     let [_, _, wide, _] = key("group-icon-kind");
     assert_eq!(wide.to_bits(), key("group-icon-preview")[2].to_bits());
+    // What scrolls ends well above the word under it.
+    let [_, top, _, high] = key("group-icon-pane");
+    assert!(word("Color")[1] - top - high > 13.0);
     let [x, y, w, _] = key("thread-group-dialog");
     let [left, top, size, _] = key("thread-group-close");
     assert!((x + w - left - size - 8.0).abs() < 1.5 && (top - y - 8.0).abs() < 1.5);

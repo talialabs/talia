@@ -18,7 +18,9 @@ use talia_native_testing::{
 };
 
 use crate::FRAME;
+use crate::held_keys::{ENTER, has_the_keyboard, hit, tab_to};
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 
 fn local(home: &Home, program: PathBuf) -> Local {
     let user = home.path().join("home");
@@ -237,13 +239,37 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
     tailscale.answers("serve.json", "{}");
     let first = record(&home.path().join("base")).expect("its record");
     // "Check", until the port was found to be good.
-    runtime.click("tailscale-yes");
+    tab_to(&mut runtime, "tailscale-yes");
+    hit(&mut runtime, ENTER, false);
     until(&mut runtime, "the address", |runtime| {
         says(runtime, "https://desktop.invalid")
+    });
+    // A second Return was for "Check" too.
+    assert!(says(&runtime, "Restart and enable"));
+    assert!(has_the_keyboard(&runtime, "tailscale-yes"));
+    let asks = |runtime: &Runtime<App>| runtime.state.tailnet.question().is_some();
+    hit(&mut runtime, ENTER, false);
+    assert!(asks(&runtime), "a second Return opened it");
+    // In the field it only looks at the port, however often and long it is pressed.
+    runtime.click("tailscale-port");
+    for repeat in [false, false, true, true] {
+        hit(&mut runtime, ENTER, repeat);
+    }
+    until(&mut runtime, "the answer", |runtime| {
+        let question = runtime.state.tailnet.question();
+        question.is_some_and(|question| !question.checking())
+    });
+    wait_out_a_double_click(&mut runtime);
+    hit(&mut runtime, ENTER, false);
+    assert!(asks(&runtime), "Return in the field opened it");
+    until(&mut runtime, "the last answer", |runtime| {
+        let question = runtime.state.tailnet.question();
+        question.is_some_and(|question| !question.checking())
     });
     let runs = |home: &Home| record(&home.path().join("base"));
     assert_eq!(runs(&home), Some(first.clone()), "nothing before the yes");
 
+    wait_out_a_double_click(&mut runtime);
     runtime.click("tailscale-yes");
     until(&mut runtime, "the server again", |runtime| {
         let port = runs(&home).and_then(|record| record.tailscale_serve_port);
@@ -260,6 +286,7 @@ fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
     runtime.click("tailscale-switch");
     runtime.frame(FRAME);
     assert!(says(&runtime, "Disable Tailscale HTTPS?"));
+    wait_out_a_double_click(&mut runtime);
     runtime.click("tailscale-yes");
     until(&mut runtime, "the server without it", |runtime| {
         let port = runs(&home).map(|record| record.tailscale_serve_port);

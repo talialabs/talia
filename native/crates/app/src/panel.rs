@@ -713,14 +713,15 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .scroll(crate::issues_view::scrolls())
         .on_escape(|app: &mut App, tx: &mut Tx| {
             let escape = KeyEvent::from(Key::Escape);
-            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`).
+            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`), then the form of
+            // an action, which hears it itself while it has the keyboard.
             if crate::choose::key(app, &escape, tx) {
                 return;
             }
             if let Some(main) = app.main_mut() {
                 if main.card_carried().is_some() {
                     main.put_down_block(false);
-                } else {
+                } else if !actions::step_out(main, tx) {
                     main.close_floating_card();
                 }
             }

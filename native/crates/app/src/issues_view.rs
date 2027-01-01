@@ -8,7 +8,8 @@ use talia_native_parts::empty::Empty;
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
-use crate::list_page_view::{self, Again, Find, LIST, Lists};
+use crate::list_page_view::{self, Again, Find, LIST, Lists, Names, Piece, SIDE};
+use crate::list_row_view;
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::tables;
@@ -17,7 +18,7 @@ use rune::{
 };
 use rune_kit::{TextArea, TextInput};
 use talia_native_client::issues::{
-    self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
+    self, Actor, Detail, Entry, IssueState, Order, Part, Reference, Status, Tone, Tracker, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::wire::Project;
@@ -140,17 +141,6 @@ pub(crate) fn person(look: &Look, actor: Option<&Actor>) -> El {
         )
 }
 
-fn chip(look: &Look, label: &Label, size: badge::Size) -> El {
-    let color = label
-        .color
-        .as_deref()
-        .and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
-    Badge::new(label.name.clone())
-        .tone(badge::Tone::Label(color))
-        .size(size)
-        .build(look.paint())
-}
-
 /// A button with a sign and words, such as "Sort" and "Filters".
 pub(crate) fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
     row()
@@ -271,6 +261,12 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
+pub(crate) const NAMES: Names = Names {
+    scrolls: "issue-list",
+    rows: "issue-rows",
+    label: "Issues",
+};
+
 /// The page in its pane, which is `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
@@ -282,22 +278,13 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     } else {
         wide
     };
+    let across = column.min(LIST) - 2.0 * SIDE;
     let list = [Some(controls(look, main, column)), page_notice(look, main)];
-    let list = list.into_iter().flatten().chain([col()
-        .key("issue-list")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .items_center()
-        .scroll(scrolls())
-        .child(
-            col()
-                .w_full()
-                .max_w(LIST)
-                .px(20.0)
-                .pb(24.0)
-                .children(listed(look, main, app.now)),
-        )]);
+    let list = list.into_iter().flatten().chain([list_page_view::scrolling(
+        main,
+        &NAMES,
+        listed(app, main, dark, across),
+    )]);
     let pull = main.panel_pull().map(|one| Beside {
         key: "issues-beside",
         title: format!("#{}", one.number),
@@ -940,7 +927,15 @@ fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 's
         .key(key.to_owned())
 }
 
-fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
+/// What is thought of their heights until they are laid out: a line about a tracker, that there is
+/// nothing, and "Load more".
+const NOTE: f32 = 32.0;
+const EMPTY: f32 = 240.0;
+const MORE: f32 = 52.0;
+
+/// `across`: how wide the rows are.
+fn listed(app: &App, main: &Main, dark: bool, across: f32) -> Vec<El> {
+    let look = app.look(dark);
     let state = &main.issues;
     let filter = state.filter();
     let retry = || {
@@ -1019,47 +1014,80 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
         return rows;
     }
     let several = groups.len() > 1;
+    let mut pieces = Vec::new();
     for (index, group) in groups.iter().enumerate() {
-        rows.push(group_head(look, group, index == 0));
-        let note = |key: String, words: String, color: Color| {
-            col()
-                .key(key)
-                .pl(36.0)
-                .pr(12.0)
-                .py(6.0)
-                .child(text(words).font(SMALL).color(color).wrap())
+        let (tracker, first) = (group.tracker.clone(), index == 0);
+        pieces.push(Piece::heading(
+            group_key(&tracker),
+            first,
+            move |_, _, look| group_head(look, &tracker, first),
+        ));
+        let note = |key: String, words: String, failed: bool| {
+            Piece::new(key, NOTE, move |_, _, look| {
+                let color = if failed { look.failed } else { look.muted };
+                col()
+                    .pl(36.0)
+                    .pr(12.0)
+                    .py(6.0)
+                    .child(text(words.clone()).font(SMALL).color(color).wrap())
+            })
         };
         let host = &group.tracker.host;
         if let Some(problem) = group.tracker.problem() {
-            rows.push(note(
+            pieces.push(note(
                 format!("unconfigured:{host}"),
                 problem.to_owned(),
-                look.muted,
+                false,
             ));
         }
         for error in &group.errors {
             let words = format!("{}: {}", error.project_title, error.message);
             let key = format!("project-error:{}", error.project_id);
-            rows.push(note(key, words, look.failed));
+            pieces.push(note(key, words, true));
         }
         if group.tracker.configured && group.rows.is_empty() && group.errors.is_empty() {
-            rows.push(empty(look, filter));
+            pieces.push(Piece::new(
+                format!("empty:{host}"),
+                EMPTY,
+                |_, main, look| col().w_full().child(empty(look, main.issues.filter())),
+            ));
         }
         let scopes = group
             .rows
             .windows(2)
             .any(|pair| pair[0].scope != pair[1].scope);
         for (at, one) in group.rows.iter().enumerate() {
-            let selected = state.selected() == Some(state::id(&Reference::of(one)).as_str());
+            let key = row_key(one);
             if at > 0 {
-                rows.push(el().h(1.0).w_full().fill(look.line.alpha(0.5)));
+                pieces.push(Piece::between(&key, true));
             }
-            rows.push(line(look, one, selected, scopes, several, now));
+            // By its place in the answer, which is the one that is drawn: another answer makes the
+            // column anew.
+            let place = list_page_view::place_in(&listing.entries, one);
+            let says = (scopes, several);
+            pieces.push(Piece::row(
+                &key,
+                list_row_view::LOW,
+                move |app, main, look| {
+                    let listing = main.issues.listing();
+                    let one = listing.zip(place).and_then(|(all, at)| all.entries.get(at));
+                    let Some(one) = one else { return el() };
+                    let id = state::id(&Reference::of(one));
+                    let selected = main.issues.selected() == Some(id.as_str());
+                    line(look, one, selected, says, across, app.now)
+                },
+            ));
         }
         if group.more {
-            rows.push(more(look, main, host));
+            let host = host.clone();
+            pieces.push(Piece::new(
+                format!("issue-more-row:{host}"),
+                MORE,
+                move |_, main, look| more(look, main, &host),
+            ));
         }
     }
+    rows.push(list_page_view::column(main, &NAMES, dark, pieces));
     rows
 }
 
@@ -1096,8 +1124,15 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
     )
 }
 
-fn group_head(look: &Look, group: &Group<'_>, first: bool) -> El {
-    let tracker = group.tracker;
+fn group_key(tracker: &Tracker) -> String {
+    format!("group:{} {}", tracker.tracker, tracker.host)
+}
+
+fn row_key(one: &Entry) -> String {
+    format!("issue:{}", state::id(&Reference::of(one)))
+}
+
+fn group_head(look: &Look, tracker: &Tracker, first: bool) -> El {
     let name = issues::provider_name(&tracker.tracker);
     let projects = match tracker.project_count {
         1 => "1 project".to_owned(),
@@ -1105,92 +1140,63 @@ fn group_head(look: &Look, group: &Group<'_>, first: bool) -> El {
     };
     let host = (name.to_lowercase() != tracker.host).then(|| tracker.host.clone());
     let about = host.into_iter().chain([projects]);
-    list_page_view::heading(look, &icons::PLUG, name, about, first)
-        .key(format!("group:{} {}", tracker.tracker, tracker.host))
+    list_page_view::heading(look, &icons::PLUG, name, about, first).key(group_key(tracker))
 }
 
-fn line(look: &Look, one: &Entry, selected: bool, scope: bool, tracker: bool, now: i64) -> El {
+fn line(
+    look: &Look,
+    one: &Entry,
+    selected: bool,
+    (scope, tracker): (bool, bool),
+    across: f32,
+    now: i64,
+) -> El {
     let comments = (one.comment_count > 0).then(|| {
         row()
             .gap(3.0)
             .items_center()
             .label(format!("{} comments", one.comment_count))
             .child(icon(&icons::COMMENT, 12.0).color(look.muted))
-            .child(
-                text(one.comment_count.to_string())
-                    .font(TINY)
-                    .color(look.muted),
-            )
+            .child(list_row_view::quiet(look, one.comment_count.to_string()))
     });
-    let title = row()
-        .gap(8.0)
-        .items_center()
-        .child(
-            text(one.title.clone())
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .truncate()
-                .min_w(0.0),
-        )
-        .child(text(one.display_key.clone()).font(TINY).color(look.faint));
-    let meta = row()
-        .gap(8.0)
-        .items_center()
-        .min_w(0.0)
-        .children(tracker.then(|| {
-            text(issues::provider_name(&one.tracker).to_owned())
-                .font(TINY)
-                .color(look.muted)
-        }))
-        .child(person(look, one.author.as_ref()))
-        .children(scope.then(|| text(one.scope.clone()).font(TINY).color(look.muted)))
-        .children(
-            one.labels
-                .iter()
-                .take(4)
-                .map(|label| chip(look, label, badge::Size::Small)),
-        );
-    let right = col()
-        .gap(5.0)
-        .items_end()
-        .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .h(18.0)
-                .children(
-                    one.assignees
-                        .iter()
-                        .take(3)
-                        .map(|actor| avatar(look, actor)),
-                )
-                .children(comments),
-        )
-        .child(
-            text(issues::ago(&one.updated_at, now))
-                .font(TINY)
-                .color(look.faint),
-        );
+    let assignees = (!one.assignees.is_empty()).then(|| {
+        let shown = one.assignees.iter().take(3);
+        row().gap(2.0).children(shown.map(|one| avatar(look, one)))
+    });
+    let labels = one.labels.iter();
+    let lines = list_row_view::lines(
+        look,
+        list_row_view::Lines {
+            title: &one.title,
+            number: list_row_view::quiet(look, one.display_key.clone()),
+            marks: assignees.into_iter().chain(comments).collect(),
+            author: one.author.as_ref().map(|author| author.login.as_str()),
+            place: scope.then_some(one.scope.as_str()),
+            before: tracker
+                .then(|| list_row_view::quiet(look, issues::provider_name(&one.tracker)))
+                .map(|name| name.truncate().min_w(0.0).shrink_by(1.0)),
+            labels: labels
+                .map(|label| (label.name.as_str(), label.color.as_deref()))
+                .collect(),
+            key: state::id(&Reference::of(one)),
+            across,
+            beside: 0.0,
+            state: None,
+            time: list_row_view::quiet(look, issues::ago(&one.updated_at, now)),
+            folds: false,
+        },
+    );
     let entry = one.clone();
-    let element = row()
-        .key(format!("issue:{}", state::id(&Reference::of(one))))
-        .role("button")
-        .focusable(true)
+    let element = list_row_view::frame(list_row_view::LOW, glyph(look, &one.state), lines)
+        .key(row_key(one))
+        .role("link")
         .label(format!("Issue {}: {}", one.display_key, one.title))
         .a11y_selected(selected)
-        .w_full()
-        .px(12.0)
-        .py(8.0)
-        .gap(12.0)
-        .radius(8.0)
-        .on_press(move |app: &mut App| act(app, |main| main.select_issue(&entry)))
-        .child(el().pt(1.0).child(glyph(look, &one.state)))
-        .child(col().grow(1.0).min_w(0.0).gap(5.0).child(title).child(meta))
-        .child(right);
+        .on_press(move |app: &mut App| act(app, |main| main.select_issue(&entry)));
     if selected {
         element.fill(look.hover)
     } else {
-        element.hover_fill(look.hover.alpha(0.03))
+        element.hover_fill(look.hover)
     }
 }
 
@@ -1210,12 +1216,16 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
     let place = format!("issue-more-row:{host}");
     let button = Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
-        .disabled(reading.is_some())
+        .unavailable(reading.is_some())
         .busy(reading == Some(host.as_str()))
         .build(look.paint())
-        .on_press(move |app: &mut App| act(app, |main| main.more_issues(&host)))
         .key(key);
+    // It keeps the keyboard while it reads.
+    let button = if reading.is_some() {
+        button
+    } else {
+        button.on_press(move |app: &mut App| act(app, |main| main.more_issues(&host)))
+    };
     col()
         .key(place)
         .py(12.0)
@@ -1704,12 +1714,10 @@ fn description(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Det
         let none =
             (empty && control.is_none()).then(|| text("No labels").font(TINY).color(look.muted));
         fact("Labels")
-            .children(
-                entry
-                    .labels
-                    .iter()
-                    .map(|label| chip(look, label, badge::Size::Default)),
-            )
+            .children(entry.labels.iter().map(|label| {
+                let label = (label.name.as_str(), label.color.as_deref());
+                list_row_view::chip(look, label, badge::Size::Default)
+            }))
             .children(none)
             .children(control)
     });
