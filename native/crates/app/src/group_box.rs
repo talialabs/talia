@@ -17,6 +17,8 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::look::Look;
 
+/// The key of the steps in a room, which scrolls by itself.
+pub(crate) const STEPS: &str = "steps";
 /// The height of the line of a step that is not opened.
 const LINE: f32 = 28.0;
 /// The most a room takes, but for what is opened in it.
@@ -184,7 +186,7 @@ where
     let key_at = Rc::clone(&row_key);
     let start = rows.start;
     let steps = col()
-        .key("steps")
+        .key(STEPS)
         .w_full()
         .pr(GUTTER)
         .growth(GrowthSpec::default())

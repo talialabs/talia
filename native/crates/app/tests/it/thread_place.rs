@@ -8,7 +8,7 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native_client::tabs::Direction;
-use talia_native_client::thread::{Item, ThreadView};
+use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Beside, View};
 
 use crate::drag_motion::card;
@@ -361,6 +361,274 @@ fn the_message_that_is_read_stays_when_a_side_panel_opens_and_closes() {
             for now in [soon, after] {
                 assert!((now - before).abs() < 1.0, "{row}: {before} became {now}");
             }
+        }
+    }
+}
+
+/// An answer longer than the window, read in its middle: the paragraph at the top edge stays where
+/// it is, in the first picture already, when the conversation gets narrower or wider,
+/// by a panel, a second pane or with the window, and also while another answer is written below.
+#[test]
+fn the_paragraph_that_is_read_stays_when_the_width_changes() {
+    let narrower = [1300.0, 1100.0, 900.0, 1100.0, 1300.0, 1440.0];
+    reads_on_at((1440.0, 900.0), &narrower);
+    // With fewer lines it goes out of sight, and is there again.
+    reads_on_at((900.0, 900.0), &[1100.0, 1440.0, 1100.0, 900.0]);
+}
+
+fn reads_on_at(size: (f32, f32), widths: &[f32]) {
+    let mut runtime = crate::scene_in("turns", size, || talia_native::scenes::NOW);
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = { items.iter_mut() }.rfind(|one| one.id == "answer-38");
+        let words = "The light is seen from the quay and from the ferry when the fog is thin. ";
+        let parts = (1..=40).map(|n| format!("Mark {n}. {}", words.repeat(2 + n % 4)));
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: parts.collect::<Vec<_>>().join("\n\n"),
+            streaming: false,
+        };
+        thread.items = items.into();
+    });
+    let marks = |runtime: &Runtime<App>| -> Vec<(String, [f32; 4])> {
+        let all = runtime.elements().into_iter().filter(|one| !one.exiting);
+        all.filter_map(|one| {
+            let mark = one
+                .text?
+                .strip_prefix("Mark ")?
+                .split_once('.')?
+                .0
+                .to_owned();
+            Some((mark, one.rect))
+        })
+        .collect()
+    };
+    let timeline = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| !one.exiting && one.key.as_deref() == Some("timeline"));
+        found.expect("the conversation").rect
+    };
+    let [_, edge, wide, _] = timeline(&runtime);
+    // Up until a paragraph of its middle stands across the top edge.
+    let first = |runtime: &Runtime<App>| {
+        let mut all = marks(runtime).into_iter();
+        all.find(|(_, at)| at[1] < edge - 20.0 && at[1] + at[3] > edge + 20.0)
+    };
+    let middle = |(mark, _): &(String, _)| (10..30).contains(&mark.parse().unwrap_or(0));
+    for _ in 0..60 {
+        if first(&runtime).is_some_and(|one| middle(&one)) {
+            break;
+        }
+        runtime.wheel(OVER.0, OVER.1, 170.0);
+        drawn(&mut runtime);
+    }
+    let (read, before) = first(&runtime).filter(middle).expect("the middle of it");
+    let stays = |runtime: &Runtime<App>, what: &str| {
+        let now = marks(runtime).into_iter().find(|(mark, _)| *mark == read);
+        let now = now
+            .unwrap_or_else(|| panic!("{what}: mark {read} is gone"))
+            .1[1];
+        let told = format!("{what}: mark {read} at {} is at {now}", before[1]);
+        assert!((now - before[1]).abs() < 1.0, "{told}");
+    };
+    for opens in [true, false] {
+        let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+        runtime.key(KeyEvent { key, mods });
+        runtime.frame(FRAME);
+        assert!(timeline(&runtime)[2] < wide || !opens);
+        stays(&runtime, if opens { "opens" } else { "closes" });
+        drawn(&mut runtime);
+        stays(&runtime, "a while after");
+    }
+    // A second pane by the menu of a thread in the list, and away again with its tab.
+    if size.0 > 1_000.0 {
+        let other = {
+            let main = main_of(&runtime);
+            let own = main.thread_id();
+            let mut drawn = runtime.elements().into_iter().filter(|one| !one.exiting);
+            let row = drawn.find_map(|one| {
+                let of = one.path.strip_suffix("/card")?;
+                let id = of.rsplit('/').next()?.split('~').next()?;
+                let listed = { main.view.shell.threads.iter() }.any(|thread| thread.id == id);
+                (listed && Some(id) != own).then_some(one.rect)
+            });
+            row.expect("another thread in the list")
+        };
+        let (x, y) = (other[0] + other[2] / 2.0, other[1] + other[3] / 2.0);
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        drawn(&mut runtime);
+        // Not `click`: it lands all that moves first, and with it the conversation at its end.
+        let (x, y) = { runtime.find("thread-menu-open-to-the-side") }.expect("the menu's item");
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(FRAME);
+        assert!(timeline(&runtime)[2] < wide - 100.0);
+        stays(&runtime, "a second pane opens");
+        drawn(&mut runtime);
+        stays(&runtime, "a while after the second pane");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let tab = main.tab_pane().and_then(|pane| pane.active.clone());
+            main.close_tab(&tab.expect("its tab"));
+        });
+        runtime.frame(FRAME);
+        assert!((timeline(&runtime)[2] - wide).abs() < 1.0);
+        stays(&runtime, "the second pane closes");
+        drawn(&mut runtime);
+        stays(&runtime, "a while after it");
+    }
+    for &width in widths {
+        runtime.set_viewport((width, size.1), 1.0);
+        runtime.frame(FRAME);
+        stays(&runtime, &format!("{width} wide"));
+        drawn(&mut runtime);
+        stays(&runtime, &format!("{width} wide, a while after"));
+    }
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = items.iter_mut().rfind(|one| one.id == "answer-39");
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: "And more of it. ".repeat(200),
+            streaming: true,
+        };
+        thread.items = items.into();
+    });
+    runtime.frame(FRAME);
+    stays(&runtime, "while another is written");
+    drawn(&mut runtime);
+    stays(&runtime, "a while after that");
+}
+
+/// The last answer of the scene `turns`, so long that another width gives it many lines more.
+fn long_last(runtime: &mut Runtime<App>, words: usize) {
+    view(runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = items.iter_mut().rfind(|one| one.id == "answer-39");
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: "And more of it. ".repeat(words),
+            streaming: true,
+        };
+        thread.items = items.into();
+    });
+}
+
+/// Twenty points above the end is still at the end: also while the window, or the divider beside
+/// the conversation, is dragged and every frame has another width.
+#[test]
+fn a_thread_near_its_end_stays_there_while_the_width_is_dragged() {
+    for near in [false, true] {
+        let size = (820.0, 900.0);
+        let mut runtime = crate::scene_in("turns", size, || talia_native::scenes::NOW);
+        long_last(&mut runtime, 600);
+        let end = room_under(&runtime);
+        if near {
+            runtime.wheel(400.0, OVER.1, 900.0);
+            drawn(&mut runtime);
+            runtime.wheel(400.0, OVER.1, -880.0);
+            drawn(&mut runtime);
+            let above = end - room_under(&runtime);
+            assert!((1.0..40.0).contains(&above), "{above} above its end");
+        }
+        for ways in [-25.0, 25.0] {
+            let from = if ways < 0.0 { size.0 } else { size.0 - 300.0 };
+            for step in 1_u8..=12 {
+                runtime.set_viewport((from + ways * f32::from(step), size.1), 1.0);
+                runtime.frame(FRAME);
+            }
+            drawn(&mut runtime);
+            let now = room_under(&runtime);
+            assert!((now - end).abs() < 41.0, "near {near}: {end} became {now}");
+        }
+        long_last(&mut runtime, 700);
+        let now = room_under(&runtime);
+        assert!((now - end).abs() < 41.0, "near {near}, more: {end}, {now}");
+    }
+}
+
+/// On the way to its end, as after sending from further up, a panel opens: it arrives.
+#[test]
+fn a_thread_that_runs_to_its_end_gets_there_when_a_panel_opens_meanwhile() {
+    let mut runtime = crate::scene_in("turns", (1100.0, 900.0), || talia_native::scenes::NOW);
+    long_last(&mut runtime, 300);
+    let end = room_under(&runtime);
+    runtime.wheel(OVER.0, OVER.1, 1_500.0);
+    drawn(&mut runtime);
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_end();
+        talia_native::navigate_view::show(main, tx);
+        tx.animated();
+    });
+    for _ in 0..4 {
+        runtime.frame(FRAME);
+    }
+    let soon = room_under(&runtime);
+    assert!(soon < end - 100.0, "still on its way: {soon}");
+    let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+    runtime.key(KeyEvent { key, mods });
+    drawn(&mut runtime);
+    let now = room_under(&runtime);
+    assert!((now - end).abs() < 1.0, "{end} became {now}");
+}
+
+/// The steps of an opened group scroll in a room of their own. Where that lies across the top edge,
+/// neither the room nor what is read in it moves.
+#[test]
+fn an_opened_group_at_the_top_edge_stays_when_a_side_panel_opens_and_closes() {
+    let size = (1440.0, 900.0);
+    let mut runtime = crate::scene_in("long-group", size, || talia_native::scenes::NOW);
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = items.iter_mut().rfind(|one| one.id == "done");
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: "All thirty months are drawn. ".repeat(300),
+            streaming: false,
+        };
+        thread.items = items.into();
+    });
+    let places = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let mut live = all.iter().filter(|one| !one.exiting);
+        let timeline = { live.clone() }.find(|one| one.key.as_deref() == Some("timeline"));
+        let room = { live.clone() }.find(|one| one.label.as_deref() == Some("Tool calls"));
+        let steps = live.find(|one| one.key.as_deref() == Some("steps"));
+        let edge = timeline.expect("the conversation").rect[1];
+        let room = room.map(|room| [room.rect[1], room.rect[1] + room.rect[3]]);
+        (edge, room, steps.map(|steps| steps.rect[1]))
+    };
+    let across = |runtime: &Runtime<App>| {
+        let (edge, room, _) = places(runtime);
+        room.is_some_and(|[top, bottom]| top < edge - 60.0 && bottom > edge + 100.0)
+    };
+    runtime.wheel(OVER.0, OVER.1, 100_000.0);
+    drawn(&mut runtime);
+    // Under the room, which would take the wheel.
+    for _ in 0..60 {
+        if across(&runtime) {
+            break;
+        }
+        runtime.wheel(OVER.0, 700.0, -30.0);
+        drawn(&mut runtime);
+    }
+    assert!(across(&runtime), "{:?}", places(&runtime));
+    let (_, room, steps) = places(&runtime);
+    for opens in [true, false] {
+        let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+        runtime.key(KeyEvent { key, mods });
+        for soon in [true, false] {
+            if soon {
+                runtime.frame(FRAME);
+            } else {
+                drawn(&mut runtime);
+            }
+            let (_, now, inside) = places(&runtime);
+            let told =
+                format!("opens {opens}, soon {soon}: {room:?} {steps:?}, {now:?} {inside:?}");
+            let (now, room) = (now.expect("the room"), room.expect("the room"));
+            assert!((now[0] - room[0]).abs() < 1.0, "{told}");
+            let (inside, steps) = (inside.expect("the steps"), steps.expect("the steps"));
+            assert!((inside - steps).abs() < 1.0, "{told}");
         }
     }
 }
