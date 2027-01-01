@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::providers;
 use talia_native_client::trackers::{self, Account, State, Tool};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::dialog::Question;
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -12,12 +13,13 @@ use crate::app::notices::Notice;
 use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::opened;
 use crate::preferences_view::{around, only_here};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, switch};
-use crate::sign_in_view::{alert, button, over_window, redacted, strong, words};
+use crate::sign_in_view::{alert, button, redacted, strong, words};
 use crate::trackers_writing_view;
 
 mod app_sign_in;
@@ -789,58 +791,48 @@ fn credentials(look: &Look, one: &Account, form: &Form, about: &str) -> El {
 }
 
 /// The question before a token or an account is taken away.
-pub fn question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+pub fn question(look: &Look, main: &Main) -> Option<El> {
     let asked = main.forget_asked()?.clone();
     let name = main.name_of(&asked);
-    let (ask, yes) = match &asked {
-        Removal::Token { .. } | Removal::Fields { .. } => (format!("Remove {name}?"), "Remove"),
+    let (title, lose, yes) = match &asked {
+        Removal::Token { .. } | Removal::Fields { .. } => {
+            (format!("Remove {name}?"), String::new(), "Remove")
+        }
         Removal::Account { projects, .. } => {
             let lose = match projects {
                 0 => "No project is bound to it.".to_owned(),
                 1 => "1 project bound to it loses its binding.".to_owned(),
                 n => format!("{n} projects bound to it lose their binding."),
             };
-            (format!("Disconnect {name}? {lose}"), "Disconnect")
+            (format!("Disconnect {name}?"), lose, "Disconnect")
         }
     };
     let locked = main.locked(asked.is_account());
-    let answer = |key: String, label: &str, variant, yes: bool| {
-        let asked = asked.clone();
-        button(
-            look,
-            &key,
-            label,
-            variant,
-            yes && locked.is_some(),
-            move |main| {
-                main.answer_forget(&asked, yes);
-            },
-        )
-    };
-    let why = locked.map(|why| words(look, why).key("locked"));
-    let content = col().gap(14.0).child(words(look, ask)).children(why).child(
-        row()
-            .key("answers")
-            .gap(8.0)
-            .justify_end()
-            .child(answer(
-                format!("remove-no:{}", asked.key()),
-                "Cancel",
-                Variant::Secondary,
-                false,
-            ))
-            .child(answer(
-                format!("remove-yes:{}", asked.key()),
-                yes,
-                Variant::DestructiveOutline,
-                true,
-            )),
+    let (no, agreed) = (format!("remove-no:{}", asked.key()), asked.clone());
+    let remove = keys::act(
+        &format!("remove-yes:{}", asked.key()),
+        yes,
+        move |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.answer_forget(&agreed, true);
+            }
+        },
     );
-    Some(over_window(
-        look,
-        "remove-question",
-        420.0_f32.min(window.0 - 32.0),
-        Main::dismiss_forget,
-        content,
-    ))
+    let keep = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.dismiss_forget();
+        }
+    };
+    let (over, no) = ("remove-question-over", (no.as_str(), "Cancel"));
+    Some(
+        Question::new(over, "remove-question", title, keep, no)
+            .words(lose)
+            .body(locked.map(|why| words(look, why).key("locked")))
+            .act(
+                remove
+                    .variant(Variant::DestructiveOutline)
+                    .disabled(locked.is_some()),
+            )
+            .build(look.paint()),
+    )
 }

@@ -1493,6 +1493,8 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .child(
             col()
                 .key(format!("add-body-{}", adding.step))
+                // What is too high for the window is scrolled, and the buttons stay under it.
+                .shrink()
                 .min_h(0.0)
                 .gap(10.0)
                 .scroll(ScrollSpec {

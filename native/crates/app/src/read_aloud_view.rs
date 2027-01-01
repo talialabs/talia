@@ -191,9 +191,13 @@ fn frame(look: &Look) -> El {
     row()
         .mb(6.0)
         .px(8.0)
-        .h(36.0)
+        .py(5.0)
+        .min_h(36.0)
         .gap(6.0)
         .items_center()
+        // In a narrow pane the speeds and the button that stops go under the words.
+        .flex_wrap()
+        .justify_end()
         .radius(values::CARD)
         .border(1.0, look.line)
         .fill(look.raised)
@@ -239,8 +243,10 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
             text(words)
                 .font(SMALL)
                 .color(look.text)
+                .truncate()
                 .grow(1.0)
-                .truncate(),
+                .flex_basis(0.0)
+                .min_w(120.0),
         )
         .child(waveform(look, &main.reading_levels(), paused))
         .children(main.reading_left().map(|above| jump(look, above)))

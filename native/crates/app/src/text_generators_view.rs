@@ -677,6 +677,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     };
     let fields = col()
         .key(format!("generator-body-{}", wizard.step))
+        .shrink()
         .min_h(0.0)
         .gap(10.0)
         .scroll(ScrollSpec {
