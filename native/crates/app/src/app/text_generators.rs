@@ -24,8 +24,6 @@ use super::settings::Page;
 
 /// How long a model may take to answer the test, a little over what the server gives it.
 const TRYING: Duration = Duration::from_secs(150);
-/// As the question before a provider goes.
-const DOUBLE_CLICK: f64 = 0.4;
 
 #[derive(Default)]
 pub struct State {
@@ -52,7 +50,6 @@ enum Wish {
 pub struct Removing {
     pub id: String,
     pub name: String,
-    shown: Option<f64>,
 }
 
 /// The form that adds or edits a generator. It holds what was typed over a key, so it has no
@@ -260,14 +257,7 @@ impl Main {
             self.generators.removing = Some(Removing {
                 id: one.id.clone(),
                 name: one.name(),
-                shown: None,
             });
-        }
-    }
-
-    pub fn generator_question_shown(&mut self, clock: f64) {
-        if let Some(asking) = &mut self.generators.removing {
-            asking.shown = Some(clock);
         }
     }
 
@@ -275,12 +265,8 @@ impl Main {
         self.generators.removing = None;
     }
 
-    pub fn remove_generator(&mut self, clock: f64, double_click: f64) {
+    pub fn remove_generator(&mut self) {
         if self.providers_read_only() {
-            return;
-        }
-        let shown = self.generators.removing.as_ref().and_then(|one| one.shown);
-        if !shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK)) {
             return;
         }
         if let Some(asking) = self.generators.removing.take() {

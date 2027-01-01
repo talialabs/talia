@@ -31,6 +31,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-several", |app| several(app, false)),
     ("machines-map-several-dark", |app| several(app, true)),
     ("machines-map-several-came", came),
+    ("machines-map-several-open", |app| levels(app, false)),
+    ("machines-map-several-open-dark", |app| levels(app, true)),
+    ("machines-map-several-long", |app| long(app, false)),
+    ("machines-map-several-long-dark", |app| long(app, true)),
     ("link-one", |app| one(app, false)),
     ("link-one-dark", |app| one(app, true)),
     ("link-one-list", |app| one_list(app, false)),
@@ -363,6 +367,30 @@ fn several(app: &mut App, dark: bool) {
     app.machines.map.chosen = Some(Focus::Node(node_id("env-tower")));
     app.link_several_on_map();
     lists(app);
+}
+
+/// The same with the list of what agents may do there open.
+fn levels(app: &mut App, dark: bool) {
+    several(app, dark);
+    app.edit_link_several(|open| open.leveling = true);
+}
+
+/// The same with machines whose names are long.
+fn long(app: &mut App, dark: bool) {
+    several(app, dark);
+    for (id, name) in [
+        ("env-attic", "The old workstation under the roof"),
+        ("env-porch", "porch-weather-station-with-the-long-name"),
+    ] {
+        if let Some(main) = app.screen_of_mut(id) {
+            main.environment = name.into();
+        }
+        for one in &mut app.machines.known {
+            if one.environment_id == id {
+                name.clone_into(&mut one.label);
+            }
+        }
+    }
 }
 
 /// Answers what the dialog asked of the machines' links.

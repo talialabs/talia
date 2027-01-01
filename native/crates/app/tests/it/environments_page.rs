@@ -8,7 +8,9 @@ use talia_native_client::Store;
 use talia_native_client::pull_talk::Draft;
 use talia_native_testing::{Home, Server};
 
-use crate::machines::{draft, edit_file, hit, open, serve_two, show, tab_to, type_letter, write};
+use crate::machines::{
+    draft, edit_file, hit, in_row_menu, open, serve_two, show, tab_to, type_letter, write,
+};
 use crate::one_list::serve;
 use crate::server::{now, until};
 use crate::threads::wait_out_a_double_click;
@@ -119,7 +121,7 @@ fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_u
     press(&mut runtime, &format!("machine-pin:{id_b}"));
     assert!(runtime.find("saved-pinned").is_some());
     let before = name_of(&store, &id_b);
-    press(&mut runtime, &format!("machine-rename:{id_b}"));
+    in_row_menu(&mut runtime, &format!("machine-rename:{id_b}"));
     until(&mut runtime, "the dialog", |runtime| {
         runtime.find("rename-note").is_none() && runtime.find("rename-name").is_some()
     });
@@ -144,7 +146,7 @@ fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_u
     page(&mut runtime);
     let main = runtime.state.main().expect("main");
     assert!(main.machine_pinned(&id_b));
-    let named = format!("Rename {after}\u{2026}");
+    let named = format!("More actions for {after}");
     let elements = runtime.elements();
     assert!(
         elements
@@ -153,10 +155,10 @@ fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_u
         "{named}"
     );
 
-    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    in_row_menu(&mut runtime, &format!("machine-remove:{id_b}"));
     press(&mut runtime, "remove-cancel");
     assert_eq!(store.machines().len(), 2);
-    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    in_row_menu(&mut runtime, &format!("machine-remove:{id_b}"));
     press(&mut runtime, "remove-confirm");
     until(&mut runtime, "one server", |_| store.machines().len() == 1);
     assert!(on_page(&runtime));
@@ -212,14 +214,14 @@ fn a_server_that_is_not_reached_says_so_and_removing_the_shown_one_stays_on_the_
     assert_eq!(open(&runtime), Some("one"));
 
     // The shown one goes: the other has the window, and the page stays.
-    press(&mut runtime, &format!("machine-remove:{id_a}"));
+    in_row_menu(&mut runtime, &format!("machine-remove:{id_a}"));
     press(&mut runtime, "remove-confirm");
     until(&mut runtime, "one server", |_| store.machines().len() == 1);
     assert!(on_page(&runtime));
     assert!(runtime.find(&format!("machine:{id_b}")).is_some());
     assert!(runtime.find(&format!("machine:{id_a}")).is_none());
     // The last one: the first screen.
-    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    in_row_menu(&mut runtime, &format!("machine-remove:{id_b}"));
     press(&mut runtime, "remove-confirm");
     until(&mut runtime, "the first screen", |runtime| {
         matches!(runtime.state.screen, Screen::Pairing(_))
@@ -249,7 +251,7 @@ fn removing_from_the_page_names_what_is_not_saved() {
     server.freeze();
     type_letter(&mut runtime, "Y");
     page(&mut runtime);
-    press(&mut runtime, &format!("machine-remove:{id}"));
+    in_row_menu(&mut runtime, &format!("machine-remove:{id}"));
     assert!(asks(&runtime, "Not saved yet, and lost: plain.txt"));
     press(&mut runtime, "remove-cancel");
     assert_eq!(store.machines().len(), 1);
@@ -339,7 +341,7 @@ fn a_double_press_does_not_answer_the_question_about_removal() {
     let mut two = two();
     let runtime = &mut two.runtime;
     let last = two.id_a.clone();
-    press(runtime, &format!("machine-remove:{last}"));
+    in_row_menu(runtime, &format!("machine-remove:{last}"));
     let [x, y, width, height] = place(runtime, "remove-confirm");
     let point = [x + width / 2.0, y + height / 2.0];
     press(runtime, "remove-cancel");
@@ -397,7 +399,7 @@ fn the_second_of_two_quick_presses_switches_no_machine_off() {
 #[test]
 fn the_question_about_removal_names_what_was_written_and_not_sent() {
     let mut two = two();
-    press(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
+    in_row_menu(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
     let words = "Not sent, and lost: what is written for \u{201c}First thread\u{201d}";
     assert!(asks(&two.runtime, words));
     two.end();
@@ -423,7 +425,7 @@ fn the_question_about_removal_names_drafts_of_pull_requests() {
         machines.parked(&two.id_a).is_some() || machines.parked(&two.id_b).is_some()
     });
     page(&mut two.runtime);
-    press(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
+    in_row_menu(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
     let words = "a review of 1 pull request";
     assert!(asks(&two.runtime, words));
     two.end();
@@ -435,7 +437,7 @@ fn the_question_about_removal_names_drafts_of_pull_requests() {
 fn an_old_question_about_removal_deletes_nothing_it_did_not_name() {
     let mut two = two();
     let shown = two.runtime.state.machines.current.clone().expect("shown");
-    press(&mut two.runtime, &format!("machine-remove:{shown}"));
+    in_row_menu(&mut two.runtime, &format!("machine-remove:{shown}"));
     two.runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         main.write_comment("issue");
@@ -481,17 +483,23 @@ fn every_button_of_a_row_is_reached_and_pressed_by_keyboard() {
         let mut runtime = scene("environments");
         page(&mut runtime);
         tab_to(&mut runtime, "machine-pin:laptop");
-        tab_to(&mut runtime, "machine-rename:laptop");
-        hit(&mut runtime, with.clone());
-        assert!(runtime.find("rename-name").is_some(), "{with:?}");
-        press(&mut runtime, "rename-cancel");
-
-        tab_to(&mut runtime, "machine-remove:laptop");
-        hit(&mut runtime, with.clone());
-        assert!(runtime.find("remove-confirm").is_some(), "{with:?}");
-        tab_to(&mut runtime, "remove-cancel");
-        hit(&mut runtime, with.clone());
-        assert!(runtime.find("remove-confirm").is_none(), "{with:?}");
+        // The first line of the "…", and the last.
+        for (line, asks, no) in [
+            (Key::Home, "rename-name", "rename-cancel"),
+            (Key::End, "remove-confirm", "remove-cancel"),
+        ] {
+            tab_to(&mut runtime, "machine-more:laptop");
+            hit(&mut runtime, with.clone());
+            hit(&mut runtime, line);
+            hit(&mut runtime, with.clone());
+            assert!(runtime.find(asks).is_some(), "{asks} {with:?}");
+            tab_to(&mut runtime, no);
+            hit(&mut runtime, with.clone());
+            assert!(runtime.find(asks).is_none(), "{asks} {with:?}");
+            let back = runtime.elements().into_iter().find(|one| one.focused);
+            let back = back.and_then(|one| one.key);
+            assert_eq!(back.as_deref(), Some("machine-more:laptop"), "{with:?}");
+        }
 
         tab_to(&mut runtime, "machine-show:laptop");
         tab_to(&mut runtime, "add-another");

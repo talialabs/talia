@@ -157,6 +157,7 @@ pub fn form(app: &App, look: &Look) -> El {
                 .variant(Variant::Default)
                 .size(Size::Xs)
                 .disabled(waits)
+                .busy(adding)
                 .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     app.ssh_adds_from("ssh-add", tx, App::ssh_add);

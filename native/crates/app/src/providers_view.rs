@@ -3,7 +3,7 @@
 //! is removed. The list of models is `provider_models_view`'s. Words and order are those of the web app's `ProviderInstanceCard` and
 //! `AddProviderInstanceDialog`.
 
-use rune::{El, Key, KeyEvent, ScrollFade, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
@@ -11,8 +11,9 @@ use talia_native_client::settings::Provider;
 use talia_native_client::time::Millis;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
-use talia_native_parts::dialog::{Dialog, Question};
-use talia_native_parts::values::{DIALOG_FADE, DIALOG_PAD};
+use talia_native_parts::dialog::{Dialog, Question, scrolls};
+use talia_native_parts::steps::Step;
+use talia_native_parts::values::{DIALOG_BARE_UNDER, DIALOG_PAD};
 
 use crate::agent_sign;
 use crate::app::providers::{Adding, Editor, RowDraft, Scope, SourceAt, Text, is_run};
@@ -1034,7 +1035,8 @@ pub(crate) fn refresh_button(look: &Look, main: &Main, now: Millis) -> El {
         .size(Size::Xs)
         .icon(&icons::ROTATE)
         .turning(busy)
-        .disabled(busy || !connected)
+        .disabled(!connected)
+        .busy(busy)
         .help("Refresh provider status")
         .build(look.paint())
         .on_press(App::refresh_providers)
@@ -1151,37 +1153,19 @@ fn steps(look: &Look, main: &Main) -> El {
     } else {
         &["Provider", "Identity", last]
     };
-    row()
-        .key("add-steps")
-        .gap(16.0)
-        .children(
-            names
-                .iter()
-                .zip(summaries)
-                .enumerate()
-                .map(|(at, (name, summary))| {
-                    let current = at == adding.step;
-                    let shown = summary.filter(|_| at < adding.step);
-                    col()
-                        .key(format!("add-step-{at}"))
-                        .role("button")
-                        .focusable(true)
-                        .label(*name)
-                        .checked(current)
-                        .gap(2.0)
-                        .child(
-                            text(format!("{} {name}", at + 1))
-                                .font(SMALL_MEDIUM)
-                                .color(if current { look.text } else { look.muted }),
-                        )
-                        .children(shown.map(|words| text(words).font(TINY).color(look.muted)))
-                        .on_press(move |app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.go_to_step(at);
-                            }
-                        })
-                }),
-        )
+    let busy = adding.saving || adding.registry.preparing.is_some();
+    let all = names.iter().zip(summaries).enumerate();
+    let all = all.map(|(at, (name, summary))| {
+        Step::new(format!("add-step-{at}"), *name)
+            .chosen(summary)
+            .unavailable(busy)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.go_to_step(at);
+                }
+            })
+    });
+    look.steps("add-steps", adding.step, all)
 }
 
 /// "Enter manually" and "Local ACP command": the agent's settings in the search's place.
@@ -1482,16 +1466,15 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     };
     // Each step has its own place to scroll, and begins at its top. The steps stay over it.
     let inside = format!("add-body-{}", adding.step);
-    let fields = col()
-        .key(inside.clone())
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
-        .scroll_margin(DIALOG_PAD)
-        .child(col().px(DIALOG_PAD).pb(DIALOG_PAD).gap(10.0).children(body));
+    let fields = scrolls(
+        look.paint(),
+        inside.clone(),
+        col()
+            .px(DIALOG_PAD)
+            .pb(DIALOG_BARE_UNDER)
+            .gap(10.0)
+            .children(body),
+    );
     let steps = col().px(DIALOG_PAD).child(steps(look, main));
     let (back, on) = footer(look, main, adding);
     let close = |app: &mut App| {
@@ -1512,6 +1495,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     .plain(col().gap(12.0).child(steps).child(fields), inside)
     .left(back)
     .foot(on)
+    .bare()
     .build(look.paint());
     Some(over.children(layer))
 }

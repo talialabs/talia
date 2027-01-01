@@ -380,7 +380,11 @@ fn capture(look: &Look, edit: &Edit, command: &str) -> El {
     } else {
         (edit.key.clone(), look.text)
     };
-    let border = if edit.recording { look.link } else { look.line };
+    let border = if edit.recording {
+        look.link
+    } else {
+        look.control
+    };
     row()
         .key(CAPTURE)
         .w_full()
@@ -466,6 +470,7 @@ fn save(look: &Look, main: &Main) -> El {
         .variant(Variant::Default)
         .size(Size::Xs)
         .disabled(!main.binding_can_be_saved())
+        .busy(main.saving_binding().is_some())
         .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_binding))
         .key("keybinding-save")

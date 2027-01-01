@@ -30,6 +30,7 @@ use crate::app::{App, Main, PaneId};
 use crate::browse_view::TreeDrag;
 use crate::dialogs;
 use crate::field::Menu;
+use crate::forks_view::SIDE_FIELD;
 use crate::look::{Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
@@ -144,17 +145,20 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let thread = main.thread_id().unwrap_or_default();
     let signs = Rc::new(main.attached_signs(look, thread, &main.draft));
     let pictures = Rc::clone(&signs);
+    let words = dictation_view::hint(main)
+        .or(main.prompt_suggestion())
+        .unwrap_or_else(|| placeholder(main));
+    // The usual words take one line, however narrow the field is: with more of them the first letter
+    // would make it lower, and move the conversation. The others say something to be read whole.
+    let bare = main.draft.text.is_empty() && !main.draft.is_composing();
+    let lines = if bare && words == USUAL_WORDS { 1 } else { 10 };
     let field = TextArea::new(&main.draft)
         .label("Message")
-        .placeholder(
-            dictation_view::hint(main)
-                .or(main.prompt_suggestion())
-                .unwrap_or_else(|| placeholder(main)),
-        )
+        .placeholder(words)
         .caret_color(dictation_view::caret(look, main))
         .plain()
         .width(None)
-        .auto_grow(1, 10)
+        .auto_grow(1, lines)
         .disabled(!is_there)
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
@@ -382,7 +386,11 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// conversation, goes to the end of the message, whose field has the keyboard from then on
 /// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
 pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if tx.focused().is_some() {
+    // A press on the words of a side chat gives the keyboard to its pane.
+    let side = app
+        .main()
+        .is_some_and(|main| main.side_has_keyboard().is_some());
+    if tx.focused().is_some() && !(side && pane_view::is_nowhere(tx)) {
         return false;
     }
     let mods = event.mods;
@@ -401,6 +409,13 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     // Never a letter of a secret: its field, in this pane or beside, may have lost the keyboard.
     if main.secrets.takes_stray_keys() {
         return false;
+    }
+    if let Some(side) = main.side_has_keyboard().map(str::to_owned) {
+        // A subagent without a field takes no words, and they are not for the thread beside it.
+        return !main.meant_for_gone()
+            && main.takes_thread_keys()
+            && main.writes_beside(&side)
+            && typed_in_side(main, side, letter, event, tx);
     }
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();
@@ -437,6 +452,44 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
         at_end(app, pane, &thread, tx, |app, _| {
             if let Some(main) = app.main_mut() {
                 main.draft.insert(&letter);
+            }
+        });
+    });
+    true
+}
+
+/// [`typed_beside`] in a side chat whose card with the keyboard has gone, or whose words were
+/// pressed: at the end of what is in its field.
+fn typed_in_side(
+    main: &Main,
+    side: String,
+    letter: Option<String>,
+    event: &KeyEvent,
+    tx: &mut Tx,
+) -> bool {
+    // The digits and the second press of Space were meant for its question.
+    let for_question = |letter: &String| letter == " " || letter.parse::<u8>().is_ok();
+    if main.side_asked(&side).is_some() && letter.as_ref().is_some_and(for_question) {
+        return true;
+    }
+    let pane = main.pane();
+    let event = event.clone();
+    keys::uncovered_beside(tx, move |app, tx| {
+        pane_view::act_in(app, pane, |app| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            pane_view::focus_now(main, tx, &format!("{SIDE_FIELD}{side}"), false);
+            if let Some(field) = main.side_field(&side) {
+                field.set_caret(field.text.len());
+                if let Some(letter) = &letter {
+                    field.insert(letter);
+                }
+            }
+            main.side_typed(&side);
+            follow_lists(app, Some(&side));
+            if letter.is_none() {
+                crate::writing_view::paste_in_side(app, pane, side, &event, tx);
             }
         });
     });
@@ -659,6 +712,9 @@ fn choose_files(app: &mut App, tx: &mut Tx, attach: impl FnOnce(&mut Main, &[Pat
     });
 }
 
+/// What the empty field says when nothing asks for an answer (`composerPlaceholder.ts`).
+const USUAL_WORDS: &str = "Ask anything. @ files, $ skills, / commands";
+
 /// What the empty field says.
 fn placeholder(main: &Main) -> &'static str {
     let waiting = main
@@ -667,7 +723,7 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
+        None => USUAL_WORDS,
     }
 }
 
@@ -756,6 +812,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
+        None if follows && main.open_is_stopping() => {
+            send.help("Click to queue. The turn is being stopped.")
+        }
         None if follows && main.only_queues() => {
             send.help("Click to queue. This agent takes no message into a turn that begins.")
         }

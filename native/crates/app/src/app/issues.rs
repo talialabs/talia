@@ -566,6 +566,7 @@ impl Main {
     /// The list is another one from here on; `read`: the page is there to show it.
     pub(super) fn narrow_issues(&mut self, filter: Filter, read: bool) {
         self.issues.filter = filter;
+        self.readings.begin(crate::issues_view::NAMES.rows);
         self.issues.views.follow(&self.issues.filter);
         // Nor is it read again as the other one was.
         self.issues.asked += 1;

@@ -1,0 +1,35 @@
+{
+"web": "6deba9acf37ba113e87354f4cf8d6aadf0370c1e",
+"boxes": {
+  "high": 24,
+  "between": 6,
+  "left": 5,
+  "sign": 16,
+  "gap": 6,
+  "right": 11,
+  "tick": 12,
+  "line": 1,
+  "words": {"size":12,"weight":500},
+  "number": {"size":10,"weight":500}
+},
+"said": {
+  "list": "Setup progress",
+  "steps": ["First, step 1, Chosen","Second, step 2","Third, step 3"],
+  "current": [null,"step",null]
+},
+"narrow": {
+  "words": [0,0,0]
+},
+"light": {
+  "paint": {"foreground":[37,37,37,1],"strong-foreground":[15,15,15,1],"border":[0,0,0,0.08],"info":[138,164,255,1],"success":[63,185,80,1]},
+  "done": {"words":[99,99,99,1],"line":[0,0,0,0],"sign":[63,185,80,1],"ground":[60,188,81,0.15]},
+  "now": {"words":[15,15,15,1],"line":[0,0,0,0.08],"sign":[0,45,204,1],"ground":[140,165,255,0.2]},
+  "later": {"words":[99,99,99,1],"line":[0,0,0,0],"sign":[99,99,99,1],"ground":[39,39,39,0.05]}
+},
+"dark": {
+  "paint": {"foreground":[212,212,212,1],"strong-foreground":[240,240,240,1],"border":[255,255,255,0.08],"info":[138,164,255,1],"success":[63,185,80,1]},
+  "done": {"words":[138,138,138,1],"line":[0,0,0,0],"sign":[63,185,80,1],"ground":[60,188,81,0.15]},
+  "now": {"words":[240,240,240,1],"line":[255,255,255,0.08],"sign":[151,178,255,1],"ground":[140,165,255,0.2]},
+  "later": {"words":[138,138,138,1],"line":[0,0,0,0],"sign":[138,138,138,1],"ground":[216,216,216,0.05]}
+}
+}

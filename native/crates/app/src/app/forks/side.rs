@@ -22,6 +22,7 @@ use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
+use crate::app::pages::Page;
 use crate::app::pasted::Place;
 use crate::app::quotes::{in_words, put, written};
 use crate::app::right::Surface;
@@ -51,7 +52,7 @@ pub struct State {
     deleting: Option<String>,
     /// Those whose delete is under way.
     going: HashSet<String>,
-    /// The side chat whose pane has the keyboard.
+    /// The side chat that the keyboard is for ([`Main::note_side_keyboard`]).
     keyboard: Option<String>,
 }
 
@@ -622,8 +623,11 @@ impl Main {
     }
 
     pub fn stop_side(&mut self, thread: &str) {
-        let thread = thread.to_owned();
-        self.act(Action::Stop { thread });
+        let view = self.side_chat(thread).and_then(|chat| chat.view());
+        let run = view.and_then(doing::running).map(|run| run.id.clone());
+        self.press_stop(thread.to_owned(), run, None, |main, why| {
+            main.notify(Notice::error(why));
+        });
     }
 
     /// Stops one subagent: its run is told, and a thread of its own is stopped with it.
@@ -684,8 +688,10 @@ impl Main {
     /// The side chat that asks for this approval.
     pub(crate) fn side_asking(&self, request: &str) -> Option<String> {
         let asks = |thread: &&String| {
-            self.side_items(thread)
-                .any(|kind| matches!(kind, Kind::Approval(approval) if approval.request == request))
+            self.side_items(thread).any(|kind| {
+                matches!(kind, Kind::Approval(approval)
+                    if approval.request == request && approval.waiting.pending)
+            })
         };
         self.forks.side.chats.keys().find(asks).cloned()
     }
@@ -705,12 +711,20 @@ impl Main {
 
     /// The side chat that is shown in this pane, or would be with the panel open.
     pub(crate) fn side_shown(&self) -> Option<&str> {
-        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
-        self.workflow_beside_thread()
-            .or_else(|| match self.surface() {
-                Some(Surface::Side(thread)) => Some(thread.as_str()),
-                _ => None,
-            })
+        // A thread beside a workflow's run is read as a side chat is, in the pane with that page.
+        if self.tab_page() == Some(Page::Workflows) {
+            return self.workflow_beside_thread();
+        }
+        match self.surface() {
+            Some(Surface::Side(thread)) => Some(thread.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Whether some pane shows `thread` as a side chat.
+    pub(crate) fn shows_side(&self, thread: &str) -> bool {
+        self.of_all_panes(|main| main.side_shown() == Some(thread))
+            .contains(&true)
     }
 
     /// Follows the side chats that are shown, and makes their rows.
@@ -723,7 +737,7 @@ impl Main {
         let mut shown: Vec<_> = shown.into_iter().flatten().collect();
         // A thread beside a workflow's run is read as a side chat is, on a page over the panes.
         let beside = self.workflow_beside_thread().map(str::to_owned);
-        shown.extend(beside.map(|thread| (self.pane(), thread)));
+        shown.extend(self.page_pane(Page::Workflows).zip(beside));
         self.close_side_apps();
         let following = &mut self.forks.side.following;
         let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);

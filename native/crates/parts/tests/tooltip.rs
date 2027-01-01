@@ -25,6 +25,7 @@ fn view(page: &Page, cx: &mut Cx<Page>) -> El {
         words: black,
         muted: black,
         line: black,
+        edge: black,
         hover: black,
         input: black,
         red: black,

@@ -922,6 +922,14 @@ impl InnerWebView {
     Ok(())
   }
 
+  pub fn suspend_media(&self, is_suspended: bool) {
+    unsafe {
+      self
+        .webview
+        .setAllMediaPlaybackSuspended_completionHandler(is_suspended, None)
+    };
+  }
+
   pub fn go_forward(&self) -> Result<()> {
     unsafe { self.webview.goForward() };
     Ok(())

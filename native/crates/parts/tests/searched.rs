@@ -59,6 +59,14 @@ struct Page {
     apart: bool,
     /// Several rows can be on, and the list stays.
     several: bool,
+    /// Those have a button, and there is a foot under them.
+    buttons: bool,
+    /// So many of these are gone, and the foot with the first.
+    gone: usize,
+    /// Its columns have names.
+    columns: bool,
+    /// What the place was asked for, as the list was typed in.
+    asked: Vec<String>,
     /// The keyboard goes to another place than the button.
     elsewhere: bool,
     /// So far down stands the button.
@@ -79,6 +87,7 @@ fn paint(page: &Page) -> Paint<'_> {
         words: page.words,
         muted: page.muted,
         line: page.line,
+        edge: page.line,
         hover: page.words.alpha(0.06),
         input: page.muted,
         red: page.muted,
@@ -115,17 +124,45 @@ fn list(page: &Page) -> [El; 2] {
             check("lamp", "Lamp signal"),
         ];
     }
+    if page.buttons {
+        let button = |id: &str| {
+            let pressed = format!("button {id}");
+            let button = el().key(format!("{id}-button")).size(24.0, 24.0);
+            button
+                .focusable(true)
+                .press_on_return()
+                .preserve_focus_on_press(true)
+                .on_press(move |page: &mut Page| page.taken.push(pressed.clone()))
+        };
+        let on = |id: &str| page.taken.iter().any(|one| one.ends_with(id));
+        choices = { ["fog", "lamp"].iter() }
+            .map(|id| {
+                let row = Row::check(*id, on(id)).ticked().heard("on the pier");
+                let row = row.end(el().key(format!("{id}-sign")).size(14.0, 14.0));
+                Choice::new(*id, row.end_over(button(id))).begins(on(id))
+            })
+            .skip(page.gone)
+            .collect();
+        choices.extend((0..page.many).map(|at| choice(&format!("more-{at}"), "Rope")));
+    }
     let list = Searched::new("list", "What to do", choices, |page: &mut Page| {
         &mut page.search
     })
     .hint("Search it")
+    .named("What to look for")
     .wide(320.0)
     .on_close(|page: &mut Page, tx| {
         page.open = false;
         page.search = Search::default();
         tx.focus("opener", tx.by_keys());
     })
-    .on_take(|page, id, _| page.taken.push(id.to_owned()));
+    .on_take(|page, id, _| page.taken.push(id.to_owned()))
+    .on_typed(|page, _| page.asked.push(page.search.query().to_owned()));
+    let list = if page.columns {
+        list.columns("Signal", "Remote")
+    } else {
+        list
+    };
     let list = if page.by_word {
         list.fits(Fits {
             words: str::to_lowercase,
@@ -143,6 +180,18 @@ fn list(page: &Page) -> [El; 2] {
         None => list,
     };
     let list = if page.several { list.stays() } else { list };
+    let list = if page.buttons {
+        let foot = Row::check("Below the rows", true)
+            .alone(paint(page), |page: &mut Page, _| {
+                page.taken.push("foot".to_owned());
+            })
+            .key("foot-row");
+        list.on_more(|page, id, _| page.taken.push(format!("more {id}")))
+            .tab_inside()
+            .foot((page.gone == 0).then_some(foot))
+    } else {
+        list
+    };
     list.build(paint(page), &page.search, "opener")
 }
 
@@ -237,6 +286,10 @@ fn window(theme: &str) -> Runtime<Page> {
             by_word: false,
             apart: false,
             several: false,
+            buttons: false,
+            gone: 0,
+            columns: false,
+            asked: Vec::new(),
             elsewhere: false,
             down: 0.0,
         }
@@ -303,17 +356,20 @@ fn node<'a>(tree: &'a rune::a11y::TreeUpdate, key: &str) -> &'a rune::a11y::Node
     &found.unwrap_or_else(|| panic!("{key}")).1
 }
 
+/// The row that a screen reader is told of.
+fn named(tree: &rune::a11y::TreeUpdate) -> Option<String> {
+    let named = { tree.nodes.iter() }.find_map(|(_, node)| node.active_descendant())?;
+    let row = { tree.nodes.iter() }.find(|(id, _)| *id == named);
+    let key = row.and_then(|(_, node)| node.author_id()).expect("a row");
+    Some(key["list-option-".len()..].to_owned())
+}
+
 /// The row with the mark, which the field names to a screen reader. It alone is drawn with it: the
 /// chosen row at rest has a ground too, as dark as the mark of any other row.
 #[track_caller]
 fn marked(runtime: &Runtime<Page>) -> Option<String> {
     let tree = runtime.accessibility_tree();
-    let named = { tree.nodes.iter() }.find_map(|(_, node)| node.active_descendant());
-    let own = named.map(|named| {
-        let row = { tree.nodes.iter() }.find(|(id, _)| *id == named);
-        let key = row.and_then(|(_, node)| node.author_id()).expect("a row");
-        key["list-option-".len()..].to_owned()
-    });
+    let own = named(&tree);
     let chosen = |id: &str| {
         let key = format!("list-option-{id}");
         let row = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some(&*key));
@@ -809,7 +865,7 @@ fn a_screen_reader_hears_the_field_the_rows_and_which_one_is_marked() {
     assert_eq!(of("list-option-chosen").1.is_selected(), Some(true));
     let field = { tree.nodes.iter() }.find(|(_, node)| node.active_descendant() == Some(*row));
     let field = &field.expect("the field").1;
-    assert_eq!(field.label(), Some("Search it"));
+    assert_eq!(field.label(), Some("What to look for"));
     assert_eq!(field.role(), Role::EditableComboBox);
     assert_eq!(field.is_expanded(), Some(true));
     assert_eq!(field.controls(), [*list]);
@@ -919,4 +975,198 @@ fn the_button_of_the_part_opens_it_closes_it_and_has_the_keyboard_after() {
     change(&mut runtime, |page| page.off = true);
     assert!(!there(&runtime, "own-content"));
     assert_eq!(runtime.state.lists, 0);
+}
+
+fn with_buttons(many: usize) -> Runtime<Page> {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        page.buttons = true;
+        page.many = many;
+    });
+    runtime.click("opener");
+    rest(&mut runtime);
+    runtime
+}
+
+fn with_the_keyboard(runtime: &Runtime<Page>) -> String {
+    let held = runtime.elements().into_iter().find(|one| one.focused);
+    held.and_then(|one| one.key).unwrap_or_default()
+}
+
+fn shifted(runtime: &mut Runtime<Page>, key: Key) {
+    let mods = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent { key, mods });
+    rest(runtime);
+}
+
+#[test]
+fn with_shift_a_row_joins_those_that_are_on_and_the_list_stays() {
+    let mut runtime = with_buttons(0);
+    // Nothing is marked yet, so nobody has chosen.
+    shifted(&mut runtime, Key::Enter);
+    assert!(runtime.state.taken.is_empty());
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Down);
+    shifted(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["more lamp"]);
+    assert!(there(&runtime, "list-content"));
+    assert_eq!(
+        named(&runtime.accessibility_tree()).as_deref(),
+        Some("lamp")
+    );
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["more lamp", "lamp"]);
+    assert!(!there(&runtime, "list-content"));
+    // It opens at the one that is on.
+    runtime.click("opener");
+    rest(&mut runtime);
+    assert_eq!(
+        named(&runtime.accessibility_tree()).as_deref(),
+        Some("lamp")
+    );
+}
+
+#[test]
+fn tab_goes_through_the_buttons_and_the_foot_and_then_on_from_the_button_of_the_list() {
+    let mut runtime = with_buttons(0);
+    for next in ["fog-button", "lamp-button", "foot-row"] {
+        stroke(&mut runtime, Key::Tab);
+        assert_eq!(with_the_keyboard(&runtime), next);
+    }
+    shifted(&mut runtime, Key::Tab);
+    assert_eq!(with_the_keyboard(&runtime), "lamp-button");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(runtime.state.taken, ["button lamp"]);
+    assert!(there(&runtime, "list-content"));
+    stroke(&mut runtime, Key::Tab);
+    stroke(&mut runtime, Key::Tab);
+    assert!(!there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), "below");
+    // Backwards out of the field it is the button.
+    runtime.click("opener");
+    rest(&mut runtime);
+    shifted(&mut runtime, Key::Tab);
+    assert!(!there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), "opener");
+}
+
+/// As when a project is archived on another computer.
+#[test]
+fn where_the_last_button_goes_the_field_has_its_keyboard_and_the_list_stays() {
+    let mut runtime = with_buttons(0);
+    let field = with_the_keyboard(&runtime);
+    stroke(&mut runtime, Key::Tab);
+    stroke(&mut runtime, Key::Tab);
+    assert_eq!(with_the_keyboard(&runtime), "lamp-button");
+    change(&mut runtime, |page| page.gone = 1);
+    assert_eq!(with_the_keyboard(&runtime), "lamp-button");
+    change(&mut runtime, |page| page.gone = 2);
+    rest(&mut runtime);
+    assert!(there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), field);
+    // Tab itself goes on all the same.
+    stroke(&mut runtime, Key::Tab);
+    assert!(!there(&runtime, "list-content"));
+    assert_eq!(with_the_keyboard(&runtime), "below");
+}
+
+/// A second press at the same place shall not meet the button beside.
+#[test]
+fn the_buttons_of_a_row_stay_where_they_are_as_it_gets_its_tick() {
+    let mut runtime = with_buttons(0);
+    let place = |runtime: &Runtime<Page>| found(runtime, "lamp-button").rect;
+    let before = place(&runtime);
+    change(&mut runtime, |page| page.taken.push("lamp".to_owned()));
+    assert_eq!(place(&runtime), before);
+}
+
+#[test]
+fn a_button_in_a_row_does_its_own_and_is_seen_on_the_marked_row() {
+    let mut runtime = with_buttons(0);
+    let field = with_the_keyboard(&runtime);
+    let seen = |runtime: &Runtime<Page>, id: &str| found(runtime, &format!("{id}-button")).opacity;
+    assert!(seen(&runtime, "fog") < 0.01 && seen(&runtime, "lamp") < 0.01);
+    stroke(&mut runtime, Key::Down);
+    assert!(seen(&runtime, "fog") > 0.99 && seen(&runtime, "lamp") < 0.01);
+    runtime.click("lamp-button");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken, ["button lamp"]);
+    assert!(there(&runtime, "list-content"));
+    let tree = runtime.accessibility_tree();
+    let foot = { tree.nodes.iter() }.find(|(_, node)| node.author_id() == Some("foot-row"));
+    assert_eq!(foot.expect("the foot").1.role(), Role::CheckBox);
+    runtime.click("foot-row");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken, ["button lamp", "foot"]);
+    assert_eq!(with_the_keyboard(&runtime), field);
+    let row = found(&runtime, "list-option-lamp");
+    assert_eq!(row.label.as_deref(), Some("lamp, on the pier"));
+    runtime.click("list-option-lamp");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.taken.last().map(String::as_str), Some("lamp"));
+}
+
+#[test]
+fn the_foot_stays_under_the_rows_however_many_there_are() {
+    let few = with_buttons(0);
+    let many = with_buttons(100);
+    let [rows, foot, panel] = ["list-rows", "list-foot", "list-content"].map(|key| {
+        let one = found(&many, key).rect;
+        (one, found(&few, key).rect)
+    });
+    for ((rows, foot), panel) in [(rows.0, foot.0), (rows.1, foot.1)]
+        .into_iter()
+        .zip([panel.0, panel.1])
+    {
+        assert!(rows[1] + rows[3] <= foot[1] + 0.5, "{rows:?} {foot:?}");
+        assert!(
+            foot[1] + foot[3] <= panel[1] + panel[3],
+            "{foot:?} {panel:?}"
+        );
+        assert!(panel[1] + panel[3] <= SIZE.1);
+    }
+    assert!((foot.0[3] - foot.1[3]).abs() < 0.5);
+}
+
+/// A place that asks somebody for the rows hears each letter, and has what is typed by then.
+#[test]
+fn the_place_hears_what_is_typed() {
+    let mut runtime = opened("light");
+    assert!(runtime.state.asked.is_empty());
+    types(&mut runtime, "fo");
+    rest(&mut runtime);
+    assert_eq!(runtime.state.asked.last().map(String::as_str), Some("fo"));
+    // The arrows and a closed list are not typing.
+    let heard = runtime.state.asked.len();
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Escape);
+    assert_eq!(runtime.state.asked.len(), heard);
+}
+
+#[test]
+fn the_names_of_the_columns_stand_over_the_words_and_the_end_of_the_rows() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        (page.several, page.columns) = (true, true)
+    });
+    runtime.click("opener");
+    rest(&mut runtime);
+    let place = |words: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.text.as_deref() == Some(words));
+        one.unwrap_or_else(|| panic!("no {words}")).rect
+    };
+    // Not the first row, whose words the button has too.
+    let (name, end, row) = (place("Signal"), place("Remote"), place("Lamp signal"));
+    assert!((name[0] - row[0]).abs() < 0.5, "{name:?} over {row:?}");
+    let line = found(&runtime, "list-option-lamp").rect;
+    let right = line[0] + line[2] - 8.0;
+    assert!(
+        (end[0] + end[2] - right).abs() < 0.5,
+        "{end:?} over {line:?}"
+    );
+    assert!(name[1] + name[3] <= found(&runtime, "list-rows").rect[1] + 0.5);
 }

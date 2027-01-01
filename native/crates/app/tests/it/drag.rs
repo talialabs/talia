@@ -1058,8 +1058,7 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
             assert!(main.close_picked());
         });
         assert!(asks(&runtime));
-        runtime.click("close-confirm");
-        settle(&mut runtime);
+        crate::threads::say_to(&mut runtime, "close-confirm");
         assert!(!order(&runtime).contains("terminal:"));
     }
 }

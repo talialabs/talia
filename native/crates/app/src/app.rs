@@ -379,6 +379,8 @@ pub struct App {
     pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     /// And what a list with a search writes once it has gone.
     pub(crate) no_list: talia_native_parts::searched::Search,
+    /// The dialogs that are open over the window, as the messages know them.
+    dialogs: talia_native_parts::dialog::Open,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -796,6 +798,8 @@ pub struct Main {
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    /// What the server last told of each folder ([`Main::shown_changes`]).
+    counted: HashMap<String, talia_native_client::vcs::Changes>,
     pub(crate) review: review::State,
     pub commits: commits::State,
     pub(crate) open_in: open_in::State,
@@ -1082,6 +1086,7 @@ impl App {
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             no_list: talia_native_parts::searched::Search::default(),
+            dialogs: talia_native_parts::dialog::Open::default(),
             now: clock(),
             clock,
             steady: clock,
@@ -1865,6 +1870,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.follow_local_question();
+    changed |= app.drop_unseen_tailnet();
     changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
@@ -2011,7 +2017,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
-    changed |= app.tailnet_tick(now);
+    changed |= app.tailnet_tick(now, tx.clock());
     if let Some(due) = app.tailnet_due() {
         tx.wake_at_unix_key(tailnet::WAKE, due);
     }
@@ -2048,6 +2054,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
+    changed |= crate::pane_view::note_side(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
@@ -2421,6 +2428,7 @@ impl Main {
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            counted: HashMap::new(),
             review: review::State::default(),
             commits: commits::State::default(),
             open_in: open_in::State::default(),
@@ -2780,6 +2788,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.keep_counts();
         self.follow_way();
         let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;
@@ -2792,6 +2801,7 @@ impl Main {
                 self.list_news(told);
             }
         }
+        self.settle_stops();
         self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);

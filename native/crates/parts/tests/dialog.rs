@@ -10,7 +10,7 @@ use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
 use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::dialog::{Act, Dialog, Question};
-use talia_native_parts::{Paint, values};
+use talia_native_parts::{Paint, dialog, values};
 
 static DOT: Icon = Icon {
     name: "test-dot",
@@ -36,6 +36,7 @@ struct Page {
     alone: bool,
     /// The key of the ground: another one is another question.
     over: &'static str,
+    card: &'static str,
     title: &'static str,
     /// The act is at work, and what went wrong.
     busy: bool,
@@ -55,6 +56,7 @@ fn paint(kit: &Kit) -> Paint<'_> {
         words: Color::BLACK,
         muted: color("#636363"),
         line: color("#e2e2e2"),
+        edge: color("#e2e2e2"),
         hover: Color::BLACK.alpha(0.06),
         input: color("#d4d4d8"),
         red: color("#fb2c36"),
@@ -99,7 +101,7 @@ fn asked(page: &Page) -> El {
         "question-act" => Variant::Default,
         _ => Variant::Destructive,
     };
-    let question = Question::new(page.over, "card", page.title, close, ("no", "Cancel"));
+    let question = Question::new(page.over, page.card, page.title, close, ("no", "Cancel"));
     let question = match page.story {
         "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
         "question-bar" => question.shows_bar(),
@@ -228,6 +230,11 @@ fn shown(page: &Page) -> El {
         60.0
     };
     let inside = col().key("inside").h(high).child(el().grow(1.0));
+    let dialog = if page.story == "dialog-bare" {
+        dialog.bare()
+    } else {
+        dialog
+    };
     let foot = (page.story != "dialog-plain").then(|| {
         [
             button(page, "no", "Cancel", Variant::Outline),
@@ -268,6 +275,10 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let window = col().w_full().h_full().child(open);
     let window = window.children(named).child(behind);
     let window = window.children(under);
+    let count = el().key(format!("open-{}", dialog::open().cards));
+    let came = el().key(format!("came-{}", dialog::open().came));
+    let window = window.child(count.absolute(0.0, 0.0));
+    let window = window.child(came.absolute(0.0, 0.0));
     window.children(page.open.then(|| {
         if page.story.starts_with("question") {
             asked(page)
@@ -294,6 +305,7 @@ fn window(story: &'static str, size: [f32; 2]) -> Runtime<Page> {
         may: true,
         alone: false,
         over: "over",
+        card: "card",
         title: "Delete it?",
         busy: false,
         error: None,
@@ -428,6 +440,37 @@ fn the_card_and_what_is_in_it_stand_where_the_webs_do() {
     assert_eq!(
         web["usual"]["question"]["corner"],
         f64::from(values::DIALOG_ROUND)
+    );
+}
+
+/// Without the line its buttons stand nearer to what is over them.
+#[test]
+fn a_foot_without_a_line_stands_nearer() {
+    let over_and_under = |story| {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let [_, last, _, high] = rect(&runtime, "last");
+        let [_, save, _, tall] = rect(&runtime, "save");
+        let [_, card, _, all] = rect(&runtime, "card");
+        [save - last - high, card + all - save - tall]
+    };
+    let line = 1.0;
+    near(
+        "over and under the buttons",
+        &over_and_under("dialog"),
+        &[
+            values::DIALOG_PAD + line + values::DIALOG_FOOT,
+            values::DIALOG_FOOT,
+        ],
+    );
+    near(
+        "over and under those without a line",
+        &over_and_under("dialog-bare"),
+        &[
+            values::DIALOG_BARE_UNDER + values::DIALOG_BARE_OVER,
+            values::DIALOG_PAD,
+        ],
     );
 }
 
@@ -695,6 +738,21 @@ fn a_question_that_shows_a_bar_has_it_where_not_all_of_it_fits() {
     assert!(element(&runtime, "thumb").is_none(), "only where asked for");
 }
 
+/// The fade alone is not seen where a piece ends just at the buttons.
+#[test]
+fn a_dialog_without_a_line_has_a_bar_where_not_all_of_it_fits() {
+    let has_a_bar = |story, high| {
+        let mut runtime = window(story, [400.0, high]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        // Where all fits it is there too, with no height.
+        element(&runtime, "thumb").is_some_and(|thumb| thumb.rect[3] > 0.0)
+    };
+    assert!(has_a_bar("dialog-bare", 200.0));
+    assert!(!has_a_bar("dialog-bare", 600.0), "all of it fits");
+    assert!(!has_a_bar("dialog", 200.0), "the line says it");
+}
+
 /// Rune names what has no key by its place among the others: a field that gets another name loses
 /// the caret, and a button the press that is under way.
 #[test]
@@ -740,6 +798,40 @@ fn a_dialog_in_its_page_looks_the_same_and_holds_nothing() {
     }
     runtime.click("save");
     assert_eq!(runtime.state.done, ["save"]);
+}
+
+#[test]
+fn the_window_knows_how_many_cards_are_open_over_it() {
+    for (story, count) in [("dialog", 1), ("question", 1), ("dialog-in-page", 0)] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        assert!(element(&runtime, "open-0").is_some(), "{story}");
+        open(&mut runtime);
+        runtime.frame(FRAME);
+        let key = format!("open-{count}");
+        assert!(element(&runtime, &key).is_some(), "{story}");
+        runtime.update(|page, _| page.open = false);
+        runtime.frame(FRAME);
+        runtime.frame(FRAME);
+        assert!(element(&runtime, "open-0").is_some(), "{story}");
+    }
+}
+
+/// One question is answered and the next is there at once: as many are open as before.
+#[test]
+fn the_window_knows_a_card_that_took_the_place_of_another() {
+    let mut runtime = window("question", [800.0, 600.0]);
+    open(&mut runtime);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-1").is_some());
+    runtime.update(|page, _| page.over = "over-next");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-2").is_some());
+    // Or on the same ground.
+    runtime.update(|page, _| page.card = "card-next");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    assert!(element(&runtime, "open-1").is_some() && element(&runtime, "came-3").is_some());
 }
 
 #[test]

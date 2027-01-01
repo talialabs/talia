@@ -149,7 +149,7 @@ fn answer(look: &Look, main: &Main, request: &str, need: &Need, name: &str) -> V
     let sign = icon(&icons::SEND, 16.0).color(look.panel);
     let why = held.filter(|_| given);
     let ready = given && held.is_none() && !speaks;
-    let send = ask::own_send(look, "Send to the agent", sign, ready, why, name);
+    let send = ask::own_send(look, "Send to the agent", sign, ready, why, name, None);
     let after = { dictation_view::answer_button(look, main, true).into_iter() }.chain([send]);
     let attached = "Attach files for the agent";
     let line = ask::own_line(look, main, None, Some(field), attached, speaks, after);
@@ -196,7 +196,7 @@ fn ends(
     let request = request.to_owned();
     let done = match off {
         true => done,
-        false => done.on_press(once_still(keys::answers_question_with(
+        false => done.on_press(once_still(keys::answers_question(
             None,
             move |app, _, tx| {
                 if let Some(main) = app.main_mut() {

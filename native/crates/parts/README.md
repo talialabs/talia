@@ -49,6 +49,8 @@ each value stands the file and the line it is from. The colours are the app's (`
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags. Nor does a list glide to a row it is sent to
   (`list::Rows::jumps`): it is there, and only what changed its place among the others glides.
+- Words that say something loads come after 150 ms and go at once (`wait.rs`): most of it is there before, and
+  words for a few pictures only flicker. Done in the side panel: changes, files, a file, an attachment, a side chat.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
   gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
   or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or
@@ -108,6 +110,9 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 - At work (`loading`) a button keeps its size, its place and the keyboard: what turns takes the place
   of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
   ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
+- `busy` is the same for one whose words say what goes on ("Saving…"): dimmed, read aloud as busy, and
+  nothing turns. Both win over `disabled`, which takes the keyboard away and so is never for what the
+  button's own press began; a source rule (`busy_buttons.rs`) looks for that.
 - `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
 - `Link` is the web app's `InlineButton`: no room, no ground, a line under the words while the pointer
   is there, all at once. It takes the font of the words around it. `ink` and `icon_color` are for a sign
@@ -167,6 +172,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
   picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
   the arrows only go.
+- A card that holds buttons of its own, or can be chosen in part (a theme: for light, for dark or for both), is no
+  radio but a button that is on. `framed` gives it the same line, ground and tick.
 - The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
   is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
@@ -177,6 +184,23 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   row.
 - The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
+
+## One of many signs
+
+`Picks` is a list of icons, emoji or colours to choose one from: the icon of a project, of a group and of an
+action, and the colours of a drawing.
+
+- Each is a `Pick` with a face and a name; the name is read aloud, and is its tooltip. `Picks::named` shows it
+  under the face instead, for a few that the eye does not know.
+- All are one group of radios, over several headings too (`part`). Tab comes in once, at the chosen one. Left
+  and Right go on, Up and Down go to the one above or below, Home and End to the first and last. Space and
+  Enter choose, going there does not.
+  At the edges the arrows stop: nobody goes from the first of a hundred to the last by one too many.
+- The chosen one has a frame in the colour of the words, and a ground where it is a cell.
+- `room` says how wide the place is: eight stand in a row at the most, fewer in a narrow window. Colours that
+  need a second row share them equally.
+- In the web app each is a button and a Tab of its own, which makes a hundred stops. What is where comes from
+  `ProjectIconPickerDialog.tsx`.
 
 ## Menus and selects
 
@@ -213,6 +237,8 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - In the app `Left::opens_menu` makes the button: Down and Up open it too. `left::and_back` is for a row
   that closes its menu: after a choice, by the keys or by the pointer, the keyboard is back on the button, and not
   on what stands next to the row that went. `Opener` says where that stands: in a pane, on the thread's card, over the window.
+- `select::holds` puts a sign before a select's words and something after them, as the "default" of a branch.
+  `popover::as_wide_as` makes its list as wide as the button.
 - A row can have a second line, an icon with a colour of its own, or anything else before its words
   (`second`, `icon_in`, `before`). Words that are cut stand whole under the pointer. A right press has
   its menu at a point: `At::point`.
@@ -234,8 +260,9 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - Not for a list with a search field: the mark takes the keyboard, which the field has to keep. That is
   `searched`, below. A second menu beside the first has no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
-  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
-  do not have this look yet.
+  `scripts/by-hand <the files you changed>` lowers it. The menus of a right press, and those of a "…", are rune-kit's
+  and are not counted. `menu::metrics` gives them the values from here, once, in the app's `look.rs`:
+  ground, line, corners, shadow, rooms and icons. What stays the kit's: a tick or a dot stands at the end of a row.
 
 ## Lists with a search field
 
@@ -278,11 +305,24 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
 - Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
   typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- Where Shift adds a row to those that are on, or takes it out, `on_more` hears it, by a press and by Return. A press
+  without Shift takes that row alone and closes the list: the project filter. `begins` says at which row the mark is then.
+- A row can have buttons and signs at its end (`Row::end`), some of them only while it is marked or the pointer or the
+  keyboard is in it (`end_over`). Say `tab_inside`: Tab goes from the field to them, and from the last one on from the
+  button that opened the list. What a sign means is `heard`. Where the button with the keyboard goes, and no other is
+  there, the field has it again. A `Row::check` that is `ticked` keeps the room of its tick, so no button moves under
+  the pointer as it is turned on.
+- Where a server finds the rows, `on_typed` is the moment to ask it: the `Search` has what is typed. Until the answer the
+  list shows what fits of the rows it has, and the place says with `said` or `none` that more are on their way.
+- `columns` are names over the rows, for what stands at their end: "Remote" over the switches of a diff's base.
+- `foot` stands under the rows and does not scroll with them, as the filter by machine. Its rows are `Row::alone`.
 - `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
 - `back_to` is for a list about a text, which gets the keyboard back in place of the button.
+- The field is called what its `hint` says. Where that has dots or is a question, give it a name: `named`.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
   not known beforehand, and a field without any width cannot have the keyboard.
-- A path under a row's words is `cut`: one line, and all of it under the pointer.
+- A path under a row's words is `cut`: one line, and all of it under the pointer. In a row of one line `cut` is for what
+  stands at the end (`detail`), as the branch that a new one comes from.
 - For few rows the web app has a menu without a field: take `menu::menu`.
 
 ## Dialogs
@@ -295,7 +335,7 @@ these forms:
 | a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
 | a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
 | a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
-| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+| a list to search in, 4 (`Command`, below); what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
   lowers the numbers, and `--sum` says what is left. It follows by area.
@@ -303,6 +343,8 @@ these forms:
   is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
   question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- `dialog::open()` says how many are open over the window. The app puts the messages that stood there
+  aside by it, so that none hides a question; those that come meanwhile are over it.
 - Questions about what the settings show are `sign_in_view::asks` with `takes_away` for the act.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
   cross, unless the body has what says `autofocus`. That does nothing on a field the kit builds, which
@@ -351,8 +393,14 @@ these forms:
   heading, in the middle of its first line.
 - The body and the foot have keys of their own, so that words or an error that come while it is open
   move nothing in the tree: a field keeps the caret, a button the press under way.
-- `Question::shows_bar` puts a bar beside what scrolls for as long as not all of it fits. For what one
-  yes agrees to unread otherwise, as several commands: they are counted over the first too.
+- `shows_bar` (`Question`, `Dialog`) puts a bar beside what scrolls for as long as not all of it fits.
+  For what one yes agrees to unread otherwise, as several commands: they are counted over the first
+  too.
+- **The line over the foot:** a question has it, and so has a dialog with an `Act`. A form or a wizard
+  has none: it says `bare()`, as `variant="bare"` in the web app. Without the line something else has
+  to show in a low window that more is below: the body fades out at the buttons, and a bar stands
+  beside it, as a fade is not seen where a row ends just there. `body` does both by itself. A `plain`
+  body makes what scrolls with `dialog::scrolls`, with `DIALOG_BARE_UNDER` under its last piece.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed
@@ -366,6 +414,31 @@ these forms:
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
   the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
   dark window and under black chrome.
+
+## Dialogs to search in
+
+`command::Command` is the web app's command dialog: a field, the rows under it and a foot with the keys. The picker
+of a thread for an issue or a pull request, "Go to file" and the search in files are made of it; the palette,
+"Add project" and the recent threads still are made by hand. Its boxes and colours are measured in a browser:
+`tests/web/command.json`, by `tools/parts-video/web-command.mjs`.
+
+- It is for what hangs on no button. A list under a button is `searched::Searched`.
+- The place has the state: what is typed, the rows, which one is marked, and the keys (`on_key_preview` of the
+  field). The part does not filter: the file dialogs ask the server.
+- Say the marked row twice: `Row::marked`, and `active_descendant` of the field, which a screen reader reads.
+  A pointer marks a row when it moves (`on_pointer_move_local`), not when a list comes up under it.
+- `command::held` goes round the built field, with the key of the list.
+- A row's press comes before its `role("option")`: what takes a press is a button by itself.
+- `list` takes finished rows, all of them each time something changes. Where there can be many, as 500 threads, take
+  `rows`, which makes those near what is in sight: the keys go to a row with `scroll_into_view_in`, and the row says
+  its `position_in_set`.
+- `tall` is for one that lists nothing before something is typed: its height stays.
+- It stands at a quarter of the window's height and is 420 high at most, as the web app's. In a narrow window the web
+  app puts it at the upper edge, for a phone's keyboard; here it stands as in a wide one. It comes and goes without a
+  movement, where the web app's takes 200 ms: one types into it right after the keys that open it.
+- Two of its dialogs are not wholly this on the web. The picker of a thread is a plain dialog in the middle of the
+  window there, with only the field and the rows of this. The search in all files has rows 28 high there; here they are
+  32, as every row of this.
 
 ## A group of the settings
 
@@ -383,6 +456,20 @@ with rows and a line between two. The heading and the words begin where the card
 - What is optional is added so that the heading's buttons and the card keep their places in the tree.
 - On these pages a select has a line around it: `select::outlined`, or `settings_page::outlined` around one of
   rune-kit's, whose list has not moved to `menu` yet. Without a line only in the message field and in toolbars.
+
+## The steps of a window
+
+`steps::steps` with a `steps::Step` each: the web app's `WizardSteps` (`ui/wizard.tsx`). A circle with the number or
+a tick, the name, and a line around the present one. In the app `Look::steps` gives it the colours.
+
+- Boxes and colours are measured: `tests/web/steps.json`, by `tools/parts-video/web-steps.mjs`.
+- On purpose other than there: in a narrow window the web app hides the names, and only circles are left. Here they
+  stay, and without room a step goes on to a next line. And it is read aloud as "Identity, step 2 of 3", where the
+  web app says "Identity, step 2".
+- What was chosen in a step that is done (`chosen`) is read aloud and not shown, as there.
+- `disabled` for one that cannot be gone to yet, which the keyboard passes over; `unavailable` while something is
+  saved, where the keyboard stays.
+- A step keeps its key when another becomes the present one, so that the keyboard stays on it.
 
 ## Where there is nothing
 

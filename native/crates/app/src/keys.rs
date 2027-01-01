@@ -233,35 +233,30 @@ fn answers_with(act: impl Fn(&mut App, &mut Tx) + 'static) -> impl Fn(&mut App, 
 /// Notes where a button that [`answers`] lies. `name` tells it from every other one, also from what
 /// stands in the same place for the next request.
 pub(crate) fn comes(button: El, name: String) -> El {
+    button.child(comes_mark(name))
+}
+
+/// What [`comes`] puts into the button, for a part that takes it as a child.
+pub(crate) fn comes_mark(name: String) -> El {
     let gone = name.clone();
     let mark = el().key(format!("comes:{name}"));
-    button.child(
-        mark.absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .on_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
-                app.presses.lies(&name, rect, tx.clock());
-                tx.live_only();
-            })
-            .on_unmount(move |app: &mut App, tx: &mut Tx| {
-                app.presses.gone(&gone);
-                tx.live_only();
-            }),
-    )
+    mark.absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
+            app.presses.lies(&name, rect, tx.clock());
+            tx.live_only();
+        })
+        .on_unmount(move |app: &mut App, tx: &mut Tx| {
+            app.presses.gone(&gone);
+            tx.live_only();
+        })
 }
 
 /// A press that answers the question of `side`, or of the thread. A key does so only once the
 /// question has stood for a moment: the second of two presses was meant for the one before. `act`
 /// is told whether it was a key.
 pub(crate) fn answers_question(
-    side: Option<String>,
-    act: impl Fn(&mut App, bool) + 'static,
-) -> impl Fn(&mut App, &mut Tx) + 'static {
-    answers_question_with(side, move |app, by_key, _| act(app, by_key))
-}
-
-/// [`answers_question`], for what also moves something in the window.
-pub(crate) fn answers_question_with(
     side: Option<String>,
     act: impl Fn(&mut App, bool, &mut Tx) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
@@ -421,6 +416,9 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     });
     let answers = |main: &Main| {
         main.takes_thread_keys()
+            // They answer the open thread's: with the keyboard in a side chat they were meant for
+            // what asks there.
+            && main.side_has_keyboard().is_none()
             // The details card over a narrow window hides what a key would answer.
             && !main.card_floats()
             // Escape first drops a recording that is not on the screen (the web app's

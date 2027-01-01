@@ -1,6 +1,6 @@
 //! What stands under a side chat's field: what its next message goes with, and its pictures.
 
-use rune::{Key, KeyEvent};
+use rune::{Key, KeyEvent, Mods};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::send::Picture;
@@ -89,6 +89,45 @@ fn what_is_chosen_under_a_side_field_is_that_chats_alone() {
         sent,
         Some(("careful now".to_owned(), Some("approval-required")))
     );
+}
+
+/// The numbers on the rows of its list of models choose for the side chat, as a press does.
+#[test]
+fn a_numbered_model_of_a_side_chat_s_list_is_that_chats_alone() {
+    let (mut runtime, chat) = beside();
+    let model = |runtime: &rune::Runtime<App>| {
+        let chosen = main_of(runtime).selection().expect("a model");
+        chosen.model.clone()
+    };
+    let before = model(&runtime);
+    runtime.click("side-model");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).side_has_keyboard(), Some(chat.as_str()));
+    assert!(runtime.find("model-jump:claude-sonnet-5-5").is_some());
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Command('2'),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu(), None);
+    assert_ne!(before, "claude-sonnet-5-5");
+    assert_eq!(model(&runtime), before, "the thread's own");
+
+    runtime.click(&format!("side-field-{chat}"));
+    enter(&mut runtime, "careful now");
+    settle(&mut runtime);
+    let mut sent = actions(&runtime).iter().rev();
+    let sent = sent.find_map(|action| match action {
+        Action::Send { thread, message } if *thread == chat => message.model.clone(),
+        _ => None,
+    });
+    assert_eq!(sent.expect("a model")["model"], "claude-sonnet-5-5");
 }
 
 #[test]

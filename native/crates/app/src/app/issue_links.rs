@@ -197,6 +197,11 @@ impl Main {
         self.issue_links.highlighted
     }
 
+    /// The pointer moved on a row of the picker.
+    pub(crate) fn point_at_link(&mut self, at: usize) {
+        self.issue_links.highlighted = at;
+    }
+
     /// Whether the thread has what the picker is for.
     #[must_use]
     pub fn holds_picked(&self, thread: &ThreadRow) -> bool {

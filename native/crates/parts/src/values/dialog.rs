@@ -91,6 +91,18 @@ pub const DIALOG_FADE: f32 = 24.0;
 pub const DIALOG_FOOT: f32 = 12.0;
 // 52dd74bf2529
 
+/// Under a body whose foot has no line over it.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:294`
+pub const DIALOG_BARE_UNDER: f32 = 4.0;
+// 9fa131b4867d
+
+/// Over the buttons of such a foot; under them is the room of the card.
+///
+/// `refurnish, apps/web/src/components/ui/dialog.tsx:256`
+pub const DIALOG_BARE_OVER: f32 = 8.0;
+// 43e9c59d207a
+
 /// Between those buttons.
 ///
 /// `refurnish, apps/web/src/components/ui/dialog.tsx:254`

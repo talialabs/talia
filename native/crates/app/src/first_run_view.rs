@@ -209,6 +209,7 @@ fn frame(
         // The question before a downloaded program is removed.
         .children(questions)
         .children(notices_view::view(app, main, dark, window.0))
+        .child(notices_view::hears_dialogs())
 }
 
 /// "More agents in the ACP Registry".

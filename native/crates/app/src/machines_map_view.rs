@@ -557,7 +557,7 @@ impl Drawn<'_> {
                     .px(8.0)
                     .gap(6.0)
                     .child(el().size(8.0, 8.0).radius(4.0).fill(dot(self.look, *phase)))
-                    .child(name(self.look, &node.label, FINE))
+                    .child(short_name(self.look, &node.label))
             }
             Kind::Saved { phase, outgoing } => {
                 self.saved(node, *phase, outgoing, (key, rect, focus))
@@ -804,8 +804,8 @@ impl Drawn<'_> {
         let mut one = self
             .part(key, rect, focus.clone(), said.join(", "))
             .radius(if compact { 6.0 } else { 8.0 })
-            .px(if compact { 8.0 } else { 10.0 })
-            .gap(8.0);
+            .px(if compact { 6.0 } else { 10.0 })
+            .gap(if compact { 5.0 } else { 8.0 });
         let Some(first) = first else {
             return one.child(name(look, &node.label, NAME));
         };
@@ -831,7 +831,7 @@ impl Drawn<'_> {
                 .child(health_sign(look, &first.health)),
         );
         if compact {
-            return one.child(name(look, &node.label, FINE));
+            return one.child(short_name(look, &node.label));
         }
         let (words, ink) = match shown {
             None => (
@@ -897,7 +897,7 @@ impl Drawn<'_> {
                 .items_center()
                 .radius(pt(badge.rect.height) / 2.0)
                 .fill(look.raised)
-                .border(1.0, if chosen { look.link } else { look.line })
+                .border(1.0, if chosen { look.link } else { look.control })
                 .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
                     app.point_on_map(&over, on);
                 })
@@ -1085,6 +1085,14 @@ impl Drawn<'_> {
                 }
             });
         let more = shape.more.map(|rect| {
+            let words = format!("and {hidden} more");
+            let wide = rune::text::measure(&words, &[], FINE, None).0;
+            // In a box as small as a machine's the number is what counts.
+            let words = if wide + 2.0 * 8.0 + 2.0 <= pt(rect.width) {
+                words
+            } else {
+                format!("+{hidden}")
+            };
             at(rect, row())
                 .key(format!("map-stack-more:{}", stack.id))
                 .role("button")
@@ -1103,12 +1111,7 @@ impl Drawn<'_> {
                         app.reveal_on_map(&more_seen, rect);
                     }
                 })
-                .child(
-                    text(format!("and {hidden} more"))
-                        .font(FINE)
-                        .color(look.muted)
-                        .truncate(),
-                )
+                .child(text(words).font(FINE).color(look.muted).truncate())
         });
         el().key(format!("map-stack-parts:{}", stack.id))
             .absolute(0.0, 0.0)
@@ -1155,6 +1158,17 @@ fn name(look: &Look, words: &str, font: TextStyle) -> El {
         .font(font)
         .color(look.text)
         .truncate()
+}
+
+/// A name in a small box. Names in a row often differ in their ends alone, so the middle is cut, and
+/// the pointer shows the whole.
+fn short_name(look: &Look, words: &str) -> El {
+    text(words.to_owned())
+        .font(FINE)
+        .color(look.text)
+        .min_w(0.0)
+        .truncate_middle()
+        .help_when_truncated(words.to_owned())
 }
 
 fn range(stack: &Stack) -> String {
@@ -2133,7 +2147,7 @@ fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
             .size(Size::Micro)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
             .key(format!("map-link-forget:{}", edge.id))

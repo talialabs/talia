@@ -130,10 +130,21 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
         "This machine is not linked to Far yet."
     ));
     assert_eq!(asked_code(&mut runtime), None, "nothing before the press");
+    // The list of what may be done there, without the level that could not take the work.
+    runtime.click("handoff-access-waits-trigger");
+    settle(&mut runtime);
+    assert!(runtime.find("handoff-access-waits-option-auto").is_some());
+    assert!(
+        runtime
+            .find("handoff-access-waits-option-read-only")
+            .is_none()
+    );
+    runtime.click("handoff-access-waits-option-auto");
+    settle(&mut runtime);
 
     press(&mut runtime, "Link and move");
     let (_, ask) = asked_code(&mut runtime).expect("a code asked for");
-    let access = "approval-required".to_owned();
+    let access = "auto".to_owned();
     assert_eq!(ask, Ask::PeerCode { access });
     assert_eq!(sent(&runtime, LINK).len(), 0);
     // While it is on its way nothing else is sent.
@@ -146,7 +157,7 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
     assert_eq!(
         calls[0].1,
         json!({"url": "https://far.example.test", "pairingCode": "SECRET-CODE",
-            "access": "approval-required", "expectedEnvironmentId": "env-far",
+            "access": "auto", "expectedEnvironmentId": "env-far",
             "expectedLabel": "Far"})
     );
     assert!(!on_screen(&runtime, "SECRET-CODE"));
@@ -160,6 +171,27 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
             "projectId": project})
     );
     assert_eq!(sent(&runtime, LINK).len(), 1);
+}
+
+#[test]
+fn what_limits_the_agents_there_can_be_read_to_its_end() {
+    for size in [(400.0, 860.0), (1100.0, 860.0)] {
+        let mut runtime = crate::scene_in("handoff-card-links", size, || scenes::NOW);
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let card = all
+            .iter()
+            .find(|one| one.key.as_deref() == Some("link-first"));
+        let [left, _, wide, _] = card.expect("what is said before a link").rect;
+        let words: Vec<[f32; 4]> = { all.iter() }
+            .filter(|one| one.path.contains("access-meaning"))
+            .map(|one| one.rect)
+            .collect();
+        assert!(!words.is_empty(), "{size:?}");
+        for [x, _, long, _] in words {
+            assert!(x + long <= left + wide + 0.5, "{size:?}: {x} and {long}");
+        }
+    }
 }
 
 /// Neither the thread's repository nor a copy of it on "Far" is known to the servers.

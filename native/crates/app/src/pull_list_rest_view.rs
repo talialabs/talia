@@ -1,9 +1,8 @@
-//! The list of pull requests while it loads, where it cannot be read and where it ends, a row's
-//! labels and its menu.
+//! The list of pull requests while it loads, where it cannot be read and where it ends, and the menu
+//! of a row.
 
 use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuItem};
-use talia_native_client::pull_list::Label;
 use talia_native_parts::button::{Button, Variant};
 use talia_native_parts::empty::GHOST;
 use talia_native_parts::values;
@@ -12,14 +11,7 @@ use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::{App, Main, settings};
 use crate::icons;
-use crate::issues_view::dot;
 use crate::look::{Look, SMALL, TINY};
-
-/// The most label chips a row lays out (`LABEL_SLOTS`); the rest only count toward its "+N".
-const MOST_LABELS: usize = 3;
-/// Rows narrower than these have room for one chip, or for two.
-const ONE_LABEL: f32 = 576.0;
-const TWO_LABELS: f32 = 768.0;
 
 fn press(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     Button::new(words)
@@ -82,42 +74,6 @@ pub(crate) fn narrow_the_search(look: &Look) -> El {
             .color(look.muted)
             .wrap(),
     )
-}
-
-/// The labels of the row `key`: whole chips, and the rest folded into "+N" that says which.
-pub(crate) fn labels(look: &Look, key: &str, labels: &[&Label], across: f32) -> Vec<El> {
-    let room = match across {
-        across if across < ONE_LABEL => 1,
-        across if across < TWO_LABELS => 2,
-        _ => MOST_LABELS,
-    };
-    let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
-    let mut chips: Vec<El> = { labels.iter() }
-        .take(room)
-        .map(|label| {
-            row()
-                .gap(4.0)
-                .items_center()
-                .child(dot(look, label.color.as_deref()))
-                .child(small(label.name.clone()))
-        })
-        .collect();
-    let folded: Vec<&str> = { labels.iter() }
-        .skip(room)
-        .map(|label| label.name.as_str())
-        .collect();
-    if !folded.is_empty() {
-        let names = folded.join(", ");
-        chips.push(
-            row()
-                .key(format!("pull-labels-more:{key}"))
-                .role("img")
-                .label(format!("{} more labels: {names}", folded.len()))
-                .help(names)
-                .child(small(format!("+{}", folded.len()))),
-        );
-    }
-    chips
 }
 
 /// Of the row's width, the title and the line under it in each row of a ghost (`TITLE_WIDTHS` and

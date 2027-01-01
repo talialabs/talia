@@ -437,11 +437,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         (providers_view::dialogs(look, main, window).into_iter())
             .chain(usage_sources_view::dialogs(look, main))
             .chain(crate::codex_setup_view::dialog(look, main, window))
-            .chain(text_generators_view::dialogs(look, main, window))
+            .chain(text_generators_view::dialogs(look, main))
             .chain(sign_in_view::dialogs(look, main, window))
             .chain(trackers_view::question(look, main))
             .chain(access_view::dialogs(look, main, window))
-            .chain(crate::network_view::question(look, app, window))
+            .chain(crate::network_view::question(look, app))
             .chain(tools_view::dialogs(look, main, window))
             .chain(secrets_page_view::dialogs(look, main, window))
             .chain(device_settings_view::dialogs(look, main, window))
@@ -1209,26 +1209,6 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                 .child(quiet(words)),
         );
     }
-    lines.extend(adds.then(|| {
-        row()
-            .key("add-provider-line")
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .label("Add provider at the end of the list")
-            .px(16.0)
-            .py(12.0)
-            .gap(12.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::PLUS, 16.0).color(look.muted))
-            .child(text("Add provider").font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_add_provider();
-                }
-            })
-    }));
     let list = Group::new("Providers", card(look, lines).key("providers"))
         .actions(actions)
         .note(limited)

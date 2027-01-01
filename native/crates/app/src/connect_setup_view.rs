@@ -7,6 +7,7 @@ use talia_native_client::connect::{Control, SignIn};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::steps;
 
 use crate::access_extras_view::{approval_words, command_block};
 use crate::app::connect_setup::{Offer, Setup, Step};
@@ -15,7 +16,7 @@ use crate::connect_view::{SIGN_IN, machine_row, not_yet, under};
 use crate::environments::{address_of, connection_of};
 use crate::environments_page::state_words;
 use crate::icons;
-use crate::keys::{comes, meant, meant_here};
+use crate::keys::{comes, comes_mark, meant, meant_here};
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
@@ -68,41 +69,16 @@ pub(crate) fn dialog(app: &App, dark: bool) -> Option<El> {
     let publish = setup.step == Step::Publish;
     let steps = (offered || publish).then(|| {
         let step = |key: &str, words: &str, to: Step| {
-            let on = setup.step == to;
-            let step = Button::new(words)
-                .variant(if on {
-                    Variant::Secondary
-                } else {
-                    Variant::Ghost
-                })
-                .size(Size::Micro)
+            steps::Step::new(key, words)
                 .unavailable(busy)
-                .build(look.paint())
-                .checked(on)
-                .on_press(takes(move |app, tx| {
-                    if app
-                        .connect_setup
-                        .open
-                        .as_ref()
-                        .is_some_and(|one| one.step != to)
-                    {
-                        app.setup_goes_to(to, tx.clock());
-                    }
-                }))
-                .key(key.to_owned())
-                .press_on_return();
-            comes(step, key.to_owned())
+                .mark(comes_mark(key.to_owned()))
+                .on_press_tx(takes(move |app, tx| app.setup_goes_to(to, tx.clock())))
         };
-        row()
-            .key("setup-steps")
-            .flex_wrap()
-            .gap(6.0)
-            .child(step("setup-step-publish", "1. Publish", Step::Publish))
-            .child(step(
-                "setup-step-devices",
-                "2. Connect devices",
-                Step::Devices,
-            ))
+        let all = [
+            step("setup-step-publish", "Publish", Step::Publish),
+            step("setup-step-devices", "Connect devices", Step::Devices),
+        ];
+        look.steps("setup-steps", usize::from(!publish), all)
     });
     let page = match app.setup_main().filter(|_| publish) {
         Some(main) => publish_step(look, app, main, setup),
@@ -167,6 +143,7 @@ pub(crate) fn dialog(app: &App, dark: bool) -> Option<El> {
         .body(steps.into_iter().chain([page]))
         .left(never)
         .foot(ends)
+        .bare()
         .build(look.paint());
     Some(dialog.on_mount(|app: &mut App, tx: &mut Tx| app.setup_appeared(tx.clock())))
 }

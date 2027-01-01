@@ -15,7 +15,7 @@ use talia_native_client::settings::Appearance;
 use talia_native_client::usage::SUMMARY;
 
 use crate::window::{actions, main_of};
-use crate::{scene, scene_in, scene_with, settle};
+use crate::{enter_text, scene, scene_in, scene_with, settle};
 
 /// The keyboard is on what has this key, as after Tab.
 fn stand(runtime: &mut Runtime<App>, key: &'static str) {
@@ -380,6 +380,11 @@ fn the_text_of_an_issue_is_previewed_with_space() {
 /// How a diff and a file are shown: both are kept for the next start, so an arrow changes nothing.
 #[test]
 fn how_a_diff_and_a_file_are_seen_is_chosen_with_space() {
+    goes_then_chooses(
+        "snapshot-settings",
+        &["snap-shot-whoosh", "snap-shot-click", "snap-shot-silent"],
+    );
+    goes_then_chooses("add-elsewhere", &["add-protocol:SSH", "add-protocol:HTTPS"]);
     goes_then_chooses("diff", &["diff-stacked", "diff-side-by-side"]);
     goes_then_chooses("diff-split", &["diff-stacked", "diff-side-by-side"]);
     goes_then_chooses("file-markdown", &["view-rendered", "view-source"]);
@@ -484,4 +489,60 @@ fn the_service_of_a_generator_waits_for_space() {
     assert_eq!(service(&runtime), "custom");
     space(&mut runtime);
     assert_eq!(service(&runtime), "anthropic");
+}
+
+/// The field of the search has the same key as the icon named "search".
+#[test]
+fn the_arrows_stay_among_the_icons_of_a_project() {
+    let mut runtime = scene("project-icon-picker");
+    click(&mut runtime, "icon-search");
+    enter_text(&mut runtime, "search");
+    settle(&mut runtime);
+    let radio = |one: &ElementInfo| one.role == "radio" && !one.exiting;
+    let all: Vec<ElementInfo> = runtime.elements().into_iter().filter(radio).collect();
+    let icon = { all.iter() }.find(|one| one.key.as_deref() == Some("icon-search"));
+    let [x, y, ..] = icon.expect("the icon").rect;
+    // One in the row beside it, at the same place.
+    let (next, down) = { all.iter() }
+        .filter(|one| {
+            one.key
+                .as_deref()
+                .is_some_and(|key| key.starts_with("icon-"))
+        })
+        .filter(|one| (one.rect[0] - x).abs() < 1.0)
+        .find(|one| (1.0..60.0).contains(&(one.rect[1] - y).abs()))
+        .map(|one| (one.key.clone().expect("its key"), one.rect[1] < y))
+        .expect("an icon above or below");
+    runtime.update(|_, tx| tx.focus(next.as_str(), true));
+    settle(&mut runtime);
+    assert_eq!(at(&runtime).as_deref(), Some(next.as_str()));
+    let (there, back) = if down {
+        (Key::Down, Key::Up)
+    } else {
+        (Key::Up, Key::Down)
+    };
+    go(&mut runtime, there, "icon-search");
+    let on = runtime.elements().into_iter().find(|one| one.focused);
+    assert_eq!(on.map(|one| one.role), Some("radio"), "not the field");
+    go(&mut runtime, back, &next);
+}
+
+#[test]
+fn a_color_of_a_drawing_is_chosen_with_the_keys_and_return_presses_it() {
+    let mut runtime = scene("drawing");
+    let chosen = |runtime: &Runtime<App>, key: &str| {
+        let line = found(runtime, key).border_color;
+        line.is_some_and(|line| line.a > 0.5)
+    };
+    stand(&mut runtime, "color-0");
+    key(&mut runtime, Key::Home);
+    go(&mut runtime, Key::Right, "color-1");
+    go(&mut runtime, Key::Right, "color-2");
+    assert!(!chosen(&runtime, "color-2"));
+    key(&mut runtime, Key::Enter);
+    assert!(chosen(&runtime, "color-2"));
+    found(&runtime, "done-drawing");
+    go(&mut runtime, Key::Left, "color-1");
+    space(&mut runtime);
+    assert!(chosen(&runtime, "color-1") && !chosen(&runtime, "color-2"));
 }

@@ -9,7 +9,7 @@
 //! - An answer of the server runs in the pane that asked, whichever has the keyboard by then
 //!   ([`Main::answer_in`]).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use talia_native_client::threads::visit::Visits;
 use talia_native_client::vcs::Changes;
@@ -56,6 +56,11 @@ pub struct Pane {
     pub(super) revealed: Option<String>,
     /// Too narrow for both: the file the tree is shown in place of.
     pub(crate) browsing: Option<String>,
+    /// It was last drawn too narrow for a file and the tree beside it.
+    pub(crate) one_at_a_time: Cell<bool>,
+    /// The file that was last drawn, whether the tree was in its place, and how often another one
+    /// came after that ([`Main::file_turn`]).
+    pub(super) file_drawn: RefCell<(String, bool, u32)>,
     pub rows: Vec<Entry>,
     /// Made with `rows`, by [`Main::refold`] alone; read by [`Main::whole`].
     pub(super) whole: fold::Whole,
@@ -176,6 +181,8 @@ impl Pane {
             file: None,
             revealed: None,
             browsing: None,
+            one_at_a_time: Cell::new(false),
+            file_drawn: RefCell::default(),
             rows: Vec::new(),
             whole: Default::default(),
             work_closes: None,
@@ -1009,6 +1016,29 @@ impl Main {
         }
         let beside = self.view.beside.get(self.thread_id()?)?;
         beside.changes.as_ref()
+    }
+
+    /// The changes in `cwd` as the details card shows them: those of its thread, and until the server
+    /// has told them, what it last told of that folder. Only to be looked at: what is done about the
+    /// changes goes by [`Self::own_changes`].
+    pub(crate) fn shown_changes(&self, cwd: &str) -> Option<&Changes> {
+        let own = self.own_changes().filter(|changes| changes.cwd == cwd);
+        own.or_else(|| {
+            let connected = matches!(self.view.connection, Connection::Connected { .. });
+            let waits = connected && !self.has_no_repository();
+            self.counted.get(cwd).filter(|_| waits)
+        })
+    }
+
+    /// Another view came: what it says of the folders is kept for when one is opened again.
+    pub(super) fn keep_counts(&mut self) {
+        let beside = self.view.beside.values();
+        let told = beside.filter_map(|one| one.changes.as_ref());
+        for changes in told.chain(&self.view.changes) {
+            if self.counted.get(&changes.cwd) != Some(changes) {
+                self.counted.insert(changes.cwd.clone(), changes.clone());
+            }
+        }
     }
 
     /// Whether the server has said that its folder is in no repository.

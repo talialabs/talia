@@ -141,8 +141,12 @@ async fn a_terminal_that_ends_takes_nobody_with_it() -> anyhow::Result<()> {
     let goes_on = "echo ready; read x; echo got-$x; read x";
     let (other, mut follow_other) = open(&server, "other", goes_on).await?;
     let (_, mut ends_itself) = open(&server, "ends", "echo bye; exit 3").await?;
-    let exited = ends_itself.until(|event| event["type"] == "exited").await?;
-    assert_eq!(exited["exitCode"], 3);
+    // It can have ended before it is followed: then the snapshot says so.
+    let exited = ends_itself
+        .until(|event| event["type"] == "exited" || event["snapshot"]["status"] == "exited")
+        .await?;
+    let code = exited.get("snapshot").unwrap_or(&exited);
+    assert_eq!(code["exitCode"], 3);
 
     // As `nohup` starts it, and as a person does who thinks of nothing.
     let script = "/bin/sleep 300 & taken=$!; trap '' HUP; /bin/sleep 300 & \

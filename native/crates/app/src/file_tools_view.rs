@@ -43,15 +43,13 @@ mod table;
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
-const SCROLL: &str = "file-editor";
-/// Where that is in its pane.
-pub const SCROLL_PATH: &str = "panel/file-preview/edited/file-editor";
+pub const SCROLL: &str = "file-editor";
 /// The letters of a line of a difference that are drawn.
 const DRAWN: usize = 2_000;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
-pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
+pub fn head(look: &Look, main: &Main, path: &str) -> Option<El> {
     let (rendered, words, labels) = match file_tools::form(path) {
         Form::Markdown => (
             main.renders_markdown(path),
@@ -73,9 +71,9 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             "Preview",
             ["Show notebook preview", "Show notebook source"],
         ),
-        Form::Picture | Form::Text => return Vec::new(),
+        Form::Picture | Form::Text => return None,
     };
-    vec![views(look, path, rendered, words, labels)]
+    Some(views(look, path, rendered, words, labels))
 }
 
 /// The two ways of looking at a file, one of which is on.
@@ -366,7 +364,9 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing, dark: bool) -
     }
     let field = field.build(&look.kit).data(broadcast_view::Mask::Written);
     let wide = main.pane_key();
-    let room = col().key(SCROLL).grow(1.0).min_h(0.0).on_layout_tx(
+    // Named with its pane, by which it is scrolled.
+    let scroller = pane_view::way_back(main, SCROLL);
+    let room = col().key(scroller).grow(1.0).min_h(0.0).on_layout_tx(
         move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
             if !{ app.main_mut() }.is_some_and(|main| main.measured(&wide, width)) {
                 tx.live_only();
@@ -732,6 +732,7 @@ fn rendered(
         text("The file is large. Only its beginning is shown.")
             .font(TINY)
             .color(look.muted)
+            .wrap()
     });
     col()
         .key("rendered")

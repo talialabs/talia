@@ -219,8 +219,19 @@ What `native/` does with a thread. The layout of the workspace is in
   since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
   there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
-  the buttons below a question are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app.
+  the buttons below a question, in the pill and in a side chat's field, are others for each part. After a choice made by
+  key the keyboard is on the next part's choice, as in the web app. In a side chat it is in the field once the question or
+  the approval is answered (`Main::compose_beside`).
+  One rule says whose a key is (`Main::side_has_keyboard`, kept by `note_side_keyboard` before each key and in `poll`): with the
+  keyboard nowhere, because its card is gone or switched off, it is still for the side chat in the pane that had it last or
+  was pressed in, until the person is at something else in the window. A press on plain words gives the keyboard to the pane
+  as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
+  through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`; of the web
+  app's `SIDE_CHAT_OWN_COMMANDS` the side chat has none yet, only the
+  numbers in its own open list of models). Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
+  that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
+  unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
+  that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
   answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
@@ -486,6 +497,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   refuse an early steer, so it is queued whatever is pressed, and the button says so
   (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
   name (`catalog::takes_early`).
+- A turn that is being stopped counts as running until its agent has ended, and the server refuses what
+  is meant for it: what is sent then is queued (`Main::is_stopping`, by the press here or the server's
+  word). The press is forgotten once its run has ended (`settle_stops`), as `prepared-run.retry` begins
+  the same run again. A message from before the Stop that is still on its way comes back if the Stop was
+  pressed here (`Sending::stopped`), and is sent once more, queued, if it came from elsewhere
+  (`Sending::goes_after`).
 - A message waits in the field also while the one before it, or a "Retry", still sets another access,
   leaves plan mode or compacts first: those go to the server one after the other, and a second message
   would be there before the first.
@@ -1942,6 +1959,12 @@ answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/re
 - What can be done with the diff is in buttons at the right of its bar, as in refurnish
   (`diff_panel::tools`); "Hide test files" is there only where there are some, and is the pull
   requests' setting.
+- `diff_panel::head` measures what the names in the bar need and gives the room out: the lines
+  gained and lost go first, then the switches and "Diff layout" into one menu, "Diff options",
+  then "Refresh diff" and "Collapse all files" into the same one, and only then is a name cut, that
+  of the base last. This is ours: the web app's Diff tab cuts the base
+  to its arrow beside all of its buttons, and has such a menu only in the code tab of a pull request
+  (`PullRequestCodeTab.tsx`).
 - Not built: the web's lines and totals of a turn in the conversation and a file
   link's "Open diff" still count the thread's folder only.
 
@@ -2032,7 +2055,8 @@ web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
 
 - The layers, the top one first, and "Merge stack": asks, naming every layer it
   lands with the commit sent for it, the base, the method and what stays open
-  above. No button of the question answers within a double click; Return says no.
+  above. "Merge" does not answer within a double click; Return says no. Where the
+  question came by itself (the stack changed), nothing of it answers that long.
 - After the yes the pull request and the stack are read once more. Where either
   differs from what was asked about, nothing is sent; where only the stack
   changed, the question comes again. Upstream sends at once and leaves this to
@@ -3369,7 +3393,12 @@ output of an open, running command is followed (`app/forks/side/steps.rs`).
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
-dialog included; `notices_view.rs` draws it. An error that is about a thread
+included; `notices_view.rs` draws it. A dialog puts the messages that stood there
+before it aside, of every server, with their time stopped, and they come back when it
+closes (`App::dialogs_are`). What comes while it is open (what came of it, an error) is
+over it and can be pressed. The web app lays all of them over its dialogs; here they hid
+the question in a narrow window. It counts the cards of `parts::dialog`, so a dialog still
+made by hand does not do it. An error that is about a thread
 (a send, a fork, a compaction) is `Main::say`: the line in the message field,
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
@@ -4235,9 +4264,18 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
-- The tree stands beside the file from 360 points on (`browse_view::SIDE`), under one head for both; its
+- The tree stands beside the file where both have their least, 160 and 256 points
+  (`browse_view::SIDE`), under one head for both; on purpose not as the web app, which has them side by
+  side from 360 points on and leaves the file a strip. Its
   edge is dragged or moved with the arrow keys, and its width is kept on this device
-  (`t3code.fileExplorerWidth`). In a narrower pane it covers the file.
+  (`t3code.fileExplorerWidth`). In a narrower pane the same button opens it in the place of the
+  file, which does not change what is kept for a wide one (`Pane::browsing`). The file is only hidden
+  then (`El::hidden`), so it is at the same lines afterwards; what a viewer is told of its size is
+  0 meanwhile, and not taken. Another file begins at its top (`Main::file_turn`). Nothing is heard of a hidden
+  file, whether the button hid it or a pane made narrower (`Main::hush_behind_tree`): a film or a sound is paused
+  and stays so, and a web page goes on as it was. On a Mac its media are suspended
+  (`WebView::suspend_media`), on Linux it is muted and runs on. The web app's tree never covers a
+  file, and with another tab in front its page is gone, as here.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff
@@ -4379,9 +4417,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   supervisor ends the server and starts it with `--tailscale-serve`; a service is
   installed again with that alone changed; one started by hand has the switch
   greyed. "Yes" acts only on a port that was looked at: before that the button
-  says "Check". The row reads the server's note of its route
-  (`userdata/tailscale-serve.json`) every two seconds and says when one from
-  before is not down yet, and why. "Off" of a service waits until its file was
+  says "Check". Return in the field of the port only looks at it, whatever was
+  found; the server is opened by the button alone. The row reads the server's
+  note of its route (`userdata/tailscale-serve.json`) every two seconds and says
+  when one from before is not down yet, and why. "Off" of a service waits until its file was
   read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
@@ -5589,6 +5628,16 @@ real registry.
 A theme whose `menu.background` or list backgrounds are as light as its text stays
 unreadable on menus and chosen rows: the web app takes those colours the same way
 and writes on them with the theme's text colour, so this is left as it is there.
+
+**What shows a control** on a theme from elsewhere has a smallest contrast on each of the theme's
+surfaces (`themes::seen`): an empty box and the track of a switch that is off 1.35 (`BOX`), the edge of
+a field, a button with an outline and a card that is not chosen 1.18 (`EDGE`), which is what the app has
+without a theme. A file may name only its ground, and what it leaves out is T3 Chat's: there the line has
+1.04 on the raised surface. The web app is spared that, as it draws these rims in see-through black or
+white whatever the theme (`--well-rim`). Only the lightness moves, and no more than it takes; a colour that
+can be seen stays as written. Lines that divide are not touched: `Paint::line` divides, `Paint::edge` goes
+around a control. The themes the app ships, and exact copies of them, stay as they are
+(`themes::is_shipped`), T3 Chat's dark one too, which has the same faint line.
 
 #### How a theme looks before it is chosen
 
@@ -7373,6 +7422,9 @@ looks like a mail address, an IP address, a key, a token or an amount of money i
   later: their builders call `broadcast_view::rows`, `shown` or `line`, and a memo's version has
   `broadcast_view::on(app)` in it. A test reads the sources and fails where a
   `virtual_rows`, `memo` or `DiffView` has no such call.
+- What is not shown at all (`Mask::Private`) leaves the word "Hidden" in its place
+  (`broadcast_view::or_hidden`), which the web app does not: a row with only a dot looked broken. The
+  picture of a pairing code keeps its empty place.
 - The patterns are in `client/src/broadcast.rs`, compared with the web app's own on made-up texts
   (`client/tests/upstream/broadcast.mjs`). What was found is kept with the text.
 - As in the web app: a form field with anything found in it is hidden whole; the message field and
@@ -7500,8 +7552,11 @@ at its end while a pill stands there.
   `select` of a Pi extension, which knows its choice only alone. They go to the message when the question is gone, away when it is dismissed. Those of an
   answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
-  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
-  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill. A question is a card
+  over their field that looks as the opened pill, drawn by the same parts (`ask::Choices`, `head`, `dismiss`), and the
+  field is the answer of one's own, with "Next" or the arrow in it (`ask::goes_on`); "Stop" stands beside that, as in the web
+  app. An approval is on a card, with the pill's two equally wide answers; on a card of a whole conversation, which is
+  wider, they are small and at the right. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 

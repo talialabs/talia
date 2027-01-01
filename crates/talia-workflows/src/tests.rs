@@ -426,7 +426,7 @@ async fn a_group_without_the_mark_is_left_alone() {
     let group = other.id().unwrap();
     std::fs::write(record.join("group"), format!("{group} its-mark")).unwrap();
 
-    exec.end_left();
+    exec.end_left().await;
     let ended = tokio::time::timeout(Duration::from_millis(300), other.wait()).await;
     assert!(ended.is_err(), "it was not ours to end: {ended:?}");
 }

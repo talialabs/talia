@@ -26,6 +26,8 @@ use crate::sign_in_view::words;
 use crate::updates_view::{copy_for, update_this_app};
 
 pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
+/// The web app's `max-sm`: below this what a row offers stands under its words.
+const NARROW: f32 = 640.0;
 const ANOTHER: &str = "Use another account";
 const NO_OTHER: &str = "You are signed out of Talia Connect. No other account was signed in.";
 
@@ -279,7 +281,8 @@ fn offer(look: &Look, app: &App, another: bool) -> Option<El> {
 pub(crate) fn beside_pairing(look: &Look, app: &App) -> Option<El> {
     let offer = offer(look, app, false);
     let offer = offer.map(|offer| card(look, vec![offer]).key("connect-beside-pairing"));
-    offer.or_else(|| connect_requests_view::section(look, app))
+    // The card of the first screen is narrow in every window.
+    offer.or_else(|| connect_requests_view::section(look, app, true))
 }
 
 /// Under the saved servers: signing in, or the machines of the account that are not among them.
@@ -581,7 +584,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     })
     .variant(Variant::Secondary)
     .size(Size::Micro)
-    .disabled(roster.asking)
+    .busy(roster.asking)
     .build(look.paint())
     .on_press(|app: &mut App, _: &mut Tx| {
         app.refresh_connect();
@@ -633,7 +636,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                 .child(small(look, "Loading environments…"))
         });
     }
-    let requests = connect_requests_view::section(look, app);
+    let narrow = { app.laid_out_width() }.is_some_and(|wide| wide < NARROW);
+    let requests = connect_requests_view::section(look, app, narrow);
     let mut of_account = vec![account, manage(look)];
     of_account.extend(signed_in_apps(look, app));
     let account = found(card(look, of_account));

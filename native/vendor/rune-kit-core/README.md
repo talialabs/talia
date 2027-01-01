@@ -1,4 +1,4 @@
-# rune-kit-core, with eleven repairs
+# rune-kit-core, with twelve repairs
 
 The crate `crates/rune-kit-core` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
@@ -37,9 +37,14 @@ moves, copy the crate again.
   citation's number and not a formula.
 - `src/overlays/select.rs`: an open list begins at its current option and shows it, as Base UI's
   does, also when the pointer opened it. In Rune's the first arrow only showed the option.
+- `src/overlays/select.rs`: `Select::explains` draws the second text of each option under its name.
+  In Rune's only who hears the screen is told it.
 - `src/overlays/popover.rs` and `menu/item/render.rs`: a submenu with too little room on both sides
   of its row opens below it, or above, at its full width, as Base UI's does. Rune squeezed it into
   the wider side and cut its words.
+- `src/tokens/metrics/overlays.rs`, `src/overlays/menu/mod.rs` and `menu/item/render.rs`: `MenuMetrics`
+  has `radius`, `shadow`, `row_padding`, `separator_inset` and `icon` too, each `None` for what Rune draws. In
+  Rune's the corner is that of every button, and the rest is fixed.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.

@@ -152,3 +152,34 @@ fn a_message_that_is_painted_over_is_copied_and_read_as_it_is() {
             .is_some_and(|words| words.contains("name@example.com"))
     }));
 }
+
+/// A row whose name is not shown says so: with nothing in its place it looks broken.
+#[test]
+fn what_is_not_shown_has_the_word_hidden_in_its_place() {
+    let said = |runtime: &Runtime<App>| -> Vec<String> {
+        let all = runtime.elements().into_iter();
+        all.filter(|one| !one.inert && !one.exiting)
+            .filter_map(|one| one.text)
+            .collect()
+    };
+    let hidden = |said: &[String]| said.iter().filter(|one| *one == "Hidden").count();
+    let mut runtime = scene("broadcast-access");
+    let rows = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements().into_iter();
+        all.filter(|one| one.role == "group")
+            .filter(|one| one.key.as_deref().is_some_and(|one| one.starts_with(key)))
+            .count()
+    };
+    let rows = rows(&runtime, "link-") + rows(&runtime, "device-");
+    assert!(rows > 2, "{rows}");
+    let without = said(&runtime);
+    assert!(hidden(&without) >= rows, "{without:?}");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("broadcastMode", json!(false));
+    });
+    settle(&mut runtime);
+    let with = said(&runtime);
+    assert_eq!(hidden(&with), 0);
+    assert!(with.len() > without.len());
+}

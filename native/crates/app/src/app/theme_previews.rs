@@ -71,7 +71,7 @@ pub struct Packages {
     /// The keyboard is on its way back to a fan's circle, which stays closed.
     returning: bool,
     /// Whose themes "Remove" asks about, and which are checked.
-    leaving: Option<(String, BTreeSet<String>)>,
+    pub(super) leaving: Option<(String, BTreeSet<String>)>,
 }
 
 impl Main {

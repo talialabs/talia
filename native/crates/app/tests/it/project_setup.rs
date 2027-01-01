@@ -255,6 +255,33 @@ fn a_project_is_pinned_archived_and_brought_back() {
     assert!(says(&runtime, "Failed to unarchive project"));
 }
 
+#[test]
+fn archiving_a_project_keeps_the_keyboard_also_when_it_fails() {
+    let mut runtime = page_of_p1();
+    press_by_key(&mut runtime, "archive-project");
+    let (first, _) = asked(&runtime, "projects.mutate");
+    assert_eq!(at(&runtime).as_deref(), Some("archive-project"));
+    // Not twice while the server has not answered.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate").0, first);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: first,
+        answer: Err(Refusal {
+            tag: "ProjectMutationError".to_owned(),
+            text: "The list is read only.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    assert_eq!(at(&runtime).as_deref(), Some("archive-project"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let (second, payload) = asked(&runtime, "projects.mutate");
+    assert_ne!(second, first);
+    assert_eq!(payload["archived"], true);
+}
+
 /// The actions of the list that the last save of p1 sends, its number, and the whole entry.
 fn saved_actions(runtime: &Runtime<App>) -> (u64, Value, Value) {
     let (number, payload) = asked(runtime, "server.updateSettings");
@@ -293,11 +320,18 @@ fn an_action_is_added_changed_and_deleted_on_the_page() {
     // Escape leaves the form, and only the form.
     runtime.click("edit-page-action-0");
     settle(&mut runtime);
+    runtime.click("action-icon");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("action-icon-test").is_none());
     assert!(runtime.find("action-form").is_some());
+    assert_eq!(at(&runtime).as_deref(), Some("action-icon"));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find("action-form").is_none());
     assert!(runtime.find("add-page-action").is_some());
+    assert_eq!(at(&runtime).as_deref(), Some("edit-page-action-0"));
 
     runtime.click("edit-page-action-0");
     settle(&mut runtime);
@@ -365,6 +399,44 @@ fn what_the_folders_file_offers_is_imported_on_the_page() {
     );
     assert!(runtime.find("import-scripts").is_none());
     assert!(main_of(&runtime).t3_file_invalid());
+}
+
+/// What has the keyboard.
+fn at(runtime: &Runtime<App>) -> Option<String> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused).and_then(|one| one.key)
+}
+
+/// Return on what has this key.
+fn press_by_key(runtime: &mut Runtime<App>, key: &'static str) {
+    runtime.update(|_, tx| tx.focus(key, true));
+    settle(runtime);
+    assert_eq!(at(runtime).as_deref(), Some(key));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+#[test]
+fn saving_an_icon_gives_the_keyboard_back_to_the_button_that_chose_it() {
+    let mut runtime = page_of_p1();
+    press_by_key(&mut runtime, "choose-icon");
+    runtime.click("icon-search");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "anchor");
+    runtime.click("icon-anchor");
+    press_by_key(&mut runtime, "icon-save");
+    let (number, _) = asked(&runtime, "projects.mutate");
+    assert!(runtime.find("icon-save").is_none(), "the picker stayed");
+    assert_eq!(at(&runtime).as_deref(), Some("choose-icon"));
+    // It opens nothing until the server has answered.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("icon-save").is_none());
+    answer(&mut runtime, number, json!({}));
+    assert_eq!(at(&runtime).as_deref(), Some("choose-icon"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("icon-save").is_some());
 }
 
 #[test]

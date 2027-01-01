@@ -2,11 +2,12 @@
 //! providers. Words and order are those of the web app's `UsageProviderSettings` and
 //! `AddUsageLimitSourceDialog`.
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::providers as sources_of;
 use talia_native_client::usage_sources::{Kind, Source};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::dialog::Dialog;
 
 use crate::app::providers::SourceAt;
 use crate::app::usage_sources::{Field, Form};
@@ -14,7 +15,16 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{group, setting};
-use crate::sign_in_view::button;
+use crate::sign_in_view::{asks, button, takes_away};
+
+/// The dialog and the question.
+const WIDE: f32 = 440.0;
+
+fn act(app: &mut App, change: fn(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+    }
+}
 
 fn add_button(look: &Look, key: &str, label: &str, kind: Kind) -> El {
     button(look, key, label, Variant::Secondary, false, move |main| {
@@ -184,45 +194,10 @@ fn key_field(look: &Look, main: &Main, layer: &mut Vec<El>, form: &Form, label: 
     labelled(look, label, line)
 }
 
-fn overlay(key: &str, panel: El, layer: Vec<El>) -> El {
-    col()
-        .key(key.to_owned())
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .px(16.0)
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(panel)
-        .children(layer)
-}
-
-fn panel(look: &Look, key: &str, role: &'static str, title: &str, about: &str) -> El {
-    col()
-        .key(key.to_owned())
-        .role(role)
-        .label(title.to_owned())
-        .w(440.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .child(text(title.to_owned()).font(TITLE).color(look.text).wrap())
-        .child(
-            text(about.to_owned())
-                .font(SMALL.lh(18.0))
-                .color(look.muted)
-                .wrap(),
-        )
-}
-
-fn add_dialog(look: &Look, main: &Main) -> Option<El> {
-    let form = main.adding_usage_source()?;
+fn add_dialog(look: &Look, main: &Main) -> Vec<El> {
+    let Some(form) = main.adding_usage_source() else {
+        return Vec::new();
+    };
     let http = form.kind == Kind::Http;
     let environment = &main.environment;
     let (title, about) = if http {
@@ -264,90 +239,60 @@ fn add_dialog(look: &Look, main: &Main) -> Option<El> {
         "Label (optional)",
         "Defaults to the hub's host name",
     );
-    let footer = row()
-        .gap(8.0)
-        .pt(4.0)
-        .child(el().grow(1.0))
-        .child(button(
-            look,
-            "usage-source-cancel",
-            "Cancel",
-            Variant::Secondary,
-            false,
-            Main::close_usage_source,
-        ))
-        .child(button(
-            look,
-            "usage-source-add",
-            if http { "Add source" } else { "Add hub" },
-            Variant::Default,
-            !main.can_add_usage_source(),
-            Main::add_usage_source,
-        ));
-    let panel = panel(look, "usage-source-dialog", "dialog", title, &about)
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_usage_source();
-            }
-        })
-        .child(labelled(look, url_label, url))
-        .child(key)
-        .child(labelled(look, "Label (optional)", name))
-        .child(footer);
-    Some(overlay("usage-source-overlay", panel, layer))
+    let foot =
+        |key: &'static str, label: &str, variant: Variant, off: bool, press: fn(&mut Main)| {
+            Button::new(label)
+                .variant(variant)
+                .disabled(off)
+                .build(look.paint())
+                .on_press(move |app: &mut App| act(app, press))
+                .key(key)
+        };
+    let cancel = foot(
+        "usage-source-cancel",
+        "Cancel",
+        Variant::Secondary,
+        false,
+        Main::close_usage_source,
+    );
+    let add = foot(
+        "usage-source-add",
+        if http { "Add source" } else { "Add hub" },
+        Variant::Default,
+        !main.can_add_usage_source(),
+        Main::add_usage_source,
+    );
+    let close = |app: &mut App| act(app, Main::close_usage_source);
+    let dialog = Dialog::new("usage-source-overlay", "usage-source-dialog", title, close)
+        .wide(WIDE)
+        .words(about)
+        // What was typed is not lost by a press beside it.
+        .closes_outside(form.is_untouched())
+        .body([
+            labelled(look, url_label, url),
+            key,
+            labelled(look, "Label (optional)", name),
+        ])
+        .foot([cancel, add])
+        .bare()
+        .build(look.paint());
+    // The list of the secret providers opens over the dialog.
+    [dialog].into_iter().chain(layer).collect()
 }
 
 /// The question before a source goes.
 fn question(look: &Look, main: &Main) -> Option<El> {
     let asking = main.asking_usage_source()?;
-    let footer = row()
-        .gap(8.0)
-        .pt(4.0)
-        .child(el().grow(1.0))
-        .child(
-            button(
-                look,
-                "usage-remove-cancel",
-                "Cancel",
-                Variant::Secondary,
-                false,
-                Main::keep_usage_source,
-            )
-            .autofocus()
-            .press_on_return(),
-        )
-        .child(
-            Button::new("Remove")
-                .variant(Variant::DestructiveOutline)
-                .size(Size::Xs)
-                .build(look.paint())
-                .on_press(|app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.remove_usage_source(tx.clock(), tx.double_click_interval());
-                    }
-                })
-                .key("usage-remove-confirm")
-                .press_on_return(),
-        );
-    let panel = panel(
-        look,
-        "usage-remove",
-        "alertdialog",
-        &format!("Remove {}?", asking.label),
-        "The saved connection and its credentials are removed from this environment.",
-    )
-    .on_mount(|app: &mut App, tx: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.usage_source_question_shown(tx.clock());
-        }
-    })
-    .modal(false, |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.keep_usage_source();
-        }
-    })
-    .child(footer);
-    Some(overlay("usage-remove-overlay", panel, Vec::new()))
+    let no: (&str, fn(&mut Main)) = ("usage-remove-cancel", Main::keep_usage_source);
+    let question = asks("usage-remove", &format!("Remove {}?", asking.label), no)
+        .wide(WIDE)
+        .words("The saved connection and its credentials are removed from this environment.")
+        .act(takes_away(
+            "usage-remove-confirm",
+            "Remove",
+            Main::remove_usage_source,
+        ));
+    Some(question.build(look.paint()))
 }
 
 /// Over the settings.
@@ -355,8 +300,7 @@ pub(crate) fn dialogs(look: &Look, main: &Main) -> Vec<El> {
     if main.providers_read_only() {
         return Vec::new();
     }
-    add_dialog(look, main)
-        .into_iter()
-        .chain(question(look, main))
-        .collect()
+    let mut all = add_dialog(look, main);
+    all.extend(question(look, main));
+    all
 }

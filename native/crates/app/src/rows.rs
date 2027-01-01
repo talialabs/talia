@@ -1187,11 +1187,8 @@ struct End {
 /// caller makes it a hover group.
 fn ended(look: &Look, head: El, end: &End) -> El {
     let part = |hovered: bool| {
-        let lines = { end.lines.into_iter() }.flat_map(|(added, removed)| {
-            [
-                text(format!("+{added}")).font(TINY).color(look.added),
-                text(format!("−{removed}")).font(TINY).color(look.removed),
-            ]
+        let lines = { end.lines.into_iter() }.map(|(added, removed)| {
+            diff_stat::lines(look, added.unsigned_abs(), removed.unsigned_abs())
         });
         let at = end.at.as_deref().filter(|_| hovered).map(|at| {
             text(at)
@@ -1425,16 +1422,15 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
             .font(TINY)
             .color(look.muted)
             .font_features([(*b"tnum", 1)]);
-        row()
-            .h(FIRST)
-            .grow(1.0)
-            .items_center()
-            .justify_end()
-            .child(time)
+        row().h(FIRST).items_center().child(time)
     });
     let sign = icon(&icons::ERROR, 16.0).color(ink);
-    let head = row()
-        .min_h(24.0)
+    let title = row()
+        .grow(1.0)
+        // With less room than this the time goes under the words.
+        .flex_basis(260.0)
+        .min_w(0.0)
+        .max_w_full()
         .gap(6.0)
         .items_start()
         .child(
@@ -1452,7 +1448,14 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
                 .min_w(0.0)
                 .shrink()
                 .wrap(),
-        )
+        );
+    let head = row()
+        .min_h(24.0)
+        .gaps(0.0, 6.0)
+        .items_start()
+        .justify_end()
+        .flex_wrap()
+        .child(title)
         .children(time);
     let detail = (!failed.limit).then(|| {
         let words = readable_error_view::plain(look, &failed.detail);

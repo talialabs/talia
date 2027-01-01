@@ -13,7 +13,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::dialog::Dialog;
-use talia_native_parts::fold;
+use talia_native_parts::{fold, values};
 
 use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
@@ -454,13 +454,18 @@ fn close_menu(app: &mut App, server: &str) {
 }
 
 /// What the window needs besides the list of icons for the whole dialog of a group to stand in it.
-const BESIDE_ICONS: f32 = 470.0;
+const BESIDE_ICONS: f32 = 474.0;
 /// `max-w-md`, and `w-[34rem]` where an icon is chosen, as on the web.
 const WIDE: f32 = 448.0;
 const WITH_ICONS: f32 = 544.0;
 
+/// How much room there is across in it, in a window so wide.
+fn inside(window: f32) -> f32 {
+    WITH_ICONS.min(window - 2.0 * values::DIALOG_MARGIN) - 2.0 * (values::DIALOG_PAD + 1.0)
+}
+
 /// The window, while one is open.
-pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<El>) {
+pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut Vec<El>) {
     let Some(dialog) = app.group_dialog() else {
         return;
     };
@@ -530,7 +535,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
                 edit,
                 name,
                 members.count(),
-                height - BESIDE_ICONS,
+                (inside(window.0), window.1 - BESIDE_ICONS),
             ))
         }
         _ => None,
@@ -592,6 +597,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
         let confirm = Button::new(yes)
             .variant(Variant::Default)
             .disabled(!usable)
+            .busy(busy)
             .build(look.paint())
             .on_press(App::submit_group)
             .key("thread-group-confirm")

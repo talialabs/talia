@@ -926,3 +926,15 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn more_issues_are_read_with_the_keyboard_still_on_their_button() {
+    let mut runtime = scene("issues");
+    let key = "issue-more:github.com";
+    runtime.update(|_, tx| tx.focus(key, true));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).issues.continuing().is_some());
+    let mut all = runtime.elements().into_iter();
+    assert!(all.any(|one| one.focused && one.key.as_deref() == Some(key)));
+}
