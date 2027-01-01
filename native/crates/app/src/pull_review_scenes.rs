@@ -90,11 +90,12 @@ pub fn quick(app: &mut App, dark: bool) {
     }
 }
 
-/// The same with more labels than fit, and with long names.
+/// The same with more labels than fit, with long names, and with the last one closed.
 fn quick_labels(app: &mut App) {
     scenes::tools(app, false);
     let Some(main) = app.main_mut() else { return };
     main.open_page(Page::Pulls);
+    main.set_pull_state(ListState::All);
     let mut rows = listing("all");
     let many = crate::pull_list_rest_scenes::many_labels()["entries"][0]["labels"].take();
     let names = [
@@ -106,6 +107,12 @@ fn quick_labels(app: &mut App) {
     for (row, name) in entries.zip(names.iter().cycle()) {
         row["labels"] = many.clone();
         row["author"] = json!({"login": name});
+    }
+    if let Some(last) = rows["entries"]
+        .as_array_mut()
+        .and_then(|all| all.last_mut())
+    {
+        last["state"] = "closed".into();
     }
     crate::pulls_empty_scenes::answer(main, &rows);
     main.set_pull_speed(true);

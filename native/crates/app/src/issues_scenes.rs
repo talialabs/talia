@@ -341,6 +341,8 @@ pub fn trackers(app: &mut App) {
         row["host"] = "harbour.example.invalid".into();
         row["author"] = json!({"login": name});
         row["scope"] = "HARBOUR".into();
+        let key = row["key"].as_str().unwrap_or_default();
+        row["url"] = format!("https://harbour.example.invalid/browse/{key}").into();
         row
     });
     let other: Vec<Value> = other.collect();

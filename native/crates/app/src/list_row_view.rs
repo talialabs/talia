@@ -178,8 +178,9 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
         .child(said.number)
         .child(col().grow(1.0))
         .children(said.marks);
-    let room = said.across + if said.place.is_some() { 0.0 } else { NO_PLACE };
-    let labelled = said.across - said.beside - AROUND >= LABELLED;
+    let free = said.across - said.beside;
+    let room = free + if said.place.is_some() { 0.0 } else { NO_PLACE };
+    let labelled = free - AROUND >= LABELLED;
     let labels = labelled.then(|| labels(look, &said.key, &said.labels, room));
     let second = row()
         .key("row-who")
