@@ -413,6 +413,7 @@ pub(crate) fn empty(title: impl Into<String>) -> Dialog {
     };
     Dialog::new("snap-shot-over", "snap-shot-setup", title, close)
         .wide(WIDTH)
+        .bare()
         .closes_outside(true)
 }
 

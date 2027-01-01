@@ -374,6 +374,8 @@ these forms:
 - `shows_bar` (`Question`, `Dialog`) puts a bar beside what scrolls for as long as not all of it fits.
   For what one yes agrees to unread otherwise, as several commands: they are counted over the first
   too.
+- `bare` leaves out the line over the foot, as the web app's wizards and forms do. A question has the
+  line, and so has what is agreed to with one press.
 - What scrolls fades where it goes on. A dialog keeps its heading; that of a question scrolls with its
   words, as it can be the name of a thread.
 - A press beside a dialog closes it only where `closes_outside` says so: not where something typed

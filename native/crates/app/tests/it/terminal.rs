@@ -20,6 +20,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
+use crate::held_keys::has_the_keyboard;
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
 const SCREEN: &str = "screen:term-1";
@@ -193,6 +194,8 @@ fn a_terminal_is_closed_only_after_the_question() {
     answer(&mut runtime);
     close(&mut runtime, "term-1");
     assert!(calls(&runtime, "terminal.close").is_empty());
+    // Return says no.
+    assert!(has_the_keyboard(&runtime, "close-cancel"));
     runtime.click("close-cancel");
     settle(&mut runtime);
     assert!(runtime.find("close-confirm").is_none());

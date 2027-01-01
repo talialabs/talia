@@ -143,6 +143,7 @@ pub(crate) fn dialog(app: &App, dark: bool) -> Option<El> {
         .body(steps.into_iter().chain([page]))
         .left(never)
         .foot(ends)
+        .bare()
         .build(look.paint());
     Some(dialog.on_mount(|app: &mut App, tx: &mut Tx| app.setup_appeared(tx.clock())))
 }

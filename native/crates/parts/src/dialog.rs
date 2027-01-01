@@ -40,10 +40,10 @@ use rune_kit::{ScrollBar, ScrollBarStyle};
 use crate::Paint;
 use crate::button::{Button, IconButton, Size, Square, Variant};
 use crate::values::{
-    DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
-    DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
-    DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS, DIALOG_WORDS_LINE, DIMMED, HOVER,
-    QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
+    DIALOG, DIALOG_APART, DIALOG_BARE_OVER, DIALOG_BARE_UNDER, DIALOG_CROSS, DIALOG_FADE,
+    DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP, DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND,
+    DIALOG_SMALLER, DIALOG_TITLE, DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS,
+    DIALOG_WORDS_LINE, DIMMED, HOVER, QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
 };
 
 /// An act that came to a pointer at rest waits for as long as the system's double click takes,
@@ -110,6 +110,8 @@ struct Card {
     in_body: bool,
     /// A bar stands beside what scrolls for as long as not all of it fits.
     bar: bool,
+    /// No line is over the foot.
+    bare: bool,
     outside: bool,
     close: TxHandler,
 }
@@ -190,6 +192,12 @@ impl Card {
             let error = Self::line(paint, error, paint.red).role("alert");
             place.child(error.key(key))
         });
+        // Between the body and the foot.
+        let under = if self.bare {
+            DIALOG_BARE_UNDER
+        } else {
+            DIALOG_PAD
+        };
         let least = DIALOG_PAD + paint.kit.text_size(DIALOG_TITLE_LINE);
         let pad = |piece: El| piece.px(DIALOG_PAD).pt(DIALOG_PAD);
         let gives_way =
@@ -202,7 +210,7 @@ impl Card {
                 let air = DIALOG_UNDER + DIALOG_OVER;
                 gives_way(pad(head).pb(air), least + air)
             });
-            let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
+            let error = error.map(|error| pad(col().child(error)).pb(under));
             // It gives way before what stays over it: a line under the heading is not cut through.
             let plain = plain.shrink_by(BODY_FIRST).min_h(0.0);
             return [stays, Some(plain), error];
@@ -238,7 +246,7 @@ impl Card {
         };
         let all = col().gap(DIALOG_UNDER + DIALOG_OVER);
         let all = all.children(words).children(rest);
-        let all = all.px(DIALOG_PAD).pt(over).pb(DIALOG_PAD);
+        let all = all.px(DIALOG_PAD).pt(over).pb(under);
         // One line of it always stays, and what is longer gives way too.
         let title = title.map(|title| gives_way(pad(col().child(title)), least));
         [title, Some(self.scroller(paint, all, None)), None]
@@ -276,14 +284,20 @@ impl Card {
         }
         let left = left.map(|left| [left, el().grow(1.0)]);
         // An error that comes over it moves it in the tree, and a press under way would be lost.
+        let [line, over, under] = if self.bare {
+            [0.0, DIALOG_BARE_OVER, DIALOG_PAD]
+        } else {
+            [1.0, DIALOG_FOOT, DIALOG_FOOT]
+        };
         let foot = row()
             .key(format!("{}-foot", self.key))
             .flex_wrap()
             .justify_end()
             .gap(DIALOG_FOOT_GAP)
             .px(DIALOG_PAD)
-            .py(DIALOG_FOOT)
-            .border_sides([1.0, 0.0, 0.0, 0.0], paint.line)
+            .pt(over)
+            .pb(under)
+            .border_sides([line, 0.0, 0.0, 0.0], paint.line)
             .border_layout()
             .children(left.into_iter().flatten())
             .children(std::mem::take(&mut self.foot))
@@ -521,6 +535,7 @@ impl Dialog {
             at_cross: false,
             in_body: false,
             bar: false,
+            bare: false,
             outside: false,
             close: close.into_tx_handler(),
         })
@@ -619,6 +634,14 @@ impl Dialog {
     #[must_use]
     pub fn shows_bar(mut self) -> Self {
         self.0.bar = true;
+        self
+    }
+
+    /// No line over the buttons, as the web app's wizards and forms have it (`variant="bare"`). A
+    /// question has one.
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.0.bare = true;
         self
     }
 

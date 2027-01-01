@@ -229,6 +229,11 @@ fn shown(page: &Page) -> El {
         60.0
     };
     let inside = col().key("inside").h(high).child(el().grow(1.0));
+    let dialog = if page.story == "dialog-bare" {
+        dialog.bare()
+    } else {
+        dialog
+    };
     let foot = (page.story != "dialog-plain").then(|| {
         [
             button(page, "no", "Cancel", Variant::Outline),
@@ -434,6 +439,37 @@ fn the_card_and_what_is_in_it_stand_where_the_webs_do() {
     assert_eq!(
         web["usual"]["question"]["corner"],
         f64::from(values::DIALOG_ROUND)
+    );
+}
+
+/// Without the line its buttons stand nearer to what is over them.
+#[test]
+fn a_foot_without_a_line_stands_nearer() {
+    let over_and_under = |story| {
+        let mut runtime = window(story, [800.0, 600.0]);
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let [_, last, _, high] = rect(&runtime, "last");
+        let [_, save, _, tall] = rect(&runtime, "save");
+        let [_, card, _, all] = rect(&runtime, "card");
+        [save - last - high, card + all - save - tall]
+    };
+    let line = 1.0;
+    near(
+        "over and under the buttons",
+        &over_and_under("dialog"),
+        &[
+            values::DIALOG_PAD + line + values::DIALOG_FOOT,
+            values::DIALOG_FOOT,
+        ],
+    );
+    near(
+        "over and under those without a line",
+        &over_and_under("dialog-bare"),
+        &[
+            values::DIALOG_BARE_UNDER + values::DIALOG_BARE_OVER,
+            values::DIALOG_PAD,
+        ],
     );
 }
 

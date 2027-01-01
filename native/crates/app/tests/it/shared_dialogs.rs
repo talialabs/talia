@@ -38,6 +38,7 @@ fn a_press_beside_closes_what_holds_nothing_typed() {
         ("usage-model", "usage-model"),
         ("snapshot-settings-set-up", "snap-shot-setup"),
         ("browser-import", "browser-import"),
+        ("generators-models", "generator-models-dialog"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -57,6 +58,14 @@ fn a_press_beside_loses_nothing_that_was_typed() {
     let mut runtime = scene("add-elsewhere");
     press_beside(&mut runtime);
     assert!(seen(&runtime, "add-dialog").is_some(), "the ticks are lost");
+
+    crate::still::forget();
+    let mut runtime = scene("generators-add");
+    press_beside(&mut runtime);
+    assert!(
+        seen(&runtime, "generator-dialog").is_some(),
+        "the key is lost"
+    );
 
     crate::still::forget();
     let mut runtime = scene("publish");
@@ -225,6 +234,7 @@ fn a_press_beside_a_question_does_nothing() {
         ("join-question", "join-card"),
         ("usage-credit", "reset-credit"),
         ("scheduled-delete", "delete-task"),
+        ("terminal-close", "terminal-close"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -374,6 +384,26 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "generators-remove",
             "remove-generator",
             ["generator-keep", "generator-remove-confirm"],
+        ),
+        (
+            "generators-add",
+            "generator-dialog",
+            ["generator-cancel", "generator-connect"],
+        ),
+        (
+            "generators-use",
+            "generator-dialog",
+            ["generator-back", "generator-done"],
+        ),
+        (
+            "generators-models",
+            "generator-models-dialog",
+            ["generator-refresh", "generator-models-done"],
+        ),
+        (
+            "terminal-close",
+            "terminal-close",
+            ["close-cancel", "close-confirm"],
         ),
         (
             "appearance-package-remove",

@@ -13,7 +13,7 @@ use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::{Dialog, Question};
 use talia_native_parts::steps::Step;
-use talia_native_parts::values::{DIALOG_FADE, DIALOG_PAD};
+use talia_native_parts::values::{DIALOG_BARE_UNDER, DIALOG_FADE, DIALOG_PAD};
 
 use crate::agent_sign;
 use crate::app::providers::{Adding, Editor, RowDraft, Scope, SourceAt, Text, is_run};
@@ -1474,7 +1474,13 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         })
         .scroll_fade(ScrollFade::feather(DIALOG_FADE))
         .scroll_margin(DIALOG_PAD)
-        .child(col().px(DIALOG_PAD).pb(DIALOG_PAD).gap(10.0).children(body));
+        .child(
+            col()
+                .px(DIALOG_PAD)
+                .pb(DIALOG_BARE_UNDER)
+                .gap(10.0)
+                .children(body),
+        );
     let steps = col().px(DIALOG_PAD).child(steps(look, main));
     let (back, on) = footer(look, main, adding);
     let close = |app: &mut App| {
@@ -1495,6 +1501,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     .plain(col().gap(12.0).child(steps).child(fields), inside)
     .left(back)
     .foot(on)
+    .bare()
     .build(look.paint());
     Some(over.children(layer))
 }
