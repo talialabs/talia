@@ -16,7 +16,9 @@ mod values;
 
 use std::sync::Arc;
 
-use rune::{DragAutoScroll, El, PayloadHover, ScrollFade, ScrollSpec, Tx, col, el, icon, text};
+use rune::{
+    DragAutoScroll, El, GrowthSpec, PayloadHover, ScrollFade, ScrollSpec, Tx, col, el, icon, text,
+};
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
@@ -135,7 +137,7 @@ fn lines(
     let list = col()
         .key(key)
         .role("list")
-        .growth(list::growth())
+        .growth(GrowthSpec::default())
         .scroll_anchor_off_top()
         .virtual_rows(
             len,

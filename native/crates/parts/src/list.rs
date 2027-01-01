@@ -12,10 +12,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::time::Duration;
 
-use rune::{
-    Anim, Color, Curve, El, GrowthSpec, Live, ScrollPos, Spring, StreamEdge, Transition, col, edge,
-    el,
-};
+use rune::{Anim, Color, Curve, El, Live, ScrollPos, Spring, Transition, col, el};
 
 use crate::values::{
     CONTROL, DROP, FAR, HERE, MOST, SHIFT, UNSEEN, USUAL, WAY, coming, ease, even, leaving, out,
@@ -25,19 +22,6 @@ use crate::values::{
 #[must_use]
 pub fn curve() -> Curve {
     out(SHIFT)
-}
-
-/// How a column of these rows grows. The room of a row that leaves is gone at once, and Rune would
-/// cut the row off with it: nobody would see it fade.
-#[must_use]
-pub fn growth() -> GrowthSpec {
-    GrowthSpec {
-        edge: StreamEdge {
-            clip: false,
-            ..edge::FEATHER
-        },
-        ..GrowthSpec::default()
-    }
 }
 
 /// How a list gets from the rows it had to those it has now.

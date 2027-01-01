@@ -1,8 +1,7 @@
 //! What a person sees of each part's movement, on Rune's own clock.
 
 use rune::{
-    Align, App as Host, AppSpec, Color, Cx, Easing, El, Env, Key, KeyEvent, PaintCommand, Runtime,
-    Side, col,
+    Align, App as Host, AppSpec, Color, Cx, Easing, El, Env, Key, KeyEvent, Runtime, Side, col,
 };
 use rune_kit::{Kit, PaletteSeed};
 use talia_native_parts::list::{self, Line, Moves, Rows};
@@ -84,22 +83,13 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         let (keyed, drawn) = (page.list.from(first), page.list.from(first));
         col()
             .key(key)
-            .growth(list::growth())
+            .growth(rune::GrowthSpec::default())
             .scroll_anchor_off_top()
             .virtual_rows(
                 names.len(),
                 50.0,
                 move |_: &Page, at| keyed.key(at).into(),
-                move |_: &Page, at| {
-                    drawn.row(
-                        at,
-                        col()
-                            .h(50.0)
-                            .fill(color("#e2e2e2"))
-                            .label(names[at])
-                            .role("listitem"),
-                    )
-                },
+                move |_: &Page, at| drawn.row(at, col().h(50.0).label(names[at]).role("listitem")),
             )
     };
     let foot = (!page.foot.is_empty()).then(|| {
@@ -568,53 +558,6 @@ fn a_row_that_goes_across_the_others_or_far_fades() {
     assert_eq!(two, 2);
     rest(&mut runtime);
     near(top(&runtime, "b"), first);
-}
-
-/// How much of a row is drawn, from its top to its end: what is cut off is not counted.
-fn drawn(runtime: &mut Runtime<Page>, name: &str) -> f32 {
-    let all = runtime.elements();
-    let row = { all.iter() }.position(|one| one.label.as_deref() == Some(name));
-    let Some(row) = row else { return 0.0 };
-    let frame = runtime.frame_snapshot(0.0);
-    // From where to where is drawn, for each thing that is open.
-    let mut open = vec![[f32::MIN, f32::MAX]];
-    for command in &frame.snapshot.commands {
-        let within = *open.last().expect("the window");
-        let cut = |[_, top, _, height]: [f32; 4]| [within[0].max(top), within[1].min(top + height)];
-        match command {
-            PaintCommand::PushClip(shape) => open.push(cut(shape.rect)),
-            PaintCommand::PushTransform(_) | PaintCommand::PushOpacityGroup(_) => open.push(within),
-            PaintCommand::Pop => {
-                open.pop();
-            }
-            PaintCommand::Fill {
-                element_index,
-                shape,
-                ..
-            } if *element_index == Some(row) => {
-                let [from, to] = cut(shape.rect);
-                return (to - from).max(0.0);
-            }
-            _ => {}
-        }
-    }
-    0.0
-}
-
-/// A row that leaves fades before one's eyes: it is not cut off with its room, which is gone.
-#[test]
-fn a_row_that_leaves_is_drawn_whole_while_it_fades() {
-    let mut runtime = window(&["a", "b", "c", "d"]);
-    near(drawn(&mut runtime, "b"), 50.0);
-    moved(&mut runtime, &["a", "c", "d"]);
-    for frame in 0..2 {
-        frames(&mut runtime, 1);
-        let ([_, _, seen], leaves) = row(&runtime, "b").expect("it leaves");
-        assert!(leaves && seen > 0.05, "{frame}: {seen}");
-        near(drawn(&mut runtime, "b"), 50.0);
-    }
-    rest(&mut runtime);
-    near(drawn(&mut runtime, "b"), 0.0);
 }
 
 /// Low rows among tall ones slide as far as those do.

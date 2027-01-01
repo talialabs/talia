@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use rune::tok::TextStyle;
 use rune::{
-    Drag, El, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress, ScrollSpec,
-    TextEdit, Tx, col, el, icon, memo, row, text,
+    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress,
+    ScrollSpec, TextEdit, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use serde_json::Value;
@@ -608,7 +608,7 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     let all = col().key(key);
     let all = if list { all.role("list") } else { all };
     let all = all
-        .growth(list::growth())
+        .growth(GrowthSpec::default())
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(

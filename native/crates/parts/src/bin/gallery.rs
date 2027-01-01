@@ -252,7 +252,7 @@ fn threads(page: &Gallery) -> El {
     let (keyed, drawn) = (page.list.from(0), page.list.from(0));
     let rows = col()
         .key("list")
-        .growth(list::growth())
+        .growth(rune::GrowthSpec::default())
         .scroll_anchor_off_top()
         .virtual_rows(
             ids.len(),
