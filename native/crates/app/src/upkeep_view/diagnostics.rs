@@ -142,22 +142,54 @@ fn quiet(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
 
+/// The least room for what a row is about. Where the page leaves it less, what stands after it goes
+/// into a line of its own, in every row and in the head alike.
+const WORDS: f32 = 170.0;
+
 fn cells(columns: &[Column], cells: Vec<El>) -> El {
-    let cells = columns.iter().zip(cells).map(|((name, width), cell)| {
+    let (mut line, mut after) = (Vec::new(), Vec::new());
+    let mut is_after = false;
+    for ((name, width), cell) in columns.iter().zip(cells) {
         let held = col().key((*name).to_owned()).min_w(0.0).child(cell);
-        match width {
+        let held = match width {
             // Numbers and times stand to the right; the names of spans do not.
             Some(width) if *name == "Span" => held.w(*width),
             Some(width) => held.w(*width).items_end(),
-            None => held.grow(1.0),
+            None => {
+                is_after = true;
+                line.push(held.grow(1.0).shrink().flex_basis(WORDS));
+                continue;
+            }
+        };
+        if is_after {
+            after.push(held);
+        } else {
+            line.push(held);
         }
+    }
+    let after = (!after.is_empty()).then(|| {
+        row()
+            .key("after")
+            .max_w_full()
+            .flex_wrap()
+            .justify_end()
+            .gap(10.0)
+            .children(after)
     });
-    row()
+    let line = row()
         .gap(10.0)
         .items_start()
+        .flex_wrap()
         .px(14.0)
         .py(8.0)
-        .children(cells)
+        .children(line)
+        .children(after);
+    // What is first has its place at the left, also alone in its line.
+    if columns.first().is_some_and(|(_, width)| width.is_none()) {
+        line.justify_end()
+    } else {
+        line
+    }
 }
 
 /// A framed table with a head, or the words of an empty one.
@@ -225,6 +257,14 @@ fn long(look: &Look, main: &Main, key: String, value: &str, more: &'static str) 
         )
 }
 
+/// A tile has no less room than this while another can stand under it.
+const TILE: f32 = 150.0;
+
+/// Tiles beside each other, and under each other where the page has no room for all of them.
+fn beside() -> El {
+    row().gap(8.0).flex_wrap()
+}
+
 /// Name, value and what it counts, as a small card.
 fn tile(look: &Look, key: &str, name: &str, value: String, detail: String, help: &str) -> El {
     let tile = col()
@@ -232,6 +272,8 @@ fn tile(look: &Look, key: &str, name: &str, value: String, detail: String, help:
         .role("group")
         .label(format!("{name}: {value}"))
         .grow(1.0)
+        .shrink()
+        .flex_basis(TILE)
         .min_w(0.0)
         .px(12.0)
         .py(10.0)
@@ -270,8 +312,7 @@ fn overview(look: &Look, main: &Main) -> El {
     #[expect(clippy::cast_precision_loss, reason = "a size on the screen")]
     let memory = data.map(|one| figures::bytes(one.total_rss_bytes as f64));
     let count = data.map(|one| counted(one.process_count));
-    let tiles = row()
-        .gap(8.0)
+    let tiles = beside()
         .child(tile(
             look,
             "server-pid",
@@ -857,7 +898,7 @@ fn chart(look: &Look, key: &str, head: String, bars: Vec<(String, Vec<(f64, Colo
         .px(14.0)
         .py(12.0)
         .gap(8.0)
-        .child(text(head).font(TINY).color(look.muted))
+        .child(text(head).font(TINY).color(look.muted).wrap())
         .child(row().gap(3.0).items_end().children(bars))
 }
 
@@ -978,8 +1019,7 @@ fn monitor(look: &Look, main: &Main, now: Millis) -> El {
         .key("footprint-tiles")
         .gap(8.0)
         .child(
-            row()
-                .gap(8.0)
+            beside()
                 .child(tile(
                     look,
                     "current-cpu",
@@ -1021,8 +1061,7 @@ fn monitor(look: &Look, main: &Main, now: Millis) -> El {
                 )),
         )
         .child(
-            row()
-                .gap(8.0)
+            beside()
                 .child(tile(
                     look,
                     "read-rate",
@@ -1081,7 +1120,7 @@ fn monitor(look: &Look, main: &Main, now: Millis) -> El {
                 "",
             )
         });
-        body.push(row().key("groups").gap(8.0).children(groups));
+        body.push(beside().key("groups").children(groups));
     }
     headed(look, "resource-monitor", "Resource monitor", actions, body)
 }
@@ -1606,8 +1645,7 @@ fn older(look: &Look, main: &Main, now: Millis) -> El {
         }
     };
     let waiting = || "...".to_owned();
-    let tiles = row()
-        .gap(8.0)
+    let tiles = beside()
         .child(tile(
             look,
             "older-cpu-time",

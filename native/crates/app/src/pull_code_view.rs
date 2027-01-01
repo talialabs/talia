@@ -829,12 +829,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         .pull_code
         .tree
         .then(|| diff_tree::list(app, main, &TREE, dark, wide));
-    row()
-        .key("pull-diff-body")
-        .grow(1.0)
-        .min_h(0.0)
-        .child(diff)
-        .children(tree.into_iter().flatten())
+    diff_tree::beside("pull-diff-body", diff, tree, wide)
 }
 
 /// Under the files, while there are more of them.
