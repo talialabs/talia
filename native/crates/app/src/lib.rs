@@ -989,7 +989,7 @@ fn over_the_panes(
     over.extend(saved_views_view::question::<PullViews>(look, main));
     over.extend(ways_view::question(look, main, app.now));
     over.extend(issue_links_view::picker(app, main, dark));
-    over.extend(workflows_view::dialogs(look, main, window));
+    over.extend(workflows_view::dialogs(look, main));
     over.extend(thread_pulls_view::dialog(app, main, dark));
     over.extend(pull_edit_view::overlay(look, main).into_iter().flatten());
     over.extend(pull_checks_view::overlay(look, main).into_iter().flatten());
@@ -1009,8 +1009,9 @@ fn hears_every_press() -> El {
     el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
-        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+        .on_any_press(|app: &mut App, button, at, tx: &mut Tx| {
             let place = [at.window_x, at.window_y];
+            app.button_down(button, &at);
             app.hand_line_over(tx);
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
@@ -1063,7 +1064,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             return col()
                 // Those requests scroll with the page, under a pointer that rests.
                 .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                    app.presses.moved([at.window_x, at.window_y]);
+                    app.pointer_at(&at, tx);
                     tx.live_only();
                 })
                 .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
@@ -1078,7 +1079,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .children(environments::removing(app, look))
                 .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
-                .children(workflows_view::parting(app, look, cx.window_size()))
+                .children(workflows_view::parting(app, look))
                 .children(ssh_view::question(app, look, cx.window_size()))
                 .children(quit);
         }
@@ -1122,7 +1123,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
-                app.presses.moved([at.window_x, at.window_y]);
+                app.pointer_at(&at, tx);
                 tx.live_only();
             })
             .child(hears_every_press())
@@ -1135,7 +1136,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             .children(dictation_view::away(app.look(dark), main))
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
-            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(workflows_view::parting(app, look))
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
@@ -1309,7 +1310,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            app.presses.moved([at.window_x, at.window_y]);
+            app.pointer_at(&at, tx);
             let list = app
                 .low_limit_room
                 .pointed(at.window_x, at.pressing, app.time());
@@ -1319,8 +1320,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
-            if !focused && let Some(main) = app.main_mut() {
-                main.leave_selection();
+            if !focused {
+                app.button_up(tx);
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
             }
             tx.wake_at_unix_key(terminal_view::WAKE, app.time());
         })
@@ -1386,7 +1390,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(removing)
         .children(browse_view::overlay(app, main, dark).filter(|_| !covered))
         .children(palette_view::overlay(app, main, dark))
-        .children(workflows_view::parting(app, look, cx.window_size()))
+        .children(workflows_view::parting(app, look))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

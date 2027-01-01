@@ -27,6 +27,8 @@ pub const INSET: f32 = TARGET_OFFSET + 1.0;
 const HIT: &str = "thread-find-hit";
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
+/// What stays free at each side of it in a pane that is no wider.
+const BAR_ASIDE: f32 = 8.0;
 
 /// The lines above and below the conversation, which what lies on it is placed by: an overlay
 /// finds its place by one key, and every pane has a conversation.
@@ -579,11 +581,17 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
     };
     let none = !find.words.is_empty() && !find.searching && !find.failed && !find.steps();
     let label = find.label();
+    // In a narrow pane it keeps to the pane.
+    let wide = match main.conversation_width() {
+        // Beside the details card, and before the first frame, there is room.
+        Some(wide) if room <= 0.0 => BAR_WIDTH.min(wide - 2.0 * BAR_ASIDE),
+        _ => BAR_WIDTH,
+    };
     let bar = row()
         .key("thread-find")
         .role("search")
         .label("Find in thread")
-        .w(BAR_WIDTH)
+        .w(wide)
         .h(38.0)
         .px(4.0)
         .gap(2.0)
@@ -643,6 +651,8 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         bar
     };
     col()
+        // Keyed: what else lies over the conversation comes and goes with the pane's width.
+        .key("thread-find-place")
         .pr(room)
         .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
         .child(bar)

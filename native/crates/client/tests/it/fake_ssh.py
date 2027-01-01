@@ -33,6 +33,8 @@ while at < len(args):
 destination, command = rest[0], rest[1:]
 if settings:
     print("stricthostkeychecking", scenario.get("strict", "ask"))
+    for name, value in scenario.get("settings", {}).items():
+        print(name, value)
     sys.exit(0)
 
 
@@ -149,11 +151,13 @@ def touched(words):
 
 
 if master and scenario.get("hangs"):
-    # Until the app gives it up, or ends.
+    # Until the app gives it up, or ends, or the test lets it go on.
     app = os.getppid()
-    while os.getppid() == app:
+    goes_on = os.path.join(here, "goes-on")
+    while os.getppid() == app and not os.path.exists(goes_on):
         select.select([], [], [], 0.05)
-    sys.exit(255)
+    if os.getppid() != app:
+        sys.exit(255)
 if master:
     for _ in range(scenario.get("touches", 0)):
         touched("Confirm user presence for key ED25519-SK SHA256:abc")

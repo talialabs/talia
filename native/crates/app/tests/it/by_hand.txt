@@ -435,9 +435,7 @@ sidebar.rs
 sign_in_terminal_view.rs
   corner 2
 sign_in_view.rs
-  corner 5
-  colour 1
-  dialog 1
+  corner 4
   choice 2
 snapshot_linux_view.rs
   corner 1
@@ -577,9 +575,7 @@ ways_view.rs
 window_frame_view.rs
   corner 1
 workflows_view.rs
-  corner 6
-  colour 1
-  dialog 1
+  corner 5
   choice 1
 workflows_view/about.rs
   corner 3

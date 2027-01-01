@@ -130,6 +130,8 @@ fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
 
 /// In a narrower panel the address needs the room of that button while the button is not seen.
 const NARROW: f32 = 440.0;
+/// In a panel narrower than this the address has a line of its own, under the buttons.
+const TWO_LINES: f32 = 360.0;
 
 /// The address in the computer's own browser, on the pointer's arrival at the field. `at_once`: it
 /// does not fade, as the words take its place when it goes.
@@ -277,36 +279,46 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .children(first)
         .children(outside);
     // The page's way to being there, under the row: over it, so nothing moves when it goes.
+    let low = main.page.area.is_some_and(|area| area.width < TWO_LINES);
+    let high = if low { 84.0 } else { 50.0 };
     let loading = tab.loading.then(|| {
         el().key("browser-loading")
             .role("progressbar")
             .label("Loading")
-            .absolute(0.0, 48.0)
+            .absolute(0.0, high - 2.0)
             .w_full()
             .h(2.0)
             .fill(look.link)
     });
-    row()
+    let line = row()
         .key("browser-row")
         .children(loading)
-        .h(50.0)
+        .h(high)
         .px(12.0)
         .gap(6.0)
-        .items_center()
-        .child(moves)
-        .children(browser_extras_more::badge(look, tab))
-        .child(
-            col()
-                // Keyed: the profile's badge before it is only sometimes there.
-                .key("browser-address-room")
-                .grow(1.0)
-                .min_w(0.0)
-                .child(field),
-        )
-        .children(crate::browser_mark_view::button(look, main, &tab.id))
-        .children(record_button(look, main, tab, live, can_save))
-        .child(browser_float_view::float_button(look, &tab.id))
-        .child(browser_extras_more::more(look, main, tab))
+        .items_center();
+    // Keyed: the profile's badge before it is only sometimes there.
+    let address = col().key("browser-address-room").min_w(0.0).child(field);
+    let before = [Some(moves), browser_extras_more::badge(look, tab)];
+    let after = [
+        crate::browser_mark_view::button(look, main, &tab.id),
+        record_button(look, main, tab, live, can_save),
+        Some(browser_float_view::float_button(look, &tab.id)),
+        Some(browser_extras_more::more(look, main, tab)),
+    ];
+    let before = before.into_iter().flatten();
+    let after = after.into_iter().flatten();
+    if low {
+        line.flex_wrap()
+            .children(before)
+            .child(el().grow(1.0))
+            .children(after)
+            .child(address.w_full())
+    } else {
+        line.children(before)
+            .child(address.grow(1.0))
+            .children(after)
+    }
 }
 
 /// Starts a recording of the page, or, with the time it has run, ends it.
