@@ -11,6 +11,7 @@ use talia_native::app::workflows::Scope;
 use talia_native::workflows_scenes;
 use talia_native_client::Action;
 
+use crate::escape::run_a_turn;
 use crate::forks::side_faults::{asked, badge, hear, item, open_aside, request, waits};
 use crate::panes::both;
 use crate::window::{actions, main_of, stops_of};
@@ -308,6 +309,33 @@ fn a_letter_in_a_pane_without_a_field_goes_nowhere() {
         let written = beside::talk(&runtime, |main| main.draft.text.clone());
         assert_eq!(written, "", "after {letter:?}");
         assert_eq!(held(&runtime), before, "after {letter:?}");
+    }
+}
+
+/// Its own Stop is over it, and it has no list of models: no key is for the thread beside it instead.
+#[test]
+fn the_keys_of_a_message_do_nothing_in_a_pane_without_a_field() {
+    let mut runtime = without_a_field();
+    assert!(run_a_turn(&mut runtime));
+    runtime.frame(1.0);
+    runtime.click("side-question-text");
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Escape);
+    let mac = cfg!(target_os = "macos");
+    let mods = rune::Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        shift: true,
+        ..rune::Mods::default()
+    };
+    let key = Key::Command('m');
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu(), None);
+    assert_eq!(beside::talk(&runtime, |main| main.menu()), None);
+    for thread in ["t1", ASIDE] {
+        assert!(stops_of(&runtime, thread).is_empty(), "{thread}");
     }
 }
 

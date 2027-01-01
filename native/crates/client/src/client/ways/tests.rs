@@ -7,7 +7,7 @@ use crate::client::calls::tests::{link, worker};
 use crate::connect::Unlearned;
 use crate::offline::Keeper;
 use crate::routes::Found;
-use crate::store::{Direct, GivenBy, Learned, Store};
+use crate::store::{Direct, Ends, GivenBy, Learned, Store, Token};
 use crate::transport::Trust;
 
 const OWN: &str = "http://192.168.1.10:3773";
@@ -452,6 +452,99 @@ async fn a_keychain_that_refused_is_asked_again_only_at_a_press() {
         worker.look_anew();
         assert!(worker.ways.trying.is_none() && worker.ways.try_at.is_none());
     }
+}
+
+/// To show the machine again is no press on something that means "try again".
+#[tokio::test]
+async fn a_server_that_is_shown_again_does_not_ask_the_keychain_again() {
+    let (_there, machine, person) = crate::connect::tests::machine_behind_a_keychain().await;
+    assert!(machine.pass().await.is_err());
+    let account = || Route::over_connect(ACCOUNT, machine.clone());
+
+    // Connected over another way, which goes on being looked past.
+    let (mut link, _server) = link().await;
+    let mut beside = behind_the_account(&machine, None);
+    beside.ways.account_broke(Some(COOL_DOWN));
+    beside.act(&mut link, Action::Reach).await.ok();
+    assert!(beside.ways.trying.is_none() && beside.ways.broke.is_some());
+    assert!(machine.waits_for_a_press());
+
+    // Not connected, and there is no other way: it waits on.
+    let (mut worker, actions, _said) = worker();
+    worker.gate = Gate::by(account(), Vec::new(), Trust::default());
+    let soon = || Some(Instant::now() + Duration::from_millis(50));
+    actions.send(Action::Reach).expect("it is there");
+    let ended = worker.pause(soon()).await;
+    assert!(matches!(ended, Ok(connection::Event::Due)));
+    actions.send(Action::Reach).expect("it is there");
+    let ended = worker.attempt().await;
+    assert!(matches!(ended, Ok(connection::Event::Failed { .. })));
+    assert!(machine.waits_for_a_press());
+    // One with another way is tried at once.
+    let farther = route_to(machine.environment_id(), FARTHER);
+    worker.gate = Gate::by(account(), vec![farther], Trust::default());
+    actions.send(Action::Reach).expect("it is there");
+    assert!(matches!(
+        worker.pause(None).await,
+        Ok(connection::Event::RetryNow)
+    ));
+    assert!(machine.waits_for_a_press());
+
+    // The person presses.
+    let before = person.times();
+    worker.gate = Gate::by(account(), Vec::new(), Trust::default());
+    actions.send(Action::RetryNow).expect("it is there");
+    assert!(matches!(
+        worker.pause(None).await,
+        Ok(connection::Event::RetryNow)
+    ));
+    assert!(!machine.waits_for_a_press());
+    assert_eq!(
+        person.times(),
+        before,
+        "the attempt asks, and not the press"
+    );
+}
+
+/// The same for a way that is opened with this device's key.
+#[tokio::test]
+async fn a_server_that_is_shown_again_does_not_ask_for_the_key_again() {
+    let (_there, key, _person) = crate::connect::tests::device_key_behind_a_keychain().await;
+    let session = Session {
+        origin: TAILNET.to_owned(),
+        environment_id: String::new(),
+        label: String::new(),
+        token: Token::bound(&"made-up".into(), Ends::Unused),
+    };
+    let by_key = Route::paired_with(TAILNET, session, Some(&key));
+    assert!(by_key.by_key().is_some());
+    let (mut worker, actions, _said) = worker();
+    worker.gate = Gate::by(by_key.clone(), Vec::new(), Trust::default());
+    assert!(!worker.waits_for_a_press(), "nobody was asked");
+    assert!(key.known_key().await.is_err());
+    assert!(worker.waits_for_a_press());
+    actions.send(Action::Reach).expect("it is there");
+    let soon = Some(Instant::now() + Duration::from_millis(50));
+    let ended = worker.pause(soon).await;
+    assert!(matches!(ended, Ok(connection::Event::Due)));
+    // Connected.
+    let (mut link, _server) = link().await;
+    worker.act(&mut link, Action::Reach).await.ok();
+    assert!(key.waits_for_a_press());
+
+    // A way that asks for nothing is tried, and the key is left alone.
+    worker.gate = Gate::by(by_key.clone(), vec![route(FARTHER)], Trust::default());
+    assert!(!worker.waits_for_a_press());
+    actions.send(Action::Reach).expect("it is there");
+    let ended = worker.pause(None).await;
+    assert!(matches!(ended, Ok(connection::Event::RetryNow)));
+    assert!(key.waits_for_a_press());
+
+    worker.gate = Gate::by(by_key, Vec::new(), Trust::default());
+    actions.send(Action::RetryNow).expect("it is there");
+    let ended = worker.pause(None).await;
+    assert!(matches!(ended, Ok(connection::Event::RetryNow)));
+    assert!(!key.waits_for_a_press(), "the person presses");
 }
 
 /// The person has the question before them: another try would only wait behind it.
@@ -1233,10 +1326,12 @@ async fn an_address_for_the_account_alone_is_kept_while_another_sign_in_is_in_us
     let told = Arc::make_mut(&mut worker.ways.told);
     told.from_before = false;
     told.found[0].account_only = true;
+    // A way to another machine would be left out.
+    let of = machine.environment_id().to_owned();
     let account = Route::over_connect(ACCOUNT, machine);
     let session = Session {
         origin: TAILNET.to_owned(),
-        environment_id: String::new(),
+        environment_id: of,
         label: String::new(),
         token: "made-up".into(),
     };
@@ -1266,10 +1361,12 @@ async fn a_sign_in_of_its_own_is_used_again_once_the_account_is_gone() {
     let told = Arc::make_mut(&mut worker.ways.told);
     told.from_before = false;
     told.found[0].account_only = true;
+    // A way to another machine would be left out.
+    let of = machine.environment_id().to_owned();
     let account = Route::over_connect(ACCOUNT, machine);
     let session = Session {
         origin: "http://127.0.0.1:9".to_owned(),
-        environment_id: String::new(),
+        environment_id: of,
         label: String::new(),
         token: "made-up".into(),
     };

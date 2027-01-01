@@ -23,8 +23,8 @@ const NOT_KNOWN_SENT: &str = "It is not known whether the message was sent.";
 pub(super) struct TurnStop {
     /// The turn that ran then.
     run: Option<String>,
-    /// Since when its button waits; none where the button of a side chat was pressed, which does not.
-    asked: Option<Millis>,
+    /// Since when its button waits. That of a side chat does not, but the key does.
+    asked: Millis,
 }
 
 impl Main {
@@ -454,20 +454,20 @@ impl Main {
     #[must_use]
     pub fn turn_stopping(&self, now: Millis) -> bool {
         let id = self.thread_id().unwrap_or_default();
-        let stop = self.turn_stops.get(id);
-        stop.is_some_and(|stop| {
-            stop.asked
-                .is_some_and(|asked| now < asked + STOP_PENDING_MAX)
-                && self.is_running()
-                // Another turn has its own Stop.
-                && self.running_run() == stop.run.as_deref()
-        })
+        self.is_running() && self.stop_waits(id, self.running_run(), now)
+    }
+
+    /// Whether the Stop of `run`, which runs in `thread`, was pressed just now.
+    pub(super) fn stop_waits(&self, thread: &str, run: Option<&str>, now: Millis) -> bool {
+        let stop = self.turn_stops.get(thread);
+        // Another turn has its own Stop.
+        stop.is_some_and(|stop| now < stop.asked + STOP_PENDING_MAX && stop.run.as_deref() == run)
     }
 
     /// When the button is free again, though nothing has said how the Stop went.
     pub(super) fn turn_stop_due(&self, now: Millis) -> Option<Millis> {
         let stop = self.turn_stops.get(self.thread_id()?)?;
-        Some(stop.asked? + STOP_PENDING_MAX).filter(|due| *due > now)
+        Some(stop.asked + STOP_PENDING_MAX).filter(|due| *due > now)
     }
 
     /// Whether the turn that runs in `thread` was stopped, here or elsewhere, and has not ended:
@@ -540,7 +540,7 @@ impl Main {
         };
         let run = self.running_run().map(str::to_owned);
         self.notice = None;
-        self.press_stop(thread, run, Some(now), |main, why| main.notice = Some(why));
+        self.press_stop(thread, run, now, |main, why| main.notice = Some(why));
     }
 
     /// Stops what runs in `thread`, and keeps in mind that this was pressed. `refused` is told why
@@ -549,7 +549,7 @@ impl Main {
         &mut self,
         thread: String,
         run: Option<String>,
-        asked: Option<Millis>,
+        asked: Millis,
         refused: impl FnOnce(&mut Self, String) + 'static,
     ) {
         // What waits to be sent was meant for the turn that ends. Its words are in the field still.

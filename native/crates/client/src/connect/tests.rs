@@ -22,7 +22,7 @@ use crate::connection::{State, WayOut};
 use crate::failure::Via;
 use crate::keys::{Gate, Landed, Route, Unopened};
 use crate::routes::Plan;
-use crate::store::connect::Kept;
+use crate::store::connect::{Kept, Lasting};
 use crate::store::{Store, Vault};
 use crate::transport::Trust;
 
@@ -813,6 +813,56 @@ pub(crate) async fn device_key_behind_a_keychain() -> (impl Sized, super::Device
     let (stage, account, _, person) = behind_a_keychain().await;
     let key = account.device_key();
     ((stage, account), key, person)
+}
+
+/// Without the sessions for an outage Talia Connect works as well, and a disk asks nobody.
+#[tokio::test]
+async fn only_the_keychain_itself_counts_as_its_no_to_the_sessions() {
+    use super::reads::{Entry, Reads};
+    let stage = Stage::new().await;
+    let person = Arc::new(Person::default());
+    let store = { stage.store() }.kept_in(Arc::clone(&person) as Arc<dyn Vault>);
+    let (place, id) = ("a place", "a sign-in".to_owned());
+    let kept = Kept {
+        id: id.clone(),
+        user: None,
+        identity: None,
+    };
+    let session = Lasting {
+        environment_id: MACHINE.to_owned(),
+        origin: "http://192.0.2.10:4773".to_owned(),
+        of_account: false,
+        key: "a thumbprint".to_owned(),
+        token: "made-up".into(),
+        until: 1,
+    };
+    let held = store.hold_connect(PATIENCE).expect("nobody has it");
+    held.keep(place, &kept, "made-up").expect("kept");
+    held.keep_lasting(place, &id, &[session]).expect("kept");
+    drop(held);
+
+    let reads = Reads::default();
+    let read = || reads.read(&store, Entry::Sessions, || store.lasting(place, &id));
+    assert_eq!(read().ok().map(|all| all.len()), Some(1));
+    person.asks.store(true, Ordering::SeqCst);
+    assert!(
+        read().is_err() && reads.is_any_refused(),
+        "the person said no"
+    );
+    reads.forget();
+
+    // The file cannot be read any more.
+    let file = stage.folder.path().join("app/connect.json");
+    std::fs::remove_file(&file).expect("gone");
+    std::fs::create_dir(&file).expect("a folder in its place");
+    assert!(
+        read().is_err() && !reads.is_any_refused(),
+        "nobody was asked"
+    );
+    assert_eq!(person.times(), 1);
+    // What opens the account goes by the rule of before.
+    let read = reads.read(&store, Entry::SignIn, || store.lasting(place, &id));
+    assert!(read.is_err() && reads.is_any_refused());
 }
 
 /// The dialog can stand there for longer than anything waits for it.

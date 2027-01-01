@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use super::learned::{Learning, Tended};
 use super::silence::Dialed;
 use super::*;
-use crate::connect::{Machine, Yes};
+use crate::connect::{ByKey, Machine, Yes};
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
 use crate::store::Direct;
@@ -681,6 +681,14 @@ impl Worker {
         self.tend();
     }
 
+    /// Whether the Keychain would be asked again, whichever way is tried.
+    pub(super) fn waits_for_a_press(&self) -> bool {
+        self.gate.routes().iter().all(|route| {
+            let by_account = route.over_account().is_some_and(Machine::waits_for_a_press);
+            by_account || route.by_key().is_some_and(ByKey::waits_for_a_press)
+        })
+    }
+
     /// Looks whether a better way works, now that something says that it may.
     pub(super) fn look_anew(&mut self) {
         self.doubt_name();
@@ -752,8 +760,7 @@ impl Worker {
             .filter(|(_, route)| {
                 // And so can one that is opened with this device's key.
                 { route.by_key() }.is_none_or(|by_key| {
-                    let device = by_key.device();
-                    !device.waits_for_a_press() && !device.is_keychain_asked()
+                    !by_key.waits_for_a_press() && !by_key.device().is_keychain_asked()
                 })
             })
             .map(|(at, route)| (route.saved().to_owned(), self.gate.preflight(at)))

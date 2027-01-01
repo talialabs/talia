@@ -382,6 +382,12 @@ impl ByKey {
         lock(&self.0.pass).clone().filter(|pass| pass.is_good(now))
     }
 
+    /// See [`super::Machine::waits_for_a_press`].
+    pub(crate) fn waits_for_a_press(&self) -> bool {
+        // With a session nothing is read.
+        self.0.device.waits_for_a_press() && self.held().is_none()
+    }
+
     /// What opens the server now. `keys` are for this way: with them the server says who it is on
     /// the connection that the token is then sent on.
     pub(crate) async fn pass(&self, keys: &Keys) -> Result<Pass, Unopened> {

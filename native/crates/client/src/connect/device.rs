@@ -71,6 +71,10 @@ fn none() -> io::Error {
     io::ErrorKind::NotFound.into()
 }
 
+fn is_none(why: &io::Error) -> bool {
+    why.kind() == io::ErrorKind::NotFound
+}
+
 impl DeviceKey {
     pub(crate) fn new(store: Store, place: &Place, world: World) -> Self {
         Self(Arc::new(Of {
@@ -143,12 +147,14 @@ impl DeviceKey {
         let here = |words| Failure::new(words, Stop::at(Hop::Device));
         key.map_err(|error| match &error {
             Trouble::Busy => Unopened::Failed(here(unusable(&error))),
-            Trouble::Io(why) if why.kind() == io::ErrorKind::NotFound => Unopened::Blocked(
+            Trouble::Io(why) | Trouble::Keychain(why) if is_none(why) => Unopened::Blocked(
                 here("This device's key is not there any more. Pair this server again.".to_owned()),
                 WayOut::Pair,
             ),
             // It may give it when it is asked again, which the person decides.
-            Trouble::Io(_) => Unopened::Blocked(here(unusable(&error)), WayOut::None),
+            Trouble::Io(_) | Trouble::Keychain(_) => {
+                Unopened::Blocked(here(unusable(&error)), WayOut::None)
+            }
             Trouble::Elsewhere | Trouble::Damaged => {
                 Unopened::Blocked(here(unusable(&error)), WayOut::Pair)
             }
@@ -211,7 +217,7 @@ impl DeviceKey {
         let gone = tokio::task::spawn_blocking(move || -> Result<bool, Trouble> {
             let held = of.store.hold_connect(TURN)?;
             let kept = match held.key(&of.place, || Err(none())) {
-                Err(Trouble::Io(why)) if why.kind() == io::ErrorKind::NotFound => return Ok(true),
+                Err(Trouble::Io(why) | Trouble::Keychain(why)) if is_none(&why) => return Ok(true),
                 kept => kept?,
             };
             let same = opened(&kept)?.thumbprint() == refused;

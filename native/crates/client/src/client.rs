@@ -177,8 +177,12 @@ pub enum Action {
     LoadOlderOf(String),
     /// The client ends. What it sent and the server did not confirm comes back as events.
     Close,
-    /// Connects now instead of later.
+    /// Connects now instead of later, as the person wants it: what was held against a way does not
+    /// count any more, and the Keychain may ask them again.
     RetryNow,
+    /// Connects now instead of later, and nobody asked for that: the server is shown again, or can be
+    /// reached again. Not where the Keychain would have to be asked again for it.
+    Reach,
     /// The ways to the server are these now, in the order they are tried. The connection stays,
     /// unless it was over one that went, and goes over to a better one that works. Without any the
     /// server keeps those it has.
@@ -968,6 +972,9 @@ impl Worker {
                         self.hears_press();
                         return Ok(connection::Event::RetryNow);
                     }
+                    Action::Reach => if !self.waits_for_a_press() {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Ways(ways) => if self.change_ways(ways) {
                         return Ok(connection::Event::RetryNow);
                     },
@@ -1096,7 +1103,7 @@ impl Worker {
         let refused = |reason: Failure, way_out| connection::Event::Refused { reason, way_out };
         let opened = self.dial();
         tokio::pin!(opened);
-        let mut woken = false;
+        let (mut woken, mut reach) = (false, false);
         let (opened, tried) = loop {
             // An attempt that ran into a sleep is likely stuck.
             if self.wakes.slept() {
@@ -1134,6 +1141,7 @@ impl Worker {
                         self.hears_press();
                         woken = true;
                     }
+                    Action::Reach => reach = true,
                     Action::Ways(ways) => if self.change_ways(ways) {
                         opened.set(self.dial());
                     },
@@ -1229,6 +1237,8 @@ impl Worker {
             self.drop_hint();
             self.lose_not_taken(&tried);
         }
+        // The Keychain may have refused in this attempt.
+        woken |= reach && !self.waits_for_a_press();
         // Not twice in a row, or wakes would undo the longer waits.
         let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
         self.hurried = hurry;
