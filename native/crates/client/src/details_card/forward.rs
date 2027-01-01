@@ -600,7 +600,7 @@ mod tests {
     async fn a_program_that_gave_up_is_not_waited_for() {
         let listener = listens().await;
         let address = listener.local_addr().expect("an address");
-        let program = TcpStream::connect(address).await.expect("a connection");
+        let mut program = TcpStream::connect(address).await.expect("a connection");
         let (connection, client) = listener.accept().await.expect("the same");
         // There is no connection to the server, and none comes.
         let gate = Gate::by(way_to(&listener), Vec::new(), Trust::default());
@@ -610,7 +610,8 @@ mod tests {
         // Whose it is has been looked up by then.
         tokio::time::sleep(FIRST_WAIT).await;
         assert!(!serves.is_finished(), "it is there, and waits");
-        drop(program);
+        // Dropped it would stay open while a process that another test starts holds a copy of it.
+        program.shutdown().await.expect("closed");
         serves.await.expect("an end");
         assert!(began.elapsed() < CONNECT_TIMEOUT);
     }
