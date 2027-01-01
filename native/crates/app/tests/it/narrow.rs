@@ -1385,10 +1385,8 @@ fn a_side_chat_says_its_access_in_a_narrow_panel() {
 fn the_files_of_a_diff_keep_the_keyboard_at_every_width() {
     let mut runtime = sized("diff-tree", (1360.0, 420.0));
     let last = |runtime: &Runtime<App>| {
-        let all = runtime.elements().into_iter();
-        all.filter(|one| one.role == "treeitem")
-            .next_back()
-            .expect("a file")
+        let mut all = runtime.elements().into_iter();
+        all.rfind(|one| one.role == "treeitem").expect("a file")
     };
     let row = last(&runtime);
     let path = row.path.clone();
