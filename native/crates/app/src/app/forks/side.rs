@@ -53,6 +53,9 @@ pub struct State {
     going: HashSet<String>,
     /// The side chat whose pane has the keyboard.
     keyboard: Option<String>,
+    /// What was answered in a side chat that had the keyboard: the chat, and the request. Its field
+    /// has it once that is gone.
+    compose_after: Option<(String, String)>,
 }
 
 struct Making {

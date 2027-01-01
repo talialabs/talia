@@ -36,7 +36,8 @@ struct Drawn<'a> {
     look: &'a Look,
     main: &'a Main,
     aside: &'a Aside,
-    /// In the pill over the message field, else on a card of the conversation.
+    /// In the pill over the message field, which has to have stood still, else on a card of the
+    /// conversation.
     in_pill: bool,
 }
 
@@ -201,9 +202,10 @@ fn asked(approval: &Approval, drawn: &Drawn, head: Option<El>) -> El {
                 main.approval_seen(&request, on.then(|| tx.clock()));
             }
         })
-        .on_unmount(move |app: &mut App, _: &mut Tx| {
+        .on_unmount(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.approval_seen(&gone, None);
+                main.compose_beside(&gone, tx);
             }
         })
         .role("group")
@@ -619,15 +621,13 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             None => button,
         };
         let button = button.build(look.paint()).key(key);
-        // Those of the pill are equally wide.
-        let button = match (drawn.in_pill, off) {
-            (true, true) => button.grow(1.0).flex_basis(0.0),
-            (true, false) => {
-                ask::reached(button.grow(1.0).flex_basis(0.0)).on_press(pill_view::once_still(act))
-            }
-            (false, _) => button.on_press(act).press_on_return().shrink(),
+        // They are equally wide.
+        let button = button.grow(1.0).flex_basis(0.0).min_w(0.0);
+        let button = match (off, drawn.in_pill) {
+            (true, _) => button,
+            (false, true) => ask::reached(button).on_press(pill_view::once_still(act)),
+            (false, false) => ask::reached(button).on_press(act),
         };
-        let button = button.min_w(0.0);
         keys::comes(
             button,
             format!("{request}:{key}", request = approval.request),
@@ -641,16 +641,9 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             "Review diff"
         };
         Button::new(words)
-            .variant(match drawn.in_pill {
-                true => Variant::Ghost,
-                false => Variant::Secondary,
-            })
-            .size(match drawn.in_pill {
-                true => Size::Micro,
-                false => Size::Default,
-            })
-            // On the card its words alone say that the diff is open.
-            .on(drawn.in_pill && card.diff)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
+            .on(card.diff)
             .build(look.paint())
             .checked(card.diff)
             .on_press(move |app: &mut App| {
@@ -694,15 +687,11 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     // app); switched off, none of them takes the keyboard.
     let mut stops = Vec::new();
     if !off {
-        let more = ("more", others.is_some());
-        let mut there = [
-            ("", false),
+        let there = [
             ("decline", decline.is_some()),
             ("approve", primary.is_some()),
-            ("", false),
+            ("more", others.is_some()),
         ];
-        // In the pill it is the last, on a card the first.
-        there[if drawn.in_pill { 3 } else { 0 }] = more;
         stops.extend(there.iter().filter(|one| one.1).map(|one| one.0));
     }
     // Names this card alone: the same buttons can stand in another pane, or on a card above.
@@ -719,34 +708,12 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         .key(around)
         .on_key(arrows)
         .items_center()
-        .gap(if drawn.in_pill { 6.0 } else { 8.0 });
-    if drawn.in_pill {
-        let review = review.map(|review| row().justify_end().child(review));
-        let answers = answers.children(decline).children(primary).children(others);
-        return col().key("decide").gap(6.0).children(review).child(answers);
-    }
-    col().key("decide").child(
-        answers
-            .flex_wrap()
-            // In a narrow pane what does not fit goes on at the right.
-            .justify_end()
-            .children(review)
-            .child(el().grow(1.0))
-            // These stay together, and go on one by one only where the card is too narrow.
-            .child(
-                row()
-                    .key("answer")
-                    .flex_wrap()
-                    .justify_end()
-                    .items_center()
-                    .gap(8.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .children(others)
-                    .children(decline)
-                    .children(primary),
-            ),
-    )
+        .gap(6.0)
+        .children(decline)
+        .children(primary)
+        .children(others);
+    let review = review.map(|review| row().justify_end().child(review));
+    col().key("decide").gap(6.0).children(review).child(answers)
 }
 
 /// The key of the menu of an approval's other answers.

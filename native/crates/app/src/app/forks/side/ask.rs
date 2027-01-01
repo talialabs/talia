@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use rune::Tx;
 use talia_native_client::Action;
 use talia_native_client::requests::{self, Answer, Asked};
 use talia_native_client::thread::{Kind, Status};
@@ -16,6 +17,17 @@ use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{ADVANCE_AFTER, Main};
+use crate::forks_view::SIDE_FIELD;
+
+/// The keys of what answers in a side chat and goes with what it answers.
+const ANSWERS: [&str; 6] = [
+    "side-answer",
+    "side-previous",
+    "side-skip",
+    "approve",
+    "decline",
+    "more",
+];
 
 pub struct Ask {
     pub request: String,
@@ -279,6 +291,45 @@ impl Main {
         }
     }
 
+    /// A question or an approval of a side chat is answered here. Was the keyboard in that chat, it
+    /// stays there ([`Self::compose_beside`]).
+    pub(in crate::app) fn side_answered(&mut self, thread: &str, request: &str) {
+        let here = self.side_has_keyboard() == Some(thread);
+        self.forks.side.compose_after = here.then(|| (thread.to_owned(), request.to_owned()));
+    }
+
+    /// What asked in a side chat has gone from the screen. Was it answered with the keyboard there,
+    /// the chat's field has it now: without it the next letter went to the thread beside it.
+    pub(crate) fn compose_beside(&mut self, request: &str, tx: &mut Tx) {
+        let Some((thread, _)) =
+            { self.forks.side.compose_after.as_ref() }.filter(|(_, answered)| answered == request)
+        else {
+            return;
+        };
+        let thread = thread.clone();
+        let waits = |kind: &Kind| match kind {
+            Kind::Question(asked) => asked.request == request && asked.waiting.pending,
+            Kind::Approval(approval) => approval.request == request && approval.waiting.pending,
+            _ => false,
+        };
+        // It is only out of sight, as in a list that was scrolled.
+        if self.side_items(&thread).any(waits) {
+            return;
+        }
+        self.forks.side.compose_after = None;
+        let gone = |key: &str| key.starts_with("side-choice:") || ANSWERS.contains(&key);
+        if self.covered()
+            || self.meant_for_gone()
+            || !self.writes_beside(&thread)
+            || !tx.focused().is_none_or(gone)
+        {
+            return;
+        }
+        // The second of two presses was meant for what has gone, and sends no message.
+        self.question_left(Some(&thread), tx.clock());
+        crate::pane_view::focus(self, tx, &format!("{SIDE_FIELD}{thread}"));
+    }
+
     /// When the next picked choice of a side chat goes on by itself.
     pub(crate) fn side_advance_at(&self) -> Option<Millis> {
         let asks = self.forks.side.chats.values();
@@ -393,6 +444,7 @@ impl Main {
                 (ask.responding, ask.sent) = (true, true);
                 ask.error = None;
                 let thread = thread.to_owned();
+                self.side_answered(&thread, &request);
                 self.act(Action::Answer {
                     thread,
                     request,
@@ -463,6 +515,7 @@ impl Main {
         ask.advance_at = None;
         let request = ask.request.clone();
         let thread = thread.to_owned();
+        self.side_answered(&thread, &request);
         self.act(Action::Dismiss { thread, request });
         self.refold_side();
     }

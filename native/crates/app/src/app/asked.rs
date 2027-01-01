@@ -133,8 +133,11 @@ impl Main {
             self.answered_by_key = Some(clock);
         }
         // Not that of a side chat, which has a field of its own.
-        let last = self.approvals().count() + self.child_approvals().len() <= 1
-            && self.side_asking(request).is_none();
+        let side = self.side_asking(request);
+        let last = self.approvals().count() + self.child_approvals().len() <= 1 && side.is_none();
+        if let Some(thread) = side {
+            self.side_answered(&thread, request);
+        }
         self.compose_after = last.then(|| request.to_owned());
         self.decide(request, decision);
     }
@@ -393,7 +396,7 @@ impl Main {
     }
 
     /// An answer to `request` was sent from the pill.
-    pub(super) fn pill_answers_it(&self, request: &str) -> bool {
+    pub(crate) fn pill_answers_it(&self, request: &str) -> bool {
         self.asks.get(request).is_some_and(|ask| ask.responding)
     }
 

@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ClipboardContent, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el, icon,
-    memo, row, text,
+    ClipboardContent, Color, El, GrowthSpec, Icon, KeyEvent, PointerPress, ScrollSpec, Tx, col, el,
+    icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -603,15 +603,21 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
     let (pictured, copied, dropped) = (files.clone(), files.clone(), files.clone());
     let mentioned = thread.to_owned();
     let given = thread.to_owned();
-    let label = match main.side_is_agent(thread) {
-        true => "Subagent message",
-        false => "Side chat message",
+    // A question's answer is written here, and sent or gone on with from here.
+    let (placeholder, previous, goes_on) = match ask::answer(look, main, thread) {
+        Some(answer) => (answer.placeholder, answer.previous, Some(answer.goes_on)),
+        None => ("Ask anything...", None, None),
+    };
+    let label = match (goes_on.is_some(), main.side_is_agent(thread)) {
+        (true, _) => crate::ask::OWN,
+        (_, true) => "Subagent message",
+        (_, false) => "Side chat message",
     };
     let signs = Rc::new(main.attached_signs(look, thread, &chat.field));
     let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label(label)
-        .placeholder("Ask anything...")
+        .placeholder(placeholder)
         .plain()
         .width(None)
         .auto_grow(1, 8)
@@ -691,7 +697,12 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
         .build(&look.field)
         .prose()
         .key(format!("{SIDE_FIELD}{thread}"));
-    let button = action(look, main, chat, thread);
+    // While a question waits, what stops the turn stands beside what answers.
+    let button = match goes_on {
+        Some(_) if !main.side_running(thread) => None,
+        Some(_) => Some(stop(look, main, thread)),
+        None => Some(action(look, main, chat, thread)),
+    };
     let line = row().key(composer_key(main));
     let line = if chat.field.focused {
         line.on_escape(composer::escape).escape_band(composer::LAST)
@@ -739,6 +750,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 .w_full()
                 .h_full(),
         )
+        .children(previous)
         .child(
             col()
                 .grow(1.0)
@@ -752,7 +764,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str, carried: bool) -> 
                 .gap(8.0)
                 .items_end()
                 .child(attach(look, &files))
-                .child(button),
+                .children(button)
+                .children(goes_on),
         )
         // Last: the field keeps its place in the tree while a row is carried.
         .children(carried.then(|| composer::takes_path(look, corners)))
@@ -791,14 +804,14 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let can = stops || open && written && connected && blocked.is_none();
-    let (stop_words, send_words) = match main.side_is_agent(thread) {
-        true => ("Stop generation", "Send to subagent"),
-        false => ("Stop side chat", "Send to side chat"),
-    };
     let (key, name, sign) = if stops {
-        ("side-stop", stop_words, &icons::STOP)
+        ("side-stop", stop_words(main, thread), &icons::STOP)
     } else {
-        ("side-send", send_words, &icons::SEND)
+        let words = match main.side_is_agent(thread) {
+            true => "Send to subagent",
+            false => "Send to side chat",
+        };
+        ("side-send", words, &icons::SEND)
     };
     // As the thread's own: it keeps its look until Stop takes its place.
     let starts = !written && connected && main.is_starting_turn(thread);
@@ -807,19 +820,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     } else {
         (look.code, look.muted)
     };
-    let button = el()
-        .key(key)
-        .role("button")
-        // Else the next letter went to the thread beside it (`composer::typed_beside`).
-        .preserve_focus_on_press(true)
-        .label(name)
-        .help(name)
-        .aria_disabled(!can)
-        .size(32.0, 32.0)
-        .radius(10.0)
-        .center()
-        .fill(fill)
-        .child(icon(sign, 16.0).color(ink));
+    let button = round(key, name, sign, (fill, ink)).aria_disabled(!can);
     let button = match blocked.filter(|_| !stops) {
         Some(why) => button.help(why),
         None => button,
@@ -837,4 +838,38 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             }
         }
     }))
+}
+
+fn stop_words(main: &Main, thread: &str) -> &'static str {
+    match main.side_is_agent(thread) {
+        true => "Stop generation",
+        false => "Stop side chat",
+    }
+}
+
+/// Stops the turn that waits for an answer. It is quieter than what sends that.
+fn stop(look: &Look, main: &Main, thread: &str) -> El {
+    let inks = (look.code, look.text);
+    let button = round("side-stop", stop_words(main, thread), &icons::STOP, inks);
+    let thread = thread.to_owned();
+    button.on_press(crate::keys::meant(move |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.stop_side(&thread);
+        }
+    }))
+}
+
+/// A button of the field's own size, with its ground and its ink.
+fn round(key: &str, name: &str, sign: &'static Icon, (fill, ink): (Color, Color)) -> El {
+    el().key(key.to_owned())
+        .role("button")
+        // Else the next letter went to the thread beside it (`composer::typed_beside`).
+        .preserve_focus_on_press(true)
+        .label(name)
+        .help(name)
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .fill(fill)
+        .child(icon(sign, 16.0).color(ink))
 }
