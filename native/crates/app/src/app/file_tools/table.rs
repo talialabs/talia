@@ -57,8 +57,11 @@ impl Main {
         (self.table.first_column, self.table.width)
     }
 
+    /// None is said of a table that the tree of a narrow pane hides.
     pub(crate) fn table_room(&mut self, width: f32) {
-        self.table.width = width;
+        if width > 0.0 {
+            self.table.width = width;
+        }
     }
 
     /// True when other columns are to be drawn.
