@@ -13,7 +13,7 @@ use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
 use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::group::Group;
-use talia_native_parts::link::{Link, Tone};
+use talia_native_parts::link::{self, Link};
 use talia_native_parts::values;
 
 use crate::app::device_settings::{Editor, Tool, Working};
@@ -187,7 +187,7 @@ fn switched(look: &Look, main: &Main, tool: Tool) -> El {
     let open = main.device_settings.details == Some(tool);
     let toggle = Link::new(format!("{prefix}: {version}"))
         .name(format!("{}: {version}. Show details", tool.name()))
-        .tone(Tone::Muted)
+        .tone(link::Tone::Muted)
         .font(TINY)
         .build(look.paint())
         .key(format!("{id}-version"))
@@ -743,7 +743,7 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         Main::check_device_form,
     );
     let options = Link::new("SSH options")
-        .tone(Tone::Muted)
+        .tone(link::Tone::Muted)
         .font(SMALL)
         .build(look.paint())
         .key("device-options")

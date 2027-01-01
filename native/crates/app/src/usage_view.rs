@@ -261,9 +261,9 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         })
     };
     let close = tool(&icons::CLOSE, "Close usage")
+        .help("Close (Esc)")
         .build(look.paint())
         .key("close-usage")
-        .help("Close (Esc)")
         .press_on_return()
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
