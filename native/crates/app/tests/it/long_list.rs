@@ -320,3 +320,34 @@ fn a_list_that_goes_to_a_row_as_others_change_is_whole() {
         in_sight(&runtime, "Tide table 3");
     }
 }
+
+/// The open thread is settled and the next one opened, both of them in sight, in a list whose first
+/// row is cut at the top: the others close up, and the list goes nowhere.
+#[test]
+fn a_thread_that_leaves_for_the_next_one_moves_no_other_away() {
+    let mut runtime = long(KINDS[0]);
+    scroll(&mut runtime, PLACES[1]);
+    let [_, top, _, height] = list_rect(&runtime);
+    let all = rows(&runtime);
+    let threads = || all.iter().filter(|row| row.is_thread());
+    assert!(threads().any(|row| row.top < top - 0.5 && row.bottom > top + 0.5));
+    let mut whole = threads().filter(|row| row.top >= top && row.bottom <= top + height);
+    let mut next = || {
+        let row = whole.next().expect("a row in sight");
+        let id = row.name.rsplit(':').next();
+        id.expect("its thread").to_owned()
+    };
+    let (leaves, opened) = (next(), next());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.open_thread(&leaves);
+    });
+    settle(&mut runtime);
+    let mut film = Film::new(&runtime, "the next one", &[&leaves]);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.open_thread(&opened);
+    });
+    told(&mut runtime, |shell| put(shell, &leaves, Section::Settled));
+    film.frames(&mut runtime, 30);
+}

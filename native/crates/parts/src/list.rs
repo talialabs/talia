@@ -345,15 +345,20 @@ impl Order {
         self.gives_way || self.leaves
     }
 
-    /// How far a list that is scrolled down goes along with the first row the person sees.
+    /// How far a list that is scrolled down goes along with the first row the person sees, be it
+    /// only its lower end: the one that Rune holds it by (`first_visible_in_viewport`).
     fn held(&self, old: &[Row]) -> f32 {
-        if self.scrolled < 1.0 {
+        // The rows begin below a margin.
+        let edge = self.scrolled - self.inset[1];
+        if edge <= 0.5 {
             return 0.0;
         }
+        let end = edge + self.viewport.get()[3];
         let new: HashMap<&str, f32> = { self.rows.iter() }
             .map(|row| (&*row.name, row.top))
             .collect();
-        { old.iter().filter(|row| row.top >= self.scrolled) }
+        { old.iter() }
+            .filter(|row| row.top + row.height > edge && row.top < end)
             .find_map(|row| Some(new.get(&*row.name)? - row.top))
             .unwrap_or(0.0)
     }

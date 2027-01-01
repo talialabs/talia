@@ -141,6 +141,14 @@ fn the_list_scrolls_to_a_thread_that_is_opened_in_its_last_section() {
     go(&mut runtime, "t1");
     assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(false));
     in_sight(&runtime, "Tide table 1");
+    // What the user scrolls away stays away.
+    scroll(&mut runtime, 9000.0);
+    assert!(!sees(&runtime, "Settled"));
+    change(&mut runtime, "t28", |row| ThreadRow {
+        title: "Tide table of May".into(),
+        ..row
+    });
+    assert!(!sees(&runtime, "Settled"));
     // Moved there while it is open.
     go(&mut runtime, "t30");
     in_sight(&runtime, "Tide table 30");

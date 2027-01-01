@@ -600,6 +600,30 @@ fn a_list_that_is_sent_to_a_row_as_others_change_is_whole_in_every_frame() {
     near(top(&runtime, "w"), first + 350.0);
 }
 
+/// The row that is cut at the top holds the list, and not the first whole one: where that leaves as
+/// the list is sent to a row that is in sight already, nothing above it moves.
+#[test]
+fn a_list_that_is_sent_to_a_row_in_sight_is_held_by_the_row_that_is_cut() {
+    let mut runtime = window(&NAMES);
+    let first = top(&runtime, "0");
+    runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, 220.0));
+    rest(&mut runtime);
+    near(top(&runtime, "4"), first - 20.0);
+    runtime.update(|page, tx| {
+        page.rows.retain(|name| *name != "5");
+        page.news.ask((), tx, list::curve());
+        page.list.jumps();
+        tx.scroll_into_view_in("scroll", "8");
+    });
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "4"), first - 20.0);
+        near(top(&runtime, "6"), first + 30.0 + 50.0 * left(frame));
+        near(top(&runtime, "8"), first + 130.0 + 50.0 * left(frame));
+    }
+    rest(&mut runtime);
+}
+
 #[test]
 fn a_list_that_is_scrolled_down_stays_under_the_eyes() {
     let mut runtime = window(&NAMES);
