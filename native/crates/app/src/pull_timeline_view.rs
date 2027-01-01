@@ -39,11 +39,7 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         let old = main.pull_timeline_rows().is_some();
         page.said_error.as_deref().filter(|_| old)
     });
-    let words = if main.pull_timeline.oldest_first {
-        "Oldest first"
-    } else {
-        "Newest first"
-    };
+    let newest = !main.pull_timeline.oldest_first;
     col()
         .key("pull-timeline")
         .grow(1.0)
@@ -61,17 +57,18 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
                 )
                 .child(el().key("pull-timeline-room").grow(1.0))
                 .child(
-                    Button::new(words)
-                        .size(Size::Xs)
-                        .variant(Variant::GhostMuted)
-                        .build(look.paint())
-                        .key("pull-timeline-order")
-                        .on_press(|app: &mut App, tx: &mut Tx| {
-                            let Some(main) = app.main_mut() else { return };
-                            main.toggle_pull_timeline_order();
-                            // Turned round, it is read from its start.
-                            tx.scroll_to_y(crate::pull_head_view::scrolled(main, SCROLL), 0.0);
-                        }),
+                    crate::pull_talk_list_view::order(
+                        look,
+                        newest,
+                        "pull-timeline-order",
+                        "events",
+                    )
+                    .on_press(|app: &mut App, tx: &mut Tx| {
+                        let Some(main) = app.main_mut() else { return };
+                        main.toggle_pull_timeline_order();
+                        // Turned round, it is read from its start.
+                        tx.scroll_to_y(crate::pull_head_view::scrolled(main, SCROLL), 0.0);
+                    }),
                 ),
         )
         .children(failed.map(|error| failure(look, error)))
@@ -644,7 +641,7 @@ fn commit(
             .color(color)
             .label(format!("{count} {how}"))
     }));
-    let sized = lines.and_then(|(more, less)| crate::pulls_view::sized(look, more, less));
+    let sized = lines.and_then(|(more, less)| crate::diff_stat::any_lines(look, more, less));
     words.extend(sized.map(|sized| sized.key("lines")));
     let line = line(look, &icons::COMMIT, look.muted, words, at);
     if !detail.capabilities.diff {

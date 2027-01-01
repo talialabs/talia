@@ -19,7 +19,7 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_base;
 use crate::diff_comments;
-use crate::diff_stat::grouped;
+use crate::diff_stat;
 use crate::diff_tree;
 use crate::floats::Floats as _;
 use crate::icons;
@@ -123,19 +123,9 @@ fn layout(look: &Look, split: bool) -> El {
 
 /// The lines all the files gained and lost.
 fn counts(look: &Look, added: u64, removed: u64) -> El {
-    let count = |words: String, ink| {
-        text(words)
-            .font(TINY)
-            .color(ink)
-            .font_features([(*b"tnum", 1)])
-    };
-    row()
+    diff_stat::lines(look, added, removed)
         .key("diff-counts")
-        .gap(4.0)
         .mr(4.0)
-        .label(format!("{added} additions, {removed} deletions"))
-        .child(count(format!("+{}", grouped(added)), look.added))
-        .child(count(format!("\u{2212}{}", grouped(removed)), look.removed))
 }
 
 /// What can be done with the diff, at the right of the header (`DiffPanel.tsx`).
@@ -754,21 +744,7 @@ fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
     } else {
         &icons::CHEVRON
     };
-    let counts = (entry.additions > 0 || entry.deletions > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", grouped(entry.additions)), look.added))
-            .child(count(
-                format!("-{}", grouped(entry.deletions)),
-                look.removed,
-            ))
-    });
+    let counts = diff_stat::any_lines(look, entry.additions, entry.deletions);
     // The name opens the file: in a tab, or in the editor for a repository elsewhere.
     let shown = text(entry.path.clone())
         .font(SMALL)

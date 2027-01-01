@@ -1,17 +1,13 @@
 //! The lines added and removed, as the web app says them beside a turn (`DiffStatBlocks`): the two
 //! counts and five squares, filled by the size of the change and split by its mix.
 
+use std::fmt::Display;
+
 use rune::{El, el, row, text};
 
 use crate::look::{Look, TINY};
 
 pub fn view(look: &Look, added: u64, removed: u64) -> El {
-    let count = |words: String, ink| {
-        text(words)
-            .font(TINY)
-            .color(ink)
-            .font_features([(*b"tnum", 1)])
-    };
     let squares = squares(added, removed).into_iter().map(|square| {
         let fill = match square {
             Square::Added => look.added,
@@ -23,14 +19,38 @@ pub fn view(look: &Look, added: u64, removed: u64) -> El {
     row()
         .gap(10.0)
         .items_center()
-        .label(format!("{added} additions, {removed} deletions"))
-        .child(
-            row()
-                .gap(4.0)
-                .child(count(format!("+{}", grouped(added)), look.added))
-                .child(count(format!("−{}", grouped(removed)), look.removed)),
-        )
+        .child(lines(look, added, removed))
         .child(row().gap(2.0).children(squares))
+}
+
+/// `+9 −4`: how many lines were added and removed, in the colours chosen for a diff.
+pub fn lines(look: &Look, added: u64, removed: u64) -> El {
+    let count = |words: String, ink| {
+        text(words)
+            .font(TINY)
+            .color(ink)
+            .font_features([(*b"tnum", 1)])
+            .nowrap()
+    };
+    let [more, less] = signed(grouped(added), grouped(removed));
+    row()
+        .gap(4.0)
+        .shrink_by(0.0)
+        .role("img")
+        .label(format!("{added} additions, {removed} deletions"))
+        .child(count(more, look.added))
+        .child(count(less, look.removed))
+}
+
+/// [`lines`], where there are any.
+pub fn any_lines(look: &Look, added: u64, removed: u64) -> Option<El> {
+    (added > 0 || removed > 0).then(|| lines(look, added, removed))
+}
+
+/// The two counts with their signs, for where they are drawn in another way: always a minus, which
+/// is as wide as the plus, never a hyphen.
+pub fn signed(added: impl Display, removed: impl Display) -> [String; 2] {
+    [format!("+{added}"), format!("\u{2212}{removed}")]
 }
 
 /// `12345` as `12,345`.

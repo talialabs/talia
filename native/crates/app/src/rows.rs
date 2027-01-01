@@ -1187,11 +1187,8 @@ struct End {
 /// caller makes it a hover group.
 fn ended(look: &Look, head: El, end: &End) -> El {
     let part = |hovered: bool| {
-        let lines = { end.lines.into_iter() }.flat_map(|(added, removed)| {
-            [
-                text(format!("+{added}")).font(TINY).color(look.added),
-                text(format!("−{removed}")).font(TINY).color(look.removed),
-            ]
+        let lines = { end.lines.into_iter() }.map(|(added, removed)| {
+            diff_stat::lines(look, added.unsigned_abs(), removed.unsigned_abs())
         });
         let at = end.at.as_deref().filter(|_| hovered).map(|at| {
             text(at)

@@ -21,7 +21,7 @@ use crate::app::pages::Page;
 use crate::app::pull_stacks::{About, Sized, WAKE};
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
-use crate::diff_stat::grouped;
+use crate::diff_stat::{self, grouped, signed};
 use crate::git_actions::pull::web;
 use crate::icons;
 use crate::issues_view::{chevron, entry, scrolls};
@@ -29,7 +29,7 @@ use crate::left::Left as _;
 use crate::list_row_view::{self, Lines, tall};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
-use crate::pulls_view::{act, floating, sized};
+use crate::pulls_view::{act, floating};
 
 const LAYERS_WIDE: f32 = 340.0;
 const CHECKS_WIDE: f32 = 360.0;
@@ -215,7 +215,7 @@ fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, Millis) -> Opt
 /// How much these change together, with the card that says of what. `stack`: they are the layers
 /// of this folded one.
 pub(crate) fn size(look: &Look, main: &Main, of: &[&Entry], stack: Option<&str>) -> Option<El> {
-    let said = sized(
+    let said = diff_stat::any_lines(
         look,
         of.iter().map(|one| one.additions).sum(),
         of.iter().map(|one| one.deletions).sum(),
@@ -325,11 +325,12 @@ fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
     };
     let count = |name: &str, lines: Count| {
         let (more, less) = (grouped(lines.additions), grouped(lines.deletions));
+        let [plus, minus] = signed(&more, &less);
         let said = format!("{name} {more} additions, {less} deletions");
         [
             cell(name.to_owned(), look.text).role("img").label(said),
-            cell(format!("+{more}"), look.done).pl(16.0).a11y_hidden(),
-            cell(format!("−{less}"), look.failed).pl(16.0).a11y_hidden(),
+            cell(plus, look.added).pl(16.0).a11y_hidden(),
+            cell(minus, look.removed).pl(16.0).a11y_hidden(),
         ]
     };
     for (name, lines) in known.rows() {

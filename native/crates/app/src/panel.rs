@@ -14,7 +14,7 @@ use talia_native_parts::button::{IconButton, Square, Variant};
 use crate::app::small_menu::Act;
 use crate::app::threads::{self, Draft};
 use crate::app::{App, Main};
-use crate::diff_stat::grouped;
+use crate::diff_stat::{grouped, signed};
 use crate::field::Menu;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
@@ -596,11 +596,21 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
         (changes.base.as_ref())
             .map_or_else(|| "Uncommitted".to_owned(), |base| format!("vs {base}"))
     });
-    let total = |sign: &str, lines: u64, ink: Color| {
-        let ink = if lines > 0 { ink } else { look.muted };
-        let words = format!("{sign}{}", change_total(lines));
-        text(words).font(SMALL_MEDIUM.mono()).color(ink)
-    };
+    let totals = changes.map(|changes| {
+        let counts = [changes.insertions, changes.deletions];
+        let [more, less] = signed(change_total(counts[0]), change_total(counts[1]));
+        [
+            (more, counts[0], look.added, 0.0),
+            (less, counts[1], look.removed, 8.0),
+        ]
+    });
+    let totals = totals
+        .into_iter()
+        .flatten()
+        .map(|(words, lines, ink, apart)| {
+            let ink = if lines > 0 { ink } else { look.muted };
+            text(words).font(SMALL_MEDIUM.mono()).color(ink).ml(apart)
+        });
     // What it is against and the exact counts are not drawn: they are read out, and shown on
     // resting on the row.
     let exact = changes.zip(base.as_ref()).map(|(changes, base)| {
@@ -635,8 +645,7 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
                 .ml(10.0),
         )
         .child(el().grow(1.0))
-        .children(changes.map(|changes| total("+", changes.insertions, look.added)))
-        .children(changes.map(|changes| total("-", changes.deletions, look.removed).ml(8.0)));
+        .children(totals);
     match exact {
         Some(exact) => line.help(exact),
         None => line,

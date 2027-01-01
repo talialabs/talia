@@ -45,6 +45,21 @@ fn press(
         .key(key.to_owned())
 }
 
+/// Which end of a list comes first, as one quiet button that turns it round. `what` is in the list.
+pub(crate) fn order(look: &Look, newest: bool, key: &str, what: &str) -> El {
+    let (words, other) = if newest {
+        ("Newest first", "oldest")
+    } else {
+        ("Oldest first", "newest")
+    };
+    Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .build(look.paint())
+        .key(key.to_owned())
+        .label(format!("Show {other} {what} first"))
+}
+
 pub(crate) fn conversation(
     app_now: i64,
     look: &Look,
@@ -143,24 +158,11 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
             |app| act(app, Main::close_pull_talk_menu),
         );
     let newest = main.pull_talk_newest_first();
-    let order = press(
-        look,
-        "pull-talk-order",
-        if newest {
-            "Newest first"
-        } else {
-            "Oldest first"
-        }
-        .to_owned(),
-        Variant::Ghost,
-        page,
-        Main::toggle_pull_talk_order,
-    )
-    .label(if newest {
-        "Show oldest comments first"
-    } else {
-        "Show newest comments first"
-    });
+    let of = page.to_owned();
+    let order =
+        order(look, newest, "pull-talk-order", "comments").on_press(move |app: &mut App| {
+            act(app, |main| main.toggle_pull_talk_order(&of));
+        });
     row()
         .key("pull-talk-head")
         .gap(6.0)
