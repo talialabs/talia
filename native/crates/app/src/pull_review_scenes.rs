@@ -1,17 +1,21 @@
 //! Made-up states of what is done with a pull request, for pictures and tests.
 
+use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::pull_list::ListState;
 use talia_native_client::{Action, Event};
 
 use crate::app::pages::Page;
 use crate::app::pull_edit::{Kind, Part};
-use crate::app::pulls::Dropdown;
+use crate::app::pulls::{Dropdown, PullViews};
 use crate::app::{App, Main, Server};
 use crate::{issues_scenes, pulls_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pulls-quick", |app| quick(app, false)),
     ("pulls-quick-dark", |app| quick(app, true)),
+    ("pulls-narrowed", |app| narrowed(app, false)),
+    ("pulls-narrowed-dark", |app| narrowed(app, true)),
     ("pulls-forges", |app| forges(app, false)),
     ("pulls-forges-dark", |app| forges(app, true)),
     ("pull-talk", |app| talk(app, false)),
@@ -83,6 +87,18 @@ pub fn quick(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.set_pull_speed(true);
     }
+}
+
+/// The page narrowed to one host and every state, kept as a view with a long name.
+pub fn narrowed(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_pull_state(ListState::All);
+    main.set_pull_host(Some("github.com".to_owned()));
+    main.name_view::<PullViews>(false);
+    main.pulls.views.name = TextEdit::new("Everything about the harbour lights");
+    main.save_view::<PullViews>(scenes::NOW);
+    answer(main);
 }
 
 /// The menu of the forges.

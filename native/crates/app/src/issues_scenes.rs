@@ -211,6 +211,18 @@ pub fn views(app: &mut App, dark: bool) {
     main.toggle_issue_menu(Dropdown::Views);
 }
 
+/// The page narrowed to one host and every state, kept as a view with a long name.
+pub fn narrowed(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_issue_status(Status::All);
+    main.set_issue_tracker(Some("github.com".to_owned()));
+    main.name_view::<IssueViews>(false);
+    main.issues.views.name = TextEdit::new("Everything about the harbour lights");
+    main.save_view::<IssueViews>(scenes::NOW);
+    answer(main, "issues.list", Ok(listing(entries())));
+}
+
 /// The same, with "Delete view" chosen in the menu.
 pub fn view_asked(app: &mut App, dark: bool) {
     views(app, dark);

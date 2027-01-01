@@ -3,8 +3,9 @@
 use rune::{ElementInfo, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
+use talia_native_parts::values::TIP_WAIT;
 
-use crate::scene_in;
+use crate::{FRAME, scene_in, settle};
 
 fn at(name: &str, wide: f32) -> Runtime<App> {
     scene_in(name, (wide, SIZE.1), || scenes::NOW)
@@ -46,6 +47,122 @@ fn the_search_and_its_button_stand_at_the_same_place_on_both_pages() {
     }
 }
 
+/// What a page's list has over it, besides the search.
+const BARS: [(&str, [&str; 6]); 2] = [
+    (
+        "issues-narrowed",
+        [
+            "issue-search",
+            "issue-sort",
+            "issue-filters",
+            "saved-views",
+            "issue-tracker",
+            "issue-refresh",
+        ],
+    ),
+    (
+        "pulls-narrowed",
+        [
+            "pull-search",
+            "pull-sort",
+            "pull-filters",
+            "saved-views",
+            "pull-host",
+            "pulls-refresh",
+        ],
+    ),
+];
+
+#[test]
+fn the_bar_goes_from_two_lines_to_one_and_never_between_them() {
+    for (name, [search, .., view, host, again]) in BARS {
+        let list = if search == "issue-search" {
+            "issue-list"
+        } else {
+            "pull-list"
+        };
+        let list = of(&at(name, SIZE.0), list)[2];
+        // What else is in the window; the list has the rest.
+        let beside = SIZE.0 - list;
+        let mut lines = [0, 0];
+        for step in 0..30_u8 {
+            let wide = beside + 680.0 + 2.0 * f32::from(step);
+            let runtime = at(name, wide);
+            let all = [search, "list-tools", view, host, again, "list-bar"];
+            let [search, tools, view, host, again, bar] = all.map(|key| of(&runtime, key));
+            assert!(tools[3] < 33.0, "{name}, {wide}: {tools:?}");
+            let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
+            assert!(
+                (middle(again) - middle(search)).abs() < 1.0,
+                "{name}, {wide}"
+            );
+            let end = bar[0] + bar[2] - 19.5;
+            assert!(again[0] + again[2] <= end, "{name}, {wide}: {again:?}");
+            assert!(view[0] + view[2] <= host[0], "{name}, {wide}: {view:?}");
+            let one = (middle(tools) - middle(search)).abs() < 1.0;
+            if one {
+                assert!(search[2] >= 223.5, "{name}, {wide}: {search:?}");
+                assert!(host[0] + host[2] <= again[0], "{name}, {wide}: {host:?}");
+            }
+            lines[usize::from(one)] += 1;
+        }
+        assert!(lines.iter().all(|seen| *seen > 0), "{name}: {lines:?}");
+    }
+}
+
+#[test]
+fn a_long_view_and_a_chosen_host_stay_in_the_smallest_window() {
+    for (name, keys) in BARS {
+        let runtime = at(name, 400.0);
+        let bar = of(&runtime, "list-bar");
+        let [search, .., again] = keys.map(|key| of(&runtime, key));
+        assert!(again[1] < search[1] + search[3], "{name}: {again:?}");
+        for key in keys {
+            let it = of(&runtime, key);
+            let inside = it[0] >= bar[0] + 19.5 && it[0] + it[2] <= bar[0] + bar[2] - 19.5;
+            assert!(inside, "{name}, {key}: {it:?} {bar:?}");
+        }
+    }
+}
+
+#[test]
+fn the_keyboard_stays_where_it_is_while_the_window_changes_its_width() {
+    for (name, keys) in BARS {
+        for key in keys {
+            let mut runtime = at(name, SIZE.0);
+            runtime.update(|_, tx| tx.focus(key, true));
+            settle(&mut runtime);
+            let has = |runtime: &Runtime<App>| {
+                let mut all = runtime.elements().into_iter();
+                all.any(|one| one.focused && one.key.as_deref() == Some(key))
+            };
+            assert!(has(&runtime), "{name}: {key}");
+            for wide in [900.0, 400.0, SIZE.0] {
+                runtime.set_viewport((wide, SIZE.1), 1.0);
+                settle(&mut runtime);
+                assert!(has(&runtime), "{name}: {key} at {wide}");
+            }
+        }
+    }
+}
+
+#[test]
+fn refresh_says_its_name_under_the_pointer() {
+    for (name, key, words) in [
+        ("issues", "issue-refresh", "Refresh issues"),
+        ("pulls", "pulls-refresh", "Refresh pull requests"),
+    ] {
+        let mut runtime = at(name, SIZE.0);
+        let (x, y) = runtime.find(key).expect(key);
+        runtime.pointer_move(x, y);
+        runtime.frame(FRAME);
+        runtime.frame(FRAME);
+        runtime.frame(f64::from(TIP_WAIT) + 0.05);
+        let said = runtime.help_tooltip().map(|(text, _)| text);
+        assert_eq!(said, Some(words), "{key}");
+    }
+}
+
 #[test]
 fn the_first_heading_looks_the_same_on_both_pages() {
     for wide in WIDTHS {
@@ -59,5 +176,20 @@ fn the_first_heading_looks_the_same_on_both_pages() {
         assert_eq!(issues[2..], pulls[2..], "{wide}");
         assert_eq!(issues[0], pulls[0], "{wide}");
         assert_eq!(issues[3], 28);
+    }
+}
+
+#[test]
+fn the_name_of_a_group_stands_over_the_titles_of_its_rows() {
+    for (name, heading, title) in [
+        ("issues", "/group:", "The lamp stays dark after a power cut"),
+        ("pulls", "/pull-group:", "Keep the lamp's state on disk"),
+    ] {
+        let runtime = at(name, SIZE.0);
+        let words = found(&runtime, |one| {
+            one.path.contains(heading) && one.text.is_some()
+        });
+        let title = found(&runtime, |one| one.text.as_deref() == Some(title));
+        assert!((words[0] - title[0]).abs() < 1.0, "{words:?} {title:?}");
     }
 }

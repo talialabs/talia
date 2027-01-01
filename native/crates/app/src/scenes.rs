@@ -522,6 +522,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
     }),
+    ("issues-narrowed", |app| {
+        issues_scenes::narrowed(app, false);
+    }),
+    ("issues-narrowed-dark", |app| {
+        issues_scenes::narrowed(app, true);
+    }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issues-view-delete", |app| {
         issues_scenes::view_asked(app, false)

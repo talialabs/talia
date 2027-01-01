@@ -1155,7 +1155,7 @@ fn line(look: &Look, one: &Entry, selected: bool, scope: bool, tracker: bool, no
         .w_full()
         .px(12.0)
         .py(8.0)
-        .gap(10.0)
+        .gap(12.0)
         .radius(8.0)
         .on_press(move |app: &mut App| act(app, |main| main.select_issue(&entry)))
         .child(el().pt(1.0).child(glyph(look, &one.state)))

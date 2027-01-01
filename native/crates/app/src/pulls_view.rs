@@ -867,9 +867,10 @@ fn line(
             one.number, one.title
         ))
         .h(tall(across))
-        .px(10.0)
+        // As the heading over it (`list_page_view::heading`).
+        .px(12.0)
         .py(8.0)
-        .gap(10.0)
+        .gap(12.0)
         .radius(8.0)
         .hover_fill(look.hover)
         .hover_group()

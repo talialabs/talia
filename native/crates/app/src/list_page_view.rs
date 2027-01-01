@@ -1,6 +1,7 @@
 //! What the pages of issues and of pull requests have in common around their rows: the search with
 //! the buttons beside it, the lists those open, and the heading of a group
-//! (`WorkItemListColumn.tsx` and `WorkItemGroupHeader` in `PullRequestListGroups.tsx`).
+//! (`WorkItemListColumn.tsx` and `WorkItemGroupHeader` in `PullRequestListGroups.tsx`, of upstream's
+//! `6deba9acf3`, which is newer than the pin).
 
 use rune::{El, Icon, Side, TextEdit, Tx, WakeKey, col, el, icon, row, text};
 use rune_kit::TextInput;
@@ -19,13 +20,15 @@ use crate::pane_view;
 pub(crate) const LIST: f32 = 1000.0;
 pub(crate) const SIDE: f32 = 20.0;
 /// Under this width of the list the search has a line of its own, with "Refresh" at its end. From here
-/// on all stands in one. (On the web "Refresh" wraps with the other buttons, and can be alone in a
+/// on all stands in one: the names of a view and of a host are cut there before anything wraps. (On the web "Refresh" wraps with the other buttons, and can be alone in a
 /// third line.)
 const ONE_LINE: f32 = 700.0;
 /// Beside the buttons the search is never narrower (`min-w-56`).
 const SEARCH_MIN: f32 = 224.0;
 /// Between two things of the bar.
 const APART: f32 = 8.0;
+/// A button whose name gives way keeps its signs and the first letters.
+pub(crate) const CUT: f32 = 76.0;
 /// How high they are, and how large "Refresh" is.
 const HIGH: f32 = 32.0;
 const AGAIN: f32 = 28.0;
@@ -83,7 +86,8 @@ impl Find {
 pub(crate) type Again = (&'static str, &'static str, fn(&mut Main));
 
 /// The search and the buttons over a list whose column is `column` points wide. All keep their places in
-/// the tree at every width, so that the keyboard stays where it is while the window changes.
+/// the tree at every width, so that the keyboard stays where it is while the window changes. For Tab
+/// "Refresh" is therefore the last one in a narrow list too, where it is seen beside the search.
 pub(crate) fn bar(
     look: &Look,
     column: f32,
@@ -105,9 +109,14 @@ pub(crate) fn bar(
         .max_w_full()
         .gap(APART)
         .items_center()
-        .flex_wrap()
         .children(tools);
+    let tools = if narrow {
+        tools.flex_wrap()
+    } else {
+        tools.shrink()
+    };
     let again = IconButton::new(&icons::RESET, name)
+        .help(name)
         .build(look.paint())
         .key(key)
         .on_press(move |app: &mut App| act(app, run));
@@ -120,10 +129,10 @@ pub(crate) fn bar(
         .w_full()
         .gap(APART)
         .items_center()
-        .flex_wrap()
         .child(search)
         .child(tools)
         .child(again);
+    let line = if narrow { line.flex_wrap() } else { line };
     col()
         .key("list-bar")
         .w_full()

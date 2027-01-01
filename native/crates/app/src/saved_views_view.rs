@@ -56,6 +56,8 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         )
         .h(32.0)
         .max_w(220.0)
+        .min_w(crate::list_page_view::CUT)
+        .shrink()
         .px(10.0)
         .gap(7.0)
         .radius(8.0)

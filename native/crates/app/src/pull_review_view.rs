@@ -180,6 +180,9 @@ pub(crate) fn host_button(look: &Look, main: &Main) -> El {
         .key("pull-host")
         // As "Sort", "Filters" and "Views" beside it.
         .fill(look.raised)
+        .max_w(220.0)
+        .min_w(crate::list_page_view::CUT)
+        .shrink()
         .label(label);
     dropper(button, Dropdown::Host, "pull-host", main)
 }
