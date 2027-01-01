@@ -167,6 +167,7 @@ fn the_list_of_levels_never_lies_over_its_button() {
         ("machines-map-several", "several-access"),
         ("link-one", "link-access"),
         ("link-asked", "link-access"),
+        ("handoff-card-links", "handoff-access-waits"),
     ] {
         for size in [LEAST_SIZE, (1100.0, 360.0), (1100.0, 480.0), (400.0, 860.0)] {
             let what = format!("{place} in {size:?}");

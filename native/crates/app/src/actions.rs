@@ -1223,8 +1223,10 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
         &typed.icon
     };
     let cards = ICONS.iter().map(|(name, label)| {
+        // Over its name: in this narrow card "Configure" would break beside the sign and the tick.
+        let sign = icon(icon_of(name), 16.0).color(look.title);
         ChoiceCard::new(*label, *name == chosen)
-            .before(icon(icon_of(name), 16.0).color(look.title))
+            .above(row().h(24.0).items_center().child(sign))
             .on_press_tx(move |app: &mut App, tx: &mut Tx| {
                 let Some(main) = app.main_mut() else { return };
                 if let Some(form) = main.form() {
