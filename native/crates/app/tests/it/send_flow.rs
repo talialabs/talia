@@ -28,7 +28,7 @@ use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Beside, Call, Event, NOT_REACHED, News, Refusal, View};
 
 use crate::forks::side_faults::{ASIDE, item, open_aside};
-use crate::on_its_way::row_of;
+use crate::on_its_way::{WAYS, return_key, row_of};
 use crate::server::PNG;
 use crate::window::{actions, main_of};
 use crate::{FRAME, SIZE, goes_on, later, scene_in, settle};
@@ -1112,17 +1112,94 @@ fn a_second_message_goes_once_the_thread_is_there() {
     assert_eq!(main.draft_words(), "");
 }
 
-/// Nothing ran yet when it was sent off: how it goes is decided when it goes.
-#[test]
-fn a_second_message_is_queued_where_that_is_the_setting() {
-    let (mut runtime, _) = two_messages_with(|main| {
-        main.keep_preference("followUpBehavior", json!("queue"));
+/// A thread whose first message is on its way, where "Follow-up behavior" is `setting`.
+fn started_where(setting: &str) -> Runtime<App> {
+    let start = Start::default();
+    let mut runtime = start.written();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.keep_preference("followUpBehavior", json!(setting));
     });
-    answer(&mut runtime, LAUNCH, json!({"sequence": MADE}));
-    list_has_it(&mut runtime, None);
-    a_few_frames(&mut runtime);
-    assert_eq!(sent(&runtime), 1);
-    assert!(newest(&runtime).queue);
+    start.send(&mut runtime);
+    runtime
+}
+
+/// Writes more, and sends it with Return or with the key that does the `other`.
+fn send_more(runtime: &mut Runtime<App>, words: &str, other: bool) {
+    type_in(runtime, words);
+    a_few_frames(runtime);
+    runtime.key(return_key(other));
+    a_few_frames(runtime);
+}
+
+/// The server makes the thread, and the page is still that thread's.
+fn is_made(runtime: &mut Runtime<App>, case: &str) {
+    assert!(main_of(runtime).sending_is_held(), "{case}");
+    assert_eq!(sent(runtime), 0, "{case}");
+    answer(runtime, LAUNCH, json!({"sequence": MADE}));
+    list_has_it(runtime, None);
+    a_few_frames(runtime);
+    let (_, launch) = asked(runtime, LAUNCH).expect("a launch");
+    let open = main_of(runtime).thread_row().map(|row| row.id.clone());
+    assert_eq!(
+        launch.payload["threadId"].as_str(),
+        open.as_deref(),
+        "{case}"
+    );
+}
+
+/// Nothing runs yet when it is sent off: its key and the setting count as if the turn did.
+#[test]
+fn a_second_message_goes_the_way_it_was_sent() {
+    for (setting, other, queued) in WAYS {
+        let case = format!("{setting}, the other key: {other}");
+        let mut runtime = started_where(setting);
+        send_more(&mut runtime, "And the fog?", other);
+        is_made(&mut runtime, &case);
+        assert_eq!(sent(&runtime), 1, "{case}");
+        assert_eq!(newest(&runtime).text, "And the fog?", "{case}");
+        assert_eq!(newest(&runtime).queue, queued, "{case}");
+    }
+}
+
+/// What is sent while one waits goes with that one, as the last key said. What comes after them
+/// has its own.
+#[test]
+fn a_third_message_goes_the_way_it_was_sent() {
+    for (setting, other, queued) in WAYS {
+        let case = format!("{setting}, the other key: {other}");
+        let mut runtime = started_where(setting);
+        send_more(&mut runtime, "And the fog?", !other);
+        send_more(&mut runtime, " And the bell?", other);
+        is_made(&mut runtime, &case);
+        assert_eq!(sent(&runtime), 1, "{case}");
+        let both = "And the fog? And the bell?";
+        assert_eq!(newest(&runtime).text, both, "{case}");
+        assert_eq!(newest(&runtime).queue, queued, "{case}");
+        send_more(&mut runtime, "And the boat?", !other);
+        assert_eq!(sent(&runtime), 2, "{case}");
+        assert_eq!(newest(&runtime).text, "And the boat?", "{case}");
+        assert_eq!(newest(&runtime).queue, !queued, "{case}");
+    }
+}
+
+/// The key of a message that came back with the first is forgotten: both start the thread now.
+#[test]
+fn a_message_after_a_refused_start_goes_the_way_it_was_sent() {
+    for (setting, other, queued) in WAYS {
+        let case = format!("{setting}, the other key: {other}");
+        let mut runtime = started_where(setting);
+        send_more(&mut runtime, "And the fog?", !other);
+        refuse(&mut runtime);
+        settle(&mut runtime);
+        runtime.key(KeyEvent::from(Key::Enter));
+        a_few_frames(&mut runtime);
+        send_more(&mut runtime, "And the bell?", other);
+        is_made(&mut runtime, &case);
+        assert_eq!(sent(&runtime), 1, "{case}");
+        assert_eq!(newest(&runtime).text, "And the bell?", "{case}");
+        assert_eq!(newest(&runtime).queue, queued, "{case}");
+    }
 }
 
 #[test]

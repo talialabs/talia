@@ -13,6 +13,7 @@ use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::double_press;
+use crate::on_its_way::{WAYS, return_key};
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
@@ -180,6 +181,38 @@ fn a_failed_run_without_a_row_keeps_its_strip_with_a_retry_that_waits_too() {
     click(&mut runtime, "retry");
     click(&mut runtime, "retry");
     assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+/// The turn that "Retry" begins is ahead of it, though the server has not told of that one.
+#[test]
+fn a_message_after_retry_goes_the_way_it_was_sent() {
+    for (setting, other, queued) in WAYS {
+        let case = format!("{setting}, the other key: {other}");
+        let mut runtime = scene("run-failed");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference("followUpBehavior", json!(setting));
+        });
+        wait_out_a_double_click(&mut runtime);
+        click(&mut runtime, "retry");
+        runtime.click("message");
+        for letter in "Also the lamp".chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        runtime.key(return_key(other));
+        settle(&mut runtime);
+        let sent = actions(&runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Send { message, .. } => Some(message.clone()),
+                _ => None,
+            });
+        let sent = sent.expect(&case);
+        assert_eq!(sent.text, "Also the lamp", "{case}");
+        assert_eq!(sent.queue, queued, "{case}");
+    }
 }
 
 #[test]

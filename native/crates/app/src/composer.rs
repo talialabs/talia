@@ -715,8 +715,10 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && blocked.is_none() && !adding;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let by_default = main.follow_up_queues(false);
+    // Words for a turn that is about to run say it too. Without any the button keeps its look.
+    let follows = main.is_running() || has_words && main.turn_is_ahead();
     // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
-    let queues = main.follow_up_queues(main.command_held);
+    let queues = follows && main.follow_up_queues(main.command_held);
     // While the history is offered for compaction, Send does that first.
     let offer = main
         .compaction_offer()
@@ -727,7 +729,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         ("Compact and send", &icons::SEND)
     } else if queues {
         ("Queue message", &icons::SEND)
-    } else if main.is_running() {
+    } else if follows {
         ("Steer message", &icons::STEER)
     } else {
         ("Send", &icons::SEND)
@@ -751,7 +753,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if main.is_running() => send.help(other_way(main, by_default)),
+        None if follows => send.help(other_way(main, by_default)),
         None => send,
     };
     if can {

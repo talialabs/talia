@@ -589,13 +589,22 @@ impl Main {
         self.each_pane(Self::refold);
     }
 
-    /// Whether a message that is sent now waits for the running turn; `other` asks for the
+    /// Whether a message that is sent now comes after one that has begun a turn: that runs, or will
+    /// as soon as the server has the message, and the thread if that is new.
+    #[must_use]
+    pub fn turn_is_ahead(&self) -> bool {
+        let begins =
+            |thread: &str| self.starting(thread).is_some() || self.is_starting_turn(thread);
+        self.is_running() || self.thread_id().is_some_and(begins) || self.is_retrying()
+    }
+
+    /// Whether a message that is sent now waits for the turn ahead of it; `other` asks for the
     /// opposite of the setting.
     #[must_use]
     pub fn follow_up_queues(&self, other: bool) -> bool {
         preferences::queues(
             self.device(),
-            self.is_running(),
+            self.turn_is_ahead(),
             self.approvals().next().is_some(),
             other,
         )
@@ -609,7 +618,7 @@ impl Main {
             &self.draft.text,
             command,
             shift,
-            self.is_running(),
+            self.turn_is_ahead(),
             self.approvals().next().is_some(),
         )
     }

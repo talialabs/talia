@@ -1027,8 +1027,9 @@ impl Main {
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.is_message_empty(),
-            turn_running: self.is_running(),
-            draft_thread_route: self.new_draft().is_some(),
+            turn_running: self.turn_is_ahead(),
+            // Once its first message is sent, the next one cannot start it in the background.
+            draft_thread_route: self.draft_page().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model) || self.picks_model(),
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: self.is_in_browser(tx),

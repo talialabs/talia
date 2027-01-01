@@ -285,6 +285,11 @@ impl Main {
         Some((failed, asked))
     }
 
+    /// The failed run was sent again, and the server has not told of the new one.
+    pub(super) fn is_retrying(&self) -> bool {
+        matches!(self.retryable(), Some((_, true)))
+    }
+
     /// What the row of this key has to do with the failed run.
     #[must_use]
     pub fn error_place(&self, key: &str) -> ErrorPlace {

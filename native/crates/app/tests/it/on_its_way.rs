@@ -31,6 +31,24 @@ fn command(key: Key) -> KeyEvent {
     event
 }
 
+/// "Follow-up behavior", whether the key that does the other is pressed, and whether the message is
+/// queued then.
+pub(crate) const WAYS: [(&str, bool, bool); 4] = [
+    ("steer", false, false),
+    ("steer", true, true),
+    ("queue", false, true),
+    ("queue", true, false),
+];
+
+/// Return, or the key that sends the `other` way.
+pub(crate) fn return_key(other: bool) -> KeyEvent {
+    if other {
+        command(Key::Enter)
+    } else {
+        KeyEvent::from(Key::Enter)
+    }
+}
+
 fn write(runtime: &mut Runtime<App>, words: &str) {
     runtime.click("message");
     for letter in words.chars() {
@@ -755,6 +773,36 @@ fn a_queued_message_waits_in_the_queue_and_not_in_the_conversation() {
     });
     assert!(!label(&runtime, "Queued message 1 of 1, sending"));
     assert!(label(&runtime, "Queued message 1 of 1, not sent"));
+}
+
+/// The turn of the first has not begun: the second goes by its key and the setting all the same,
+/// and the button says so.
+#[test]
+fn a_second_message_goes_as_it_was_sent_before_the_first_has_its_turn() {
+    for (setting, other, queued) in WAYS {
+        let case = format!("{setting}, the other key: {other}");
+        let mut runtime = scene("tools");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("paired");
+            main.keep_preference("followUpBehavior", json!(setting));
+        });
+        let first = send(&mut runtime, "One");
+        assert!(!first.queue, "{case}");
+        write(&mut runtime, "Two");
+        let by_default = match setting {
+            "queue" => "Queue message",
+            _ => "Steer message",
+        };
+        let button = keyed(&runtime, "send");
+        assert_eq!(button.label.as_deref(), Some(by_default), "{case}");
+        runtime.key(return_key(other));
+        settle(&mut runtime);
+        let second = sent(&runtime).pop().expect("a send").1;
+        assert_eq!(second.text, "Two", "{case}");
+        assert_eq!(second.queue, queued, "{case}");
+        assert_eq!(ours(&runtime, &second.id).is_none(), queued, "{case}");
+        assert_eq!(runtime.find("queue-rows").is_some(), queued, "{case}");
+    }
 }
 
 #[test]

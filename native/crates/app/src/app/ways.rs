@@ -63,7 +63,8 @@ struct Menu {
 struct Held {
     thread: String,
     queue: bool,
-    /// Nothing ran when the person pressed, so that there was nothing to queue behind or to steer.
+    /// No turn was ahead when the person pressed, so that there was nothing to queue behind or to
+    /// steer. Else it goes as it was sent: by the key and the setting of then.
     idle: bool,
     then: Option<Then>,
     /// What was to be sent. A change to it takes the send back.
@@ -115,7 +116,7 @@ impl Main {
         let held = Held {
             thread: thread.to_owned(),
             queue,
-            idle: self.thread_id() == Some(thread) && !self.is_running(),
+            idle: self.thread_id() == Some(thread) && !self.turn_is_ahead(),
             then,
             message: self.written_for(thread),
             checkout: self.checkout_runs(thread),

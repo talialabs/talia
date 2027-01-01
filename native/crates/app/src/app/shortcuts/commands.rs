@@ -24,9 +24,9 @@ fn sendable(main: &Main) -> bool {
     written && main.editing_queued().is_none()
 }
 
-/// `composer.sendAlternate`: the other of queue and steer, while a turn runs.
+/// `composer.sendAlternate`: the other of queue and steer, while a turn runs or is about to.
 pub(super) fn send_alternate(main: &mut Main, tx: &mut Tx) -> bool {
-    if !main.is_running() || !sendable(main) {
+    if !main.turn_is_ahead() || !sendable(main) {
         return false;
     }
     main.send_as(tx, main.follow_up_queues(true));
