@@ -329,6 +329,7 @@ fn a_desktop_app_is_asked_about_first() {
     update_server(&mut runtime);
     // Time to read it.
     PASSED.set(PASSED.get() + 600);
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "update-question-confirm");
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
 }
@@ -336,6 +337,7 @@ fn a_desktop_app_is_asked_about_first() {
 #[test]
 fn a_desktop_app_is_told_to_install_and_told_again_if_it_comes_back_old() {
     let mut runtime = scene("update-desktop");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "update-question-confirm");
     says_to(
         &mut runtime,
@@ -631,6 +633,7 @@ fn a_runtime_is_removed_only_after_the_question() {
     press(&mut runtime, "remove-question-confirm");
     assert!(nothing_was_installed(&runtime));
     PASSED.set(PASSED.get() + 600);
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "remove-question-confirm");
     let calls = called(&runtime, install::REMOVE);
     assert_eq!(calls.len(), 1);
@@ -784,6 +787,7 @@ fn a_removal_that_cannot_be_asked_for_says_so() {
         };
     });
     settle(&mut runtime);
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "remove-question-confirm");
     assert!(nothing_was_installed(&runtime));
     assert_eq!(

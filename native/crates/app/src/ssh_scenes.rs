@@ -156,6 +156,7 @@ fn many(app: &mut App, dark: bool) {
             one("shed", false, true, How::Offered),
             one("studio", false, false, How::Offered),
         ],
+        since: 0,
     });
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Environments);

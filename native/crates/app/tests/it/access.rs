@@ -170,6 +170,7 @@ fn a_device_loses_access_only_after_the_question() {
     press(&mut runtime, "revoke-phone");
     let question = main_of(&runtime).access_question().cloned();
     assert!(matches!(question, Some(Confirm::Device { name, .. }) if name == "Phone"));
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "revoke-yes");
     let (_, ask) = asked(&runtime);
     assert_eq!(
@@ -191,6 +192,7 @@ fn a_device_loses_access_only_after_the_question() {
 fn what_could_not_be_sent_says_so() {
     let mut runtime = scene("access");
     press(&mut runtime, "revoke-others");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "revoke-yes");
     assert_eq!(asked(&runtime).1, Ask::RevokeOthers);
     let refusal = Refusal {
@@ -338,7 +340,7 @@ fn two_devices_of_one_name_are_told_apart_before_the_press() {
     assert!(line(&runtime, "facts-laptop-2").contains("192.0.2.22"));
 
     press(&mut runtime, "revoke-laptop-2");
-    let asked = line(&runtime, "revoke-facts");
+    let asked = line(&runtime, "revoke-question-words");
     for part in ["192.0.2.22", "Last seen 3h ago", "Paired "] {
         assert!(asked.contains(part), "{asked}");
     }
@@ -742,6 +744,7 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
     until(&mut runtime, "the question", |runtime| {
         runtime.find("revoke-yes").is_some()
     });
+    crate::threads::wait_out_a_double_click(&mut runtime);
     runtime.click("revoke-yes");
     until(&mut runtime, "the device to be gone", |runtime| {
         other(runtime).is_none() && runtime.find(&format!("device-{device}")).is_none()

@@ -20,6 +20,7 @@ use talia_native_testing::{PATIENCE, server_program};
 
 use crate::keychain::Keychain;
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::{FRAME, enter};
 
 const PASSWORD: &str = "me@devbox's password: ";
@@ -469,8 +470,13 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     let id = question.question.id;
     assert!(question.question.words.contains("SHA256:of-the-test"));
 
-    // Return trusts nothing: the keyboard is on "Cancel", which it presses.
+    // A Return that was on its way when the question came is not for it.
     runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(asked(&runtime) && runtime.state.ssh.adding());
+    // Nor does one trust anything later: the keyboard is on "Cancel", which it presses.
+    wait_out_a_double_click(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     crate::settle(&mut runtime);
     assert!(!asked(&runtime) && !runtime.state.ssh.adding());
@@ -491,6 +497,7 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     runtime.click(&format!("ssh-yes:{id}"));
     assert!(asked(&runtime));
     read_it(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
     runtime.click(&format!("ssh-yes:{id}"));
     until(&mut runtime, "the password's question", asked);
     // A second press of the same button is not the next question's answer.
@@ -626,6 +633,97 @@ fn a_question_after_a_break_does_not_take_the_keys() {
     until(&mut runtime, "the connection", |runtime| {
         runtime.state.ssh.linked(&id)
     });
+}
+
+/// The form is filled in, the keyboard is in the field of another server's address, where `words` are,
+/// and the connection is asked for.
+fn asked_for_from_another_field(runtime: &mut Runtime<App>, words: &str) {
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    types(runtime, "devbox");
+    runtime.click("link");
+    types(runtime, words);
+    runtime.update(|app, _| app.ssh_add());
+    crate::settle(runtime);
+}
+
+fn types(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    crate::settle(runtime);
+}
+
+/// What stands in the field of the address, and in that of the question.
+fn written(runtime: &Runtime<App>) -> (String, Option<String>) {
+    let Screen::Pairing(pairing) = &runtime.state.screen else {
+        panic!("another screen");
+    };
+    let asked = runtime.state.ssh.asked();
+    let answer = asked.map(|(one, _)| one.answer.text.to_string());
+    (pairing.link.text.to_string(), answer)
+}
+
+/// Nobody has to click who has typed nothing since the press, wherever the keyboard is; and it goes
+/// back there.
+#[test]
+fn a_question_that_was_asked_for_takes_the_keyboard_from_a_field_and_gives_it_back() {
+    let machines = Machines::new();
+    machines.asks(&[[HOST_KEY, "yes"], [PASSWORD, ANSWER]]);
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    asked_for_from_another_field(&mut runtime, "tide");
+    until(&mut runtime, "the question", asked);
+    crate::settle(&mut runtime);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(!question.quiet);
+    assert!(crate::held_keys::has_the_keyboard(&runtime, "ssh-cancel"));
+    // Given up: what was written stays, and is gone on with.
+    wait_out_a_double_click(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime));
+    types(&mut runtime, "s");
+    assert_eq!(written(&runtime), ("tides".to_owned(), None));
+
+    // The same for a password, which is typed without a click.
+    machines.asks(&[[PASSWORD, ANSWER]]);
+    runtime.update(|app, _| app.ssh_add());
+    until(&mut runtime, "the password's question", asked);
+    crate::settle(&mut runtime);
+    types(&mut runtime, "a");
+    let both = ("tides".to_owned(), Some("a".to_owned()));
+    assert_eq!(written(&runtime), both);
+    runtime.key(KeyEvent::from(Key::Backspace));
+    enter(&mut runtime, ANSWER);
+    assert!(!asked(&runtime), "the answer was not taken");
+    until(&mut runtime, "the machine's screen", connected);
+}
+
+/// What was typed since the press goes on where it was begun, and ssh gets none of it.
+#[test]
+fn a_question_that_was_asked_for_stands_aside_when_somebody_has_typed_since() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    types(&mut runtime, "devbox");
+    runtime.click("link");
+    // Nothing is heard of the question between the press and the first letter.
+    runtime.update(|app, _| app.ssh_add());
+    runtime.key(KeyEvent::from(Key::Text("t".to_owned())));
+    until(&mut runtime, "the question", asked);
+    types(&mut runtime, "ide");
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    assert!(question.quiet);
+    let both = ("tide".to_owned(), Some(String::new()));
+    assert_eq!(written(&runtime), both);
+    // Its field takes what is typed once it is clicked.
+    answer(&mut runtime);
+    until(&mut runtime, "the machine's screen", connected);
 }
 
 #[test]
@@ -811,6 +909,7 @@ fn a_second_press_does_not_trust_the_next_key() {
     let (question, _) = runtime.state.ssh.asked().expect("asked");
     let second = question.question.id;
     read_it(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
     runtime.click(&format!("ssh-yes:{second}"));
     crate::settle(&mut runtime);
     let (question, destination) = runtime.state.ssh.asked().expect("the first one's");

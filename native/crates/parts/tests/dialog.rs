@@ -95,11 +95,16 @@ fn asked(page: &Page) -> El {
         |page: &Page, _: &Tx| page.may,
         |page: &mut Page, _: &mut Tx| page.done.push("yes"),
     );
+    let variant = match page.story {
+        "question-act" => Variant::Default,
+        _ => Variant::Destructive,
+    };
     let question = Question::new(page.over, "card", page.title, close, ("no", "Cancel"));
     let question = match page.story {
         "question-sign" => question.sign(el().key("sign").w(16.0).h(16.0)),
         "question-bar" => question.shows_bar(),
         "question-held" => question.held(page.busy),
+        "question-act" | "question-act-deletes" => question.begins_at_act(),
         _ => question,
     };
     question
@@ -108,7 +113,11 @@ fn asked(page: &Page) -> El {
         .words(words)
         .body(more)
         .error(page.error.map(str::to_owned))
-        .act(act.variant(Variant::Destructive).busy(page.busy))
+        .act(
+            act.variant(variant)
+                .busy(page.busy)
+                .disabled(page.story == "question-act" && !page.may),
+        )
         .build(paint(&page.kit))
 }
 
@@ -714,6 +723,28 @@ fn a_question_at_work_is_not_pressed_and_says_what_went_wrong() {
     let more = rect(&runtime, "more");
     assert!(error[1] >= more[1] + more[3]);
     assert!(error[1] + error[3] <= rect(&runtime, "yes")[1]);
+}
+
+/// As the web has it before an update. What deletes, what cannot be pressed and what comes by itself
+/// never have the keyboard first.
+#[test]
+fn a_question_can_begin_at_an_act_that_takes_nothing_away() {
+    for (story, may, alone, first) in [
+        ("question-act", true, false, "yes"),
+        ("question-act", false, false, "no"),
+        ("question-act", true, true, "no"),
+        ("question-act-deletes", true, false, "no"),
+        ("question", true, false, "no"),
+    ] {
+        let mut runtime = window(story, [800.0, 600.0]);
+        runtime.update(|page, _| (page.may, page.alone) = (may, alone));
+        open(&mut runtime);
+        pass(&mut runtime, 1.0);
+        let what = format!("{story}, {may}, {alone}");
+        assert_eq!(focused(&runtime).as_deref(), Some(first), "{what}");
+        press(&mut runtime, Key::Enter);
+        assert_eq!(runtime.state.done, [first], "{what}");
+    }
 }
 
 /// The hand is on its way to something else, and somebody writes, when the question comes.

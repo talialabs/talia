@@ -7,11 +7,12 @@ mod install;
 
 pub(crate) use install::install;
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::{Act, Question};
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -21,6 +22,7 @@ use crate::app::updates::{Apart, Run};
 use crate::app::{App, Main};
 use crate::environments_page::of_row;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pane_view::own_machine;
 use crate::release_view::version_row;
@@ -720,86 +722,41 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let running = main.running_threads();
     let continues = main.server_offer().is_some_and(|offer| offer.continues);
     let why = main.why_not_update_server();
-    let answer = |key: &str, words: &str, variant, yes: bool| {
-        Button::new(words)
-            .variant(variant)
-            .size(Size::Xs)
-            .disabled(yes && why.is_some())
-            .build(look.paint())
-            .on_press(move |app: &mut App| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.note_time(now);
-                    main.answer_update_question(yes);
-                }
-            })
-            .key(key.to_owned())
-            .press_on_return()
-    };
-    let body = col()
-        .gap(6.0)
-        .child(text("Update the desktop app?").font(TITLE).color(look.text))
-        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
-        .child(line(restarts(running, continues), look.muted))
-        .children(why.clone().map(|why| line(why, look.waiting)))
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(answer(
-                    "update-question-cancel",
-                    "Cancel",
-                    Variant::Secondary,
-                    false,
-                ))
-                .child(
-                    answer("update-question-confirm", "Update", Variant::Default, true).autofocus(),
-                ),
-        );
+    let act = keys::act("update-question-confirm", "Update", |app, _| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.note_time(now);
+            main.answer_update_question(true);
+        }
+    });
+    let pieces = [line(restarts(running, continues), look.muted)]
+        .into_iter()
+        .chain(why.clone().map(|why| line(why, look.waiting)));
     let question = question(
-        look,
         "update-question",
-        "Update the desktop app?",
+        ["Update the desktop app?", &said],
         |main| main.answer_update_question(false),
-        body,
+        act.disabled(why.is_some()),
     );
+    // As on the web: Return goes on with what was just asked for.
+    let question = question.begins_at_act().body(pieces).build(look.paint());
     layer.push(match machine {
         Some(id) => own_machine(id, question),
         None => question,
     });
 }
 
-/// A question in the middle of the window, over a shade.
-fn question(look: &Look, key: &str, label: &str, away: Press, body: El) -> El {
-    let dialog = col()
-        .key(key.to_owned())
-        .role("alertdialog")
-        .label(label)
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(false, move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                away(main);
-            }
-        })
-        .child(body);
-    col()
-        .key(format!("{key}-veil"))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .px(16.0)
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(dialog)
+/// A question over the window. Its "Cancel" does what Escape does.
+fn question(key: &str, [title, said]: [&str; 2], away: Press, act: Act) -> Question {
+    let away = move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            away(main);
+        }
+    };
+    let no = format!("{key}-cancel");
+    Question::new(format!("{key}-veil"), key, title, away, (&no, "Cancel"))
+        .words(said)
+        .act(act)
 }
 
 /// The question before a downloaded program is removed.
@@ -815,51 +772,18 @@ fn removal(look: &Look, main: &Main, layer: &mut Vec<El>) {
         main.machine_name(),
         &users,
     );
-    let answer = |key: &str, words: &str, variant, yes: bool| {
-        button(look, key, words, variant, true, move |main: &mut Main| {
-            main.answer_remove_install(yes);
-        })
-    };
-    let body = col()
-        .gap(6.0)
-        .child(
-            text("Remove downloaded runtime?")
-                .font(TITLE)
-                .color(look.text),
-        )
-        .child(
-            text(said.clone())
-                .font(SMALL.lh(18.0))
-                .color(look.muted)
-                .wrap()
-                .label(said),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(
-                    answer(
-                        "remove-question-cancel",
-                        "Cancel",
-                        Variant::Secondary,
-                        false,
-                    )
-                    .autofocus(),
-                )
-                .child(answer(
-                    "remove-question-confirm",
-                    "Remove",
-                    Variant::Default,
-                    true,
-                )),
-        );
-    layer.push(question(
-        look,
+    let act = keys::act("remove-question-confirm", "Remove", |app, _| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.note_time(now);
+            main.answer_remove_install(true);
+        }
+    });
+    let question = question(
         "remove-question",
-        "Remove downloaded runtime?",
+        ["Remove downloaded runtime?", &said],
         |main| main.answer_remove_install(false),
-        body,
-    ));
+        act.variant(Variant::DestructiveOutline),
+    );
+    layer.push(question.build(look.paint()));
 }

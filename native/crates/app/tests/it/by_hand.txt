@@ -98,9 +98,6 @@ composer.rs
   corner 3
   choice 1
 connect_setup_view.rs
-  corner 1
-  colour 1
-  dialog 1
 connect_view.rs
   corner 4
   dialog 2
@@ -328,9 +325,7 @@ project_setup_view/picker.rs
 project_setup_view/places.rs
   corner 2
 providers_view.rs
-  corner 6
-  colour 2
-  dialog 2
+  corner 4
   choice 1
 publish_view.rs
   corner 1
@@ -450,7 +445,6 @@ spread_view.rs
   corner 1
 ssh_view.rs
   corner 2
-  colour 1
   dialog 1
 starts_view.rs
   corner 3
@@ -525,13 +519,7 @@ trackers_view/rules.rs
 turn_fold_view.rs
   corner 2
 updater_view.rs
-  corner 1
-  colour 1
-  dialog 1
 updates_view.rs
-  corner 1
-  colour 1
-  dialog 1
 updates_view/install.rs
   corner 1
 upkeep_view.rs

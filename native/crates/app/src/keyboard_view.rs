@@ -1,11 +1,29 @@
 //! The keys before whatever has the keyboard, and the keys of the sidebar's search field. Which
 //! command a key means, and what it does, is in `app/shortcuts.rs`.
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Ime, Key, KeyEvent, Tx};
 
 use crate::app::{App, shortcuts};
 use crate::pairing;
-use crate::{ask, composer, find_view, left, pane_view};
+use crate::{ask, composer, devices_view, find_view, left, pane_view};
+
+/// Whether a key changes what stands in the field that has the keyboard.
+fn writes(key: &Key) -> bool {
+    match key {
+        Key::Text(_) | Key::Enter | Key::Backspace | Key::Delete | Key::Insert => true,
+        // Cut, paste, undo and redo.
+        Key::Command(letter) => matches!(letter, 'x' | 'v' | 'z' | 'y'),
+        _ => false,
+    }
+}
+
+/// What an input method writes, and what it composes.
+pub fn composed(app: &mut App, ime: &Ime, tx: &mut Tx) -> bool {
+    if matches!(ime, Ime::Preedit(..) | Ime::Commit(_)) {
+        app.ssh_typed(tx);
+    }
+    devices_view::composed(app, ime, tx)
+}
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -22,6 +40,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if !matches!(event.key, Key::Modifier { .. }) {
         app.typed_beside_the_list(tx);
+    }
+    if writes(&event.key) {
+        app.ssh_typed(tx);
     }
     pane_view::walks(app, event);
     // The keyboard has gone on from the control that was pressed.

@@ -60,7 +60,10 @@ What gives access, and how it is kept in:
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is made again (below), so its questions come up again (no
   answer is kept); the server there and the address the screen connects to stay. Where somebody
-  is typing in a field then, the question is shown aside and takes no keys until clicked.
+  is typing in a field then, the question is shown aside and takes no keys until clicked. One that
+  the person pressed for takes the keyboard also from a field, and gives it back after the answer, unless
+  something was written into that field since the press (`State::keys`, `typed`: how many keys and into
+  which field, never what). A paste from a menu and dictation are not counted.
 - One connection is made for each machine at once, so a question that waits holds up no other.
 - There the server listens on `127.0.0.1` with the person's own umask; this app's folder and log
   (cut when over 1 MiB) are private. A process number is signalled only while its command line

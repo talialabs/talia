@@ -135,6 +135,8 @@ struct Attempt {
     asked: Option<Asked>,
     /// The person asked for this connection, just now.
     wanted: bool,
+    /// What [`State::keys`] was when the person pressed for it. None when it began by itself.
+    since: Option<u64>,
     /// It had a question for the person.
     has_asked: bool,
     /// It is signed in there.
@@ -207,6 +209,12 @@ pub struct State {
     ended: Option<Millis>,
     /// The machines the person pressed "Connect" for.
     wanted: HashSet<String>,
+    /// The machines the person pressed for in any way, and what [`Self::keys`] was then.
+    pressed: HashMap<String, u64>,
+    /// How many keys have written into a field while a connection was being made, and for each
+    /// field, by its key, which of them was the last. Not what they wrote.
+    pub(super) keys: u64,
+    typed: HashMap<String, u64>,
     /// What a thread of its own has to tell the person.
     notes: Arc<Mutex<Vec<String>>>,
     held: HashMap<String, Held>,
@@ -274,6 +282,14 @@ impl State {
             asked.question.id
         });
         self.mark_hidden();
+    }
+
+    /// Whether somebody types where the keyboard is: a field was written into since the press that
+    /// began the connection, or nobody pressed for it and the keyboard is in a field at all.
+    fn is_typed_into(&self, since: Option<u64>, tx: &Tx) -> bool {
+        let written = || tx.focused().and_then(|key| self.typed.get(key));
+        tx.text_focused()
+            && since.is_none_or(|since| written().is_some_and(|written| *written > since))
     }
 
     fn mark_hidden(&self) {
@@ -386,6 +402,7 @@ impl State {
                 shown_at: 0,
             }),
             wanted: true,
+            since: Some(0),
             has_asked: true,
             signed_in: Arc::default(),
             hidden: Arc::default(),
@@ -714,6 +731,11 @@ impl App {
             // The person may do something else by the time that its turn comes.
             Purpose::Many(..) => false,
         };
+        let since = match &purpose {
+            Purpose::Add | Purpose::Route(_) => Some(self.ssh.keys),
+            Purpose::Again(id) => self.ssh.pressed.remove(id),
+            Purpose::Many(..) => self.ssh.many.as_ref().map(|many| many.since),
+        };
         let hidden = Arc::new(AtomicBool::new(false));
         let behind = Arc::clone(&hidden);
         let code = Arc::new(OneCode::default());
@@ -740,6 +762,7 @@ impl App {
             heard,
             asked: None,
             wanted,
+            since,
             has_asked: false,
             signed_in,
             hidden,
@@ -811,14 +834,15 @@ impl App {
         }
     }
 
+    /// Whether the question `id` has been on the screen for long enough to be read.
+    pub(crate) fn ssh_was_read(&self, id: u32) -> bool {
+        let asked = { self.ssh.asking(id) }.and_then(|at| self.ssh.attempts[at].asked.as_ref());
+        asked.is_some_and(|asked| !(0..READING).contains(&(self.time() - asked.shown_at)))
+    }
+
     /// The button that answers, which does nothing for its first moment.
     pub fn ssh_press_yes(&mut self, id: u32) {
-        let now = self.time();
-        let early = self
-            .ssh
-            .question_mut(id)
-            .is_none_or(|asked| (0..READING).contains(&(now - asked.shown_at)));
-        if !early {
+        if self.ssh_was_read(id) {
             self.ssh_answer(id);
         }
     }
@@ -828,6 +852,28 @@ impl App {
             Some(asked) => &mut asked.answer,
             None => &mut self.nowhere,
         }
+    }
+
+    /// A key writes into the field that has the keyboard. Kept only while a connection is made.
+    pub(crate) fn ssh_typed(&mut self, tx: &Tx) {
+        let ssh = &mut self.ssh;
+        let waits = ssh
+            .revivals
+            .values()
+            .any(revive::Revival::waits_for_a_press);
+        if ssh.attempts.is_empty() && ssh.pressed.is_empty() && ssh.many.is_none() && !waits {
+            return ssh.typed.clear();
+        }
+        if let Some(key) = tx.focused().filter(|_| tx.text_focused()) {
+            ssh.keys += 1;
+            ssh.typed.insert(key.to_owned(), ssh.keys);
+        }
+    }
+
+    /// The person has pressed something that connects that machine.
+    pub(super) fn ssh_is_pressed_for(&mut self, environment_id: &str) {
+        let (id, keys) = (environment_id.to_owned(), self.ssh.keys);
+        self.ssh.pressed.insert(id, keys);
     }
 
     /// Connects a machine that is needed now, unless that is under way.
@@ -914,6 +960,7 @@ impl App {
             held.link = Some(link);
         }
         self.ssh.targets.insert(environment_id.to_owned(), target);
+        self.ssh.pressed.remove(environment_id);
         self.ssh.trouble.remove(environment_id);
         self.ssh.due.retain(|id| id != environment_id);
         self.ssh.behind.remove(environment_id);
@@ -1026,6 +1073,7 @@ impl App {
         let held = self.ssh.held.remove(environment_id);
         self.ssh.due.retain(|id| id != environment_id);
         self.ssh.wanted.remove(environment_id);
+        self.ssh.pressed.remove(environment_id);
         self.ssh.trouble.remove(environment_id);
         self.ssh.behind.remove(environment_id);
         self.ssh.tries.remove(environment_id);
@@ -1225,8 +1273,11 @@ impl App {
                         (self.ssh.ended).is_some_and(|ended| (0..HUSH).contains(&(now - ended)));
                     let attempt = &mut self.ssh.attempts[at];
                     attempt.has_asked = true;
-                    // One that comes by itself takes the keys from nobody.
-                    let quiet = hushed || (!attempt.wanted && tx.text_focused());
+                    // It takes the keys from nobody who types: what was meant for another field
+                    // would go to ssh.
+                    let since = attempt.since;
+                    let quiet = hushed || self.ssh.is_typed_into(since, tx);
+                    let attempt = &mut self.ssh.attempts[at];
                     let id = question.id;
                     attempt.asked = Some(Asked {
                         order,
@@ -1244,10 +1295,8 @@ impl App {
                     });
                     if !stays {
                         // The one it takes the place of waits, and is not one that ended.
+                        // Its field takes the keyboard as it comes, and gives it back.
                         self.ssh.shown = Some(id);
-                        if !quiet {
-                            tx.focus(answer_key(id), false);
-                        }
                     }
                 }
                 Heard::Failed(error) => {

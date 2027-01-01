@@ -156,6 +156,9 @@ impl App {
                     app.say(format!("Could not switch it on: {error}"));
                     return;
                 }
+                if app.place_of_ssh(&id) == Some(0) {
+                    app.ssh_is_pressed_for(&id);
+                }
                 let here = matches!(&app.screen, Screen::Pairing(pairing)
                     if !matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }));
                 match tx.filter(|_| here) {

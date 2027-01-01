@@ -714,6 +714,8 @@ pub struct Act {
     variant: Variant,
     disabled: bool,
     busy: bool,
+    /// It has the keyboard when its card opens.
+    first: bool,
     press: TxHandler,
     stood: Rc<RefCell<Stood>>,
 }
@@ -768,6 +770,7 @@ impl Act {
             variant: Variant::Default,
             disabled: false,
             busy: false,
+            first: false,
             press: TxHandler::new(press),
             stood,
         }
@@ -811,6 +814,11 @@ impl Act {
         if !on {
             return built;
         }
+        let built = if self.first {
+            built.focusable(true).autofocus()
+        } else {
+            built
+        };
         let points = Rc::clone(&self.stood);
         watched(built, &self.stood, &self.words)
             .on_pointer_move_any(move |at: PointerEvent, tx: &mut Tx| {
@@ -831,6 +839,8 @@ pub struct Question {
     alone: bool,
     /// Nobody can say no just now.
     held: bool,
+    /// The keyboard begins at the last act.
+    at_act: bool,
 }
 
 impl Question {
@@ -852,6 +862,7 @@ impl Question {
             declines: None,
             alone: false,
             held: false,
+            at_act: false,
         }
     }
 
@@ -877,6 +888,16 @@ impl Question {
     #[must_use]
     pub fn held(mut self, held: bool) -> Self {
         self.held = held;
+        self
+    }
+
+    /// The keyboard begins at the last act and not at what says no, as the web has it before an
+    /// update (`initialFocus: "confirm"`): Return agrees. Only where a person has just asked for the
+    /// very thing and nothing is lost by it. An act that deletes, or that cannot be pressed when the
+    /// card opens, does not get it, nor one of a card that came by itself.
+    #[must_use]
+    pub fn begins_at_act(mut self) -> Self {
+        self.at_act = true;
         self
     }
 
@@ -954,14 +975,20 @@ impl Question {
                 .chain([Rc::clone(&stood)])
                 .collect();
         }
+        let mut at_act = false;
+        if let Some(act) = card.acts.last_mut() {
+            let harmless = matches!(act.variant, Variant::Default) && !act.disabled;
+            at_act = self.at_act && !self.alone && harmless;
+            act.first = at_act;
+        }
         let no = Button::new(words)
             .variant(Variant::Secondary)
             .unavailable(self.held)
             .build(paint)
             .key(key)
             .focusable(true)
-            .press_on_return()
-            .autofocus();
+            .press_on_return();
+        let no = if at_act { no } else { no.autofocus() };
         let no = if self.held { no } else { no.on_press(declines) };
         card.foot = vec![if self.alone {
             watched(no, &stood, "no")

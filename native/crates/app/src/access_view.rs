@@ -23,7 +23,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{card, heading};
-use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::sign_in_view::{alert, asks, button, over_window, strong, takes_away, words};
 
 /// The side of the QR code, in points, at most.
 const QR: f32 = 180.0;
@@ -869,10 +869,10 @@ pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El
         return Some(create(look, main, dialog, window));
     }
     main.access_question()
-        .map(|question| confirm(look, main, question, window))
+        .map(|question| confirm(look, main, question))
 }
 
-fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> El {
+fn confirm(look: &Look, main: &Main, question: &Confirm) -> El {
     let after = main.after_revoking();
     let (title, facts, said) = match question {
         // A device of Talia Connect needs no pairing link.
@@ -895,81 +895,52 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
         ),
     };
     let securing = main.securing();
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, title))
-                .children(facts.map(|facts| {
-                    text(facts)
-                        .key("revoke-facts")
-                        .font(SMALL.lh(18.0))
-                        .color(look.muted)
-                        .wrap()
-                }))
-                .children(said.map(|said| words(look, said)))
-                .children(after.map(|after| {
-                    let said = match after {
-                        After::Returns { sure: false, .. } => {
-                            "It is not certain that approval for new devices is on, so a revoked \
-                             device signed in to your Talia Connect account may connect again on \
-                             its own."
-                        }
-                        After::Returns { .. } => {
-                            "Approval for new devices is off, so a revoked device signed in to \
-                             your Talia Connect account can connect again on its own."
-                        }
-                        After::Waits => APPROVED_AGAIN,
-                    };
-                    words(look, said).key("revoke-after")
-                })),
-        )
-        .children(match after {
-            Some(After::Returns { require, .. }) => Some(require_approval(look, require, securing)),
-            _ => None,
-        })
-        .children(main.unsecured().map(|why| {
-            let why = format!("Nothing was revoked, as approval was not turned on. {why}");
-            alert(look, &why).key("revoke-unsecured")
-        }))
-        .child(
-            row()
-                .key("revoke-actions")
-                .gap(8.0)
-                .justify_end()
-                // It has the keyboard, so that Return says no.
-                .child(
-                    button(
-                        look,
-                        "revoke-no",
-                        "Cancel",
-                        Variant::Secondary,
-                        securing,
-                        |main| main.answer_access_question(false),
-                    )
-                    .autofocus(),
-                )
-                .child(button(
-                    look,
-                    "revoke-yes",
-                    if securing {
-                        "Revoking\u{2026}"
-                    } else {
-                        "Revoke"
-                    },
-                    Variant::DestructiveOutline,
-                    securing || main.revoke_waits() || main.connection_banner().is_some(),
-                    |main| main.answer_access_question(true),
-                )),
-        );
-    over_window(
-        look,
-        "revoke-question",
-        400.0_f32.min(window.0 - 32.0),
-        |main| main.answer_access_question(false),
-        content,
-    )
+    // What is asked about stands first, and is what is read aloud with the question.
+    let (first, said) = match facts {
+        Some(facts) => (facts, said),
+        None => (said.unwrap_or_default().to_owned(), None),
+    };
+    let after_it = after.map(|after| {
+        let said = match after {
+            After::Returns { sure: false, .. } => {
+                "It is not certain that approval for new devices is on, so a revoked device signed \
+                 in to your Talia Connect account may connect again on its own."
+            }
+            After::Returns { .. } => {
+                "Approval for new devices is off, so a revoked device signed in to your Talia \
+                 Connect account can connect again on its own."
+            }
+            After::Waits => APPROVED_AGAIN,
+        };
+        words(look, said).key("revoke-after")
+    });
+    let approval = match after {
+        Some(After::Returns { require, .. }) => Some(require_approval(look, require, securing)),
+        _ => None,
+    };
+    let pieces = { said.map(|said| words(look, said)).into_iter() }
+        .chain(after_it)
+        .chain(approval);
+    let failed = main.unsecured();
+    let failed =
+        failed.map(|why| format!("Nothing was revoked, as approval was not turned on. {why}"));
+    let label = if securing {
+        "Revoking\u{2026}"
+    } else {
+        "Revoke"
+    };
+    let revoke = takes_away("revoke-yes", label, |main| {
+        main.answer_access_question(true)
+    });
+    let stopped = main.revoke_waits() || main.connection_banner().is_some();
+    let no: fn(&mut Main) = |main| main.answer_access_question(false);
+    asks("revoke-question", &title, ("revoke-no", no))
+        .words(first)
+        .body(pieces)
+        .error(failed)
+        .held(securing)
+        .act(revoke.busy(securing).disabled(stopped))
+        .build(look.paint())
 }
 
 const APPROVED_AGAIN: &str = "The device has to be approved here before it can connect again.";

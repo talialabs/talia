@@ -465,14 +465,16 @@ impl App {
                     self.ssh.attempts.retain(|attempt| {
                         let is_stale = attempt.purpose == again && !attempt.is_on_its_way();
                         if is_stale {
-                            dropped = Some(attempt.wanted);
+                            dropped = Some((attempt.wanted, attempt.since));
                         }
                         !is_stale
                     });
                     match dropped {
                         None => tries.woken = true,
-                        Some(false) if gives_way.contains(id) => behind.push(id.clone()),
-                        Some(wanted) => {
+                        Some((false, _)) if gives_way.contains(id) => behind.push(id.clone()),
+                        Some((wanted, since)) => {
+                            let since = since.map(|since| (id.clone(), since));
+                            self.ssh.pressed.extend(since);
                             if wanted {
                                 self.ssh.wanted.insert(id.clone());
                             }
@@ -656,9 +658,10 @@ impl App {
             .retain(|attempt| attempt.purpose != again || attempt.is_on_its_way());
         let mut under_way = self.ssh.attempts.iter_mut();
         if let Some(attempt) = under_way.find(|attempt| attempt.purpose == again) {
-            attempt.wanted = true;
+            (attempt.wanted, attempt.since) = (true, Some(self.ssh.keys));
             return;
         }
+        self.ssh_is_pressed_for(environment_id);
         self.ssh.wanted.insert(id.clone());
         self.ssh.due.retain(|due| *due != id);
         self.ssh.due.push_front(id);
@@ -677,7 +680,12 @@ impl App {
         // Its machine is being asked, or has said that nothing runs there.
         let is_offline = self.is_offline();
         let known = self.ssh.revivals.get_mut(environment_id);
-        let asked = known.map(|one| one.is_pressed(now, is_offline));
+        let keys = self.ssh.keys;
+        let asked = known.map(|one| {
+            let asked = one.is_pressed(now, is_offline);
+            one.notes_keys(keys);
+            asked
+        });
         let waits = match asked.unwrap_or_default() {
             Asked::Waits { news } => {
                 if news {
