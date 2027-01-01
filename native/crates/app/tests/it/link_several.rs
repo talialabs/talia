@@ -171,6 +171,15 @@ fn into_the_middle(runtime: &mut Runtime<App>, key: &str, high: f32) {
     }
 }
 
+/// Presses `key` where it stands. `click` puts a thread that was scrolled at its end first.
+fn press_there(runtime: &mut Runtime<App>, key: &str) {
+    let (x, y) = middle(rect(runtime, key));
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
 /// A second press at the same place closes the list and chooses nothing.
 #[test]
 fn the_list_of_levels_never_lies_over_its_button() {
@@ -187,7 +196,7 @@ fn the_list_of_levels_never_lies_over_its_button() {
                 crate::scene_with(home.path().to_path_buf(), place, size, || scenes::NOW);
             let trigger = format!("{list}-trigger");
             into_the_middle(&mut runtime, &trigger, size.1);
-            press(&mut runtime, &trigger);
+            press_there(&mut runtime, &trigger);
             let button = rect(&runtime, &trigger);
             let lies = rect(&runtime, &format!("{list}-content"));
             assert!(
@@ -199,11 +208,7 @@ fn the_list_of_levels_never_lies_over_its_button() {
                 && lies[0] + lies[2] <= size.0
                 && lies[1] + lies[3] <= size.1;
             assert!(inside, "{what}: {lies:?}");
-            let (x, y) = middle(button);
-            runtime.pointer_move(x, y);
-            runtime.pointer_down(x, y);
-            runtime.pointer_up(x, y);
-            settle(&mut runtime);
+            press_there(&mut runtime, &trigger);
             assert!(
                 named(&runtime, &format!("{list}-option-")).is_empty(),
                 "{what}"
