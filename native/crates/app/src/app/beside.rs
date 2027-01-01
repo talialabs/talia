@@ -370,6 +370,9 @@ impl App {
 
     /// Opens a thread of any server in a pane beside the one with the keyboard.
     pub(crate) fn open_to_the_side(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        // Behind a page no conversation is drawn: each of them comes anew then.
+        let drawn = self.on_window(server) && { self.main() }
+            .is_some_and(|main| main.settings_page().is_none() && main.page().is_none());
         self.leave_settings_for();
         let went = self.there(server, |main| {
             main.close_page();
@@ -380,8 +383,13 @@ impl App {
         }
         self.machines.revealed = None;
         if let Some(main) = self.main_mut() {
-            tx.settle();
-            main.show_places(tx);
+            // What is read in the other panes stays where it is, also in those of another server.
+            tx.settle_keep_scroll();
+            if drawn {
+                main.show_place(tx);
+            } else {
+                main.show_places(tx);
+            }
             crate::composer::focus(main, tx);
         }
     }

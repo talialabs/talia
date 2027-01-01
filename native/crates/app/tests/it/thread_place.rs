@@ -367,7 +367,7 @@ fn the_message_that_is_read_stays_when_a_side_panel_opens_and_closes() {
 
 /// An answer longer than the window, read in its middle: the paragraph at the top edge stays where
 /// it is, in the first picture already, when the conversation gets narrower or wider,
-/// by a panel or with the window, and also while another answer is written below.
+/// by a panel, a second pane or with the window, and also while another answer is written below.
 #[test]
 fn the_paragraph_that_is_read_stays_when_the_width_changes() {
     let narrower = [1300.0, 1100.0, 900.0, 1100.0, 1300.0, 1440.0];
@@ -438,6 +438,41 @@ fn reads_on_at(size: (f32, f32), widths: &[f32]) {
         stays(&runtime, if opens { "opens" } else { "closes" });
         drawn(&mut runtime);
         stays(&runtime, "a while after");
+    }
+    // A second pane by the menu of a thread in the list, and away again with its tab.
+    if size.0 > 1_000.0 {
+        let other = {
+            let main = main_of(&runtime);
+            let own = main.thread_id();
+            let mut drawn = runtime.elements().into_iter().filter(|one| !one.exiting);
+            let row = drawn.find_map(|one| {
+                let of = one.path.strip_suffix("/card")?;
+                let id = of.rsplit('/').next()?.split('~').next()?;
+                let listed = { main.view.shell.threads.iter() }.any(|thread| thread.id == id);
+                (listed && Some(id) != own).then_some(one.rect)
+            });
+            row.expect("another thread in the list")
+        };
+        let (x, y) = (other[0] + other[2] / 2.0, other[1] + other[3] / 2.0);
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        drawn(&mut runtime);
+        runtime.click("thread-menu-open-to-the-side");
+        runtime.frame(FRAME);
+        assert!(timeline(&runtime)[2] < wide - 100.0);
+        stays(&runtime, "a second pane opens");
+        drawn(&mut runtime);
+        stays(&runtime, "a while after the second pane");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let tab = main.tab_pane().and_then(|pane| pane.active.clone());
+            main.close_tab(&tab.expect("its tab"));
+        });
+        runtime.frame(FRAME);
+        assert!((timeline(&runtime)[2] - wide).abs() < 1.0);
+        stays(&runtime, "the second pane closes");
+        drawn(&mut runtime);
+        stays(&runtime, "a while after it");
     }
     for &width in widths {
         runtime.set_viewport((width, size.1), 1.0);
