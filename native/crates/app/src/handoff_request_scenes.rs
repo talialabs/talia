@@ -101,6 +101,14 @@ pub(crate) fn links(app: &mut App, dark: bool) {
     }
 }
 
+/// The same with the list of what agents may do there open.
+pub(crate) fn levels(app: &mut App, dark: bool) {
+    links(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.toggle_handoff_list("waits", List::Access);
+    }
+}
+
 /// The agent named a project on the machine.
 pub(crate) fn named(app: &mut App, dark: bool) {
     scene(app, dark, Some("tides"));
