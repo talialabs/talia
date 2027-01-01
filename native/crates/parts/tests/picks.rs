@@ -161,8 +161,15 @@ fn each_has_a_name_and_says_whether_it_is_chosen() {
         let name = format!("Sign {at}");
         assert_eq!(one.accessible_name.as_deref(), Some(name.as_str()));
         assert_eq!(one.help.as_deref(), Some(name.as_str()));
-        assert_eq!(one.checked, Some(at == 1), "{name}");
+        let framed = one.border_color.is_some_and(|line| line.a > 0.9);
+        assert_eq!(framed, at == 1, "{name}");
     }
+    // The chosen sign and the chosen color.
+    let tree = runtime.accessibility_tree();
+    let on = { tree.nodes.iter() }
+        .filter(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)")
+        .count();
+    assert_eq!(on, 2);
     let group = of(&runtime, "signs").remove(0);
     let group = (group.role, group.accessible_name);
     assert_eq!(group, ("radiogroup", Some("Icon".to_owned())));
