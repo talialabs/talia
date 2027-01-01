@@ -281,6 +281,63 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
+/// An answer longer than the window, in the middle of which somebody reads.
+#[test]
+fn what_is_read_in_a_linked_thread_stays_when_the_width_changes() {
+    let (mut runtime, number) = opened();
+    let words = "High water comes an hour later every day, and the ferry with it. ";
+    let parts = (1..=40).map(|n| format!("Mark {n}. {}", words.repeat(3)));
+    let text = parts.collect::<Vec<_>>().join("\n\n");
+    let items = vec![item("long", "assistant_message", 2, json!({"text": text}))];
+    let mut snapshot = snapshot();
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    snapshot["projection"]["turnItems"] = items.into();
+    snapshot["projection"]["visibleTurnItems"] = visible.into();
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    frames(&mut runtime);
+    let timeline = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        let mut all = all.filter(|one| !one.exiting);
+        let found = all.find(|one| one.key.as_deref() == Some("linked-timeline"));
+        found.expect("the thread").rect
+    };
+    let first = |runtime: &Runtime<App>| {
+        let edge = timeline(runtime)[1];
+        runtime.elements().into_iter().find_map(|one| {
+            let mark = one.text.as_deref()?.split_once(". ")?.0.to_owned();
+            let across = one.rect[1] < edge - 15.0 && one.rect[1] + one.rect[3] > edge + 15.0;
+            (across && mark.starts_with("Mark ")).then_some(mark + ". ")
+        })
+    };
+    let (x, y) = runtime.find("linked-timeline").expect("the thread");
+    runtime.wheel(x, y, 1_000.0);
+    frames(&mut runtime);
+    for _ in 0..40 {
+        if first(&runtime).is_some() {
+            break;
+        }
+        runtime.wheel(x, y, 20.0);
+        frames(&mut runtime);
+    }
+    let read = first(&runtime).expect("a paragraph across the edge");
+    let (before, [_, _, wide, _]) = (top_of(&runtime, &read), timeline(&runtime));
+    let other = |runtime: &mut Runtime<App>, by: f32| {
+        let (width, height) = (runtime.viewport().0 + by, runtime.viewport().1);
+        runtime.set_viewport((width, height), 1.0);
+        runtime.frame(FRAME);
+    };
+    for by in [-120.0, 120.0] {
+        other(&mut runtime, by);
+        assert_eq!((timeline(&runtime)[2] - wide).abs() > 10.0, by < 0.0);
+        let soon = top_of(&runtime, &read);
+        frames(&mut runtime);
+        let after = top_of(&runtime, &read);
+        for now in [soon, after] {
+            assert!((now - before).abs() < 1.0, "{read}{before} became {now}");
+        }
+    }
+}
+
 /// So long that its first row is far out of sight, with a page before it.
 fn long() -> News {
     let mut snapshot = snapshot();

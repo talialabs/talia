@@ -490,7 +490,136 @@ fn reads_on_at(size: (f32, f32), widths: &[f32]) {
         };
         thread.items = items.into();
     });
+    runtime.frame(FRAME);
     stays(&runtime, "while another is written");
+    drawn(&mut runtime);
+    stays(&runtime, "a while after that");
+}
+
+/// The last answer of the scene `turns`, so long that another width gives it many lines more.
+fn long_last(runtime: &mut Runtime<App>, words: usize) {
+    view(runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = items.iter_mut().rfind(|one| one.id == "answer-39");
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: "And more of it. ".repeat(words),
+            streaming: true,
+        };
+        thread.items = items.into();
+    });
+}
+
+/// Twenty points above the end is still at the end: also while the window, or the divider beside
+/// the conversation, is dragged and every frame has another width.
+#[test]
+fn a_thread_near_its_end_stays_there_while_the_width_is_dragged() {
+    for near in [false, true] {
+        let size = (820.0, 900.0);
+        let mut runtime = crate::scene_in("turns", size, || talia_native::scenes::NOW);
+        long_last(&mut runtime, 600);
+        let end = room_under(&runtime);
+        if near {
+            runtime.wheel(400.0, OVER.1, 900.0);
+            drawn(&mut runtime);
+            runtime.wheel(400.0, OVER.1, -880.0);
+            drawn(&mut runtime);
+            let above = end - room_under(&runtime);
+            assert!((1.0..40.0).contains(&above), "{above} above its end");
+        }
+        for ways in [-25.0, 25.0] {
+            let from = if ways < 0.0 { size.0 } else { size.0 - 300.0 };
+            for step in 1_u8..=12 {
+                runtime.set_viewport((from + ways * f32::from(step), size.1), 1.0);
+                runtime.frame(FRAME);
+            }
+            drawn(&mut runtime);
+            let now = room_under(&runtime);
+            assert!((now - end).abs() < 41.0, "near {near}: {end} became {now}");
+        }
+        long_last(&mut runtime, 700);
+        let now = room_under(&runtime);
+        assert!((now - end).abs() < 41.0, "near {near}, more: {end}, {now}");
+    }
+}
+
+/// On the way to its end, as after sending from further up, a panel opens: it arrives.
+#[test]
+fn a_thread_that_runs_to_its_end_gets_there_when_a_panel_opens_meanwhile() {
+    let mut runtime = crate::scene_in("turns", (1100.0, 900.0), || talia_native::scenes::NOW);
+    long_last(&mut runtime, 300);
+    let end = room_under(&runtime);
+    runtime.wheel(OVER.0, OVER.1, 1_500.0);
+    drawn(&mut runtime);
+    runtime.click("to-end");
+    for _ in 0..4 {
+        runtime.frame(FRAME);
+    }
+    let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+    runtime.key(KeyEvent { key, mods });
+    drawn(&mut runtime);
+    let now = room_under(&runtime);
+    assert!((now - end).abs() < 1.0, "{end} became {now}");
+}
+
+/// The steps of an opened group scroll in a room of their own. Where that lies across the top edge,
+/// neither the room nor what is read in it moves.
+#[test]
+fn an_opened_group_at_the_top_edge_stays_when_a_side_panel_opens_and_closes() {
+    let size = (1440.0, 900.0);
+    let mut runtime = crate::scene_in("long-group", size, || talia_native::scenes::NOW);
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let answer = items.iter_mut().rfind(|one| one.id == "done");
+        Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
+            text: "All thirty months are drawn. ".repeat(300),
+            streaming: false,
+        };
+        thread.items = items.into();
+    });
+    let places = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let mut live = all.iter().filter(|one| !one.exiting);
+        let timeline = { live.clone() }.find(|one| one.key.as_deref() == Some("timeline"));
+        let room = { live.clone() }.find(|one| one.label.as_deref() == Some("Tool calls"));
+        let steps = live.find(|one| one.key.as_deref() == Some("steps"));
+        let edge = timeline.expect("the conversation").rect[1];
+        let room = room.map(|room| [room.rect[1], room.rect[1] + room.rect[3]]);
+        (edge, room, steps.map(|steps| steps.rect[1]))
+    };
+    let across = |runtime: &Runtime<App>| {
+        let (edge, room, _) = places(runtime);
+        room.is_some_and(|[top, bottom]| top < edge - 60.0 && bottom > edge + 100.0)
+    };
+    runtime.wheel(OVER.0, OVER.1, 100_000.0);
+    drawn(&mut runtime);
+    // Under the room, which would take the wheel.
+    for _ in 0..60 {
+        if across(&runtime) {
+            break;
+        }
+        runtime.wheel(OVER.0, 700.0, -30.0);
+        drawn(&mut runtime);
+    }
+    assert!(across(&runtime), "{:?}", places(&runtime));
+    let (_, room, steps) = places(&runtime);
+    for opens in [true, false] {
+        let (key, mods) = (Key::Command('d'), crate::keyboard::primary());
+        runtime.key(KeyEvent { key, mods });
+        for soon in [true, false] {
+            if soon {
+                runtime.frame(FRAME);
+            } else {
+                drawn(&mut runtime);
+            }
+            let (_, now, inside) = places(&runtime);
+            let told =
+                format!("opens {opens}, soon {soon}: {room:?} {steps:?}, {now:?} {inside:?}");
+            let (now, room) = (now.expect("the room"), room.expect("the room"));
+            assert!((now[0] - room[0]).abs() < 1.0, "{told}");
+            let (inside, steps) = (inside.expect("the steps"), steps.expect("the steps"));
+            assert!((inside - steps).abs() < 1.0, "{told}");
+        }
+    }
 }
 
 /// Goes to another thread and comes back, as by a press on the list: `comes` is the thread as the
