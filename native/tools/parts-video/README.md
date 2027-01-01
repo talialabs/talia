@@ -63,6 +63,10 @@ The same for the menu and the select, held by `crates/parts/tests/menu.rs`:
 
     node web-menus.mjs --repo <web app checkout> --refurnish <refurnish checkout>
 
+The same for a dialog to search in (`crates/parts/tests/command.rs`):
+
+    node web-command.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 The same for a dialog and a question (`crates/parts/tests/dialog.rs`), in a usual window, a narrow and
 a low one:
 

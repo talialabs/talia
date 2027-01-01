@@ -5,7 +5,7 @@ add_project.rs
 branch_menu_view.rs
   menu 1
 browse_view.rs
-  menu 4
+  menu 2
 browser_view.rs
   menu 2
 choose.rs
@@ -21,7 +21,7 @@ find_view.rs
 git_actions.rs
   menu 3
 issue_links_view.rs
-  menu 2
+  menu 1
 issues_view.rs
   menu 5
 list_page_view.rs

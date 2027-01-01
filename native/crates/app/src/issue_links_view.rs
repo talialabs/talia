@@ -2,22 +2,27 @@
 //! link button of an issue, and the picker of a thread (`IssueThreadLinks`, `ThreadLinkPicker`).
 
 use crate::app::notices::Notice;
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
-use rune_kit::{HoverCard, Placement, TextInput};
+use rune::{El, Key, KeyEvent, PointerEvent, TextEdit, Tx, col, icon, row, text};
+use rune_kit::{HoverCard, Placement};
 use talia_native_client::issues::{Detail, Link, ago, provider_name};
 use talia_native_client::pull_ask;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
+use talia_native_parts::command::{self, Command, Row};
 
 use crate::app::issue_links::WAKE;
 use crate::app::issues::{Opened, id as issue_id};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{avatar, person, state_sign, tool};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
 /// The key of the picker's field.
 const FIELD: &str = "issue-link-search";
+/// That of its rows.
+const ROWS: &str = "issue-link-rows";
+/// As wide as the web app's (`max-w-md`).
+const PICKER: f32 = 448.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -352,54 +357,33 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn choice(look: &Look, main: &Main, thread: &ThreadRow, lit: bool) -> El {
+fn choice(look: &Look, main: &Main, thread: &ThreadRow, at: usize, lit: bool) -> El {
+    let paint = look.paint();
     let linked = main.holds_picked(thread);
     let to = thread.id.clone();
-    let line = row()
-        .key(row_key(&thread.id))
-        .role("option")
-        .focusable(true)
-        .preserve_focus_on_press(true)
-        .checked(lit)
-        .aria_disabled(linked)
-        .label(thread.title.clone())
-        .min_h(40.0)
-        .px(10.0)
-        .py(4.0)
-        .gap(10.0)
-        .radius(8.0)
-        .items_center()
-        .child(icon(&icons::COMMENT, 16.0).color(look.muted))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(
-                    text(thread.title.clone())
-                        .font(SMALL)
-                        .color(look.text)
-                        .truncate(),
-                )
-                .child(
-                    text(thread.project.clone())
-                        .font(TINY)
-                        .color(look.muted)
-                        .truncate(),
-                ),
-        )
-        .children(linked.then(|| {
-            row()
-                .gap(4.0)
-                .items_center()
-                .child(icon(&icons::CHECK, 14.0).color(look.muted))
-                .child(text("Linked").font(TINY_MEDIUM).color(look.muted))
-        }))
-        .on_press(move |app: &mut App| act(app, |main| main.link_picked(&to)));
-    if lit {
-        line.fill(look.hover)
+    let line = Row::new(thread.title.clone())
+        .icon(paint, &icons::COMMENT)
+        .under(thread.project.clone())
+        .marked(lit)
+        .off(linked);
+    let line = if linked {
+        line.end(icon(&icons::CHECK, 14.0).color(look.muted))
+            .end(command::small(paint, "Linked"))
     } else {
-        line.hover_fill(look.hover)
-    }
+        line
+    };
+    line.build(paint)
+        .key(row_key(&thread.id))
+        .on_press(move |app: &mut App| act(app, |main| main.link_picked(&to)))
+        // After it: what takes a press is a button by itself.
+        .role("option")
+        // As in the palette: a pointer that rests under the list chooses nothing.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => main.point_at_link(at),
+                None => tx.live_only(),
+            }
+        })
 }
 
 /// The dialog that asks which thread an issue or a pull request is linked to.
@@ -411,78 +395,35 @@ pub fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
             .map(|_| "Link issue to a thread".to_owned())?,
     };
     let look = app.look(dark);
-    let field = TextInput::new(&main.issue_links.query)
-        .label("Search threads or projects")
-        .placeholder("Search threads or projects...")
-        .width(None)
-        .height(34.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(14.0)
-        .plain()
-        .on_change(|app: &mut App, _: &mut Tx| act(app, Main::link_query_typed))
-        .on_edit(query)
-        .build(&look.kit)
-        .key(FIELD)
-        .autofocus()
-        .on_key_preview(key);
+    let paint = look.paint();
     let threads = main.link_candidates();
     let highlighted = main.link_highlighted(threads.len());
+    let field = command::field(
+        paint,
+        &main.issue_links.query,
+        "Search threads or projects...",
+    )
+    .label("Search threads or projects")
+    .active_descendant(threads.get(highlighted).map(|row| row_key(&row.id)))
+    .on_change(|app: &mut App, _: &mut Tx| act(app, Main::link_query_typed))
+    .on_edit(query)
+    .build(&look.kit)
+    .key(FIELD)
+    .autofocus()
+    .on_key_preview(key);
     let mut rows: Vec<El> = { threads.iter().enumerate() }
-        .map(|(index, thread)| choice(look, main, thread, index == highlighted))
+        .map(|(at, thread)| choice(look, main, thread, at, at == highlighted))
         .collect();
     if rows.is_empty() {
-        rows.push(
-            col().key("issue-link-none").py(24.0).center().child(
-                text("No active threads found.")
-                    .font(SMALL)
-                    .color(look.muted),
-            ),
-        );
+        rows.push(command::nothing(paint, "No active threads found.").key("issue-link-none"));
     }
-    let panel = col()
-        .key("issue-link-picker")
-        .role("dialog")
-        .label(what)
-        .w(448.0)
-        .max_w_full()
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| act(app, Main::stop_picking_thread))
-        // A press on a row leaves the caret in the search field.
-        .preserve_focus_on_press(true)
-        .child(
-            col()
-                .px(6.0)
-                .py(6.0)
-                .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-                .child(field),
-        )
-        .child(
-            col()
-                .key("issue-link-rows")
-                .role("listbox")
-                .label("Choose a thread")
-                .max_h(320.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .padding(6.0)
-                .children(rows),
-        );
-    Some(
-        col()
-            .key("issue-link-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(panel),
-    )
+    let dialog = Command::new(
+        "issue-link-backdrop",
+        "issue-link-picker",
+        what,
+        command::held(field, ROWS),
+        command::list(ROWS, "Choose a thread", rows),
+        |app: &mut App| act(app, Main::stop_picking_thread),
+    );
+    Some(dialog.wide(PICKER).build(paint))
 }
