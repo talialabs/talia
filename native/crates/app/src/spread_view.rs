@@ -279,7 +279,7 @@ fn preference(
         .collect();
     let toggled = environment.to_owned();
     let set = environment.to_owned();
-    Select::options(format!("balancing-preference:{environment}"), options)
+    let select = Select::options(format!("balancing-preference:{environment}"), options)
         .label(format!("{label} load preference"))
         .current(shown)
         .current_label(shown)
@@ -296,5 +296,6 @@ fn preference(
                 app.spread_tick(tx);
             }
         })
-        .build(&look.kit, layer)
+        .build(&look.kit, layer);
+    settings_page::outlined(look, select)
 }

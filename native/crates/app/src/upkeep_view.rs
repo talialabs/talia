@@ -8,6 +8,8 @@ use talia_native_client::time::Millis;
 use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::group::Group;
+use talia_native_parts::values;
 
 use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::{Cleaner, Field, age_key};
@@ -16,7 +18,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{differs, listed, marked, shared, source, switch_of, way_back};
 use crate::prose::Prose as _;
-use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
+use crate::settings_page::{Pick, card, group, pick, setting, setting_noted, switch};
 use crate::tools_view::managed;
 
 mod background;
@@ -70,7 +72,7 @@ fn locked(control: El, why: Option<&str>) -> El {
 }
 
 pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let page = col().key("settings-worktrees").gap(16.0);
+    let page = col().key("settings-worktrees").gap(values::GROUP_APART);
     if !main.server_config().loaded() {
         return page.child(note(look, "loading", "Loading settings…"));
     }
@@ -92,7 +94,7 @@ pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El
 }
 
 pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let page = col().key("settings-maintenance").gap(16.0);
+    let page = col().key("settings-maintenance").gap(values::GROUP_APART);
     if !main.server_config().loaded() {
         return page.child(note(look, "loading", "Loading settings…"));
     }
@@ -346,11 +348,9 @@ fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 }
 
 fn section(look: &Look, key: &str, name: &str, rows: Vec<El>) -> El {
-    col()
+    group(look, name, rows)
+        .build(look.paint())
         .key(key.to_owned())
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(card(look, rows))
 }
 
 fn note(look: &Look, key: &str, words: &str) -> El {
@@ -794,20 +794,16 @@ fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
     if !main.can_clean("storageCleanup") {
         let words = "Update the selected environments to use storage cleanup, or choose a machine \
                      that supports it.";
-        return col()
-            .key("storage-worktrees")
-            .gap(10.0)
-            .child(heading(look, name))
-            .child(note(look, "no-cleanup", words));
+        return Group::new(name, note(look, "no-cleanup", words))
+            .build(look.paint())
+            .key("storage-worktrees");
     }
     let mode = main.cleanup_mode();
     if mode.is_some() && !main.can_clean("projectWorktreeCleanup") {
         let words = "Update the selected machines to configure project worktree cleanup.";
-        return col()
-            .key("storage-worktrees")
-            .gap(10.0)
-            .child(heading(look, name))
-            .child(note(look, "no-project-cleanup", words));
+        return Group::new(name, note(look, "no-project-cleanup", words))
+            .build(look.paint())
+            .key("storage-worktrees");
     }
     let mut rows = Vec::new();
     if let Some(mode) = mode {
@@ -888,12 +884,9 @@ fn ruled(look: &Look, main: &Main, name: &str, rows: Vec<El>) -> El {
         "A rule deletes at once on {}, as soon as it is turned on or its age is chosen.",
         listed(&machines)
     );
-    let all = col()
-        .key("storage-worktrees")
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(note(look, "deletes-at-once", &warning))
-        .child(card(look, rows));
+    let all = group(look, name, rows)
+        .note([note(look, "deletes-at-once", &warning)])
+        .build(look.paint());
     marked(look, main, "storage-worktrees", all)
 }
 

@@ -270,6 +270,7 @@ mod server_themes;
 mod setting_models;
 mod settings;
 mod settings_chat;
+mod settings_groups;
 mod shared_dialogs;
 mod sheets;
 mod shelves;

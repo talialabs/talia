@@ -177,11 +177,13 @@ printf '%s' "${{SSH_ASKPASS_PROMPT:-}}" >"$q/kind"
 guard=$!
 printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
 IFS= read -r answer <&3 || answer=
-# A guard just started can lose any signal but this one.
-kill -9 "$guard" 2>/dev/null
-# Until it has ended: one that had no processor yet still holds the answer's pipe. Else bash, which
-# is a Mac's sh, also writes "Killed" among ssh's own words.
-wait "$guard" 2>/dev/null
+# A guard just started can lose any signal but this one. Until it has ended: one that had no
+# processor yet still holds the answer's pipe. Bash, which is a Mac's sh, writes "Killed" as soon as
+# it sees that end, in the wait or before it: so both are kept from ssh's own words, not each.
+{{
+  kill -9 "$guard"
+  wait "$guard"
+}} 2>/dev/null
 rm -rf "$q"
 printf '%s\n' "$answer"
 "#

@@ -919,6 +919,43 @@ pub const DIALOG_WORDS_LINE: f32 = 18.0;
 /// `refurnish, apps/web/src/components/ui/alert-dialog.tsx:137`
 pub const QUESTION_HIGH: f32 = 384.0;
 
+// A group of rows on a page of the settings.
+
+/// The size of its heading.
+///
+/// `apps/web/src/components/settings/settingsShell.css:10`
+pub const GROUP_TITLE: f32 = 16.0;
+
+/// How high a line of the heading is.
+///
+/// `apps/web/src/index.css:820`
+pub const GROUP_LINE: f32 = 20.32;
+
+/// Between the heading and the words under it.
+///
+/// `apps/web/src/components/settings/settingsLayout.tsx:330`
+pub const GROUP_UNDER: f32 = 4.0;
+
+/// Between those and the card.
+///
+/// `apps/web/src/components/settings/settingsLayout.tsx:323`
+pub const GROUP_GAP: f32 = 8.0;
+
+/// Between two groups.
+///
+/// `apps/web/src/components/settings/settingsLayout.tsx:1137`
+pub const GROUP_APART: f32 = 28.0;
+
+/// The room at the sides of a row.
+///
+/// `apps/web/src/components/settings/settingsLayout.tsx:662`
+pub const GROUP_WIDE: f32 = 16.0;
+
+/// The room over and under what is in a row.
+///
+/// `apps/web/src/components/settings/settingsLayout.tsx:663`
+pub const GROUP_HIGH: f32 = 12.0;
+
 // Words alone that are pressed.
 
 /// Between the icon and the words.
@@ -1224,4 +1261,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// ea51ed7fb11d7129bc5331aaa14f82ee81cb93db5de56231368ccb15f1399d94
+// a3df5dcd5a42e08b9074827c37d0a443aa357ce774101da14306dc69522120b3

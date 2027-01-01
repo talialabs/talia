@@ -21,6 +21,8 @@ mistake, unless a comment says why. Tests hold the count of what is still typed 
 | one of a few with a picture or a sentence each | `choice_card::ChoiceCard` in `choice_card::one_of`; `.many()` where several can be on | `settings/AddProviderInstanceDialog.tsx` |
 | a menu, a list to choose from | `menu::menu` with `menu::Row`; not yet one with a search field or with a second menu | `ui/menu.tsx` |
 | what is chosen, on a button that opens the list | `select::button` | `ui/select.tsx` |
+| a select on a page of the settings | `select::outlined`: always with a line | `ui/select.tsx`, `default` |
+| rows of settings under a heading | `group::Group`; in the app `settings_page::group` | `settings/settingsLayout.tsx`, `SettingsSection` |
 | something that floats at what opened it | `popover::popover` | `ui/popover.tsx` |
 | a count, a state or a kind in one or two words, not pressed | `badge::Badge`. `Plain` for a count or a kind; `Outline` where the ground is grey or several stand together; `Of(colour)` for a state, with a colour of `Look`; `Label(colour)` for a label somebody made, with its colour or `None`, the only one that is cut. `.help(...)` where the words are short for more. 18 high; `Small` in a row of small words, `Large` beside a title | `ui/badge.tsx` |
 | the keys that do the same, in a line that says what they do | `keys::Keys`, `.alone()` for a list of keys on a page. Behind a button's words the button's `shortcut`, in a tooltip `help_keys` | `ui/kbd.tsx` |
@@ -45,7 +47,6 @@ Buttons that stand in one line have one size. The usual one is 28 high; 24 is fo
 
 | Part | What it is for | Copy | In the web app |
 | --- | --- | --- | --- |
-| settings group | a heading, a note, and a card with rows | `settings_page.rs` | `settings/settingsLayout.tsx` |
 | field | a name, what is typed, a note or a fault | the kit's `TextInput` | `ui/input.tsx` |
 | empty page | nothing there yet, and what to do | `pulls_empty_view.rs` | `ui/empty.tsx` |
 | pressed row | a whole row or card that is pressed | | |
@@ -83,6 +84,7 @@ Views take the styles of `look.rs`, which are made from these.
 
 | Style | Size, weight | For | Value | From |
 | --- | --- | --- | --- | --- |
+| `group::heading` | 16, 600 | the heading of a group of settings | `GROUP_TITLE` | `settings/settingsShell.css:10` |
 | `HEADING` | 18, 600 | the title of a page | `TEXT_HEADING` | `ui/standalone-page.tsx:82` |
 | `TITLE` | 14, 500 | the name of a setting, a card, a row | `TEXT_LABEL` | :205 |
 | `BODY` | 14, 400 | what is read | `TEXT_BODY` | :206 |
@@ -97,7 +99,7 @@ The web app has four more, without a style here: `TEXT_TITLE` 22 (:203), `TEXT_D
 ### Room, icons, heights
 
 - **Room:** steps of 4 (`STEP`). Between an icon and its words 6 or 8, between rows 4, in a card 16 at
-  the sides and 12 over and under, in a dialog 16, between groups 24. A dialog keeps 16 from the
+  the sides and 12 over and under, in a dialog 16, between groups of settings 28 (`GROUP_APART`). A dialog keeps 16 from the
   window's edge.
 - **Icons:** 12 in a badge and beside 12 point words (`SIGN_SMALL`, `ui/badge.tsx:8`), 14 usually
   (`SIGN`, `ui/select.tsx:91`), 16 alone or beside 14 point words (`SIGN_LARGE`, `ui/menu.tsx:142`).

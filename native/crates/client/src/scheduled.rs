@@ -4,6 +4,7 @@
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
+use crate::own_words;
 use crate::time::{self, Millis};
 
 pub const SUBSCRIBE: &str = "scheduledTasks.subscribe";
@@ -132,7 +133,9 @@ impl Task {
             thread: text("threadId").filter(|_| !new_thread_each_time),
             next_run: task["nextRunAt"].as_str().and_then(time::millis),
             run: Run::read(task),
-            error: text("lastRunError").filter(|error| !error.is_empty()),
+            error: text("lastRunError")
+                .filter(|error| !error.is_empty())
+                .map(|error| own_words::said(&error).into_owned()),
             blocked: text("blockedByPolicy"),
             raw: task.clone(),
         })

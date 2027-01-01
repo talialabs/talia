@@ -15,7 +15,7 @@ use crate::app::{App, Main};
 use crate::look::Look;
 use crate::model_place_view::{controls as place_controls, saves};
 use crate::preferences_view::{control, entry, switch_of, way_back};
-use crate::settings_page::{card, heading};
+use crate::settings_page::group;
 use crate::threads_page::row_of;
 use crate::tools_view::managed;
 
@@ -62,11 +62,9 @@ fn row(look: &Look, main: &Main, layer: &mut Vec<El>, key: &str) -> Option<El> {
 }
 
 fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
-    col()
+    group(look, name, rows)
+        .build(look.paint())
         .key(format!("section-{name}"))
-        .gap(10.0)
-        .child(heading(look, name))
-        .child(card(look, rows))
 }
 
 impl Offer {

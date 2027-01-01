@@ -28,6 +28,8 @@ use talia_native_client::appearance;
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
+/// The room under its last row.
+pub(crate) const END: &str = "timeline-end";
 
 /// `details`: the details card is beside it.
 pub(crate) fn view(
@@ -230,7 +232,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
     );
     let pane = main.pane();
     let places = main.whole().places.clone();
+    let closing = main.measure_closing(app.news.heard, app.still.get() || app.unseen);
     let version = look.versioned(broadcast_view::version(app, main.revision));
+    let version = version.wrapping_add(closing.wrapping_mul(0xC2B2_AE3D_27D4_EB4F));
     let (of_key, of_row, of_height, of_seen) = (
         places.clone(),
         places.clone(),
@@ -388,7 +392,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .children(put_away(app, main, dark))
         .children(guest_share_view::waiting(look, main))
         .children(folder_is_gone(look, main))
-        .child(el().w_full().h(room).min_h(room))
+        .child(el().key(END).w_full().h(room).min_h(room))
 }
 
 /// A conversation without rows. That its folder is gone holds messages back here too, and a guest
@@ -666,6 +670,7 @@ pub(crate) fn row_at(
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
+    let closing = main.closing_moves(index);
     // Versions count by themselves in each server's thread.
     let found = (main.found_row() == Some(entry.row.key())).then(|| main.found_light());
     // The find in the thread marks its words, and the hit it is at.
@@ -688,6 +693,7 @@ pub(crate) fn row_at(
         rune_kit::math::version(entry.row.key()),
         broadcast_view::on(app),
         error,
+        closing.as_ref().map(|(number, _)| *number),
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
@@ -700,6 +706,10 @@ pub(crate) fn row_at(
             let card = card
                 .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
             let row = col().child(row).children(card);
+            let row = match &closing {
+                Some((_, moves)) => row.live_offset(moves),
+                None => row,
+            };
             // A page may be wider than the messages, which stay where they are.
             let row = match lane {
                 Some((offset, width)) => row.w(width).ml(offset),

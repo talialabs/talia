@@ -52,7 +52,8 @@ What gives access, and how it is kept in:
   through a pipe there. No answer is stored, logged or on a command line. `ssh` also leaves the
   script a second end of the pipe it reads the answer from, under a higher number: the script
   closes those first, or a guard left behind keeps `ssh` waiting. It also waits for the guard that it has killed: one
-  that had no processor yet holds the pipe until it has ended.
+  that had no processor yet holds the pipe until it has ended. Bash (a Mac's `sh`) writes "Killed" when it sees
+  that end, which can be before the `wait`: one redirection goes round the `kill` and the `wait`.
 - That script has no `trap`: `ssh` ends it by a signal after the touch of a security key and waits
   for it, and a signal in the instant before `read` waits is taken by the shell without its trap
   ever running. The signal ends the shell; its guard removes the question within a second.
