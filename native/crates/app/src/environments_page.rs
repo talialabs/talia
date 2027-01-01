@@ -58,9 +58,15 @@ fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .child(el().grow(1.0))
         .children(room.then(|| ways_to_see(look, as_map)))
         .children(app.machines.unsaved().then(|| {
-            button(look, "save-again-here", "Save again", |app, _| {
-                app.save_again();
-            })
+            let (words, saving) = app.machines.save_again_words();
+            Button::new(words)
+                .variant(Variant::Secondary)
+                .size(Size::Micro)
+                .unavailable(saving)
+                .build(look.paint())
+                .on_press(|app: &mut App| app.save_again())
+                .key("save-again-here")
+                .press_on_return()
         }))
         .child(add);
     let body = if as_map {

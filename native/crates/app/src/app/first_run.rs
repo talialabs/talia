@@ -2090,6 +2090,123 @@ mod review {
         assert!(!app.machines.unsaved());
     }
 
+    /// The second way gets a new pairing at [`THREE`] that is not saved, is removed, and is added again
+    /// by another code: the yes to the question was about what was there before.
+    #[test]
+    fn save_again_takes_no_place_of_a_route_that_was_added_since() {
+        for (heard, pressed_before) in [(true, false), (false, true), (false, false)] {
+            let home = tempfile::tempdir().unwrap();
+            let [one, two] = ONE_TWO;
+            let (keychain, store, mut app) = held_at_three(home.path());
+            app.remove_way("elsewhere", two, &mut Tx::default());
+            app.hear_all_kept();
+            assert_eq!(ways(&store), [one]);
+            keychain.open.store(true, Ordering::SeqCst);
+            app.take_way(newer(elsewhere("elsewhere", two)), None, (true, 0));
+            if heard {
+                app.hear_all_kept();
+            }
+            if pressed_before {
+                app.save_again();
+            }
+            let case = format!("heard: {heard}, pressed before: {pressed_before}");
+            // Neither is it named by a question, nor taken by yet another pairing at that address.
+            let named = app.gives_way(&elsewhere("elsewhere", two), None);
+            assert_eq!(named, None, "{case}");
+            if !heard && !pressed_before {
+                app.save(elsewhere("elsewhere", THREE));
+            }
+            app.hear_all_kept();
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [one, THREE, two], "{case}");
+            assert!(
+                tokens(&keychain).contains(&"the newer".to_owned()),
+                "{case}"
+            );
+        }
+    }
+
+    /// The app closes before the store has answered: what it did decides, as nobody hears it.
+    #[test]
+    fn save_again_that_waits_is_not_lost_when_the_app_closes() {
+        for added in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let [one, two] = ONE_TWO;
+            let (keychain, store, mut app) = held_at_three(home.path());
+            keychain.open.store(added, Ordering::SeqCst);
+            app.take_way(newer(elsewhere("elsewhere", THREE)), None, (true, 0));
+            app.store_is_through();
+            keychain.open.store(true, Ordering::SeqCst);
+            app.save_again();
+            app.finish_keeping();
+            // However long the machine takes for it: an app that closes waits two seconds.
+            app.store_is_through();
+            let old = "of the one elsewhere";
+            if added {
+                assert_eq!(ways(&store), [one, THREE, two]);
+                assert_eq!(tokens(&keychain), [old, old, "the newer"]);
+            } else {
+                assert_eq!(ways(&store), [one, THREE]);
+                assert_eq!(tokens(&keychain), [old, old]);
+            }
+        }
+    }
+
+    #[test]
+    fn save_again_says_that_it_is_saving_while_it_waits() {
+        let home = tempfile::tempdir().unwrap();
+        let (_, _, mut app) = held_at_three(home.path());
+        assert_eq!(app.machines.save_again_words(), ("Save again", false));
+        app.take_way(newer(elsewhere("elsewhere", THREE)), None, (true, 0));
+        assert_eq!(app.machines.save_again_words(), ("Save again", false));
+        app.save_again();
+        assert_eq!(app.machines.save_again_words(), ("Saving…", true));
+        // Neither was saved.
+        app.hear_all_kept();
+        assert_eq!(app.machines.save_again_words(), ("Save again", false));
+    }
+
+    /// The press came first, and the removal hid what it was for.
+    #[test]
+    fn save_again_counts_after_a_removal_that_fails() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, _] = ONE_TWO;
+        let (keychain, store, mut app) = held_at_three(home.path());
+        keychain.keeps.store(true, Ordering::SeqCst);
+        app.take_way(newer(elsewhere("elsewhere", THREE)), None, (true, 0));
+        app.save_again();
+        app.remove_machine("elsewhere", &mut Tx::default());
+        app.store_is_through();
+        keychain.keeps.store(false, Ordering::SeqCst);
+        keychain.open.store(true, Ordering::SeqCst);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [one, THREE]);
+        assert!(!app.machines.unsaved());
+    }
+
+    /// A route over SSH whose settings cannot be written is taken out again.
+    #[test]
+    fn a_route_that_is_taken_back_leaves_what_was_held_at_its_address() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, two] = ONE_TWO;
+        let (keychain, store, mut app) = held_at_three(home.path());
+        keychain.open.store(true, Ordering::SeqCst);
+        let added = newer(elsewhere("elsewhere", THREE));
+        let is_added = store.add_way(&added).unwrap();
+        assert_eq!(is_added, talia_native_client::Added::Saved);
+        let stays = app.added_way_stays(&added, |app| {
+            app.take_way_back(&added);
+            Err("no settings".to_owned())
+        });
+        assert!(stays.is_err());
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [one, two]);
+        assert!(app.machines.unsaved());
+        saved_again(&mut app, &keychain);
+        assert_eq!(ways(&store), [one, THREE]);
+        assert!(!tokens(&keychain).contains(&"the newer".to_owned()));
+    }
+
     /// The server has answered, and the store has not.
     #[test]
     fn add_route_pressed_again_while_the_route_is_being_saved_asks_for_no_second_one() {

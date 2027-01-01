@@ -7,6 +7,9 @@
 //! What a Talia Connect account changes by itself, and the order of a server's ways, are not among
 //! them: neither takes the place of a way that a person paired.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rune::Tx;
 use talia_native_client::routes::{self, place, same_address};
 use talia_native_client::ssh::over_ssh;
@@ -20,6 +23,20 @@ use super::{App, Screen};
 /// The address of the new one ends the list ([`App::gone_for`]): where none of the others is there,
 /// none goes that nobody named. With an empty list the store would choose.
 pub(super) type Gone = Vec<String>;
+
+/// Whether the store took a newer token, as soon as it did: an app that closes hears no answer.
+#[derive(Clone, Default)]
+pub(super) struct Taken(Arc<AtomicBool>);
+
+impl Taken {
+    pub(super) fn note(&self, taken: bool) {
+        self.0.store(taken, Ordering::SeqCst);
+    }
+
+    pub(super) fn is(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
 
 /// Which one that is. None of them: it is one more, and none goes that nobody named.
 fn first_there<'a>(gone: &'a Gone, ways: &[String]) -> Option<&'a str> {
@@ -51,6 +68,7 @@ pub(super) enum Change {
     AddWay {
         environment_id: String,
         origin: String,
+        taken: Taken,
     },
     /// [`Store::remove_way`].
     RemoveWay {
@@ -61,6 +79,7 @@ pub(super) enum Change {
     Renew {
         environment_id: String,
         origin: String,
+        taken: Taken,
     },
 }
 
@@ -79,19 +98,21 @@ impl Change {
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
     }
 
-    /// Whether the way at this address gets a newer token by it, if the store takes it. Unlike a
+    /// Where the way at this address gets a newer token by it: whether the store took that. Unlike a
     /// [`Change::Save`], it leaves what is held for that way until then.
-    pub(super) fn may_come_instead(&self, id: &str, way: &str) -> bool {
+    pub(super) fn newer_at(&self, id: &str, way: &str) -> Option<&Taken> {
         match self {
             Self::AddWay {
                 environment_id,
                 origin,
+                taken,
             }
             | Self::Renew {
                 environment_id,
                 origin,
-            } => environment_id == id && origin == way,
-            _ => false,
+                taken,
+            } if environment_id == id && origin == way => Some(taken),
+            _ => None,
         }
     }
 
@@ -171,6 +192,7 @@ impl Soon {
             Change::AddWay {
                 environment_id,
                 origin,
+                ..
             } => {
                 let refused =
                     |way: &String| same_address(way, origin) || (over_ssh(origin) && over_ssh(way));
@@ -243,7 +265,8 @@ impl App {
             .cloned();
         soon.current = current;
         for (session, gone) in self.machines.held() {
-            soon.pair(&session.environment_id, &session.origin, gone);
+            let gone = self.machines.without_newer(&session.environment_id, gone);
+            soon.pair(&session.environment_id, &session.origin, &gone);
         }
         soon
     }
@@ -310,7 +333,9 @@ impl App {
             .or_else(|| self.gives_way(session, None));
         let same = way.as_ref().unwrap_or(&session.origin);
         let before = self.saves_of(id).rfind(|(way, _)| *way == same);
-        let before = before.map(|(_, gone)| gone.clone()).unwrap_or_default();
+        // Nobody named a route that was added since.
+        let before = before.map(|(_, gone)| self.machines.without_newer(id, gone));
+        let before = before.unwrap_or_default();
         let own = session.origin.clone();
         way.into_iter().chain(before).chain([own]).collect()
     }
@@ -381,6 +406,7 @@ mod tests {
             Change::AddWay {
                 environment_id,
                 origin,
+                ..
             } => drop(store.add_way(&session(environment_id, origin)).unwrap()),
             Change::RemoveWay {
                 environment_id,
@@ -389,6 +415,7 @@ mod tests {
             Change::Renew {
                 environment_id,
                 origin,
+                ..
             } => drop(store.renew(&session(environment_id, origin)).unwrap()),
         }
     }
@@ -441,6 +468,7 @@ mod tests {
                 3 => Change::AddWay {
                     environment_id: id,
                     origin,
+                    taken: Taken::default(),
                 },
                 4 => Change::RemoveWay {
                     environment_id: id,
@@ -449,6 +477,7 @@ mod tests {
                 _ => Change::Renew {
                     environment_id: id,
                     origin,
+                    taken: Taken::default(),
                 },
             };
             let before = seen(&store);
