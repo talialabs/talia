@@ -583,7 +583,7 @@ fn adding(source: &str) -> Runtime<App> {
     let mut runtime = scene("field");
     runtime.click("project-list");
     settle(&mut runtime);
-    runtime.click("add-project");
+    runtime.click("scope-option-add");
     settle(&mut runtime);
     runtime.click(source);
     settle(&mut runtime);
@@ -782,7 +782,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
 
     runtime.click("project-list");
     settle(&mut runtime);
-    runtime.click("add-project");
+    runtime.click("scope-option-add");
     settle(&mut runtime);
     runtime.click("source-folder");
     until(&mut runtime, "the listing", |runtime| {
@@ -800,7 +800,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
 
     runtime.click("project-list");
     settle(&mut runtime);
-    runtime.click("add-project");
+    runtime.click("scope-option-add");
     settle(&mut runtime);
     runtime.click("source-url");
     settle(&mut runtime);
@@ -924,7 +924,7 @@ fn project_page() -> Runtime<App> {
 #[test]
 fn a_project_is_set_up_from_the_sidebars_menu() {
     let runtime = project_page();
-    assert!(runtime.find("project-list-menu").is_none());
+    assert!(runtime.find("scope-content").is_none());
     assert!(runtime.find("project-name").is_some());
     assert!(runtime.find("project-dialog").is_none());
 }
@@ -1357,7 +1357,7 @@ fn a_real_server_says_why_a_clone_failed() {
     // A repository that is not there.
     runtime.click("project-list");
     settle(&mut runtime);
-    runtime.click("add-project");
+    runtime.click("scope-option-add");
     settle(&mut runtime);
     runtime.click("source-url");
     settle(&mut runtime);

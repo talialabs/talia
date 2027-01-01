@@ -8,19 +8,20 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::list;
+use talia_native_parts::menu::Row;
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
 use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
-use crate::find_view::choice;
-use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
-use crate::{composer, icons, pane_view, row_menu, sidebar};
+use crate::look::{BODY, Look, TINY};
+use crate::{composer, glance_view, icons, pane_view, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
@@ -130,95 +131,79 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
     }
     let open = main.machines_open();
     let words = tidy::machines_label(known.len(), &shown);
-    let line = row()
-        .key("machines-filter")
-        .h(30.0)
-        .px(8.0)
-        .gap(8.0)
-        .items_center()
-        .radius(6.0)
-        .role("button")
-        .focusable(true)
-        .expanded(open)
-        .label(words.clone())
-        .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+    let sign = if open {
+        &icons::CHEVRON_UP
+    } else {
+        &icons::CHEVRON_DOWN
+    };
+    let sign = icon(sign, 14.0).color(look.muted);
+    let line = Row::new(words)
+        .icon(&icons::SERVER)
+        .end(sign)
+        .alone(look.paint(), |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.toggle_machines();
             }
         })
-        .child(icon(&icons::SERVER, 16.0).color(look.muted))
-        .child(
-            text(words)
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
-        )
-        .child(icon(&icons::CHEVRON, 14.0).color(look.muted));
+        .key("machines-filter")
+        .expanded(open);
     let choices = open.then(|| {
-        let sign = || el().w(16.0);
-        let every = choice(
-            look,
-            "machines-all".into(),
-            "All environments",
-            sign(),
-            Some(all),
-        )
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let hidden = if all {
-                let known = app.machines.known.iter();
-                known.map(|one| one.environment_id.clone()).collect()
-            } else {
-                Vec::new()
-            };
-            show(app, hidden, tx);
-        });
+        let every = Row::check("All environments", all)
+            .alone(look.paint(), move |app: &mut App, tx| {
+                let hidden = if all {
+                    let known = app.machines.known.iter();
+                    known.map(|one| one.environment_id.clone()).collect()
+                } else {
+                    Vec::new()
+                };
+                show(app, hidden, tx);
+            })
+            .key("machines-all");
         // The pinned ones first, each part in its own order (`presentation.ts`).
         let mut ordered: Vec<_> = known.iter().collect();
         ordered.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
         let each = ordered.into_iter().map(|one| {
             let id = one.environment_id.clone();
             let listed = !hidden.contains(&id);
+            let screen = app.server_screen(&one.environment_id);
+            let kind = screen.map_or(Machine::Server, |one| one.drawn_config().machine());
+            let row = Row::check(one.label.clone(), listed).icon(glance_view::machine_sign(kind));
             // Said of the server whose data is on this machine, where the web app says it of the
             // one that sent its page. An address says as little of a forwarded port.
-            let screen = app.server_screen(&one.environment_id);
             let here = screen.is_some_and(|screen| screen.has_these_files());
+            let row = if here {
+                row.detail("This machine")
+            } else {
+                row
+            };
             let key = format!("machine:{id}");
-            choice(look, key, &one.label, sign(), Some(listed))
-                .children(here.then(|| text("This machine").font(TINY).color(look.muted)))
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    let Some(main) = app.main() else { return };
-                    let mut hidden = main.hidden_servers();
-                    match hidden.iter().position(|one| *one == id) {
-                        Some(at) => {
-                            hidden.remove(at);
-                        }
-                        None => hidden.push(id.clone()),
+            row.alone(look.paint(), move |app: &mut App, tx| {
+                let Some(main) = app.main() else { return };
+                let mut hidden = main.hidden_servers();
+                match hidden.iter().position(|one| *one == id) {
+                    Some(at) => {
+                        hidden.remove(at);
                     }
-                    show(app, hidden, tx);
-                })
+                    None => hidden.push(id.clone()),
+                }
+                show(app, hidden, tx);
+            })
+            .key(key)
         });
         col()
             .key("machines-choices")
             .role("group")
             .label("Filter environments")
             .max_h(224.0)
-            .gap(1.0)
+            .shrink()
+            .min_h(0.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
             .child(every)
             .children(each)
     });
-    Some(
-        col()
-            .gap(1.0)
-            .child(el().h(1.0).my(3.0).fill(look.line))
-            .child(line)
-            .children(choices),
-    )
+    Some(col().shrink().min_h(0.0).child(line).children(choices))
 }
 
 fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {
@@ -350,6 +335,17 @@ pub fn project_pin(
     name: &str,
     members: &[(Arc<str>, String)],
 ) -> Option<El> {
+    let (button, pinned) = pin_button(app, look, name, members)?;
+    Some(if pinned { button } else { list::over(button) })
+}
+
+/// The same for a row that says itself when it shows, and whether it is pinned.
+pub(crate) fn pin_button(
+    app: &App,
+    look: &Look,
+    name: &str,
+    members: &[(Arc<str>, String)],
+) -> Option<(El, bool)> {
     let kept = pinnable(app, members);
     if kept.is_empty() {
         return None;
@@ -369,7 +365,7 @@ pub fn project_pin(
         // Tab reaches it; a press of the pointer leaves the caret in the search field.
         .preserve_focus_on_press(true)
         .on_press(move |app: &mut App| app.pin_projects(&members, !pinned));
-    Some(if pinned { button } else { list::over(button) })
+    Some((button, pinned))
 }
 
 /// Whether one of these projects is pinned: its line stands first.
