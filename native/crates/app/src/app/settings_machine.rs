@@ -5,6 +5,7 @@
 
 use rune::{TextEdit, Tx, WakeKey};
 use talia_native_client::time::Millis;
+use talia_native_parts::searched::Search;
 
 use super::everywhere::SHARED;
 use super::pane::Lent;
@@ -271,5 +272,21 @@ impl App {
             },
         };
         main.and_then(text).unwrap_or(&mut self.nowhere)
+    }
+
+    /// What the search of a list on `server`'s page writes. The rows of such a list are made while the
+    /// window is laid out, after the page has given its handlers their machine, so the server is named.
+    pub(crate) fn search_on(
+        &mut self,
+        server: &str,
+        search: impl FnOnce(&mut Main) -> Option<&mut Search>,
+    ) -> &mut Search {
+        crate::pane_view::routed();
+        let front = server == self.shown_server();
+        let main = match &mut self.screen {
+            Screen::Main(main) if front => Some(&mut **main),
+            _ => self.machines.parked_main(server),
+        };
+        main.and_then(search).unwrap_or(&mut self.no_list)
     }
 }

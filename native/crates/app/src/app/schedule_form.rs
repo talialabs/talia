@@ -13,7 +13,7 @@ use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
 use talia_native_parts::searched::Search;
 
-use super::{App, Main, Screen};
+use super::{App, Main};
 
 /// A field of the dialog that is typed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -521,19 +521,11 @@ impl App {
 }
 
 impl App {
-    /// What the search of the thread list of `server`'s dialog writes. Its rows are made while the
-    /// window is laid out, after the page has given its handlers their machine, so the server is
-    /// named here.
+    /// What the search of the thread list of `server`'s dialog writes.
     pub(crate) fn thread_search(&mut self, server: &str) -> &mut Search {
-        crate::pane_view::routed();
-        let front = server == self.shown_server();
-        let main = match &mut self.screen {
-            Screen::Main(main) if front => Some(&mut **main),
-            _ => self.machines.parked_main(server),
-        };
-        match main.and_then(Main::task_editor_mut) {
-            Some(editor) => &mut editor.thread_search,
-            None => &mut self.no_list,
-        }
+        self.search_on(server, |main| {
+            main.task_editor_mut()
+                .map(|editor| &mut editor.thread_search)
+        })
     }
 }
