@@ -26,7 +26,7 @@ use crate::archive_view;
 use crate::browser_settings_view;
 use crate::device_settings_view;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::pane_view::own_machine;
 use crate::preferences_view;
 use crate::project_setup_view;
