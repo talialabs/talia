@@ -101,6 +101,17 @@ pub fn branch(app: &mut App) {
     }
 }
 
+/// Two of its files open, compared with a branch whose name is longer than the head has room for.
+pub fn long_base(app: &mut App) {
+    let mut listed = listed();
+    listed["sources"][0]["baseRef"] = json!("feature/fog-signal-by-day-and-lamp-by-night");
+    let Some(main) = app.main_mut() else { return };
+    main.open_surface(Surface::Diff);
+    answer(main, "review.getDiffPreview", listed);
+    open(main, "README.md", README);
+    open(main, "src/signal.rs", PATCH);
+}
+
 /// A branch with two test files among its files, which are hidden.
 pub fn tests_hidden(app: &mut App) {
     let file = |path: &str| {
