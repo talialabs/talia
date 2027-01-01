@@ -791,7 +791,7 @@ impl App {
             // What the thread says of it tells why, before the person enters a code.
             Dialled::Unreachable | Dialled::Withheld => return true,
         };
-        let was = self.store.elsewhere(&session);
+        let was = self.saved_elsewhere(&session);
         if let Some(was) = was.filter(|_| !stayed || ended.unasked) {
             // The question would come over what the person does meanwhile.
             if let Some(main) = self.main_mut() {
@@ -906,7 +906,7 @@ impl App {
     /// opened there. False where the person is asked first, or the machine is switched off.
     pub(super) fn take_linked(&mut self, session: Session, thread: Option<&str>) -> bool {
         // A machine saved with another address keeps it until the person says otherwise.
-        if let Some(was) = self.store.elsewhere(&session) {
+        if let Some(was) = self.saved_elsewhere(&session) {
             self.ask_to_replace(was, session);
             return false;
         }

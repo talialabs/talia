@@ -1622,18 +1622,20 @@ impl App {
                     self.take_way(session, None, (false, answered.number));
                 }
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
-                Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
-                    Some(was) => {
-                        let session = Box::new(session);
-                        let asked = (self.clock)();
-                        pairing.phase = Phase::Replace {
-                            was,
-                            session,
-                            asked,
-                        };
+                Ok(session) => {
+                    match server_ways::gives_way(&self.store, &self.machines, pairing, &session) {
+                        Some(was) => {
+                            let session = Box::new(session);
+                            let asked = (self.clock)();
+                            pairing.phase = Phase::Replace {
+                                was,
+                                session,
+                                asked,
+                            };
+                        }
+                        None => self.take_session(session),
                     }
-                    None => self.take_session(session),
-                },
+                }
             }
         }
         any

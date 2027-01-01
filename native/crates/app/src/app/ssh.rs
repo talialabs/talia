@@ -929,8 +929,8 @@ impl App {
     /// As [`gives_way`], for one that the pairing screen has added.
     fn gives_way(&self, session: &Session) -> Option<String> {
         match &self.screen {
-            Screen::Pairing(pairing) => gives_way(&self.store, pairing, session),
-            Screen::Main(_) => self.store.elsewhere(session),
+            Screen::Pairing(pairing) => gives_way(&self.store, &self.machines, pairing, session),
+            Screen::Main(_) => self.saved_elsewhere(session),
         }
     }
 

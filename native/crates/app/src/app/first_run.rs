@@ -1211,18 +1211,17 @@ impl App {
     fn signed_in_here(&mut self, session: Session) {
         let id = session.environment_id.clone();
         // A server elsewhere with the same id: a data folder was copied. Asked, as by hand.
-        if let Some(was) = self.store.elsewhere(&session)
-            && !first_run::loopback(&was)
-            // It is reached without the account from here on.
-            && !over_connect(&was)
-        {
+        let unwritten = self.machines.unwritten_elsewhere(&session);
+        let mut known = [unwritten.map(str::to_owned), self.store.elsewhere(&session)]
+            .into_iter()
+            .flatten();
+        // One over the account is reached without it from here on.
+        if let Some(was) = known.find(|was| !first_run::loopback(was) && !over_connect(was)) {
             self.ask_to_replace(was, session);
             return;
         }
         self.is_on_again(&id);
-        let mut known = self.store.machines().into_iter();
-        let chosen = known.find(|machine| machine.current);
-        let chosen = chosen.map(|machine| machine.environment_id);
+        let chosen = self.current_once_saved();
         let shown = self.machines.current.as_ref() == Some(&id);
         let takes = match &self.screen {
             // The last one shown may still be opening, while the system asks for its token.
@@ -1374,8 +1373,13 @@ mod review {
     use crate::app::Server;
 
     use rune::TextEdit;
-    use talia_native_client::Store;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
 
+    use talia_native_client::{Store, Vault};
+
+    use super::super::keeping::hold;
+    use super::super::{Pairing, server_ways};
     use super::*;
 
     fn session(port: u16) -> Session {
@@ -1489,6 +1493,118 @@ mod review {
             let current = app.store.load().expect("one is current").environment_id;
             assert_eq!(current, "elsewhere", "pairing screen: {paired_screen}");
         }
+    }
+
+    fn question(app: &App) -> Option<&str> {
+        match &app.screen {
+            Screen::Pairing(pairing) => match &pairing.phase {
+                Phase::Replace { was, .. } => Some(was),
+                _ => None,
+            },
+            Screen::Main(_) => None,
+        }
+    }
+
+    /// Another running app holds the lock, so that the first is not in the file as the second comes.
+    #[test]
+    fn two_sign_ins_close_together_are_both_kept_and_the_shown_server_is_the_next_starts() {
+        for paired_screen in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let store = Store::new(home.path());
+            let mut app = App::new(store.clone(), || 0);
+            let held = hold(&store);
+            app.take_session(elsewhere("elsewhere", "https://box.example"));
+            if paired_screen {
+                app.add_machine();
+            }
+            app.signed_in_here(session(1));
+            assert!(store.machines().is_empty());
+            drop(held);
+            app.hear_all_kept();
+            let token = |id: &str| store.open(id).expect("kept").expect("a token").token;
+            assert_eq!(token("elsewhere"), "of the one elsewhere".into());
+            assert_eq!(token("here"), "made up".into());
+            assert_eq!(store.machines().len(), 2);
+            let current = store.load().expect("one is current").environment_id;
+            assert_eq!(current, "elsewhere", "pairing screen: {paired_screen}");
+        }
+    }
+
+    #[test]
+    fn a_server_that_is_not_in_the_file_yet_is_not_replaced_unasked() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = App::new(store.clone(), || 0);
+        let held = hold(&store);
+        app.take_session(elsewhere("here", "https://box.example"));
+        // However it comes.
+        let here = session(1);
+        assert_eq!(
+            app.saved_elsewhere(&here).as_deref(),
+            Some("https://box.example")
+        );
+        let (pairing, machines) = (Pairing::default(), &app.machines);
+        let by_hand = server_ways::gives_way(&store, machines, &pairing, &here);
+        assert_eq!(by_hand.as_deref(), Some("https://box.example"));
+        app.signed_in_here(here);
+        assert_eq!(question(&app), Some("https://box.example"));
+        drop(held);
+        app.hear_all_kept();
+        assert_eq!(question(&app), Some("https://box.example"));
+        let kept = store.open("here").expect("kept").expect("its token");
+        assert_eq!(kept.origin, "https://box.example");
+        assert_eq!(kept.token, "of the one elsewhere".into());
+        assert_eq!(store.machines().len(), 1);
+    }
+
+    /// A Keychain that says no until it is opened.
+    #[derive(Debug, Default)]
+    struct Keychain {
+        open: AtomicBool,
+        entries: Mutex<HashMap<String, String>>,
+    }
+
+    impl Vault for Keychain {
+        fn get(&self, account: &str) -> std::io::Result<Option<String>> {
+            Ok(self.entries.lock().unwrap().get(account).cloned())
+        }
+
+        fn set(&self, account: &str, token: &str) -> std::io::Result<()> {
+            if !self.open.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("locked"));
+            }
+            let mut entries = self.entries.lock().unwrap();
+            entries.insert(account.to_owned(), token.to_owned());
+            Ok(())
+        }
+
+        fn delete(&self, account: &str) -> std::io::Result<bool> {
+            Ok(self.entries.lock().unwrap().remove(account).is_some())
+        }
+    }
+
+    #[test]
+    fn sign_ins_that_could_not_be_saved_are_all_held_and_none_is_replaced_unasked() {
+        let home = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Keychain::default());
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(elsewhere("elsewhere", "https://box.example"));
+        app.signed_in_here(session(1));
+        app.hear_all_kept();
+        assert!(store.machines().is_empty() && app.machines.known.len() == 2);
+        // The same id at another address asks, and what waits goes on waiting.
+        app.signed_in_here(elsewhere("elsewhere", "http://127.0.0.1:2"));
+        assert_eq!(question(&app), Some("https://box.example"));
+        keychain.open.store(true, Ordering::SeqCst);
+        app.save_again();
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved());
+        let opened = |id: &str| store.open(id).expect("kept").expect("a token");
+        assert_eq!(opened("elsewhere").token, "of the one elsewhere".into());
+        assert_eq!(opened("elsewhere").origin, "https://box.example");
+        assert_eq!(opened("here").token, "made up".into());
+        assert_eq!((store.machines().len(), app.machines.known.len()), (2, 2));
     }
 
     // ---- Review of 27c763351 ----

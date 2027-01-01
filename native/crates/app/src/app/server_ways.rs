@@ -113,8 +113,17 @@ impl Again {
 }
 
 /// The address of the way that a server's new pairing takes the place of, when none of its ways is at
-/// that address: the one at which "Pair again" was pressed, else as the store has it.
-pub(super) fn gives_way(store: &Store, pairing: &Pairing, session: &Session) -> Option<String> {
+/// that address: one that is not in the store yet, the one at which "Pair again" was pressed, else as
+/// the store has it.
+pub(super) fn gives_way(
+    store: &Store,
+    machines: &super::machines::State,
+    pairing: &Pairing,
+    session: &Session,
+) -> Option<String> {
+    if let Some(unwritten) = machines.unwritten_elsewhere(session) {
+        return Some(unwritten.to_owned());
+    }
     let was = store.elsewhere(session)?;
     let meant = { pairing.again.as_ref() }.filter(|(of, _)| *of == session.environment_id);
     let (_, ways) = store.machines_by_way();
