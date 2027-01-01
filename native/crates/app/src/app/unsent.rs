@@ -561,6 +561,7 @@ mod tests {
             attachments: Vec::new(),
             editable: true,
             held: false,
+            joins: None,
         };
         thread.queued = vec![queued].into();
         let id = thread.id.clone();
@@ -750,6 +751,7 @@ mod tests {
             attachments: Vec::new(),
             editable: true,
             held: false,
+            joins: None,
         };
         let mut main = started_again(&[waits]);
         assert_eq!(main.editing_queued(), Some("run"));

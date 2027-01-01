@@ -482,6 +482,28 @@ pub(crate) fn told_apart(config: &Value, provider: &Value) -> bool {
     coloured || list(config, "providers").iter().filter(kin).count() > 1
 }
 
+/// Whether the agent of this account takes a message before its turn is ready for one. Copilot
+/// takes none into a turn, and ends its background agents where a turn is begun again: the server
+/// refuses such a message, and only a session would say why (`Registry::capabilities`).
+#[must_use]
+pub fn takes_early(config: &Value, instance: &str) -> bool {
+    let own = &config["settings"]["providerInstances"][instance]["config"];
+    let mut providers = list(config, "providers").iter();
+    let provider = providers.find(|one| one["instanceId"] == instance);
+    if provider.is_none_or(|one| one["driver"] != "acpRegistry") {
+        return true;
+    }
+    if own["source"] == "local" {
+        let path = own["commandPath"].as_str().unwrap_or_default();
+        let program = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        let names = ["copilot", "copilot.exe", "copilot.cmd"];
+        return !names.iter().any(|name| program.eq_ignore_ascii_case(name));
+    }
+    let is_copilot = |id: &Value| *id == "github-copilot-cli";
+    !provider.is_some_and(|one| is_copilot(&one["acpRegistryAgentId"]))
+        && !is_copilot(&own["agentId"])
+}
+
 fn model(driver: &str, model: &Value) -> Model {
     let descriptors = list(&model["capabilities"], "optionDescriptors");
     let traits = descriptors.iter().filter_map(|descriptor| {
@@ -731,6 +753,30 @@ pub fn branches(answer: &Value) -> Vec<Ref> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copilot_takes_no_message_before_its_turn() {
+        let config = |id: &str, own: Value| {
+            json!({
+                "providers": [{"instanceId": "one", "driver": "acpRegistry",
+                    "acpRegistryAgentId": id}, {"instanceId": "two", "driver": "claudeAgent"}],
+                "settings": {"providerInstances": {"one": {"config": own}}},
+            })
+        };
+        let local = |path: &str| json!({"source": "local", "commandPath": path});
+        for (id, own, takes) in [
+            ("github-copilot-cli", json!({}), false),
+            ("", json!({"agentId": "github-copilot-cli"}), false),
+            ("gemini", json!({"agentId": "gemini"}), true),
+            ("", local("/opt/bin/copilot"), false),
+            ("", local("C:\\tools\\Copilot.CMD"), false),
+            ("", local("/opt/bin/goose"), true),
+        ] {
+            let config = config(id, own);
+            assert_eq!(takes_early(&config, "one"), takes, "{config}");
+            assert!(takes_early(&config, "two") && takes_early(&config, "none"));
+        }
+    }
 
     #[test]
     fn models_and_their_options_are_read() {
