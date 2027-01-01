@@ -5622,6 +5622,16 @@ A theme whose `menu.background` or list backgrounds are as light as its text sta
 unreadable on menus and chosen rows: the web app takes those colours the same way
 and writes on them with the theme's text colour, so this is left as it is there.
 
+**What shows a control** on a theme from elsewhere has a smallest contrast on each of the theme's
+surfaces (`themes::seen`): an empty box and the track of a switch that is off 1.35 (`BOX`), the edge of
+a field, a button with an outline and a card that is not chosen 1.18 (`EDGE`), which is what the app has
+without a theme. A file may name only its ground, and what it leaves out is T3 Chat's: there the line has
+1.04 on the raised surface. The web app is spared that, as it draws these rims in see-through black or
+white whatever the theme (`--well-rim`). Only the lightness moves, and no more than it takes; a colour that
+can be seen stays as written. Lines that divide are not touched: `Paint::line` divides, `Paint::edge` goes
+around a control. The themes the app ships, and exact copies of them, stay as they are
+(`themes::is_shipped`), T3 Chat's dark one too, which has the same faint line.
+
 #### How a theme looks before it is chosen
 
 - The tiles of "Appearance mode" are the web app's pictures of a window

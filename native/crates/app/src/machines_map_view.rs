@@ -897,7 +897,7 @@ impl Drawn<'_> {
                 .items_center()
                 .radius(pt(badge.rect.height) / 2.0)
                 .fill(look.raised)
-                .border(1.0, if chosen { look.link } else { look.line })
+                .border(1.0, if chosen { look.link } else { look.control })
                 .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
                     app.point_on_map(&over, on);
                 })

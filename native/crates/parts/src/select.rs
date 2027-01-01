@@ -78,7 +78,7 @@ pub fn line(paint: Paint, button: El) -> El {
         // Wider than its words, the arrow stands at the end.
         .justify_between()
         .radius(CONTROL)
-        .border(1.0, paint.line)
+        .border(1.0, paint.edge)
 }
 
 /// Points down.

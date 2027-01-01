@@ -6,11 +6,12 @@ use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::look::{Look, painted};
 use talia_native_client::appearance::{
     CONTRAST, Face, Style, Width, black_chrome, chat_width, contrast, size, style,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
-use talia_native_client::preferences::{HIDE_WINDOW_CONTROLS, effort_bars};
+use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS, effort_bars};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -137,6 +138,57 @@ fn contrast_moves_the_colours_and_goes_back() {
     assert!(more.luminance() < normal.luminance(), "{more:?} {normal:?}");
     click(&mut runtime, "reset-contrast");
     assert_eq!(runtime.state.look(false).muted, normal);
+}
+
+/// What a control is drawn with on a theme, for the light and the dark screen.
+fn worn_by(colors: [themes::Colors; 2]) -> [Look; 2] {
+    Look::preview(&Device::default(), &colors, None, None)
+}
+
+#[test]
+fn the_apps_own_themes_draw_controls_with_their_own_lines() {
+    for theme in themes::built_in() {
+        let both = Mode::BOTH.map(|mode| theme.colors(mode).expect("both").clone());
+        for (look, colors) in worn_by(both.clone()).iter().zip(&both) {
+            let (paint, name) = (look.paint(), &theme.id);
+            let [line, input] = ["border", "input"].map(|role| painted(colors, role));
+            assert_eq!(
+                [paint.line, paint.edge, paint.input],
+                [line, line, input],
+                "{name}"
+            );
+            let kit = paint.kit;
+            assert_eq!(
+                [kit.c.border_base, kit.c.border_strong],
+                [line, input],
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_empty_box_and_a_card_can_be_seen_on_a_theme_from_elsewhere() {
+    let theme = |appearance: &str, canvas: &str| {
+        let text = format!(
+            r#"{{"version":1,"name":"Reef","appearance":"{appearance}","colors":{{"canvas":"{canvas}"}}}}"#
+        );
+        themes::parse_import(&text).expect("a theme").colors
+    };
+    let both = [theme("light", "#eef8ff"), theme("dark", "#00140c")];
+    let against = |ink: rune::Color, ground: rune::Color| {
+        let (a, b) = (ink.luminance(), ground.luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    for (look, colors) in worn_by(both.clone()).iter().zip(&both) {
+        let paint = look.paint();
+        for ground in [paint.ground, paint.raised] {
+            let (empty, card) = (against(paint.input, ground), against(paint.edge, ground));
+            assert!(empty > 1.34 && card > 1.17, "{empty} {card}");
+        }
+        // What only divides stays as quiet as the theme has it.
+        assert_eq!(paint.line, painted(colors, "border"));
+    }
 }
 
 #[test]
