@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
-use rune::memo::layout_with;
+use rune::memo::{anchor_placement, layout_with};
 use rune::{
     Align, AutoComplete, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side,
     TextEdit, Tx, col, el, icon, row, text,
@@ -103,6 +103,8 @@ pub struct Search {
     query: TextEdit,
     /// The row that the arrows or the pointer marked.
     marked: Option<String>,
+    /// It was drawn since it was opened, so that it stands on a side.
+    stands: bool,
 }
 
 impl Search {
@@ -136,6 +138,7 @@ impl Search {
             open: true,
             query: TextEdit::new(words),
             marked: None,
+            stands: false,
         }
     }
 }
@@ -180,6 +183,7 @@ type Reach<A> = Rc<dyn for<'a> Fn(&'a mut A) -> &'a mut Search>;
 type Act<A> = Rc<dyn Fn(&mut A, &mut Tx)>;
 type Take<A> = Rc<dyn Fn(&mut A, &str, &mut Tx)>;
 type Owned = Rc<dyn Fn(El) -> El>;
+type Means = fn(&str) -> Option<&'static str>;
 
 /// The list, while it is open.
 pub struct Searched<A> {
@@ -190,6 +194,7 @@ pub struct Searched<A> {
     said: Option<String>,
     choices: Vec<Choice>,
     fits: Fits,
+    means: Means,
     owned: Owned,
     wide: Option<f32>,
     off: bool,
@@ -199,6 +204,7 @@ pub struct Searched<A> {
     reach: Reach<A>,
     take: Take<A>,
     close: Act<A>,
+    back: Option<Act<A>>,
 }
 
 /// The rows as the handlers know them. What fits is asked anew with each key, since two can come
@@ -207,6 +213,7 @@ struct Rows {
     key: String,
     rows: Vec<Known>,
     fits: Fits,
+    means: Means,
 }
 
 struct Known {
@@ -223,7 +230,7 @@ impl Rows {
         option_key(&self.key, &self.rows[at].id)
     }
 
-    /// Those that fit what is typed.
+    /// Those that fit what is typed, the one that it means before the others.
     fn fitting(&self, search: &Search) -> Vec<usize> {
         if search.query().is_empty() {
             return (0..self.rows.len()).collect();
@@ -240,7 +247,10 @@ impl Rows {
             let mut words = row.words.get_or_init(alike).iter();
             words.any(|words| typed.iter().all(|typed| words.contains(typed)))
         };
-        (0..self.rows.len()).filter(fits).collect()
+        let meant = (self.means)(search.query());
+        let meant = meant.and_then(|id| self.rows.iter().position(|row| row.id == id));
+        let others = (0..self.rows.len()).filter(|at| Some(*at) != meant);
+        meant.into_iter().chain(others.filter(fits)).collect()
     }
 
     /// Those that can be marked, and where among them the mark is.
@@ -287,6 +297,7 @@ impl<A: Hears> Searched<A> {
             said: None,
             choices,
             fits: Fits::default(),
+            means: |_| None,
             owned: Rc::new(|row| row),
             wide: None,
             off: false,
@@ -296,6 +307,7 @@ impl<A: Hears> Searched<A> {
             reach: Rc::new(reach),
             take: Rc::new(|_, _, _| {}),
             close: Rc::new(|_, _| {}),
+            back: None,
         }
     }
 
@@ -327,6 +339,14 @@ impl<A: Hears> Searched<A> {
         self
     }
 
+    /// The id of the row that what is typed is another name for, as "ts" is for TypeScript: it is the
+    /// first then, also where its words do not fit.
+    #[must_use]
+    pub fn means(mut self, means: fn(&str) -> Option<&'static str>) -> Self {
+        self.means = means;
+        self
+    }
+
     /// Goes over each row as it is made, which is after the page was: for an app that gives the handlers
     /// of a page their place.
     #[must_use]
@@ -350,6 +370,7 @@ impl<A: Hears> Searched<A> {
     }
 
     /// Where it stands: under the button and at its beginning, unless this says another place.
+    /// Where there is no room it goes to the other side, and stays there until it is closed.
     #[must_use]
     pub fn at(mut self, side: Side, align: Align) -> Self {
         (self.side, self.align) = (side, align);
@@ -377,6 +398,14 @@ impl<A: Hears> Searched<A> {
     #[must_use]
     pub fn on_close(mut self, close: impl Fn(&mut A, &mut Tx) + 'static) -> Self {
         self.close = Rc::new(close);
+        self
+    }
+
+    /// Who gets the keyboard from [`under`](Self::under) once it is closed, where that is not the button,
+    /// as the text that the list is about.
+    #[must_use]
+    pub fn back_to(mut self, back: impl Fn(&mut A, &mut Tx) + 'static) -> Self {
+        self.back = Some(Rc::new(back));
         self
     }
 
@@ -425,10 +454,13 @@ impl<A: Hears> Searched<A> {
         if !open {
             return (button, None);
         }
-        let (close, back) = (self.closes(), key.clone());
+        let (close, button_key) = (self.closes(), key.clone());
+        let back = self.back.take().unwrap_or_else(|| {
+            Rc::new(move |_: &mut A, tx: &mut Tx| tx.focus(button_key.clone(), tx.by_keys()))
+        });
         self.close = Rc::new(move |app, tx| {
             close(app);
-            tx.focus(back.clone(), tx.by_keys());
+            back(app, tx);
         });
         (button, Some(self.build(paint, search, &key)))
     }
@@ -493,14 +525,22 @@ impl<A: Hears> Searched<A> {
                 .child(quiet(words, MENU_HEAD_TEXT, SEARCHED_SAID_LINE, 500.0)),
             None => said,
         };
+        let content = format!("{key}-content");
+        // It stays on the side where it stands, also when what is typed leaves so few rows that they
+        // would fit on the other: the field stays under the eyes (Base UI's `lazyFlip`). Rune still
+        // knows the side of the list that was open before, which says nothing about this one.
+        let side = anchor_placement(&content).filter(|_| search.stands);
+        let reach = Rc::clone(&self.reach);
+        let stood = el().key("stood").absolute(0.0, 0.0).a11y_hidden();
+        let stood = stood.on_mount(move |app: &mut A, _: &mut Tx| reach(app).stands = true);
         let at = At {
             anchor: button.into(),
-            side: self.side,
+            side: side.map_or(self.side, |(side, _)| side),
             align: self.align,
         };
         let escape = Rc::clone(&close);
         let panel = still::<A>(paint, at, "group")
-            .key(format!("{key}-content"))
+            .key(content)
             .label(label)
             .max_h(SEARCHED_HIGH + 2.0 * EDGE)
             .padding(EDGE)
@@ -511,7 +551,8 @@ impl<A: Hears> Searched<A> {
             .child(nothing)
             .child(said)
             .child(told::<A>())
-            .child(sight);
+            .child(sight)
+            .child(stood);
         let panel = match self.wide {
             Some(wide) => panel.w(wide),
             // Its field has no width of its own, and one without any cannot have the keyboard.
@@ -613,6 +654,7 @@ impl<A: Hears> Searched<A> {
             key: self.key.clone(),
             rows: self.choices.iter().map(known).collect(),
             fits: self.fits,
+            means: self.means,
         })
     }
 
@@ -736,7 +778,7 @@ impl<A: Hears> Searched<A> {
 }
 
 /// `change` on what in `field` takes the keys.
-fn typed_into(field: El, change: &impl Fn(El) -> El) -> El {
+pub(crate) fn typed_into(field: El, change: &impl Fn(El) -> El) -> El {
     if field.cold.input.is_some() {
         return change(field);
     }
@@ -758,10 +800,10 @@ fn is_plain(event: &KeyEvent) -> bool {
 }
 
 /// The room a field of the kit has before its words, where the kit says nothing else.
-const KIT_PAD: f32 = 8.0;
+pub(crate) const KIT_PAD: f32 = 8.0;
 
 /// The sign of the field.
-static SIGN: Icon = Icon {
+pub(crate) static SIGN: Icon = Icon {
     name: "parts-searched-sign",
     view: 16.0,
     body: r#"<g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/></g>"#,

@@ -203,7 +203,7 @@ fn wide_of(words: &str, font: rune::tok::TextStyle) -> f32 {
 fn count_words(added: u64, removed: u64) -> [String; 2] {
     [
         format!("+{}", grouped(added)),
-        format!("\u{2212}{}", grouped(removed)),
+        format!("-{}", grouped(removed)),
     ]
 }
 

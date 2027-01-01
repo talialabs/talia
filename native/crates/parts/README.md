@@ -257,6 +257,11 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
 - Tab closes it and goes on from the button, and Shift+Tab stops at the button, as in the web app: what
   floats comes after all else in the window, so the next place would be somewhere else. `goes_on` does it, and
   `Left::closes_to` with `Opener::Window` for a menu without a field.
+- It goes to the other side of its button where there is no room, and stays on that side until it is closed,
+  as the web app's (`lazyFlip`): fewer rows after a letter would fit again, and the field would jump over the
+  button while one types. Rune tells the side (`memo::anchor_placement`), but also that of the list that was
+  open before, so `Search::stands` says whether this one was drawn yet. A place has to drop its `Search` when
+  the list closes, which it does for what was typed anyway.
 - What fits is asked anew with each key, not taken from what was last drawn: Return right after the last
   letter takes the row that fits all of them.
 - A row is a menu's `Row` in a `Choice` with an id. It is found by its words, those under them, and what
@@ -273,6 +278,8 @@ measured on the web app's in a browser: `tests/web/searched.json`, by `tools/par
   closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
 - Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
   typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
+- `back_to` is for a list about a text, which gets the keyboard back in place of the button.
 - `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
   not known beforehand, and a field without any width cannot have the keyboard.
 - A path under a row's words is `cut`: one line, and all of it under the pointer.
@@ -288,7 +295,7 @@ these forms:
 | a question over the window, 19 | 420 to 640 wide, a room of 20, a gap of 6 to 12, most without a highest height, so that a very low window cut their buttons | `Question` |
 | a dialog over the window, 30 | 400 to 768 wide, a room of 12 to 24, a cross in few, some scroll whole and some only their body, a press beside closes some | `Dialog` |
 | a question in its page, 9 | not over anything: a card among the settings | none: they stay in the page |
-| a list to search in, 4; what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
+| a list to search in, 4 (`Command`, below); what hangs on a button, 8; the whole window or a page's own, 8 | | later parts, no dialog |
 
 - `crates/app/tests/it/by_hand.txt` (`dialog`) has the most each file may have; `scripts/by-hand`
   lowers the numbers, and `--sum` says what is left. It follows by area.
@@ -359,6 +366,31 @@ these forms:
   the middle with its buttons in a row (the web's sheet puts what deletes over "Cancel", as wide as
   the window). The ground is the kit's `scrim`, which `look.rs` sets: `SCRIM`, and `SCRIM_DARK` in a
   dark window and under black chrome.
+
+## Dialogs to search in
+
+`command::Command` is the web app's command dialog: a field, the rows under it and a foot with the keys. The picker
+of a thread for an issue or a pull request, "Go to file" and the search in files are made of it; the palette,
+"Add project" and the recent threads still are made by hand. Its boxes and colours are measured in a browser:
+`tests/web/command.json`, by `tools/parts-video/web-command.mjs`.
+
+- It is for what hangs on no button. A list under a button is `searched::Searched`.
+- The place has the state: what is typed, the rows, which one is marked, and the keys (`on_key_preview` of the
+  field). The part does not filter: the file dialogs ask the server.
+- Say the marked row twice: `Row::marked`, and `active_descendant` of the field, which a screen reader reads.
+  A pointer marks a row when it moves (`on_pointer_move_local`), not when a list comes up under it.
+- `command::held` goes round the built field, with the key of the list.
+- A row's press comes before its `role("option")`: what takes a press is a button by itself.
+- `list` takes finished rows, all of them each time something changes. Where there can be many, as 500 threads, take
+  `rows`, which makes those near what is in sight: the keys go to a row with `scroll_into_view_in`, and the row says
+  its `position_in_set`.
+- `tall` is for one that lists nothing before something is typed: its height stays.
+- It stands at a quarter of the window's height and is 420 high at most, as the web app's. In a narrow window the web
+  app puts it at the upper edge, for a phone's keyboard; here it stands as in a wide one. It comes and goes without a
+  movement, where the web app's takes 200 ms: one types into it right after the keys that open it.
+- Two of its dialogs are not wholly this on the web. The picker of a thread is a plain dialog in the middle of the
+  window there, with only the field and the rows of this. The search in all files has rows 28 high there; here they are
+  32, as every row of this.
 
 ## A group of the settings
 

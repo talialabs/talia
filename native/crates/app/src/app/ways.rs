@@ -63,7 +63,8 @@ struct Menu {
 struct Held {
     thread: String,
     queue: bool,
-    /// Nothing ran when the person pressed, so that there was nothing to queue behind or to steer.
+    /// No turn was ahead when the person pressed, so that there was nothing to queue behind or to
+    /// steer. Else it goes as it was sent: by the key and the setting of then.
     idle: bool,
     then: Option<Then>,
     /// What was to be sent. A change to it takes the send back.
@@ -115,7 +116,7 @@ impl Main {
         let held = Held {
             thread: thread.to_owned(),
             queue,
-            idle: self.thread_id() == Some(thread) && !self.is_running(),
+            idle: self.thread_id() == Some(thread) && !self.turn_is_ahead(),
             then,
             message: self.written_for(thread),
             checkout: self.checkout_runs(thread),
@@ -326,9 +327,13 @@ impl Main {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
         };
-        let queue = if held.idle {
+        let follows = self.goes_into_turn(thread);
+        let queue = if self.takes_none_yet(thread) {
+            true
+        } else if held.idle {
+            let ahead = self.turn_begins(thread) || row.is_running();
             let asks = row.state == ThreadState::NeedsApproval;
-            talia_native_client::preferences::queues(self.device(), row.is_running(), asks, false)
+            talia_native_client::preferences::queues(self.device(), ahead, asks, false)
         } else {
             held.queue
         };
@@ -344,6 +349,7 @@ impl Main {
             leave_plan: row.plan_mode,
             text,
             queue,
+            follows,
             pictures: self.field.take(thread),
             files: self.take_files(thread),
             model,
@@ -483,7 +489,7 @@ impl Main {
         let free = !self.ways.dismissed.contains(&value.0)
             && !self.fresh_armed()
             && !self.dictation_under_way()
-            && thread.queued.is_empty()
+            && self.waiting_queue().is_empty()
             && self.draft.text.is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()

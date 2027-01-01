@@ -6,6 +6,7 @@ use rune::TextEdit;
 use talia_native_client::places::files::LARGEST_FILE;
 use talia_native_client::send::MOST_PICTURES;
 use talia_native_client::writing::{self, Block, Change};
+use talia_native_parts::searched::Search;
 
 use super::quotes::{written, written_before};
 use super::*;
@@ -15,36 +16,21 @@ const TOO_LARGE_FILE: &str = "Pasted text is too large to attach. \
 
 #[derive(Default)]
 pub struct State {
-    /// The list of languages, while it is open.
-    languages: Option<Languages>,
+    /// The list of languages a code block can be of.
+    languages: Search,
+    /// The thread whose message it was opened on.
+    thread: Option<String>,
 }
 
 impl State {
-    /// The text of the list's search field.
-    pub fn search_text(&mut self) -> Option<&mut TextEdit> {
-        self.languages.as_mut().map(|open| &mut open.search)
+    /// The list for the message of this thread. One that was open on another is closed.
+    pub(crate) fn languages_on(&mut self, thread: Option<&str>) -> &mut Search {
+        if self.thread.as_deref() != thread {
+            self.thread = thread.map(str::to_owned);
+            self.languages.close();
+        }
+        &mut self.languages
     }
-}
-
-/// The languages a code block can be of, under their search field.
-pub struct Languages {
-    /// The thread whose message it was opened on.
-    thread: Option<String>,
-    pub search: TextEdit,
-    /// What the search said when `marked` was chosen.
-    searched: String,
-    /// The one Return takes.
-    marked: usize,
-}
-
-/// One row of the list.
-pub struct Language {
-    /// The word after the fence.
-    pub id: String,
-    pub name: String,
-    /// The block has it now.
-    pub current: bool,
-    pub marked: bool,
 }
 
 /// Where byte `at` of a field's written words stands in the field, which has a chip for each link.
@@ -169,80 +155,19 @@ impl Main {
 
     /// The list of languages, when it is open.
     #[must_use]
-    pub fn languages(&self) -> Option<&Languages> {
-        let open = self.writing.languages.as_ref();
-        open.filter(|open| open.thread.as_deref() == self.thread_id())
+    pub fn languages(&self) -> Option<&Search> {
+        let own = self.writing.thread.as_deref() == self.thread_id();
+        Some(&self.writing.languages).filter(|list| own && list.is_open())
     }
 
-    /// The list opens on the block's own language, as the web app's does.
-    pub fn open_languages(&mut self) -> Option<String> {
+    /// Opens it, for a scene.
+    pub(crate) fn open_languages(&mut self) {
         let thread = self.thread_id().map(str::to_owned);
-        self.writing.languages = Some(Languages {
-            thread,
-            search: TextEdit::default(),
-            searched: String::new(),
-            marked: 0,
-        });
-        let rows = self.language_rows();
-        let at = rows.iter().position(|row| row.current)?;
-        self.writing.languages.as_mut()?.marked = at;
-        rows.get(at).map(|row| row.id.clone())
+        self.writing.languages_on(thread.as_deref()).open();
     }
 
-    pub fn close_languages(&mut self) {
-        self.writing.languages = None;
-    }
-
-    /// The search field's text or caret changed.
-    pub fn searched_languages(&mut self) {
-        if let Some(open) = &mut self.writing.languages
-            && open.searched != open.search.text
-        {
-            open.searched = open.search.text.clone();
-            open.marked = 0;
-        }
-    }
-
-    /// The rows of the open list. A language the block has that is not listed stands on top.
-    #[must_use]
-    pub fn language_rows(&self) -> Vec<Language> {
-        let Some((open, word)) = self.languages().zip(self.code_language()) else {
-            return Vec::new();
-        };
-        let listed = writing::language(&word);
-        let current = listed.map_or(word.as_str(), |(id, _)| id);
-        let query = open.search.text.trim().to_lowercase();
-        let unknown = listed.is_none() && !word.is_empty();
-        let unknown = unknown && word.to_lowercase().contains(&query);
-        let unknown = unknown.then_some((word.as_str(), word.as_str()));
-        let found = writing::matching_languages(&query);
-        let rows: Vec<(&str, &str)> = unknown.into_iter().chain(found).collect();
-        let marked = open.marked.min(rows.len().saturating_sub(1));
-        let row = |(index, (id, name)): (usize, (&str, &str))| Language {
-            id: id.to_owned(),
-            name: name.to_owned(),
-            current: id == current,
-            marked: index == marked,
-        };
-        rows.into_iter().enumerate().map(row).collect()
-    }
-
-    /// Up or down in the open list, around its ends. Returns the one marked now.
-    pub fn move_in_languages(&mut self, up: bool) -> Option<String> {
-        let rows = self.language_rows();
-        let at = rows.iter().position(|row| row.marked)?;
-        let next = if up {
-            at.checked_sub(1).unwrap_or(rows.len() - 1)
-        } else {
-            (at + 1) % rows.len()
-        };
-        self.writing.languages.as_mut()?.marked = next;
-        rows.get(next).map(|row| row.id.clone())
-    }
-
-    /// Writes a language after the fence of the block the caret is in, and closes the list.
+    /// Writes a language after the fence of the block the caret is in.
     pub fn choose_language(&mut self, id: &str) {
-        self.close_languages();
         let Some((words, block)) = self.code_at_caret() else {
             return;
         };

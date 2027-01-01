@@ -26,6 +26,8 @@ pub struct Origins {
     pub driver: Option<String>,
     /// Another program can go on with the conversation.
     pub hands_over: bool,
+    /// The account whose agent has said that its turns take no message.
+    pub takes_none: Option<String>,
 }
 
 /// Where a fork starts: after this run of that thread.
@@ -100,6 +102,19 @@ pub struct SessionCapabilities {
 pub struct TurnCapabilities {
     /// Not said by a server from before it was asked, which counts as able.
     pub supports_native_resume: Option<bool>,
+    pub supports_active_steering: Option<bool>,
+    pub supports_interrupt: Option<bool>,
+    pub supports_steering_by_interrupt_restart: Option<bool>,
+}
+
+impl TurnCapabilities {
+    /// A message can go into a turn, or the turn is begun again with it
+    /// (`decideSteeringExecution`). What is not said counts as able.
+    pub(crate) fn takes_messages(&self) -> bool {
+        self.supports_active_steering != Some(false)
+            || self.supports_interrupt != Some(false)
+                && self.supports_steering_by_interrupt_restart != Some(false)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -24,15 +24,26 @@ pub fn line_key(number: u32) -> String {
 /// The path of the file and what is done with it, over the file and the tree beside it.
 pub fn head(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> El {
     let buttons = crate::browse_view::file_buttons(app, main, path, dark, stacked);
-    row()
-        .key("file-head")
+    let views = file_tools_view::head(look, main, path);
+    // Beside them and the buttons a narrow pane has no room for the name, nor for all the buttons.
+    let (beside, under) = if stacked {
+        (None, views)
+    } else {
+        (views, None)
+    };
+    let line = row()
+        .key("file-head-line")
         .h(36.0)
-        .px(12.0)
         .gap(4.0)
         .items_center()
         .child(crate::browse_view::steps(look, main, path, stacked))
-        .children(file_tools_view::head(look, main, path))
-        .children(buttons)
+        .children(beside)
+        .children(buttons);
+    col()
+        .key("file-head")
+        .px(12.0)
+        .child(line)
+        .children(under.map(|views| row().key("file-head-views").pb(6.0).child(views)))
 }
 
 pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {

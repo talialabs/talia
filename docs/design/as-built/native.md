@@ -462,9 +462,26 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   "New worktree" and "From main" (`resolveEffectiveEnvMode`), and the branch takes no press: its list
   would be that of the project's folder (`Main::branch_waits`).
 - A second message waits until the list has the thread (`would_overtake`). A model or an access chosen
-  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. Nothing
-  runs yet when it is sent off, so whether it is queued or steers is decided when it goes
-  (`Held::idle`).
+  meanwhile is that message's: `Field::settle` drops a choice only once the thread has it. It is queued
+  or steers as its key and the setting said when it was sent off, although nothing runs yet: a turn
+  that a message on its way or "Retry" begins counts as one that runs (`Main::turn_is_ahead`), for
+  the keys and the button too. Only where no turn was ahead is it decided when it goes (`Held::idle`).
+  One that steers says so to the server (`Outgoing::follows`, `deliveryIntent: "steer"`), as the list
+  may not have the turn yet: with "auto" the server queues it behind a turn that is not ready. A steer
+  that is early is kept in the queue until the provider's turn runs, and goes into it then
+  (`steerWhenReadyRunId`). A T3 Code server from before 2026-11-11 refuses it, and the words come back.
+- While the server keeps an early steer in the queue, the app that sent it keeps it in the conversation
+  (`Queued::joins`, `Joining` in `app/on_its_way.rs`), else it would jump to the queue and back. Whatever
+  shows or changes the queue asks `Main::waiting_queue`, which leaves it out. It goes to the queue once it is
+  held, once that turn is over, and when the agent was at the turn for 1.5 s and did not take it. Another
+  device, and this app after a restart, shows it in the queue, as the web app does.
+- Copilot takes no message into a turn, and its turn cannot be begun again with one. The server would
+  refuse an early steer, so it is queued whatever is pressed, and the button says so
+  (`Main::takes_none_yet`): by the session's capabilities, and before there is a session by the agent's
+  name (`catalog::takes_early`).
+- A message waits in the field also while the one before it, or a "Retry", still sets another access,
+  leaves plan mode or compacts first: those go to the server one after the other, and a second message
+  would be there before the first.
 - Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - The end of a turn is one frame. The conversation and the list are two streams, and the turn of a
@@ -2269,7 +2286,9 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search; the rows have no file icons.
+  web app's list to search (`parts::searched`), which floats by its button and
+  hangs on that of its own pane. Different: the keyboard goes back to the message
+  after a choice and after Escape.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
@@ -3424,9 +3443,6 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Two questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is switched off
-and before a route is removed.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -4048,6 +4064,11 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
   of this computer, on the pairing screen too. A request the command stopped waiting for is
   not begun.
+- On Linux a read of a socket that has a time limit can end with `Interrupted` when one of the app's processes ends,
+  and the system does not begin it again by itself. That is so without a handler for `SIGCHLD` too (seen, about one
+  run of the tests in twelve beside many processes). It goes on reading then. A Mac begins it again by itself (by
+  Apple's source, not tried). And a process that is being started holds a copy of every open file and socket until it
+  has begun: unlock a lock by hand, closing it is not enough.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
