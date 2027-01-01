@@ -60,6 +60,30 @@ pub fn anchored_rect(k: &Kit, content: El, rect: [f32; 4], placement: Placement,
         .token_motion(k.motion.overlay)
 }
 
+/// Where a surface `wide` points wide goes beside the element keyed `anchor_key`: `placement`, or
+/// below the element (above it where that is shorter) when `placement` is a side and neither that
+/// side nor the other one has the room. [`anchored`] would squeeze it into the wider of the two.
+pub fn beside_or_below(anchor_key: &str, wide: f32, placement: Placement, gap: f32) -> Placement {
+    let (side, align) = placement.split();
+    if !matches!(side, Side::Left | Side::Right) {
+        return placement;
+    }
+    // Not known in the frame that draws both at once; it is drawn again when it is.
+    let (Some([x, _, w, _]), Some(window)) =
+        (rune::memo::window_layout(anchor_key), rune::memo::window_width())
+    else {
+        return placement;
+    };
+    let needed = wide + gap + MARGIN;
+    if x >= needed || window - (x + w) >= needed {
+        return placement;
+    }
+    Placement::from_parts(Side::Bottom, align)
+}
+
+/// What an anchored surface leaves free at the edge of the window.
+const MARGIN: f32 = 8.0;
+
 /// Anchors `content` with [`El::anchored_fit`](rune::El::anchored_fit) on all four sides so
 /// overflowing dropdowns and side-placed submenus shrink and scroll inside the window.
 pub(crate) fn fit(content: El, anchor: &str, side: Side, align: Align, gap: f32) -> El {

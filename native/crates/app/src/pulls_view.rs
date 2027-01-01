@@ -4,7 +4,8 @@
 use rune::{
     Color, El, Icon, Key, KeyEvent, PointerPress, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::TextInput;
+use rune_kit::popover::beside_or_below;
+use rune_kit::{Placement, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, Label, ListState, Sort};
 use talia_native_client::pull_list_stack::Item;
@@ -239,13 +240,16 @@ pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 
+/// How wide a list under a button and what opens from it are.
+const LIST_WIDTH: f32 = 250.0;
+
 fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .surface("menu")
         .focus_group()
         .label(label.to_owned())
-        .w(250.0)
+        .w(LIST_WIDTH)
         .max_h(420.0)
         .scroll(scrolls())
         .padding(4.0)
@@ -259,7 +263,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 
 /// A list under the button of this key, and what closes it on a press beside it.
 pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
-    floating(look, main, key, label, rows, (250.0, rune::Align::End))
+    floating(look, main, key, label, rows, (LIST_WIDTH, rune::Align::End))
 }
 
 /// [`dropdown`], of this width and at this end of the button.
@@ -442,12 +446,10 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
     if let Some(sub) = main.pulls.sub() {
         let (key, label, _) = sub_of(sub);
         let rows = sublist(look, main, sub);
-        shown.push(list(look, "pull-submenu", label, rows).anchored(
-            pane_view::way_back(main, key),
-            Side::Left,
-            rune::Align::Start,
-            6.0,
-        ));
+        let row = pane_view::way_back(main, key);
+        // On a side with too little room it would lie over the rows it belongs to.
+        let (side, align) = beside_or_below(&row, LIST_WIDTH, Placement::LeftStart, 6.0).split();
+        shown.push(list(look, "pull-submenu", label, rows).anchored(row, side, align, 6.0));
     }
     shown
 }

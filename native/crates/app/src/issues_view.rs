@@ -12,7 +12,8 @@ use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{SegmentedControl, TextArea, TextInput};
+use rune_kit::popover::beside_or_below;
+use rune_kit::{Placement, SegmentedControl, TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
@@ -213,13 +214,16 @@ fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> 
     [scrim, list]
 }
 
+/// How wide a list under a button and what opens from it are.
+const LIST_WIDTH: f32 = 250.0;
+
 fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .surface("menu")
         .focus_group()
         .label(label.to_owned())
-        .w(250.0)
+        .w(LIST_WIDTH)
         .max_h(420.0)
         .scroll(scrolls())
         .padding(4.0)
@@ -574,12 +578,10 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
     let mut shown: Vec<El> = dropdown(look, main, "issue-filters", "Filters", rows).into();
     if let Some(sub) = main.issues.sub() {
         let (label, rows) = sublist(look, main, sub);
-        shown.push(list(look, "issue-submenu", label, rows).anchored(
-            pane_view::way_back(main, sub_key(sub)),
-            Side::Left,
-            rune::Align::Start,
-            6.0,
-        ));
+        let row = pane_view::way_back(main, sub_key(sub));
+        // On a side with too little room it would lie over the rows it belongs to.
+        let (side, align) = beside_or_below(&row, LIST_WIDTH, Placement::LeftStart, 6.0).split();
+        shown.push(list(look, "issue-submenu", label, rows).anchored(row, side, align, 6.0));
     }
     shown
 }

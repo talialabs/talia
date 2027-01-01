@@ -1,8 +1,10 @@
 //! Three threads side by side in a small window: nothing at a field or on a card is drawn over
 //! something else or outside what holds it.
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, PointerPress, Runtime};
+use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::threads::menu::Submenu;
 use talia_native::{host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
@@ -1405,5 +1407,114 @@ fn the_files_of_a_diff_keep_the_keyboard_at_every_width() {
         if width < 500.0 {
             assert!(files[3] <= body[3] / 2.0 + 0.5, "{files:?} of {body:?}");
         }
+    }
+}
+
+/// The times of "Snooze" beside or below the menu of a row that was pressed here: the words with
+/// their widths, the box of the submenu and the row it belongs to.
+type Times = (Vec<(String, f32)>, [f32; 4], [f32; 4]);
+
+fn times(runtime: &Runtime<App>) -> Times {
+    let all = runtime.elements();
+    let of = |end: &str| {
+        let mut found = { all.iter() }.filter(|one| !one.exiting && one.path.ends_with(end));
+        found.next().unwrap_or_else(|| panic!("no {end}"))
+    };
+    let list = of("Snooze-sub");
+    let words = { within(&all, &list.path).into_iter() }
+        .filter(|one| one.role == "text")
+        .filter_map(|one| Some((one.text.clone()?, one.rect[2])))
+        .collect();
+    (words, list.rect, of("Snooze").rect)
+}
+
+fn snoozing(width: f32, x: f32, size: u8) -> Runtime<App> {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = crate::scene_with(folder, "snooze", (width, 860.0), || scenes::NOW);
+    runtime.state.set_look("fontSizeInterface", json!(size));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_row_menu("t5", PointerPress { x, y: 290.0 }, scenes::NOW);
+    main.show_submenu(Submenu::Snooze, true);
+    settle(&mut runtime);
+    runtime
+}
+
+/// A submenu without room beside its row opens below it, at its full width.
+#[test]
+fn a_submenu_keeps_its_words_in_a_narrow_window() {
+    for size in [16, 20] {
+        let (whole, beside, row) = times(&snoozing(1400.0, 120.0, size));
+        assert!(whole.len() > 6, "{whole:?}");
+        assert!(beside[0] >= row[0] + row[2] - 0.5, "{beside:?} {row:?}");
+        for x in [20.0, 120.0, 390.0] {
+            let runtime = snoozing(400.0, x, size);
+            let (words, list, row) = times(&runtime);
+            let at = format!("{size} px at {x}: {list:?}, row {row:?}");
+            assert_eq!(words.len(), whole.len(), "{at}");
+            for ((word, wide), (_, full)) in words.iter().zip(&whole) {
+                assert!(wide + 0.5 >= *full, "{at}: {word:?} {wide} of {full}");
+            }
+            let window = 400.0 / runtime.zoom();
+            assert!(list[0] >= 7.5 && list[0] + list[2] <= window - 7.5, "{at}");
+            // Its own row stays in sight.
+            assert!(!over(list, row), "{at}");
+        }
+    }
+}
+
+/// The keys do the same as where it opens beside its row.
+#[test]
+fn a_submenu_below_its_row_has_the_same_keys() {
+    let mut runtime = snoozing(400.0, 120.0, 16);
+    let open = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        all.iter()
+            .any(|one| !one.exiting && one.path.ends_with("Snooze-sub"))
+    };
+    let focused = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let found = all.iter().find(|one| one.focused);
+        found.map(|one| one.path.clone()).unwrap_or_default()
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_submenu(Submenu::Snooze, false);
+    });
+    settle(&mut runtime);
+    while !focused(&runtime).ends_with("Snooze") {
+        let before = focused(&runtime);
+        runtime.key(KeyEvent::from(Key::Down));
+        settle(&mut runtime);
+        assert_ne!(focused(&runtime), before, "no row \"Snooze\"");
+    }
+    for back in [Key::Left, Key::Escape] {
+        runtime.key(KeyEvent::from(Key::Right));
+        settle(&mut runtime);
+        assert!(open(&runtime));
+        assert!(focused(&runtime).contains("Snooze-sub"), "{back:?}");
+        runtime.key(KeyEvent::from(back.clone()));
+        settle(&mut runtime);
+        assert!(!open(&runtime), "{back:?}");
+        assert!(focused(&runtime).ends_with("Snooze"), "{back:?}");
+    }
+}
+
+/// What a line of the filters opens does not lie over that line.
+#[test]
+fn a_list_of_the_filters_leaves_its_line_in_sight() {
+    for (scene, line, list) in [
+        ("pulls-filter-labels", "/pulls-labels", "/pull-submenu"),
+        ("issues-filter-labels", "/filter-labels", "/issue-submenu"),
+    ] {
+        let runtime = crate::scene_in(scene, (400.0, 860.0), || scenes::NOW);
+        let all = runtime.elements();
+        let of = |end: &str| {
+            let found = all.iter().find(|one| one.path.ends_with(end));
+            found.unwrap_or_else(|| panic!("no {end}")).rect
+        };
+        let (line, list) = (of(line), of(list));
+        assert!(!over(list, line), "{scene}: {list:?} over {line:?}");
+        assert!(list[0] >= 0.0 && list[0] + list[2] <= 400.0, "{list:?}");
     }
 }

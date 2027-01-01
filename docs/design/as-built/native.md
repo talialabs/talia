@@ -4177,6 +4177,9 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - `native/vendor/rune-kit-core` is Rune's kit with repairs its README lists: long words wrap in a
   diff, the stacked diff has one column of numbers, "More unchanged context may be available",
   and what the editor needs for comments between its lines.
+- A submenu without room beside its row opens below it, or above, at its full width
+  (`rune_kit::popover::beside_or_below`), as Base UI's does. Every `MenuItem::submenu` has this by
+  itself; a list made by hand beside a row asks for it (`pulls_view`, `issues_view`).
 - Lines around the changes of the checkout open in the Diff tab too
   (`Main::read_diff_context`, `review.getDiffFileContents`); of a turn and of a tool call they do
   not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`, and what
