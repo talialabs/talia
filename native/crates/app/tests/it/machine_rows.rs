@@ -99,11 +99,10 @@ fn a_row_names_the_version_of_a_machine_that_is_behind_and_what_can_be_done() {
     assert!(runtime.find("machine-update:cellar").is_none());
 }
 
-/// The row with the most buttons has two lines of them.
 #[test]
 fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
     let runtime = scene_in("machines-behind", (400.0, 860.0), || scenes::NOW);
-    for key in ["machine-pair:cellar", "machine-remove:cellar"] {
+    for key in ["machine-pair:cellar", "machine-more:cellar"] {
         let one = element(&runtime, key).expect("a button");
         let [x, _, w, _] = one.rect;
         assert!(x + w <= 384.0, "{key} ends at {}", x + w);
@@ -129,6 +128,50 @@ fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
             let [x, _, w, _] = one.rect;
             assert!(x >= 0.0 && x + w <= 384.0, "{key} ends at {}", x + w);
         }
+    }
+}
+
+/// All rows of a list are laid out alike: their buttons beside the name, or in a narrow window one
+/// line of them under it, and whatever stands below begins where the name does.
+#[test]
+fn the_buttons_of_every_row_stand_at_the_same_place() {
+    for (name, wide, ids) in [
+        (
+            "machines-behind",
+            400.0,
+            ["lighthouse", "workshop", "cellar"],
+        ),
+        (
+            "machines-behind",
+            1100.0,
+            ["lighthouse", "workshop", "cellar"],
+        ),
+        (
+            "machines-behind-long",
+            1100.0,
+            ["lighthouse", "workshop", "cellar"],
+        ),
+    ] {
+        let runtime = scene_in(name, (wide, 1400.0), || scenes::NOW);
+        let rect = |key: String| element(&runtime, &key).expect("there").rect;
+        let begins = rect("machine-state:lighthouse".to_owned())[0];
+        for id in ids {
+            let state = rect(format!("machine-state:{id}"));
+            let pin = rect(format!("machine-pin:{id}"));
+            let more = rect(format!("machine-more:{id}"));
+            let middle = |one: [f32; 4]| one[1] + one[3] / 2.0;
+            assert!((middle(pin) - middle(more)).abs() < 2.0, "{id}: one line");
+            if wide < 480.0 {
+                assert!((pin[0] - begins).abs() < 1.0, "{id}: {} {begins}", pin[0]);
+                assert!(pin[1] > state[1] + state[3], "{id}: under the name");
+            } else {
+                let last = rect("machine-more:lighthouse".to_owned());
+                assert!((more[0] - last[0]).abs() < 1.0, "{id}: at the right");
+                assert!(state[0] + state[2] <= pin[0], "{id}: over its buttons");
+            }
+        }
+        let says = rect("machine-update-says:workshop".to_owned());
+        assert!((says[0] - begins).abs() < 1.0, "{} {begins}", says[0]);
     }
 }
 

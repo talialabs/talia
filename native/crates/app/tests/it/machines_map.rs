@@ -68,7 +68,7 @@ fn a_link_both_ways_is_told_as_two_and_leads_to_its_ends() {
 #[test]
 fn removing_a_machine_is_asked_over_the_map() {
     let mut runtime = scene("machines-map-machine");
-    press(&mut runtime, "machine-remove:env-desk");
+    crate::machines::in_row_menu(&mut runtime, "machine-remove:env-desk");
     let asks = runtime.elements();
     let named = asks.iter().find(|one| one.role == "alertdialog");
     let named = named.and_then(|one| one.accessible_name.as_deref());
@@ -78,7 +78,7 @@ fn removing_a_machine_is_asked_over_the_map() {
 #[test]
 fn a_question_about_removal_goes_with_the_machine_it_is_about() {
     let mut runtime = scene("machines-map-machine");
-    press(&mut runtime, "machine-remove:env-desk");
+    crate::machines::in_row_menu(&mut runtime, "machine-remove:env-desk");
     assert!(runtime.state.machines.removing.is_some());
     // The map lies under the question: what is chosen on it changes by itself alone.
     for other in ["env-attic", "env-desk"] {

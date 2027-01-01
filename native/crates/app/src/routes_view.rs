@@ -22,7 +22,8 @@ use crate::{icons, keys};
 const ROW: f32 = 44.0;
 
 /// Where the words of a way begin, behind its grip.
-const INSIDE: f32 = 32.0;
+/// It is where the machine's name begins.
+const INSIDE: f32 = 28.0;
 
 /// "2 routes", which shows and hides them.
 pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
@@ -86,7 +87,11 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .gap(4.0)
         .items_start()
         .child(list.w_full())
-        .child(add(look, &machine.environment_id, label))
+        .child(
+            row()
+                .pl(INSIDE)
+                .child(add(look, &machine.environment_id, label)),
+        )
 }
 
 /// "Add route": the pairing page, for one more way to this machine.
@@ -215,6 +220,8 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
     };
     let line = row()
         .min_h(ROW)
+        // One way alone has no grip before it.
+        .pl(if several { 0.0 } else { INSIDE })
         .gap(8.0)
         .items_center()
         .children(several.then(|| grip(look, id, &saved, at)))
@@ -233,9 +240,9 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bo
                 Some(pair) => help(look, id, &saved, &label, words, pair),
                 None => said_with(look, words, None),
             };
-            said.pl(if several { INSIDE } else { 0.0 })
+            said.pl(INSIDE)
         }))
-        .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
+        .children(question_of_use.map(|one| one.pl(INSIDE)))
 }
 
 /// "Pair directly", at an address that the server told itself.
@@ -333,7 +340,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
 fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
     el().key(format!("route-grip:{saved}"))
-        .size(24.0, 24.0)
+        .size(INSIDE - 8.0, 24.0)
         .center()
         .child(icon(&icons::GRIP, 13.0).color(look.muted))
         .help("Drag to reorder")

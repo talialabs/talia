@@ -791,7 +791,7 @@ fn the_key_that_closes_a_tab_is_never_left_to_the_window() {
     assert!(main_of(&menu).is_listed_over());
     let mut question = scene("environments");
     crate::machines::environments(&mut question);
-    question.click("machine-remove:laptop");
+    crate::machines::in_row_menu(&mut question, "machine-remove:laptop");
     settle(&mut question);
     assert_eq!(main_of(&question).in_front(), Front::Question);
     for mut runtime in [searching(), menu, question, scene("settings")] {
