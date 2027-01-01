@@ -4,6 +4,11 @@
 
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 
+/// How deep the tree may nest. Whatever reads it calls itself for each level,
+/// and one that outgrows its thread's stack ends the whole server. What is
+/// deeper is one text, as it is written.
+pub(super) const LEVELS: usize = 128;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Root,
@@ -115,6 +120,30 @@ impl Node {
     }
 }
 
+/// Whether an element that starts below [`LEVELS`] is read as text. An item
+/// goes with its list, and a row and a cell with their table.
+fn is_text_below(tag: &Tag<'_>) -> bool {
+    !matches!(
+        tag,
+        Tag::Item | Tag::TableHead | Tag::TableRow | Tag::TableCell
+    )
+}
+
+/// What an element is that is not read further.
+fn as_written(tag: &Tag<'_>, written: &str, offset: usize) -> Node {
+    let text = Kind::Text(written.trim_end_matches('\n').to_owned());
+    let text = Node::new(text, offset);
+    if matches!(
+        tag,
+        Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. }
+    ) {
+        return text;
+    }
+    let mut paragraph = Node::new(Kind::Paragraph, offset);
+    paragraph.push(text);
+    paragraph
+}
+
 fn opened(tag: Tag<'_>) -> Kind {
     match tag {
         Tag::Paragraph => Kind::Paragraph,
@@ -162,9 +191,27 @@ pub(super) fn parse(source: &str) -> Node {
             .get(..byte)
             .map_or(0, |head| head.encode_utf16().count())
     };
+    // How many elements are open inside one that is not read further, with it.
+    let mut unread = 0_usize;
     for (event, range) in Parser::new_ext(source, options).into_offset_iter() {
+        if unread > 0 {
+            match event {
+                Event::Start(_) => unread += 1,
+                Event::End(_) => unread -= 1,
+                _ => {}
+            }
+            continue;
+        }
         let offset = offset_at(range.start);
         let leaf = match event {
+            Event::Start(tag) if stack.len() > LEVELS && is_text_below(&tag) => {
+                unread = 1;
+                let written = source.get(range).unwrap_or_default();
+                if let Some(parent) = stack.last_mut() {
+                    parent.push(as_written(&tag, written, offset));
+                }
+                continue;
+            }
             Event::Start(tag) => {
                 stack.push(Node::new(opened(tag), offset));
                 continue;

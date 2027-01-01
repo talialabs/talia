@@ -439,8 +439,51 @@ pub fn words(node: Option<&When>) -> String {
     }
 }
 
+/// The same with no space and no bracket that changes nothing: never longer than what was typed for it.
+fn short(node: &When) -> String {
+    let held = |node: &When, bracketed: bool| match bracketed {
+        true => format!("({})", short(node)),
+        false => short(node),
+    };
+    let (and, or) = (
+        |node: &When| matches!(node, When::And(..)),
+        |node: &When| matches!(node, When::Or(..)),
+    );
+    match node {
+        When::Is(name) => name.clone(),
+        When::Not(node) => format!("!{}", held(node, and(node) || or(node))),
+        When::And(left, right) => {
+            let right_held = held(right, and(right) || or(right));
+            format!("{}&&{right_held}", held(left, or(left)))
+        }
+        When::Or(left, right) => format!("{}||{}", short(left), held(right, or(right))),
+    }
+}
+
+fn is_too_long(text: &str) -> bool {
+    text.encode_utf16().count() > LONGEST
+}
+
+/// A condition as it is typed and sent: as [`words`], or as short as it can be where that is longer
+/// than a server takes. With its spaces and brackets `a&&a&&a` becomes twice as long.
+#[must_use]
+pub fn kept(node: Option<&When>) -> String {
+    let words = words(node);
+    match node {
+        Some(node) if is_too_long(&words) => short(node),
+        _ => words,
+    }
+}
+
 /// How deep a condition may be (`MAX_WHEN_EXPRESSION_DEPTH`).
 const DEEPEST: usize = 64;
+
+/// How long one may be, which every server checks (`MAX_KEYBINDING_WHEN_LENGTH`).
+const LONGEST: usize = 256;
+
+/// What is said under one that is longer. A chain of many thousand conditions is a tree as deep,
+/// which nothing here could go through.
+pub const LONG_WHEN: &str = "A condition has at most 256 characters.";
 
 /// What is said under a condition that cannot be read.
 pub const BAD_WHEN: &str = "Use variables with !, &&, ||, and parentheses.";
@@ -548,11 +591,14 @@ impl Parser {
 /// A typed condition (`parseWhenExpressionDraft`): none for an empty one.
 ///
 /// # Errors
-/// [`BAD_WHEN`] for one that cannot be read.
+/// [`BAD_WHEN`] for one that cannot be read, [`LONG_WHEN`] for one that is too long to be kept.
 pub fn parse_when(text: &str) -> Result<Option<When>, &'static str> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
+    }
+    if is_too_long(text) {
+        return Err(LONG_WHEN);
     }
     let parsed = tokens(text).and_then(|tokens| {
         let mut parser = Parser { tokens, at: 0 };
@@ -666,6 +712,16 @@ impl Row {
     #[must_use]
     pub fn id(&self) -> String {
         format!("{} {} {}", self.command, self.key, self.when)
+    }
+
+    /// The condition as it is typed and sent ([`kept`]).
+    #[must_use]
+    pub fn kept_when(&self) -> String {
+        let bound = self.binding.as_ref().and_then(|rule| rule.when.as_ref());
+        match bound {
+            Some(_) if is_too_long(&self.when) => kept(bound),
+            _ => self.when.clone(),
+        }
     }
 }
 
@@ -1157,7 +1213,7 @@ pub fn upsert(command: &str, key: &str, when: &str, replace: Option<&Row>) -> Va
 pub fn remove(row: &Row) -> Value {
     let mut payload = json!({"command": row.command, "key": row.key});
     if !row.when.trim().is_empty() {
-        payload["when"] = json!(row.when);
+        payload["when"] = json!(row.kept_when());
     }
     payload
 }
@@ -1273,6 +1329,57 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{:#?}", &wrong[..wrong.len().min(12)]);
+    }
+
+    #[test]
+    fn a_condition_that_is_too_long_to_be_kept_is_refused() {
+        // 256 characters, and 261.
+        let chain = |count: usize| vec!["a"; count].join(" && ");
+        assert!(parse_when(&chain(52)).is_ok_and(|node| node.is_some()));
+        assert_eq!(parse_when(&chain(53)), Err(LONG_WHEN));
+        assert_eq!(parse_when(&chain(100_000)), Err(LONG_WHEN));
+    }
+
+    #[test]
+    fn a_condition_is_kept_as_short_as_it_was_typed_where_its_words_are_too_long() {
+        for one in list(&recording()["whens"]) {
+            let Ok(Some(node)) = parse_when(one[0].as_str().expect("text")) else {
+                continue;
+            };
+            assert_eq!(parse_when(&short(&node)), Ok(Some(node.clone())), "{one}");
+            assert_eq!(kept(Some(&node)), words(Some(&node)));
+        }
+        for text in [
+            "a&&(b&&c)||!(d||e)&&!!f",
+            "(a||b)&&c||(d||e&&f)",
+            "a&&(b||c)",
+        ] {
+            let node = parse_when(text).expect("read").expect("there");
+            assert_eq!(short(&node), text);
+        }
+        // 256 characters, whose words have 594.
+        let typed = vec!["a"; 86].join("&&");
+        let node = parse_when(&typed).expect("read");
+        assert!(is_too_long(&words(node.as_ref())));
+        assert_eq!(kept(node.as_ref()), typed);
+        let rule = |when: &str| {
+            let when = parse_when(when).expect("read");
+            let shortcut = parse_keys("mod+j").expect("keys");
+            let command = "terminal.toggle".to_owned();
+            Rule {
+                command,
+                shortcut,
+                when,
+            }
+        };
+        let rows = rows(&[rule(&typed), rule("terminalFocus")], false, "");
+        let row = { rows.iter() }.find(|row| row.when == words(node.as_ref()));
+        let row = row.expect("it has its line");
+        assert_eq!(remove(row)["when"], json!(typed));
+        let other = upsert(&row.command, "mod+k", &row.kept_when(), Some(row));
+        assert_eq!(other["when"], json!(typed));
+        assert_eq!(other["replace"]["when"], json!(typed));
+        assert!(rows.iter().any(|row| row.when == "terminalFocus"));
     }
 
     fn recorded_of(stroke: Stroke, mac: bool) -> Option<String> {

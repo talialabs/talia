@@ -14,9 +14,10 @@ use crate::app::scheduled::Listed;
 use crate::app::{App, Main};
 use crate::glance_view;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page::{heading, switch};
-use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::sign_in_view::{alert, asks_over_window, strong, words};
 
 const ABOUT: &str = "A task runs a prompt on a schedule, in a project checkout or a new worktree, \
                      and shows up in the sidebar as a thread when it runs.";
@@ -592,7 +593,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
 }
 
 /// The question before a task is deleted, also one of another machine.
-pub fn dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Option<El> {
+pub fn dialogs(look: &Look, app: &App, main: &Main) -> Option<El> {
     let there = main.deleting_there().and_then(|(environment, id)| {
         // Not of a machine that is gone meanwhile: nothing could be told to it.
         let screen = app.listed_machines(main).into_iter().find_map(|machine| {
@@ -605,46 +606,21 @@ pub fn dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Optio
     });
     let task = main.deleting_task().or(there)?;
     let elsewhere = there.is_some();
-    let content = col()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(strong(look, format!("Delete \"{}\"?", task.title)))
-                .child(words(look, "This cannot be undone.")),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .justify_end()
-                .child(button(
-                    look,
-                    "task-delete-no",
-                    "Cancel",
-                    Variant::Secondary,
-                    false,
-                    |main| main.answer_delete_task(false),
-                ))
-                .child(
-                    Button::new("Delete")
-                        .variant(Variant::DestructiveOutline)
-                        .size(Size::Xs)
-                        .build(look.paint())
-                        .on_press(move |app: &mut App| {
-                            if elsewhere {
-                                app.delete_there();
-                            } else if let Some(main) = app.main_mut() {
-                                main.answer_delete_task(true);
-                            }
-                        })
-                        .key("task-delete-yes"),
-                ),
-        );
-    Some(over_window(
+    let act = keys::act("task-delete-yes", "Delete", move |app, _| {
+        if elsewhere {
+            app.delete_there();
+        } else if let Some(main) = app.main_mut() {
+            main.answer_delete_task(true);
+        }
+    });
+    Some(asks_over_window(
         look,
         "delete-task",
-        400.0_f32.min(window.0 - 32.0),
-        |main| main.answer_delete_task(false),
-        content,
+        [
+            &format!("Delete \"{}\"?", task.title),
+            "This cannot be undone.",
+        ],
+        ("task-delete-no", |main| main.answer_delete_task(false)),
+        act,
     ))
 }

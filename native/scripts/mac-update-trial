@@ -189,11 +189,22 @@ ls -l "$dir/trial" "$dir/usual" "$dir/server" >>"$out/machine.txt"
 for number in 91 92 94 95 96 97 98; do
   bundle "0.1.0-rehearsal.$number" "$trial" "$dir/$number" || { cat "$out/bundles.log"; error "no bundle of .$number"; exit 1; }
 done
-# One that says its number, as an app does, and ends instead of showing a window.
+# One that says its number, as an app does, and ends instead of showing a window. It writes down each start: when, and with what.
+: >"$out/starts.txt"
 cat >"$dir/broken.c" <<'C'
 #include <stdio.h>
 #include <string.h>
+#include <sys/time.h>
 int main(int many, char **given) {
+  struct timeval now;
+  gettimeofday(&now, 0);
+  FILE *starts = fopen("STARTS", "a");
+  if (starts) {
+    fprintf(starts, "%ld.%06d", (long)now.tv_sec, (int)now.tv_usec);
+    for (int at = 1; at < many; at++) fprintf(starts, " %s", given[at]);
+    fputs("\n", starts);
+    fclose(starts);
+  }
   if (many > 1 && !strcmp(given[1], "--release-version")) {
     puts("talia 0.1.0-rehearsal.93");
     fputs("talia-needs protocol PROTOCOL\n", stderr);
@@ -203,7 +214,7 @@ int main(int many, char **given) {
 }
 C
 protocol=$("$trial" --release-version 2>&1 >/dev/null | sed -n 's/^talia-needs protocol //p')
-sed -i '' "s/PROTOCOL/$protocol/" "$dir/broken.c"
+sed -i '' -e "s/PROTOCOL/$protocol/" -e "s|STARTS|$out/starts.txt|" "$dir/broken.c"
 clang -o "$dir/broken" "$dir/broken.c" && bundle 0.1.0-rehearsal.93 "$dir/broken" "$dir/93" || { error "no broken bundle"; exit 1; }
 
 # The usual app says no to what is signed for one computer, and to a trial build's own word.
@@ -243,12 +254,22 @@ one=$(runs)
 "$dir/dock" keep || give_up "talia cannot be kept in the Dock"
 
 # presses <process>: somebody presses the icon while the update is at work, and no app runs. The start waits as a process that was
-# given nothing: the watcher and what it starts have an argument.
+# given nothing: the watcher and what it starts have an argument. When the press finds the broken version under the app's name, that one
+# is started, and has ended before anybody can see it: it counts only when it wrote down a start after the press, without an argument.
 presses() {
-  "$dir/dock" press "$1" 0.6 || return 1
-  for _ in $(seq 40); do pgrep -f "^$program\$" && return 0; sleep 0.05; done
+  local at
+  at=$("$dir/dock" press "$1" 0.6) || { echo "$at"; return 1; }
+  echo "$at"
+  for _ in $(seq 40); do
+    pgrep -f "^$program\$" && return 0
+    awk -v at="${at#pressed }" 'NF == 1 && $1 >= at { print "the broken version was started at " $1; found = 1; exit } END { exit !found }' \
+      "$out/starts.txt" && return 0
+    sleep 0.05
+  done
   echo "no start came of it"; return 1
 }
+# seal <app>: what its signature is for, other for every version.
+seal() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
 # pressed <when>: it was, a start came of it, and that one is gone again.
 pressed() {
   wait "$pressing" || give_up "the press $1 did nothing: $(cat "$out/dock-press.txt")"
@@ -287,7 +308,12 @@ put 0.1.0-rehearsal.93 "$dir/93" "Does not start"
 if is 0.1.0-rehearsal.92 "$two" 150; then note "ok      93 does not start: 92 is back"; else give_up "92 did not come back after 93: $(version) runs as '$(runs)'"; fi
 sleep 6; picture 7-back
 pressed in-one-that-is-undone
+note "        that press: $(xargs <"$out/dock-press.txt"); the broken version's starts: $(grep -v -e --release-version "$out/starts.txt" | paste -sd, -)"
 three=$(runs)
+[ -n "$three" ] && still 0.1.0-rehearsal.92 "$three" 3 || give_up "92 does not stay after 93 and a press: $(version) runs as '$(runs)'"
+whole "$app" && [ -n "$(seal "$app")" ] && [ "$(seal "$app")" = "$(seal "$dir/92/talia.app")" ] ||
+  give_up "what came back after 93 is not 92 as it was signed: $(seal "$app"), not $(seal "$dir/92/talia.app")"
+note "ok      it is 92 as it was signed, and stays"
 put 0.1.0-rehearsal.94 "$dir/94" "Good again"
 if is 0.1.0-rehearsal.94 "$three" 120; then note "ok      92 replaced itself with 94 after that"; else give_up "92 did not replace itself with 94"; fi
 sleep 6; picture 8-after

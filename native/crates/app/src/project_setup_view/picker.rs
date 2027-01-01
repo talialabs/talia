@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::project_setup::icon::{self as rules, Chosen};
 use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
 use talia_native_parts::button::Variant;
+use talia_native_parts::values;
 
 use super::icon::{chosen, drawing, names, shade};
 use crate::app::project_setup::picker::{Picker, Tab};
@@ -12,9 +13,23 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{button, over_window};
 
+/// As many as there are in a row where there is room.
 const COLUMNS: usize = 8;
 const CELL: f32 = 40.0;
+const BETWEEN: f32 = 6.0;
 const WIDTH: f32 = 420.0;
+/// The dialog's room and its line, on both sides.
+const INSIDE: f32 = 2.0 * (values::DIALOG_PAD + 1.0);
+
+/// How many cells stand in a row of a window so wide.
+fn columns(window: (f32, f32)) -> usize {
+    let wide = WIDTH.min(window.0 - 2.0 * values::DIALOG_MARGIN) - INSIDE;
+    let fits = |count: &usize| {
+        let cells = (0..*count).map(|_| CELL + BETWEEN).sum::<f32>();
+        cells - BETWEEN <= wide
+    };
+    (1..=COLUMNS).rev().find(fits).unwrap_or(1)
+}
 
 pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let picker = main.icon_picker()?;
@@ -151,10 +166,16 @@ fn scrolled(key: &'static str, window: (f32, f32), rows: Vec<El>) -> El {
         .children(rows)
 }
 
-/// The icons of these names that there are, eight in a row.
-fn grid(look: &Look, picker: &Picker, key: &str, names: &[&'static str]) -> Vec<El> {
+/// The icons of these names that there are, so many in a row.
+fn grid(
+    look: &Look,
+    picker: &Picker,
+    key: &str,
+    names: &[&'static str],
+    columns: usize,
+) -> Vec<El> {
     names
-        .chunks(COLUMNS)
+        .chunks(columns)
         .enumerate()
         .map(|(index, chunk)| {
             let cells = chunk.iter().filter_map(|&name| {
@@ -189,7 +210,10 @@ fn grid(look: &Look, picker: &Picker, key: &str, names: &[&'static str]) -> Vec<
                     cell.hover_fill(look.hover)
                 })
             });
-            row().key(format!("{key}-{index}")).gap(6.0).children(cells)
+            row()
+                .key(format!("{key}-{index}"))
+                .gap(BETWEEN)
+                .children(cells)
         })
         .collect()
 }
@@ -265,6 +289,7 @@ fn icons_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
         query_lens,
         |_| {},
     );
+    let columns = columns(window);
     let mut rows = Vec::new();
     match rules::search(names(), &picker.query.text) {
         Some(found) if found.is_empty() => {
@@ -272,7 +297,7 @@ fn icons_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
         }
         Some(found) => {
             let found: Vec<&'static str> = found.iter().filter_map(|name| known(name)).collect();
-            rows.extend(grid(look, picker, "found", &found));
+            rows.extend(grid(look, picker, "found", &found, columns));
         }
         None => {
             // A saved or picked icon outside the sections stays visible at the top.
@@ -294,11 +319,11 @@ fn icons_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
             }
             if !current.is_empty() {
                 rows.push(section(look, "Current"));
-                rows.extend(grid(look, picker, "current", &current));
+                rows.extend(grid(look, picker, "current", &current, columns));
             }
             for (words, names) in ICON_CATEGORIES {
                 rows.push(section(look, words));
-                rows.extend(grid(look, picker, words, names));
+                rows.extend(grid(look, picker, words, names, columns));
             }
         }
     }
@@ -309,10 +334,11 @@ fn icons_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
 }
 
 fn emoji_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
+    let columns = columns(window);
     let mut rows = Vec::new();
     for (words, all) in EMOJI_CATEGORIES {
         rows.push(section(look, words));
-        for (index, chunk) in all.chunks(COLUMNS).enumerate() {
+        for (index, chunk) in all.chunks(columns).enumerate() {
             let cells = chunk.iter().map(|&(emoji, name)| {
                 let on = picker.emoji == emoji;
                 let cell = col()
@@ -341,7 +367,7 @@ fn emoji_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
             rows.push(
                 row()
                     .key(format!("{words}-{index}"))
-                    .gap(6.0)
+                    .gap(BETWEEN)
                     .children(cells),
             );
         }
@@ -420,6 +446,7 @@ fn colors(look: &Look, picker: &Picker) -> El {
             row()
                 .role("group")
                 .label("Icon color")
+                .flex_wrap()
                 .gap(2.0)
                 .children(dots),
         )

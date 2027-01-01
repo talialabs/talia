@@ -135,7 +135,7 @@ pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El
         content,
     )];
     all.append(&mut layer);
-    all.extend(webhook_view::rotate_question(look, editor, window));
+    all.extend(webhook_view::rotate_question(look, editor));
     all
 }
 
