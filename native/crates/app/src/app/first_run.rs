@@ -1369,12 +1369,13 @@ mod review {
     //! Review of c3e50d297.
     use talia_native_client::{Event, NOT_CONNECTED, Refusal};
 
-    use crate::app::Server;
+    use crate::app::{Pairing, Server};
 
     use rune::{TextEdit, Tx};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
+    use talia_native_client::ssh::{Saved, Target};
     use talia_native_client::{Store, Vault};
 
     use super::super::keeping::hold;
@@ -1569,6 +1570,8 @@ mod review {
         keeps: AtomicBool,
         /// Why it says no, where that is not "locked".
         why: Mutex<Option<&'static str>>,
+        /// This file goes to the other place once the Keychain has given something up.
+        moves: Mutex<Option<[std::path::PathBuf; 2]>>,
     }
 
     impl Vault for Keychain {
@@ -1589,6 +1592,10 @@ mod review {
         fn delete(&self, account: &str) -> std::io::Result<bool> {
             if self.keeps.load(Ordering::SeqCst) {
                 return Err(std::io::Error::other("locked"));
+            }
+            if let Some([from, to]) = self.moves.lock().unwrap().take() {
+                std::fs::rename(&from, to).unwrap();
+                std::fs::create_dir(from).unwrap();
             }
             Ok(self.entries.lock().unwrap().remove(account).is_some())
         }
@@ -2335,12 +2342,263 @@ mod review {
         app.hear_all_kept();
         let [one, two] = ONE_TWO;
         assert_eq!(ways(&store), [one, THREE, two]);
-        let said = match &app.screen {
-            Screen::Main(main) => format!("{:?}", main.notices_said()),
-            Screen::Pairing(_) => app.machines.said.clone().unwrap_or_default(),
-        };
+        let said = all_said(&app);
         assert!(said.contains("could not be switched on"), "{said}");
         assert!(!said.contains("was not added"), "{said}");
+    }
+
+    const SSH: [&str; 3] = [
+        "http://one.ssh.invalid",
+        "http://two.ssh.invalid",
+        "http://three.ssh.invalid",
+    ];
+
+    /// The second route over SSH could not be saved in the place of the first, which was removed.
+    fn held_over_ssh(home: &std::path::Path) -> (Arc<Keychain>, Store, App) {
+        let ways = [ONE_TWO[0], SSH[0]];
+        let (keychain, store, mut app) = two_ways_and_locked(home, "elsewhere", ways);
+        let was = paired_again(&mut app, "elsewhere", SSH[0], SSH[1]);
+        assert_eq!(was.as_deref(), Some(SSH[0]));
+        app.hear_all_kept();
+        // As what is added over SSH notes it, before the session is saved.
+        Saved::change(&store, |all| {
+            all.machines.insert("elsewhere".into(), target());
+        })
+        .unwrap();
+        app.remove_way("elsewhere", SSH[0], &mut Tx::default());
+        app.hear_all_kept();
+        assert!(app.machines.unsaved());
+        keychain.open.store(true, Ordering::SeqCst);
+        (keychain, store, app)
+    }
+
+    #[test]
+    fn save_again_gives_no_second_route_over_ssh() {
+        for (heard, pressed_before) in [(true, false), (false, true), (false, false)] {
+            let home = tempfile::tempdir().unwrap();
+            let (keychain, store, mut app) = held_over_ssh(home.path());
+            app.take_way(newer(elsewhere("elsewhere", SSH[2])), None, (true, 0));
+            if heard {
+                app.hear_all_kept();
+                assert!(!app.machines.unsaved());
+            }
+            if pressed_before {
+                app.save_again();
+            }
+            let case = format!("heard: {heard}, pressed before: {pressed_before}");
+            // A question names the one that stays.
+            let named = app.gives_way(&elsewhere("elsewhere", SSH[0]), None);
+            assert_eq!(named.as_deref(), Some(SSH[2]), "{case}");
+            app.hear_all_kept();
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [SSH[2], ONE_TWO[0]], "{case}");
+            assert_eq!(tokens(&keychain), ["of the one elsewhere", "the newer"]);
+        }
+    }
+
+    #[test]
+    fn save_again_at_closing_gives_no_second_route_over_ssh() {
+        let home = tempfile::tempdir().unwrap();
+        let (_, store, mut app) = held_over_ssh(home.path());
+        let newest = Target {
+            alias: "harbor.invalid".into(),
+            ..Target::default()
+        };
+        let added = newer(elsewhere("elsewhere", SSH[2]));
+        app.take_way_to(added, Some(newest.clone()), None, (true, 0));
+        app.save_again();
+        app.finish_keeping();
+        app.store_is_through();
+        assert_eq!(ways(&store), [SSH[2], ONE_TWO[0]]);
+        // The next start finds its way there.
+        assert_eq!(noted(&store), Some(newest));
+    }
+
+    /// The route in the file goes, and the one that is held needs to know how the server is reached.
+    #[test]
+    fn how_a_server_is_reached_over_ssh_stays_for_a_route_that_is_held() {
+        for paired in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let (keychain, store, mut app) = held_over_ssh(home.path());
+            assert_eq!(noted(&store), Some(target()), "paired: {paired}");
+            if paired {
+                // At its own address, which takes the place of none.
+                let was = paired_again(&mut app, "elsewhere", ONE_TWO[0], ONE_TWO[0]);
+                assert_eq!(was, None);
+                app.hear_all_kept();
+            }
+            saved_again(&mut app, &keychain);
+            assert_eq!(ways(&store), [SSH[1], ONE_TWO[0]], "paired: {paired}");
+            assert_eq!(noted(&store), Some(target()), "paired: {paired}");
+        }
+    }
+
+    #[test]
+    fn how_a_server_is_reached_over_ssh_goes_with_the_held_route_that_is_replaced() {
+        let home = tempfile::tempdir().unwrap();
+        let (_, store, mut app) = held_over_ssh(home.path());
+        let was = paired_again(&mut app, "elsewhere", SSH[1], THREE);
+        assert_eq!(was.as_deref(), Some(SSH[1]));
+        app.hear_all_kept();
+        assert_eq!(noted(&store), None);
+    }
+
+    /// A file from before can have two routes over SSH.
+    #[test]
+    fn of_two_routes_over_ssh_the_one_that_was_meant_goes() {
+        for meant in [0, 1] {
+            let home = tempfile::tempdir().unwrap();
+            let store = Store::new(home.path());
+            store.save(&elsewhere("elsewhere", SSH[0])).unwrap();
+            let one_more = elsewhere("elsewhere", SSH[1]);
+            store.save_for(&one_more, Some(SSH[1])).unwrap();
+            assert_eq!(ways(&store), [SSH[0], SSH[1]]);
+            let mut app = App::new(store.clone(), || 0);
+            let was = paired_again(&mut app, "elsewhere", SSH[meant], SSH[2]);
+            assert_eq!(was.as_deref(), Some(SSH[meant]));
+            app.hear_all_kept();
+            let mut left = [SSH[1 - meant], SSH[2]];
+            left.sort_unstable();
+            assert_eq!(ways(&store), left);
+        }
+    }
+
+    /// Another running app adds a route over SSH while the question stands.
+    #[test]
+    fn a_route_over_ssh_that_came_after_the_question_goes_and_the_one_it_named_stays() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let [one, _] = ONE_TWO;
+        store.save(&elsewhere("elsewhere", one)).unwrap();
+        let mut app = App::new(store.clone(), || 0);
+        let session = elsewhere("elsewhere", SSH[1]);
+        assert_eq!(app.gives_way(&session, None).as_deref(), Some(one));
+        let phase = Phase::Replace {
+            was: one.to_owned(),
+            session: Box::new(session),
+            asked: -60_000,
+        };
+        app.screen = Screen::Pairing(Box::new(Pairing {
+            phase,
+            ..Pairing::default()
+        }));
+        let more = store.add_way(&elsewhere("elsewhere", SSH[0]));
+        assert_eq!(more.unwrap(), talia_native_client::Added::Saved);
+        app.answer_replace(true);
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [SSH[1], one]);
+        // Nobody named the one that went, so that is said.
+        let said = all_said(&app);
+        assert!(said.contains("keeps one route over SSH"), "{said}");
+        assert!(said.contains(&format!("{one} stays")), "{said}");
+    }
+
+    #[test]
+    fn the_question_names_where_both_routes_over_ssh_lead_and_what_stays() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let [old, new] = ["harbor", "workshop"].map(|alias| Target {
+            alias: alias.into(),
+            username: Some("keeper".into()),
+            ..Target::default()
+        });
+        let [one, _] = ONE_TWO;
+        let (was, now) = (old.saved_origin(), new.saved_origin());
+        for (pressed, is_noted) in [(one, true), (&*was, true), (one, false)] {
+            let mut app = App::new(store.clone(), || 0);
+            Saved::change(&store, |all| {
+                all.machines.clear();
+                let noted = if is_noted { &old } else { &new };
+                all.machines.insert("elsewhere".into(), noted.clone());
+            })
+            .unwrap();
+            app.screen = Screen::Pairing(Box::default());
+            if let Screen::Pairing(pairing) = &mut app.screen {
+                pairing.again = Some(("elsewhere".into(), pressed.to_owned()));
+            }
+            app.ssh_asks(&new, was.clone(), elsewhere("elsewhere", &now));
+            let Screen::Pairing(pairing) = &app.screen else {
+                panic!("the question");
+            };
+            let (words, _, yes) = crate::pairing::replace_words(pairing, &was, &now);
+            assert_eq!(yes, "Replace SSH");
+            let names = ["keeper@harbor", "keeper@workshop"].map(|name| words.contains(name));
+            assert_eq!(names, [is_noted; 2], "{words}");
+            let stays = words.contains(&format!("{one} stays"));
+            assert_eq!(stays, is_noted && pressed == one, "{words}");
+        }
+    }
+
+    /// The file cannot be read once the session is in it, and is there again later.
+    #[test]
+    fn a_server_that_was_never_off_is_not_said_to_go_off() {
+        let home = tempfile::tempdir().unwrap();
+        let [one, _] = ONE_TWO;
+        let keychain = Arc::new(Keychain::default());
+        keychain.open.store(true, Ordering::SeqCst);
+        let store = Store::new(home.path()).kept_in(keychain.clone());
+        store.save(&elsewhere("elsewhere", one)).unwrap();
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(session(1));
+        app.hear_all_kept();
+        let files = ["sessions.json", "aside"].map(|name| home.path().join(name));
+        *keychain.moves.lock().unwrap() = Some(files.clone());
+        app.is_on_again("elsewhere");
+        app.save(elsewhere("elsewhere", THREE));
+        app.store_is_through();
+        let [file, aside] = files;
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::rename(aside, file).unwrap();
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [THREE]);
+        let said = all_said(&app);
+        assert!(!said.contains("switched off"), "{said}");
+        // That one is true, and is said.
+        assert!(said.contains("may show “Elsewhere” first"), "{said}");
+    }
+
+    /// "Pair again" at an address, and over SSH on the page it leads to.
+    #[test]
+    fn a_pairing_over_ssh_takes_the_place_of_the_route_over_ssh() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        let mut app = two_ways(&store, "elsewhere", [ONE_TWO[0], SSH[0]]);
+        let was = paired_again(&mut app, "elsewhere", ONE_TWO[0], SSH[1]);
+        assert_eq!(was.as_deref(), Some(SSH[0]));
+        app.hear_all_kept();
+        assert_eq!(ways(&store), [SSH[1], ONE_TWO[0]]);
+    }
+
+    fn all_said(app: &App) -> String {
+        match &app.screen {
+            Screen::Main(main) => format!("{:?}", main.notices_said()),
+            Screen::Pairing(_) => app.machines.said.clone().unwrap_or_default(),
+        }
+    }
+
+    #[test]
+    fn a_pairing_is_saved_also_where_the_server_cannot_be_switched_on() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(home.path());
+        for one in [elsewhere("elsewhere", THREE), session(1)] {
+            store.save(&one).unwrap();
+            assert!(store.switch_off(&one.environment_id, true).unwrap());
+        }
+        let mut app = App::new(store.clone(), || 0);
+        std::fs::create_dir(home.path().join("switched-off.json.new")).unwrap();
+        app.take_session(newer(elsewhere("elsewhere", THREE)));
+        app.hear_all_kept();
+        assert!(!app.machines.unsaved() && !app.is_switched_off("elsewhere"));
+        let kept = store.open("elsewhere").expect("kept").expect("its token");
+        assert_eq!(kept.token, "the newer".into());
+        let said = all_said(&app);
+        assert!(said.contains("switched off at the next start"), "{said}");
+        assert!(!said.contains("was not saved"), "{said}");
+        // It is switched on with the next sign-in that is saved.
+        std::fs::remove_dir(home.path().join("switched-off.json.new")).unwrap();
+        app.save(newer(elsewhere("elsewhere", THREE)));
+        app.hear_all_kept();
+        assert!(!store.switched_off().contains("elsewhere"));
     }
 
     /// The press came first, and the removal hid what it was for.
@@ -2361,6 +2619,17 @@ mod review {
         assert!(!app.machines.unsaved());
     }
 
+    fn target() -> Target {
+        Target {
+            alias: "workshop.invalid".into(),
+            ..Target::default()
+        }
+    }
+
+    fn noted(store: &Store) -> Option<Target> {
+        Saved::read(store).machines.remove("elsewhere")
+    }
+
     /// A route over SSH whose settings cannot be written is taken out again.
     #[test]
     fn a_route_that_is_taken_back_leaves_what_was_held_at_its_address() {
@@ -2368,15 +2637,12 @@ mod review {
         let [one, two] = ONE_TWO;
         let (keychain, store, mut app) = held_at_three(home.path());
         keychain.open.store(true, Ordering::SeqCst);
+        std::fs::create_dir(home.path().join("ssh.json")).unwrap();
         let added = newer(elsewhere("elsewhere", THREE));
-        let is_added = store.add_way(&added).unwrap();
-        assert_eq!(is_added, talia_native_client::Added::Saved);
-        let stays = app.added_way_stays(&added, |app| {
-            app.take_way_back(&added);
-            Err("no settings".to_owned())
-        });
-        assert!(stays.is_err());
+        app.take_way_to(added, Some(target()), None, (true, 0));
         app.hear_all_kept();
+        let said = all_said(&app);
+        assert!(said.contains("Could not save SSH settings"), "{said}");
         assert_eq!(ways(&store), [one, two]);
         assert!(app.machines.unsaved());
         saved_again(&mut app, &keychain);
