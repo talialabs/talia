@@ -578,7 +578,7 @@ async fn what_is_not_the_release_is_refused_before_anything_changes() {
         ),
         (
             listed(&|assets| assets[0]["name"] = json!(NAME)),
-            "has no talia-linux-x64.tar.gz",
+            "has more than one talia-linux-x64.tar.gz",
         ),
         (
             listed(&|assets| assets[2]["name"] = json!("other")),
@@ -854,8 +854,8 @@ async fn a_release_is_looked_for_as_upstream_does() {
             (Some(version), _) => assert_eq!(
                 refused,
                 format!(
-                    "talia {version} was not installed: its release has no {NAME}. Nothing was \
-                     changed."
+                    "talia {version} was not installed: its release has no {NAME}, which may \
+                     still be on its way: try again in a few minutes. Nothing was changed."
                 ),
                 "{name}"
             ),

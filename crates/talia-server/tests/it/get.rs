@@ -526,11 +526,14 @@ fn what_is_not_the_release_installs_nothing() {
             let release = world.release_of("0.2.0", &archive("0.2.0"), "nothing\n");
             world.newest(json!([release]));
         }),
-        ("does not have one SHA256SUMS", |world| {
-            let mut release = world.release("0.2.0");
-            release["assets"].as_array_mut().unwrap().pop();
-            world.newest(json!([release]));
-        }),
+        (
+            "does not have one SHA256SUMS. Its files may still be on their way: try again in a few minutes",
+            |world| {
+                let mut release = world.release("0.2.0");
+                release["assets"].as_array_mut().unwrap().pop();
+                world.newest(json!([release]));
+            },
+        ),
         ("does not have one talia-", |world| {
             let mut release = world.release("0.2.0");
             let archive = release["assets"][0].clone();

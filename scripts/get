@@ -176,6 +176,8 @@ try:
         line = [version]
         for name, most in (("talia-%s.tar.gz" % platform, 1 << 30), ("SHA256SUMS", 1 << 16)):
             assets = [asset for asset in release["assets"] if asset["name"] == name]
+            if not assets:
+                no("release %s does not have one %s. Its files may still be on their way: try again in a few minutes" % (version, name))
             if len(assets) != 1:
                 no("release %s does not have one %s" % (version, name))
             asset = assets[0]

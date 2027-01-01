@@ -154,6 +154,13 @@ and writes those that say something else than they should, so a missed start is 
 **The order when the questions change**: land it on `main`, move `signing`, and only then switch the versions on. Else the old questions on
 `signing` refuse, and each refusal is one of a package's three signings.
 
+**The order when the line changes** (`native/scripts/cut/version`): only after a version is out that was made with the scripts as they are,
+and while no run of `version.yml` is going. Else the last of the old line and the first of the new one can have their tags on the same commit of
+`main`, and so the same date in GitHub's list, of which a server takes the first.
+
+**No release by hand while `Sign` runs** (`release.yml` with `publish=true`): what is "Latest" is decided before the signing and told to GitHub after it, so a
+higher version that comes out between the two would lose the mark.
+
 **Moving `signing` along** is needed when something changed that counts there: `sign.yml`, `native/scripts/cut/{decide,signing,apple}`,
 `native/scripts/{check-version,mac-app.entitlements}`, `scripts/release/{mac-dmg,check-private}`, TEAM in `store.rs`, and
 `update-trial-paths` is read of the commit that is signed. Only with the owner's yes and after a review of

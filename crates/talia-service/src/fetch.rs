@@ -564,8 +564,16 @@ pub(crate) fn mark(release: &Release) -> String {
 /// The one file of the release with this name.
 fn asset<'a>(release: &'a Release, name: &str, limit: u64) -> Result<&'a Asset, String> {
     let mut named = release.assets.iter().filter(|asset| asset.name == name);
-    let (Some(asset), None) = (named.next(), named.next()) else {
-        return Err(format!("its release has no {name}"));
+    let asset = match (named.next(), named.next()) {
+        (Some(asset), None) => asset,
+        (Some(_), Some(_)) => return Err(format!("its release has more than one {name}")),
+        // A version is out some minutes before its servers are.
+        (None, _) => {
+            return Err(format!(
+                "its release has no {name}, which may still be on its way: try again in a few \
+                 minutes"
+            ));
+        }
     };
     if asset
         .state

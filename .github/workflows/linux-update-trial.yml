@@ -67,9 +67,8 @@ jobs:
         old: [65, 88]
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/upstream
-        with:
-          browser: "false"
+      # All of its dependencies: what the client does is upstream's web code, and .github/actions/upstream leaves those out.
+      - run: scripts/setup-upstream.sh
       - uses: actions/cache/restore@v4
         with:
           path: programs
@@ -82,7 +81,9 @@ jobs:
           mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
           gh release download "v0.1.0-rehearsal.${{ matrix.old }}" -R "$GITHUB_REPOSITORY" -p talia-linux-x64.tar.gz -p SHA256SUMS
           sha256sum --ignore-missing --strict -c SHA256SUMS
-          tar -xzf talia-linux-x64.tar.gz talia-linux-x64/talia
+          tar -xzf talia-linux-x64.tar.gz talia-linux-x64/talia talia-linux-x64/VERSION
+          cat talia-linux-x64/VERSION && sha256sum talia-linux-x64/talia
+          grep -qx "release 0.1.0-rehearsal.${{ matrix.old }}" talia-linux-x64/VERSION
       - name: The trial
         timeout-minutes: 30
         run: |

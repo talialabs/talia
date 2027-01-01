@@ -647,8 +647,8 @@ async fn still_published(lists: usize, minutes: i64) -> (Machine, Arc<Mutex<Vec<
 #[tokio::test]
 async fn a_press_waits_for_the_files_of_a_release_that_is_minutes_old() {
     let named = json!({ "targetVersion": "0.2.0", "stageOnly": true });
-    let lacks = "talia 0.2.0 was not installed: its release has no talia-linux-x64.tar.gz. \
-                 Nothing was changed.";
+    let lacks = "talia 0.2.0 was not installed: its release has no talia-linux-x64.tar.gz, \
+                 which may still be on its way: try again in a few minutes. Nothing was changed.";
 
     let (machine, _) = still_published(3, 1).await;
     let server = Server::of(&machine).await;
