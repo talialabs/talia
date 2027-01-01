@@ -27,6 +27,8 @@ pub(crate) fn hit(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: boo
     let key = match code {
         SPACE => Key::Text(" ".into()),
         ENTER => Key::Enter,
+        PhysicalKeyCode::ArrowDown => Key::Down,
+        PhysicalKeyCode::ArrowUp => Key::Up,
         _ => Key::Tab,
     };
     let input = PhysicalInput::Key {

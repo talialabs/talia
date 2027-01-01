@@ -81,7 +81,8 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
     };
     let secured = place.clone();
     let secure = small(words, Variant::Secondary)
-        .disabled(duplicates || busy || !main.can_store_keys())
+        .disabled(duplicates || !main.can_store_keys())
+        .busy(busy)
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.secure_keys_at(&secured)))
         .key("secure");

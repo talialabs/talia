@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use std::time::Instant;
 
+use rune::a11y::AriaCurrent;
 use rune::{ElementInfo, Env, Pick, Runtime};
 use talia_native::app::pill::About;
 use talia_native::app::settings::Page;
@@ -47,9 +48,10 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// So do the lists over the field of a new thread, such as that of its refs.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
+/// So do the two branches of a commit, which float over its dialog.
 /// And so does every list with a search field of its own (`talia_native_parts::searched`), whose panel
 /// has a key that ends in [`A_LIST`].
-const OVER_THE_PAGE: [&str; 16] = [
+const OVER_THE_PAGE: [&str; 17] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
@@ -66,6 +68,7 @@ const OVER_THE_PAGE: [&str; 16] = [
     "device-tools",
     "menu",
     "draft-menu",
+    "commit-branches",
 ];
 
 const A_LIST: &str = "-content";
@@ -176,7 +179,9 @@ pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
                 // The tab that is shown already, and so the row of a list that is shown.
                 || matches!(element.role, "tab" | "button") && node.is_selected() == Some(true)
                 // The entry whose list is open beside the menu already.
-                || element.role == "menuitem" && node.is_expanded() == Some(true))
+                || element.role == "menuitem" && node.is_expanded() == Some(true)
+                // The step of a window that one is at, which the web app lets one press, too.
+                || node.aria_current() == Some(AriaCurrent::Step))
     })
 }
 
@@ -279,6 +284,19 @@ fn start_is_open(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         && main.is_some_and(|main| {
             main.settings_page() == Some(Page::Home) && main.settings_about().is_none()
         })
+}
+
+/// Whether it goes from a project to the list of projects while the server has not answered: until then
+/// both pages only say "Loading…". Many screens have a way to a project's settings.
+fn both_are_loading(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    element.key.as_deref() == Some("settings-back") && { runtime.state.main() }.is_some_and(
+        |main| {
+            main.settings_page() == Some(Page::Projects)
+                && main.settings_about().is_none()
+                && main.project_page().is_some()
+                && !main.server_config().loaded()
+        },
+    )
 }
 
 /// Whether it scrolls to an approval that is in sight already and stands open in the pill.
@@ -516,6 +534,7 @@ fn walk(
             || pins_a_card(&runtime, &here)
             || list_is_beside(&runtime, &here)
             || start_is_open(&runtime, &here)
+            || both_are_loading(&runtime, &here)
             || approval_is_in_sight(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
@@ -871,6 +890,31 @@ fn the_button_of_the_settings_leads_to_their_start() {
         assert_eq!(start_is_open(&runtime, &button), is_there, "{screen}");
         assert_eq!(press(&mut runtime, &button), Some(!is_there), "{screen}");
         assert!(start_is_open(&runtime, &button), "{screen}");
+    }
+}
+
+/// The walk takes the way back from a project for right as it is only while nothing is loaded. Once it
+/// is, the press has to show the list.
+#[test]
+fn the_way_back_from_a_project_shows_the_list_once_it_is_loaded() {
+    for (screen, leads_there, loading) in [
+        ("project-filter", Some("manage:p1"), true),
+        ("project-settings", None, false),
+    ] {
+        let mut runtime = Screens { screen }.open();
+        if let Some(key) = leads_there {
+            runtime.click(key);
+            settle(&mut runtime);
+            stand(&mut runtime);
+        }
+        let mut all = controls(&runtime).into_iter();
+        let back = all.find(|one| one.key.as_deref() == Some("settings-back"));
+        let back = back.expect("the way back");
+        assert_eq!(both_are_loading(&runtime, &back), loading, "{screen}");
+        assert_eq!(press(&mut runtime, &back), Some(!loading), "{screen}");
+        let main = runtime.state.main().expect("the page");
+        assert!(main.project_page().is_none(), "{screen}");
+        assert_eq!(main.settings_page(), Some(Page::Projects), "{screen}");
     }
 }
 

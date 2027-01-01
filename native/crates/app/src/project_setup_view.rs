@@ -609,7 +609,7 @@ fn archive_row(
         Button::new(if on { "Archive" } else { "Unarchive" })
             .variant(Variant::Secondary)
             .size(Size::Xs)
-            .disabled(busy)
+            .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {

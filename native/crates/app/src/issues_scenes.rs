@@ -315,6 +315,72 @@ pub fn one_unread(app: &mut App, dark: bool) {
     answer(main, "issues.detail", Err(why));
 }
 
+/// The page with the issues of two trackers, whose people have short names, long ones and wide ones,
+/// and with more labels than fit.
+pub fn trackers(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    let mut rows = entries();
+    let names = [
+        "oskarina",
+        "harbourkeeper-16",
+        "Keeper of the northern lighthouse",
+    ];
+    for (row, name) in rows.iter_mut().zip(names) {
+        row["author"] = json!({"login": name});
+        row["labels"] = json!([{"name": "good first issue", "color": "7057ff"},
+            {"name": "bug", "color": "d73a4a"}, {"name": "lamp", "color": "0e8a16"}]);
+    }
+    let other = rows
+        .clone()
+        .into_iter()
+        .zip(["港湾灯塔守望员海上风暴", "HARBOURMASTER", "mira"]);
+    let other = other.map(|(mut row, name)| {
+        row["tracker"] = "jira".into();
+        row["host"] = "harbour.example.invalid".into();
+        row["author"] = json!({"login": name});
+        row["scope"] = "HARBOUR".into();
+        let key = row["key"].as_str().unwrap_or_default();
+        row["url"] = format!("https://harbour.example.invalid/browse/{key}").into();
+        row
+    });
+    let other: Vec<Value> = other.collect();
+    rows.extend(other);
+    let mut listing = listing(rows);
+    let mut second = listing["trackers"][0].clone();
+    second["tracker"] = "jira".into();
+    second["host"] = "harbour.example.invalid".into();
+    if let Some(trackers) = listing["trackers"].as_array_mut() {
+        trackers.push(second);
+    }
+    answer(main, "issues.list", Ok(listing));
+}
+
+/// The rows of a long list.
+#[must_use]
+pub fn long_entries() -> Vec<Value> {
+    let three = entries();
+    let rows = (0..crate::pulls_scenes::LONG).zip(three.iter().cycle());
+    let rows = rows.map(|(at, row)| {
+        let number = 1000 + at;
+        let mut row = row.clone();
+        row["key"] = number.to_string().into();
+        row["displayKey"] = format!("#{number}").into();
+        row["url"] = format!("https://github.com/Harbour/Lighthouse/issues/{number}").into();
+        row
+    });
+    rows.collect()
+}
+
+/// The page with a long list, to scroll in.
+pub fn long(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Issues);
+    answer(main, "issues.list", Ok(listing(long_entries())));
+}
+
 /// A search that finds nothing.
 pub fn unmatched(app: &mut App, dark: bool) {
     loading(app, dark);

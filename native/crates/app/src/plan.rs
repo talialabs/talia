@@ -168,7 +168,7 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         let go = Button::new(if save.saving { "Saving..." } else { "Save" })
             .variant(Variant::Default)
             .size(Size::Micro)
-            .disabled(save.saving)
+            .busy(save.saving)
             .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {

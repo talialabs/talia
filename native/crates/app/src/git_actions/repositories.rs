@@ -12,6 +12,7 @@ use talia_native_parts::popover::At;
 use super::{menu as actions, outcome};
 use crate::app::{App, Main};
 use crate::details_card_view::more;
+use crate::diff_stat::signed;
 use crate::icons;
 use crate::left::{Left as _, Opener, and_back};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -178,16 +179,15 @@ fn repository(look: &Look, main: &Main, one: &Repository, now: Millis) -> El {
         format!("{added} additions, {removed} deletions")
     }));
     let lines = changed.map(|status| {
-        let count = |sign: &str, lines: u64, color| {
+        let [more, less] = signed(status.insertions, status.deletions);
+        let count = |words: String, lines: u64, color| {
             let color = if lines > 0 { color } else { look.muted };
-            text(format!("{sign}{lines}"))
-                .font(TINY.mono())
-                .color(color)
+            text(words).font(TINY.mono()).color(color)
         };
         row()
             .gap(6.0)
-            .child(count("+", status.insertions, look.added))
-            .child(count("-", status.deletions, look.removed))
+            .child(count(more, status.insertions, look.added))
+            .child(count(less, status.deletions, look.removed))
     });
     let words = col()
         .grow(1.0)

@@ -691,12 +691,13 @@ impl Main {
 
     /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
     pub fn send_queued(&mut self, run: &str) {
-        if self.missing_folder().is_some() {
-            return;
-        }
-        let Some(thread) = self.thread() else {
+        let Some(thread) = self.thread().filter(|_| self.missing_folder().is_none()) else {
             return;
         };
+        let mut queued = thread.queued.iter();
+        if queued.any(|one| one.run == run && self.stop_blocks(one)) {
+            return;
+        }
         let active = thread
             .runs
             .iter()

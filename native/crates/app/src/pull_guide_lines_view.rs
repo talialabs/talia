@@ -15,7 +15,7 @@ use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, PaneId};
 use crate::diff_comments::send_keys;
-use crate::diff_stat::grouped;
+use crate::diff_stat;
 use crate::look::{Look, SMALL, TINY};
 use crate::prose::Prose as _;
 use crate::{broadcast_view, comment_help_view, icons, pane_view};
@@ -262,19 +262,9 @@ pub(crate) fn file(
             .min_w(0.0),
         _ => el().grow(1.0),
     };
-    let stat = main.guide_file_stat(&of).filter(|stat| *stat != (0, 0));
-    let stat = stat.map(|(added, removed)| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        let many = |count: usize| grouped(u64::try_from(count).unwrap_or(u64::MAX));
-        row()
-            .gap(6.0)
-            .child(count(format!("+{}", many(added)), look.added))
-            .child(count(format!("-{}", many(removed)), look.removed))
+    let stat = main.guide_file_stat(&of).and_then(|(added, removed)| {
+        let many = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+        diff_stat::any_lines(look, many(added), many(removed))
     });
     let toggled = of.clone();
     let head = row()

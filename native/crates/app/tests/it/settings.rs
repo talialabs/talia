@@ -720,7 +720,7 @@ fn the_list_of_projects_lies_over_the_settings() {
         one.unwrap_or_else(|| panic!("no {key}")).rect
     };
     let [left, ..] = at("/settings");
-    let [x, y, wide, high] = at("/scope:p1");
+    let [x, y, wide, high] = at("/scope-option-project:p1");
     let end = x + wide - 2.0;
     assert!(end > left, "{end} is beside the settings at {left}");
     runtime.pointer_down(end, y + high / 2.0);

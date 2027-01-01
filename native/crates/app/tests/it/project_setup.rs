@@ -255,6 +255,33 @@ fn a_project_is_pinned_archived_and_brought_back() {
     assert!(says(&runtime, "Failed to unarchive project"));
 }
 
+#[test]
+fn archiving_a_project_keeps_the_keyboard_also_when_it_fails() {
+    let mut runtime = page_of_p1();
+    press_by_key(&mut runtime, "archive-project");
+    let (first, _) = asked(&runtime, "projects.mutate");
+    assert_eq!(at(&runtime).as_deref(), Some("archive-project"));
+    // Not twice while the server has not answered.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate").0, first);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: first,
+        answer: Err(Refusal {
+            tag: "ProjectMutationError".to_owned(),
+            text: "The list is read only.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    assert_eq!(at(&runtime).as_deref(), Some("archive-project"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let (second, payload) = asked(&runtime, "projects.mutate");
+    assert_ne!(second, first);
+    assert_eq!(payload["archived"], true);
+}
+
 /// The actions of the list that the last save of p1 sends, its number, and the whole entry.
 fn saved_actions(runtime: &Runtime<App>) -> (u64, Value, Value) {
     let (number, payload) = asked(runtime, "server.updateSettings");

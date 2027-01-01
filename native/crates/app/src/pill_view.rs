@@ -20,8 +20,8 @@ use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM, mixed};
 use crate::notices_over_view::{self, Said};
 use crate::{
-    action_view, approval, ask, background_view, icons, link_card, navigate_view, secret_card,
-    task_line_view,
+    action_view, approval, ask, background_view, diff_stat, icons, link_card, navigate_view,
+    secret_card, task_line_view,
 };
 
 /// What draws the window, for the parts of a pane that ask where they lie.
@@ -428,19 +428,7 @@ fn counted(look: &Look, time: String) -> El {
 
 /// `+22 -0`, where any line is counted.
 fn lines(look: &Look, changed: &Changed) -> Option<El> {
-    (changed.added + changed.removed > 0).then(|| {
-        let count = |words: String, ink| {
-            text(words)
-                .font(TINY)
-                .color(ink)
-                .font_features([(*b"tnum", 1)])
-        };
-        row()
-            .gap(4.0)
-            .shrink_by(0.0)
-            .child(count(format!("+{}", changed.added), look.added))
-            .child(count(format!("-{}", changed.removed), look.removed))
-    })
+    diff_stat::any_lines(look, changed.added, changed.removed)
 }
 
 /// The keys of the parts of the opened pill: all that scrolls, what is pressed under it, and what

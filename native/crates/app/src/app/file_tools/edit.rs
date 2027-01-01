@@ -15,7 +15,7 @@ use talia_native_client::file_tools::{self, FILE_CHANGED, Form, markdown, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
-use crate::file_tools_view::SCROLL_PATH as SCROLL;
+use crate::file_tools_view::SCROLL;
 
 use super::super::notices::Notice;
 use super::{Key, Main};
@@ -333,7 +333,7 @@ impl Main {
         } else {
             0.0
         };
-        let editor = format!("{}/{SCROLL}", self.pane_key());
+        let editor = crate::pane_view::way_back(self, SCROLL);
         tx.scroll_to(editor, x, (y - 3.0 * high).max(0.0));
     }
 

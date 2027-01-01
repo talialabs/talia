@@ -106,10 +106,11 @@ fn picks(look: &Look, key: &str, names: &[&str], draft: &Draft) -> Vec<Pick> {
 }
 
 /// What there is to pick, at most as high as `room`: the buttons under it are to stay in the window.
+/// With room enough as high as in the picker of a project's icon.
 fn pane(key: &str, room: f32, inside: El) -> El {
     col()
         .key(key.to_owned())
-        .h(room.clamp(96.0, 232.0))
+        .h(room.clamp(96.0, 260.0))
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -211,6 +212,8 @@ fn colors(look: &Look, draft: &Draft, wide: f32) -> El {
     });
     col()
         .key("group-icon-colors")
+        // With the gap of the editor 14, as under a project's icons: what scrolls ends above it.
+        .pt(4.0)
         .gap(6.0)
         .child(said(look, "Color"))
         .child(

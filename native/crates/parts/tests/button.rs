@@ -83,6 +83,7 @@ struct Page {
     on: bool,
     disabled: bool,
     unavailable: bool,
+    busy: bool,
     loading: bool,
     turning: bool,
     icon_color: Option<Color>,
@@ -114,6 +115,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .on(page.on)
         .disabled(page.disabled)
         .unavailable(page.unavailable)
+        .busy(page.busy)
         .loading(page.loading)
         .turning(page.turning);
     if page.before {
@@ -137,6 +139,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .on(page.on)
         .disabled(page.disabled)
         .unavailable(page.unavailable)
+        .busy(page.busy)
         .loading(page.loading)
         .turning(page.turning);
     if let Some(color) = page.icon_color {
@@ -154,7 +157,8 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         Some(help) => one.help(help),
         None => one,
     })
-    .map(|one| one.on_press(press));
+    // Return presses too, as everywhere in the app.
+    .map(|one| one.on_press(press).press_on_return());
     let narrow = col().w(page.room).items_start();
     col()
         .w_full()
@@ -198,6 +202,7 @@ fn window(theme: &str) -> Runtime<Page> {
             on: false,
             disabled: false,
             unavailable: false,
+            busy: false,
             loading: false,
             turning: false,
             icon_color: None,
@@ -604,6 +609,49 @@ fn one_that_is_off_or_at_work_is_dimmed_and_takes_no_press() {
         }
         assert_eq!(spinners(&runtime), if loading { 2 } else { 0 });
         assert_eq!(runtime.state.presses, 2);
+    }
+}
+
+/// Whoever pressed it has the keyboard there, and goes on from there when the work is done. What
+/// else switches it off meanwhile, as an empty field, does not take it away either.
+#[test]
+fn one_whose_own_work_goes_on_keeps_the_keyboard_and_its_words() {
+    for (name, off) in [
+        ("words", false),
+        ("words", true),
+        ("alone", false),
+        ("alone", true),
+    ] {
+        let what = format!("{name}, {off}");
+        let mut runtime = window("light");
+        runtime.update(|_, tx| tx.focus(name, true));
+        rest(&mut runtime);
+        let press = |runtime: &mut Runtime<Page>| {
+            for key in [rune::Key::Text(" ".into()), rune::Key::Enter] {
+                runtime.key(rune::KeyEvent::from(key));
+                runtime.frame(FRAME);
+            }
+            runtime.state.presses
+        };
+        assert_eq!(press(&mut runtime), 2, "{what}");
+
+        change(&mut runtime, |page| {
+            (page.busy, page.disabled) = (true, off)
+        });
+        let button = found(&runtime, name);
+        assert!(button.focused && button.disabled && button.busy, "{what}");
+        assert!((button.layer_opacity - 0.64).abs() < 0.01, "{what}");
+        let all = runtime.elements();
+        assert!(all.iter().all(|one| one.role != "progressbar"), "{what}");
+        runtime.click(name);
+        assert_eq!(press(&mut runtime), 2, "{what}");
+
+        change(&mut runtime, |page| {
+            (page.busy, page.disabled) = (false, false)
+        });
+        let button = found(&runtime, name);
+        assert!(button.focused && !button.disabled && !button.busy, "{what}");
+        assert_eq!(press(&mut runtime), 4, "{what}");
     }
 }
 

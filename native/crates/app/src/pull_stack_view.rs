@@ -320,6 +320,7 @@ fn disarm(look: &Look, main: &Main) -> Option<El> {
         .variant(Variant::Secondary)
         .size(Size::Xs)
         .disabled(busy)
+        .busy(main.pull_branch_running() == Some("disable-auto-merge"))
         .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.disarm_stack(&drawn)));
     Some(button.key("pull-stack-disarm"))
