@@ -7,7 +7,7 @@ use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 use talia_native_client::wire::ModelSelection;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::choice_card::{ChoiceCard, one_of, two_across};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::group::Group;
 use talia_native_parts::values;
 
@@ -283,6 +283,10 @@ fn input(
         .key(key)
 }
 
+/// How wide a service's card is at least: the longest name stands in one line beside its logo and the
+/// tick. The dialog has two beside each other, and one in a window of 400.
+const SERVICE: f32 = 180.0;
+
 /// The services, one of which is chosen.
 fn services(look: &Look, wizard: &Wizard) -> El {
     let choices = PRESETS.iter().map(|one| {
@@ -307,8 +311,13 @@ fn services(look: &Look, wizard: &Wizard) -> El {
             .aria_disabled(wizard.checking)
             .key(format!("generator-service-{}", one.id))
     });
+    let choices = row()
+        .key("generator-services")
+        .flex_wrap()
+        .gap(values::CHOICE_APART)
+        .children(choices.map(|one| one.min_w(SERVICE).grow(1.0)));
     // An arrow only goes: a choice writes the address anew.
-    one_of("Service", two_across(choices).key("generator-services")).no_focus_follows()
+    one_of("Service", choices).no_focus_follows()
 }
 
 fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) -> Vec<El> {

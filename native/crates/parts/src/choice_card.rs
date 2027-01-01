@@ -277,6 +277,14 @@ impl ChoiceCard {
         } else {
             (paint.line, Color::TRANSPARENT, over)
         };
+        // One with a large picture stands on a page, and is raised from it as the page's other cards are.
+        let [ground, over] = [ground, over].map(|one| {
+            if pictured {
+                rune_kit::over(one, paint.raised)
+            } else {
+                one
+            }
+        });
         let ease = even(HOVER);
         let card = if pictured {
             row().padding(CHOICE_PICTURE_PAD + EDGE).items_start()

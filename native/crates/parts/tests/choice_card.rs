@@ -251,6 +251,11 @@ fn a_picture_is_over_the_name_and_has_the_tick() {
     assert!(about[0] >= name[0] + name[2], "in the same line");
     let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
     assert!(same(middle(name), middle(about)), "{name:?} {about:?}");
+    // They are raised from the page, and the chosen one is darker than the others.
+    let ground = |key: &str| found(&runtime, key).effective_fill.expect("its ground");
+    let rest = ground("card-1");
+    assert!(rest.a > 0.999 && rest.luminance() > 0.999, "{rest:?}");
+    assert!(ground("card-0").luminance() < 0.95);
     // The tick goes along, and the cards stay as they are.
     runtime.click("card-2");
     rest(&mut runtime);
