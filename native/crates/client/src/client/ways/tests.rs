@@ -215,7 +215,7 @@ async fn the_way_over_the_account_is_looked_at_as_often_as_another_one() {
     for (hidden, often) in [(false, 30), (true, 5)] {
         let (mut worker, _said) = behind(TAILNET);
         let account = Route::over_connect(ACCOUNT, machine.clone());
-        let ways = vec![account, route(FARTHER)];
+        let ways = [account, route(FARTHER)];
         worker.gate = Gate::by(ways[0].clone(), ways[1..].to_vec(), Trust::default());
         worker.gate.open(ways[1].clone());
         worker.went_over(Some(&Tried::default()), false);
