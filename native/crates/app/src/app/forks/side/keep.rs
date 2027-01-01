@@ -73,6 +73,7 @@ mod tests {
     use talia_native_client::send::Outgoing;
     use talia_native_client::shell::{ThreadRow, ThreadState};
     use talia_native_client::store::Store;
+    use talia_native_client::thread::ThreadView;
     use talia_native_client::unsent::{Message, Shelf, Unsent};
 
     use super::*;
@@ -196,27 +197,161 @@ mod tests {
         assert!(main.may_have_arrived("helper"));
     }
 
+    /// What the server says of "side": one message waits in it.
+    fn one_waits() -> ThreadView {
+        let mut view = crate::scenes::thread_of(Vec::new(), &[]);
+        view.id = "side".into();
+        view.loaded = true;
+        view.queued = vec![talia_native_client::thread::Queued {
+            run: "run".to_owned(),
+            message: "m".to_owned(),
+            text: "Read the log.".to_owned(),
+            attachments: Vec::new(),
+            editable: true,
+            held: false,
+            joins: None,
+        }]
+        .into();
+        view
+    }
+
+    /// "side" is open in the main view.
+    fn in_main_view(main: &mut Main) {
+        main.switch("side");
+        main.view.thread = Some(Arc::new(one_waits()));
+        main.watch_queued_edit(None);
+    }
+
+    fn takes_a_picture(main: &mut Main) {
+        let png = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
+        assert!(main.take_picture("side", "shot.png", png, None));
+    }
+
+    /// How many pictures the edit has that is open there, and how many the thread's own message.
+    fn pictures(main: &Main, side: Option<&str>) -> (usize, usize) {
+        let key = main.edit_files(side).expect("an edit");
+        (
+            main.pictures_for(&key).len(),
+            main.pictures_for("side").len(),
+        )
+    }
+
+    const SIDE_CHAT: Option<&str> = Some("side");
+
+    /// A side chat can be opened in the main view too. What was written anew in its message goes
+    /// along, and is there only: nothing in the other place can be saved over it.
+    #[test]
+    fn an_edit_begun_in_a_side_chat_goes_on_in_the_main_view() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = started(folder.path());
+        main.switch("one");
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        main.set_side_words("side", "mine");
+        main.edit_queued_of(SIDE_CHAT, "run");
+        main.set_side_words("side", "Read it twice.");
+        takes_a_picture(&mut main);
+
+        in_main_view(&mut main);
+        assert_eq!(main.editing_queued(), Some("run"));
+        assert_eq!(main.draft_words(), "Read it twice.");
+        assert_eq!(pictures(&main, None), (1, 0));
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), None);
+        assert_eq!(main.words_in(SIDE_CHAT), "mine");
+
+        // And the newest words are those that a restart brings back.
+        main.set_draft_words("Read it three times.");
+        main.flush_unsent();
+        drop(main);
+        let mut main = started(folder.path());
+        main.switch("one");
+        in_main_view(&mut main);
+        assert_eq!(main.editing_queued(), Some("run"));
+        assert_eq!(main.draft_words(), "Read it three times.");
+        assert_eq!(pictures(&main, None), (1, 0));
+    }
+
+    #[test]
+    fn an_edit_begun_in_the_main_view_goes_on_in_the_side_chat() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = started(folder.path());
+        in_main_view(&mut main);
+        main.set_draft_words("mine");
+        main.edit_queued("run");
+        main.set_draft_words("Read it twice.");
+        takes_a_picture(&mut main);
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        // Both can be seen: it stays where it is until "Edit" is pressed in the other.
+        main.watch_queued_edit(SIDE_CHAT);
+        assert_eq!(main.editing_queued(), Some("run"));
+        main.edit_queued_of(SIDE_CHAT, "run");
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
+        assert_eq!(main.words_in(SIDE_CHAT), "Read it twice.");
+        assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
+        assert_eq!(main.editing_queued(), None);
+        assert_eq!(main.draft_words(), "mine");
+
+        // Back again, and then the thread is left: it is the side chat's.
+        main.edit_queued("run");
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), None);
+        main.set_draft_words("Read it three times.");
+        main.switch("one");
+        main.watch_queued_edit(SIDE_CHAT);
+        assert_eq!(main.editing_queued_of(SIDE_CHAT), Some("run"));
+        assert_eq!(main.words_in(SIDE_CHAT), "Read it three times.");
+        assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
+
+        main.flush_unsent();
+        drop(main);
+        let mut main = started(folder.path());
+        main.switch("one");
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        main.watch_queued_edit(SIDE_CHAT);
+        assert_eq!(main.words_in(SIDE_CHAT), "Read it three times.");
+        assert_eq!(pictures(&main, SIDE_CHAT), (1, 0));
+    }
+
+    /// What is added while a message is edited is the edit's, and goes with it.
+    #[test]
+    fn a_picture_added_to_an_edit_in_a_side_chat_is_not_the_chats_own() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = started(folder.path());
+        main.switch("one");
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        takes_a_picture(&mut main);
+        main.edit_queued_of(SIDE_CHAT, "run");
+        assert_eq!(pictures(&main, SIDE_CHAT), (0, 1));
+        takes_a_picture(&mut main);
+        assert_eq!(pictures(&main, SIDE_CHAT), (1, 1));
+        main.cancel_queued_edit_of(SIDE_CHAT);
+        assert_eq!(main.pictures_for("side").len(), 1);
+        main.edit_queued_of(SIDE_CHAT, "run");
+        assert_eq!(pictures(&main, SIDE_CHAT), (0, 1));
+    }
+
+    /// The line over the thread's field is the thread's.
+    #[test]
+    fn a_side_chats_queue_leaves_what_is_said_of_the_thread() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = started(folder.path());
+        main.switch("one");
+        side_pane(&mut main);
+        main.hold_side_view("side", one_waits());
+        main.notice = Some("It is not known.".to_owned());
+        // Nothing runs there: it is a turn of its own.
+        main.send_queued(SIDE_CHAT, "run");
+        assert_eq!(line(&main), "It is not known.");
+    }
+
     /// The edit of a message that is queued in a side chat is kept as one of the thread's is: with
     /// its words, and the chat's own beside it.
     #[test]
     fn an_edit_in_a_side_chat_comes_back_after_a_restart() {
         let folder = tempfile::tempdir().expect("a folder");
-        let queued = |main: &mut Main| {
-            let mut view = crate::scenes::thread_of(Vec::new(), &[]);
-            view.id = "side".into();
-            view.loaded = true;
-            view.queued = vec![talia_native_client::thread::Queued {
-                run: "run".to_owned(),
-                message: "m".to_owned(),
-                text: "Read the log.".to_owned(),
-                attachments: Vec::new(),
-                editable: true,
-                held: false,
-                joins: None,
-            }]
-            .into();
-            main.hold_side_view("side", view);
-        };
+        let queued = |main: &mut Main| main.hold_side_view("side", one_waits());
         let side = Some("side");
         let mut main = started(folder.path());
         main.switch("one");

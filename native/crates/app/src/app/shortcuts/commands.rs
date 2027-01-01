@@ -98,12 +98,14 @@ pub(super) fn send_alternate_in(main: &mut Main, side: &str) -> bool {
 /// open thread, is sent now. While that one is edited the key does nothing, and nobody else has it.
 pub(super) fn steer_queued(main: &mut Main, side: Option<&str>) -> bool {
     let first = main.waiting_queue(side).first().map(|one| one.run.clone());
+    let Some(open) = side.or_else(|| main.thread_id()) else {
+        return false;
+    };
     let Some(first) = first else {
         // One that is still on its way there keeps the key too.
-        let open = side.or_else(|| main.thread_id());
-        return open.is_some_and(|open| main.sent_queued(open).next().is_some());
+        return main.sent_queued(open).next().is_some();
     };
-    if main.editing_queued_of(side) != Some(&first) {
+    if !main.is_edited(open, &first) {
         main.send_queued(side, &first);
     }
     true
@@ -129,15 +131,11 @@ pub(super) fn can_edit_queued(main: &Main, side: Option<&str>) -> bool {
     last_to_edit(main, side).is_some()
 }
 
-/// `thread.editQueuedMessage`: the last queued message goes back into the field, from its start. Its
-/// row is seen, also where the queue is long.
+/// `thread.editQueuedMessage`: the last queued message goes back into the field, from its start.
 pub(super) fn edit_queued(main: &mut Main, side: Option<&str>) -> bool {
     let Some(last) = last_to_edit(main, side) else {
         return false;
     };
-    if let Some(open) = side.or_else(|| main.thread_id()).map(str::to_owned) {
-        main.turns.queue_all.insert(open);
-    }
     main.edit_queued_of(side, &last);
     true
 }

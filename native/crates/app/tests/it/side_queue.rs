@@ -1,11 +1,16 @@
 //! What waits in a side chat stands over its field as it does over the thread's, with the same
 //! buttons and keys, and none of them touches what waits in the thread beside it.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::pages::Page;
+use talia_native::app::workflows::Scope;
 use talia_native::scenes::NOW;
-use talia_native_client::Action;
+use talia_native::workflows_scenes;
+use talia_native_client::{Action, Refusal};
 
 use crate::forks::side_faults::{asked, hear_snapshot, open_aside, waits};
 use crate::window::{actions, main_of, stops_of};
@@ -179,7 +184,8 @@ fn the_key_sends_the_first_message_of_the_queue_where_the_keyboard_is() {
 
     // And from the thread's field it is the thread's.
     let mut runtime = both();
-    focus(&mut runtime, "message");
+    press(&mut runtime, "message");
+    assert_eq!(main_of(&runtime).side_has_keyboard(), None);
     stroke(&mut runtime, key.clone(), mods);
     let done = done(&runtime);
     assert!(done.len() == 1 && done[0].0 != ASIDE, "{done:?}");
@@ -190,6 +196,130 @@ fn the_key_sends_the_first_message_of_the_queue_where_the_keyboard_is() {
     focus(&mut runtime, FIELD);
     stroke(&mut runtime, key, mods);
     assert_eq!(self::done(&runtime), []);
+}
+
+/// Beside a workflow's run, where the page is not the thread's.
+#[test]
+fn the_keys_are_for_the_queue_of_a_thread_beside_a_run() {
+    const NOTES: &str = "thread-notes";
+    let beside = || {
+        let mut runtime = scene_in("queue", (1_900.0, 900.0), || NOW);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&workflows_scenes::config());
+            main.open_page(Page::Workflows);
+        });
+        settle(&mut runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let shell = Arc::make_mut(&mut view.shell);
+            let mut row = (**shell.threads.first().expect("a row")).clone();
+            row.id = NOTES.to_owned();
+            shell.threads.push(Arc::new(row));
+            main.show_at_once(view);
+            main.set_workflows(&[workflows_scenes::list()]);
+            main.set_workflows_scope(Scope::NeedsYou);
+            main.set_workflow_detail(&workflows_scenes::release_with_links());
+            main.show_workflows_detail(true);
+        });
+        settle(&mut runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let links = main.workflow_links(None).in_app;
+            let thread = links.into_iter().find(|one| one.thread() == Some(NOTES));
+            let thread = thread.cloned().expect("a thread of the run");
+            main.toggle_workflow_beside(thread);
+        });
+        settle(&mut runtime);
+        hear_snapshot(&mut runtime, NOTES, waiting(&TWO, &[], &json!([])));
+        press(&mut runtime, "side-field-thread-notes");
+        assert_eq!(main_of(&runtime).side_has_keyboard(), Some(NOTES));
+        runtime
+    };
+    let words = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(NOTES).expect("the thread");
+        chat.field.text.clone()
+    };
+    // The first message that waits goes, and not the words in the field.
+    let mut runtime = beside();
+    enter_text(&mut runtime, "mine");
+    let (key, mods) = send_first();
+    stroke(&mut runtime, key, mods);
+    let sent = ("s2".to_owned(), "send".to_owned());
+    let all: Vec<_> = done(&runtime)
+        .into_iter()
+        .map(|one| (one.1, one.2))
+        .collect();
+    assert_eq!(all, [sent]);
+    assert_eq!(words(&runtime), "mine");
+
+    let mut runtime = beside();
+    let (key, mods) = edit_last();
+    stroke(&mut runtime, key, mods);
+    let edited = main_of(&runtime).editing_queued_of(Some(NOTES));
+    assert_eq!(edited, Some("s3"));
+    assert_eq!(words(&runtime), "Check the lamp.");
+}
+
+/// While the first message is edited the key does not send it, here and in the thread, and the edit
+/// goes on.
+#[test]
+fn the_key_leaves_the_message_that_is_edited() {
+    for (edit, at) in [
+        ("s2/queue-buttons/edit-queued", 0),
+        ("r2/queue-buttons/edit-queued", 1),
+    ] {
+        let mut runtime = both();
+        press(&mut runtime, edit);
+        enter_text(&mut runtime, " Twice.");
+        let (key, mods) = send_first();
+        stroke(&mut runtime, key, mods);
+        assert_eq!(done(&runtime), [], "{edit}");
+        assert!(editing(&runtime)[at].is_some(), "{edit}");
+    }
+}
+
+/// While a message is edited the key is the caret's in the thread too, also while it is held.
+#[test]
+fn the_key_does_not_begin_an_edit_anew_in_the_thread() {
+    let mut runtime = both();
+    press(&mut runtime, "message");
+    let (key, mods) = edit_last();
+    stroke(&mut runtime, key.clone(), mods);
+    let edited = editing(&runtime);
+    assert!(edited[1].is_some());
+    // Two lines, so that the caret has somewhere to go.
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    stroke(&mut runtime, Key::Enter, shift);
+    enter_text(&mut runtime, "Now.");
+    let written = main_of(&runtime).draft.text.clone();
+    assert!(written.ends_with("\nNow."), "{written}");
+    let end = main_of(&runtime).draft.range();
+    let held = PhysicalInput::Key {
+        key: PhysicalKeyCode::ArrowUp,
+        mods,
+        pressed: true,
+        repeat: true,
+        text: None,
+        consumed_mods: Mods::default(),
+    };
+    runtime.physical_key_input(
+        held,
+        KeyEvent {
+            key: key.clone(),
+            mods,
+        },
+        None,
+    );
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).draft.range(), end, "the caret moved");
+    stroke(&mut runtime, key, mods);
+    assert_eq!(editing(&runtime), edited);
+    assert_eq!(main_of(&runtime).draft.text, written);
 }
 
 #[test]
@@ -222,6 +352,34 @@ fn the_key_edits_the_last_message_and_return_saves_it() {
     many::answer(&mut runtime, number, Ok(json!({"sequence": 101})));
     assert_eq!(editing(&runtime), [None, None]);
     assert_eq!(typed(&runtime), "");
+}
+
+/// What the server refuses is still in the field, and can be saved again.
+#[test]
+fn an_edit_that_is_refused_stays() {
+    let mut runtime = both();
+    press(&mut runtime, "s2/queue-buttons/edit-queued");
+    enter_text(&mut runtime, " Twice.");
+    for times in 1..=2 {
+        stroke(&mut runtime, Key::Enter, Mods::default());
+        let numbers: Vec<u64> = { actions(&runtime).iter() }
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.payload["type"] == "queued-run.edit" => {
+                    Some(*number)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(numbers.len(), times);
+        let refusal = Refusal {
+            tag: "OrchestrationV2DispatchError".to_owned(),
+            text: "No.".to_owned(),
+        };
+        let last = numbers[times - 1];
+        many::answer(&mut runtime, last, Err(refusal));
+        assert_eq!(editing(&runtime)[0].as_deref(), Some("s2"));
+        assert_eq!(typed(&runtime), "Read the log. Twice.");
+    }
 }
 
 /// With words in the field the key is the caret's, as in the thread.
@@ -304,11 +462,30 @@ fn a_question_that_comes_while_a_message_is_edited_takes_nothing_away() {
     assert_eq!(typed(&runtime), "mine");
 }
 
-/// The other way of sending, which queues, as the thread's default is to send into the turn.
+/// As the settings say, and with the other key the other way.
 #[test]
 fn a_message_is_queued_or_sent_into_the_turn_as_in_the_thread() {
-    for (cmd, queue) in [(false, false), (true, true)] {
+    // "Follow-up behavior", "Send shortcut", with ⌘ or not, and what it does: none is a new line.
+    for (follow_up, shortcut, cmd, queue) in [
+        ("steer", "enter", false, Some(false)),
+        ("steer", "enter", true, Some(true)),
+        ("queue", "enter", false, Some(true)),
+        ("queue", "enter", true, Some(false)),
+        ("steer", "mod-enter", false, None),
+        ("steer", "mod-enter", true, Some(false)),
+        ("queue", "mod-enter", false, None),
+        ("queue", "mod-enter", true, Some(true)),
+        // Of one line it is as with "enter".
+        ("queue", "mod-enter-multiline", false, Some(true)),
+        ("queue", "mod-enter-multiline", true, Some(false)),
+    ] {
+        let case = format!("{follow_up}, {shortcut}, {cmd}");
         let mut runtime = both();
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference("followUpBehavior", json!(follow_up));
+            main.keep_preference("sendShortcut", json!(shortcut));
+        });
         focus(&mut runtime, FIELD);
         enter_text(&mut runtime, "And the horn.");
         let mods = Mods {
@@ -322,12 +499,18 @@ fn a_message_is_queued_or_sent_into_the_turn_as_in_the_thread() {
                 _ => None,
             })
             .collect();
-        assert_eq!(sent, [(ASIDE, queue)]);
-        assert_eq!(typed(&runtime), "");
+        let Some(queue) = queue else {
+            assert_eq!(sent, [], "{case}");
+            assert_eq!(typed(&runtime), "And the horn.\n", "{case}");
+            continue;
+        };
+        assert_eq!(sent, [(ASIDE, queue)], "{case}");
+        assert_eq!(typed(&runtime), "", "{case}");
         // It stands in the queue at once, behind the others.
         let mut all = runtime.elements().into_iter();
         let label = "Queued message 3 of 3, sending";
-        assert_eq!(all.any(|one| one.label.as_deref() == Some(label)), queue);
+        let listed = all.any(|one| one.label.as_deref() == Some(label));
+        assert_eq!(listed, queue, "{case}");
     }
 }
 

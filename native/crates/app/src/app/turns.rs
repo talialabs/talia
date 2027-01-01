@@ -267,10 +267,8 @@ impl Main {
     /// How many of the message's own files the edit of `key` still has.
     pub(super) fn kept_by_edit(&self, key: &str) -> usize {
         // The open thread's, or that of the side chat the key is of.
-        let side = key
-            .split_once(MARK)
-            .map(|(thread, _)| thread)
-            .filter(|thread| self.thread_id() != Some(*thread));
+        let of = key.split_once(MARK).map(|(thread, _)| thread);
+        let side = of.filter(|thread| self.queued_edit(Some(thread)).is_some());
         if self.edit_files(side).as_deref() != Some(key) {
             return 0;
         }
@@ -349,6 +347,85 @@ impl Main {
         match beside {
             true => self.side_edit(thread)?.as_mut(),
             false => self.turns.edits.get_mut(thread),
+        }
+    }
+
+    /// Whether the queued message `run` of `thread` is edited, in whichever view of that thread.
+    pub(super) fn is_edited(&self, thread: &str, run: &str) -> bool {
+        let aside = self.side_chat(thread).and_then(|chat| chat.edit.as_ref());
+        let here = |main: &Self| {
+            let edit = main.turns.edits.get(thread);
+            edit.is_some_and(|edit| edit.run == run)
+        };
+        aside.is_some_and(|edit| edit.run == run) || self.of_all_panes(here).contains(&true)
+    }
+
+    /// A thread has one edit, also where it can be read in two places: as a side chat, and in the
+    /// main view. The edit that the other place has comes here with its words and what was taken
+    /// off; what it added is kept by thread. The other field gets its own words back. False when
+    /// that edit is being saved, and has to stay.
+    fn take_edit_over(&mut self, side: Option<&str>) -> bool {
+        let Some(thread) = self.id_of(side) else {
+            return true;
+        };
+        // A side chat that is not read yet has no field for it.
+        if side.is_some_and(|side| self.side_chat(side).is_none()) {
+            return true;
+        }
+        let (own, mut found, mut saving) = (self.pane(), None, false);
+        if side.is_none()
+            && let Some(edit) = self.side_edit(&thread).and_then(|place| {
+                saving = place.as_ref().is_some_and(|edit| edit.saving);
+                place.take_if(|edit| !edit.saving)
+            })
+        {
+            let words = self.edited_words(Some(&thread));
+            self.set_side_words(&thread, &edit.aside);
+            found = Some((edit, words));
+        }
+        self.every_pane(|main| {
+            let this = side.is_none() && main.pane() == own;
+            let Some(edit) = main.turns.edits.get(&thread).filter(|_| !this) else {
+                return;
+            };
+            if edit.saving {
+                saving = true;
+                return;
+            }
+            let Some(mut edit) = main.turns.edits.remove(&thread) else {
+                return;
+            };
+            let words = if main.selected.as_ref() == Some(&thread) {
+                let words = main.draft_words();
+                main.leave_quotes();
+                main.set_draft_words(&edit.aside);
+                words
+            } else {
+                std::mem::take(&mut edit.aside)
+            };
+            found = Some((edit, words));
+        });
+        if let Some((edit, words)) = found {
+            let aside = self.edited_words(side);
+            self.put_queued_edit(side, thread, QueueEdit { aside, ..edit });
+            self.set_edited_words(side, &words);
+        }
+        !saving
+    }
+
+    /// The edit goes with the person: into this view of the thread once the other one is gone from
+    /// the screen.
+    pub(super) fn follow_queued_edit(&mut self, side: Option<&str>) {
+        let Some(thread) = self.id_of(side) else {
+            return;
+        };
+        let elsewhere = match side {
+            // The field is the answer's while a question waits.
+            Some(side) => self.pane_of(side).is_some() || self.side_asked(side).is_some(),
+            None => self.shows_side(&thread),
+        };
+        if !elsewhere && self.queued_edit(side).is_none() {
+            self.take_edit_over(side);
         }
     }
 
@@ -517,6 +594,12 @@ impl Main {
         if self.edit_blocked(side).is_some() || self.queued_edit(side).is_some_and(|e| e.saving) {
             return;
         }
+        if self.queued_edit(side).is_none() {
+            // Begun in the other view of the thread: it goes on here.
+            if !self.take_edit_over(side) || self.editing_queued_of(side) == Some(run) {
+                return;
+            }
+        }
         self.cancel_queued_edit_of(side);
         self.leave_quotes_of(side);
         let Some(thread) = self.view_of(side) else {
@@ -566,6 +649,12 @@ impl Main {
             }
             changed = true;
         });
+        let aside = self.side_chat(thread).and_then(|chat| chat.edit.as_ref());
+        if !changed && aside.is_some_and(|edit| edit.run == run) {
+            let words = change(&self.edited_words(Some(thread)));
+            self.set_side_words(thread, &words);
+            changed = true;
+        }
         let kept = self.unsent.edits.get_mut(thread);
         if let Some(kept) = kept.filter(|kept| !changed && kept.run == run) {
             kept.text = change(&kept.text);
@@ -790,6 +879,7 @@ impl Main {
     /// The message started or was taken away from elsewhere: what was written anew is kept if
     /// the field has nothing of its own, and said to be lost if not.
     pub(super) fn watch_queued_edit(&mut self, side: Option<&str>) {
+        self.follow_queued_edit(side);
         self.restore_queued_edit(side);
         let gone = self.queued_edit(side).is_some_and(|edit| {
             let open = side.or_else(|| self.thread_id());
@@ -864,6 +954,7 @@ impl Main {
         let thread = thread.id.clone();
         let id = self.new_id("command");
         self.queue_command(
+            side,
             queue::start(&id, &thread, run),
             "Could not send queued message",
         );
@@ -889,7 +980,7 @@ impl Main {
         let (thread, before) = (thread.id.clone(), before.map(str::to_owned));
         let id = self.new_id("command");
         let command = queue::reorder(&id, &thread, run, before.as_deref());
-        self.queue_command(command, "Could not move the queued message");
+        self.queue_command(side, command, "Could not move the queued message");
     }
 
     /// The line of the agent's task list over the message field. A turn that is over loses it
@@ -940,11 +1031,14 @@ impl Main {
         let (thread, before) = (thread.id.clone(), before.map(str::to_owned));
         let id = self.new_id("command");
         let command = queue::reorder(&id, &thread, &run, before.as_deref());
-        self.queue_command(command, "Could not move the queued message");
+        self.queue_command(side, command, "Could not move the queued message");
     }
 
-    fn queue_command(&mut self, command: Value, failed: &'static str) {
-        self.notice = None;
+    fn queue_command(&mut self, side: Option<&str>, command: Value, failed: &'static str) {
+        // That line is the thread's.
+        if side.is_none() {
+            self.notice = None;
+        }
         self.call(Call::command(command), move |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(failed).text(refusal.text));

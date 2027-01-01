@@ -1221,7 +1221,12 @@ impl Main {
             || name.starts_with("modelPicker.")
             || commands::side_menu(name).is_some()
             || commands::effort_goes_down(name).is_some();
-        if !known || !self.reaches(name, Reach::Thread) || !self.writes_beside(thread) {
+        // Beside a workflow's run the page is the run's, and the queue is the thread's all the same.
+        let here = self.reaches(name, Reach::Thread)
+            || of_queue.contains(&name)
+                && self.shows_beside_run(thread)
+                && self.passes_dialog(name, Reach::Thread);
+        if !known || !here || !self.writes_beside(thread) {
             return false;
         }
         // With nothing to edit the key is the caret's, also while it is held.
@@ -1274,6 +1279,13 @@ impl Main {
         };
         let palette = name == "commandPalette.toggle";
         if !self.reaches(name, reach) {
+            return false;
+        }
+        // With nothing to edit the key is the caret's, also while it is held.
+        let edits = |main: &Self| commands::can_edit_queued(main, None);
+        if name == "thread.editQueuedMessage"
+            && self.with_pane(self.talk_pane(), edits) != Some(true)
+        {
             return false;
         }
         // A held key runs a command once.

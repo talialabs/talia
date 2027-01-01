@@ -55,7 +55,7 @@ impl Ask {
 
 impl Main {
     /// Whether `thread` stands beside a workflow's run, on the page in front.
-    fn shows_beside_run(&self, thread: &str) -> bool {
+    pub(in crate::app) fn shows_beside_run(&self, thread: &str) -> bool {
         let over = self.settings_page().is_some()
             || self.palette().is_some()
             || self.places.adding.is_some();
