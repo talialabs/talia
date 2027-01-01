@@ -119,8 +119,7 @@ struct Silent {
 enum Why {
     /// It is being made.
     Changes,
-    /// There is nothing in it. One that is being made is for a moment the same to
-    /// look at as one that stays empty, so the place is kept.
+    /// There is nothing in it, and it is at this place.
     EmptyAt(String),
     /// It may not be read, though the process is this user's. That is so for a
     /// moment when another thread than the first one starts the program, and for
@@ -158,6 +157,17 @@ enum Look {
 /// more time than one. `pause` says whether there is time for more than [`SAME`]
 /// looks.
 fn look(
+    line: &str,
+    all: impl Iterator<Item = (Pid, PathBuf)>,
+    pause: impl FnMut() -> bool,
+    found: impl FnMut(&Found<'_>) -> ControlFlow<()>,
+) {
+    look_by(handle, line, all, pause, found);
+}
+
+/// The same, with what gives the handle of a process.
+fn look_by(
+    handle: impl Fn(Pid) -> Result<Option<OwnedFd>, Errno>,
     line: &str,
     all: impl Iterator<Item = (Pid, PathBuf)>,
     mut pause: impl FnMut() -> bool,
@@ -297,14 +307,17 @@ fn may_show(folder: &Path, own: bool) -> Option<bool> {
     Some(lives && (!own || first("Uid:") == Some(user)))
 }
 
-/// Where the environment of a process is, when there is nothing in it.
+/// Where the environment of a process is, when there is nothing in it. While the
+/// process starts another program it is for a moment the same to look at, and can
+/// get no turn in it for long. Where the code begins is noted only after that.
 fn empty_at(folder: &Path) -> Option<String> {
     let stat = std::fs::read(folder.join("stat")).ok()?;
     let stat = String::from_utf8_lossy(&stat);
-    // `env_start` and `env_end` are the 50th and 51st, the name in brackets the 2nd.
+    // `startcode`, `env_start` and `env_end` are the 26th, 50th and 51st, and the name
+    // in brackets is the 2nd. The space behind that makes an empty one before the 3rd.
     let mut fields = stat.rsplit(')').next()?.split(' ');
-    let (start, end) = (fields.nth(48)?, fields.next()?);
-    (start != "0" && start == end).then(|| start.to_owned())
+    let (code, start, end) = (fields.nth(24)?, fields.nth(23)?, fields.next()?);
+    (code != "0" && start != "0" && start == end).then(|| start.to_owned())
 }
 
 #[cfg(test)]
@@ -421,13 +434,14 @@ mod tests {
                     ctypes.CDLL(None).pthread_exit(None)";
         let mut one = Command::new("python3");
         one.args(["-c", ends]).env(name, mark);
-        let running = Running(vec![one.spawn().unwrap()]);
+        let mut running = Running(vec![one.spawn().unwrap()]);
         let status = format!("/proc/{}/status", running.pids()[0]);
         let has_ended = || {
             let status = std::fs::read_to_string(&status).unwrap();
             status.contains("State:\tZ") && status.contains("Threads:\t2")
         };
         while !has_ended() {
+            assert!(running.0[0].try_wait().unwrap().is_none(), "no python3");
             std::thread::yield_now();
         }
         let mut found = Vec::new();
@@ -473,7 +487,7 @@ mod tests {
         let mut running = Running((0..2).map(start).collect());
         let line = format!("{MARK}=0-signal");
         let pids = running.pids();
-        let first = Pid::from_raw(pids[0]).unwrap();
+        let [first, second] = [pids[0], pids[1]].map(|pid| Pid::from_raw(pid).unwrap());
         let folder = PathBuf::from(format!("/proc/{}", pids[0]));
         let all = [(first, folder)];
         let mut ended = 0;
@@ -484,14 +498,65 @@ mod tests {
             |one| {
                 one.signal(Signal::KILL).unwrap();
                 running.0[0].wait().unwrap();
-                // Nobody has the number now, and the handle is still of the one before.
-                assert!(one.handle.is_none() || one.signal(Signal::KILL).is_err());
+                // As if the second one had the number of the first now.
+                if let Some(handle) = &one.handle {
+                    let next = Found {
+                        pid: second,
+                        folder: one.folder,
+                        handle: Some(handle.try_clone().unwrap()),
+                    };
+                    assert!(next.signal(Signal::KILL).is_err());
+                }
                 ended += 1;
                 ControlFlow::Break(())
             },
         );
         assert_eq!(ended, 1);
-        assert!(running.0[1].try_wait().unwrap().is_none());
+        // The one that ends it is this one and no other.
+        kill_process(second, Signal::TERM).unwrap();
+        let ended = running.0[1].wait().unwrap();
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&ended),
+            Some(15)
+        );
+    }
+
+    /// Another process can get the number before there is a handle.
+    #[test]
+    fn a_process_is_found_only_when_it_has_the_line_with_the_handle_in_hand() {
+        let folder = std::env::temp_dir().join(format!("talia-second-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let environ = folder.join("environ");
+        std::fs::write(&environ, b"A=b\0").unwrap();
+        let another = |pid| {
+            std::fs::write(&environ, b"C=d\0").unwrap();
+            handle(pid)
+        };
+        look_by(another, "A=b", made_up(&folder), || true, nobody);
+        assert_eq!(std::fs::read(&environ).unwrap(), b"C=d\0", "it was asked");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// The kernel notes where the environment begins before it goes through it, and
+    /// where the code begins after that.
+    #[test]
+    fn an_environment_that_is_just_being_made_is_not_an_empty_one() {
+        let folder = std::env::temp_dir().join(format!("talia-made-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let empty = |code: &str, start: &str, end: &str| {
+            let mut fields: Vec<String> = (1..=52).map(|at| at.to_string()).collect();
+            fields[1] = "(a) name)".to_owned();
+            for (at, value) in [(26, code), (50, start), (51, end)] {
+                fields[at - 1] = value.to_owned();
+            }
+            std::fs::write(folder.join("stat"), fields.join(" ")).unwrap();
+            empty_at(&folder)
+        };
+        assert_eq!(empty("7", "9", "9").as_deref(), Some("9"));
+        assert_eq!(empty("0", "9", "9"), None);
+        assert_eq!(empty("7", "9", "10"), None);
+        assert_eq!(empty("7", "0", "0"), None);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

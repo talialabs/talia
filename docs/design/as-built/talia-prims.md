@@ -26,13 +26,20 @@ in stored data, and the injected sources of time and chance.
   limit, `give_back` returns the old one to a program that was just started
   (Linux; elsewhere it keeps the larger one).
 - `marks`: the processes of a Linux machine that have a line in their environment,
-  which is how what an agent started is found again. During an `exec` the kernel
-  shows an empty environment, and one that is read in pieces is cut off where the
+  which is how what an agent started is found again. Each is given to the caller the moment it is
+  found, with a handle (`pidfd`) that the signal goes through: whoever gets the number later does not get it.
+  The line is read once more with the handle in hand. Where the system gives no handle (Linux before 5.3, some
+  sandboxes) the signal goes to the number.
+  During an `exec` the kernel shows an empty environment, and one that is read in pieces is cut off where the
   `exec` fell. So each is read at once, and the empty ones are looked at again, all
-  together, until they have one, have ended, or stayed the same 20 times (about 20 ms).
+  together, until they have one, have ended, or stayed the same 20 times (about 20 ms). Empty is only one whose
+  process has its code already (`startcode` in `stat`): while the kernel still writes the environment it looks empty
+  too, and the process can wait for a turn in it for longer than that. That one is looked at until 2 s are over
+  (`LIMIT`, for all of them together, but at least 20 looks for each).
   When another thread than the first does the `exec`, opening it fails for a moment
   (`EACCES`, `ESRCH`), because the first one is a zombie by then. Of a process of this user the
-  other threads are asked then (`task/<thread>/environ`), and it is looked at again in the same way.
+  other threads are asked then (`task/<thread>/environ`), also where it can be opened and gives nothing, as
+  some systems do when the first thread has ended. Then it is looked at again in the same way.
   A process that seems to be gone is looked for three times: the kernel can say so of one that lives
   while a thread takes the number of the first one.
 - `stack`: `runtime` builds every tokio runtime of the program with 8 MiB
