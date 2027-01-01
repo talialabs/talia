@@ -65,6 +65,7 @@ pub fn composed(app: &mut App, ime: &Ime, tx: &mut Tx) -> bool {
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     app.hand_line_over(tx);
+    pane_view::note_side(app, tx);
     app.tabbed = event.key == Key::Tab;
     app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
     if app.ssh_keeps_key(event, tx) {

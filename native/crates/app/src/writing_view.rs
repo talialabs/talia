@@ -10,7 +10,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::menu::Row;
 use talia_native_parts::searched::{Choice, Fits, Search, Searched};
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::floats::searched;
 use crate::look::Look;
 use crate::{composer, file_icons, icons, keys, pane_view};
@@ -200,6 +200,35 @@ pub(crate) fn side_key(app: &mut App, thread: &str, event: &KeyEvent, tx: &mut T
         });
     });
     true
+}
+
+/// ⌘V for the field of a side chat that had not the keyboard: as in it.
+pub(crate) fn paste_in_side(
+    app: &mut App,
+    pane: PaneId,
+    thread: String,
+    event: &KeyEvent,
+    tx: &mut Tx,
+) {
+    let files = app.main().map(|main| main.side_files(&thread));
+    if files.is_some_and(|files| composer::paste(app, event, &files)) {
+        return;
+    }
+    let plain = event.mods.shift;
+    tx.read_clipboard(move |app: &mut App, content, _| {
+        pane_view::act_in(app, pane, |app| {
+            if !plain && crate::forks_view::side_pasted(app, content, &thread) {
+                return;
+            }
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            let formatted = words_of(content);
+            main.paste_side_plain(&thread, formatted.as_ref().unwrap_or(content).text());
+            main.follow_chips(&thread);
+            composer::follow_lists(app, Some(&thread));
+        });
+    });
 }
 
 /// The key of the message field that is about its text: Ctrl or ⌘ with Shift and V pastes as plain

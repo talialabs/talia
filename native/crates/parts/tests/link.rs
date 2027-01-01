@@ -65,6 +65,7 @@ fn paint(page: &Page) -> Paint<'_> {
         words,
         muted,
         line: muted,
+        edge: muted,
         hover: words.alpha(0.06),
         input: muted,
         red,

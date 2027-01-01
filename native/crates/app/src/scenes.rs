@@ -884,6 +884,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff-card-projects", |app| {
         handoff_request_scenes::projects(app, false)
     }),
+    ("handoff-card-links", |app| {
+        handoff_request_scenes::links(app, false)
+    }),
+    ("handoff-card-links-dark", |app| {
+        handoff_request_scenes::links(app, true)
+    }),
+    ("handoff-card-links-open", |app| {
+        handoff_request_scenes::levels(app, false)
+    }),
+    ("handoff-card-links-open-dark", |app| {
+        handoff_request_scenes::levels(app, true)
+    }),
     ("handoff-card-named", |app| {
         handoff_request_scenes::named(app, false)
     }),
@@ -990,6 +1002,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-find-dark", |app| terminal_scenes::find(app, true)),
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
+    ("terminal-close", |app| terminal_scenes::closing(app, false)),
+    ("terminal-close-dark", |app| {
+        terminal_scenes::closing(app, true)
+    }),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
     ("terminal-split", |app| {
         terminal_scenes::split(app, false, false)

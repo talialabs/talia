@@ -10,6 +10,7 @@ use rune_kit::{TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::choice_card::framed;
 use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
@@ -29,6 +30,8 @@ use crate::theme_search_view;
 
 /// Cards side by side.
 const ACROSS: usize = 2;
+/// The least a package's card needs beside another one: the tick is clear of its circles and fans.
+const PACKAGE: f32 = 260.0;
 const PANEL: f32 = 340.0;
 
 fn button(words: &str, variant: Variant) -> Button {
@@ -111,6 +114,16 @@ pub(crate) fn worn_name(main: &Main, dark: bool) -> String {
         .label
 }
 
+/// What a theme's card says when it is worn in light, in dark or in both modes.
+pub(crate) fn in_use(worn: [bool; 2]) -> Option<&'static str> {
+    match worn {
+        [true, true] => Some("In use"),
+        [true, false] => Some("In use in light mode"),
+        [false, true] => Some("In use in dark mode"),
+        [false, false] => None,
+    }
+}
+
 /// One theme: its colours, its name, and what can be done with it. `id` is "" for the app's own.
 fn entry(
     look: &Look,
@@ -138,12 +151,7 @@ fn entry(
         theme.label.clone()
     };
     let worn = [0, 1].map(|at| on[at].as_deref().map_or(id.is_empty(), |held| held == id));
-    let in_use = match worn {
-        [true, true] => Some("In use"),
-        [true, false] => Some("In use in light mode"),
-        [false, true] => Some("In use in dark mode"),
-        [false, false] => None,
-    };
+    let in_use = in_use(worn);
     let (only, help) = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
         (Some(_), None) => (Some("For light mode"), "Use for light mode only"),
         (None, Some(_)) => (Some("For dark mode"), "Use for dark mode only"),
@@ -163,15 +171,10 @@ fn entry(
     shown_as.label.clone_from(&label);
     let face = col()
         .key(format!("theme-card-{key}"))
-        .role("button")
-        .focusable(true)
         .label(label.clone())
         .help(help)
-        .checked(in_use.is_some())
         .gap(6.0)
         .padding(10.0)
-        .radius(8.0)
-        .hover_fill(look.hover)
         .child(halves(look, &key, id, &shown_as, worn))
         .child(name)
         .child(
@@ -221,31 +224,24 @@ fn entry(
                 .label(format!("Remove {}", theme.label)),
         );
     }
-    col()
-        .key(format!("theme-entry-{key}"))
-        .w(width)
-        .radius(values::ROW_CARD)
-        .border(
-            1.0,
-            if in_use.is_some() {
-                look.muted
-            } else {
-                look.line
-            },
-        )
-        .child(face)
-        .children(own.then(|| classic_button(look, classic)))
-        .child(
-            row()
-                .key("actions")
-                // On a narrow card the last one goes to a next line.
-                .flex_wrap()
-                .px(8.0)
-                .pb(8.0)
-                .gap(4.0)
-                .items_center()
-                .children(actions),
-        )
+    let actions = row()
+        .key("actions")
+        // On a narrow card the last one goes to a next line.
+        .flex_wrap()
+        .px(8.0)
+        .pb(8.0)
+        .gap(4.0)
+        .items_center()
+        .children(actions);
+    let classic = own.then(|| classic_button(look, classic));
+    framed(
+        look.paint(),
+        in_use.is_some(),
+        face,
+        classic.into_iter().chain([actions]),
+    )
+    .key(format!("theme-entry-{key}"))
+    .w(width)
 }
 
 /// "Remove “…”?": asked before a theme that was added goes. Its words are not the web app's, which
@@ -593,7 +589,8 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
 /// The themes of the page Appearance.
 pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     let installed = themes::installed(main.device());
-    let width = (column - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
+    let room = column - 2.0 * 16.0 - 2.0;
+    let width = (room - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
     let own = own_look();
     let on = worn_now(main);
     let mut cards = vec![entry(look, main, &on, "", &own, false, width)];
@@ -606,30 +603,33 @@ pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     cards.extend(
         (published.iter()).map(|theme| entry(look, main, &on, &theme.id, theme, false, width)),
     );
-    cards.extend(
-        theme_collections::groups(&installed)
-            .into_iter()
-            .map(|group| match group.as_slice() {
-                [theme] => entry(look, main, &on, &theme.id, theme, true, width),
-                group => theme_collections::card(look, main, group, width),
-            }),
-    );
-    let mut rows = Vec::new();
+    // The circles of a package, their fans and its four buttons need more than half a narrow page.
+    let alone = width < PACKAGE;
+    let mut packages = Vec::new();
+    for group in theme_collections::groups(&installed) {
+        match group.as_slice() {
+            [theme] => cards.push(entry(look, main, &on, &theme.id, theme, true, width)),
+            group if alone => packages.push(theme_collections::card(look, main, group, room)),
+            group => cards.push(theme_collections::card(look, main, group, width)),
+        }
+    }
+    let mut lines = Vec::new();
     let mut cards = cards.into_iter();
     loop {
         let line: Vec<El> = cards.by_ref().take(ACROSS).collect();
         if line.is_empty() {
             break;
         }
-        let at = rows.len();
-        rows.push(
-            row()
-                .key(format!("theme-row-{at}"))
-                .gap(8.0)
-                .items_stretch()
-                .children(line),
-        );
+        lines.push(line);
     }
+    lines.extend(packages.into_iter().map(|one| vec![one]));
+    let rows = lines.into_iter().enumerate().map(|(at, line)| {
+        row()
+            .key(format!("theme-row-{at}"))
+            .gap(8.0)
+            .items_stretch()
+            .children(line)
+    });
     let grid = col().key("themes").padding(16.0).gap(8.0).children(rows);
     let mut held = vec![grid];
     held.push(bring(look));

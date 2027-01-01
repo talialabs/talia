@@ -1996,7 +1996,7 @@ pub(crate) fn reaction_bar(
             .gap(5.0)
             .radius(11.0)
             .items_center()
-            .border(1.0, if mine { look.muted } else { look.line })
+            .border(1.0, if mine { look.muted } else { look.control })
             .child(text(reactions::emoji(&reaction.content)).font(TINY))
             .child(text(reaction.count.to_string()).font(TINY).color(look.text));
         let content = reactions::ORDER
@@ -2288,7 +2288,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
                 .py(10.0)
                 .radius(12.0)
                 .fill(look.raised)
-                .border(1.0, look.line)
+                .border(1.0, look.control)
                 .child(words.font(SMALL))
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     focus_after(app, tx, COMMENT, |main| main.write_comment(&of));

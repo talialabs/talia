@@ -2,11 +2,12 @@
 //! is like is in `choices.rs`, beside the segments and chips it is measured with.
 
 use rune::{
-    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Key, KeyEvent, Runtime, col, el,
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Key, KeyEvent, Runtime, col, el, text,
 };
 use rune_kit::{Kit, PaletteSeed};
 use talia_native_parts::choice_card::{
-    ChoiceCard, one_of, picture_card, picture_inside, picture_name_top, pictures, two_across,
+    ChoiceCard, framed, one_of, picture_card, picture_inside, picture_name_top, pictures,
+    two_across,
 };
 use talia_native_parts::{Paint, values};
 
@@ -18,6 +19,10 @@ struct Page {
     dimmed: bool,
     /// Each has a picture, and so many stand in a line.
     pictures: Option<u8>,
+    /// They are no radios, and each has a button of its own.
+    framed: bool,
+    /// How often a face was pressed, and a button of its own.
+    pressed: [usize; 2],
 }
 
 /// How high the pictures are.
@@ -31,12 +36,26 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         words: Color::BLACK,
         muted: Color::BLACK,
         line: Color::BLACK,
+        edge: Color::BLACK,
         hover: Color::BLACK.alpha(0.06),
         input: Color::BLACK,
         red: Color::BLACK,
         styled: false,
     };
     let cards = page.says.iter().enumerate().map(|(at, words)| {
+        if page.framed {
+            let picture = el().key(format!("picture-{at}")).w_full().h(HIGH);
+            let face = col().key(format!("card-{at}"));
+            let face = face.child(picture).child(text(*words));
+            let face = face.on_press(move |page: &mut Page| {
+                page.on = at;
+                page.pressed[0] += 1;
+            });
+            let own = el().key(format!("own-{at}")).size(40.0, 20.0);
+            let own = own.on_press(|page: &mut Page| page.pressed[1] += 1);
+            let card = framed(paint, page.on == at, face, [own]);
+            return card.key(format!("frame-{at}"));
+        }
         let card = ChoiceCard::new(*words, page.on == at);
         let card = match page.pictures {
             Some(across) => {
@@ -75,6 +94,8 @@ fn window(room: f32, says: &[&'static str]) -> Runtime<Page> {
         on: 0,
         dimmed: false,
         pictures: None,
+        framed: false,
+        pressed: [0, 0],
     });
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     rest(&mut runtime);
@@ -261,6 +282,36 @@ fn a_picture_is_over_the_name_and_has_the_tick() {
     rest(&mut runtime);
     assert_eq!([0, 1, 2].map(|at| ticks(&runtime, at)), [0, 0, 1]);
     assert_eq!(found(&runtime, "card-0").rect, card);
+}
+
+#[test]
+fn a_card_with_a_button_of_its_own_looks_as_the_others_do() {
+    let mut runtime = window(560.0, &["Grove", "Ocean"]);
+    runtime.update(|page, _| page.pictures = Some(2));
+    rest(&mut runtime);
+    let looks = |runtime: &Runtime<Page>, key: &str| {
+        let card = found(runtime, key);
+        (card.radius, card.border_color, card.effective_fill)
+    };
+    let radios = ["card-0", "card-1"].map(|key| looks(&runtime, key));
+    runtime.update(|page, _| page.framed = true);
+    rest(&mut runtime);
+    assert_eq!(
+        ["frame-0", "frame-1"].map(|key| looks(&runtime, key)),
+        radios
+    );
+    // The own button chooses nothing, and the tick is pressed as the rest of the face is.
+    runtime.click("card-1");
+    runtime.click("own-0");
+    rest(&mut runtime);
+    assert_eq!((runtime.state.on, runtime.state.pressed), (1, [1, 1]));
+    let [x, y, wide, _] = found(&runtime, "card-1").rect;
+    let (x, y) = (x + wide - 12.0, y + 12.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    rest(&mut runtime);
+    assert_eq!(runtime.state.pressed, [2, 1]);
 }
 
 #[test]

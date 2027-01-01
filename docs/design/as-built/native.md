@@ -212,8 +212,19 @@ What `native/` does with a thread. The layout of the workspace is in
   since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
   there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
-  the buttons below a question are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app.
+  the buttons below a question, in the pill and in a side chat's field, are others for each part. After a choice made by
+  key the keyboard is on the next part's choice, as in the web app. In a side chat it is in the field once the question or
+  the approval is answered (`Main::compose_beside`).
+  One rule says whose a key is (`Main::side_has_keyboard`, kept by `note_side_keyboard` before each key and in `poll`): with the
+  keyboard nowhere, because its card is gone or switched off, it is still for the side chat in the pane that had it last or
+  was pressed in, until the person is at something else in the window. A press on plain words gives the keyboard to the pane
+  as a whole (`surfaces::PANEL`), which counts as nowhere. So a digit, a letter, Return or Escape never falls
+  through to what the thread beside it asks, nor to its turn, queue or message (`shortcuts::is_of_the_message`; of the web
+  app's `SIDE_CHAT_OWN_COMMANDS` the side chat has none yet, only the
+  numbers in its own open list of models). Without a field of its own (`Main::writes_beside`) a letter goes nowhere. A thread beside a workflow's run counts only in the pane with
+  that page, where plain digits and letters are the page's. A card that goes, whoever answered, gives the keyboard to the chat's field,
+  unless something else waits there. A side chat has the approvals of the thread it came from among its entries: only one
+  that waits in it is its own (`Main::side_asking`), and one that waits nowhere any more is not decided at all.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
   answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
@@ -5615,6 +5626,16 @@ A theme whose `menu.background` or list backgrounds are as light as its text sta
 unreadable on menus and chosen rows: the web app takes those colours the same way
 and writes on them with the theme's text colour, so this is left as it is there.
 
+**What shows a control** on a theme from elsewhere has a smallest contrast on each of the theme's
+surfaces (`themes::seen`): an empty box and the track of a switch that is off 1.35 (`BOX`), the edge of
+a field, a button with an outline and a card that is not chosen 1.18 (`EDGE`), which is what the app has
+without a theme. A file may name only its ground, and what it leaves out is T3 Chat's: there the line has
+1.04 on the raised surface. The web app is spared that, as it draws these rims in see-through black or
+white whatever the theme (`--well-rim`). Only the lightness moves, and no more than it takes; a colour that
+can be seen stays as written. Lines that divide are not touched: `Paint::line` divides, `Paint::edge` goes
+around a control. The themes the app ships, and exact copies of them, stay as they are
+(`themes::is_shipped`), T3 Chat's dark one too, which has the same faint line.
+
 #### How a theme looks before it is chosen
 
 - The tiles of "Appearance mode" are the web app's pictures of a window
@@ -7528,8 +7549,11 @@ at its end while a pill stands there.
   `select` of a Pi extension, which knows its choice only alone. They go to the message when the question is gone, away when it is dismissed. Those of an
   answer that was sent wait, with its words, for the server's word (`Event::Taken`, `Event::NotAnswered`), not for the card,
   which says that it does not wait any more before it says what was answered. None for a question of choices alone, a
-  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill: a question
-  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  secret or link card, or a server that does not say `questionAttachments`. Side chats have no pill. A question is a card
+  over their field that looks as the opened pill, drawn by the same parts (`ask::Choices`, `head`, `dismiss`), and the
+  field is the answer of one's own, with "Next" or the arrow in it (`ask::goes_on`); "Stop" stands beside that, as in the web
+  app. An approval is on a card, with the pill's two equally wide answers; on a card of a whole conversation, which is
+  wider, they are small and at the right. A subagent that takes no messages has neither: its approval is
   on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
   open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 

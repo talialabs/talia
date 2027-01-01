@@ -5,6 +5,7 @@ use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
 use talia_native_client::theme_preview::{Colors, variant_labels};
 use talia_native_client::themes::{self, Mode, Theme};
 use talia_native_parts::button::{self, Button, Size};
+use talia_native_parts::choice_card::framed;
 use talia_native_parts::dialog::Question;
 use talia_native_parts::values;
 
@@ -12,7 +13,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::theme_previews::{self, CIRCLE};
-use crate::themes_view::{act, save_file};
+use crate::themes_view::{act, in_use, save_file};
 use crate::{icons, keys};
 
 /// The installed themes by their package, in the order the packages first appear. A theme of no
@@ -175,7 +176,7 @@ fn fan(look: &Look, main: &Main, id: &str, mode: Mode, all: &[Variant<'_>], x: f
             .fill(look.raised)
             .border(
                 if held { 2.0 } else { 1.0 },
-                if held { look.muted } else { look.line },
+                if held { look.muted } else { look.control },
             )
             .hover_scale(1.1)
             .child(theme_previews::spots(&one.colors, mode, 22.0))
@@ -255,16 +256,13 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
         })
         .children(circles);
     let whole = id.clone();
+    let in_use = in_use(Mode::BOTH.map(|mode| group.iter().any(|one| worn(main, one, mode))));
     let face = col()
         .key(format!("theme-card-collection-{id}"))
-        .role("button")
-        .focusable(true)
         .label(label.clone())
         .help("Use the first variants for light and dark")
         .gap(6.0)
         .padding(10.0)
-        .radius(8.0)
-        .hover_fill(look.hover)
         .child(area)
         .child(
             text(label.clone())
@@ -272,7 +270,7 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
                 .color(look.text)
                 .truncate(),
         )
-        .child(text(" ").font(TINY))
+        .child(text(in_use.unwrap_or(" ")).font(TINY).color(look.muted))
         .on_press(move |app: &mut App| app.use_theme_collection(&whole));
     let key = format!("collection-{id}");
     let edited = shown.id.clone();
@@ -312,13 +310,9 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
             })
             .label(format!("Remove themes from {label}")),
         );
-    col()
+    framed(look.paint(), in_use.is_some(), face, [actions])
         .key(format!("theme-entry-{key}"))
         .w(width)
-        .radius(values::ROW_CARD)
-        .border(1.0, look.line)
-        .child(face)
-        .child(actions)
 }
 
 /// "Remove themes from “…”?": which of a package's themes go.
@@ -351,7 +345,7 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
             .gap(10.0)
             .items_center()
             .radius(values::ROW_CARD)
-            .border(1.0, if on { look.muted } else { look.line })
+            .border(1.0, if on { look.muted } else { look.control })
             .hover_fill(look.hover)
             .child(talia_native_parts::checkbox::mark(look.paint(), on).key("tick"))
             .child(row().gap(4.0).children(spots))

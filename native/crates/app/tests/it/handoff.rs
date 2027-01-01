@@ -538,7 +538,8 @@ fn a_code_is_for_one_address_and_stays_until_the_server_takes_it() {
     typed(&mut runtime, "link-address", "x");
     assert_eq!(code_in_the_field(&runtime), "", "the address changed");
     typed(&mut runtime, "link-code", "SECOND-CODE");
-    press(&mut runtime, "link-access:full-access");
+    press(&mut runtime, "link-access-trigger");
+    press(&mut runtime, "link-access-option-full-access");
     press(&mut runtime, "link-send");
     assert_eq!(code_in_the_field(&runtime), "SECOND-CODE");
     assert!(!says(&runtime, "SECOND-CODE"), "a code was drawn");

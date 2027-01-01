@@ -20,6 +20,7 @@ use talia_native_client::browse::{self as calls, Entry, Line, Switches};
 use talia_native_client::file_tools::{self, Form};
 use talia_native_parts::button::{Button, IconButton, Square, Variant};
 use talia_native_parts::command::{self, Command, Row, hint};
+use talia_native_parts::wait::after_a_moment;
 
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::drag::DISTANCE;
@@ -198,6 +199,11 @@ fn note(look: &Look, key: &'static str, words: impl Into<String>) -> El {
         .px(12.0)
         .py(4.0)
         .child(text(words.into()).font(TINY).color(look.muted).wrap())
+}
+
+fn files_loading(look: &Look) -> El {
+    let key = "files-loading";
+    after_a_moment(key, note(look, key, "Loading files…"))
 }
 
 /// The letter and colour of Git's mark.
@@ -421,11 +427,8 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     let project = main.thread_project_name();
     let Some(tree) = main.tree() else {
-        return col().key("files").grow(1.0).min_h(0.0).child(note(
-            look,
-            "files-loading",
-            "Loading files…",
-        ));
+        let words = files_loading(look);
+        return col().key("files").grow(1.0).min_h(0.0).child(words);
     };
     let lines = tree.lines();
     let instead = tree.instead(&lines);
@@ -457,8 +460,8 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
             "More matches available. Refine your search.",
         )
     });
-    let loading = (tree.loading() && lines.is_empty() && instead.is_none())
-        .then(|| note(look, "files-loading", "Loading files…"));
+    let loading =
+        (tree.loading() && lines.is_empty() && instead.is_none()).then(|| files_loading(look));
     let body = match instead {
         Some(Instead::Failed(why)) => state(look, &icons::WARNING, "Can't list files", why).child(
             Button::new("Retry")

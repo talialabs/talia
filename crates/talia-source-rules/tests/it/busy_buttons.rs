@@ -80,10 +80,14 @@ const KNOWN: &[(&str, usize, &str)] = &[
         2,
         "still to be moved: \"Decline\" and \"Review\"",
     ),
-    ("link_several_view.rs", 2, "still to be moved"),
+    (
+        "link_several_view.rs",
+        3,
+        "still to be moved; the list of levels while the links are made",
+    ),
     (
         "linking_view.rs",
-        5,
+        4,
         "still to be moved: \"Forget\" and \"Reconnect\"; the others stand beside them",
     ),
     (
@@ -119,7 +123,11 @@ const KNOWN: &[(&str, usize, &str)] = &[
         "the choice of a way during another action",
     ),
     ("pull_talk_view.rs", 1, "\"Cancel\" beside what is saved"),
-    ("queue_view.rs", 1, "\"Cancel\" beside what is saved"),
+    (
+        "queue_view.rs",
+        2,
+        "\"Cancel\" beside what is saved, and \"Send now\" while the turn stops",
+    ),
     (
         "secret_card.rs",
         2,

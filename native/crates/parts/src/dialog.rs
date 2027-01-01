@@ -40,10 +40,10 @@ use rune_kit::{ScrollBar, ScrollBarStyle};
 use crate::Paint;
 use crate::button::{Button, IconButton, Size, Square, Variant};
 use crate::values::{
-    DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
-    DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
-    DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS, DIALOG_WORDS_LINE, DIMMED, HOVER,
-    QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
+    DIALOG, DIALOG_APART, DIALOG_BARE_OVER, DIALOG_BARE_UNDER, DIALOG_CROSS, DIALOG_FADE,
+    DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP, DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND,
+    DIALOG_SMALLER, DIALOG_TITLE, DIALOG_TITLE_LINE, DIALOG_UNDER, DIALOG_WIDE, DIALOG_WORDS,
+    DIALOG_WORDS_LINE, DIMMED, HOVER, QUESTION_HIGH, QUESTION_WIDE, USUAL, even,
 };
 
 /// An act that came to a pointer at rest waits for as long as the system's double click takes,
@@ -110,6 +110,8 @@ struct Card {
     in_body: bool,
     /// A bar stands beside what scrolls for as long as not all of it fits.
     bar: bool,
+    /// No line is over the foot.
+    bare: bool,
     outside: bool,
     close: TxHandler,
 }
@@ -117,6 +119,31 @@ struct Card {
 const PLAIN: ScrollSpec = ScrollSpec {
     stick_bottom: false,
 };
+
+/// What scrolls, and fades where it goes on.
+fn fades(key: String, all: El) -> El {
+    col()
+        .key(key)
+        .scroll(PLAIN)
+        .scroll_fade(ScrollFade::feather(DIALOG_FADE))
+        .scroll_margin(DIALOG_PAD)
+        .shrink()
+        .min_h(0.0)
+        .child(all)
+}
+
+/// A bar beside what scrolls, for as long as not all of it fits.
+fn barred(paint: Paint, scrolls: El) -> El {
+    let bar = ScrollBarStyle::native(paint.muted, paint.words);
+    scrolls.scroll_bar_styled(bar.inside().always_visible())
+}
+
+/// What scrolls in the body of a [`Dialog::plain`]: it fades where it goes on, and a bar stands
+/// beside it where not all of it fits.
+#[must_use]
+pub fn scrolls(paint: Paint, key: impl Into<String>, all: El) -> El {
+    barred(paint, fades(key.into(), all))
+}
 
 impl Card {
     fn asks(&self) -> bool {
@@ -190,6 +217,12 @@ impl Card {
             let error = Self::line(paint, error, paint.red).role("alert");
             place.child(error.key(key))
         });
+        // Between the body and the foot.
+        let under = if self.bare {
+            DIALOG_BARE_UNDER
+        } else {
+            DIALOG_PAD
+        };
         let least = DIALOG_PAD + paint.kit.text_size(DIALOG_TITLE_LINE);
         let pad = |piece: El| piece.px(DIALOG_PAD).pt(DIALOG_PAD);
         let gives_way =
@@ -202,7 +235,7 @@ impl Card {
                 let air = DIALOG_UNDER + DIALOG_OVER;
                 gives_way(pad(head).pb(air), least + air)
             });
-            let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
+            let error = error.map(|error| pad(col().child(error)).pb(under));
             // It gives way before what stays over it: a line under the heading is not cut through.
             let plain = plain.shrink_by(BODY_FIRST).min_h(0.0);
             return [stays, Some(plain), error];
@@ -238,7 +271,7 @@ impl Card {
         };
         let all = col().gap(DIALOG_UNDER + DIALOG_OVER);
         let all = all.children(words).children(rest);
-        let all = all.px(DIALOG_PAD).pt(over).pb(DIALOG_PAD);
+        let all = all.px(DIALOG_PAD).pt(over).pb(under);
         // One line of it always stays, and what is longer gives way too.
         let title = title.map(|title| gives_way(pad(col().child(title)), least));
         [title, Some(self.scroller(paint, all, None)), None]
@@ -246,23 +279,17 @@ impl Card {
 
     /// What scrolls, at most so high.
     fn scroller(&self, paint: Paint, all: El, most: Option<f32>) -> El {
-        let scrolls = col()
-            .key(self.inside())
-            .scroll(PLAIN)
-            .scroll_fade(ScrollFade::feather(DIALOG_FADE))
-            .scroll_margin(DIALOG_PAD)
-            .shrink()
-            .min_h(0.0)
-            .child(all);
+        let scrolls = fades(self.inside(), all);
         let scrolls = match most {
             Some(most) => scrolls.max_h(most),
             None => scrolls,
         };
-        if !self.bar {
-            return scrolls;
+        // Without a line over the buttons, a body that ends between two of its pieces looks whole.
+        if self.bar || self.bare {
+            barred(paint, scrolls)
+        } else {
+            scrolls
         }
-        let bar = ScrollBarStyle::native(paint.muted, paint.words);
-        scrolls.scroll_bar_styled(bar.inside().always_visible())
     }
 
     fn foot(&mut self, paint: Paint) -> Option<El> {
@@ -276,14 +303,20 @@ impl Card {
         }
         let left = left.map(|left| [left, el().grow(1.0)]);
         // An error that comes over it moves it in the tree, and a press under way would be lost.
+        let [line, over, under] = if self.bare {
+            [0.0, DIALOG_BARE_OVER, DIALOG_PAD]
+        } else {
+            [1.0, DIALOG_FOOT, DIALOG_FOOT]
+        };
         let foot = row()
             .key(format!("{}-foot", self.key))
             .flex_wrap()
             .justify_end()
             .gap(DIALOG_FOOT_GAP)
             .px(DIALOG_PAD)
-            .py(DIALOG_FOOT)
-            .border_sides([1.0, 0.0, 0.0, 0.0], paint.line)
+            .pt(over)
+            .pb(under)
+            .border_sides([line, 0.0, 0.0, 0.0], paint.line)
             .border_layout()
             .children(left.into_iter().flatten())
             .children(std::mem::take(&mut self.foot))
@@ -373,8 +406,19 @@ impl Card {
         let aloud = self.aloud.take();
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let named = self.key.clone();
+        // On the card, not on the ground: the next of several requests comes on the same one.
+        let [came, went] = [(); 2].map(|()| runtime_slot(Open::default, None));
         let mut card = Self::face(paint, self.key, self.role, self.title, self.wide)
             .max_h_full()
+            .on_mount_any(move |_: &mut Tx| {
+                let mut open = came.borrow_mut();
+                open.cards += 1;
+                open.came += 1;
+            })
+            .on_unmount_any(move |_: &mut Tx| {
+                let mut open = went.borrow_mut();
+                open.cards = open.cards.saturating_sub(1);
+            })
             .box_shadow(paint.float())
             .transition(grows)
             .transition_motion(even(DIALOG), even(DIALOG))
@@ -411,18 +455,8 @@ impl Card {
         if let Some(aloud) = aloud {
             card = card.description(aloud);
         }
-        let [came, went] = [(); 2].map(|()| runtime_slot(Open::default, None));
         col()
             .key(self.over)
-            .on_mount_any(move |_: &mut Tx| {
-                let mut open = came.borrow_mut();
-                open.cards += 1;
-                open.came += 1;
-            })
-            .on_unmount_any(move |_: &mut Tx| {
-                let mut open = went.borrow_mut();
-                open.cards = open.cards.saturating_sub(1);
-            })
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -520,6 +554,7 @@ impl Dialog {
             at_cross: false,
             in_body: false,
             bar: false,
+            bare: false,
             outside: false,
             close: close.into_tx_handler(),
         })
@@ -618,6 +653,15 @@ impl Dialog {
     #[must_use]
     pub fn shows_bar(mut self) -> Self {
         self.0.bar = true;
+        self
+    }
+
+    /// No line over the buttons, as the web app's wizards and forms have it (`variant="bare"`). A
+    /// question has one. A bar beside the body says instead that more is below, where not all of it
+    /// fits; a [`Self::plain`] body has it from [`scrolls`].
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.0.bare = true;
         self
     }
 

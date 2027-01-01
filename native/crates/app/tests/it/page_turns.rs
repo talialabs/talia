@@ -251,7 +251,18 @@ fn same_parts(first: &[Part], last: &[Part], way: &str) {
     assert_eq!(was.len(), is.len(), "{way}");
 }
 
-/// The first picture after it is the last one: nothing slides, and nothing fades in or out.
+/// Words that say something loads stand in their place at once and are seen a moment later
+/// (`talia_native_parts::wait`).
+const WAIT: [&str; 5] = [
+    "/diff-loading",
+    "/files-loading",
+    "/file-loading",
+    "/attachment-loading",
+    "/side-loading",
+];
+
+/// The first picture after it is the last one: nothing slides, and nothing fades in or out but the
+/// words that [`WAIT`].
 fn lands(runtime: &mut Runtime<App>, way: &str) {
     runtime.frame(FRAME);
     assert_eq!(half(runtime), Vec::<String>::new(), "{way}");
@@ -261,7 +272,8 @@ fn lands(runtime: &mut Runtime<App>, way: &str) {
     same_parts(&first, &last, way);
     for (one, other) in first.iter().zip(&last) {
         let apart = one.1.iter().zip(other.1).map(|(a, b)| (a - b).abs());
-        let same = one.0 == other.0 && (one.2 - other.2).abs() < 0.001;
+        let waits = WAIT.iter().any(|key| one.0.contains(key));
+        let same = one.0 == other.0 && (waits || (one.2 - other.2).abs() < 0.001);
         assert!(
             same && apart.fold(0.0, f32::max) < 0.5,
             "{way}: {one:?} {other:?}"

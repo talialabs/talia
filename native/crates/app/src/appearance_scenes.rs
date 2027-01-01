@@ -58,6 +58,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-large-dark", |app| large(app, true)),
     ("code-colours", |app| coloured(app, false)),
     ("code-colours-dark", |app| coloured(app, true)),
+    ("appearance-elsewhere", |app| general(app, false)),
+    ("appearance-elsewhere-dark", |app| general(app, true)),
     ("code-colours-diff", |app| coloured_diff(app, false)),
     ("code-colours-diff-dark", |app| coloured_diff(app, true)),
     ("appearance-restore", |app| restore(app, false)),
@@ -283,6 +285,12 @@ const HARBOUR: &str = r##"{"version": 1, "name": "Harbour", "appearance": "light
 /// Code blocks in a theme that was added with its colours of code.
 fn coloured(app: &mut App, dark: bool) {
     code_blocks_scenes::code(app, dark);
+    wear_harbour(app);
+}
+
+/// The switches and lists of the settings in that theme.
+fn general(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::General);
     wear_harbour(app);
 }
 

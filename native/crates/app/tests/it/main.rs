@@ -285,6 +285,7 @@ mod shelves;
 mod short_drag;
 mod short_list;
 mod shortcuts;
+mod side_asks;
 mod sign_in;
 mod sign_in_terminal;
 mod signs;

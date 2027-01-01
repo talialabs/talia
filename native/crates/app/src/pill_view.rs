@@ -118,23 +118,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             });
         (named, content)
     });
-    let ground = mixed(look.panel, look.text, 0.046);
-    let shadow = |y, blur, dense| Shadow {
-        y,
-        blur,
-        color: rune::Color::BLACK.alpha(dense),
-        ..Shadow::default()
-    };
-    let frame = col()
-        .role("group")
-        .label("Activity")
-        .fill(ground)
-        .border(1.0, look.text.alpha(0.1))
-        .box_shadow(match open {
-            true => shadow(4.0, 18.0, 0.13),
-            false => shadow(2.0, 8.0, 0.07),
-        });
-    let corner = if open { 18.0 } else { HIGH / 2.0 };
+    let frame = dressed(look, col().role("group").label("Activity"), open);
+    let corner = if open { OPEN_ROUND } else { HIGH / 2.0 };
     let (name, content) = content.unzip();
     let content = name.as_deref().zip(content);
     let pill = main
@@ -154,6 +139,30 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             .items_center()
             .child(col().w_full().max_w(look.column).child(pill)),
     )
+}
+
+/// The corner of the opened pill.
+const OPEN_ROUND: f32 = 18.0;
+
+/// The ground of the pill, its line and its shadow.
+fn dressed(look: &Look, pill: El, open: bool) -> El {
+    let shadow = |y, blur, dense| Shadow {
+        y,
+        blur,
+        color: rune::Color::BLACK.alpha(dense),
+        ..Shadow::default()
+    };
+    pill.fill(mixed(look.panel, look.text, 0.046))
+        .border(1.0, look.text.alpha(0.1))
+        .box_shadow(match open {
+            true => shadow(4.0, 18.0, 0.13),
+            false => shadow(2.0, 8.0, 0.07),
+        })
+}
+
+/// A card that looks as the opened pill does, where there is none.
+pub(crate) fn as_opened(look: &Look, card: El) -> El {
+    dressed(look, card, true).radius(OPEN_ROUND)
 }
 
 fn name(main: &Main, about: About) -> String {

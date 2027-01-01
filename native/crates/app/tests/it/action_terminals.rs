@@ -350,7 +350,7 @@ fn what_runs_unseen_is_among_the_terminals_and_is_ended_there() {
     };
     cross(&mut runtime, other);
     settle(&mut runtime);
-    press(&mut runtime, "close-confirm");
+    crate::threads::say_to(&mut runtime, "close-confirm");
     let closed = calls(&runtime, "terminal.close");
     assert_eq!(closed.len(), 1, "{closed:?}");
     assert_eq!(closed[0]["terminalId"], other);
@@ -623,6 +623,7 @@ mod real {
             cross(&mut runtime, &id);
             runtime.frame(FRAME);
             if runtime.find("close-confirm").is_some() {
+                crate::double_press::wait(&mut runtime, 0.6);
                 runtime.click("close-confirm");
             }
             until(&mut runtime, "the tab to go", |runtime| {

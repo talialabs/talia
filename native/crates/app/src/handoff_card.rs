@@ -330,10 +330,13 @@ pub(crate) fn list(
         List::Project => format!("handoff-project-{item}"),
         List::Access => format!("handoff-access-{item}"),
     };
+    opens(Select::options(key, options).label(name), item, form, which)
+}
+
+/// What opens and closes this list of the card, and takes what is chosen in it.
+pub(crate) fn opens(list: Select, item: &str, form: &Form, which: List) -> Select {
     let (toggled, closed, chosen) = (item.to_owned(), item.to_owned(), item.to_owned());
-    Select::options(key, options)
-        .label(name)
-        .open(form.open == Some(which))
+    list.open(form.open == Some(which))
         .on_toggle(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_handoff_list(&toggled, which);
@@ -398,9 +401,10 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some((item, form)) = main.handoff_cards.opened() else {
         return;
     };
+    let look = &app.look(dark);
     let open = match form.open {
         Some(List::Machine) => machine_list(item, form),
-        Some(List::Access) => handoff_link_view::access_list(item, form),
+        Some(List::Access) => handoff_link_view::access_list(item, form, look),
         Some(List::Project) => {
             let asked = main.handoff_asked(item);
             let around = asked.map(|asked| around(app, main, item, asked));
@@ -411,5 +415,5 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         }
         None => return,
     };
-    open.build_overlay(&app.look(dark).kit, layer);
+    open.build_overlay(&look.kit, layer);
 }
