@@ -2264,7 +2264,9 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search; the rows have no file icons.
+  web app's list to search (`parts::searched`), which floats by its button and
+  hangs on that of its own pane. Different: the keyboard goes back to the message
+  after a choice and after Escape.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
@@ -3419,9 +3421,6 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Two questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is switched off
-and before a route is removed.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -4352,9 +4351,10 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   supervisor ends the server and starts it with `--tailscale-serve`; a service is
   installed again with that alone changed; one started by hand has the switch
   greyed. "Yes" acts only on a port that was looked at: before that the button
-  says "Check". The row reads the server's note of its route
-  (`userdata/tailscale-serve.json`) every two seconds and says when one from
-  before is not down yet, and why. "Off" of a service waits until its file was
+  says "Check". Return in the field of the port only looks at it, whatever was
+  found; the server is opened by the button alone. The row reads the server's
+  note of its route (`userdata/tailscale-serve.json`) every two seconds and says
+  when one from before is not down yet, and why. "Off" of a service waits until its file was
   read for lines of somebody's own, or says that they are not known.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the

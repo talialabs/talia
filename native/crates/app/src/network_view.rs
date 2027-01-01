@@ -385,7 +385,11 @@ pub(crate) fn question(look: &Look, app: &App) -> Option<El> {
     let rewritten = rewrites.map(|said| after(said, "tailscale-rewrites"));
     let rest = { rewritten.into_iter() }.chain([after(&restarts, "tailscale-restarts")]);
     let answer = |yes: &str, variant, busy| {
-        let answer = keys::act("tailscale-yes", yes, |app, _| app.answer_tailnet_question());
+        let read =
+            |app: &App, tx: &Tx| app.is_tailnet_answer_read(tx.clock(), tx.double_click_interval());
+        let answer = keys::act_after("tailscale-yes", yes, read, |app, _| {
+            app.answer_tailnet_question();
+        });
         answer.variant(variant).busy(busy)
     };
     let (over, key) = ("tailscale-question-backdrop", "tailscale-question");
@@ -453,7 +457,8 @@ fn published(look: &Look, question: &Question, port: &TextEdit) -> Vec<El> {
             TextInput::new(port)
                 .label("HTTPS port")
                 .width(None)
-                .on_submit(|app: &mut App, _: &mut Tx| app.answer_tailnet_question())
+                // Never a yes: it would open the server by a second Return, or unread.
+                .on_submit(|app: &mut App, _: &mut Tx| app.check_tailnet_port())
                 .on_edit(App::tailnet_port)
                 .build(&look.kit)
                 .key("tailscale-port")

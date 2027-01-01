@@ -2,13 +2,13 @@
 //! part itself does is proved in `talia-native-parts`.
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
-use talia_native::app::App;
 use talia_native::app::issues::IssueViews;
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::scenes;
 
 use crate::double_press::{middle, press, wait};
-use crate::held_keys::has_the_keyboard;
+use crate::held_keys::{ENTER, has_the_keyboard, hit};
 use crate::starts::press_beside;
 use crate::{FRAME, scene, scene_in, settle};
 
@@ -125,6 +125,69 @@ fn a_double_click_does_not_clone_and_move() {
     press(&mut runtime, middle(go));
     settle(&mut runtime);
     assert!(seen(&runtime, "add-dialog").is_none(), "it stays");
+}
+
+/// It lies over the list, where several machines can have a route of that name.
+#[test]
+fn the_question_about_a_route_names_its_machine() {
+    let runtime = scene("connect-routes-remove");
+    let words = seen(&runtime, "remove-route-question-words").and_then(|one| one.text);
+    let meant = "A route to Workshop: https://workshop.example.ts.net:8443";
+    assert_eq!(words.as_deref(), Some(meant));
+}
+
+/// The questions about a machine and about a route to it.
+#[test]
+fn a_question_on_the_page_of_the_environments_takes_no_quick_press_and_goes_with_the_page() {
+    for (name, question, [no, yes]) in [
+        (
+            "machine-off-question",
+            "switch-off-question",
+            ["switch-off-cancel", "switch-off-confirm"],
+        ),
+        (
+            "connect-routes-remove",
+            "remove-route-question",
+            ["remove-route-cancel", "remove-route-confirm"],
+        ),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        assert!(has_the_keyboard(&runtime, no), "{name}");
+        let place = middle(seen(&runtime, yes).expect("the button").rect);
+        // It comes anew, to a pointer that rests there.
+        let machines = &mut runtime.state.machines;
+        let off = machines.switching_off.take();
+        let route = off.is_none();
+        runtime.state.ask_to_remove_way(None);
+        settle(&mut runtime);
+        assert!(seen(&runtime, question).is_none(), "{name}");
+        runtime.pointer_move(place[0], place[1]);
+        runtime.update(move |app, _| {
+            app.machines.switching_off = off;
+            if route {
+                app.ask_to_remove_way(Some(("workshop", "https://workshop.example.ts.net:8443")));
+            }
+        });
+        runtime.frame(FRAME);
+        press(&mut runtime, place);
+        settle(&mut runtime);
+        assert!(seen(&runtime, question).is_some(), "{name}: it went unread");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(seen(&runtime, question).is_none(), "{name}: it stays");
+        let page = runtime.state.main().and_then(Main::settings_page);
+        assert_eq!(page, Some(Page::Environments), "{name}");
+
+        crate::still::forget();
+        let mut runtime = scene(name);
+        for page in [Page::General, Page::Environments] {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.open_settings(page);
+            settle(&mut runtime);
+            assert!(seen(&runtime, question).is_none(), "{name}: {page:?}");
+        }
+    }
 }
 
 #[test]
@@ -254,6 +317,16 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "settings-local-environment",
             "local-environment-question",
             ["local-environment-cancel", "local-environment-confirm"],
+        ),
+        (
+            "machine-off-question",
+            "switch-off-question",
+            ["switch-off-cancel", "switch-off-confirm"],
+        ),
+        (
+            "connect-routes-remove",
+            "remove-route-question",
+            ["remove-route-cancel", "remove-route-confirm"],
         ),
         (
             "connect-deregister",
@@ -608,5 +681,30 @@ fn a_press_beside_the_question_of_tailscale_loses_no_port_that_was_typed() {
         }
         press_beside(&mut runtime);
         assert_eq!(seen(&runtime, "tailscale-question").is_some(), typed);
+    }
+}
+
+/// Return in the field looks at the port, also where that was done and the button says what it does.
+#[test]
+fn return_in_the_port_of_tailscale_opens_nothing() {
+    for name in ["access-tailscale-setup", "access-tailscale-refused"] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        runtime.click("tailscale-port");
+        settle(&mut runtime);
+        for (pause, repeat) in [
+            (0.0, false),
+            (0.1, false),
+            (0.5, true),
+            (0.1, true),
+            (1.2, false),
+        ] {
+            wait(&mut runtime, pause);
+            hit(&mut runtime, ENTER, repeat);
+            let question = runtime.state.tailnet.question();
+            let looks = question.is_some_and(|question| question.checking());
+            assert!(looks, "{name}: after {pause} s, held: {repeat}");
+            assert!(runtime.state.tailnet.problem().is_none(), "{name}");
+        }
     }
 }

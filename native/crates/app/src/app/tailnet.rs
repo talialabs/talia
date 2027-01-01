@@ -15,6 +15,7 @@ use talia_native_client::updates::continues;
 use super::everything::is_connected;
 use super::settings::Page;
 use super::{App, Main};
+use crate::keys::settled;
 
 /// The port that nobody has to name in the address, as upstream's.
 const USUAL_PORT: &str = "443";
@@ -85,6 +86,8 @@ enum Said {
 pub struct State {
     shown: Option<Shown>,
     question: Option<Question>,
+    /// The clock when the last answer about its port came.
+    answered: Option<f64>,
     /// The server is being changed.
     working: bool,
     /// It is asked why the server is not published.
@@ -105,6 +108,7 @@ impl Default for State {
         Self {
             shown: None,
             question: None,
+            answered: None,
             working: false,
             asking_why: false,
             problem: None,
@@ -200,8 +204,8 @@ impl App {
 
     /// Reads how the server is published when the page comes up and whenever the server is another,
     /// and forgets it with the page. True when there is something new to draw.
-    pub(super) fn tailnet_tick(&mut self, now: i64) -> bool {
-        let mut changed = self.hear_tailnet();
+    pub(super) fn tailnet_tick(&mut self, now: i64, clock: f64) -> bool {
+        let mut changed = self.hear_tailnet(clock);
         let open = self
             .main()
             .is_some_and(|main| main.settings_page() == Some(Page::Access));
@@ -272,7 +276,7 @@ impl App {
         self.tailnet.due
     }
 
-    fn hear_tailnet(&mut self) -> bool {
+    fn hear_tailnet(&mut self, clock: f64) -> bool {
         let said: Vec<Said> = self.tailnet.heard.try_iter().collect();
         let changed = !said.is_empty();
         let state = &mut self.tailnet;
@@ -298,6 +302,7 @@ impl App {
                     {
                         *checking = None;
                         *checked = Some((of, look));
+                        state.answered = Some(clock);
                     }
                 }
                 Said::Why(look) => {
@@ -395,6 +400,7 @@ impl App {
             self.tailnet.question = Some(Question::Off);
             return;
         }
+        self.tailnet.answered = None;
         self.tailnet.question = Some(Question::On {
             port: Box::new(TextEdit::new(USUAL_PORT)),
             checked: None,
@@ -427,7 +433,8 @@ impl App {
         }
     }
 
-    fn check_tailnet_port(&mut self) {
+    /// Asks whether the server can be published at the port in the field. Changes nothing.
+    pub(crate) fn check_tailnet_port(&mut self) {
         let Some(Question::On { port, checking, .. }) = &mut self.tailnet.question else {
             return;
         };
@@ -439,6 +446,13 @@ impl App {
             let look = local.look_at_tailnet(Some(port));
             Said::Port(port, look.unwrap_or_else(refused))
         });
+    }
+
+    /// Whether the last answer about the port has stood for longer than a double click: until then a
+    /// key that was meant for "Check" would press what the button says now.
+    #[must_use]
+    pub(crate) fn is_tailnet_answer_read(&self, clock: f64, double_click: f64) -> bool {
+        { self.tailnet.answered }.is_none_or(|since| settled(since, clock, double_click))
     }
 
     /// Yes. A port that was not looked at yet is looked at first, and the question stays.

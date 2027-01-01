@@ -1,17 +1,20 @@
 //! The list of the ways to a saved server, in its row and in its details on the map
 //! (`EnvironmentRoutesList.tsx`).
+//!
+//! What acts at once takes no second of two quick presses at one place: a route that goes, or one that
+//! is moved, brings the next to where the pointer is.
 
 use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::http::WITHOUT_CONNECT;
 use talia_native_client::routes::RISK;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::dialog::Question;
 
 use crate::app::App;
-use crate::app::ways_list::{Direct, Listed, NotEncrypted};
+use crate::app::ways_list::{Direct, Listed, NotEncrypted, own_of};
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::opened::opened;
 use crate::{icons, keys};
 
 /// How high a way is that has nothing more to say: a drag counts in these.
@@ -67,13 +70,10 @@ fn no_button() -> El {
 pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El {
     let ways = app.listed_ways(machine);
     let count = ways.len();
-    // The last one of the person's own stays.
-    let own = ways.iter().filter(|way| way.own).count();
-    let asked = app.asks_to_remove_way(&machine.environment_id);
+    let own = own_of(&ways);
     let rows = ways.into_iter().enumerate().map(|(at, way)| {
-        let goes = way.own && own > 1 || way.paired;
-        let asks = asked == Some(&*way.saved) && goes;
-        one(look, &machine.environment_id, way, (at, count), goes, asks)
+        let goes = way.goes(own);
+        one(look, &machine.environment_id, way, (at, count), goes)
     });
     let list = col()
         .key(format!("routes:{}", machine.environment_id))
@@ -106,15 +106,8 @@ fn badge(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(TINY_MEDIUM).color(ink)
 }
 
-/// `at`: its place among so many. `goes`: it can be taken away, which `asks` whether it is meant.
-fn one(
-    look: &Look,
-    id: &str,
-    way: Listed,
-    (at, count): (usize, usize),
-    goes: bool,
-    asks: bool,
-) -> El {
+/// `at`: its place among so many. `goes`: it can be taken away.
+fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), goes: bool) -> El {
     let Listed {
         saved,
         label,
@@ -125,7 +118,7 @@ fn one(
         own,
         paired,
         direct,
-        takes_along,
+        takes_along: _,
         unencrypted,
     } = way;
     let several = count > 1;
@@ -201,7 +194,7 @@ fn one(
         let button = button(key, format!("Move {label} {words}"), drawn, on);
         let (id, saved) = (id.to_owned(), saved.clone());
         match on {
-            true => button.on_press(move |app: &mut App| app.move_way(&id, &saved, down)),
+            true => button.on_press(keys::meant(move |app, _| app.move_way(&id, &saved, down))),
             false => button,
         }
     };
@@ -238,13 +231,6 @@ fn one(
             said.pl(if several { INSIDE } else { 0.0 })
         }))
         .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
-        .children(asks.then(|| {
-            let more = match takes_along {
-                true => Some("The addresses that were paired directly go with it.".to_owned()),
-                false => address,
-            };
-            question(look, id, &saved, &label, more)
-        }))
 }
 
 /// "Pair directly", at an address that the server told itself.
@@ -272,7 +258,7 @@ fn pair_directly(look: &Look, id: &str, saved: &str, label: &str, direct: Direct
         .help_above()
         .press_on_return();
     Some(match direct {
-        Direct::Can => button.on_press(move |app: &mut App| app.pair_directly(&id, &way)),
+        Direct::Can => button.on_press(keys::meant(move |app, _| app.pair_directly(&id, &way))),
         _ => button,
     })
 }
@@ -300,7 +286,7 @@ fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypte
         .build(look.paint())
         .key(format!("route-unencrypted:{saved}"))
         .label(name)
-        .on_press(move |app: &mut App| app.use_unencrypted(&id, yes))
+        .on_press(keys::meant(move |app, _| app.use_unencrypted(&id, yes)))
         .press_on_return();
     said_with(look, words, Some(button))
 }
@@ -359,50 +345,32 @@ fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
         )
 }
 
-/// `more`: its address, or what goes with it.
-fn question(look: &Look, id: &str, saved: &str, label: &str, more: Option<String>) -> El {
-    let (id, way) = (id.to_owned(), saved.to_owned());
-    let question = col()
-        .key("remove-route-question")
-        .role("alertdialog")
-        .label("Remove route")
-        .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_remove_way(None))
-        .ml(INSIDE)
-        .mb(8.0)
-        .padding(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .child(
-            text(format!("Remove {label} route?"))
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .wrap(),
-        )
-        .children(more.map(|more| text(more).font(TINY).color(look.muted).wrap_anywhere()))
-        .child(
-            row()
-                .gap(6.0)
-                .child(opened(
-                    of_row(
-                        look,
-                        "remove-route-cancel".to_owned(),
-                        "Cancel",
-                        "Cancel".to_owned(),
-                    )
-                    .on_press(|app: &mut App| app.ask_to_remove_way(None)),
-                    "remove-route-cancel",
-                ))
-                .child(
-                    of_row(
-                        look,
-                        "remove-route-confirm".to_owned(),
-                        "Remove",
-                        format!("Remove {label} route"),
-                    )
-                    .on_press(keys::meant(move |app, tx| app.remove_way(&id, &way, tx))),
-                ),
-        );
-    let stops = vec!["remove-route-cancel", "remove-route-confirm"];
-    keys::holds_tab(question, "remove-route-question", stops)
+/// The question that is open before a way is taken away.
+pub(crate) fn removing(app: &App, look: &Look) -> Option<El> {
+    let (machine, way) = app.way_to_remove()?;
+    let id = machine.environment_id.clone();
+    // A screen hears of a new name before the list is read again.
+    let to = { app.screen_of(&id) }.map_or(&machine.label, |one| &one.environment);
+    // The web app names no machine here, and its dialog lies over the list as ours does.
+    let words = match way.address {
+        _ if way.takes_along => {
+            format!("A route to {to}. The addresses that were paired directly go with it.")
+        }
+        Some(address) => format!("A route to {to}: {address}"),
+        None => format!("A route to {to}."),
+    };
+    let saved = way.saved;
+    let title = format!("Remove {} route?", way.label);
+    let keep = |app: &mut App| app.ask_to_remove_way(None);
+    let remove = keys::act("remove-route-confirm", "Remove", move |app, tx| {
+        app.remove_way(&id, &saved, tx);
+    });
+    let no = ("remove-route-cancel", "Cancel");
+    let over = "remove-route-over";
+    Some(
+        Question::new(over, "remove-route-question", title, keep, no)
+            .words(words)
+            .act(remove.variant(Variant::DestructiveOutline))
+            .build(look.paint()),
+    )
 }
