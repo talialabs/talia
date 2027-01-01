@@ -4924,7 +4924,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   go on itself. It ends when the console is not this user's (a sign-out, or another user in front). The watcher starts a version only
   when `lsappinfo` had no talia, and no start made way (`pressed`), for a second: the Dock hears later that one has ended (a
   second icon at 0.4 s on macOS 26). It uses `open` without `-n`: a press in the last moment is then taken for the app, ends and
-  leaves its mark, and the version is started again. Where another app stays for five seconds, or that happened three
+  leaves its mark, and the version is started again. Each press makes the mark longer, and only that it changed since the look
+  before the start counts: a file's time may lie behind the clock. Where another app stays for five seconds, or that happened three
   times, it starts beside it all the same. What it starts last, after a refusal or the way back, it stays for until that app
   holds `running.lock` (15 s at most). In a Mac's terminal a start during an update answers 0 at once, whatever comes of it.
   Tried on macOS 15, 26 and 27: the first press on the
