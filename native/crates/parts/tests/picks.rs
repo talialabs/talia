@@ -29,6 +29,7 @@ fn view(page: &Page, cx: &mut Cx<Page>) -> El {
         words: INK,
         muted: INK.alpha(0.6),
         line: INK.alpha(0.1),
+        edge: INK.alpha(0.1),
         hover: INK.alpha(0.06),
         input: INK.alpha(0.1),
         red: INK,
