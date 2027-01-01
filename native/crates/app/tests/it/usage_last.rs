@@ -76,15 +76,17 @@ fn the_header_chooses_which_machines_are_added_up() {
     assert_eq!(sessions(&runtime), 110.0);
 }
 
-fn element(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+/// The button itself: what holds its menu has the same key.
+fn button(runtime: &Runtime<App>, key: &str) -> ElementInfo {
     let mut all = runtime.elements().into_iter();
-    let found = all.find(|one| !one.exiting && one.key.as_deref() == Some(key));
+    let found =
+        all.find(|one| !one.exiting && one.role == "button" && one.key.as_deref() == Some(key));
     found.unwrap_or_else(|| panic!("no {key}"))
 }
 
 /// The colour of the sign on a button.
 fn sign_of(runtime: &Runtime<App>, key: &str) -> Color {
-    let path = element(runtime, key).path;
+    let path = button(runtime, key).path;
     let mut all = runtime.elements().into_iter();
     let sign = all
         .find(|one| one.path.starts_with(&path) && one.text.is_none() && one.text_color.is_some());
@@ -99,11 +101,14 @@ fn a_machine_that_cannot_report_is_a_red_warning_in_the_header() {
     assert_ne!(sign_of(&runtime, machines), red);
     runtime.click("usage-days-7");
     settle(&mut runtime);
-    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
-    usage_scenes::refuse(tower, "UsageReadError", "The disk is full.");
-    settle(&mut runtime);
+    // What it saved, and then the files themselves.
+    for _ in 0..2 {
+        let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+        usage_scenes::refuse(tower, "UsageReadError", "The disk is full.");
+        settle(&mut runtime);
+    }
     assert_eq!(sign_of(&runtime, machines), red);
-    let name = element(&runtime, machines).accessible_name;
+    let name = button(&runtime, machines).accessible_name;
     assert_eq!(
         name.as_deref(),
         Some("All environments, some environments could not report usage")
@@ -113,7 +118,7 @@ fn a_machine_that_cannot_report_is_a_red_warning_in_the_header() {
 #[test]
 fn in_a_narrow_window_the_period_is_a_button_that_says_what_it_chooses() {
     let runtime = scene_in("usage-many", (400.0, 860.0), || talia_native::scenes::NOW);
-    let period = element(&runtime, "usage-period-trigger");
+    let period = button(&runtime, "usage-period-trigger");
     let name = period.accessible_name.unwrap_or_default();
     assert!(name.starts_with("Usage period: "), "{name}");
 }
