@@ -12,11 +12,12 @@ use serde_json::{Value, json};
 use talia_native_parts::button::{Button, IconButton, Variant};
 use talia_native_parts::choice_card::ChoiceCard;
 use talia_native_parts::choices::{Chips, Choice, Segmented};
+use talia_native_parts::group::{self, Group};
 use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::menu::{self, Row};
 use talia_native_parts::popover::{self, At};
 use talia_native_parts::switch::{Size, Switch};
-use talia_native_parts::{Paint, checkbox, dialog, select};
+use talia_native_parts::{Paint, checkbox, dialog, select, values};
 
 use super::{
     Gallery, MESSAGES, RATE, SCALE, SMALL, SWITCH, Shown, THREADS, VARIANTS, asked, host, line_of,
@@ -97,6 +98,14 @@ pub enum Piece {
     /// Something to fill in, with a cross and a body that scrolls when it is long.
     Dialog {
         long: bool,
+    },
+    /// A heading with a button at its right, words under it, and a card with two rows.
+    Group {
+        long: bool,
+    },
+    /// The select of the settings, with a line around it.
+    Outlined {
+        disabled: bool,
     },
     /// The button of a select, and its list while that is open.
     Select {
@@ -375,6 +384,31 @@ pub fn view(page: &Gallery) -> El {
                     .build(paint);
             return col().w_full().h_full().child(question);
         }
+        Piece::Group { long } => {
+            let row_of = |words: &str| {
+                let words = text(words.to_owned()).font(SMALL).color(paint.words);
+                let end = select::outlined(paint, "Whole", false, false);
+                row()
+                    .px(values::GROUP_WIDE)
+                    .py(values::GROUP_HIGH)
+                    .gap(8.0)
+                    .items_center()
+                    .child(words.grow(1.0).min_w(0.0).wrap())
+                    .child(end)
+            };
+            let title = if long {
+                "Everything about the lighthouse that is kept here"
+            } else {
+                "Lighthouse"
+            };
+            let add = Button::new("Add").variant(Variant::Secondary).build(paint);
+            let card = group::card(paint, ["The lamp", "The foghorn"].map(row_of));
+            let group = Group::new(title, card)
+                .words(paint, "Kept on this machine.")
+                .actions([add]);
+            return col().padding(8.0).w_full().child(group.build(paint));
+        }
+        Piece::Outlined { disabled } => select::outlined(paint, "Whole", false, disabled),
         Piece::Dialog { long } => {
             let line = |at: usize| {
                 let line = text(format!("Line {at} of what it is about")).font(SMALL);
@@ -940,6 +974,34 @@ fn surfaces(stories: &mut Vec<Story>) {
     }
 }
 
+fn groups(stories: &mut Vec<Story>) {
+    for (width, size) in [("", (420.0, 170.0)), ("-narrow", (260.0, 230.0))] {
+        for long in [false, true] {
+            let words = if long { "-long" } else { "" };
+            stories.push(story(
+                format!("group{words}{width}-rest"),
+                size,
+                piece(Piece::Group { long }),
+                Then::Still(Look::Rest),
+            ));
+        }
+    }
+    for (look_name, look) in LOOKS {
+        stories.push(story(
+            format!("select-outlined-{look_name}"),
+            (180.0, 44.0),
+            piece(Piece::Outlined { disabled: false }),
+            Then::Still(look),
+        ));
+    }
+    stories.push(story(
+        "select-outlined-disabled",
+        (180.0, 44.0),
+        piece(Piece::Outlined { disabled: true }),
+        Then::Still(Look::Rest),
+    ));
+}
+
 fn dialogs(stories: &mut Vec<Story>) {
     const WIDE: (f32, f32) = (600.0, 360.0);
     const NARROW: (f32, f32) = (320.0, 360.0);
@@ -1211,6 +1273,7 @@ pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     menus(&mut stories);
     surfaces(&mut stories);
     dialogs(&mut stories);
+    groups(&mut stories);
     messages(&mut stories);
     threads(&mut stories);
     std::fs::create_dir_all(out)?;

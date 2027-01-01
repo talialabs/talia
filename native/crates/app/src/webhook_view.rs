@@ -14,7 +14,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::schedule_form_view::{hint, input, labelled, select};
-use crate::settings_page::switch;
+use crate::settings_page::{outlined, switch};
 use crate::sign_in_view::{button, over_window, strong, words};
 
 const PLACEHOLDERS: &str = "Each request runs the prompt. Use {{body.path}}, {{headers.name}}, \
@@ -114,7 +114,7 @@ pub fn fields(
             .child(labelled(
                 look,
                 "Encoding",
-                row().child(encoding.build(&look.kit, layer)),
+                row().child(outlined(look, encoding.build(&look.kit, layer))),
             ))
             .child(labelled(
                 look,
@@ -316,7 +316,7 @@ fn filters(look: &Look, editor: &Editor, layer: &mut Vec<El>) -> El {
                 row()
                     .gap(8.0)
                     .items_center()
-                    .child(test.build(&look.kit, layer))
+                    .child(outlined(look, test.build(&look.kit, layer)))
                     .children(value),
             )
     });

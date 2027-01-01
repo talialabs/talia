@@ -7,6 +7,7 @@ use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 use talia_native_client::settings::Config;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::values;
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::model_picker::{Job, Offer, Place};
@@ -16,7 +17,7 @@ use crate::model_place_view::saves;
 use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::prose::Prose as _;
-use crate::settings_page::{app_select, setting, switch};
+use crate::settings_page::{app_select, outlined, setting, switch};
 use crate::trackers_writing_view::{Own, model_row, seed};
 use crate::voice_page_view::lines;
 
@@ -134,8 +135,8 @@ fn dictionary(
         .build(&look.kit)
         .key(format!("voice-{mine}word"));
     let add = col()
-        .px(16.0)
-        .py(14.0)
+        .px(values::GROUP_WIDE)
+        .py(values::GROUP_HIGH)
         .gap(8.0)
         .child(
             row()
@@ -379,7 +380,7 @@ fn instructions(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let select = app_select(main, name, options, Some(now), |app, id, _| {
         app.choose_instructions(id == "custom");
     });
-    let select = select.build(&look.kit, layer);
+    let select = outlined(look, select.build(&look.kit, layer));
     let typed = own.then(|| {
         TextArea::new(main.typed_instructions())
             .label("Custom cleanup instructions")
@@ -441,7 +442,7 @@ pub(crate) fn shortcut(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             app.choose_voice_device(|device| device.shortcut = mode);
         }
     });
-    let select = select.build(&look.kit, layer);
+    let select = outlined(look, select.build(&look.kit, layer));
     let about = format!("{hint}.");
     let row = setting(look, "Dictation shortcut", &about, None, vec![select]);
     around(look, main, "dictation-shortcut-mode", row)

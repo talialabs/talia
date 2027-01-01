@@ -855,7 +855,7 @@ fn method_picker(
         col()
             .gap(4.0)
             .child(text("Sign-in method").font(SMALL_MEDIUM).color(look.text))
-            .child(select),
+            .child(crate::settings_page::outlined(look, select)),
     )
 }
 

@@ -16,7 +16,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view::Asked;
-use crate::settings_page::{card, heading, switch};
+use crate::settings_page::{card, heading, outlined, switch};
 use crate::sign_in_view::{alert, button, over_window, words};
 
 /// Settings, Tools: the server's MCP servers and those found in the agents.
@@ -529,7 +529,7 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 .iter()
                 .map(|(driver, agent)| SelectOption::new(*driver, *agent)),
         );
-        Select::options("mcp-agent-filter", options)
+        let select = Select::options("mcp-agent-filter", options)
             .label("Show servers from")
             .current(Some(shown.unwrap_or("")))
             .open(main.agent_filter_open())
@@ -548,7 +548,8 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     main.filter_agent_servers((!id.is_empty()).then_some(id));
                 }
             })
-            .build(&look.kit, layer)
+            .build(&look.kit, layer);
+        outlined(look, select)
     });
     section(rows, filter)
 }
