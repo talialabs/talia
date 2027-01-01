@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 use talia_native_client::browser_settings;
+use talia_native_client::doing;
 use talia_native_client::everywhere::Change;
 use talia_native_client::layout_prefs;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
@@ -593,9 +594,25 @@ impl Main {
     /// as soon as the server has the message, and the thread if that is new.
     #[must_use]
     pub fn turn_is_ahead(&self) -> bool {
-        let begins =
-            |thread: &str| self.starting(thread).is_some() || self.is_starting_turn(thread);
-        self.is_running() || self.thread_id().is_some_and(begins) || self.is_retrying()
+        let begins = |thread: &str| self.turn_begins(thread);
+        self.is_running() || self.thread_id().is_some_and(begins)
+    }
+
+    /// Whether a turn is about to begin in `thread`, or has begun, and the list does not say so yet.
+    #[must_use]
+    pub(super) fn turn_begins(&self, thread: &str) -> bool {
+        let is_open = self.thread_id() == Some(thread);
+        let has_begun = || {
+            let view = self.thread().filter(|view| view.id == thread);
+            let row = self.view.shell.thread(thread);
+            view.zip(row)
+                .is_some_and(|(view, row)| doing::is_unlisted(view, row))
+        };
+        self.starting(thread).is_some()
+            || self.is_starting_turn(thread)
+            || self.begins_since(thread).is_some()
+            || is_open && self.is_retrying()
+            || has_begun()
     }
 
     /// Whether a message that is sent now waits for the turn ahead of it; `other` asks for the

@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 use talia_native::app::conversation::Loaded;
 use talia_native::app::{self, App, Main};
 use talia_native::viewer_scenes::serve;
+use talia_native_client::alerts::Facts;
 use talia_native_client::connection;
 use talia_native_client::devices::component;
 use talia_native_client::send::{Outgoing, Picture};
-use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
+use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, Steer, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
 
@@ -800,9 +801,72 @@ fn a_second_message_goes_as_it_was_sent_before_the_first_has_its_turn() {
         let second = sent(&runtime).pop().expect("a send").1;
         assert_eq!(second.text, "Two", "{case}");
         assert_eq!(second.queue, queued, "{case}");
+        // The server is told that it goes into that turn, though the list does not say one runs.
+        assert!(second.follows && !first.follows, "{case}");
         assert_eq!(ours(&runtime, &second.id).is_none(), queued, "{case}");
         assert_eq!(runtime.find("queue-rows").is_some(), queued, "{case}");
     }
+}
+
+/// The conversation and the list are two streams. A turn that only the conversation has is ahead of
+/// what is sent, but not one of which the list has told the end.
+#[test]
+fn a_turn_that_the_list_has_not_heard_of_is_ahead() {
+    for is_over in [false, true] {
+        let mut runtime = scene("tools");
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("paired");
+            main.keep_preference("followUpBehavior", json!("queue"));
+            let mut view = main.view.clone();
+            let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+            let mut runs = thread.runs.to_vec();
+            let before = runs.last().expect("an earlier turn").id.clone();
+            runs.push(RunTimes {
+                id: "theirs".into(),
+                status: RunStatus::Running,
+                started: Some(goes_on()),
+                completed: None,
+                stop_asked: false,
+                limited: false,
+                retry_preparation: false,
+                ended: false,
+            });
+            thread.runs = runs.into();
+            view.thread = Some(Arc::new(thread));
+            let latest = if is_over { "theirs" } else { before.as_str() };
+            let said = json!({"id": "t1", "status": "completed", "latestRunId": latest});
+            let said = serde_json::from_value(said).expect("a thread");
+            let mut rows = Arc::make_mut(&mut view.shell).threads.iter_mut();
+            let row = rows.find(|row| row.id == "t1").expect("its row");
+            Arc::make_mut(row).facts = Facts::of(&said);
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        let message = send(&mut runtime, "Two");
+        assert_eq!(message.follows, !is_over);
+        assert_eq!(runtime.find("queue-rows").is_some(), !is_over);
+    }
+}
+
+/// Another access goes to the server before the message: a second one would be there first.
+#[test]
+fn a_second_message_waits_while_the_first_still_sets_the_access() {
+    let mut runtime = scene("tools");
+    let access = match main_of(&runtime).access() {
+        Some("full-access") => "approval-required",
+        _ => "full-access",
+    };
+    runtime.update(|app, _| app.main_mut().expect("paired").choose_access(access));
+    let first = send(&mut runtime, "One");
+    assert_eq!(first.access, Some(access));
+    write(&mut runtime, "Two");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_some());
+    accepted(&mut runtime, "t1", &first, 7);
+    assert_eq!(sent(&runtime).len(), 2);
+    assert_eq!(sent(&runtime).pop().expect("a send").1.text, "Two");
 }
 
 #[test]

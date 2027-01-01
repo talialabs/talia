@@ -466,6 +466,13 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   or steers as its key and the setting said when it was sent off, although nothing runs yet: a turn
   that a message on its way or "Retry" begins counts as one that runs (`Main::turn_is_ahead`), for
   the keys and the button too. Only where no turn was ahead is it decided when it goes (`Held::idle`).
+  One that steers says so to the server (`Outgoing::follows`, `deliveryIntent: "steer"`), as the list
+  may not have the turn yet: with "auto" the server queues it behind a turn that is not ready. A steer
+  that is early is kept in the queue until the provider's turn runs, and goes into it then
+  (`steerWhenReadyRunId`). A T3 Code server from before 2026-11-11 refuses it, and the words come back.
+- A message waits in the field also while the one before it, or a "Retry", still sets another access,
+  leaves plan mode or compacts first: those go to the server one after the other, and a second message
+  would be there before the first.
 - Rune takes the keyboard from a field when a button is pressed. Send, in the thread and in a side
   chat, leaves it there (`preserve_focus_on_press`): the next key is for the next message.
 - The end of a turn is one frame. The conversation and the list are two streams, and the turn of a

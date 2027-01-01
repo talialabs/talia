@@ -272,6 +272,7 @@ impl Main {
                 false => need.about(&words),
             },
             queue: self.follow_up_queues(false),
+            follows: self.turn_begins(&thread),
             leave_plan,
             pictures: self.field.take(&files),
             files: self.take_files(&files),

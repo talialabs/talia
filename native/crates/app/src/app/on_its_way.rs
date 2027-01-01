@@ -46,6 +46,8 @@ struct Sent {
     /// Where the server put it in its log, once it has answered.
     sequence: Option<i64>,
     answered: bool,
+    /// Something goes to the server before it: its pictures, another access, a compaction.
+    steps: bool,
     /// It takes so long that its row says so.
     slow: bool,
 }
@@ -322,7 +324,7 @@ impl Main {
     pub(super) fn show_sent(&mut self, thread: &str, message: &Outgoing) {
         let running = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         // A compaction that goes first makes it wait, whatever runs now.
-        let ahead = running || self.is_starting_turn(thread);
+        let ahead = running || self.turn_begins(thread);
         let queued = message.compact_first || message.queue && ahead;
         let steers = running && !queued;
         let mut attachments: Vec<Value> = Vec::new();
@@ -380,6 +382,10 @@ impl Main {
             queued,
             sequence: None,
             answered: false,
+            steps: !message.pictures.is_empty()
+                || message.access.is_some()
+                || message.leave_plan
+                || message.compact_first,
             slow: false,
         });
         // One that waits in the queue begins nothing yet: with a compaction ahead of it, that is
@@ -402,15 +408,15 @@ impl Main {
         }
     }
 
-    /// A message sent to the thread now could reach the server before one that still sends its
-    /// pictures there, or before the thread itself, which its first message starts: it waits, as the
-    /// web app blocks a send for that long.
+    /// A message sent to the thread now could reach the server before one that still has a step to
+    /// take there, as its pictures or another access, or before the thread itself, which its first
+    /// message starts: it waits, as the web app blocks a send for that long.
     pub(super) fn would_overtake(&self, thread: &str) -> bool {
-        if self.starting(thread).is_some() {
+        if self.starting(thread).is_some() || self.retry_sets_access(thread) {
             return true;
         }
         let mut all = self.on_its_way.sent.iter();
-        all.any(|sent| sent.thread == thread && !sent.pictures.is_empty() && !sent.answered)
+        all.any(|sent| sent.thread == thread && sent.steps && !sent.answered)
     }
 
     /// The server has it. Its row may still be on the way.
@@ -455,6 +461,7 @@ impl Main {
     /// What the view shows by now leaves.
     pub(super) fn settle_sent(&mut self, view: &ThreadView) {
         self.settle_came_back(view);
+        self.settle_retry(view);
         for (ours, theirs) in self.on_its_way.settle(view) {
             match theirs {
                 Some(theirs) => self.hand_picture_on(&ours, theirs),

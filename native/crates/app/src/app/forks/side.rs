@@ -540,6 +540,7 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
+            follows: self.turn_begins(thread),
             pictures: self.field.take(thread),
             files: self.take_files(thread),
             model,

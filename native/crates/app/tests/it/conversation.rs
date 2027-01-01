@@ -14,6 +14,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::double_press;
 use crate::on_its_way::{WAYS, return_key};
+use crate::send_flow::{hear, type_in};
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
@@ -217,6 +218,48 @@ fn a_message_after_retry_goes_the_way_it_was_sent() {
         let sent = sent.expect(&case);
         assert_eq!(sent.text, "Also the lamp", "{case}");
         assert_eq!(sent.queue, queued, "{case}");
+        assert!(sent.follows, "{case}");
+        // At once where it belongs.
+        assert_eq!(runtime.find("queue-rows").is_some(), queued, "{case}");
+    }
+}
+
+/// What is sent after a "Retry" with another access does not arrive before it, and does not go by
+/// itself where the access is refused: it was written for the one that was chosen.
+#[test]
+fn a_message_after_retry_waits_until_the_access_is_set() {
+    for taken in [true, false] {
+        let mut runtime = scene("run-failed");
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.choose_access("approval-required");
+        wait_out_a_double_click(&mut runtime);
+        click(&mut runtime, "retry");
+        let Some(&Action::Call { number, .. }) = actions(&runtime).last() else {
+            panic!("a call");
+        };
+        runtime.click("message");
+        type_in(&mut runtime, "Also the lamp");
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        let sent = |runtime: &Runtime<App>| {
+            let mut all = actions(runtime).iter();
+            all.any(|action| matches!(action, Action::Send { .. }))
+        };
+        assert!(!sent(&runtime) && runtime.find("held-send").is_some());
+        let answer = if taken {
+            Ok(json!({}))
+        } else {
+            Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: "The connection broke.".into(),
+            })
+        };
+        hear(&mut runtime, Event::Answered { number, answer });
+        settle(&mut runtime);
+        assert_eq!(sent(&runtime), taken);
+        assert!(runtime.find("held-send").is_none());
+        let left = if taken { "" } else { "Also the lamp" };
+        assert_eq!(main_of(&runtime).draft_words(), left);
     }
 }
 

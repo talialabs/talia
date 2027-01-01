@@ -327,9 +327,11 @@ impl Main {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
         };
+        let follows = self.turn_begins(thread);
         let queue = if held.idle {
+            let ahead = follows || row.is_running();
             let asks = row.state == ThreadState::NeedsApproval;
-            talia_native_client::preferences::queues(self.device(), row.is_running(), asks, false)
+            talia_native_client::preferences::queues(self.device(), ahead, asks, false)
         } else {
             held.queue
         };
@@ -345,6 +347,7 @@ impl Main {
             leave_plan: row.plan_mode,
             text,
             queue,
+            follows,
             pictures: self.field.take(thread),
             files: self.take_files(thread),
             model,
