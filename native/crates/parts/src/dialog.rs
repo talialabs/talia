@@ -38,7 +38,7 @@ use rune::{
 use rune_kit::{ScrollBar, ScrollBarStyle};
 
 use crate::Paint;
-use crate::button::{Button, IconButton, Square, Variant};
+use crate::button::{Button, IconButton, Size, Square, Variant};
 use crate::values::{
     DIALOG, DIALOG_APART, DIALOG_CROSS, DIALOG_FADE, DIALOG_FOOT, DIALOG_FOOT_GAP, DIALOG_GAP,
     DIALOG_MARGIN, DIALOG_OVER, DIALOG_PAD, DIALOG_ROUND, DIALOG_SMALLER, DIALOG_TITLE,
@@ -59,6 +59,9 @@ const SIGN: f32 = 8.0;
 /// How long an act stays dim that did not hear a press.
 const DIM: Duration = Duration::from_millis(150);
 
+/// How much sooner a body with its own room gives way than the heading.
+const BODY_FIRST: f32 = 10_000.0;
+
 /// The card and the ground behind it.
 struct Card {
     over: String,
@@ -71,6 +74,8 @@ struct Card {
     role: &'static str,
     wide: f32,
     words: Option<String>,
+    /// What is read aloud with the card, where that is more than the words.
+    aloud: Option<String>,
     body: Vec<El>,
     /// What stands there instead of the body, with its own room, and what scrolls in it.
     plain: Option<(El, String)>,
@@ -85,6 +90,8 @@ struct Card {
     crossed: Option<TxHandler>,
     /// The cross has the keyboard first.
     at_cross: bool,
+    /// The first field of the body has it, also where the card has an act.
+    in_body: bool,
     /// A bar stands beside what scrolls for as long as not all of it fits.
     bar: bool,
     outside: bool,
@@ -180,7 +187,9 @@ impl Card {
                 gives_way(pad(head).pb(air), least + air)
             });
             let error = error.map(|error| pad(col().child(error)).pb(DIALOG_PAD));
-            return [stays, Some(plain.shrink().min_h(0.0)), error];
+            // It gives way before what stays over it: a line under the heading is not cut through.
+            let plain = plain.shrink_by(BODY_FIRST).min_h(0.0);
+            return [stays, Some(plain), error];
         }
         let rest: Vec<El> = { std::mem::take(&mut self.body).into_iter() }
             .chain(error)
@@ -279,7 +288,9 @@ impl Card {
             .on_press(self.crossed.take().unwrap_or_else(|| self.close.clone()))
             .press_on_return();
         Some(if first {
-            cross.focusable(true).autofocus()
+            // A hint shows at once at what the keyboard is on. Here nobody went to it, so the dialog
+            // would open with "Close" over it. Its name stays for a screen reader.
+            cross.help("").focusable(true).autofocus()
         } else {
             cross
         })
@@ -289,7 +300,7 @@ impl Card {
     /// first stop of Tab, which can be the act. What the body gives it to itself comes before. Gives
     /// back what takes it where nothing says no.
     fn begins_at_no(&mut self) -> Option<El> {
-        if self.asks() || self.acts.is_empty() {
+        if self.asks() || self.acts.is_empty() || self.in_body {
             return None;
         }
         let mut foot = std::mem::take(&mut self.foot).into_iter();
@@ -304,30 +315,50 @@ impl Card {
         })
     }
 
+    /// The card alone, as a part of its page: it is as high as what it says, and the page has the keys.
+    fn in_page(mut self, paint: Paint) -> El {
+        let described = self.words.is_some().then(|| self.said());
+        let inner = self.inner(paint).into_iter().flatten();
+        let cross = self.cross(paint);
+        let foot = self.foot(paint);
+        let card = Self::face(paint, self.key, self.role, self.title, self.wide);
+        let card = card.children(inner).children(foot).children(cross);
+        match described {
+            Some(said) => card.described_by(said),
+            None => card,
+        }
+    }
+
+    /// The card with nothing in it.
+    fn face(paint: Paint, key: String, role: &'static str, title: String, wide: f32) -> El {
+        col()
+            .key(key)
+            .role(role)
+            .label(title)
+            .w(wide)
+            .max_w_full()
+            .radius(DIALOG_ROUND)
+            .fill(paint.raised)
+            .border(1.0, paint.line)
+            .border_layout()
+    }
+
     fn build(mut self, paint: Paint) -> El {
         let start = self.begins_at_no();
         let scrolls = match &self.plain {
             Some((_, inside)) => inside.clone(),
             None => self.inside(),
         };
-        let described = (self.asks() && self.words.is_some()).then(|| self.said());
+        let described = self.words.is_some().then(|| self.said());
         let inner = self.inner(paint).into_iter().flatten();
         let cross = self.cross(paint);
         let foot = self.foot(paint);
         let waits = std::mem::take(&mut self.waits);
+        let aloud = self.aloud.take();
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let named = self.key.clone();
-        let mut card = col()
-            .key(self.key)
-            .role(self.role)
-            .label(self.title)
-            .w(self.wide)
-            .max_w_full()
+        let mut card = Self::face(paint, self.key, self.role, self.title, self.wide)
             .max_h_full()
-            .radius(DIALOG_ROUND)
-            .fill(paint.raised)
-            .border(1.0, paint.line)
-            .border_layout()
             .box_shadow(paint.float())
             .transition(grows)
             .transition_motion(even(DIALOG), even(DIALOG))
@@ -359,6 +390,10 @@ impl Card {
             .children(cross);
         if let Some(said) = described {
             card = card.described_by(said);
+        }
+        // It wins over the words.
+        if let Some(aloud) = aloud {
+            card = card.description(aloud);
         }
         col()
             .key(self.over)
@@ -446,6 +481,7 @@ impl Dialog {
             role: "dialog",
             wide: DIALOG_WIDE,
             words: None,
+            aloud: None,
             body: Vec::new(),
             plain: None,
             error: None,
@@ -456,6 +492,7 @@ impl Dialog {
             cross: None,
             crossed: None,
             at_cross: false,
+            in_body: false,
             bar: false,
             outside: false,
             close: close.into_tx_handler(),
@@ -559,6 +596,15 @@ impl Dialog {
         self
     }
 
+    /// The first field has the keyboard when it opens, also where there is an act: for one that is
+    /// there to be filled in, and where Return in the field is what is wanted. `autofocus` on what
+    /// the kit builds for a field does not do that, as it is the field's frame.
+    #[must_use]
+    pub fn begins_in_body(mut self) -> Self {
+        self.0.in_body = true;
+        self
+    }
+
     /// A press beside it closes it. Not where something typed would be lost.
     #[must_use]
     pub fn closes_outside(mut self, closes: bool) -> Self {
@@ -569,6 +615,18 @@ impl Dialog {
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
         self.0.build(paint)
+    }
+
+    /// The card where the page has it, in the place of what it is about, as the web app's warning
+    /// before Labs: nothing behind it is dimmed or held, Escape is the page's, and Tab goes on past
+    /// it. Only for what has to be read before its page is there, never for an [`Act`].
+    #[must_use]
+    pub fn in_page(self, paint: Paint) -> El {
+        debug_assert!(
+            self.0.acts.is_empty(),
+            "an act needs the ground of a dialog"
+        );
+        self.0.in_page(paint)
     }
 }
 
@@ -714,6 +772,8 @@ pub struct Act {
     variant: Variant,
     disabled: bool,
     busy: bool,
+    /// It has the keyboard when its card opens.
+    first: bool,
     press: TxHandler,
     stood: Rc<RefCell<Stood>>,
 }
@@ -768,6 +828,7 @@ impl Act {
             variant: Variant::Default,
             disabled: false,
             busy: false,
+            first: false,
             press: TxHandler::new(press),
             stood,
         }
@@ -795,11 +856,24 @@ impl Act {
         self
     }
 
+    /// The button alone, for a card that stands at the side and came by itself: there is no dialog
+    /// to put it into.
+    #[must_use]
+    pub fn aside(self, paint: Paint, size: Size) -> El {
+        self.stood.borrow_mut().alone = true;
+        self.sized(paint, false, size)
+    }
+
     /// `works`: one of the card's is at work.
     fn build(self, paint: Paint, works: bool) -> El {
+        self.sized(paint, works, Size::Default)
+    }
+
+    fn sized(self, paint: Paint, works: bool, size: Size) -> El {
         let on = !self.disabled && !works;
         let built = Button::new(self.words.as_str())
             .variant(self.variant)
+            .size(size)
             .disabled(!on && !self.busy)
             .loading(self.busy)
             .build(paint)
@@ -811,6 +885,11 @@ impl Act {
         if !on {
             return built;
         }
+        let built = if self.first {
+            built.focusable(true).autofocus()
+        } else {
+            built
+        };
         let points = Rc::clone(&self.stood);
         watched(built, &self.stood, &self.words)
             .on_pointer_move_any(move |at: PointerEvent, tx: &mut Tx| {
@@ -831,6 +910,8 @@ pub struct Question {
     alone: bool,
     /// Nobody can say no just now.
     held: bool,
+    /// The keyboard begins at the last act.
+    at_act: bool,
 }
 
 impl Question {
@@ -852,6 +933,7 @@ impl Question {
             declines: None,
             alone: false,
             held: false,
+            at_act: false,
         }
     }
 
@@ -877,6 +959,16 @@ impl Question {
     #[must_use]
     pub fn held(mut self, held: bool) -> Self {
         self.held = held;
+        self
+    }
+
+    /// The keyboard begins at the last act and not at what says no, as the web has it before an
+    /// update (`initialFocus: "confirm"`): Return agrees. Only where a person has just asked for the
+    /// very thing and nothing is lost by it. An act that deletes, or that cannot be pressed when the
+    /// card opens, does not get it, nor one of a card that came by itself.
+    #[must_use]
+    pub fn begins_at_act(mut self) -> Self {
+        self.at_act = true;
         self
     }
 
@@ -923,6 +1015,14 @@ impl Question {
         self
     }
 
+    /// What a screen reader says with the question instead of the words alone: these and what the
+    /// body goes on with, where the words end in "lost:".
+    #[must_use]
+    pub fn aloud(mut self, words: impl Into<String>) -> Self {
+        self.card.aloud = Some(words.into());
+        self
+    }
+
     /// Wider than the web's, where its buttons would not stand in one row.
     #[must_use]
     pub fn wide(mut self, points: f32) -> Self {
@@ -954,14 +1054,20 @@ impl Question {
                 .chain([Rc::clone(&stood)])
                 .collect();
         }
+        let mut at_act = false;
+        if let Some(act) = card.acts.last_mut() {
+            let harmless = matches!(act.variant, Variant::Default) && !act.disabled;
+            at_act = self.at_act && !self.alone && harmless;
+            act.first = at_act;
+        }
         let no = Button::new(words)
             .variant(Variant::Secondary)
             .unavailable(self.held)
             .build(paint)
             .key(key)
             .focusable(true)
-            .press_on_return()
-            .autofocus();
+            .press_on_return();
+        let no = if at_act { no } else { no.autofocus() };
         let no = if self.held { no } else { no.on_press(declines) };
         card.foot = vec![if self.alone {
             watched(no, &stood, "no")

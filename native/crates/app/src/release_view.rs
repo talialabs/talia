@@ -2,9 +2,11 @@
 //! (`ManualUpdateNotice` in `SidebarUpdatePill.tsx`) and the row of the About page
 //! (`AboutVersionSection` in `SettingsPanels.tsx`). Both open the release's page and do no more.
 
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use rune_kit::MissingImage;
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::link::{Link, Tone};
+use talia_native_parts::popover::{At, popover};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -139,20 +141,18 @@ fn notice(look: &Look, title: String, guidance: String, words: &str, page: Strin
         .key("release-open")
         .press_on_return()
         .autofocus();
-    col()
+    let at = At {
+        anchor: SIGN.into(),
+        side: Side::Top,
+        align: Align::End,
+    };
+    popover::<App>(look.paint(), at, "dialog")
         .key("release-notice")
-        .role("dialog")
         .label(title.clone())
-        .anchored_fit(SIGN, rune::Side::Top, rune::Align::End, 6.0)
         .w(320.0)
         .px(12.0)
         .py(12.0)
         .gap(8.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .hit()
         .modal(true, |app: &mut App| app.releases.open = false)
         .child(text(title).font(SMALL_MEDIUM).color(look.text))
         .child(text(guidance).font(SMALL).color(look.muted).wrap())
@@ -179,15 +179,13 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         .items_center()
         .child(text("Version").font(TITLE).color(look.text))
         .child(
-            el().key("release-version")
-                .px(4.0)
-                .radius(4.0)
-                .role("button")
-                .focusable(true)
-                .label(format!("Copy version {version}"))
+            Link::new(version.as_str())
+                .name(format!("Copy version {version}"))
+                .tone(Tone::Muted)
+                .font(SMALL)
                 .help("Copy version")
-                .hover_fill(look.hover)
-                .child(text(version).font(SMALL).color(look.muted))
+                .build(look.paint())
+                .key("release-version")
                 .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone())),
         );
     let update = { app.updater.update() }.map(|update| updater_view::about(app, update));

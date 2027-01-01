@@ -595,7 +595,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_ime(devices_view::composed)
+    .on_ime(keyboard_view::composed)
     .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
@@ -1018,6 +1018,7 @@ fn hears_every_press() -> El {
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
             app.rename_next = None;
+            app.ssh_is_left_behind();
             keys::notes_control(place, tx);
         })
 }
@@ -1038,6 +1039,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.titlebar_height(44.0 * zoom.max(1.0));
     // Return presses the button that has the keyboard, as Space does and as in a web page.
     cx.press_on_return();
+    // Nor after a question of `ssh` has gone: the rest of a password would press it.
+    if app.ssh.keeps_strays() {
+        cx.no_focus_rescue();
+    }
     clips::can_show(cx.renderer_kind().is_gpu());
     clips::scale(cx.env().scale);
     let system_dark = cx.system_dark();
@@ -1083,6 +1088,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look))
                 .children(ssh_view::question(app, look, cx.window_size()))
+                .children(ssh_view::strays(app))
                 .children(quit);
         }
         Screen::Main(main) => main,
@@ -1129,7 +1135,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 tx.live_only();
             })
             .child(hears_every_press())
-            .children(connect_setup_view::dialog(app, dark, cx.window_size()))
+            .children(connect_setup_view::dialog(app, dark))
             .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
                 app.window_focus(focused);
                 tx.wake_at_unix_key(terminal_view::WAKE, app.time());
@@ -1271,9 +1277,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     starts_view::dialog(app, main, dark, &mut questions);
     thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(everything_view::window(app, dark));
-    questions.extend(connect_setup_view::dialog(app, dark, cx.window_size()));
+    questions.extend(connect_setup_view::dialog(app, dark));
     questions.extend(connect_requests_view::question(app, dark));
     questions.extend(environments::removing(app, look));
+    questions.extend(environments::switching_off(app, look));
+    questions.extend(routes_view::removing(app, look));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let removing = subject
@@ -1417,6 +1425,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
+        .children(ssh_view::strays(app))
         // Over every page: the microphone is never open without a way to see and stop it.
         .children(
             app.main()

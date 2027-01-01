@@ -27,6 +27,7 @@ use rune::{
     VisibleRowsHandler, WakeKey, WheelHandler,
 };
 use talia_native_parts::popover;
+use talia_native_parts::searched::TOLD;
 
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
@@ -138,6 +139,17 @@ pub(crate) fn focus_when_shown(main: &Main, tx: &mut Tx, key: &str, ring: bool) 
     } else {
         tx.focus_when_shown_in(main.pane_key(), key, ring);
     }
+}
+
+/// The down arrow in the search field of a list goes to its first line, of this key. The field
+/// keeps the other arrows, and Tab leaves the list.
+pub(crate) fn down_to(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: Option<&str>) -> bool {
+    let down = event.key == Key::Down && event.mods == rune::Mods::default();
+    let (true, Some(first), Some(main)) = (down, first, app.main_mut()) else {
+        return false;
+    };
+    focus_when_shown(main, tx, first, true);
+    true
 }
 
 thread_local! {
@@ -539,6 +551,10 @@ pub(crate) fn own_machine(id: &str, mut drawn: El) -> El {
 }
 
 fn own_in(of: &Of, el: &mut El) {
+    // It is the window's, and has to be heard also when the page has gone with its machine or pane.
+    if el.key_ref() == Some(TOLD) {
+        return;
+    }
     if let Some(hot) = el.handlers.get_mut_if_some() {
         own_all!(
             of,

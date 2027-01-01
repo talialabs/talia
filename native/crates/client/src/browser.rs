@@ -652,7 +652,10 @@ pub fn said(message: &Value) -> Option<Said> {
         "selectMenuClosed" => Said::SelectClosed,
         "fileChooser" => Said::Files(true),
         "fileChooserClosed" => Said::Files(false),
-        "unavailable" => Said::Unavailable(words(&message["message"])),
+        "unavailable" => {
+            let why = words(&message["message"]);
+            Said::Unavailable(crate::own_words::said(&why).into_owned())
+        }
         _ => return None,
     })
 }

@@ -240,6 +240,7 @@ pub fn grip(look: &Look, main: &Main, block: &'static str, top: f32) -> El {
         .center()
         .role("button")
         .label(label)
+        .help(format!("Move {name}"))
         .focusable(true)
         .cursor(Cursor::Grab)
         .child(icon(&icons::GRIP, 11.0).color(look.muted))
@@ -821,8 +822,10 @@ fn automation_row(look: &Look, main: &Main, task: &Task, zone: Option<&str>, now
 
 /// How full the context is: a bar of what fills it and a percentage, the number of tokens when the
 /// agent does not say how many fit, or that it has said nothing. A press lists the parts. The
-/// button that compacts stands beside the row.
-pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
+/// button that compacts stands beside the row. `said` is none until the thread is read: then the
+/// line says nothing yet.
+pub fn context(look: &Look, main: &Main, said: Option<Option<ContextUsage>>) -> El {
+    let usage = said.flatten();
     let max = usage
         .and_then(|usage| usage.max_tokens)
         .filter(|max| *max > 0);
@@ -833,9 +836,11 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
     let words = match (used, usage) {
         (Some(used), _) => format!("{}%", (used * 100.0).round()),
         (None, Some(usage)) => tokens(usage.used_tokens),
+        (None, None) if said.is_none() => String::new(),
         (None, None) => "N/A".to_owned(),
     };
     let label = match usage {
+        None if said.is_none() => "Context".to_owned(),
         None => "Context: N/A. The provider has not reported context usage.".to_owned(),
         Some(usage) => match max {
             Some(max) => format!(

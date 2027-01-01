@@ -44,7 +44,7 @@ pulls_view.rs
 recent_view.rs
   menu 2
 settings_scope_view.rs
-  menu 2
+  menu 1
 starts_view.rs
   menu 3
 starts_view/create.rs
@@ -54,6 +54,4 @@ starts_view/repositories.rs
 trackers_view/rules.rs
   menu 1
 voice_device_view.rs
-  menu 2
 writing_view.rs
-  menu 2

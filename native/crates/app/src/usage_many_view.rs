@@ -1,12 +1,13 @@
 //! The header's choice of machines (`UsageEnvironmentFilter`).
 
-use rune::{El, col, icon, row, text};
+use rune::{El, col};
 use rune_kit::{Menu, MenuItem};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::usage_many::{Status, Together};
 use crate::app::{App, Main, pins};
 use crate::icons;
-use crate::look::{Look, SMALL};
+use crate::look::Look;
 use crate::pin_view::pin;
 
 /// "All environments", and the list that says which of them the page counts.
@@ -22,27 +23,24 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
     let trouble = chosen
         .iter()
         .any(|one| matches!(one.3, Status::Unavailable | Status::UpdateRequired));
-    let trigger = row()
+    let label = if trouble {
+        format!("{words}, some environments could not report usage")
+    } else {
+        words.clone()
+    };
+    let trigger = Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Sm)
+        .icon_size(14.0);
+    let trigger = if trouble {
+        trigger.trailing(&icons::WARNING).icon_color(look.failed)
+    } else {
+        trigger.trailing(&icons::CHEVRON_DOWN)
+    };
+    let trigger = trigger
+        .build(look.paint())
         .key("usage-machines-trigger")
-        .h(28.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .role("button")
-        .focusable(true)
-        .label(if trouble {
-            format!("{words}, some environments could not report usage")
-        } else {
-            words.clone()
-        })
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL).color(look.muted).truncate())
-        .child(if trouble {
-            icon(&icons::WARNING, 14.0).color(look.failed)
-        } else {
-            icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint)
-        });
+        .label(label);
     let mut menu = Menu::new("usage-machines")
         .label("Environments")
         .trigger(trigger)

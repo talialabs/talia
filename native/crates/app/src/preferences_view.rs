@@ -1,6 +1,6 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: what is drawn.
 
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row, text};
 use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
@@ -9,6 +9,7 @@ use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::shell::groups::Mode;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::link::{Link, Tone};
 use talia_native_parts::switch::Switch;
 use talia_native_parts::values;
 
@@ -153,27 +154,19 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
         _ => format!("{count} project overrides"),
     };
     let toggled = key.to_owned();
-    let head = row()
+    let head = Link::new(words)
+        .tone(Tone::Muted)
+        .font(TINY)
+        .trailing(if open {
+            &icons::CHEVRON_DOWN
+        } else {
+            &icons::CHEVRON
+        })
+        .icon_size(10.0)
+        .build(look.paint())
         .key(format!("overriders-{key}"))
-        .role("button")
-        .focusable(true)
         .press_on_return()
         .expanded(open)
-        .label(words.clone())
-        .gap(4.0)
-        .items_center()
-        .child(text(words).font(TINY).color(look.faint))
-        .child(
-            icon(
-                if open {
-                    &icons::CHEVRON_DOWN
-                } else {
-                    &icons::CHEVRON
-                },
-                10.0,
-            )
-            .color(look.faint),
-        )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_overriders(&toggled);
@@ -198,15 +191,12 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
                     .child(value);
             };
             let chosen = id.to_owned();
-            let name = el()
+            let name = Link::new(project.title.clone())
+                .name(format!("Show the settings of {}", project.title))
+                .font(TINY)
+                .build(look.paint())
                 .key("open")
-                .role("button")
-                .focusable(true)
                 .press_on_return()
-                .label(format!("Show the settings of {}", project.title))
-                .radius(4.0)
-                .hover_fill(look.hover)
-                .child(text(project.title.clone()).font(TINY).color(look.text))
                 .on_press(move |app: &mut App| app.show_settings_of_project(&chosen));
             row()
                 .key(format!("overrider-{id}"))

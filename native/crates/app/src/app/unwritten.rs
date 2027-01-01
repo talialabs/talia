@@ -7,6 +7,9 @@
 //! What a Talia Connect account changes by itself, and the order of a server's ways, are not among
 //! them: neither takes the place of a way that a person paired.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rune::Tx;
 use talia_native_client::routes::{self, place, same_address};
 use talia_native_client::ssh::over_ssh;
@@ -20,6 +23,20 @@ use super::{App, Screen};
 /// The address of the new one ends the list ([`App::gone_for`]): where none of the others is there,
 /// none goes that nobody named. With an empty list the store would choose.
 pub(super) type Gone = Vec<String>;
+
+/// Whether the store took a newer token, as soon as it did: an app that closes hears no answer.
+#[derive(Clone, Default)]
+pub(super) struct Taken(Arc<AtomicBool>);
+
+impl Taken {
+    pub(super) fn note(&self, taken: bool) {
+        self.0.store(taken, Ordering::SeqCst);
+    }
+
+    pub(super) fn is(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
 
 /// Which one that is. None of them: it is one more, and none goes that nobody named.
 fn first_there<'a>(gone: &'a Gone, ways: &[String]) -> Option<&'a str> {
@@ -42,6 +59,7 @@ pub(super) enum Change {
         origin: String,
         gone: Gone,
         shown: Option<String>,
+        taken: Taken,
     },
     /// [`Store::choose`], also as part of [`Store::switch`].
     Choose(String),
@@ -51,11 +69,18 @@ pub(super) enum Change {
     AddWay {
         environment_id: String,
         origin: String,
+        taken: Taken,
     },
     /// [`Store::remove_way`].
     RemoveWay {
         environment_id: String,
         origin: String,
+    },
+    /// [`Store::renew`]: the way at this address gets another token, and no way comes or goes.
+    Renew {
+        environment_id: String,
+        origin: String,
+        taken: Taken,
     },
 }
 
@@ -72,6 +97,35 @@ impl Change {
     pub(super) fn comes_instead(&self, id: &str, way: &str) -> bool {
         matches!(self, Self::Save { environment_id, origin, gone, .. }
             if environment_id == id && (origin == way || gone.iter().any(|gone| gone == way)))
+    }
+
+    /// Where the way at this address gets a newer token by it: whether the store took that. Every
+    /// change that writes a token is here, and its answer goes to [`App::newer_one_has`].
+    pub(super) fn newer_at(&self, id: &str, way: &str) -> Option<&Taken> {
+        match self {
+            Self::Save {
+                environment_id,
+                origin,
+                taken,
+                ..
+            }
+            | Self::AddWay {
+                environment_id,
+                origin,
+                taken,
+            }
+            | Self::Renew {
+                environment_id,
+                origin,
+                taken,
+            } if environment_id == id && origin == way => Some(taken),
+            Self::Save { .. }
+            | Self::AddWay { .. }
+            | Self::Renew { .. }
+            | Self::Choose(_)
+            | Self::Remove(_)
+            | Self::RemoveWay { .. } => None,
+        }
     }
 
     /// Whether the server is taken away, or this way to it.
@@ -133,6 +187,7 @@ impl Soon {
                 origin,
                 gone,
                 shown,
+                ..
             } => {
                 self.pair(environment_id, origin, gone);
                 self.choose(environment_id);
@@ -150,6 +205,7 @@ impl Soon {
             Change::AddWay {
                 environment_id,
                 origin,
+                ..
             } => {
                 let refused =
                     |way: &String| same_address(way, origin) || (over_ssh(origin) && over_ssh(way));
@@ -168,6 +224,7 @@ impl Soon {
                     ways.retain(|way| way != origin);
                 }
             }
+            Change::Renew { .. } => {}
         }
     }
 }
@@ -221,7 +278,9 @@ impl App {
             .cloned();
         soon.current = current;
         for (session, gone) in self.machines.held() {
-            soon.pair(&session.environment_id, &session.origin, gone);
+            let (id, own) = (&session.environment_id, &session.origin);
+            let gone = self.machines.without_newer(id, own, gone, 0);
+            soon.pair(id, own, &gone);
         }
         soon
     }
@@ -243,9 +302,9 @@ impl App {
         // Its place may have been taken by one that the list of ways does not show yet.
         let taken = |meant: &str| {
             let mut all = self.saves_of(&session.environment_id);
-            let by =
-                all.rfind(|(way, gone)| ways.contains(way) && gone.iter().any(|one| one == meant));
-            by.map(|(way, _)| way.as_str())
+            let by = all
+                .rfind(|(way, gone, _)| ways.contains(way) && gone.iter().any(|one| one == meant));
+            by.map(|(way, ..)| way.as_str())
         };
         let meant = meant.map(|meant| match ways.iter().any(|way| way == meant) {
             true => meant,
@@ -259,24 +318,26 @@ impl App {
     }
 
     /// The ways to this server that are not in the file yet, in the order they were paired, each with
-    /// those whose place it takes: on their way first, then those that are held.
-    fn saves_of(&self, id: &str) -> impl DoubleEndedIterator<Item = (&String, &Gone)> {
-        let waits = self
-            .machines
-            .unwritten
-            .iter()
-            .filter_map(move |change| match change {
-                Change::Save {
-                    environment_id,
-                    origin,
-                    gone,
-                    ..
-                } if environment_id == id => Some((origin, gone)),
-                _ => None,
-            });
+    /// those whose place it takes, and how many of [`State::unwritten`] were asked before it: on
+    /// their way first, then those that are held, which are older than all that is on its way.
+    ///
+    /// [`State::unwritten`]: super::machines::State::unwritten
+    fn saves_of(&self, id: &str) -> impl DoubleEndedIterator<Item = (&String, &Gone, usize)> {
+        let waits =
+            self.machines.unwritten.iter().enumerate().filter_map(
+                move |(at, change)| match change {
+                    Change::Save {
+                        environment_id,
+                        origin,
+                        gone,
+                        ..
+                    } if environment_id == id => Some((origin, gone, at + 1)),
+                    _ => None,
+                },
+            );
         let held = { self.machines.held() }
             .filter(move |(session, _)| session.environment_id == id)
-            .map(|(session, gone)| (&session.origin, gone));
+            .map(|(session, gone)| (&session.origin, gone, 0));
         waits.chain(held)
     }
 
@@ -287,8 +348,10 @@ impl App {
         let way = { self.machines.replaced(id).map(str::to_owned) }
             .or_else(|| self.gives_way(session, None));
         let same = way.as_ref().unwrap_or(&session.origin);
-        let before = self.saves_of(id).rfind(|(way, _)| *way == same);
-        let before = before.map(|(_, gone)| gone.clone()).unwrap_or_default();
+        let before = self.saves_of(id).rfind(|(way, ..)| *way == same);
+        // Nobody named one that is newer than that.
+        let before = before.map(|(way, gone, at)| self.machines.without_newer(id, way, gone, at));
+        let before = before.unwrap_or_default();
         let own = session.origin.clone();
         way.into_iter().chain(before).chain([own]).collect()
     }
@@ -348,6 +411,7 @@ mod tests {
                 origin,
                 gone,
                 shown,
+                ..
             } => {
                 save_in(store, &session(environment_id, origin), gone).unwrap();
                 if let Some(shown) = shown {
@@ -359,11 +423,17 @@ mod tests {
             Change::AddWay {
                 environment_id,
                 origin,
+                ..
             } => drop(store.add_way(&session(environment_id, origin)).unwrap()),
             Change::RemoveWay {
                 environment_id,
                 origin,
             } => drop(store.remove_way(environment_id, origin).unwrap()),
+            Change::Renew {
+                environment_id,
+                origin,
+                ..
+            } => drop(store.renew(&session(environment_id, origin)).unwrap()),
         }
     }
 
@@ -394,11 +464,11 @@ mod tests {
                 .wrapping_add(1_442_695_040);
             usize::try_from((state >> 33) % most as u64).unwrap()
         };
-        let mut changed = [0; 5];
+        let mut changed = [0; 6];
         for step in 0..600 {
             let id = ["one", "two", "three"][next(3)].to_owned();
             let origin = WAYS[next(WAYS.len())].to_owned();
-            let kind = [0, 0, 0, 1, 2, 3, 3, 3, 4, 4][next(10)];
+            let kind = [0, 0, 0, 1, 2, 3, 3, 3, 4, 4, 5][next(11)];
             let change = match kind {
                 0 => Change::Save {
                     environment_id: id,
@@ -407,18 +477,25 @@ mod tests {
                         .map(|_| WAYS[next(WAYS.len())].to_owned())
                         .collect(),
                     shown: [None, Some("one"), Some("two")][next(3)].map(str::to_owned),
+                    taken: Taken::default(),
                 },
                 1 => Change::Choose(id),
                 2 => Change::Remove(id),
                 // One over the account is never paired.
-                3 if over_connect(&origin) => continue,
+                3 | 5 if over_connect(&origin) => continue,
                 3 => Change::AddWay {
                     environment_id: id,
                     origin,
+                    taken: Taken::default(),
                 },
-                _ => Change::RemoveWay {
+                4 => Change::RemoveWay {
                     environment_id: id,
                     origin,
+                },
+                _ => Change::Renew {
+                    environment_id: id,
+                    origin,
+                    taken: Taken::default(),
                 },
             };
             let before = seen(&store);
@@ -432,6 +509,8 @@ mod tests {
             );
             changed[kind] += usize::from(before != after);
         }
+        let [changed @ .., renewed] = changed;
         assert!(changed.iter().all(|&times| times > 10), "{changed:?}");
+        assert_eq!(renewed, 0, "another token is no other way");
     }
 }

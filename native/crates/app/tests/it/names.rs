@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rune::a11y::Role;
-use rune::{ElementInfo, Key, KeyEvent};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use talia_native::app::App;
 use talia_native::scenes;
 use talia_native_parts::menu;
 
@@ -58,6 +59,55 @@ fn typed_into(role: Role) -> bool {
     )
 }
 
+/// Why the "+" beside a line of a diff and of a file says nothing. The web app's has no hint either.
+const LINE_BY_LINE: &str =
+    "it goes along with the pointer: a hint would be over the code all the time";
+
+/// Buttons without words that say nothing to the pointer, by their key, each with why.
+const SILENT: &[(&str, &str)] = &[
+    ("plus", LINE_BY_LINE),
+    ("comment-line", LINE_BY_LINE),
+    (
+        "add-back",
+        "the keyboard can begin at it: the hint would show as the dialog opens",
+    ),
+    (
+        "overview-rail",
+        "the list of the messages opens under the pointer",
+    ),
+    (
+        "picture",
+        "a small picture in a text: it is no sign, and a press shows it large",
+    ),
+];
+
+/// Whether it is a button of a sign alone that says nothing to the pointer resting on it. A sign
+/// inside something that has a hint itself is not seen: that hint is shown there.
+fn silent(element: &ElementInfo, all: &[ElementInfo]) -> bool {
+    let [_, _, width, height] = element.rect;
+    let button = matches!(element.role, "button" | "link");
+    if !button || width > 40.0 || height > 40.0 || width * height <= 0.0 {
+        return false;
+    }
+    let key = element.key.as_deref().unwrap_or_default();
+    if SILENT.iter().any(|(one, _)| key == *one) {
+        return false;
+    }
+    let holds = |outer: &str, inner: &str| {
+        { inner.strip_prefix(outer) }.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    let says = |words: &Option<String>| words.as_deref().is_some_and(|one| !one.trim().is_empty());
+    // The cross that the keyboard begins at has no hint, which would pop up as the dialog opens.
+    // So it is with the kit's dialogs, too.
+    let begins = element.accessible_name.as_deref() == Some("Close") && { all.iter() }
+        .any(|one| dialog(one) && holds(&one.path, &element.path));
+    !begins
+        && !all.iter().any(|one| {
+            holds(&element.path, &one.path) && (says(&one.text) || says(&one.help))
+                || says(&one.help) && holds(&one.path, &element.path)
+        })
+}
+
 #[test]
 fn every_control_and_dialog_of_every_scene_has_a_name() {
     let mut faults = BTreeMap::new();
@@ -85,6 +135,10 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             // A field's words are asked of the tree: a secret one has no name among the elements.
             if element.role == "textbox" {
                 continue;
+            }
+            // Before what follows: a sign without the keyboard inside a named row is pressed, too.
+            if silent(element, &elements) {
+                found(&mut faults, "says nothing to the pointer", name, element);
             }
             // A backdrop is hidden from readers (a press outside closes; Escape does the same),
             // and what is drawn inside a named control is a part of it.
@@ -158,7 +212,12 @@ fn the_keyboard_stays_in_dialogs(part: usize) {
         // Not the card that stands by what is pointed at, nor what stands within one pane: the
         // rest of the window stays in use beside them, as in the web app.
         let holds = |element: &&ElementInfo| {
-            !element.path.ends_with("-card-card") && !element.path.contains("/panel/")
+            !element.path.ends_with("-card-card")
+                && !element.path.contains("/panel/")
+                // Nor a question of SSH that came while somebody typed: see the test below.
+                && !element.path.ends_with(SSH_ASIDE)
+                // Nor the warning that stands in the place of the Labs page: see the test below.
+                && !element.path.ends_with(LABS_WARNING)
         };
         let dialogs = |elements: &[ElementInfo]| {
             { elements.iter() }
@@ -196,6 +255,61 @@ fn the_keyboard_stays_in_dialogs(part: usize) {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Where a question of SSH that stands aside is. One that holds the keyboard is in `ssh-asks:<id>`.
+const SSH_ASIDE: &str = "/ssh-asks/ssh-question";
+
+/// It came while somebody typed, and nothing behind it is held back (`ssh_view::aside`): Tab goes
+/// to it and also on through the page.
+#[test]
+fn tab_reaches_a_question_of_ssh_at_the_side_and_the_page_behind_it() {
+    for name in ["ssh-aside", "ssh-aside-dark"] {
+        still::forget();
+        let mut runtime = scene(name);
+        let (mut card, mut page) = (false, false);
+        for _ in 0..40 {
+            runtime.key(KeyEvent::from(Key::Tab));
+            settle(&mut runtime);
+            let all = runtime.elements();
+            let Some(on) = all.iter().find(|element| element.focused) else {
+                continue;
+            };
+            card |= on.path.contains(&format!("{SSH_ASIDE}/"));
+            page |= on.path.contains("/pairing/by-code/");
+        }
+        assert!(card && page, "{name}: the question {card}, the page {page}");
+    }
+}
+
+/// Where the warning before Labs is.
+const LABS_WARNING: &str = "/page-body/settings-labs/#0/labs-warning";
+
+/// It is a part of its page, as in the web app, where it is a plain `section` with the role of a
+/// dialog (`LabsWarning`): one can go back from there without an answer, also with the keyboard.
+#[test]
+fn tab_goes_between_the_warning_before_labs_and_the_way_back() {
+    fn reaches(runtime: &mut Runtime<App>, back: bool, part: &str) -> bool {
+        (0..40).any(|_| {
+            let mut key = KeyEvent::from(Key::Tab);
+            key.mods.shift = back;
+            runtime.key(key);
+            settle(runtime);
+            let all = runtime.elements();
+            all.iter().any(|one| one.focused && one.path.contains(part))
+        })
+    }
+    const WAY_BACK: &str = "/settings-head/settings-back";
+    for name in ["settings-labs", "settings-labs-dark"] {
+        still::forget();
+        let mut runtime = scene(name);
+        assert!(reaches(&mut runtime, false, WAY_BACK), "{name}");
+        for button in ["labs-back", "labs-accept"] {
+            let button = format!("/{button}");
+            assert!(reaches(&mut runtime, false, &button), "{name}: {button}");
+        }
+        assert!(reaches(&mut runtime, true, WAY_BACK), "{name}: from it");
+    }
 }
 
 #[test]

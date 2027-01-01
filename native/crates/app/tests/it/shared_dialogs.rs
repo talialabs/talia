@@ -2,8 +2,9 @@
 //! part itself does is proved in `talia-native-parts`.
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
-use talia_native::app::App;
 use talia_native::app::issues::IssueViews;
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::scenes;
 
 use crate::double_press::{middle, press, wait};
@@ -33,6 +34,8 @@ fn a_press_beside_closes_what_holds_nothing_typed() {
         ("publish-done", "publish-dialog"),
         ("shortcut-sheet", "shortcut-sheet"),
         ("usage-model", "usage-model"),
+        ("snapshot-settings-set-up", "snap-shot-setup"),
+        ("browser-import", "browser-import"),
     ] {
         crate::still::forget();
         let mut runtime = scene(name);
@@ -122,6 +125,69 @@ fn a_double_click_does_not_clone_and_move() {
     press(&mut runtime, middle(go));
     settle(&mut runtime);
     assert!(seen(&runtime, "add-dialog").is_none(), "it stays");
+}
+
+/// It lies over the list, where several machines can have a route of that name.
+#[test]
+fn the_question_about_a_route_names_its_machine() {
+    let runtime = scene("connect-routes-remove");
+    let words = seen(&runtime, "remove-route-question-words").and_then(|one| one.text);
+    let meant = "A route to Workshop: https://workshop.example.ts.net:8443";
+    assert_eq!(words.as_deref(), Some(meant));
+}
+
+/// The questions about a machine and about a route to it.
+#[test]
+fn a_question_on_the_page_of_the_environments_takes_no_quick_press_and_goes_with_the_page() {
+    for (name, question, [no, yes]) in [
+        (
+            "machine-off-question",
+            "switch-off-question",
+            ["switch-off-cancel", "switch-off-confirm"],
+        ),
+        (
+            "connect-routes-remove",
+            "remove-route-question",
+            ["remove-route-cancel", "remove-route-confirm"],
+        ),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        assert!(has_the_keyboard(&runtime, no), "{name}");
+        let place = middle(seen(&runtime, yes).expect("the button").rect);
+        // It comes anew, to a pointer that rests there.
+        let machines = &mut runtime.state.machines;
+        let off = machines.switching_off.take();
+        let route = off.is_none();
+        runtime.state.ask_to_remove_way(None);
+        settle(&mut runtime);
+        assert!(seen(&runtime, question).is_none(), "{name}");
+        runtime.pointer_move(place[0], place[1]);
+        runtime.update(move |app, _| {
+            app.machines.switching_off = off;
+            if route {
+                app.ask_to_remove_way(Some(("workshop", "https://workshop.example.ts.net:8443")));
+            }
+        });
+        runtime.frame(FRAME);
+        press(&mut runtime, place);
+        settle(&mut runtime);
+        assert!(seen(&runtime, question).is_some(), "{name}: it went unread");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(seen(&runtime, question).is_none(), "{name}: it stays");
+        let page = runtime.state.main().and_then(Main::settings_page);
+        assert_eq!(page, Some(Page::Environments), "{name}");
+
+        crate::still::forget();
+        let mut runtime = scene(name);
+        for page in [Page::General, Page::Environments] {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.open_settings(page);
+            settle(&mut runtime);
+            assert!(seen(&runtime, question).is_none(), "{name}: {page:?}");
+        }
+    }
 }
 
 #[test]
@@ -216,6 +282,91 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "shortcut-sheet",
             "shortcut-sheet",
             ["shortcut-sheet-close"; 2],
+        ),
+        (
+            "settings-maintenance-ask",
+            "delete-now-question",
+            ["delete-now-cancel", "delete-now-confirm"],
+        ),
+        (
+            "settings-maintenance-ask-changed",
+            "delete-now-question",
+            ["delete-now-changed", "delete-now-confirm"],
+        ),
+        (
+            "settings-maintenance-background",
+            "background-dialog",
+            ["background-reset-all", "background-done"],
+        ),
+        (
+            "settings-maintenance-database-ask",
+            "database-question",
+            ["database-cancel", "database-confirm"],
+        ),
+        (
+            "settings-maintenance-old-tool-calls",
+            "old-tool-calls-question",
+            ["old-tool-calls-cancel", "old-tool-calls-confirm"],
+        ),
+        (
+            "settings-diagnostics-stop",
+            "signal-question",
+            ["signal-cancel", "signal-confirm"],
+        ),
+        (
+            "settings-local-environment",
+            "local-environment-question",
+            ["local-environment-cancel", "local-environment-confirm"],
+        ),
+        (
+            "machine-off-question",
+            "switch-off-question",
+            ["switch-off-cancel", "switch-off-confirm"],
+        ),
+        (
+            "connect-routes-remove",
+            "remove-route-question",
+            ["remove-route-cancel", "remove-route-confirm"],
+        ),
+        (
+            "connect-deregister",
+            "connect-deregister-question",
+            ["connect-deregister-cancel", "connect-deregister-confirm"],
+        ),
+        (
+            "connect-sign-out",
+            "connect-sign-out-question",
+            ["connect-sign-out-cancel", "connect-sign-out-confirm"],
+        ),
+        (
+            "snapshot-settings-set-up",
+            "snap-shot-setup",
+            ["snap-shot-later"; 2],
+        ),
+        (
+            "snapshot-settings-linux-gnome",
+            "snap-shot-setup",
+            ["snap-shot-later", "snap-shot-continue"],
+        ),
+        (
+            "snapshot-settings-linux-niri",
+            "snap-shot-setup",
+            ["snap-shot-back", "snap-shot-done"],
+        ),
+        (
+            "settings-browser-clear",
+            "browser-profile-question",
+            ["browser-profile-cancel", "browser-profile-confirm"],
+        ),
+        (
+            "browser-import",
+            "browser-import",
+            ["browser-import-leave", "browser-import-start"],
+        ),
+        (
+            "browser-import-problem",
+            "browser-import",
+            ["browser-import-error", "browser-import-start"],
         ),
     ] {
         crate::still::forget();
@@ -361,5 +512,71 @@ fn no_icon_and_no_color_is_cut_off_in_a_narrow_window() {
             places.dedup_by(|a, b| (*a - *b).abs() < 1.0);
             assert_eq!(places.len(), columns, "{tab} in {wide}: {places:?}");
         }
+    }
+}
+
+/// The second press of a double click, and one beside the question: neither takes anything away.
+#[test]
+fn what_is_removed_in_the_settings_takes_a_press_that_was_meant_for_it() {
+    for (name, opener, no, yes) in [
+        (
+            "settings-tools",
+            "mcp-harbour-docs/actions/mcp-remove",
+            "mcp-remove-no",
+            "mcp-remove-yes",
+        ),
+        (
+            "settings-secrets",
+            "secret-remove-work",
+            "secret-remove-no",
+            "secret-remove-yes",
+        ),
+        (
+            "settings-devices",
+            "device-remove-attic",
+            "device-remove-no",
+            "device-remove-yes",
+        ),
+        ("access", "revoke-phone", "revoke-no", "revoke-yes"),
+        (
+            "providers-second",
+            "provider-delete",
+            "remove-cancel",
+            "remove-confirm",
+        ),
+        (
+            "settings-browser",
+            "browser-profile-clear:default",
+            "browser-profile-cancel",
+            "browser-profile-confirm",
+        ),
+        (
+            "settings-maintenance",
+            "delete-now",
+            "delete-now-cancel",
+            "delete-now-confirm",
+        ),
+        (
+            "settings-maintenance-database",
+            "database-reclaim",
+            "database-cancel",
+            "database-confirm",
+        ),
+    ] {
+        crate::still::forget();
+        let mut runtime = scene(name);
+        runtime.update(move |_, tx| tx.scroll_into_view(opener.to_owned()));
+        settle(&mut runtime);
+        let before = crate::window::actions(&runtime).len();
+        runtime.click(opener);
+        runtime.frame(FRAME);
+        runtime.click(yes);
+        settle(&mut runtime);
+        press_beside(&mut runtime);
+        assert!(seen(&runtime, yes).is_some(), "{name}: it was answered");
+        assert_eq!(crate::window::actions(&runtime).len(), before, "{name}");
+        assert!(has_the_keyboard(&runtime, no), "{name}");
+        crate::threads::say_to(&mut runtime, yes);
+        assert!(crate::window::actions(&runtime).len() > before, "{name}");
     }
 }

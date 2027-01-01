@@ -365,6 +365,7 @@ fn an_expo_and_a_simlock_host_are_saved_changed_and_removed_on_a_real_server() {
     // Both removed.
     for id in [&id, &pool_id] {
         press(&mut runtime, &format!("device-remove-{id}"));
+        crate::threads::wait_out_a_double_click(&mut runtime);
         press(&mut runtime, "device-remove-yes");
         let edit = format!("device-edit-{id}");
         until(&mut runtime, "it is gone", |runtime| {

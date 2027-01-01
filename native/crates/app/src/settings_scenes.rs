@@ -1,10 +1,15 @@
 //! Made-up data for pictures of the settings, the limits and the other things this area draws.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
 use serde_json::{Value, json};
+use talia_native_client::first_run::Local;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::iso;
 
-use crate::app::settings::Page;
+use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::scenes::{self, NOW};
 
@@ -137,10 +142,54 @@ pub fn limits_panel(app: &mut App, dark: bool) {
     }
 }
 
+/// The list of the projects that a page can be for, open: with so many it has a search field.
+pub fn projects_list(app: &mut App, dark: bool) {
+    page(app, dark, Page::Threads);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let names = [
+        "Breakwater",
+        "Ferry times",
+        "Keeper's log",
+        "Pier lights",
+        "Radio room",
+        "Tide tables",
+    ];
+    for name in names {
+        let Some(first) = shell.projects.first() else {
+            return;
+        };
+        let mut more = (**first).clone();
+        let id = name.to_lowercase().replace([' ', '\''], "-");
+        more.workspace_root = format!("/home/keeper/code/{id}");
+        more.id = id;
+        name.clone_into(&mut more.title);
+        shell.projects.push(Arc::new(more));
+    }
+    main.toggle_choice(Choice::Scope);
+}
+
 /// The settings page over the window.
 pub fn page(app: &mut App, dark: bool, page: Page) {
     limits(app, dark, 46);
     if let Some(main) = app.main_mut() {
         main.open_settings(page);
     }
+}
+
+/// Asked before the server of this computer is stopped. None is looked after.
+pub fn local_environment(app: &mut App, dark: bool) {
+    page(app, dark, Page::Environments);
+    app.here.config = Some(Local {
+        program: None,
+        base_dir: PathBuf::from("/nowhere"),
+        home: PathBuf::from("/nowhere"),
+        config_home: None,
+        env: None,
+        first_port: None,
+        first_delay: Duration::ZERO,
+    });
+    app.ask_local_environment(true);
 }

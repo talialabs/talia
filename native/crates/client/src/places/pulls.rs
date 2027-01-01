@@ -242,7 +242,7 @@ fn folded(entry: &Entry) -> Entry {
 }
 
 /// Without case and without the accents of Latin letters, as the web app's `foldSearchText`.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let lower = text.to_lowercase();
     if lower.is_ascii() {
         return lower;
@@ -279,7 +279,7 @@ fn fold(text: &str) -> String {
 }
 
 /// The letters that do not come apart into a plain one and a mark.
-fn plain(letter: char) -> Option<&'static str> {
+pub(crate) fn plain(letter: char) -> Option<&'static str> {
     Some(match letter {
         'ŀ' | 'ł' => "l",
         'ŉ' | 'ŋ' => "n",

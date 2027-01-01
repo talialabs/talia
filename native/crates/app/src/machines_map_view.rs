@@ -18,7 +18,7 @@ use talia_native_client::machines_map::{
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::values;
 
 use crate::app::machines_map::Frame;
@@ -597,6 +597,7 @@ impl Drawn<'_> {
                 .key(format!("map-plus:{}", node.id))
                 .role("button")
                 .label(format!("Link {} to another machine", node.label))
+                .help(format!("Link {} to another machine", node.label))
                 .focusable(true)
                 .press_on_return()
                 .radius(pt(SIZE) / 2.0)
@@ -1061,38 +1062,28 @@ impl Drawn<'_> {
         };
         let id = stack.id.clone();
         let [frame, seen, more_seen] = [(); 3].map(|()| Rc::clone(self.frame));
-        let toggle = el()
+        let sign = if stack.open {
+            &icons::CHEVRONS_IN
+        } else {
+            &icons::CHEVRONS_OUT
+        };
+        let toggle = IconButton::new(sign, toggle)
+            .size(Square::Micro)
+            .icon_size(14.0)
+            .build(look.paint())
             .key(format!("map-stack-toggle:{}", stack.id))
-            .role("button")
-            .label(toggle)
             .expanded(stack.open)
-            .focusable(true)
             .press_on_return()
             .absolute(
-                pt(face.x + face.width) - 28.0,
-                pt(face.y) + (pt(face.height) - band) / 2.0 - 11.0,
+                pt(face.x + face.width) - 27.0,
+                pt(face.y) + (pt(face.height) - band) / 2.0 - 10.0,
             )
-            .size(22.0, 22.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App| app.toggle_stack(&id, &frame))
             .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
                 if on && tx.focus_visible() {
                     app.reveal_on_map(&seen, face);
                 }
-            })
-            .child(
-                icon(
-                    if stack.open {
-                        &icons::CHEVRONS_IN
-                    } else {
-                        &icons::CHEVRONS_OUT
-                    },
-                    14.0,
-                )
-                .color(look.muted),
-            );
+            });
         let more = shape.more.map(|rect| {
             at(rect, row())
                 .key(format!("map-stack-more:{}", stack.id))
@@ -1510,13 +1501,14 @@ fn tools(look: &Look, app: &App, graph: &Graph, frame: &Rc<Frame>, found: Option
         .child(el().key("map-tools-gap").grow(1.0))
         .children(picked(look, app, graph))
         .children((!app.link_sources().is_empty()).then(|| {
-            button(look, "map-link-several", "Link several…", |app, _| {
-                app.link_several_on_map();
-            })
-            .help(SEVERAL)
+            let several = small("Link several…").help(SEVERAL).build(look.paint());
+            several
+                .on_press(|app: &mut App| app.link_several_on_map())
+                .key("map-link-several")
+                .press_on_return()
         }))
         .child(
-            tool(look, "map-help", &icons::HELP, "How to use the map")
+            tool(look, "map-help", &icons::HELP, "How to use the map", false)
                 .expanded(app.machines.map.help)
                 .on_press(|app: &mut App| app.machines.map.help = !app.machines.map.help),
         )
@@ -1610,8 +1602,14 @@ fn need_codes(look: &Look, app: &App, graph: &Graph) -> Option<El> {
                     .items_center()
                     .child(note(look, words).grow(1.0))
                     .child(
-                        tool(look, "map-need-codes-close", &icons::CLOSE, "Dismiss")
-                            .on_press(|app: &mut App| app.machines.map.need_codes = None),
+                        tool(
+                            look,
+                            "map-need-codes-close",
+                            &icons::CLOSE,
+                            "Dismiss",
+                            false,
+                        )
+                        .on_press(|app: &mut App| app.machines.map.need_codes = None),
                     ),
             )
             .child(
@@ -1625,28 +1623,26 @@ fn need_codes(look: &Look, app: &App, graph: &Graph) -> Option<El> {
 }
 
 /// A small button that shows a sign.
-fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
-    el().key(key.to_owned())
-        .role("button")
-        .label(words.to_owned())
-        .help(words.to_owned())
-        .focusable(true)
+fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str, off: bool) -> El {
+    IconButton::new(sign, words)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .help(words)
+        .unavailable(off)
+        .build(look.paint())
+        .key(key.to_owned())
         .press_on_return()
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
 }
 
 /// Under the map: what its lines mean, and its size.
 fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
     let (out, larger) = (Rc::clone(frame), Rc::clone(frame));
-    let whole = tool(look, "map-fit", &icons::MAXIMIZE, "Fit the map to view");
+    let words = "Fit the map to view";
+    let whole = tool(look, "map-fit", &icons::MAXIMIZE, words, !frame.moved);
     let whole = if frame.moved {
         whole.on_press(|app: &mut App| app.fit_map())
     } else {
-        whole.aria_disabled(true).opacity(0.5)
+        whole
     };
     row()
         .key("map-under")
@@ -1659,11 +1655,11 @@ fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
             row()
                 .gap(2.0)
                 .child(
-                    tool(look, "map-smaller", &icons::MINUS, "Zoom out")
+                    tool(look, "map-smaller", &icons::MINUS, "Zoom out", false)
                         .on_press(move |app: &mut App| app.zoom_map(&out, SMALLER, None)),
                 )
                 .child(
-                    tool(look, "map-larger", &icons::PLUS, "Zoom in")
+                    tool(look, "map-larger", &icons::PLUS, "Zoom in", false)
                         .on_press(move |app: &mut App| app.zoom_map(&larger, LARGER, None)),
                 )
                 .child(whole),
@@ -1744,10 +1740,14 @@ fn note(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
 
-fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+fn small(words: &str) -> Button {
     Button::new(words)
         .variant(Variant::Secondary)
         .size(Size::Micro)
+}
+
+fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    small(words)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())

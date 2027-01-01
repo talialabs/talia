@@ -27,8 +27,11 @@ take that. One that comes by itself says so there.
 | Remove a provider, usage source, text generator, linked machine | "Cancel" | waits |
 | Delete an action, forget a tracker account | "Cancel" | waits |
 | Retry many, restore defaults, rewind | "Cancel" | the second is not heard |
-| Remove an MCP server or secrets provider, revoke access | "Cancel" | no wait |
-| Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, sign out, close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
+| Remove an MCP server, a secrets provider, a device host or a downloaded runtime, revoke access | "Cancel" (tried) | waits (tried) |
+| Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, sign out, quit with a definition not saved | "Cancel" | waits |
+| Trust an SSH host: comes by itself | "Cancel" (tried) | nothing is heard for 0.7 s, no key either |
+| Install an update, update another machine's desktop app | the button that does it, as in the web app: nothing is lost by it | waits |
+| Close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
 | Merge, auto-merge, rebase, close with a comment (same button twice) | stays on the button, so a second Space answers, as meant | waits 0.7 s |
 
 A question goes with the page it was asked on: it does not come back with the page. The one about a

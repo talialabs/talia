@@ -14,8 +14,9 @@ use talia_native_client::{Action, Machine};
 
 use super::notices::Notice;
 use super::server_ways::Unused;
+use super::settings::Page;
 use super::unwritten::Change;
-use super::{App, machines};
+use super::{App, Main, machines};
 
 /// What is done with the ways, by the environment id of their server.
 #[derive(Default)]
@@ -85,6 +86,18 @@ pub(crate) struct Listed {
     pub(crate) takes_along: bool,
     /// It told of it, and nothing encrypts it.
     pub(crate) unencrypted: Option<NotEncrypted>,
+}
+
+impl Listed {
+    /// Whether it can be taken away, where so many are the person's own: the last of those stays.
+    pub(crate) fn goes(&self, own: usize) -> bool {
+        self.own && own > 1 || self.paired
+    }
+}
+
+/// How many of them are the person's own.
+pub(crate) fn own_of(ways: &[Listed]) -> usize {
+    ways.iter().filter(|way| way.own).count()
 }
 
 /// Whether this device can be paired directly with an address that the server told.
@@ -212,9 +225,30 @@ impl App {
         self.machines.routes.removing = way.map(|(id, saved)| (id.to_owned(), saved.to_owned()));
     }
 
-    pub(crate) fn asks_to_remove_way(&self, environment_id: &str) -> Option<&str> {
+    /// The server and the way that are asked about, as long as it can be taken away.
+    pub(crate) fn way_to_remove(&self) -> Option<(&Machine, Listed)> {
         let (of, saved) = self.machines.routes.removing.as_ref()?;
-        (of == environment_id).then_some(saved)
+        let mut known = self.machines.known.iter();
+        let machine = known.find(|one| one.environment_id == *of)?;
+        let ways = self.listed_ways(machine);
+        let own = own_of(&ways);
+        let mut ways = ways.into_iter();
+        let way = ways.find(|way| way.saved == *saved && way.goes(own))?;
+        Some((machine, way))
+    }
+
+    /// The question goes with its page and with its way, and does not come up again by itself. True
+    /// when one was taken away.
+    pub(super) fn drop_unseen_way(&mut self) -> bool {
+        if self.machines.routes.removing.is_none() {
+            return false;
+        }
+        let page = self.main().and_then(Main::settings_page);
+        let unseen = page != Some(Page::Environments) || self.way_to_remove().is_none();
+        if unseen {
+            self.machines.routes.removing = None;
+        }
+        unseen
     }
 
     /// Takes one way to a server away, with its own token. A connection over it goes over to the
@@ -250,8 +284,12 @@ impl App {
                         app.goes_without(&id, &way);
                     }
                     // It is gone already, or the only one by now: the list says so.
-                    Ok(false) => {}
-                    Err(error) => app.say(format!("Could not remove the route: {error}")),
+                    Ok(false) => app.machines.forget_save_again(&id, &way),
+                    Err(error) => {
+                        app.say(format!("Could not remove the route: {error}"));
+                        // "Save again" was pressed before.
+                        app.save_asked_again();
+                    }
                 }
             },
         );

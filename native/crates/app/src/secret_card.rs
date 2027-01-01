@@ -196,7 +196,11 @@ fn field(
             .variant(Variant::Ghost)
             .size(Square::Micro)
             .disabled(form.busy)
-            .help(format!("Show {}", input.label))
+            .help(format!(
+                "{} {}",
+                if shown { "Hide" } else { "Show" },
+                input.label
+            ))
             .on(shown)
             .build(look.paint())
             .checked(shown)

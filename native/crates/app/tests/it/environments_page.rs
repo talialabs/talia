@@ -357,6 +357,43 @@ fn a_double_press_does_not_answer_the_question_about_removal() {
     two.end();
 }
 
+/// A row that went with the first press brings another switch to where the pointer is, and a machine
+/// with nothing to lose is switched off at once.
+#[test]
+fn the_second_of_two_quick_presses_switches_no_machine_off() {
+    let mut two = two();
+    let runtime = &mut two.runtime;
+    let switch = format!("machine-switch:{}", two.id_b);
+    runtime.update(|app, _| app.ask_to_remove(Some(&two.id_a)));
+    settle(runtime);
+    wait_out_a_double_click(runtime);
+    let rect @ [x, y, width, height] = place(runtime, &switch);
+    let point = [x + width / 2.0, y + height / 2.0];
+    // The first one is for the question over it.
+    point_at(runtime, point);
+    runtime.update(|app, _| app.ask_to_remove(None));
+    let there = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.key.as_deref() == Some("remove-over"))
+    };
+    let mut frames = 0;
+    while there(runtime) {
+        runtime.frame(FRAME);
+        frames += 1;
+        assert!(frames < 30, "too late for a second press");
+    }
+    assert_eq!(place(runtime, &switch), rect);
+    point_at(runtime, point);
+    crate::connect::some_frames(runtime);
+    assert!(two.store.switched_off().is_empty(), "it was for the other");
+
+    wait_out_a_double_click(runtime);
+    point_at(runtime, point);
+    let store = two.store.clone();
+    until(runtime, "it is off", |_| store.switched_off().len() == 1);
+    two.end();
+}
+
 #[test]
 fn the_question_about_removal_names_what_was_written_and_not_sent() {
     let mut two = two();

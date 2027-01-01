@@ -115,7 +115,8 @@ const STEPS = [
   { group: "terminal", name: "terminal", seconds: 5, look: TERMINAL, before: [press(longest), pause(2500)], do: () => [press("cmd+j")], ...at.prompt },
   { group: "terminal", name: "terminal-flood", seconds: 15, look: TERMINAL, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"], after: [press("cmd+j"), pause(1500)] },
   { group: "send", name: "new-thread", seconds: 4, before: [press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
-  { group: "send", name: "send", seconds: 1.8, look: MESSAGE, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there", "Working"] },
+  // Without the h: a Mac has read it as "nello there", four rounds of four on one machine, with the message in plain sight.
+  { group: "send", name: "send", seconds: 1.8, look: MESSAGE, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["ello there", "Working"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },

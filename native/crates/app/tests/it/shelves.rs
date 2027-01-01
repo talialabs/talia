@@ -127,9 +127,10 @@ fn open_shelves_take_nothing_from_a_long_list_and_scroll_with_it() {
     assert!(!sees(&runtime, "Working"), "it is after the last card");
 }
 
-/// The open thread stays in sight, also in the last section, however long the list is.
+/// A thread that is opened comes into sight, also in the last section, however long the list is. The
+/// list stays where it is when the open one goes there.
 #[test]
-fn the_list_scrolls_to_an_open_thread_in_its_last_section() {
+fn the_list_scrolls_to_a_thread_that_is_opened_in_its_last_section() {
     let mut runtime = scene("several");
     long(&mut runtime);
     runtime.pointer_move(900.0, 400.0);
@@ -140,15 +141,22 @@ fn the_list_scrolls_to_an_open_thread_in_its_last_section() {
     go(&mut runtime, "t1");
     assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(false));
     in_sight(&runtime, "Tide table 1");
+    // What the user scrolls away stays away.
+    scroll(&mut runtime, 9000.0);
+    assert!(!sees(&runtime, "Settled"));
+    change(&mut runtime, "t28", |mut row| {
+        row.title = "Tide table of May".into();
+        row
+    });
+    assert!(!sees(&runtime, "Settled"));
     // Moved there while it is open.
     go(&mut runtime, "t30");
     in_sight(&runtime, "Tide table 30");
+    let first = card_rect(&runtime, "Tide table 30")[1];
     change(&mut runtime, "t30", ThreadRow::settled);
     assert_eq!(main_of(&runtime).thread_id(), Some("t30"));
-    in_sight(&runtime, "Tide table 30");
-    assert!(sees(&runtime, "Settled"));
-    // What the user scrolls away stays away.
-    scroll(&mut runtime, 9000.0);
+    // The next one closes up.
+    assert!((card_rect(&runtime, "Tide table 29")[1] - first).abs() < 0.5);
     assert!(!sees(&runtime, "Settled"));
     // Opened and closed again over it, its row is still there.
     scroll(&mut runtime, -9000.0);

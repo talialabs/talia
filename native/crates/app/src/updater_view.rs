@@ -1,13 +1,17 @@
 //! The update of the app: its sign at the foot of the sidebar (`SidebarUpdatePill.tsx`), its words
 //! and button on the About page, and the question before the restart.
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{El, Tx};
 use talia_native_client::updater::states::{Action, Status, Update};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::Variant;
+use talia_native_parts::dialog::Question;
 
 use crate::app::App;
-use crate::look::{SMALL, TITLE};
+use crate::keys;
 use crate::release_view::notes;
+
+/// Three buttons stand in one row.
+const WIDE: f32 = 420.0;
 
 fn words(app: &App, update: &Update) -> String {
     if let Some(stands) = app.updater.versions.stands() {
@@ -39,71 +43,26 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
     let (title, said) = update.question(here, elsewhere);
     let preparing = state.preparing();
     let words = state.release().map_or("", |release| release.notes.trim());
-    let later = Button::new("Later")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(App::update_later)
-        .key("update-later")
-        .press_on_return();
     let when_done = (here > 0 && !preparing).then(|| {
-        Button::new("When they are done")
-            .variant(Variant::Secondary)
-            .size(Size::Xs)
-            .build(look.paint())
-            .on_press(App::update_when_done)
-            .key("update-when-done")
-            .press_on_return()
+        let waits = |app: &mut App, _: &mut Tx| app.update_when_done();
+        keys::act("update-when-done", "When they are done", waits).variant(Variant::Secondary)
     });
-    let restart = Button::new(if preparing {
+    let restarts = if preparing {
         "Restarting…"
     } else {
         "Restart to update"
-    })
-    .variant(Variant::Default)
-    .size(Size::Xs)
-    .disabled(preparing)
-    .build(look.paint())
-    .on_press(App::restart_to_update)
-    .key("update-restart")
-    .press_on_return()
-    .autofocus();
-    let card = col()
-        .key("update-card")
-        .role("alertdialog")
-        .label(title.clone())
-        .w(420.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(8.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal_tx(true, |app: &mut App, _: &mut Tx| app.update_later())
-        .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
-        .children((!words.is_empty()).then(|| notes(look, words)))
-        .child(
-            row()
-                .gap(8.0)
-                .pt(10.0)
-                .child(el().grow(1.0))
-                .child(later)
-                .children(when_done)
-                .child(restart),
-        );
-    Some(
-        col()
-            .key("update-question")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(16.0)
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(card),
-    )
+    };
+    let restart = keys::act("update-restart", restarts, |app, _| app.restart_to_update());
+    let later = |app: &mut App, _: &mut Tx| app.update_later();
+    let no = ("update-later", "Later");
+    let mut question = Question::new("update-question", "update-card", title, later, no)
+        .wide(WIDE)
+        // As on the web: "Install update" was pressed just now.
+        .begins_at_act()
+        .words(said)
+        .body((!words.is_empty()).then(|| notes(look, words)));
+    if let Some(when_done) = when_done {
+        question = question.act(when_done);
+    }
+    Some(question.act(restart.busy(preparing)).build(look.paint()))
 }

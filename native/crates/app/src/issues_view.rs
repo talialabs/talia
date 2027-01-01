@@ -2,6 +2,7 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 use talia_native_parts::badge::{self, Badge};
 use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::empty::Empty;
 
 use crate::app::notices::Notice;
@@ -15,7 +16,7 @@ use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{SegmentedControl, TextArea, TextInput};
+use rune_kit::{TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Order, Part, Reference, Status, Tone, Who,
 };
@@ -424,7 +425,10 @@ fn opener(look: &Look, main: &Main, sub: Sub, words: &str, chosen: String) -> El
         move |app: &mut App, tx: &mut Tx| {
             act(app, |main| {
                 main.open_issue_sub(sub);
-                if matches!(sub, Sub::Labels | Sub::Assignee) {
+                if main.issues.sub() != Some(sub) {
+                    // The search field that had the keyboard goes with the list.
+                    pane_view::focus(main, tx, sub_key(sub));
+                } else if matches!(sub, Sub::Labels | Sub::Assignee) {
                     pane_view::focus(main, tx, PICK);
                 }
             });
@@ -546,7 +550,12 @@ fn project_rows(look: &Look, main: &Main) -> Vec<El> {
     };
     let mut rows = Vec::new();
     if searched {
-        rows.push(pick_search(look, main, "Search projects"));
+        rows.push(pick_search(
+            look,
+            main,
+            "Search projects",
+            Some("project-all".to_owned()),
+        ));
     }
     let all = hidden.is_empty();
     rows.push(
@@ -569,7 +578,8 @@ fn project_rows(look: &Look, main: &Main) -> Vec<El> {
     rows
 }
 
-fn pick_search(look: &Look, main: &Main, words: &str) -> El {
+/// `first`: the key of the line below it.
+fn pick_search(look: &Look, main: &Main, words: &str, first: Option<String>) -> El {
     let input = TextInput::new(&main.issues.pick_search)
         .label(words)
         .placeholder(words)
@@ -579,9 +589,9 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .on_edit(pick_field)
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.key != Key::Escape {
-                return false;
+                return pane_view::down_to(app, event, tx, first.as_deref());
             }
             act(app, Main::close_issue_menu);
             true
@@ -661,7 +671,12 @@ fn label_rows(look: &Look, main: &Main) -> Vec<El> {
     let picked = &main.issues.filter().labels;
     let query = main.issues.pick_search.text.to_string();
     let visible = issues::label_choices(&choices.all.labels, picked, &query);
-    let mut rows = vec![pick_search(look, main, "Search labels")];
+    let mut rows = vec![pick_search(
+        look,
+        main,
+        "Search labels",
+        visible.first().map(|label| format!("label:{}", label.name)),
+    )];
     if choices.loading {
         rows.push(head(look, "Loading…"));
     } else if visible.is_empty() {
@@ -691,7 +706,12 @@ fn assignee_rows(look: &Look, main: &Main) -> Vec<El> {
     let picked = main.issues.filter().assignee.as_deref();
     let query = main.issues.pick_search.text.to_string();
     let visible = issues::person_choices(&choices.all.assignees, picked, &query, &choices.searched);
-    let mut rows = vec![pick_search(look, main, "Search people")];
+    let mut rows = vec![pick_search(
+        look,
+        main,
+        "Search people",
+        Some("person:".to_owned()),
+    )];
     rows.push(
         entry(look, "person:".to_owned(), "Anyone", Some(picked.is_none()))
             .on_press(|app: &mut App| act(app, |main| main.set_issue_assignee(None))),
@@ -777,11 +797,13 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
         Part::Labels => ("Change labels", "Search labels"),
         Part::Assignees => ("Change assignees", "Search people"),
     };
-    let mut rows = vec![pick_search(look, main, search)];
+    let mut rows = Vec::new();
     let none = query.trim().is_empty();
     let (empty, truncated) = match part {
         Part::Labels => {
             let found = issues::matching_labels(&choices.all.labels, &query);
+            let first = found.first().map(|one| format!("label:{}", one.name));
+            rows.push(pick_search(look, main, search, first));
             rows.extend(found.iter().map(|candidate| {
                 let on = picks.selected(&candidate.name, &candidate.name, &held);
                 let name = candidate.name.clone();
@@ -811,6 +833,8 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
         }
         Part::Assignees => {
             let found = issues::assignable(&choices.all.assignees, &query, &choices.searched);
+            let first = found.first().map(|one| format!("person:{}", one.login));
+            rows.push(pick_search(look, main, search, first));
             rows.extend(found.iter().map(|person| {
                 let on = picks.selected(&person.id, &person.login, &held);
                 let (write, login) = (person.id.clone(), person.login.clone());
@@ -1771,19 +1795,24 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
             .child(col().grow(1.0).min_w(0.0).child(shown))
             .children(pencil);
     };
-    let of = id.to_owned();
-    let mode = SegmentedControl::new(&["Write", "Preview"], Some(usize::from(editor.preview)))
-        .label("Markdown editor mode")
-        .on_pick(move |app: &mut App, picked, _: &mut Tx| {
-            let Some(main) = app.main_mut() else {
-                return;
-            };
-            if let Some(editor) = main.issue_editor(&of, Wording::Body) {
-                editor.preview = picked == 1;
-            }
-        })
-        .build(&look.kit)
-        .key("body-mode");
+    let modes = [
+        ("body-mode-write", "Write", false),
+        ("body-mode-preview", "Preview", true),
+    ];
+    let mode = Segmented::new("body-mode", "Markdown editor mode")
+        .disabled(editor.saving)
+        .choices(modes.map(|(key, words, preview)| {
+            let of = id.to_owned();
+            Choice::new(key, words, editor.preview == preview).on_press(move |app: &mut App| {
+                let editor = app
+                    .main_mut()
+                    .and_then(|main| main.issue_editor(&of, Wording::Body));
+                if let Some(editor) = editor {
+                    editor.preview = preview;
+                }
+            })
+        }))
+        .build(look.paint());
     let written = editor.field.text.to_string();
     let shown = if editor.preview {
         if written.trim().is_empty() {
@@ -1828,7 +1857,7 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
     col()
         .key("issue-text-editor")
         .gap(8.0)
-        .child(mode)
+        .child(row().child(mode))
         .child(shown)
         .child(editor_buttons(look, id, Wording::Body, editor, false))
 }

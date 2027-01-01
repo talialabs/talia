@@ -139,6 +139,7 @@ fn head(app: &App, look: &Look, server: &Arc<str>, main: &Main, adding: &Adding)
         .key("add-back")
         .role("button")
         .focusable(true)
+        // No hint: the keyboard can begin here, and it would show as the dialog opens.
         .label("Back")
         .size(28.0, 28.0)
         .radius(7.0)

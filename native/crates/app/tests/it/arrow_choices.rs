@@ -5,10 +5,13 @@ use rune::{ElementInfo, Key, KeyEvent, Runtime, TextEdit};
 use talia_native::app::App;
 use talia_native::app::access::Choice;
 use talia_native::app::schedule_form::Field;
+use talia_native::app::thread_menu::Choice as Destination;
 use talia_native::app::workflows::Scope;
 use talia_native::{SIZE, scenes};
 use talia_native_client::Action;
+use talia_native_client::appearance::{self, Style};
 use talia_native_client::schedule_form::Mode;
+use talia_native_client::settings::Appearance;
 use talia_native_client::usage::SUMMARY;
 
 use crate::window::{actions, main_of};
@@ -349,6 +352,48 @@ fn how_a_review_and_a_merge_go_out_is_chosen_with_space() {
     );
 }
 
+/// What a new link lets in, and how fast is read: on the way nothing is ticked and no voice begins again.
+#[test]
+fn permissions_and_the_reading_speed_are_chosen_with_space() {
+    goes_then_chooses("access-new-link", &["preset-read-only", "preset-standard"]);
+    goes_then_chooses(
+        "read-aloud",
+        &["speed-0.75", "speed-1", "speed-1.25", "speed-1.5"],
+    );
+}
+
+/// What is written stays, whichever of the two is looked at.
+#[test]
+fn the_text_of_an_issue_is_previewed_with_space() {
+    let modes = ["body-mode-write", "body-mode-preview"];
+    goes_then_chooses("issue-rewrite", &modes);
+    let (_folder, mut runtime) = alone("issue-rewrite");
+    assert!(runtime.find("issue-body-field").is_some());
+    click(&mut runtime, modes[1]);
+    assert!(runtime.find("issue-body-field").is_none());
+    assert!(runtime.find("body-preview").is_some());
+    click(&mut runtime, modes[0]);
+    assert!(runtime.find("issue-body-field").is_some());
+    assert!(runtime.find("body-preview").is_none());
+}
+
+/// How a diff and a file are shown: both are kept for the next start, so an arrow changes nothing.
+#[test]
+fn how_a_diff_and_a_file_are_seen_is_chosen_with_space() {
+    goes_then_chooses("diff", &["diff-stacked", "diff-side-by-side"]);
+    goes_then_chooses("diff-split", &["diff-stacked", "diff-side-by-side"]);
+    goes_then_chooses("file-markdown", &["view-rendered", "view-source"]);
+    goes_then_chooses("file-table", &["view-rendered", "view-source"]);
+
+    let name = |runtime: &Runtime<App>, key: &str| found(runtime, key).accessible_name;
+    let runtime = scene("diff");
+    let split = name(&runtime, "diff-side-by-side");
+    assert_eq!(split.as_deref(), Some("Split diff view"));
+    let runtime = scene("file-markdown");
+    let source = name(&runtime, "view-source");
+    assert_eq!(source.as_deref(), Some("Show markdown source"));
+}
+
 /// The device is told once, and the keyboard waits where it is until the device has answered.
 #[test]
 fn a_device_is_not_changed_on_the_way() {
@@ -384,4 +429,59 @@ fn how_far_a_pane_reaches_is_chosen_with_space() {
     assert_eq!(span(&runtime), [true, false]);
     space(&mut runtime);
     assert_eq!(span(&runtime), [false, true]);
+}
+
+#[test]
+fn a_style_and_the_appearance_wait_for_space() {
+    let mut runtime = scene("appearance");
+    let now = |runtime: &Runtime<App>| {
+        let style = appearance::style(main_of(runtime).device());
+        (style, runtime.state.appearance())
+    };
+    let before = now(&runtime);
+    assert_eq!(before.0, Style::Standard);
+    stand(&mut runtime, "style-gradient-rim");
+    let next = format!("style-{}", Style::ALL[1].value());
+    go(&mut runtime, Key::Right, &next);
+    assert_eq!(now(&runtime), before);
+    space(&mut runtime);
+    assert_eq!(now(&runtime), (Style::ALL[1], before.1));
+    // The app is drawn anew, and the keyboard is where it was.
+    assert_eq!(at(&runtime).as_deref(), Some(next.as_str()));
+
+    stand(&mut runtime, "theme-light");
+    // The button on the card is a stop of its own, not one of the choices.
+    go(&mut runtime, Key::Right, "theme-dark");
+    assert_eq!(now(&runtime).1, before.1);
+    space(&mut runtime);
+    assert_eq!(now(&runtime).1, Appearance::Dark);
+}
+
+#[test]
+fn an_arrow_chooses_where_a_thread_moves_to() {
+    let mut runtime = scene("move-thread");
+    let chosen = |runtime: &Runtime<App>| main_of(runtime).move_chosen();
+    click(&mut runtime, "move-p2");
+    assert_eq!(chosen(&runtime), Some(Destination::Project("p2".into())));
+    stand(&mut runtime, "move-p2");
+    key(&mut runtime, Key::End);
+    assert_eq!(at(&runtime).as_deref(), Some("move-none"));
+    assert_eq!(chosen(&runtime), Some(Destination::Scratch));
+    key(&mut runtime, Key::Up);
+    assert_ne!(chosen(&runtime), Some(Destination::Scratch));
+}
+
+#[test]
+fn the_service_of_a_generator_waits_for_space() {
+    let mut runtime = scene("generators-add");
+    let service = |runtime: &Runtime<App>| {
+        let wizard = main_of(runtime).generators.wizard.as_ref();
+        wizard.expect("the form").preset.id
+    };
+    assert_eq!(service(&runtime), "custom");
+    stand(&mut runtime, "generator-service-custom");
+    go(&mut runtime, Key::Left, "generator-service-anthropic");
+    assert_eq!(service(&runtime), "custom");
+    space(&mut runtime);
+    assert_eq!(service(&runtime), "anthropic");
 }

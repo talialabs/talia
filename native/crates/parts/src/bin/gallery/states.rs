@@ -27,6 +27,7 @@ mod list;
 mod menu;
 mod message;
 mod offer;
+mod searched;
 mod surface;
 mod switch;
 
@@ -47,6 +48,7 @@ const PARTS: &[fn(&mut Vec<Story>)] = &[
     menu::stories,
     message::stories,
     offer::stories,
+    searched::stories,
     surface::stories,
     switch::stories,
 ];

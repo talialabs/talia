@@ -445,6 +445,12 @@ message are told apart by their folders (`file_link::parent_suffixes`).
   On a slow line or while a picture goes up it is dark that long, and takes no press.
 - The room of the pill under the conversation is there with the message, not only with the turn
   (`Main::pill_comes`): else a message at the end of a thread moved up by 40 points a second time.
+- A thread is at work from the key on, as in the web app (`useLocalDispatchState`): the pill says
+  "Working", in a side chat the line under the message (`Works` in `app/on_its_way.rs`). The time
+  counts from the key to the end of the turn in this window and not by `startedAt`: the server's clock
+  can be another one, and the time would jump when it tells of the turn. "Worked for" and a turn begun
+  elsewhere have the server's time. Stop waits for the turn, as there is nothing to stop: until then
+  Escape does nothing. What waits in the queue or goes into a turn that runs begins none.
 - The first message of a new thread: from the press on, the page, the tab and the details card are the
   thread's (`Main::draft_page` is none once it is sent; `Main::new_draft` stays until the server has
   the thread, and is what the commands ask). The field lands at the bottom at once, as in the web app
@@ -1201,9 +1207,10 @@ task).
   opened them: opening a thread opens none of them, and closed each shows the open thread's row and
   no other, as in the web app (`app/selected_place.rs`). How they were left is kept over a start.
 - The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
-  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
-  thread when it is opened or moves to another section, unless the pointer is on the list
-  (`App::reveal_row`, `App::show_shelf`).
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is a thread
+  when it is opened, unless the pointer is on its row (`App::reveal_row`, `App::show_shelf`). When
+  the open thread goes to another section, as with each message that is sent, the list stays where
+  it is, and so it does for the first message of a new thread (`pendingInPlace` in the web app).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
@@ -2256,7 +2263,9 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search; the rows have no file icons.
+  web app's list to search (`parts::searched`), which floats by its button and
+  hangs on that of its own pane. Different: the keyboard goes back to the message
+  after a choice and after Escape.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
@@ -3411,10 +3420,6 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
-Four questions that stand in their page keep Tab with `keys::holds_tab` and are
-not modal, the pointer stays free beside them: before a machine is removed, before
-a route is removed, before a machine is deregistered and before signing out of
-Talia Connect. The one about the local environment does not keep Tab yet.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -4036,6 +4041,11 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
   of this computer, on the pairing screen too. A request the command stopped waiting for is
   not begun.
+- On Linux a read of a socket that has a time limit can end with `Interrupted` when one of the app's processes ends,
+  and the system does not begin it again by itself. That is so without a handler for `SIGCHLD` too (seen, about one
+  run of the tests in twelve beside many processes). It goes on reading then. A Mac begins it again by itself (by
+  Apple's source, not tried). And a process that is being started holds a copy of every open file and socket until it
+  has begun: unlock a lock by hand, closing it is not enough.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
@@ -4189,6 +4199,9 @@ and what a pick does; `model_place_view::controls` draws its two buttons.
 - `native/vendor/rune-kit-core` is Rune's kit with repairs its README lists: long words wrap in a
   diff, the stacked diff has one column of numbers, "More unchanged context may be available",
   and what the editor needs for comments between its lines.
+- A submenu without room beside its row opens below it, or above, at its full width
+  (`rune_kit::popover::beside_or_below`), as Base UI's does. Every `MenuItem::submenu` has this by
+  itself; a list made by hand beside a row asks for it (`list_page_view::Lists::beside`).
 - Lines around the changes of the checkout open in the Diff tab too
   (`Main::read_diff_context`, `review.getDiffFileContents`); of a turn and of a tool call they do
   not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`, and what
@@ -4747,6 +4760,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   index, when the first boxes of the file say that it comes after the film. More only when it is read. GStreamer is told
   the ending (`appsrc:///file.mp4`), or it reads in the middle and at the end to find out what the file is, and decodes with one thread:
   with more it wants a picture for each before it gives the first.
+- The system's decoder is loaded while the first part of the file is on its way (`gets_ready` in `rune-media-av`, by the file's
+  ending), on a thread of its own: the first time after a start that takes longer than to decode the picture. Not with the start, and
+  not for a thread without a video, as it takes about 35 MB. Not on a Mac, where the system decodes in a process of its own.
 - GStreamer looks through its plugins once for each user and keeps the list. Where there is none yet, `--player-worker`, a
   process of its own and of the lowest priority, has it made five seconds after the start (`first::prepare`), so nothing of it
   stays in the app. Once for each version, also when it fails (`~/.cache/talia-desktop/players`); then the first video does it.
@@ -5339,8 +5355,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 
 ## Settings: local environment
 
-- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
-  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch at the
+  top of Environments, asked before it changes. The question goes when its page is left. Off is a mark on this device; the app then stops the
   server it started and starts none, also after a restart, and the pairing screen offers to turn it
   on. A server installed with `talia service` is not the app's and keeps running. Offered only where
   the app has a program of a server.
@@ -8001,18 +8017,18 @@ The folders offered are those of the shown machine; picking another machine drop
 
 ## The server's "T3 Code" is shown as talia
 
-On the wire the server's sentences say "T3 Code", for the unmodified web app. `client/src/own_words.txt`
+On the wire the server's sentences say "T3 Code", or only "T3", for the unmodified web app. `client/src/own_words.txt`
 lists each one that speaks of the running program, as it stands in the source, and `own_words.rs` changes
 a text only if the whole of it is one of them; what the server filled in stays. It is applied where the
 server's own words are read (items of a thread that the server words, refusals, the states of providers,
-limits, devices, trackers, sign-ins and workflows, a thread's last error), never to a message, a title or
+limits, devices, trackers, sign-ins and workflows, why there is no browser or a process was not signalled, a thread's last error), never to a message, a title or
 a tool's output. So copying, finding in the thread, reading aloud and notices have the words that are
 shown. `thread/limit.rs` compares an item's error with its session's and gets both as they came. The file of
 a thread that an agent reads has the wire's words.
 
 A text that holds more than one sentence is changed whole or not at all: longer forms stand first in the
-table, and what is open at an end of a sentence may not say "T3 Code". The Mac's "Files and Folders" lists the
+table, and what is open at an end of a sentence may not name it. The Mac's "Files and Folders" lists the
 app that started the server, which the words do not say, so that sentence names both.
 
-A new sentence with "T3 Code" in a crate fails the source rule `own_words` until it is in the table or
+A new sentence with "T3 Code" or "T3" in a crate fails the source rule `own_words` until it is in the table or
 among those that stay, with a reason.

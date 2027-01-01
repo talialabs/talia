@@ -269,7 +269,12 @@ fn read_line(stream: &mut UnixStream, patience: Duration) -> io::Result<Vec<u8>>
             return Err(io::ErrorKind::TimedOut.into());
         }
         stream.set_read_timeout(Some(left))?;
-        let read = stream.read(&mut buffer)?;
+        let read = match stream.read(&mut buffer) {
+            // A process that the app had started has ended: with a time limit the system does not
+            // read on by itself.
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            read => read?,
+        };
         if read == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -396,6 +401,7 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
+    use crate::outside::interrupted::{PATIENCE, interrupted};
 
     fn asking(target: &str) -> Request {
         Request {
@@ -442,6 +448,15 @@ mod tests {
         let second = claim(&store, &asking("/srv/tower")).expect("a claim");
         assert!(matches!(second, Claim::Handed(Err(_))));
         drop(running);
+    }
+
+    /// A second start is not lost because a process that the app had started ends meanwhile.
+    #[test]
+    fn a_process_that_ends_cuts_no_start_off() {
+        let read = interrupted(b"half a line", b" and the rest\n", |stream| {
+            read_line(stream, PATIENCE)
+        });
+        assert_eq!(read.expect("the line"), b"half a line and the rest");
     }
 
     #[test]

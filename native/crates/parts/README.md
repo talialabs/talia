@@ -47,7 +47,8 @@ each value stands the file and the line it is from. The colours are the app's (`
   thread is longer than the window its end does not move at all, and one who has scrolled up keeps
   what one reads, as far as the scroll can take up what went; the rest is this movement too.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
-  that are streamed; anything while the person drags.
+  that are streamed; anything while the person drags. Nor does a list glide to a row it is sent to
+  (`list::Rows::jumps`): it is there, and only what changed its place among the others glides.
 - A menu floats. It never pushes what is under it. A notice that needs room in a list takes it, and
   gives it back, only while the pointer is not at work in that list (`app/low_limits.rs::Room`): not on it,
   or still for 5 s without a wheel (a press that is held counts too, for 30 s at most), or a key was pressed since, or
@@ -154,17 +155,27 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   passes over all that lie between.
 - Boxes and colours are measured: `tests/web/choices.json`, by `tools/parts-video/web-choices.mjs`. The
   box is the web app's; the grounds are refurnish's, which are flat. The words are 13, not its 14.
+- `sign` puts a sign in the place of the words, which are its name and its tooltip then. `label` gives a
+  longer name to one whose words are enough only to the eye ("Source").
+- `snug()` is for a bar whose own words need the room, as the head of a file with its name.
 - Without room they go on to a next line, and longer words wrap; nothing is cut.
 - One that cannot be chosen says why (`unavailable`) and is still reached by the keyboard, and so are
   segments that are all switched off for the moment (`Segmented::disabled`): the keyboard is not lost.
 - `two_across` puts cards with short names two beside each other, each as wide as the others, `CHOICE_APART` apart
   as all of them are.
+- One that is chosen by its looks, as light or dark, has a large picture over its name: `above`, and the cards in
+  `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
+  picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
+  the arrows only go.
+- The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
+  is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has
   a tick, and stands apart from the next one. A group *holds* settings that have nothing to do with each other:
   its one card is not pressed, a line is between its rows, and what is pressed stands in a row. One question with a
-  few answers that need a picture or a sentence takes choice cards, in a dialog mostly; several settings on a page
-  take a group, and a choice among them is a select or `Segmented` in its row.
-- The kit's `SegmentedControl` is left in a few files, and radios by hand in more: the numbers of
+  few answers that need a picture or a sentence takes choice cards, in a dialog mostly, or on a page with a large
+  picture each; several settings on a page take a group, and a choice among them is a select or `Segmented` in its
+  row.
+- The kit's `SegmentedControl` is used nowhere any more. Radios by hand are left in some files: the numbers of
   `choice` in `crates/app/tests/it/by_hand.txt`.
 
 ## Menus and selects
@@ -220,11 +231,59 @@ of its rows) in 35 files on 31 December 2026, and no two areas agreed:
 - A menu that takes the keyboard as it opens asks for it in the press, by the app's
   `opened::menu_opened`: a row shows its mark, and takes Return and Space, only when keys brought the
   keyboard there, and later nobody knows that any more.
-- Not for a list with a search field: the mark takes the keyboard, which the field has to keep. Such
-  a list, and a second menu beside the first, have no part yet.
+- Not for a list with a search field: the mark takes the keyboard, which the field has to keep. That is
+  `searched`, below. A second menu beside the first has no part yet.
 - `crates/app/tests/it/menus_by_hand.txt` has the most each file may have, as for the buttons, and
   `scripts/by-hand <the files you changed>` lowers it. The menus of a right press are rune-kit's and are not counted; they
   do not have this look yet.
+
+## Lists with a search field
+
+`searched::Searched` is a list that hangs on a button, with a field over its rows. Its numbers and colours are
+measured on the web app's in a browser: `tests/web/searched.json`, by `tools/parts-video/web-searched.mjs`.
+
+- **An open one is always known.** The state of the app has to be `searched::Hears`, or it does not
+  compile. The list tells it when it is there and when it is gone, wherever it is drawn, also in a row that
+  is made after the window around it. In the app that is `App::open_lists`, which `front::seen` asks. So
+  no place has to be named for the keys that wait while a list is open (`WAITS_FOR_LISTS`). What tells it
+  is `told`, which speaks to the window: the app gives it no machine and no pane (`pane_view::own_in`), or a
+  list whose page goes with one would be counted until a restart. A card made by hand puts it in too.
+- It is a list and no dialog: the recent threads open over it, as in the web app. Never put `modal` on one,
+  nor the role `dialog`: the app would hold every key back.
+- The field has the keyboard as the list appears and keeps it. Up and Down move the mark round the rows
+  past those that are off, a pointer that moves takes it along, Return takes the marked row, Escape
+  closes. Home, End and the other arrows are the field's. The mark is at the chosen row, and after
+  something is typed at the first that fits. With nothing marked Return does nothing; the web app's closes.
+- Tab closes it and goes on from the button, and Shift+Tab stops at the button, as in the web app: what
+  floats comes after all else in the window, so the next place would be somewhere else. `goes_on` does it, and
+  `Left::closes_to` with `Opener::Window` for a menu without a field.
+- It goes to the other side of its button where there is no room, and stays on that side until it is closed,
+  as the web app's (`lazyFlip`): fewer rows after a letter would fit again, and the field would jump over the
+  button while one types. Rune tells the side (`memo::anchor_placement`), but also that of the list that was
+  open before, so `Search::stands` says whether this one was drawn yet. A place has to drop its `Search` when
+  the list closes, which it does for what was typed anyway.
+- What fits is asked anew with each key, not taken from what was last drawn: Return right after the last
+  letter takes the row that fits all of them.
+- A row is a menu's `Row` in a `Choice` with an id. It is found by its words, those under them, and what
+  `also` adds. `fits` says how, and the web app's lists differ in that: take the rule of the list's own code there
+  from `talia_native_client::find::lists`, whose answers are recorded from the web app's. `apart` is for a list
+  that asks each of the three by itself: "v2 eleven" then does not find "Flash v2" with the id "eleven_flash_v2".
+- Only the rows in sight are made, as the window is laid out: with 1,000 rows a letter is there in a few
+  milliseconds. So a page's handlers do not get their machine with the page: say
+  `.owned(move |row| own_machine(&server, row))`, unless what the list does names the server itself.
+- The place keeps the `Search`, drops it in `on_close` and gives the keyboard back to the button there.
+  `build` gives what closes the list on a press beside it, and the list: both go into the window's layer.
+  In the app it says `Left::closes_when_left` too, for Tab.
+- Where nothing else says whether the list is open, the `Search` does: `under` takes the button, opens and
+  closes the list with it, and gives the keyboard back. In the app that is `floats::searched`.
+- Where several rows can be on, they are `Row::check`s and the list `stays`: a taken row leaves it open, with what is
+  typed and the mark. A row over them all ("All languages") is `unsearched`: it goes while something is typed.
+- `means` is for lists that know a row by another name than its words, as "ts": that row is the first then.
+- `back_to` is for a list about a text, which gets the keyboard back in place of the button.
+- `wide` sets its width. Without it the list is as wide as its button, and has the least width of a menu: its rows are
+  not known beforehand, and a field without any width cannot have the keyboard.
+- A path under a row's words is `cut`: one line, and all of it under the pointer.
+- For few rows the web app has a menu without a field: take `menu::menu`.
 
 ## Dialogs
 
@@ -244,10 +303,14 @@ these forms:
   is a `Dialog` whose body the caller fills with its own heading and buttons: they scroll with it. A
   question before something is done is `asks_over_window`. A new dialog takes the part itself.
 - The caller keeps its keys, words and order. `over` is the key of the ground, `key` that of the card.
+- Questions about what the settings show are `sign_in_view::asks` with `takes_away` for the act.
 - What says no has the keyboard first: in a `Dialog` with an `Act` the first of `foot`, else the
-  cross, unless a field of the body says `autofocus`. A dialog that is only read says
-  `begins_at_cross`, where the first button of its foot does more than close it. A press of the pointer never gives an act the
-  keyboard, heard or not: the next space somebody types would press it.
+  cross, unless the body has what says `autofocus`. That does nothing on a field the kit builds, which
+  is a frame: a dialog with an act that is there to be filled in says `begins_in_body`. One that is only
+  read says `begins_at_cross`, where the first button of its foot does more than close it. A press of
+  the pointer never gives an act the keyboard, heard or not: the next space somebody types would press
+  it.
+- A screen reader hears the words under the heading with it, in a dialog too.
 - What deletes or approves is an `Act`, in a `Dialog` too. What it hears, from the press that opened the card, moved the button, made it another one, or was heard:
 
   | | heard after |
@@ -270,7 +333,12 @@ these forms:
   only that long after it. Buttons in `body` and `left` are the caller's and are not held: such a card
   has none there that matters. Today: "Delete the worktree too?", "Quit and lose changes?",
   "Use a reset credit?" where the page had to wait for its figures,
-  and a project's worktree commands.
+  "Trust this SSH host?", and a project's worktree commands.
+  For a card that stands at the side and is no dialog, `Act::aside` gives the button with that guard.
+- **Begins at its act:** `Question::begins_at_act` gives the keyboard to the last act, as the web does
+  before an update (`initialFocus: "confirm"`), so that Return goes on with what was just asked for. It
+  stays at "Cancel" where the act deletes, cannot be pressed, or the card came by itself. Today: the two
+  questions before an update.
 - The key of an act is the only one of that name in the window: its guard is kept by it.
 - `Question`: `no` does what Escape does, unless `declines` says otherwise. Both have `body`, `error`
   (red, under the body) and `left` (at the other end of the foot); `Act::busy` turns something in the

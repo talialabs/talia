@@ -574,8 +574,11 @@ impl Stretch {
     }
 
     fn lines(&self) -> impl Iterator<Item = (&String, list::Line<'_>)> {
-        { self.names.iter().zip(&self.heights) }
-            .map(|(name, height)| (name, list::Line::new(name, *height).block(self.block)))
+        { self.names.iter().zip(&self.heights) }.map(|(name, height)| {
+            let line = list::Line::new(name, *height).block(self.block);
+            // A heading and a row above push low rows by less than two cards.
+            (name, line.reach(PITCH))
+        })
     }
 }
 
@@ -1792,6 +1795,7 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .focusable(true)
         .press_on_return()
         .label(words)
+        .help(words)
         .center()
         .h(20.0)
         .radius(4.0)
@@ -1858,6 +1862,7 @@ pub(crate) fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .focusable(true)
         .press_on_return()
         .label("Unpin thread")
+        .help("Unpin thread")
         .center()
         .w(16.0)
         .h(16.0)

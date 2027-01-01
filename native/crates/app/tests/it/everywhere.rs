@@ -799,6 +799,7 @@ fn a_device_host_is_tried_from_every_server_and_saved_on_each() {
     // Removed where it is, and nowhere else.
     let writes = to_desk(&runtime).len();
     click(&mut runtime, "device-remove-shed");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     assert_eq!(to_desk(&runtime).len(), writes);
     let there = to_tower(&mut runtime).pop().expect("removed there");
@@ -903,6 +904,7 @@ fn hosts_that_cannot_be_told_apart_are_changed_where_they_are() {
     });
     settle(&mut runtime);
     click(&mut runtime, "device-remove-attic@env-tower");
+    crate::threads::wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "device-remove-yes");
     assert_eq!(to_desk(&runtime).len(), 1);
     assert_eq!(
@@ -1124,6 +1126,8 @@ fn delete_now_asks_again_when_the_rules_of_another_server_change() {
     crate::double_press::wait(&mut runtime, 1.0);
     tower(&mut runtime, logs(7));
     again(&mut runtime);
+    // One more line moves the button, and it takes no press that was on its way to it.
+    crate::double_press::wait(&mut runtime, 1.0);
     click(&mut runtime, "delete-now-confirm");
     assert_eq!(runs(&mut runtime), (0, 0));
     assert!(words(&runtime).contains("The rules changed while you were asked."));
@@ -1246,18 +1250,57 @@ fn a_machine_that_is_away_says_so_and_offers_nothing() {
     assert!(runtime.find("set-response-streaming-trigger").is_none());
 }
 
-/// The menu is used with the keyboard too, and gives it back.
+/// The menu is used with the keyboard too, and gives it back. Measured on the web app's `Menu`: one
+/// that the keys open has its mark at the first row at once, and one that the pointer opens has none
+/// until the first arrow.
 #[test]
 fn the_arrows_pick_a_machine() {
-    let mut runtime = scene("settings-everywhere-threads");
-    settle(&mut runtime);
-    click(&mut runtime, "settings-machine-trigger");
-    for key in [Key::Down, Key::Down, Key::Enter] {
-        runtime.key(KeyEvent::from(key));
+    const BUTTON: &str = "settings-machine-trigger";
+    for by_keys in [true, false] {
+        let mut runtime = scene("settings-everywhere-threads");
         settle(&mut runtime);
+        let first = if by_keys {
+            runtime.update(|_, tx| tx.focus(BUTTON.to_owned(), true));
+            settle(&mut runtime);
+            Key::Enter
+        } else {
+            click(&mut runtime, BUTTON);
+            Key::Down
+        };
+        for key in [first, Key::Down, Key::Down, Key::Enter] {
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+        }
+        let main = main_of(&runtime);
+        assert_eq!(main.settings_about(), Some(TOWER), "by keys: {by_keys}");
+        assert!(runtime.find("settings-machine-option-all").is_none());
+        let button =
+            { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some(BUTTON));
+        assert!(button.expect("the button").focused, "by keys: {by_keys}");
     }
-    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
-    assert!(runtime.find("settings-machine-option-all").is_none());
+}
+
+/// Where a later one is chosen the arrows begin there. In the web app they begin at the first.
+#[test]
+fn the_arrows_begin_at_the_machine_that_is_chosen() {
+    for (keys, to) in [
+        (vec![Key::Down, Key::Enter], "Tower"),
+        (vec![Key::Down, Key::Up, Key::Enter], "Desk"),
+    ] {
+        let mut runtime = scene("settings-everywhere-threads");
+        settle(&mut runtime);
+        pick(&mut runtime, TOWER);
+        click(&mut runtime, "settings-machine-trigger");
+        for key in keys {
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+        }
+        assert!(runtime.find("settings-machine-option-all").is_none());
+        let button = { runtime.elements().into_iter() }
+            .find(|one| one.key.as_deref() == Some("settings-machine-trigger"));
+        let name = button.and_then(|one| one.accessible_name);
+        assert_eq!(name, Some(format!("Environment scope: {to}")));
+    }
 }
 
 /// The list under a row is of the picked machine: a project in it opens there, and a reset changes

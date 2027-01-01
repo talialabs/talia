@@ -582,6 +582,36 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     two.end();
 }
 
+/// The time of a turn that is begun here counts from the key, in the pane it is begun in.
+#[test]
+fn a_turn_counts_from_the_key_on_the_server_of_its_pane() {
+    let mut two = Two::side_by_side();
+    let since = |two: &Two, at: usize| {
+        // Not `pill_face`: what the server says of its agent can stand before the turn.
+        let face = two.of(at).and_then(|main| main.work_face(now()))?;
+        face.since
+    };
+    two.click(A, "message");
+    assert_eq!([since(&two, A), since(&two, B)], [None, None]);
+    two.types("wait for me");
+    let before = now();
+    two.runtime.key(KeyEvent::from(Key::Enter));
+    two.runtime.frame(FRAME);
+    let began = since(&two, A).unwrap_or_else(|| panic!("rests from the key on: {}", two.said()));
+    assert!(began <= now() && began > before - 5_000);
+    assert_eq!(since(&two, B), None);
+    two.until("it works", |two| {
+        assert_eq!(since(two, A), Some(began));
+        two.of(A).is_some_and(Main::is_running) && two.find(A, "stop").is_some()
+    });
+    assert_eq!([since(&two, A), since(&two, B)], [Some(began), None]);
+    two.click(A, "stop");
+    two.until("it is stopped", |two| {
+        !two.of(A).is_some_and(Main::is_running)
+    });
+    two.end();
+}
+
 #[test]
 fn a_stop_is_for_the_server_of_its_pane() {
     let mut two = Two::side_by_side();
@@ -814,6 +844,22 @@ fn the_card_is_of_the_server_with_the_keyboard() {
     runtime.update(|app, tx| app.keyboard_in(pane, tx));
     settle(&mut runtime);
     assert!(!shown(&runtime));
+}
+
+/// The servers of a scene count the ids of their tabs themselves, "Tower" from a hundred on: on the
+/// window no two have the same. (A real server's are random.)
+#[test]
+fn the_tabs_of_two_scripted_servers_have_their_own_ids() {
+    let mut runtime = crate::scene("two-servers");
+    let main = runtime.state.main_mut().expect("Desk");
+    for _ in 0..120 {
+        main.new_tab();
+    }
+    let layout = main.layout().expect("what is open");
+    let all: Vec<&str> = layout.tabs().map(|tab| tab.id.as_str()).collect();
+    let each: std::collections::HashSet<&str> = all.iter().copied().collect();
+    assert!(all.len() > 120, "{}", all.len());
+    assert_eq!(all.len(), each.len());
 }
 
 /// Gives the first pane of a server of a scene the keyboard.

@@ -141,7 +141,7 @@ fn read_at(all: &[ElementInfo], place: (&str, &str)) -> String {
 }
 
 /// The field with this key has the keyboard: what has it is the field's own part.
-fn has_keyboard(all: &[ElementInfo], field: &str) -> bool {
+pub(crate) fn has_keyboard(all: &[ElementInfo], field: &str) -> bool {
     let within = format!("/{field}/");
     all.iter()
         .any(|one| one.focused && one.path.contains(&within))
@@ -158,7 +158,7 @@ struct Stands {
     fill: rune::Color,
 }
 
-fn keyed<'a>(all: &'a [ElementInfo], key: &str) -> Vec<&'a ElementInfo> {
+pub(crate) fn keyed<'a>(all: &'a [ElementInfo], key: &str) -> Vec<&'a ElementInfo> {
     { all.iter() }
         .filter(|one| one.key.as_deref() == Some(key))
         .collect()
@@ -355,7 +355,10 @@ impl Film {
 }
 
 /// The server says something else of the open thread and of its row in the list.
-fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mut ThreadRow)) {
+pub(crate) fn server_says(
+    runtime: &mut Runtime<App>,
+    say: impl FnOnce(&mut ThreadView, &mut ThreadRow),
+) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("paired");
         let mut view = main.view.clone();
@@ -374,7 +377,7 @@ fn say_in(view: &mut View, say: impl FnOnce(&mut ThreadView, &mut ThreadRow)) {
 }
 
 /// The server's row of the message, which has no turn yet.
-fn row_comes(runtime: &mut Runtime<App>, message: &Outgoing) {
+pub(crate) fn row_comes(runtime: &mut Runtime<App>, message: &Outgoing) {
     server_says(runtime, |thread, _| {
         let id = format!("turn-item:message:{}", component(&message.id));
         row_of(thread, &id, message);
@@ -382,43 +385,58 @@ fn row_comes(runtime: &mut Runtime<App>, message: &Outgoing) {
 }
 
 /// The server has the message, and the turn it starts runs.
-fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
+pub(crate) fn turn_runs(runtime: &mut Runtime<App>, message: &Outgoing) {
+    turn_runs_since(runtime, message, NOW);
+}
+
+/// [`turn_runs`], which began at this time by the server's clock.
+pub(crate) fn turn_runs_since(runtime: &mut Runtime<App>, message: &Outgoing, started: i64) {
     server_says(runtime, |thread, row| {
-        let id = format!("turn-item:message:{}", component(&message.id));
-        if !thread.items.iter().any(|item| item.id == id) {
-            row_of(thread, &id, message);
-        }
-        let mut runs = thread.runs.to_vec();
-        let steers = { runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
-        if !steers {
-            let run = RunTimes {
-                id: "sent".into(),
-                status: RunStatus::Running,
-                started: Some(NOW),
-                completed: None,
-                stop_asked: false,
-                limited: false,
-                retry_preparation: false,
-                ended: false,
-            };
-            runs.push(run);
-            thread.runs = runs.clone().into();
-        }
-        let mut items = thread.items.to_vec();
-        if let Some(last) = items.last_mut() {
-            let mut item = Item::clone(last);
-            item.run = runs.last().map(|run| run.id.clone());
-            if steers && let Kind::User { steer, .. } = &mut item.kind {
-                *steer = Some(Steer::Sent);
-                item.status = Status::Running;
-            }
-            *last = Arc::new(item);
-        }
-        thread.items = items.into();
-        row.state = ThreadState::Working;
-        row.section = Section::Working;
-        row.since = Some(NOW);
+        run_begins(thread, message, started);
+        works(row, started);
     });
+}
+
+/// The conversation has the message and the turn that runs for it, or the one it went into.
+pub(crate) fn run_begins(thread: &mut ThreadView, message: &Outgoing, started: i64) {
+    let id = format!("turn-item:message:{}", component(&message.id));
+    if !thread.items.iter().any(|item| item.id == id) {
+        row_of(thread, &id, message);
+    }
+    let mut runs = thread.runs.to_vec();
+    let steers = { runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
+    if !steers {
+        let run = RunTimes {
+            id: "sent".into(),
+            status: RunStatus::Running,
+            started: Some(started),
+            completed: None,
+            stop_asked: false,
+            limited: false,
+            retry_preparation: false,
+            ended: false,
+        };
+        runs.push(run);
+        thread.runs = runs.clone().into();
+    }
+    let mut items = thread.items.to_vec();
+    if let Some(last) = items.last_mut() {
+        let mut item = Item::clone(last);
+        item.run = runs.last().map(|run| run.id.clone());
+        if steers && let Kind::User { steer, .. } = &mut item.kind {
+            *steer = Some(Steer::Sent);
+            item.status = Status::Running;
+        }
+        *last = Arc::new(item);
+    }
+    thread.items = items.into();
+}
+
+/// The list has it, which comes on a way of its own.
+pub(crate) fn works(row: &mut ThreadRow, started: i64) {
+    row.state = ThreadState::Working;
+    row.section = Section::Working;
+    row.since = Some(started);
 }
 
 /// Time goes on by one frame, and the window hears what there is to hear.
@@ -430,7 +448,7 @@ pub(crate) fn time_goes_on(runtime: &mut Runtime<App>) {
 }
 
 /// The message that was sent last.
-fn newest(runtime: &Runtime<App>) -> Outgoing {
+pub(crate) fn newest(runtime: &Runtime<App>) -> Outgoing {
     let sent = { actions(runtime).iter().rev() }.find_map(|action| match action {
         Action::Send { message, .. } => Some(message.clone()),
         _ => None,
@@ -530,7 +548,7 @@ fn a_message_whose_row_comes_before_its_turn() {
 }
 
 /// The server says what is in the side chat.
-fn aside_says(runtime: &mut Runtime<App>, sequence: u64, items: &[Value], runs: &Value) {
+pub(crate) fn aside_says(runtime: &mut Runtime<App>, sequence: u64, items: &[Value], runs: &Value) {
     let rows = { items.iter() }.map(|item| {
         json!({"position": 0, "visibility": "local", "sourceThreadId": ASIDE,
             "sourceItemId": item["id"], "item": item})
@@ -752,7 +770,7 @@ impl Start {
     }
 }
 
-fn type_in(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn type_in(runtime: &mut Runtime<App>, words: &str) {
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
@@ -811,12 +829,12 @@ pub(crate) fn list_has_it(runtime: &mut Runtime<App>, worktree: Option<(&str, &s
 }
 
 /// The server tells how far the worktree is.
-fn setup_runs(runtime: &mut Runtime<App>) {
+pub(crate) fn setup_runs(runtime: &mut Runtime<App>) {
     setup_is(runtime, "running");
 }
 
 /// The setup is in this phase, and so is the only stage of it.
-fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
+pub(crate) fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
     let followed = actions(runtime)
         .iter()
         .rev()
@@ -847,7 +865,7 @@ fn setup_is(runtime: &mut Runtime<App>, phase: &str) {
 
 /// The thread was read, and has the message alone, as this window drew it: with the server's
 /// name for a picture.
-fn thread_is_read(runtime: &mut Runtime<App>, message: &Outgoing) {
+pub(crate) fn thread_is_read(runtime: &mut Runtime<App>, message: &Outgoing) {
     let own = { main_of(runtime).rows.iter() }.find_map(|entry| match &entry.row {
         Row::Item(item) if item.message.as_deref() == Some(&*message.id) => Some(Arc::clone(item)),
         _ => None,

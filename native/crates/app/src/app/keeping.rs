@@ -91,6 +91,7 @@ impl App {
     /// The app closes: what was asked of the store is written, as a new pairing, whose code is used
     /// up, or a removal. The answers are not heard any more.
     pub(super) fn finish_keeping(&mut self) {
+        self.save_again_at_last();
         if let Some(keeper) = self.keeper.as_mut().filter(|keeper| keeper.waiting > 0) {
             let _ = keeper.all_done().recv_timeout(LAST_CALLS);
         }

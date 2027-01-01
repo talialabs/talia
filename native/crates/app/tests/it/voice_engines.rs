@@ -14,6 +14,7 @@ use talia_native_client::dictation::{Ask, Heard, ModelChange, Way};
 use talia_native_client::{Event, Session, Store};
 use talia_native_testing::Home;
 
+use crate::modal_keys::{tab_goes_on, tab_goes_on_from};
 use crate::window::{main_of, toast, toasted};
 use crate::{scene_with, settle};
 
@@ -482,18 +483,113 @@ fn the_search_narrows_the_models_and_escape_empties_it() {
 #[test]
 fn the_models_are_chosen_by_every_picked_language_and_by_what_is_downloaded() {
     let (_home, mut runtime) = resting();
-    click(&mut runtime, "speech-language-filter");
+    click(&mut runtime, "speech-languages-trigger");
     // German beside the person's own English: only one model speaks both.
-    click(&mut runtime, "speech-languages:de");
+    click(&mut runtime, "speech-languages-option-de");
     assert_eq!(shown(&runtime), (false, true));
-    click(&mut runtime, "speech-languages:all");
+    click(&mut runtime, "speech-languages-option-all");
     assert_eq!(shown(&runtime), (true, true));
     // With no language picked nothing is recommended.
     assert!(labels(&runtime, "model-role").is_empty());
-    click(&mut runtime, "speech-language-filter");
+    click(&mut runtime, "speech-languages-trigger");
     click(&mut runtime, "speech-sort");
     click(&mut runtime, "speech-sort:downloaded");
     assert_eq!(shown(&runtime), (true, false));
+    // It can go with each order, so its list is still there. An order closes it.
+    assert!(element(&runtime, "voice-pick").is_some());
+    click(&mut runtime, "speech-sort:Smallest");
+    assert!(element(&runtime, "voice-pick").is_none());
+    let said = element(&runtime, "speech-sort").and_then(|one| one.label);
+    let expected = "Sort and filter models: Smallest, downloaded only";
+    assert_eq!(said.as_deref(), Some(expected));
+}
+
+#[test]
+fn several_languages_are_picked_with_the_keys_and_what_is_typed_stays() {
+    let (_home, mut runtime) = resting();
+    let key = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    let types = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            key(runtime, Key::Text(letter.to_string()));
+        }
+    };
+    let said = |runtime: &Runtime<App>| {
+        let button = element(runtime, "speech-languages-trigger").expect("the button");
+        button.label.unwrap_or_default()
+    };
+    let row = |runtime: &Runtime<App>, id: &str| {
+        element(runtime, &format!("speech-languages-option-{id}")).is_some()
+    };
+    runtime.update(|_, tx| {
+        tx.scroll_into_view("speech-languages-trigger".to_owned());
+        tx.focus("speech-languages-trigger", true);
+    });
+    settle(&mut runtime);
+    assert_eq!(said(&runtime), "Filter by language: English");
+    // The keyboard is in the field at once.
+    key(&mut runtime, Key::Enter);
+    types(&mut runtime, "germ");
+    assert!(row(&runtime, "de") && !row(&runtime, "ru") && !row(&runtime, "all"));
+    key(&mut runtime, Key::Enter);
+    assert_eq!(said(&runtime), "Filter by language: English, German");
+    assert!(row(&runtime, "de") && !row(&runtime, "ru"));
+    for _ in 0..4 {
+        key(&mut runtime, Key::Backspace);
+    }
+    assert!(row(&runtime, "all"));
+    // By its code too.
+    types(&mut runtime, "ru");
+    key(&mut runtime, Key::Enter);
+    assert_eq!(
+        said(&runtime),
+        "Filter by language: English, German, Russian"
+    );
+    key(&mut runtime, Key::Enter);
+    assert_eq!(said(&runtime), "Filter by language: English, German");
+    types(&mut runtime, "zz");
+    assert!(!row(&runtime, "ru") && !row(&runtime, "all"));
+    key(&mut runtime, Key::Enter);
+    assert_eq!(said(&runtime), "Filter by language: English, German");
+    key(&mut runtime, Key::Escape);
+    assert!(element(&runtime, "speech-languages-content").is_none());
+    let button = element(&runtime, "speech-languages-trigger").expect("the button");
+    assert!(button.focused);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
+    // Nothing that was typed is left.
+    key(&mut runtime, Key::Enter);
+    assert!(row(&runtime, "all") && row(&runtime, "ru"));
+}
+
+#[test]
+fn the_order_is_chosen_with_the_keys_and_the_keyboard_comes_back() {
+    let (_home, mut runtime) = resting();
+    runtime.update(|_, tx| tx.focus("speech-sort", true));
+    settle(&mut runtime);
+    for key in [Key::Enter, Key::Down, Key::Enter] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    assert!(element(&runtime, "voice-pick").is_none());
+    let button = element(&runtime, "speech-sort").expect("the button");
+    assert!(button.focused);
+    let said = button.label.as_deref();
+    assert_eq!(said, Some("Sort and filter models: Smallest"));
+}
+
+#[test]
+fn tab_in_the_lists_over_the_models_goes_on_from_their_button() {
+    let (_home, mut runtime) = resting();
+    tab_goes_on(&mut runtime, "speech-languages");
+    tab_goes_on_from(&mut runtime, ("speech-sort", "voice-pick"), |runtime| {
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+        let mut elements = runtime.elements().into_iter();
+        let held = elements.find(|one| one.focused).and_then(|one| one.key);
+        assert_eq!(held.as_deref(), Some("speech-sort:Recommended"));
+    });
 }
 
 #[test]

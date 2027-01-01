@@ -346,7 +346,7 @@ macro_rules! shared {
 
         /// The colour of its icon, where that says something: the red of a stop, or a warning. It
         /// stays so under the pointer, and is that of what turns in its place. An icon behind the
-        /// words keeps its own.
+        /// words has it only where none stands before them.
         #[must_use]
         pub fn icon_color(mut self, color: Color) -> Self {
             self.look.inked = Some(color);
@@ -515,8 +515,11 @@ impl Button {
             let sign = if look.works() && before.is_none() {
                 spinner()
             } else {
-                let size = look.drawn.unwrap_or(bounds.icon);
-                look.tinted(icon(glyph, size).color(dress.skin.icon), &dress)
+                let sign = icon(glyph, look.drawn.unwrap_or(bounds.icon));
+                match look.inked.filter(|_| before.is_none()) {
+                    Some(color) => sign.color(color),
+                    None => look.tinted(sign.color(dress.skin.icon), &dress),
+                }
             };
             button = button.trailing(pulled(sign));
         } else if instead {
@@ -574,7 +577,8 @@ pub struct IconButton {
 }
 
 impl IconButton {
-    /// `name` is what it does, for what reads the screen aloud.
+    /// `name` is what it does, for what reads the screen aloud, and where no `help` says more, for
+    /// the pointer that rests on it: a sign alone is never left unexplained.
     #[must_use]
     pub fn new(glyph: &'static Icon, name: impl Into<String>) -> Self {
         Self {
@@ -599,12 +603,10 @@ impl IconButton {
         let dress = look.dress(paint);
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
         let says_more = { self.help.as_ref() }.is_some_and(|help| *help != self.name);
-        let button = rune_kit::IconButton::from_el(sign).label(self.name);
-        let button = match self.help {
-            Some(help) => button.help(help),
-            None => button,
-        };
-        let built = button
+        let help = self.help.unwrap_or_else(|| self.name.clone());
+        let built = rune_kit::IconButton::from_el(sign)
+            .label(self.name)
+            .help(help)
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
             .skin(dress.skin.clone())

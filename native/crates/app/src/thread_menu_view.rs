@@ -9,13 +9,15 @@ use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
 use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::choice_card::{ChoiceCard, one_of};
 use talia_native_parts::dialog::Dialog;
+use talia_native_parts::values;
 
 use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL, TINY};
 use crate::project_setup_view::icon as project_icon;
 use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
@@ -120,7 +122,8 @@ fn sign_of(item: Item) -> Option<&'static Icon> {
         Item::CopyOther => &icons::COPY,
         Item::Archive => &icons::ARCHIVE,
         Item::Delete => &icons::TRASH,
-        Item::MarkUnread | Item::ProjectSettings => return None,
+        Item::ProjectSettings => &icons::SETTINGS,
+        Item::MarkUnread => return None,
     })
 }
 
@@ -481,40 +484,23 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let choice = |key: String, choice: Choice, sign: El, name: &str, folder: Option<&str>| {
         let on = chosen.as_ref() == Some(&choice);
         let of = Arc::clone(&server);
-        col()
-            .key(key)
-            .role("radio")
-            .focusable(true)
-            .label(name)
-            .checked(on)
-            .px(12.0)
-            .py(9.0)
-            .gap(2.0)
-            .radius(8.0)
-            .fill(if on { look.card } else { look.panel })
-            .border(1.0, if on { look.muted } else { look.line })
-            .child(
-                row().gap(6.0).items_center().child(sign).child(
-                    text(name)
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .min_w(0.0)
-                        .truncate(),
-                ),
-            )
-            .children(folder.map(|folder| text(folder).font(TINY).color(look.muted).truncate()))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.server_mut(&of) {
-                    main.choose_destination(choice.clone());
-                }
-            })
+        let card = ChoiceCard::new(name, on).label(name).before(sign);
+        let card = match folder {
+            Some(folder) => card.about(folder),
+            None => card,
+        };
+        card.on_press(move |app: &mut App| {
+            if let Some(main) = app.server_mut(&of) {
+                main.choose_destination(choice.clone());
+            }
+        })
+        .build(look.paint())
+        .key(key)
     };
     let empty = projects.is_empty() && !none;
     let list = col()
         .key("move-list")
-        .role("radiogroup")
-        .label("Destination project")
-        .gap(6.0)
+        .gap(values::CHOICE_APART)
         .max_h(260.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -538,6 +524,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 None,
             )
         }));
+    let list = one_of("Destination project", list);
     let source = (!thread.cwd.is_empty()).then(|| {
         col()
             .key("move-source")
