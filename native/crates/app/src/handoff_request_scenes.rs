@@ -5,6 +5,7 @@ use talia_native_client::handoff_request::{Asked, State};
 use talia_native_client::thread::{Kind, RunStatus, Status};
 use talia_native_client::{Action, Event};
 
+use crate::app::handoff_request::List;
 use crate::app::{App, Server};
 use crate::scenes::{item, show, thread_of, user};
 
@@ -81,6 +82,33 @@ pub(crate) fn asked(app: &mut App, dark: bool) {
     offer(app, false);
 }
 
+/// The machine that is picked is not linked yet, so the card asks what may be done there.
+pub(crate) fn links(app: &mut App, dark: bool) {
+    let mut far = crate::spread_scenes::tower(app, dark);
+    far.environment = "Workshop".into();
+    far.origin = "https://workshop.example.test".into();
+    far.set_config(&json!({"environment": {"label": "Workshop", "capabilities":
+        {"peerLinks": true, "peerLinkPairingCodes": true}}, "settings": {}}));
+    far.handoff.may_link = Some(true);
+    let project = far.view.shell.projects.first().map(|one| one.id.clone());
+    asked(app, dark);
+    app.machines.hold_screen("env-workshop", far);
+    let Some(main) = app.main_mut() else { return };
+    main.handoff.may_link = Some(true);
+    main.choose_handoff("waits", List::Machine, "env-workshop");
+    if let Some(project) = project {
+        main.choose_handoff("waits", List::Project, &project);
+    }
+}
+
+/// The same with the list of what agents may do there open.
+pub(crate) fn levels(app: &mut App, dark: bool) {
+    links(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.toggle_handoff_list("waits", List::Access);
+    }
+}
+
 /// The agent named a project on the machine.
 pub(crate) fn named(app: &mut App, dark: bool) {
     scene(app, dark, Some("tides"));
@@ -91,6 +119,6 @@ pub(crate) fn named(app: &mut App, dark: bool) {
 pub(crate) fn projects(app: &mut App, dark: bool) {
     asked(app, dark);
     if let Some(main) = app.main_mut() {
-        main.toggle_handoff_list("waits", crate::app::handoff_request::List::Project);
+        main.toggle_handoff_list("waits", List::Project);
     }
 }

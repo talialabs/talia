@@ -80,10 +80,14 @@ const KNOWN: &[(&str, usize, &str)] = &[
         2,
         "still to be moved: \"Decline\" and \"Review\"",
     ),
-    ("link_several_view.rs", 2, "still to be moved"),
+    (
+        "link_several_view.rs",
+        3,
+        "still to be moved; the list of levels while the links are made",
+    ),
     (
         "linking_view.rs",
-        5,
+        4,
         "still to be moved: \"Forget\" and \"Reconnect\"; the others stand beside them",
     ),
     (

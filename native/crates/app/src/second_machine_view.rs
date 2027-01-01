@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::second_machine::{FILE_MAX_BYTES, FILES_MAX_COUNT, Ignored, Protocol};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
+use talia_native_parts::choices::{Choice, Segmented};
 use talia_native_parts::dialog::Dialog;
 use talia_native_parts::values;
 
@@ -32,22 +33,6 @@ fn size(bytes: u64) -> String {
     }
 }
 
-/// One of a few, side by side.
-fn pick(look: &Look, key: String, words: &str, on: bool, press: impl Fn(&mut App) + 'static) -> El {
-    let variant = if on {
-        Variant::Default
-    } else {
-        Variant::Secondary
-    };
-    Button::new(words)
-        .variant(variant)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(move |app: &mut App| press(app))
-        .key(key)
-        .checked(on)
-}
-
 fn part(look: &Look, key: &str, name: String, body: El) -> El {
     col()
         .key(key.to_owned())
@@ -61,11 +46,10 @@ fn machines(look: &Look, form: &Form) -> El {
         let key = format!("add-target:{id}");
         let on = *id == form.target;
         let id = id.clone();
-        pick(look, key, label, on, move |app: &mut App| {
-            app.pick_add_target(&id);
-        })
+        Choice::new(key, label, on).on_press(move |app: &mut App| app.pick_add_target(&id))
     });
-    let body = row().gap(6.0).flex_wrap().children(choices);
+    let all = Segmented::new("add-target", "On").choices(choices);
+    let body = row().child(all.build(look.paint()));
     part(look, "add-targets", "On".to_owned(), body)
 }
 
@@ -75,15 +59,13 @@ fn address(look: &Look, form: &Form) -> El {
         let one = |protocol, name: &str| {
             let key = format!("add-protocol:{name}");
             let on = form.protocol == Some(protocol);
-            pick(look, key, name, on, move |app: &mut App| {
+            Choice::new(key, name, on).on_press(move |app: &mut App| {
                 act(app, |main| main.pick_protocol(protocol));
             })
         };
-        row()
-            .key("add-protocols")
-            .gap(6.0)
-            .child(one(Protocol::Ssh, "SSH"))
-            .child(one(Protocol::Https, "HTTPS"))
+        let all = Segmented::new("add-protocols", "Clone over")
+            .choices([one(Protocol::Ssh, "SSH"), one(Protocol::Https, "HTTPS")]);
+        row().child(all.build(look.paint()))
     });
     let body = col()
         .gap(6.0)

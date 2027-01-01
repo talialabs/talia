@@ -3,6 +3,7 @@
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
+use talia_native::{LEAST_SIZE, scenes};
 use talia_native_client::access::{Ask, Reply, Secret};
 use talia_native_client::client::Event;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
@@ -113,7 +114,8 @@ fn every_machine_direction_and_access_is_read_before_anything_is_asked() {
     // The one it is linked to already is not made anew.
     assert!(says(&runtime, "Already linked"));
     assert!(off(&runtime, "several-pick:env-desk"));
-    press(&mut runtime, "several-access:read-only");
+    press(&mut runtime, "several-access-trigger");
+    press(&mut runtime, "several-access-option-read-only");
     assert!(says(&runtime, "Tower to Attic · Read only"));
     press(&mut runtime, "several-back");
     assert!(says(&runtime, "Tower to Attic, and Attic to Tower"));
@@ -124,9 +126,130 @@ fn every_machine_direction_and_access_is_read_before_anything_is_asked() {
 }
 
 #[test]
+fn what_agents_may_do_there_is_one_list_in_every_place() {
+    const LEVELS: [&str; 5] = [
+        "read-only",
+        "approval-required",
+        "auto-accept-edits",
+        "auto",
+        "full-access",
+    ];
+    for (place, list) in [
+        ("machines-map-several", "several-access"),
+        ("link-one", "link-access"),
+        ("link-asked", "link-access"),
+    ] {
+        let mut runtime = scene(place);
+        let level = |runtime: &Runtime<App>, level: &str| {
+            !named(runtime, &format!("{list}-option-{level}")).is_empty()
+        };
+        assert!(!level(&runtime, "auto"), "{place} starts closed");
+        press(&mut runtime, &format!("{list}-trigger"));
+        for id in LEVELS {
+            assert!(level(&runtime, id), "{place}: {id}");
+        }
+        // One reads what each means before it is chosen.
+        assert!(says(&runtime, "Read projects and threads."), "{place}");
+        // Escape closes the list and not the dialog under it, and the keyboard is on its button.
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(!level(&runtime, "auto"), "{place} closes");
+        let button = named(&runtime, &format!("{list}-trigger"));
+        assert_eq!(button.len(), 1, "{place}");
+        assert!(button[0].focused, "{place}");
+    }
+}
+
+/// Turns the wheel until `key` stands in the middle of the window, or as near as it goes: in a low
+/// window it is under the edge of a dialog, or over that of the thread. The pointer is just left of
+/// it, beside the list of machines, which scrolls by itself.
+fn into_the_middle(runtime: &mut Runtime<App>, key: &str, high: f32) {
+    for _ in 0..4 {
+        let at = rect(runtime, key);
+        runtime.wheel(at[0] - 6.0, high / 2.0, high / 2.0 - middle(at).1);
+        settle(runtime);
+    }
+}
+
+/// Presses `key` where it stands. `click` puts a thread that was scrolled at its end first.
+fn press_there(runtime: &mut Runtime<App>, key: &str) {
+    let (x, y) = middle(rect(runtime, key));
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+/// A second press at the same place closes the list and chooses nothing.
+#[test]
+fn the_list_of_levels_never_lies_over_its_button() {
+    for (place, list) in [
+        ("machines-map-several", "several-access"),
+        ("link-one", "link-access"),
+        ("link-asked", "link-access"),
+        ("handoff-card-links", "handoff-access-waits"),
+    ] {
+        for size in [LEAST_SIZE, (1100.0, 360.0), (1100.0, 480.0), (400.0, 860.0)] {
+            let what = format!("{place} in {size:?}");
+            let home = tempfile::tempdir().expect("a folder");
+            let mut runtime =
+                crate::scene_with(home.path().to_path_buf(), place, size, || scenes::NOW);
+            let trigger = format!("{list}-trigger");
+            into_the_middle(&mut runtime, &trigger, size.1);
+            press_there(&mut runtime, &trigger);
+            let button = rect(&runtime, &trigger);
+            let lies = rect(&runtime, &format!("{list}-content"));
+            assert!(
+                lies[1] >= button[1] + button[3] || lies[1] + lies[3] <= button[1],
+                "{what}: {lies:?} over {button:?}"
+            );
+            let inside = lies[0] >= 0.0
+                && lies[1] >= 0.0
+                && lies[0] + lies[2] <= size.0
+                && lies[1] + lies[3] <= size.1;
+            assert!(inside, "{what}: {lies:?}");
+            press_there(&mut runtime, &trigger);
+            assert!(
+                named(&runtime, &format!("{list}-option-")).is_empty(),
+                "{what}"
+            );
+            assert!(
+                says(&runtime, "Ask before commands and file changes."),
+                "{what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_list_of_levels_goes_when_links_are_made_and_stays_away() {
+    let mut runtime = scene("machines-map-several");
+    press(&mut runtime, "several-access-trigger");
+    let open = |runtime: &Runtime<App>| !named(runtime, "several-access-option-").is_empty();
+    assert!(open(&runtime));
+    runtime.update(|app, _| {
+        let plan = app.link_plan().expect("two machines are picked");
+        app.link_planned(&plan);
+    });
+    settle(&mut runtime);
+    assert!(!open(&runtime), "while they are linked");
+    assert!(off(&runtime, "several-access-trigger"));
+    for environment in ["env-attic", "env-porch"] {
+        refuse_code(&mut runtime, environment);
+    }
+    settle(&mut runtime);
+    assert!(
+        !off(&runtime, "several-access-trigger"),
+        "the run has ended"
+    );
+    assert!(!open(&runtime), "after it");
+}
+
+#[test]
 fn each_machine_gets_a_code_of_its_own_and_says_what_came_of_it() {
     let mut runtime = scene("machines-map-several");
-    press(&mut runtime, "several-access:auto");
+    press(&mut runtime, "several-access-trigger");
+    press(&mut runtime, "several-access-option-auto");
     press(&mut runtime, "several-link");
     for environment in ["env-attic", "env-porch"] {
         let all = access(&mut runtime, environment);

@@ -257,11 +257,10 @@ task_line_view.rs
   button 1
 text_generators_view.rs
 theme_collections.rs
-  button 3
+  button 2
 theme_previews.rs
   button 1
 themes_view.rs
-  button 1
 thread.rs
   button 1
 thread_groups_view.rs

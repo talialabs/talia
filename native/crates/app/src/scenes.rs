@@ -884,6 +884,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff-card-projects", |app| {
         handoff_request_scenes::projects(app, false)
     }),
+    ("handoff-card-links", |app| {
+        handoff_request_scenes::links(app, false)
+    }),
+    ("handoff-card-links-dark", |app| {
+        handoff_request_scenes::links(app, true)
+    }),
+    ("handoff-card-links-open", |app| {
+        handoff_request_scenes::levels(app, false)
+    }),
+    ("handoff-card-links-open-dark", |app| {
+        handoff_request_scenes::levels(app, true)
+    }),
     ("handoff-card-named", |app| {
         handoff_request_scenes::named(app, false)
     }),

@@ -415,7 +415,7 @@ terminal_view.rs
 text_generators_view.rs
   corner 1
 theme_collections.rs
-  corner 4
+  corner 3
   choice 2
 theme_previews.rs
   corner 7
@@ -424,10 +424,9 @@ theme_previews.rs
 theme_search_view.rs
   corner 1
 themes_view.rs
-  corner 4
+  corner 3
   colour 1
   dialog 2 the editor stands beside what it colours; "Add a theme" can go
-  choice 1
 thread.rs
   corner 4
 thread_groups_view.rs

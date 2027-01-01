@@ -170,6 +170,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
   `pictures`, which makes them equally wide (`picture_inside` is the room for the picture). Its tick lies on the
   picture, in a disc, so that the end of the line with the name is free. Where a choice draws the whole app anew,
   the arrows only go.
+- A card that holds buttons of its own, or can be chosen in part (a theme: for light, for dark or for both), is no
+  radio but a button that is on. `framed` gives it the same line, ground and tick.
 - The chosen card has the stronger of the two grounds, as a chip has, and one under the pointer the weaker. `dimmed`
   is for what has to be set up first, not for a question that is asked again by the press.
 - A card or a group of the settings (`Group`, below)? A choice card *is* one answer: it is pressed as a whole, has

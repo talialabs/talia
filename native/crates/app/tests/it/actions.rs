@@ -597,6 +597,33 @@ fn an_icon_and_an_address_are_saved_with_the_action() {
 }
 
 #[test]
+fn an_arrow_goes_over_the_icons_and_only_a_press_takes_one() {
+    let mut runtime = scene("actions-icons");
+    let on = |runtime: &Runtime<App>| -> Vec<String> {
+        let all = runtime.elements().into_iter();
+        let icons = all.filter(|one| one.effective_fill.is_some_and(|ground| ground.a > 0.0));
+        icons
+            .filter_map(|one| one.key)
+            .filter(|key| key.starts_with("action-icon-"))
+            .collect()
+    };
+    let before = on(&runtime);
+    assert_eq!(before.len(), 1, "{before:?}");
+    let first = before[0].clone();
+    runtime.update(move |_, tx| tx.focus(first, true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    assert_eq!(on(&runtime), before, "the icons are still shown");
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert!(on(&runtime).is_empty(), "choosing closes them");
+    let all = runtime.elements().into_iter();
+    let held = all.filter(|one| one.focused).find_map(|one| one.key);
+    assert_eq!(held.as_deref(), Some("action-icon"));
+}
+
+#[test]
 fn the_address_opens_in_a_tab_once_the_command_is_typed() {
     let browser = json!({"serverBrowser": true});
     let mut runtime = able(&browser, &[serving("localhost:5173")]);
