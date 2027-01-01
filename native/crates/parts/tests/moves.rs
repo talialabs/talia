@@ -624,6 +624,40 @@ fn a_list_that_is_sent_to_a_row_in_sight_is_held_by_the_row_that_is_cut() {
     rest(&mut runtime);
 }
 
+/// The first row in sight goes to the foot, be it cut at the top or whole. The list does not go with
+/// it: it would be far from there for all the others, and they would fade out and in.
+#[test]
+fn the_first_row_in_sight_goes_to_the_foot_alone() {
+    for (scrolled, goes) in [(220.0, "4"), (200.0, "4"), (220.0, "5")] {
+        let names = &NAMES[..14];
+        let mut runtime = window(names);
+        told(&mut runtime, |page| page.foot = vec!["Settled", "s"]);
+        rest(&mut runtime);
+        runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, scrolled));
+        rest(&mut runtime);
+        let stands = top(&runtime, "7");
+        runtime.update(|page, tx| {
+            page.rows.retain(|name| *name != goes);
+            page.foot = vec!["Settled", goes, "s"];
+            page.news.ask((), tx, list::curve());
+        });
+        // Below the one that holds the list now they close up, if it stands above the gap.
+        let gap = if goes == "5" { 50.0 } else { 0.0 };
+        for frame in 0..12 {
+            frames(&mut runtime, 1);
+            for (at, name) in ["6", "7", "8", "9"].into_iter().enumerate() {
+                let ([is, _, seen], leaves) = row(&runtime, name).expect("the row");
+                assert!(!leaves && seen > 0.99, "{name}, frame {frame}: {seen}");
+                near(
+                    is,
+                    stands + 50.0 * (at as f32 - 1.0) - gap + gap * left(frame),
+                );
+            }
+        }
+        rest(&mut runtime);
+    }
+}
+
 #[test]
 fn a_list_that_is_scrolled_down_stays_under_the_eyes() {
     let mut runtime = window(&NAMES);

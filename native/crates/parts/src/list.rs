@@ -294,7 +294,7 @@ impl Order {
         let stand: HashMap<&str, f32> = { self.rows.iter() }
             .map(|row| (&*row.name, row.top))
             .collect();
-        let held = self.held(&old);
+        let held = self.held(&old, |_| false);
         let mut above = None;
         let mut from = Vec::with_capacity(self.rows.len());
         for row in &self.rows {
@@ -347,7 +347,9 @@ impl Order {
 
     /// How far a list that is scrolled down goes along with the first row the person sees, be it
     /// only its lower end: the one that Rune holds it by (`first_visible_in_viewport`).
-    fn held(&self, old: &[Row]) -> f32 {
+    ///
+    /// `goes`: the rows that get another name by this change, which Rune does not know again.
+    fn held(&self, old: &[Row], goes: impl Fn(&Row) -> bool) -> f32 {
         // The rows begin below a margin.
         let edge = self.scrolled - self.inset[1];
         if edge <= 0.5 {
@@ -355,6 +357,7 @@ impl Order {
         }
         let end = edge + self.viewport.get()[3];
         let new: HashMap<&str, f32> = { self.rows.iter() }
+            .filter(|row| !goes(row))
             .map(|row| (&*row.name, row.top))
             .collect();
         { old.iter() }
@@ -385,7 +388,12 @@ impl Order {
         };
         let before: HashMap<&str, &Row> = old.iter().map(|row| (&*row.of, row)).collect();
         let across: HashSet<Rc<str>> = change.crossing.iter().cloned().collect();
-        let held = self.held(old);
+        // What goes to another part leaves the list where it is, also when it was the first in sight.
+        let goes = |row: &Row| {
+            let was = before.get(&*row.of);
+            across.contains(&row.of) || was.is_some_and(|was| was.block != row.block)
+        };
+        let held = self.held(old, goes);
         for row in &self.rows {
             if change.fading > MOST {
                 return None;

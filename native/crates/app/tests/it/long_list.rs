@@ -225,6 +225,39 @@ fn a_row_that_leaves_or_comes_in_a_long_list_moves_no_other_away() {
     }
 }
 
+/// A list that is a few rows longer than the window moves where one of fifty lands at once. The
+/// thread at its top edge starts to work, or is settled: the others are seen all the time.
+#[test]
+fn the_first_thread_in_sight_leaves_alone() {
+    for choices in KINDS {
+        for by in [-60.0, -130.0, -190.0] {
+            for (nth, section) in [
+                (0, Section::Working),
+                (1, Section::Working),
+                (0, Section::Settled),
+                (1, Section::Settled),
+            ] {
+                let mut runtime = long(choices);
+                told(&mut runtime, |shell| shell.threads.truncate(12));
+                settle(&mut runtime);
+                scroll(&mut runtime, by);
+                let [_, top, ..] = list_rect(&runtime);
+                let all = rows(&runtime);
+                let mut threads = { all.iter() }.filter(|row| row.is_thread() && row.bottom > top);
+                let name = &threads.nth(nth).expect("a row in sight").name;
+                let id = name.rsplit(':').next().expect("its thread").to_owned();
+                let case = format!(
+                    "{:?} at {by}, {id} {section:?}",
+                    choices.first().map(|it| it.0)
+                );
+                let mut film = Film::new(&runtime, case, &[&id, "t24"]);
+                told(&mut runtime, |shell| put(shell, &id, section));
+                film.frames(&mut runtime, 30);
+            }
+        }
+    }
+}
+
 /// The first message of a new thread: from the key to the server's own row, or to its refusal.
 #[test]
 fn a_new_thread_in_a_long_list_moves_no_row_away() {
