@@ -18,6 +18,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{avatar, person, state_sign, tool};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::pressed_words;
 
 /// The key of the picker's field.
 const FIELD: &str = "issue-link-search";
