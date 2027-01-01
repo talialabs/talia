@@ -1072,10 +1072,11 @@ fn result(look: &Look, machine: &str, entry: &Entry) -> El {
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
 fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
-    let changed = main.cleanup_question_changed();
-    let changed = changed.map(|words| note(look, "delete-now-changed", words));
+    let changed = { main.cleanup_question_changed() }
+        .map(|(words, since)| (since, note(look, "delete-now-changed", words)));
     let goes = || all.iter().filter(|one| one.allowed);
-    let saving = { goes().find_map(|one| one.why) }.map(|why| note(look, "delete-now-saving", why));
+    let saving =
+        { goes().find_map(|one| one.why) }.map(|why| (0.0, note(look, "delete-now-saving", why)));
     let title = format!("Delete now on {}?", names(goes()));
     let list = |key: &str, head: &str, lines: Vec<String>| {
         col()
@@ -1122,9 +1123,11 @@ fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
     );
     let go = go.variant(Variant::DestructiveOutline);
     // What comes while it is asked stands over what goes, and is seen wherever that was read to.
-    let notes = { changed.into_iter().chain(saving) }.map(|note| {
+    // One that comes again with the same words is a new one, and comes into sight again.
+    let notes = { changed.into_iter().chain(saving) }.map(|(since, note)| {
         let key = note.key.as_deref().unwrap_or_default().to_owned();
-        note.on_mount_any(move |tx: &mut Tx| {
+        let place = col().key(format!("{key}:{since}"));
+        place.child(note).on_mount_any(move |tx: &mut Tx| {
             tx.scroll_into_view_in("delete-now-question", key.clone());
             tx.live_only();
         })

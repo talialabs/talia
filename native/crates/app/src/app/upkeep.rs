@@ -611,10 +611,11 @@ impl Main {
         self.upkeep.asking.is_some()
     }
 
-    /// What changed while the question was up, when it is asked again.
+    /// What changed while the question was up, when it is asked again, and since when it is asked so.
     #[must_use]
-    pub fn cleanup_question_changed(&self) -> Option<&'static str> {
-        self.upkeep.asking.as_ref()?.changed
+    pub fn cleanup_question_changed(&self) -> Option<(&'static str, f64)> {
+        let asked = self.upkeep.asking.as_ref()?;
+        Some((asked.changed?, asked.shown.unwrap_or_default()))
     }
 
     /// The question is on the screen.

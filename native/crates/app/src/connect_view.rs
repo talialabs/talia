@@ -659,6 +659,7 @@ fn signing_out(look: &Look, loses: &[String], for_another: bool) -> El {
     let out = keys::act("connect-sign-out-confirm", "Sign out", |app, _| {
         app.answer_sign_out(true);
     });
+    let about = "The machines of your account leave this device. Message drafts are kept. Not saved or sent, and lost:";
     Question::new(
         "connect-sign-out-over",
         "connect-sign-out-question",
@@ -666,8 +667,13 @@ fn signing_out(look: &Look, loses: &[String], for_another: bool) -> El {
         |app: &mut App| app.answer_sign_out(false),
         ("connect-sign-out-cancel", "Cancel"),
     )
-    .words("The machines of your account leave this device. Message drafts are kept. Not saved or sent, and lost:")
-    .body(loses.iter().map(|one| words(look, one.as_str()).color(look.failed).wrap_anywhere()))
+    .words(about)
+    .aloud(format!("{about} {}", loses.join(" ")))
+    .body(
+        loses
+            .iter()
+            .map(|one| words(look, one.as_str()).color(look.failed).wrap_anywhere()),
+    )
     .act(out.variant(Variant::DestructiveOutline))
     .build(look.paint())
 }

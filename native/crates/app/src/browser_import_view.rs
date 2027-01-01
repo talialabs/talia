@@ -14,7 +14,6 @@ use crate::app::App;
 use crate::app::browser_import::{NO_LONGER, Offer, Target, Wizard};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::sign_in_view::alert;
 
 /// That the person pressed one of the buttons here. Only this file can make one, so nothing else can
 /// look at the browsers of this computer or take cookies from them.
@@ -92,6 +91,8 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
     let wizard = app.browser_import.wizard.as_ref()?;
     let step = &wizard.step;
     let name = wizard.source.id.name();
+    let why = { wizard.error.or_else(|| in_the_way(app, wizard)) }
+        .filter(|_| matches!(step, Step::Configure));
     let dialog = Dialog::new(
         "browser-import-backdrop",
         "browser-import",
@@ -102,6 +103,7 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
         .wide(WIDTH)
         .words(step.about(name, &wizard.environment.1))
         .body(panel(look, app, wizard, window))
+        .error(why.map(str::to_owned))
         .foot(foot(look, app, wizard))
         // It stays while cookies are on their way.
         .closes_outside(step.can_close());
@@ -271,11 +273,7 @@ fn configure(look: &Look, app: &App, wizard: &Wizard, window: (f32, f32)) -> El 
             .child(icon(&icons::ARROW_RIGHT, 16.0).color(look.muted))
             .child(into.w(half))
     };
-    let why = wizard.error.or_else(|| in_the_way(app, wizard));
-    col()
-        .gap(10.0)
-        .child(both)
-        .children(why.map(|why| alert(look, why).key("browser-import-problem")))
+    both
 }
 
 fn tile(

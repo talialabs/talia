@@ -22,7 +22,8 @@ pub(crate) const ACCEPTED: &str = "labsWarningAccepted";
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let page = col().key("settings-labs").gap(values::GROUP_APART);
     if !main.device().on(ACCEPTED) {
-        return page.child(warning(look));
+        // In the middle, as on the web.
+        return page.child(col().w_full().items_center().child(warning(look)));
     }
     let mut sections: Vec<&str> = { TABLE.iter() }
         .filter(|one| one.page == "labs")
@@ -95,6 +96,7 @@ fn warning(look: &Look) -> El {
         }
     });
     Dialog::new("labs-warning-over", "labs-warning", TITLE, |_: &mut App| {})
+        .wide(448.0)
         .sign(icon(&icons::FLASK, 16.0).color(look.muted))
         .words(
             "Everything in Labs is still being built. Features here can change, break, or go away \

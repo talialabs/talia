@@ -681,6 +681,48 @@ fn keeps_pages(stage: &Stage) {
     std::fs::write(pages(stage).join("cookies"), "made up").expect("written");
 }
 
+/// A question that was not answered is not there by itself when the machine is back in the list, or
+/// the person signs in again.
+#[test]
+fn a_question_about_a_machine_goes_with_it_and_with_the_sign_in() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the machine", |_| saved(&stage).len() == 2);
+    let main = runtime.state.main_mut().expect("the workshop's");
+    main.open_settings(Page::Connect);
+    let ask = format!("connect-deregister:{MACHINE}");
+    let listed = |runtime: &mut Runtime<App>| {
+        until(runtime, "the machine in the list", |runtime| {
+            runtime.find(&ask).is_some()
+        });
+    };
+    let asks = |runtime: &Runtime<App>| runtime.find("connect-deregister-question").is_some();
+    listed(&mut runtime);
+    runtime.click(&ask);
+    some_frames(&mut runtime);
+    assert!(asks(&runtime));
+    taken_out_elsewhere(&stage, &mut runtime);
+    until(&mut runtime, "the end of it", |runtime| {
+        runtime.find(&ask).is_none()
+    });
+    stage.there.unlinked.store(false, Ordering::SeqCst);
+    asks_again(&mut runtime);
+    listed(&mut runtime);
+    some_frames(&mut runtime);
+    assert!(!asks(&runtime), "nobody asked for it");
+
+    runtime.click(&ask);
+    some_frames(&mut runtime);
+    assert!(asks(&runtime));
+    signed_out_elsewhere(&stage, &mut runtime);
+    self::ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    listed(&mut runtime);
+    some_frames(&mut runtime);
+    assert!(!asks(&runtime), "nobody asked for it");
+}
+
 /// All of it or nothing.
 fn pages_are_kept(stage: &Stage) -> bool {
     let tabs = !stage.store().own_tabs(MACHINE, "1").is_empty();
@@ -1028,6 +1070,14 @@ fn an_unsaved_definition_is_asked_about_at_the_sign_out_and_outlives_an_end_by_i
     assert!(runtime.find("connect-sign-out-confirm").is_some());
     let said = format!("{:?}", runtime.elements());
     assert!(said.contains("ship.ts"), "{said}");
+    // It is read aloud with the question too, which ends in "lost:" otherwise.
+    let nodes = runtime.accessibility_tree().nodes;
+    let mut nodes = nodes.iter().map(|(_, node)| node);
+    let question = nodes.find(|node| node.label() == Some("Sign out of Talia Connect?"));
+    let aloud = question.and_then(|node| node.description().map(str::to_owned));
+    let aloud = aloud.unwrap_or_default();
+    assert!(aloud.contains("and lost: "), "{aloud}");
+    assert!(aloud.contains("ship.ts"), "{aloud}");
     runtime.click("connect-sign-out-cancel");
     some_frames(&mut runtime);
     assert!(runtime.state.connect_who().is_some());

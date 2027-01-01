@@ -225,6 +225,11 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             ["delete-now-cancel", "delete-now-confirm"],
         ),
         (
+            "settings-maintenance-ask-changed",
+            "delete-now-question",
+            ["delete-now-changed", "delete-now-confirm"],
+        ),
+        (
             "settings-maintenance-background",
             "background-dialog",
             ["background-reset-all", "background-done"],
@@ -278,6 +283,11 @@ fn every_button_of_a_foot_is_in_the_smallest_window() {
             "browser-import",
             "browser-import",
             ["browser-import-leave", "browser-import-start"],
+        ),
+        (
+            "browser-import-problem",
+            "browser-import",
+            ["browser-import-error", "browser-import-start"],
         ),
     ] {
         crate::still::forget();

@@ -347,6 +347,8 @@ fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
     );
     assert!(runtime.find("browser-profile:profile-1").is_some());
 
+    // Pressed again, later than the second press of a double click would come.
+    read_the_question(&mut runtime);
     press(&mut runtime, "browser-profile-confirm");
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
     assert!(runtime.find("browser-profile-question").is_none());
@@ -432,6 +434,7 @@ fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
     );
     assert!(runtime.find("browser-profile:profile-1").is_some());
 
+    read_the_question(&mut runtime);
     press(&mut runtime, "browser-profile-confirm");
     far_clears(&mut runtime, Ok(Value::Null));
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));

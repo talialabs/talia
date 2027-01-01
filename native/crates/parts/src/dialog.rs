@@ -74,6 +74,8 @@ struct Card {
     role: &'static str,
     wide: f32,
     words: Option<String>,
+    /// What is read aloud with the card, where that is more than the words.
+    aloud: Option<String>,
     body: Vec<El>,
     /// What stands there instead of the body, with its own room, and what scrolls in it.
     plain: Option<(El, String)>,
@@ -350,6 +352,7 @@ impl Card {
         let cross = self.cross(paint);
         let foot = self.foot(paint);
         let waits = std::mem::take(&mut self.waits);
+        let aloud = self.aloud.take();
         let grows = Transition::scale(DIALOG_SMALLER).combined(Transition::opacity());
         let named = self.key.clone();
         let mut card = Self::face(paint, self.key, self.role, self.title, self.wide)
@@ -385,6 +388,10 @@ impl Card {
             .children(cross);
         if let Some(said) = described {
             card = card.described_by(said);
+        }
+        // It wins over the words.
+        if let Some(aloud) = aloud {
+            card = card.description(aloud);
         }
         col()
             .key(self.over)
@@ -472,6 +479,7 @@ impl Dialog {
             role: "dialog",
             wide: DIALOG_WIDE,
             words: None,
+            aloud: None,
             body: Vec::new(),
             plain: None,
             error: None,
@@ -1002,6 +1010,14 @@ impl Question {
     #[must_use]
     pub fn words(mut self, words: impl Into<String>) -> Self {
         self.card.words = Some(words.into()).filter(|words| !words.is_empty());
+        self
+    }
+
+    /// What a screen reader says with the question instead of the words alone: these and what the
+    /// body goes on with, where the words end in "lost:".
+    #[must_use]
+    pub fn aloud(mut self, words: impl Into<String>) -> Self {
+        self.card.aloud = Some(words.into());
         self
     }
 
