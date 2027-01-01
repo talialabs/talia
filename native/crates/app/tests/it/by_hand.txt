@@ -7,6 +7,7 @@ action_view.rs
   corner 2
 actions.rs
   corner 4
+  small 1
 add_project.rs
   corner 3
   colour 1
@@ -16,6 +17,7 @@ agent_sign.rs
 annotation_card.rs
   corner 1
   dialog 1 it opens at the chip that was pressed, and a press beside it closes it
+  small 1
 app/file_tools/font.rs
   colour 2
 app/project_setup/pictures.rs
@@ -26,6 +28,7 @@ appearance_view.rs
   choice 1
 approval.rs
   corner 2
+  small 1
 archive_view.rs
   corner 2
 ask.rs
@@ -88,6 +91,8 @@ composer.rs
 connect_setup_view.rs
 connect_view.rs
   corner 2
+connection_details_view.rs
+  small 1
 deliveries_view.rs
 details_card_view.rs
   corner 14
@@ -106,6 +111,7 @@ diff_base.rs
 diff_comments.rs
   corner 2
   dialog 1 it opens at the chip that was pressed, and a press beside it closes it
+  small 1
 diff_panel.rs
   corner 4
 diff_stat.rs
@@ -123,17 +129,21 @@ draw_view.rs
   corner 2
   colour 2
   choice 1
+  small 2
 environments.rs
   corner 1
 environments_page.rs
+  small 1
 events_view.rs
   corner 5
+  small 3
 everything_view.rs
   corner 3
   colour 1
   dialog 1
 failed.rs
   corner 3
+  small 1
 fault_reports_view.rs
   corner 2
 file_tools_view.rs
@@ -183,6 +193,7 @@ issue_links_view.rs
 issues_view.rs
   corner 21
   choice 1
+  small 4
 labs_view.rs
 layout_editor_view.rs
   corner 14
@@ -222,6 +233,7 @@ mcp_frame_view.rs
   dialog 1 the app fills the window
 mcp_sign_in_card.rs
   corner 1
+  small 4
 media.rs
   corner 5
 media/lined.rs
@@ -230,6 +242,7 @@ mentions.rs
   corner 1
 missing_folder_view.rs
   corner 1
+  small 2
 model_editor_view.rs
   corner 1
 model_options_view.rs
@@ -262,6 +275,7 @@ panel.rs
   colour 2
 pasted_view.rs
   corner 1
+  small 1
 pdf_view.rs
   corner 1
   colour 3
@@ -277,12 +291,14 @@ player_view.rs
   colour 1
   dialog 1 the video fills the window
 preferences_view.rs
+  small 2
 pressure_view.rs
   corner 4
   dialog 1 a list at the sign that opens it
 printed.rs
   words 1
   colour 33
+  small 1
 project_setup_view/actions.rs
 project_setup_view/files.rs
   corner 2
@@ -306,14 +322,20 @@ pull_edit_view.rs
   corner 2
 pull_guide_lines_view.rs
   corner 2
+  small 1
 pull_guide_view.rs
   corner 8
 pull_head_view.rs
   corner 4
+pull_lines_view.rs
+  small 1
 pull_list_rest_view.rs
   corner 2
 pull_media_view.rs
   corner 1
+  small 1
+pull_need_view.rs
+  small 2
 pull_stack_view.rs
   corner 2
 pull_talk_list_view.rs
@@ -328,6 +350,7 @@ pullwork_view.rs
 quotes_view.rs
   corner 4
   dialog 1 it opens at the words that are commented on
+  small 1
 read_aloud_view.rs
   corner 1
 readable_error_view.rs
@@ -344,6 +367,7 @@ reply_view.rs
 report_box_view.rs
   corner 6
 routes_view.rs
+  small 3
 row_layout_view.rs
   corner 4
 row_samples_view.rs
@@ -351,11 +375,13 @@ row_samples_view.rs
   colour 4
 rows.rs
   corner 4
+  small 1
 saved_views_view.rs
   corner 1
 scheduled_view.rs
 secret_card.rs
   corner 1
+  small 1
 secret_source_view.rs
 secrets_page_view.rs
 settings_list_view.rs
@@ -472,6 +498,7 @@ viewer_view.rs
   corner 4
   colour 9
   dialog 1 the picture fills the window
+  small 1
 voice_device_view.rs
 voice_engines_view.rs
   corner 2
@@ -486,12 +513,17 @@ window_frame_view.rs
 workflows_view.rs
   corner 5
   choice 1
+  small 2
 workflows_view/about.rs
   corner 3
 workflows_view/asks.rs
   corner 1
+  small 1
+workflows_view/beside.rs
+  small 1
 workflows_view/files.rs
   corner 2
+  small 1
 workflows_view/in_thread.rs
   corner 2
 workflows_view/opening.rs
@@ -499,4 +531,5 @@ workflows_view/opening.rs
 workflows_view/run.rs
   corner 6
   choice 1
+  small 2
 writing_view.rs

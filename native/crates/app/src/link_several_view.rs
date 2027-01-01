@@ -19,7 +19,7 @@ use crate::look::{Look, SMALL, TINY};
 fn small(look: &Look, key: &str, words: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .disabled(off)
         .build(look.paint())
         .on_press(press)
@@ -391,7 +391,7 @@ fn buttons(
     let ended = !open.outcomes.is_empty();
     let close = Button::new(if ended && !busy { "Done" } else { "Cancel" })
         .variant(Variant::Secondary)
-        .size(Size::Xs)
+        .size(Size::Compact)
         .disabled(busy)
         .build(look.paint())
         .on_press(App::close_link_several)
@@ -407,7 +407,7 @@ fn buttons(
         let off = plan.is_none();
         Button::new(words)
             .variant(Variant::Default)
-            .size(Size::Xs)
+            .size(Size::Compact)
             .disabled(off)
             .build(look.paint())
             // What is on the screen now, and not what there is when the press arrives.

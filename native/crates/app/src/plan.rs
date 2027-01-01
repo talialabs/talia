@@ -160,14 +160,14 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         });
         let cancel = Button::new("Cancel")
             .variant(Variant::Secondary)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .disabled(save.saving)
             .build(look.paint())
             .on_press(close)
             .key("plan-cancel");
         let go = Button::new(if save.saving { "Saving..." } else { "Save" })
             .variant(Variant::Default)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .busy(save.saving)
             .build(look.paint())
             .on_press(|app: &mut App| {

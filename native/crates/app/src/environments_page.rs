@@ -61,7 +61,7 @@ fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
             let (words, saving) = app.machines.save_again_words();
             Button::new(words)
                 .variant(Variant::Secondary)
-                .size(Size::Micro)
+                .size(Size::Compact)
                 .unavailable(saving)
                 .build(look.paint())
                 .on_press(|app: &mut App| app.save_again())
@@ -154,7 +154,7 @@ fn list(look: &Look, app: &App, main: &Main, narrow: bool) -> El {
 fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
         .build(look.paint())
         .on_press(press)
         .key(key.to_owned())

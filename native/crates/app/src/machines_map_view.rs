@@ -1757,7 +1757,7 @@ fn note(look: &Look, words: impl Into<String>) -> El {
 fn small(words: &str) -> Button {
     Button::new(words)
         .variant(Variant::Secondary)
-        .size(Size::Micro)
+        .size(Size::Compact)
 }
 
 fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
@@ -2146,7 +2146,7 @@ fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
         let asked = edge.clone();
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(Variant::DestructiveOutline)
-            .size(Size::Micro)
+            .size(Size::Compact)
             .busy(busy)
             .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
