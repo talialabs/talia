@@ -242,7 +242,28 @@ fn monogram(look: &Look, edit: &IconEdit) -> Vec<El> {
     vec![said(look, "Letters"), row().child(field), hint]
 }
 
-fn colors(look: &Look, draft: &Draft) -> El {
+/// The dots of the colors, each so wide and so far from the next, in as few lines as have room in
+/// `wide`, and as many in each: none is left alone on the last.
+pub(crate) fn in_lines(dots: Vec<El>, (cell, gap): (f32, f32), wide: f32) -> El {
+    let in_one = |lines: usize| dots.len().div_ceil(lines);
+    let fits = |lines: &usize| {
+        let across: f32 = (0..in_one(*lines)).map(|_| cell + gap).sum();
+        across - gap <= wide
+    };
+    let lines = (1..=dots.len()).find(fits).unwrap_or(1);
+    let each = in_one(lines);
+    let mut dots = dots.into_iter();
+    let lines: Vec<El> = (0..lines)
+        .map(|_| row().gap(gap).children(dots.by_ref().take(each)))
+        .collect();
+    col()
+        .role("group")
+        .label("Icon color")
+        .gap(gap)
+        .children(lines)
+}
+
+fn colors(look: &Look, draft: &Draft, wide: f32) -> El {
     let dots = picker().colors.iter().map(|(value, label, _)| {
         let chosen = draft.color == *value;
         let picked = value.clone();
@@ -272,18 +293,18 @@ fn colors(look: &Look, draft: &Draft) -> El {
         .key("group-icon-colors")
         .gap(6.0)
         .child(said(look, "Color"))
-        .child(
-            row()
-                .role("group")
-                .label("Icon color")
-                .gap(4.0)
-                .flex_wrap()
-                .children(dots),
-        )
+        .child(in_lines(dots.collect(), (22.0, 4.0), wide))
 }
 
-/// How the heading will look, and the picker.
-pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, room: f32) -> El {
+/// How the heading will look, and the picker. `wide` is the room across, `room` that for the icons
+/// from top to bottom.
+pub(crate) fn editor(
+    look: &Look,
+    edit: &IconEdit,
+    name: &str,
+    count: usize,
+    (wide, room): (f32, f32),
+) -> El {
     let draft = edit.draft();
     // What would be saved; while that is not right yet, no icon.
     let chosen = edit.chosen().flatten();
@@ -343,7 +364,7 @@ pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, roo
         .child(preview)
         .child(kinds)
         .child(col().key("group-icon-kind-pane").gap(8.0).children(inside))
-        .children((draft.kind != Kind::Emoji).then(|| colors(look, &draft)))
+        .children((draft.kind != Kind::Emoji).then(|| colors(look, &draft, wide)))
 }
 
 /// The icon that stands for a group where one is offered.

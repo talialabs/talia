@@ -11,6 +11,7 @@ use talia_native_parts::values;
 use super::icon::{chosen, drawing, names, shade};
 use crate::app::project_setup::picker::{Picker, Tab};
 use crate::app::{App, Main};
+use crate::group_icon_view::in_lines;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{button, over_window};
 
@@ -22,9 +23,14 @@ const WIDTH: f32 = 420.0;
 /// The dialog's room and its line, on both sides.
 const INSIDE: f32 = 2.0 * (values::DIALOG_PAD + 1.0);
 
+/// How much room there is across in the dialog, in a window so wide.
+fn inside(window: (f32, f32)) -> f32 {
+    WIDTH.min(window.0 - 2.0 * values::DIALOG_MARGIN) - INSIDE
+}
+
 /// How many cells stand in a row of a window so wide.
 fn columns(window: (f32, f32)) -> usize {
-    let wide = WIDTH.min(window.0 - 2.0 * values::DIALOG_MARGIN) - INSIDE;
+    let wide = inside(window);
     let fits = |count: &usize| {
         let cells = (0..*count).map(|_| CELL + BETWEEN).sum::<f32>();
         cells - BETWEEN <= wide
@@ -83,7 +89,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 .key(format!("icon-pane-{}", picker.tab as u8))
                 .child(pane),
         )
-        .children((picker.tab != Tab::Emoji).then(|| colors(look, picker)))
+        .children((picker.tab != Tab::Emoji).then(|| colors(look, picker, window)))
         .child(
             row()
                 .key("icon-footer")
@@ -384,7 +390,7 @@ fn monogram_pane(look: &Look, picker: &Picker) -> El {
         )
 }
 
-fn colors(look: &Look, picker: &Picker) -> El {
+fn colors(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
     let dots = COLORS.iter().map(|&(value, words, _, swatch, _)| {
         let on = picker.color == value;
         let dot = col()
@@ -417,12 +423,5 @@ fn colors(look: &Look, picker: &Picker) -> El {
         .key("icon-colors")
         .gap(6.0)
         .child(section(look, "Color"))
-        .child(
-            row()
-                .role("group")
-                .label("Icon color")
-                .flex_wrap()
-                .gap(2.0)
-                .children(dots),
-        )
+        .child(in_lines(dots.collect(), (20.0, 2.0), inside(window)))
 }
